@@ -4016,3 +4016,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Kept the negative admission check and callback-not-entered assertion unchanged; the post-Close zero-balance assertion still verifies both reservations are released.
 - The two reported Distinct `want 0` failures were checked against current main and are already expressed with the token-preserving ownership contract; no production change was justified.
 - Workstream P10-3575: 4/5 checkpoints (80%); exact-HEAD gofmt and Go tests remain pending. No whole-project progress estimate change: this test-budget calibration does not complete a user-visible capability chain, and the full conformance inventory remains the required basis for revising that estimate. CI ignored.
+
+
+## 2026-12-26 — Distinct hash-index handoff assertion alignment
+
+- Aligned the hash-index retry regression with the established retained-reservation contract: transfer preserves the token pointer, moves its owner to the retry EvaluationContext, and keeps its positive byte balance.
+- The fallback-index regression already has this contract on current main. The user-reported fallback failure message and 384-byte SelectRows budget are from a different local source snapshot; current main's SelectRows test includes the additional 64-byte schema-index budget.
+- Workstream P10-3576: 4/5 checkpoints (80%); exact-SHA local gofmt and Go tests remain pending. No CI result used.

@@ -7453,11 +7453,12 @@ func TestDistinctIteratorPreservesRetainedIndexWhenContextTransferFails(t *testi
 	if secondID.String() != "2" {
 		t.Fatalf("second row id=%s, want 2", secondID)
 	}
-	if iterator.resourceReservation == oldReservation || iterator.resourceReservation.Context() != retryContext {
-		t.Fatal("successful retry did not transfer the live index reservation")
-	}
-	if oldReservation.Bytes() != 0 {
-		t.Fatalf("old reservation after retry=%d, want 0", oldReservation.Bytes())
+	// Reservation handoff preserves the token itself and changes its owner.
+	// Keep this contract aligned with the fallback-index transfer regression.
+	if iterator.resourceReservation != oldReservation ||
+		oldReservation.Context() != retryContext || oldReservation.Bytes() <= 0 {
+		t.Fatalf("index reservation handoff: token=%p current=%p owner=%p bytes=%d",
+			oldReservation, iterator.resourceReservation, oldReservation.Context(), oldReservation.Bytes())
 	}
 	if len(iterator.seen) != 2 || source.index != 2 {
 		t.Fatalf("after retry: hash entries=%d source index=%d, want 2 and 2", len(iterator.seen), source.index)

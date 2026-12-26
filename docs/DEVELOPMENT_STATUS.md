@@ -6185,3 +6185,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Updated the existing SelectRows regression to retain its initial callback-pre-admission rejection, then retry with `unsafe.Sizeof(Value{}) + 64`; the successful balance assertion now accounts for both callback tuple and schema index, and the existing Close assertion still requires a zero balance.
 - No production runtime change and no new test file. This is a correction to the regression's budget model, not a relaxation of runtime limits.
 - `gofmt`, focused Go tests, and `go test ./...` were not run because this GitHub-only workspace has no Go execution environment. No pass claimed. CI ignored.
+
+
+## 2026-12-26 continuation — Distinct index handoff contract
+
+- The exact current-main hash-index regression still expected the retry to replace the old reservation token and refund its byte balance. This contradicted both `retainedByteReservation.Transfer` / `transferRetainedReservations` (which move the same token in place) and the adjacent fallback-index regression, which correctly requires stable token identity.
+- Corrected `TestDistinctIteratorPreservesRetainedIndexWhenContextTransferFails` to require the same token, retry-context ownership, and a positive live balance. Failed handoff assertions still require the original context and balance to remain unchanged.
+- The supplied fallback failure text is absent from current main; current main's fallback test already uses the identity-preserving assertion. The supplied SelectRows 384-byte setup is also absent: current main uses `unsafe.Sizeof(Value{}) + 64` after preserving the pre-callback rejection check.
+- No production changes and no new test files. Runtime tests/gofmt not run in this GitHub-only session; no pass claimed. CI ignored.
+- Tracking: P10-3576 is 4/5 (80%), pending local test execution.

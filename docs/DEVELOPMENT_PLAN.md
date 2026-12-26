@@ -4119,3 +4119,13 @@
 - [x] Increase only the successful retry budget by the explicit one-column schema-index charge and assert the combined live balance; retain the existing Close assertion that both charges are refunded.
 - [ ] Run gofmt, the focused SelectRows regression, adjacent iterator-budget tests, and `go test ./...` locally against the resulting main SHA. Go execution is unavailable in this GitHub-only session; no pass is claimed. CI ignored.
 - Status: 4/5 checkpoints complete (80%); regression budget corrected in the existing `runtime/table_iterator_test.go`, runtime verification remains pending.
+
+
+### P10-3576 — Unify Distinct retained-index handoff assertions (2026-12-26)
+
+- [x] Compare hash-index and fallback-index retry regressions with the shared reservation-transfer implementation.
+- [x] Correct the hash-index test to require stable reservation-token identity, destination-context ownership, and a positive live balance after successful retry.
+- [x] Remove the contradictory expectation that the original token be emptied/replaced; the fallback-index test already documents the intended identity-preserving contract.
+- [x] Reconcile the supplied SelectRows 384-byte failure against current main: current main retries with `unsafe.Sizeof(Value{}) + 64`; the supplied failing worktree is not this exact source snapshot.
+- [ ] Run gofmt, the two Distinct handoff tests, the SelectRows budget test, adjacent reservation-transfer tests, and `go test ./...` locally against the committed SHA. Execution remains unavailable in this GitHub-only session; no pass claimed. CI ignored.
+- Status: 4/5 checkpoints complete (80%); contradictory hash-index assertion corrected, local runtime verification pending.
