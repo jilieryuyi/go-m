@@ -1287,6 +1287,12 @@ func (it *validatingTableIterator) finish(err error) error {
 		stableErr := tableIteratorStableTerminalError(it.inner)
 		it.terminalErr = stableErr
 		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, deferredErr)
+		// The fused semantic owner has already published its own EOF retry
+		// boundary. Publish this validator's distinct outer boundary as well:
+		// the first public Close consumes only the validator handoff, while
+		// the next caller boundary can clear descendant provenance and reach
+		// the fused owner and its retained leaf.
+		it.skipChildCloseOnce = true
 		it.closeAttemptedFromNext = true
 		if err != nil {
 			return joinTableIteratorCloseErrors(err, deferredErr)
