@@ -179,3 +179,26 @@ func TestCollectTableJoinStatisticsKeepsEmptyDistributionExact(t *testing.T) {
 		t.Fatalf("empty exact input must yield exact zero-row Join: %+v", plan)
 	}
 }
+
+
+func TestCollectTableJoinStatisticsRetriesEOFChildCleanup(t *testing.T) {
+	source := &p1976RetryCloseIterator{}
+	table := &Table{
+		columns: []TableColumn{{Name: "key"}},
+		iteratorFactory: func() (TableRowIterator, error) {
+			return source, nil
+		},
+	}
+	stats, err := CollectTableJoinStatistics(table, "empty-retry", [][]string{{"key"}}, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("collect statistics after retryable EOF cleanup: %v", err)
+	}
+	key := joinOrderKeyName([]string{"key"})
+	if stats.Relation.Rows != 0 || stats.Relation.KeyFrequencyByValue[key] == nil ||
+		len(stats.Relation.KeyFrequencyByValue[key]) != 0 {
+		t.Fatalf("expected exact empty distribution after cleanup retry: %+v", stats.Relation)
+	}
+	if source.closeCalls != 2 {
+		t.Fatalf("source Close calls=%d, want initial EOF attempt plus one successful retry", source.closeCalls)
+	}
+}
