@@ -876,7 +876,15 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 	// Once closed, preserve terminal and cleanup diagnostics even when the
 	// caller's context has since been canceled.
 	if it.closed {
-		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, it.reservationReleaseErr, &it.closedResultErr)
+		// Local Group cleanup retries can change the attempt-local diagnostics
+		// after the iterator has entered its closed state. Rebuild the result
+		// from the current ownership/error fields on every Next rather than
+		// replaying a cached snapshot that may predate terminal-error publication
+		// or a successful cleanup retry.
+		err := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.reservationReleaseErr)
+		if err == nil {
+			err = context.HostContext().Err()
+		}
 		return Value{}, false, err
 	}
 	if err := context.HostContext().Err(); err != nil {
