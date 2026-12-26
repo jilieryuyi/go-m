@@ -6133,6 +6133,6 @@
 
 - [x] Reconcile the new `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics` contract with the established `TestDistinctIteratorCloseRetriesFailedResourceRefund` contract: a repaired reservation alone must not make direct Close fail, but when an independent completed child diagnostic remains, the returned aggregate must still carry `ErrTableRetainedResourceCleanup` without replaying the stale byte-balance detail.
 - [x] Keep `releaseState` free of synthetic recovered errors. Add the stable recovery classification only to a completed direct Close result that also contains an independent completed child diagnostic.
-- [x] Forward the conditional marker through Project-Distinct and both fused Distinct wrappers; expose the original refund history plus marker to parent filtering only when that marker is present.
+- [x] Forward the conditional marker through Project-Distinct and both fused Distinct wrappers; expose the original refund history plus marker to parent filtering only when that marker is present and the child has been detached.
 - [ ] Run gofmt, `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics`, `TestDistinctIteratorCloseRetriesFailedResourceRefund`, `TestIteratorCloseRetriesChildAndLocalResourceIndependently`, adjacent nested-close filtering regressions, and full `go test ./... -json -timeout=300s` on latest main. Ignore CI.
 - Status: 4/5 checkpoints complete (80%). Source changes committed; local test verification remains pending.
