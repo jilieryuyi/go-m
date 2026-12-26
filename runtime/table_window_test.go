@@ -572,6 +572,24 @@ func TestWindowDrainsSyntheticNestedEOFDeferral(t *testing.T) {
 	}
 }
 
+func TestConditionDrainsSyntheticNestedEOFDeferral(t *testing.T) {
+	child := &windowDeferredCleanupEOFIterator{pending: true}
+	iterator := &conditionTableIterator{inner: child}
+
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || ok {
+		t.Fatalf("Condition EOF = (ok:%t, err:%v), want clean EOF after draining synthetic deferral", ok, err)
+	}
+	if child.closeCalls != 2 || child.pending || iterator.inner != nil {
+		t.Fatalf("child cleanup: Close calls=%d pending=%t attached=%t; want 2/false/false",
+			child.closeCalls, child.pending, iterator.inner != nil)
+	}
+	if iterator.terminalErr != nil || iterator.closeErr != nil || iterator.pendingChildErr != nil {
+		t.Fatalf("Condition retained terminal=%v close=%v pending=%v after successful retry",
+			iterator.terminalErr, iterator.closeErr, iterator.pendingChildErr)
+	}
+}
+
 func TestWindowRetainsCleanupOnlyEOFUntilExplicitCloseRetrySucceeds(t *testing.T) {
 	child := &windowCleanupOnlyEOFIterator{pending: true, failFirstClose: true}
 	iterator := &windowTableIterator{inner: child}
