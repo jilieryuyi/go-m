@@ -1,3 +1,9 @@
+## 2026-12-26 — P10-3719 test fixture refinement
+
+- Refined the missing-optional-field regression to use a lazy source iterator. The eager NewTable constructor normalizes omitted optional columns to explicit NULL, which would exercise the NULL branch rather than the intended field-not-found branch.
+- The lazy fixture preserves the sparse record so the regression targets the exact !found && columnOptional continuation path.
+- Go execution remains pending; no runtime implementation change is claimed.
+
 ## 2026-12-26 — P10-3719: Expand missing optional nested-column continuation
 
 - Added a regression to the existing runtime/table_expand_table_column_test.go: an outer row omits an optional nested-table field, and a following row supplies a real nested table.
