@@ -803,10 +803,9 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		it.skipChildCloseOnce = false
 		it.pendingChildErr = sourceRowErr
 	} else if it.skipChildCloseOnce {
-		// Skip only while the child still carries the Next-triggered Close
-		// provenance that caused this deferral. An ancestor may already have
-		// cleared that provenance to begin a fresh retry; in that case the
-		// stale marker must not consume the retry without invoking child Close.
+		// This fused owner holds the one-shot handoff independently of the
+		// descendant's attempt marker. Consume it here; a later Close is the
+		// distinct boundary that retries the retained child.
 		it.skipChildCloseOnce = false
 		if it.pendingChildErr == nil {
 			it.pendingChildErr = tableIteratorDeferredCleanupError{}
