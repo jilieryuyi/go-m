@@ -5554,3 +5554,14 @@
 - [x] Extend the same existing regression with a successful `Close()==nil` retry and a pre-existing parent diagnostic, proving the recovered marker clears stale cached history even when the child no longer returns that error.
 - [ ] Re-run the reported Join→Group and Join→Distinct→Group refund-retry tests, the nested-close regressions, adjacent reservation retry tests, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: production fix and focused regression committed; Go execution and formatting remain unverified in this GitHub-only session. No test pass claimed.
+
+
+
+### P10-3608 follow-up 111 — Separate LocalGroup terminal operation and refundable cleanup diagnostics (2026-12-26)
+
+- [x] Trace `TestLocalGroupTerminalNextErrorSurvivesRetryableCloseFailure`: a terminal source `Next` error was stored in `terminalErr` and incorrectly returned by a later successful `Close`. Keep the terminal operation cause for closed `Next`, but exclude it from the cleanup-only `Close` result.
+- [x] Trace final/active group refund failures from `clearActiveGroup`: they were also stored in `terminalErr`, making a successfully repaired reservation look permanently failed. Introduce a separate `terminalReservationErr` cleanup checkpoint and clear it only after the retained reservation is successfully refunded.
+- [x] Filter `reservationReleaseHistoryErr` from closed `Next` once the retained reservation is no longer owned and the current refund attempt has recovered; retain independent completed child diagnostics.
+- [x] Keep all changes in the existing `runtime/table_group_lazy.go`; reuse the supplied regressions in `runtime/table_group_lazy_test.go`, `runtime/table_group_streaming_refund_retry_test.go`, and `runtime/table_iterator_test.go`. No new test files.
+- [ ] Verify the three reported tests, adjacent LocalGroup/Join/Distinct reservation retry and terminal-error tests, run gofmt, then full `go test ./... -json -timeout=300s` locally. Ignore CI.
+- Status: production change committed as `b3d6a8427681fc00b4d97b01541650ef3dcc8dd3`; source-level changes are in place, but Go execution and gofmt are unverified in this GitHub-only session. No test pass claimed.
