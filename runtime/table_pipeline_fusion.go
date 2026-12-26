@@ -393,6 +393,9 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 	// Each explicit Close is a fresh retry boundary; do not replay a
 	// cached nil result from the EOF-triggered deferral.
 	it.closedResultErr = nil
+	// Release the source row checkpoint before closing/detaching its owner.
+	// If the refund fails, keep the child attached so a later Close can retry.
+	sourceRowErr := it.releasePendingSourceRow()
 	if !it.closed {
 		it.closed = true
 		it.resetPending()
@@ -403,7 +406,12 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		it.distinct.closed = true
 
 	}
-	if it.skipChildCloseOnce && hasTableIteratorCloseAttempted(it.inner) {
+	if sourceRowErr != nil {
+		// The source row remains owned after a failed refund. Do not detach
+		// its iterator; retry the row release before child Close next time.
+		it.skipChildCloseOnce = false
+		it.pendingChildErr = sourceRowErr
+	} else if it.skipChildCloseOnce && hasTableIteratorCloseAttempted(it.inner) {
 		// Skip only while the child still carries the Next-triggered Close
 		// provenance that caused this deferral. An ancestor may already have
 		// cleared that provenance to begin a fresh retry; in that case the
@@ -416,6 +424,7 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		it.skipChildCloseOnce = false
 		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	}
+
 	// The operation failure is returned by fail and replayed by closed Next;
 	// Close reports only cleanup diagnostics so callers never receive it twice.
 	if it.terminalErr != nil {
@@ -747,6 +756,9 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 	// Each explicit Close is a fresh retry boundary; do not replay a
 	// cached nil result from the EOF-triggered deferral.
 	it.closedResultErr = nil
+	// Release the source row checkpoint before closing/detaching its owner.
+	// If the refund fails, keep the child attached so a later Close can retry.
+	sourceRowErr := it.releasePendingSourceRow()
 	if !it.closed {
 		it.closed = true
 		it.resetPending()
@@ -758,7 +770,12 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		it.distinct.closed = true
 
 	}
-	if it.skipChildCloseOnce && hasTableIteratorCloseAttempted(it.inner) {
+	if sourceRowErr != nil {
+		// The source row remains owned after a failed refund. Do not detach
+		// its iterator; retry the row release before child Close next time.
+		it.skipChildCloseOnce = false
+		it.pendingChildErr = sourceRowErr
+	} else if it.skipChildCloseOnce && hasTableIteratorCloseAttempted(it.inner) {
 		// Skip only while the child still carries the Next-triggered Close
 		// provenance that caused this deferral. An ancestor may already have
 		// cleared that provenance to begin a fresh retry; in that case the
@@ -771,6 +788,7 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		it.skipChildCloseOnce = false
 		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	}
+
 	// The operation failure is returned by fail and replayed by closed Next;
 	// Close reports only cleanup diagnostics so callers never receive it twice.
 	if it.terminalErr != nil {
