@@ -103,6 +103,53 @@ func TestCloseHelperRetriesRecoveredLocalGroupRefundWithoutCachingHistory(t *tes
 	}
 }
 
+
+func TestEqualityCloseRetriesRecoveredLocalGroupRefundWithoutCachingHistory(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 10, 1024)
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(64); err != nil {
+		t.Fatal(err)
+	}
+	if !ctx.releaseBytes(64) {
+		t.Fatal("failed to inject retained-reservation accounting inconsistency")
+	}
+
+	child := &localGroupStreamingIterator{retainedReservation: reservation}
+	pair := valueEqualityPair{leftTableIterator: child}
+	var completedErr error
+	firstAttemptErr := closeValueEqualityPairTableIterators(&pair, &completedErr)
+	if firstAttemptErr == nil || !errors.Is(firstAttemptErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first Equality close attempt = %v, want retained-resource cleanup failure", firstAttemptErr)
+	}
+	if pair.leftTableIterator != child {
+		t.Fatal("Equality detached child while its reservation refund remained pending")
+	}
+
+	// Model an Equality owner that retained this child's failed cleanup
+	// diagnostic. The successful retry must remove only that recovered cause.
+	parentErr := errors.New("independent Equality cleanup failure")
+	completedErr = errors.Join(parentErr, firstAttemptErr)
+	if err := ctx.consumeBytes(64); err != nil {
+		t.Fatalf("repair reservation accounting: %v", err)
+	}
+	if retryErr := closeValueEqualityPairTableIterators(&pair, &completedErr); retryErr != nil {
+		t.Fatalf("Equality retry close = %v, want successful cleanup", retryErr)
+	}
+	if pair.leftTableIterator != nil {
+		t.Fatal("Equality did not detach child after successful refund retry")
+	}
+	if !errors.Is(completedErr, parentErr) {
+		t.Fatalf("completed cleanup error = %v, want independent Equality error preserved", completedErr)
+	}
+	if errors.Is(completedErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("completed cleanup error = %v, want recovered child refund removed", completedErr)
+	}
+	if reservation.Context() != nil || reservation.Bytes() != 0 || ctx.BytesConsumed() != 0 {
+		t.Fatalf("reservation not fully refunded: owner=%p bytes=%d balance=%d", reservation.Context(), reservation.Bytes(), ctx.BytesConsumed())
+	}
+}
+
+
 func TestTableExecutionStatsFinishCapturesDeferredCloseError(t *testing.T) {
 	stats := newTableExecutionStats()
 	readErr := errors.New("deferred stats read failure")
