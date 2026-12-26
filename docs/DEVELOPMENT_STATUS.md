@@ -7458,3 +7458,15 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Verified on current main that `transientCacheReleaseRetryTableIterator` already reports cleanup complete after successful Close; the Transform assertion in the supplied run is therefore not consistent with the current source snapshot unless the local checkout differs or the behavior has another cause. Do not alter production detachment semantics without a current-HEAD reproduction.
 - Stream Join cancellation/EOF propagation remains unverified locally. The current `loadLeft` path returns a typed cleanup-only error on failed child EOF Close and preserves it for the next demand; require the exact local HEAD and focused rerun before making another state-machine change.
 - No local Go test/gofmt execution; CI ignored; no pass claimed.
+
+
+## 2026-12-26 — P10-3724: Preserve Join right tails during Materialize cleanup
+
+- Latest local report: 312 failures; the highlighted empty_left_right_outer, empty_left_full_outer, and empty_left_right_anti cases all materialize 0 rows instead of 1. The existing test first drains the lazy iterator successfully, then independently checks Materialize; the failure is specifically in the materialization path.
+- Root cause: materializeWithReservationAndStats treated every joinCleanupOnlyError as completed EOF and immediately called retryTableIteratorEOFCleanup on the root iterator. For a Join whose probe-side EOF cleanup had produced a completed diagnostic, the Join was still open and retained unmatched right-side output. Closing the root validator closed the Join and discarded that committed tail.
+- Added validatingTableIterator.tableIteratorHasPendingOutput to forward the child's pending-output contract through the public validation boundary.
+- Materialize now continues its Next loop when a cleanup-only result is accompanied by pending committed output; it only drains EOF cleanup after the tail is exhausted. This covers RightOuter, FullOuter, RightAnti, and RightSemi without changing ordinary EOF cleanup behavior.
+- Reused the existing TestJoinLazyPreservesSchemaAndRowsWhenExactlyOneInputIsEmpty regression in runtime/table_join_zero_row_schema_conformance_test.go; no new test file.
+- Commit: 18c84002421255b1eb9533145835f1de3be53de5.
+- Go tests/gofmt are not executable in this GitHub-only environment. Require the three reported subtests plus the full local suite on the exact main commit; CI ignored.
+- Status: implementation committed; static reasoning complete; executable validation pending (3/4 checkpoints, 75%).
