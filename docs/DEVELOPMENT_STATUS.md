@@ -6512,3 +6512,15 @@ User-provided failures were traced to current-main source and existing regressio
 - Validation: source-level audit only. Go tests and gofmt unavailable in this GitHub-only session; no pass claimed. CI ignored.
 - P10-3608 follow-up 27: 2/3 checkpoints (67%); lifecycle audit complete, exact-main runtime verification pending.
 - Whole-project completion estimate unchanged; no new conformance acceptance evidence.
+
+
+## 2026-12-26 continuation — lazy Group reservation refund retry fixed (P10-3608 follow-up 28)
+
+- Found a cleanup-semantics mismatch in `groupLazyIterator.Close`: source-schema and materialized-snapshot reservation refund failures were appended to permanent `closeErr`, unlike LocalGroup's attempt-local reservation cleanup failures. A later successful refund therefore still replayed the old failure.
+- Updated both Lazy Group reservation release paths to retain the token on refund failure, return a current-attempt `ErrTableRetainedResourceCleanup` diagnostic, and avoid poisoning permanent close history. Completed child-close diagnostics remain cached as before. 
+- Added table-driven source/materialized reservation regression coverage to the existing `runtime/table_group_close_reservation_retry_test.go`; verifies failed refund retains token, ledger repair allows successful retry, counters return to zero, and later Close is idempotent.
+- No new test files. Code and test commits: `cb82fa8b6d14fc2d04901f468521139cbef581bc`, `dd659c9966009f45f6fe264e02bdb8b866d821bc`.
+- Plan update commit: `62b5c216a41bb49b055969458f68215c2a80ed4a`.
+- Validation: source diff and regression assertions re-read from remote main. gofmt and Go tests not executed because Go runtime is unavailable in this GitHub-only session; no pass claimed. CI ignored.
+- P10-3608 follow-up 28: 4/5 checkpoints (80%); implementation, test addition, and plan/status updates complete; local runtime validation pending.
+- Whole-project completion estimate unchanged; this isolated fix is not evidence of broader conformance completion.
