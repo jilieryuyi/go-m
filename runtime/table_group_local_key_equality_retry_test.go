@@ -1191,6 +1191,7 @@ func TestGroupLocalStreamingRetainsCompletedNestedEqualityAtCancellationBoundary
 	if iterator.candidateEquality == nil || !iterator.candidateEquality.done || !iterator.candidateEquality.equal {
 		t.Fatal("completed nested equality checkpoint was not retained across cancellation")
 	}
+	equalityCheckpoint := iterator.candidateEquality
 	reservation := iterator.retainedReservation
 	// The Group token covers the active row, its active key vector, and the
 	// lookahead candidate key vector at this cancellation boundary. Keep this
@@ -1202,13 +1203,17 @@ func TestGroupLocalStreamingRetainsCompletedNestedEqualityAtCancellationBoundary
 	if _, ok, retryErr := groupIterator.Next(tooSmall); ok || !errors.Is(retryErr, ErrEvaluationByteLimit) {
 		t.Fatalf("undersized transfer retry=(ok=%t, err=%v), want byte-limit error", ok, retryErr)
 	}
-	if iterator.candidateEquality == nil || !iterator.candidateEquality.done || reservation.Context() != firstContext ||
-		reservation.Bytes() != 72 || firstContext.BytesConsumed() != 72 || tooSmall.BytesConsumed() != 0 {
-		t.Fatalf("failed transfer changed checkpoint or ownership: equality=%p done=%t equal=%t reservation=%p reservationContext=%p wantContext=%p reservationBytes=%d firstBytes=%d destinationBytes=%d",
+	if iterator.candidateEquality != equalityCheckpoint || iterator.candidateEquality == nil ||
+		!iterator.candidateEquality.done || iterator.retainedReservation != reservation ||
+		reservation.Context() != firstContext || reservation.Bytes() != 72 ||
+		firstContext.BytesConsumed() != 72 || tooSmall.BytesConsumed() != 0 {
+		t.Fatalf("failed transfer changed checkpoint or ownership: equality=%p wantEquality=%p done=%t equal=%t reservation=%p currentReservation=%p reservationContext=%p wantContext=%p reservationBytes=%d firstBytes=%d destinationBytes=%d",
 			iterator.candidateEquality,
+			equalityCheckpoint,
 			iterator.candidateEquality != nil && iterator.candidateEquality.done,
 			iterator.candidateEquality != nil && iterator.candidateEquality.equal,
 			reservation,
+			iterator.retainedReservation,
 			reservation.Context(),
 			firstContext,
 			reservation.Bytes(),
