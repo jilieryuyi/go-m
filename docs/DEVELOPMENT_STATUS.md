@@ -6856,3 +6856,11 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Re-fetched current `main` at `790d186a79434aa850a4a214728db0975603dca9` and reviewed the output-budget retry test source. The inner iterator guard uses a dedicated block-scoped `valid`; the later `ok` declarations are confined to their own `if` initializers.
 - Both output-budget regressions use the public Group `Iterate()` path. The successful retry verifies the aggregation callback is not repeated, the completed normalized row is published, Group checkpoint state is released, and the root schema-index reservation remains with its original context.
 - No production change is justified by this source review alone. Exact-HEAD gofmt, focused tests, adjacent Group/Equality tests, and full `go test ./... -json -timeout=300s` remain unexecuted because this session has no checkout/executable validation path. CI ignored; no pass claimed.
+
+
+## 2026-12-26 continuation — Group/Equality partial-handoff state-machine audit (P10-3608 follow-up 79)
+
+- Audited `localGroupStreamingIterator.Next` and `valueEqualityState.Next`: cancellation is checked before transfer; Group retained state transfers first, then nested Equality transfers its independent frame reservation. A destination that admits the Group token but not the Equality frame intentionally creates a recoverable partial handoff.
+- Existing colocated tests cover completion after a larger retry, Close after partial handoff, retryable nested child cleanup, simultaneous Group refund plus Equality cleanup failure, and cancellation before either owner moves. No extra test file or speculative production change was added.
+- Exact-HEAD executable validation remains unavailable: `git clone --depth 1 --branch main https://github.com/jilieryuyi/go-m.git /tmp/go-m` failed with DNS resolution error for `github.com`. CI ignored; no Go test or gofmt pass claimed.
+- P10-3608 follow-up 79: source state-machine audit complete (3/4); local checkout and executable validation pending.
