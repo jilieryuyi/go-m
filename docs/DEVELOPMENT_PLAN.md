@@ -1,3 +1,11 @@
+### P10-3689 — Preserve pending child Close ownership while unwinding clean EOF (2026-12-26)
+
+- [x] Reproduce the ownership mismatch from the existing TestValidatingIteratorDefersNextTriggeredChildCloseWithoutDetaching fixture: finish(nil) must not invoke a second child Close when the child already attempted Close and still owns cleanup.
+- [x] Update deferChildCloseAfterAttempt to preserve the one-shot child-close deferral for clean EOF as well as terminal Next errors. Keep clean EOF distinct: do not manufacture a terminal operation cause; let finish publish the pending cleanup-only state.
+- [x] Keep the fix in runtime/table_iterator.go; reuse the existing validating-iterator and Group/Filter/Project/Distinct regression files.
+- [ ] Verify the validating-iterator no-detach regression and TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF, then adjacent EOF/terminal Close-retry tests and full go test ./... -json -timeout=300s against the exact updated main SHA. Ignore CI.
+- Status: 3/4 checkpoints (75%). Source fix committed; Go execution/gofmt unavailable in this GitHub-only session. No test pass claimed.
+
 ### P10-3688 — Retry TransformRows terminal cleanup past stale Next provenance (2026-12-26)
 
 - [x] Trace the failed retry: TransformRows delegated post-terminal cleanup to the generator, but the validating iterator still carried the Next-triggered Close marker, so the first generator retry could consume the deferral again instead of reaching the retained source.
