@@ -1,3 +1,13 @@
+### P10-3782 — Synchronize the local validation checkout before changing shared retry semantics (2026-12-27)
+
+- [x] Confirmed the repository's current `main` head is `31ff71f3f4afea1e3ef3e1ae827c37f08713c784`; re-read the committed LocalGroup retry correction and the existing colocated repeated-EOF/source-Next-failure regression tests.
+- [x] Re-audited `retryTableIteratorEOFCleanup`, `clearTableIteratorCloseAttemptedFromNext`, `validatingTableIterator.finish`, and `validatingTableIterator.Close`. The current implementation explicitly clears stale Next-close provenance at a fresh owner boundary and preserves nested validator ownership; no additional shared-state change is justified without the failing runtime trace.
+- [x] Attempted to obtain a clean checkout of `main` for local reproduction; the execution environment cannot resolve `github.com` (DNS failure), so no Go test process could be run against the current commit.
+- [ ] Provide or restore a local checkout of the repository at the current `main` SHA, and capture `git rev-parse HEAD` plus the working-tree diff for `runtime/table_iterator.go`, `runtime/table_pipeline_fusion.go`, and `runtime/table_group_lazy.go`.
+- [ ] Reproduce the existing Group→Filter→Project→Distinct repeated-EOF regression and nested Validator/Fused-Distinct regressions with owner-state snapshots; make a production change only where the trace proves a remaining defect.
+- [ ] Run focused module tests, adjacent cleanup-retry tests, and the full local Go suite. Ignore CI results.
+- Progress: 3/6 checkpoints (50%); current-main source and regression contracts reviewed, but the local checkout/test prerequisite is blocked by network DNS. No test-pass claim and no speculative code change.
+
 ### P10-3781 — Retry pending LocalGroup source cleanup at the first explicit Close (2026-12-27)
 
 - [x] Reconciled the repeated Group → Filter → Project → Distinct EOF cleanup regression with the current LocalGroup Close state machine. The Next-triggered child Close can fail while retaining cleanup state without publishing `pendingChildErr`; the existing first-explicit-Close branch treated a missing diagnostic as proof that no retry was needed and returned without advancing the source Close attempt.
