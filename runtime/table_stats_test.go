@@ -230,6 +230,12 @@ func TestTableIterateWithStatsCapturesOperatorCounters(t *testing.T) {
 	if got.Nodes["n0.0.0"].RowsIn != 4 || got.Nodes["n0.0.0"].RowsOut != 4 {
 		t.Fatalf("project node stats = %#v", got.Nodes["n0.0.0"])
 	}
+	if got.NodeOperations["n0.0.0"] != "SelectColumns" {
+		t.Fatalf("Project counters attributed to logical operation %q, want SelectColumns; node operations = %#v", got.NodeOperations["n0.0.0"], got.NodeOperations)
+	}
+	if got.Operators["Project"] != got.Nodes["n0.0.0"] {
+		t.Fatalf("Project aggregate/node counters diverged: operator=%#v node=%#v", got.Operators["Project"], got.Nodes["n0.0.0"])
+	}
 	// Snapshot maps are detached: caller mutation must not affect live stats.
 	project.RowsIn = 999
 	if stats.Snapshot().Operators["Project"].RowsIn != 4 {
