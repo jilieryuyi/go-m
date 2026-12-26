@@ -6822,3 +6822,12 @@
 - [ ] Re-run `TestStreamJoinRetriesPendingProbeCloseAfterCancellationRecovery` on the latest main. Current source path retains the cleanup-only EOF error in `streamJoinIterator.loadLeft`; the previous nil result has not been reproduced against current main and may also be from a stale checkout.
 - [ ] Run the three reported tests plus the new P10-3722 EOF-without-marker test, adjacent runtime cleanup tests, and full `go test ./... -json -timeout=300s`.
 - Status: one fixture fix committed; remaining reported failures require confirmation against the current main SHA. No local Go test/gofmt execution or pass claimed; CI ignored.
+
+### P10-3727 — Correct projected Join numeric regression assertion (2026-12-26)
+
+- [x] Trace `TestJoinMaterializePreservesRightTailThroughProjection` for RightOuter, FullOuter, and RightAnti. All three cases materialize the projected right-tail row; the failure is in the test's numeric string comparison, not row production.
+- [x] Replace `big.Rat.String()` comparison with `big.Rat.RatString()`, which canonically renders an integer rational as `"9"`. Keep the exact numeric assertion; do not weaken it or change Join runtime behavior.
+- [x] Keep all three subtests grouped in the existing `runtime/table_join_zero_row_schema_conformance_test.go`; no new test file.
+- [ ] Run the focused `TestJoinMaterializePreservesRightTailThroughProjection`, adjacent empty-side/outer-tail Join tests, and `go test ./... -json -timeout=300s` on the resulting main SHA. Ignore CI.
+- Status: 3/4 checkpoints (75%). Assertion correction committed; Go execution and full-suite validation remain pending in this GitHub-only session. No test pass is claimed.
+
