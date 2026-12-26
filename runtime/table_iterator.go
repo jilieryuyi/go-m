@@ -1847,11 +1847,21 @@ func (it *validatingTableIterator) Close() error {
 	wasNextClose := it.closeAttemptedFromNext
 	it.closeAttemptedFromNext = false
 	if wasNextClose {
-		// The terminal Next already performed the first child Close attempt.
-		// Preserve this validator's one-shot deferral for the first explicit
-		// Close. If a nested owner also deferred, its marker remains intact;
-		// this boundary must report the retained diagnostic without consuming
-		// another descendant Close attempt.
+		// Next has already crossed an EOF cleanup boundary. If ownership is
+		// still retained, the first caller-driven Close must publish that
+		// diagnostic rather than immediately advancing a nested child's retry.
+		// The following explicit Close is a distinct retry boundary.
+		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+		if pending || stateErr != nil {
+			it.skipChildCloseOnce = true
+			if it.pendingChildErr == nil {
+				diagnostic := stateErr
+				if diagnostic == nil {
+					diagnostic = tableIteratorDeferredCleanupError{}
+				}
+				it.pendingChildErr = diagnostic
+			}
+		}
 	} else if it.terminalErr != nil || it.pendingChildErr != nil {
 		// A later explicit Close is a fresh retry boundary. Clear descendant
 		// Next-close provenance so the retained cleanup owner is reached now.
