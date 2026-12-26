@@ -1918,3 +1918,14 @@
 - [x] For Transform, Distinct, and LastN, return the stored terminalErr after recursively checking an attached child. Their finish methods capture the stable child cause before Close, so a second subtraction against closeErr is incorrect.
 - [ ] Run TestTableIteratorFinishPreservesNestedTerminalCause and the CloseError acceptance regression, then full go test ./... against exact main. Local Go execution unavailable; CI ignored.
 - Status: 2/3 checkpoints complete (67%). Runtime fix committed; execution pending.
+
+
+### P10-3556 — Reconcile SelectRows predicate-admission failure against current main (2026-12-26)
+
+- [x] Pin the repository snapshot: current remote `main` head is `6bc72f530ec9935dc276f6496f069f789d4242a6`; the latest supplied local full-suite report is not itself evidence about this exact commit.
+- [x] Inspect the existing `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback` in `runtime/table_iterator_test.go`: the rejection context is limited to `unsafe.Sizeof(Value{}) - 1`, expects zero callback entries, and asserts zero bytes consumed; retry admits exactly one tuple and Close refunds it.
+- [x] Inspect `fusedFilterTableIterator.next` in `runtime/table_iterator.go`: it reserves the first predicate tuple before calling the source iterator, retains the pending reservation across transient source failures, and refunds it on source error/EOF. The current source therefore contains the intended admission-before-source ordering from commit `8954c20f3eaf18586f9a8f617d7a925f1d0c59e5`.
+- [x] Preserve module-local test placement; no new test file and no speculative production change.
+- [ ] Run the focused predicate-admission regression and the remaining reported runtime failures against a local checkout at the exact SHA above; capture `git rev-parse HEAD` and complete test output before changing ownership semantics.
+- [ ] After focused tests, run `go test ./...` locally and record the actual result. Ignore CI completely.
+- Status: 4/6 checkpoints complete (66.7%). Current-main source and test contract are reconciled; execution is still pending because this GitHub connector session cannot run Go commands. No test pass is claimed.
