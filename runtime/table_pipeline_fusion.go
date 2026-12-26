@@ -231,19 +231,15 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				// preserve the handoff for the caller's explicit Close.
 				pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 				if pending || stateErr != nil {
-					// EOF has not yet crossed this fused owner's explicit cleanup
-					// boundary. Even an authoritative negative Close marker does
-					// not authorize Next to consume that boundary: retain the child
-					// and publish a cleanup-only handoff for the caller's Close.
+					// Retain the child and publish a cleanup-only handoff, but
+					// consume the first caller Close only when the descendant chain
+					// actually attempted Close during Next. Pending state alone is
+					// not proof that a Close boundary has already been crossed.
 					diagnostic := error(tableIteratorDeferredCleanupError{})
 					if stateErr != nil {
 						diagnostic = errors.Join(diagnostic, stateErr)
 					}
-					// The retained cleanup state publishes a distinct fused-owner
-					// handoff, independent of descendant Close-attempt provenance.
-					// The first caller Close consumes this boundary; the next
-					// explicit Close performs the actual child retry.
-					it.skipChildCloseOnce = true
+					it.skipChildCloseOnce = hasTableIteratorCloseAttempted(it.inner)
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
 					return Value{}, false, joinCleanupOnlyError{err: diagnostic}
 				}
@@ -633,11 +629,10 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					if stateErr != nil {
 						diagnostic = errors.Join(diagnostic, stateErr)
 					}
-					// Clean EOF with retained child cleanup publishes a distinct
-					// fused-owner handoff in both fusion orders. This boundary is
-					// independent of descendant Close-attempt provenance: the first
-					// caller Close consumes it, and the next Close retries the child.
-					it.skipChildCloseOnce = true
+					// Retained state publishes the handoff, while only actual
+					// descendant Close-attempt provenance may defer caller Close.
+					// Otherwise the first explicit Close must reach the child.
+					it.skipChildCloseOnce = hasTableIteratorCloseAttempted(it.inner)
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
 					return Value{}, false, joinCleanupOnlyError{err: diagnostic}
 				}
