@@ -7211,3 +7211,12 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Reused `runtime/table_window_test.go` and added coverage for successful retry/detachment after an initial failed child Close. No new test file.
 - Source and focused tests are committed; Go formatting and test execution remain unverified because the Windows runner currently fails to open hashed build-cache archives before tests start. CI ignored.
 - Status: 3/4 checkpoints (75%); exact-HEAD local Go validation pending.
+
+
+## 2026-12-26 — P10-3696: Forward cleanup lifecycle through stats instrumentation
+
+- The latest main change added cleanup-state and explicit-retry-boundary forwarding to statsTableIterator, which wraps plan iterators during materialization. Without forwarding, the outer EOF retry logic could not observe or reset the actual child ownership chain through the instrumentation layer.
+- Added focused regression coverage to the existing runtime/table_stats_test.go: pending child state is visible through the stats wrapper, explicit retry-boundary clearing reaches the child exactly once, completed state is reflected, and nil inner state is safe. No additional test file.
+- Implementation was already present in main commit e10879ed71921b0a24c2b0cc14a42c0386fdf800; this batch adds its regression and synchronizes the plan/progress records.
+- Validation: source inspection only. This GitHub-only session cannot execute Go commands or gofmt; focused and full tests remain pending. CI ignored; no pass claimed.
+- P10-3696: 3/4 checkpoints (75%); exact-HEAD executable validation is the remaining gate.

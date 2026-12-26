@@ -1196,3 +1196,49 @@ func TestTableIteratorFinishPreservesNestedTerminalCause(t *testing.T) {
 		})
 	}
 }
+
+
+type cleanupForwardingStatsIterator struct {
+	pending    bool
+	clearCalls int
+}
+
+func (*cleanupForwardingStatsIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (*cleanupForwardingStatsIterator) Close() error { return nil }
+
+func (it *cleanupForwardingStatsIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func (it *cleanupForwardingStatsIterator) tableIteratorClearCloseAttemptedFromNext() {
+	it.clearCalls++
+}
+
+// P10-3696: stats instrumentation must preserve the wrapped iterator cleanup
+// ownership and explicit-retry boundary during plan materialization.
+func TestStatsTableIteratorForwardsCleanupLifecycle(t *testing.T) {
+	inner := &cleanupForwardingStatsIterator{pending: true}
+	iterator := &statsTableIterator{inner: inner, stats: &TableExecutionStats{}}
+
+	if pending, stateErr := tableIteratorCleanupPendingSafely(iterator); stateErr != nil || !pending {
+		t.Fatalf("wrapped cleanup state = (pending:%t, err:%v), want pending without error", pending, stateErr)
+	}
+
+	clearTableIteratorCloseAttemptedFromNext(iterator)
+	if inner.clearCalls != 1 {
+		t.Fatalf("wrapped explicit-retry boundary calls = %d, want 1", inner.clearCalls)
+	}
+
+	inner.pending = false
+	if pending, stateErr := tableIteratorCleanupPendingSafely(iterator); stateErr != nil || pending {
+		t.Fatalf("wrapped completed cleanup state = (pending:%t, err:%v), want completed without error", pending, stateErr)
+	}
+
+	iterator.inner = nil
+	if pending, stateErr := tableIteratorCleanupPendingSafely(iterator); stateErr != nil || pending {
+		t.Fatalf("nil wrapped cleanup state = (pending:%t, err:%v), want completed without error", pending, stateErr)
+	}
+}

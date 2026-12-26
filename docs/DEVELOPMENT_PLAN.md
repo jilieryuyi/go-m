@@ -6535,3 +6535,12 @@
 - [x] Remove the dead fallback so the reported text cannot be manufactured by this validator path. Preserve real non-nil child cleanup diagnostics and the existing EOF deferral behavior.
 - [ ] Confirm the test workspace is running the updated main SHA, rerun randomized lazy/eager seeds 137–139, focused EOF Close retry regressions, adjacent Distinct/Group lifecycle tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: 2/3 checkpoints (67%). Dead-code cleanup committed; no runtime test pass claimed because Go execution is unavailable in this session.
+
+
+### P10-3696 — Forward cleanup lifecycle through table statistics instrumentation (2026-12-26)
+
+- [x] Trace the plan-materialization EOF retry path and identify statsTableIterator as an ownership-transparent instrumentation wrapper that previously hid the wrapped iterator cleanup-pending state and explicit retry-boundary reset.
+- [x] Add forwarding methods in runtime/table_stats.go so cleanup ownership and Close-attempt clearing reach the actual wrapped iterator; preserve nil-safe behavior.
+- [x] Add regression coverage to the existing runtime/table_stats_test.go for pending-state forwarding, explicit retry-boundary forwarding, completed-state forwarding, and nil inner state. No new test file.
+- [ ] Run gofmt, the focused stats/materialization EOF retry tests, adjacent fused pipeline cleanup tests, and go test ./... -json -timeout=300s on the exact resulting main SHA. Ignore CI.
+- Status: 3/4 checkpoints complete (75%). Implementation and grouped regression are committed; Go execution remains unavailable in this GitHub-only workspace, so no test pass is claimed.

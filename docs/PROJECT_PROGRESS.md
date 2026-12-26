@@ -4793,3 +4793,11 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Added `tableIteratorHasIndependentCloseCause`, which traverses single- and multi-cause unwrap chains and returns true only when a leaf cause differs from the recovered reservation history. Kept the conservative removal helper unchanged; used the new predicate only for Distinct marker decisions and parent recovered-diagnostic classification.
 - Added focused coverage to the existing `runtime/table_iterator_test.go` for exact history, contextual history-only wrappers, joined independent errors, and nested contexts.
 - Runtime commit: `e99b3bf2ff75fe129909f5a0d7137041e00c05b8`; regression-test commit: `85d9f9c84ed7c5507ceca787b22f49a659878b49`. gofmt and Go tests not run here; CI ignored and no pass claimed.
+
+
+## 2026-12-26 — P10-3696: Stats wrapper cleanup forwarding regression
+
+- Confirmed the materialization wrapper boundary: statsTableIterator must transparently forward both pending cleanup ownership and explicit Close-retry boundary resets to its inner iterator.
+- Added regression coverage in the existing stats module test file; no new test file or test-only source file was introduced.
+- Workstream: 3/4 checkpoints complete (75%); focused and full Go validation remain pending. Whole-project progress estimate is unchanged because this is lifecycle hardening within the existing Table/query-engine capability, not a new user-visible capability. Confidence in the unchanged estimate remains low pending the broader conformance inventory and exact-HEAD Go validation.
+- CI ignored.
