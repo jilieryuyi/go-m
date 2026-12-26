@@ -4418,21 +4418,6 @@ func (it *distinctTableIterator) releaseState() error {
 	return it.resourceReleaseErr
 }
 
-// recoveredReservationReleaseCloseMarker preserves the public cleanup
-// classification for direct Close callers when a successful refund retry
-// coexists with an independent completed child-close diagnostic. The original
-// byte-accounting failure is retained only for parent-side cause filtering;
-// it must not be replayed after the reservation has been released.
-func (it *distinctTableIterator) recoveredReservationReleaseCloseMarker(completedCloseErr error) error {
-	if it == nil || it.resourceReservation != nil || it.resourceReleaseHistoryErr == nil {
-		return nil
-	}
-	if tableIteratorHasIndependentCloseCause(completedCloseErr, it.resourceReleaseHistoryErr) {
-		return errDistinctReservationReleaseRecovered
-	}
-	return nil
-}
-
 func (it *distinctTableIterator) recoveredReservationCloseDiagnostic(completedCloseErr error) error {
 	if it == nil || it.resourceReservation != nil || it.resourceReleaseHistoryErr == nil {
 		return nil
