@@ -1,3 +1,10 @@
+## 2026-12-27 — P10-3734 follow-up 5: avoid duplicate pending probe after descendant Close
+
+- Latest user run: 295 failures. The three visible failures are: fused Project/Filter/Distinct first explicit Close loses its retained-cleanup diagnostic; an unmarked child pending at EOF is not surfaced by `finish`; nested validating EOF retry returns the first concrete close failure plus a synthetic retained-cleanup diagnostic instead of draining bounded retries.
+- Source trace: `deferChildCloseAfterAttempt` already recognizes a descendant Next-triggered Close attempt and preserves its diagnostic. The subsequent pre-Close probe in `finish` queried the wrapper's aggregate cleanup state, where `inner != nil` means ownership is retained even if the child attempt itself is already represented. It then appended a second synthetic pending diagnostic. The parent retry gate intentionally rejects pending-only diagnostics, so this duplicate sentinel prevented the concrete failed-Close retry path from running.
+- Change: gate the explicit cleanup-state pre-probe on there being no descendant Close-attempt marker. When a descendant already attempted Close, rely on the marker/diagnostic captured by `deferChildCloseAfterAttempt`; do not synthesize a second pending sentinel. Preserve the pre-probe for unmarked children that explicitly expose pending state.
+- Validation: source reasoning only. Go tests and gofmt are unavailable through this GitHub-only interface; CI ignored. Re-run the three reported tests plus the full suite locally. This change does not establish that the 295 failures are resolved.
+
 ## 2026-12-27 — P10-3734 follow-up 4: distinguish explicit pending state from unknown state
 
 - Latest user run: 297 failures. Visible regressions: the validating variant of `TestEOFChildCloseErrorIsNotDuplicatedByClosedNext`, plus two tests requiring an already-pending EOF child to be retained without another Close.

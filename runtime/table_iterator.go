@@ -1074,7 +1074,13 @@ func (it *validatingTableIterator) finish(err error) error {
 	// retained ownership, do not issue another Close in this EOF boundary.
 	// Unknown cleanup state is different: let the first real Close run so its
 	// concrete error is not replaced by a conservative synthetic diagnostic.
-	if err == nil && it.inner != nil {
+	if err == nil && it.inner != nil && !hasTableIteratorCloseAttempted(it.inner) {
+		// If a descendant already attempted Close during this Next boundary,
+		// deferChildCloseAfterAttempt has preserved that attempt and its concrete
+		// diagnostic. Probing the wrapper's aggregate cleanup state here would
+		// turn its retained child ownership into a second synthetic pending
+		// error, masking the concrete cause and preventing the parent's bounded
+		// EOF retry from recognizing the failed Close.
 		if _, observable := it.inner.(tableIteratorCleanupState); observable {
 			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 			if pending || stateErr != nil {
