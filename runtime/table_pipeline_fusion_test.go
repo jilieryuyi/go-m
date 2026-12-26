@@ -108,6 +108,55 @@ func TestFilterProjectDistinctFusesAndPreservesProjectedSemantics(t *testing.T) 
 	}
 }
 
+// A fused iterator can retain its child pointer after the child has
+// completed EOF cleanup. That ownership reference alone is not pending work:
+// the probe must reflect the child's cleanup state and the fusion's own
+// retained reservations/checkpoints.
+func TestFusedDistinctCleanupPendingReflectsChildStateNotOwnership(t *testing.T) {
+	builders := []struct {
+		name  string
+		build func(TableRowIterator) TableRowIterator
+	}{
+		{"project-filter-distinct", func(child TableRowIterator) TableRowIterator {
+			return &filterProjectDistinctTableIterator{inner: child}
+		}},
+		{"filter-project-distinct", func(child TableRowIterator) TableRowIterator {
+			return &filterThenProjectDistinctTableIterator{inner: child}
+		}},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			completedChild := &sliceTableIterator{}
+			iterator := builder.build(completedChild)
+			pending, stateErr := tableIteratorCleanupPendingSafely(iterator)
+			if stateErr != nil || pending {
+				t.Fatalf("completed child cleanup state = (pending=%t, err=%v), want false/nil", pending, stateErr)
+			}
+			if inner := fusedDistinctInner(iterator); inner != completedChild {
+				t.Fatalf("completed child detached during state probe: got %T, want retained child", inner)
+			}
+
+			pendingChild := &sliceTableIterator{rows: []Value{}}
+			iterator = builder.build(pendingChild)
+			pending, stateErr = tableIteratorCleanupPendingSafely(iterator)
+			if stateErr != nil || !pending {
+				t.Fatalf("pending child cleanup state = (pending=%t, err=%v), want true/nil", pending, stateErr)
+			}
+		})
+	}
+}
+
+func fusedDistinctInner(iterator TableRowIterator) TableRowIterator {
+	switch it := iterator.(type) {
+	case *filterProjectDistinctTableIterator:
+		return it.inner
+	case *filterThenProjectDistinctTableIterator:
+		return it.inner
+	default:
+		return nil
+	}
+}
+
 func TestFilterProjectDistinctIsRepeatable(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(4)}, RecordField{Name: "label", Value: TextValue("a")}),
