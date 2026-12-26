@@ -1358,7 +1358,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// independently retryable too, but an Equality-only failure must not
 	// promote an unrelated refund into durable recovery history.
 	if reservationCleanupErr != nil && !wasCloseCallFromNext {
-		if it.inner != nil || it.pendingChildErr != nil {
+		if it.inner != nil {
 			// A refund belongs to the same recovery sequence only while a
 			// source child still owns cleanup. A source that completed Close
 			// during this attempt (including one that returned a completed
