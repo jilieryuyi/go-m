@@ -156,6 +156,12 @@ func TestFusedDistinctCleanupPendingReflectsChildStateNotOwnership(t *testing.T)
 				name string
 				iter TableRowIterator
 			}{
+				{"filter", &filterTableIterator{inner: &sliceTableIterator{}}},
+				{"fused-filter", &fusedFilterTableIterator{inner: &sliceTableIterator{}}},
+				{"project-filter", &projectFilterTableIterator{inner: &sliceTableIterator{}}},
+				{"filter-project", &filterProjectTableIterator{inner: &sliceTableIterator{}}},
+				{"transform", &transformTableIterator{inner: &sliceTableIterator{}}},
+				{"distinct", &distinctTableIterator{inner: &sliceTableIterator{}}},
 				{"window", &windowTableIterator{inner: &sliceTableIterator{}}},
 				{"condition", &conditionTableIterator{inner: &sliceTableIterator{}}},
 				{"last-n", &lastNTableIterator{inner: &sliceTableIterator{}}},
