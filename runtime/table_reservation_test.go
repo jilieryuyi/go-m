@@ -974,6 +974,58 @@ func TestRetainedByteReservationTransferAndReservePreservesTokenAtomically(t *te
 }
 
 
+func TestRetainedByteReservationTransferAndReserveRollsBackOnSourceRefundFailure(t *testing.T) {
+	source := NewEvaluationContextWithLimits(nil, 100, 256)
+	destination := NewEvaluationContextWithLimits(nil, 100, 256)
+	reservation := newRetainedByteReservation(source)
+	if err := reservation.Reserve(64); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate a stale refund: the token still owns 64 bytes, but its source
+	// aggregate balance can no longer honor that refund.
+	if !source.releaseBytes(64) {
+		t.Fatal("test setup source refund failed")
+	}
+	if err := reservation.TransferAndReserve(destination, 32); err == nil {
+		t.Fatal("TransferAndReserve unexpectedly succeeded with an underfunded source")
+	}
+	if reservation.Context() != source || reservation.Bytes() != 64 {
+		t.Fatalf("failed transfer changed token owner=%p bytes=%d, want source=%p bytes=64",
+			reservation.Context(), reservation.Bytes(), source)
+	}
+	if got := source.BytesConsumed(); got != 0 {
+		t.Fatalf("source balance after rejected handoff = %d, want 0", got)
+	}
+	if got := destination.BytesConsumed(); got != 0 {
+		t.Fatalf("destination balance after successful rollback = %d, want 0", got)
+	}
+
+	// Repair the source aggregate balance and retry the same token. The
+	// rejected attempt must not have consumed or replaced any token ownership.
+	if err := source.consumeBytes(64); err != nil {
+		t.Fatalf("restore source aggregate balance: %v", err)
+	}
+	if err := reservation.TransferAndReserve(destination, 32); err != nil {
+		t.Fatalf("TransferAndReserve after source repair: %v", err)
+	}
+	if reservation.Context() != destination || reservation.Bytes() != 96 {
+		t.Fatalf("successful retry owner=%p bytes=%d, want destination=%p bytes=96",
+			reservation.Context(), reservation.Bytes(), destination)
+	}
+	if source.BytesConsumed() != 0 || destination.BytesConsumed() != 96 {
+		t.Fatalf("balances after retry: source=%d destination=%d, want 0/96",
+			source.BytesConsumed(), destination.BytesConsumed())
+	}
+	if err := reservation.Release(); err != nil {
+		t.Fatal(err)
+	}
+	if destination.BytesConsumed() != 0 {
+		t.Fatalf("destination retained %d bytes after release, want 0", destination.BytesConsumed())
+	}
+}
+
+
 func TestTransferRetainedReservationsAcrossContextsIsAtomic(t *testing.T) {
 	firstOwner := NewEvaluationContextWithLimits(nil, 100, 256)
 	secondOwner := NewEvaluationContextWithLimits(nil, 100, 256)
