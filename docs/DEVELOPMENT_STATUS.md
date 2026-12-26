@@ -6313,3 +6313,10 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Extended the existing `runtime/table_materialize_reservation_rollback_test.go`. The new regression injects a source Close/accounting interference during left materialization and observes that the exact same 64-byte token is presented to the NestedJoin cleanup stack for a second release attempt. No new test file was added.
 - Production commit: `61e4d601507ed843566c2cbba9fb7902b020f3d4`; regression commit: `9145219d3029a09083d2abf6b5e918021f2d4049`.
 - P10-3597 is now 4/6 (67%). The other five internal call sites (Group, AggregateTableColumn, Sort, RemoveColumns, Distinct) still need an ownership-preserving failure path. Go formatting and tests were not run in this GitHub session; no pass claimed. CI ignored.
+
+
+## 2026-12-26 follow-up — Repeated wrapper Close failure report
+
+- Rechecked the reported matching-rows/remove-rows/reverse-rows failures against current `main`. The current `runtime/table_iterator_test.go` blob is `8f9c7de58b016758258fbb1f33510af28f50c198`; its successful-retry switch contains all three concrete wrapper cases, and the failure assertion is currently at line 978 (the supplied report points to line 972).
+- This source/line mismatch indicates the supplied test output was produced from a different or older checkout than the current `main` snapshot. Do not change production Close behavior or duplicate the already-committed switch cases based on that stale-source report.
+- P10-3598 remains 3/4: the source correction is present on main, but exact-main local focused/full Go verification is still required. The GitHub session cannot execute Go commands; CI remains ignored.
