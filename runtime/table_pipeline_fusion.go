@@ -363,6 +363,9 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
 	resourceErr := errors.Join(it.distinct.releaseState(), callbackErr)
+	if it.inner == nil {
+		resourceErr = appendTableIteratorCloseError(resourceErr, it.distinct.recoveredReservationReleaseCloseMarker(it.closeErr))
+	}
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
@@ -663,6 +666,9 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
 	resourceErr := errors.Join(it.distinct.releaseState(), callbackErr)
+	if it.inner == nil {
+		resourceErr = appendTableIteratorCloseError(resourceErr, it.distinct.recoveredReservationReleaseCloseMarker(it.closeErr))
+	}
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
