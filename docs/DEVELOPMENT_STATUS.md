@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3670: Set Next-close provenance before cleanup invocation
+
+- Follow-up inspection found P10-3669's source test was ineffective: LocalGroup Next call sites set `closeAttemptedFromNext` only after invoking Close, while Close captures and clears the marker on entry.
+- Updated every Next-triggered LocalGroup Close call site to set the marker before invocation. The existing after-call marker assignments remain to preserve wrapper deferral/retry behavior.
+- Commit: `fbc376ac11f4317390f95b6e81f9cdb08cb4383a`.
+- Existing tests reused; no new test file.
+- Validation pending: GitHub-only environment cannot run gofmt or Go tests. No pass claimed; CI ignored.
+- P10-3670: 3/4 (75%).
+
 ## 2026-12-26 — P10-3669: Distinguish explicit-close and Next-triggered refund snapshots
 
 - The remaining condition treated all non-nil `closedResultErr` snapshots identically. That conflated an explicit Close followed by closed Next (whose refund diagnostic is expected to remain visible after recovery) with a Next-triggered final-row Close (where the completed row is published first and the repaired refund must not pollute the subsequent successful Close).
