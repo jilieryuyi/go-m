@@ -1171,11 +1171,10 @@ func (it *localGroupStreamingIterator) Close() error {
 	}
 	firstAttempt := !it.closed
 	// A completed nested Equality diagnostic is durable independently of
-	// retryable sibling cleanup. Remember its presence before Close can detach
-	// the Equality owner; it determines whether a recovered sibling refund
-	// remains part of the caller-visible diagnostic for this recovery sequence.
-	completedEqualityDiagnosticPending := it.candidateEquality != nil &&
-		(it.candidateEquality.cleanupErr != nil || it.candidateEquality.terminalErr != nil)
+	// retryable sibling cleanup. Determine whether one exists after invoking
+	// Equality Close below, because that attempt itself may complete an owner
+	// while publishing its diagnostic.
+	completedEqualityDiagnosticPending := false
 	// Preserve refund history when an explicit Close observes a previously
 	// failed refund alongside a still-reported child cleanup failure.
 	if it.reservationReleaseEverFailed && !wasCloseCallFromNext &&
@@ -1208,6 +1207,7 @@ func (it *localGroupStreamingIterator) Close() error {
 			// retryable cleanup. Close() returns only the current attempt error,
 			// while cleanupErr/terminalErr retain already-completed failures.
 			completedEqualityErr := errors.Join(equalityCleanupErr, it.candidateEquality.cleanupErr, it.candidateEquality.terminalErr)
+			completedEqualityDiagnosticPending = completedEqualityErr != nil
 			it.candidateEquality = nil
 			it.closeErr = appendTableIteratorCloseError(it.closeErr, completedEqualityErr)
 			equalityCleanupErr = nil
