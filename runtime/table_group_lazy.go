@@ -1189,7 +1189,6 @@ func (it *localGroupStreamingIterator) Close() error {
 	// attached until a later Close successfully finishes cleanup.
 	var equalityCleanupErr error
 	var childCleanupErr error
-	var sourceCleanupErr error
 	if it.candidateEquality != nil {
 		equalityCleanupErr = it.candidateEquality.Close()
 		// Equality can complete one nested cursor with a durable diagnostic
@@ -1311,7 +1310,6 @@ func (it *localGroupStreamingIterator) Close() error {
 				if pending {
 					// Keep only the child's still-pending cleanup diagnostic on
 					// this Close attempt; it is not a second cleanup failure.
-					sourceCleanupErr = errors.Join(sourceCleanupErr, cleanupAttemptErr)
 					childCleanupErr = errors.Join(childCleanupErr, cleanupAttemptErr)
 				} else {
 					// A completed child cleanup diagnostic is permanent history,
@@ -1335,7 +1333,10 @@ func (it *localGroupStreamingIterator) Close() error {
 	// the same explicit Close form one recovery sequence. Equality may remain
 	// independently retryable too, but an Equality-only failure must not
 	// promote an unrelated refund into durable recovery history.
-	if reservationCleanupErr != nil && sourceCleanupErr != nil && !wasCloseCallFromNext {
+	if reservationCleanupErr != nil && it.inner != nil && !wasCloseCallFromNext {
+		// The source remains attached only when its cleanup ownership still
+		// needs a later retry. This is the durable relationship the recovery
+		// diagnostic represents; an Equality-only retry leaves inner nil.
 		it.reservationRecoveryDiagnosticRequired = true
 	}
 	// Keep only the current refund attempt here. A successful retry must
