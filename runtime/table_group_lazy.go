@@ -1174,7 +1174,6 @@ func (it *localGroupStreamingIterator) Close() error {
 	// retryable sibling cleanup. Determine whether one exists after invoking
 	// Equality Close below, because that attempt itself may complete an owner
 	// while publishing its diagnostic.
-	completedEqualityDiagnosticPending := false
 	// Preserve refund history when an explicit Close observes a previously
 	// failed refund alongside a still-reported child cleanup failure.
 	if it.reservationReleaseEverFailed && !wasCloseCallFromNext &&
@@ -1205,8 +1204,6 @@ func (it *localGroupStreamingIterator) Close() error {
 		// Equality can complete one nested cursor with a durable diagnostic
 		// while retaining a different cursor for retry. Capture that completed
 		// diagnostic before deciding whether the Equality state stays attached.
-		completedEqualityDiagnosticPending = equalityCleanupErr != nil ||
-			it.candidateEquality.cleanupErr != nil || it.candidateEquality.terminalErr != nil
 		if !it.candidateEquality.hasPendingCleanup() {
 			// Completed nested iterator diagnostics survive alongside sibling
 			// retryable cleanup. Close() returns only the current attempt error,
@@ -1275,14 +1272,11 @@ func (it *localGroupStreamingIterator) Close() error {
 			// the caller's retry is successful once both owners are released.
 			// Keep history only for an isolated reservation failure, whose
 			// terminal diagnostic remains part of the iterator's contract.
-			if it.reservationRecoveryDiagnosticRequired && !completedEqualityDiagnosticPending {
-				// A source-only sibling retry has no completed Equality
-				// diagnostic to preserve, so the recovered refund is attempt
-				// history and must not make a successful Close fail. When a
-				// completed Equality diagnostic exists, keep the recovery
-				// classification so both independent diagnostics survive.
-				it.reservationRecoveryDiagnosticRequired = false
-			}
+			// Keep the recovery classification after the sibling child succeeds.
+			// The original refund failure was published together with a pending
+			// child-close failure; the caller's retry must not erase that
+			// independent historical diagnostic merely because the child has
+			// now released its resources.
 		} else {
 			// A retained reservation remains owned and retryable after a failed
 			// release. Preserve the first cleanup diagnostic as completed history
