@@ -6593,3 +6593,13 @@ User-provided failures were traced to current-main source and existing regressio
 - This repeated output is from a different/older checkout or stale test binary; it is not evidence that the current-main assertions failed. No source changes made this round.
 - Required local evidence: `git rev-parse HEAD`, `git status --short`, `git log -1 --oneline`. Synchronize to the above HEAD before rerunning focused tests and the full suite.
 - Go tests/gofmt not run here; no pass claimed. CI ignored. P10-3608 follow-up 35: 4/5 checkpoints (80%); awaiting synchronized local validation.
+
+
+## 2026-12-26 continuation — re-audit three-level LocalGroup retained-budget regression (P10-3608 follow-up 36)
+
+- Re-fetched `TestThreeNestedLocalGroupsTransferRetainedBudgetAcrossRetries` from current main; it is present in the existing `runtime/table_group_nested_close_lifecycle_test.go` at line 159. This regression must not be classified as absent or automatically stale.
+- Revalidated its current ownership expectations: Group retained tokens and eligible schema-index tokens transfer; LocalGroup-root, transfer-rejected, and pending-normalized schema tokens remain with the original context. The test accounts separately for published-value baseline and schema-cache refunds on Close.
+- Re-read `localGroupStreamingIterator.transferRetained` and Close in `runtime/table_group_lazy.go`; successful handoff clears attempt-local transfer diagnostics, while abandoned handoff and cleanup owners remain observable/retryable.
+- No production edit justified without the exact newest assertion and a synchronized local reproduction. Test remains grouped in the existing Group lifecycle file; no new test file.
+- Remote base inspected: `b4b3dd7d792554cc367b971c53f067f31567b45a`; plan update committed as `1c131e5fa8ccfb69dd263c73893498fd689498f3`.
+- Go tests/gofmt not run in this GitHub-only session; no pass claimed. CI ignored. P10-3608 follow-up 36: 4/5 checkpoints (80%); exact local failure and runtime verification pending.
