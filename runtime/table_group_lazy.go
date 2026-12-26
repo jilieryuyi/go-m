@@ -729,14 +729,11 @@ func (it *localGroupStreamingIterator) rechargeRetainedRows(context *EvaluationC
 		it.retainedReservation = newRetainedByteReservation(context)
 		if err := it.retainedReservation.Reserve(bytes); err != nil { return err }
 	} else if err := it.retainedReservation.Transfer(context); err != nil {
-		// A failed ownership handoff leaves the retained checkpoint and its
-		// original context intact. Keep the diagnostic as stable history as
-		// well as returning it attempt-locally: a later Close may successfully
-		// refund the old owner after its ledger is repaired, but that must not
-		// erase the fact that this iterator previously failed a cleanup handoff.
-		transferErr := fmt.Errorf("%w: group retained reservation transfer: %w", ErrTableRetainedResourceCleanup, err)
-		it.closeErr = appendTableIteratorCloseError(it.closeErr, transferErr)
-		return transferErr
+		// A failed handoff is attempt-local, not a completed cleanup failure.
+		// The exact token and old owner remain reachable for retry; if the
+		// source ledger is repaired, a later transfer can succeed and clean EOF
+		// must not replay this superseded attempt as historical Close state.
+		return fmt.Errorf("%w: group retained reservation transfer: %w", ErrTableRetainedResourceCleanup, err)
 	}
 	it.resourceContext = context
 	return nil
