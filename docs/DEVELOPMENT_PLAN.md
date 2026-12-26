@@ -5507,3 +5507,12 @@
 - [x] Keep the regression beside `TestNestedCloseSuppressesRecoveredReservationDiagnostic`; no additional test file and no production behavior change.
 - [ ] Run both nested-close regressions, `TestJoinDistinctGroupCloseRetriesAllReservationRefunds`, LocalGroup reservation-history/final-row retry tests, adjacent Join/Distinct/Group cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` against exact main SHA. Ignore CI.
 - Status: regression test committed; Go execution and formatting remain unverified in this GitHub-only session, which has no executable local worktree. No test pass claimed.
+
+
+### P10-3608 follow-up 106 — Make recovered-cause regression model the child contract precisely (2026-12-26)
+
+- [x] Re-audit follow-up 105 and correct its test double: the child Close result may be an aggregate (`recovered history + independent permanent cause`), while `tableIteratorRecoveredCloseDiagnostic` must identify only the recovered history, not return the whole aggregate.
+- [x] Assert the parent removes only that exact recovered cause from its cached completed-close diagnostic and retains the independent permanent cause; keep the regression in the existing `runtime/table_iterator_test.go`.
+- [x] Preserve the original exact-match regression and its LocalGroup contextual multi-error shape. No production-code change and no new test file.
+- [ ] Run the focused nested-close tests, `TestJoinDistinctGroupCloseRetriesAllReservationRefunds`, LocalGroup reservation-history/final-row retry tests, adjacent Join/Distinct/Group cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` against exact current main SHA. Ignore CI.
+- Status: regression test-double contract and assertions corrected and committed; Go execution and formatting remain unverified in this GitHub-only session. No test pass claimed.
