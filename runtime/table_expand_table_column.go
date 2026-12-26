@@ -84,10 +84,49 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 						return Value{}, false, err
 					}
 					if state, ok := it.nested.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
-						// The nested child may have reached EOF and returned a
-						// cleanup-only error. Preserve it as retryable cleanup rather
-						// than promoting it to this wrapper's terminal evaluation error.
-						return Value{}, false, it.finishCleanup(fmt.Errorf("nested iterator: %w", err))
+						// Nested EOF is local to this outer row, not EOF of the
+						// expansion itself. Retry the nested child's deferred Close
+						// here, then release this outer row and continue with the next
+						// source row (which may contain a right-only FullOuter row).
+						const maxNestedEOFCleanupRetries = 64
+						for attempt := 0; attempt < maxNestedEOFCleanupRetries; attempt++ {
+							clearTableIteratorCloseAttemptedFromNext(it.nested)
+							closeErr := it.closeNested()
+							pending, stateErr := tableIteratorCleanupPendingSafely(it.nested)
+							if stateErr != nil {
+								return Value{}, false, errors.Join(fmt.Errorf("nested iterator: %w", err), closeErr, stateErr)
+							}
+							if !pending && it.nested == nil {
+								// A completed Close diagnostic is retained by
+								// nestedCloseErr for the caller's eventual Close, but
+								// it must not discard subsequent outer rows.
+								if it.pendingOuterOwner != nil {
+									if releaseErr := releaseOwnedTableIteratorRow(it.pendingOuterOwner); releaseErr != nil {
+										return Value{}, false, releaseErr
+										}
+									it.pendingOuterOwner = nil
+								}
+								if it.pendingSourceOwner != nil {
+									if releaseErr := releaseOwnedTableIteratorRow(it.pendingSourceOwner); releaseErr != nil {
+										return Value{}, false, releaseErr
+										}
+									it.pendingSourceOwner = nil
+								}
+								it.pendingOuter = NullValue()
+								break
+							}
+							if attempt == maxNestedEOFCleanupRetries-1 {
+								return Value{}, false, errors.Join(
+									fmt.Errorf("nested iterator: %w", err),
+									closeErr,
+									fmt.Errorf("nested EOF cleanup remains pending after %d retries", maxNestedEOFCleanupRetries),
+								)
+							}
+						}
+						if it.nested != nil {
+							return Value{}, false, fmt.Errorf("nested iterator: %w", err)
+						}
+						continue
 					}
 					return Value{}, false, it.finish(fmt.Errorf("nested iterator: %w", err))
 				}
