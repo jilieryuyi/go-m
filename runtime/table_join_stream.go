@@ -971,7 +971,15 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 		// the generic terminal-error path, which would close it a second time
 		// during this same Next call.
 		var cleanupOnlyErr joinCleanupOnlyError
-		if errors.As(err, &cleanupOnlyErr) {
+		// A validating probe can finish EOF cleanup with a stable Close
+		// diagnostic after relinquishing all resources. Its Next result is
+		// then an ordinary error rather than joinCleanupOnlyError, but the
+		// recursive Next-close provenance and absence of a terminal read cause
+		// still identify a durable EOF cleanup outcome. Preserve that outcome
+		// for Group and other consumers instead of promoting it to a read error.
+		completedEOFSignal := hasTableIteratorCloseAttempted(it.left) &&
+			tableIteratorStableTerminalError(it.left) == nil
+		if errors.As(err, &cleanupOnlyErr) || completedEOFSignal {
 			it.leftDone = true
 			it.pendingChildErr = err
 			pending, stateErr := tableIteratorCleanupPendingSafely(it.left)
