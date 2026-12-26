@@ -1205,14 +1205,20 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 		attemptErr := closeTableIteratorOnceAttempt(&it.left, &it.closeErr)
 		if attemptErr != nil {
 			if it.left == nil {
-				// This attempt completed cleanup but reported a stable
-				// diagnostic. It is no longer pending child work; let the
-				// terminal path close the Join and cache the diagnostic.
+				// The child relinquished its cleanup ownership but returned a
+				// stable diagnostic. This preflight runs before next installs its
+				// terminal-error defer, so finalize Join-owned reservations here.
 				it.leftCloseComplete = true
 				it.pendingChildErr = nil
-			} else {
-				it.pendingChildErr = attemptErr
+				_ = it.Close()
+				aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, it.closeCleanupErr)
+				if aggregate != nil {
+					it.closedResultErr = cacheTableIteratorResult(&it.closedResultErr, joinCleanupOnlyError{err: aggregate})
+					return Value{}, false, it.closedResultErr
+				}
+				return Value{}, false, nil
 			}
+			it.pendingChildErr = attemptErr
 			return Value{}, false, joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", attemptErr)}
 		}
 		it.pendingChildErr = nil
@@ -1496,9 +1502,17 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 		}
 		ok, err := it.loadLeft(ctx)
 		if err != nil {
-			// loadLeft already attempted the EOF child Close. Preserve that
-			// attempt-local diagnostic; a later Next or explicit Close owns
-			// the retry, never a second attempt in this same call.
+			// A completed EOF child Close is terminal for this Join. Unlike a
+			// genuinely pending child cleanup, no later retry can change the
+			// diagnostic; close Join-owned build/index reservations now. This
+			// path is inside the terminal defer, so mark it as cleanup-only to
+			// preserve the diagnostic without treating it as a source read error.
+			var cleanupOnlyErr joinCleanupOnlyError
+			if errors.As(err, &cleanupOnlyErr) && it.leftDone &&
+				it.left == nil && it.leftCloseComplete && it.pendingChildErr == nil {
+				_ = it.Close()
+				cleanupOnlyResult = true
+			}
 			return Value{}, false, err
 		}
 		if ok {
