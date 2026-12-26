@@ -1070,28 +1070,14 @@ func (it *validatingTableIterator) finish(err error) error {
 		}
 	}
 
-	// If the child explicitly exposes cleanup state and already reports
-	// retained ownership, do not issue another Close in this EOF boundary.
-	// Unknown cleanup state is different: let the first real Close run so its
-	// concrete error is not replaced by a conservative synthetic diagnostic.
-	if err == nil && it.inner != nil && !hasTableIteratorCloseAttempted(it.inner) &&
-		!tableIteratorCloseAttemptStateKnown(it.inner) {
-		// An explicit close-attempt marker returning false proves that this
-		// EOF boundary has not yet called the child's Close. Let the normal
-		// Close path make that first attempt. For legacy children without
-		// provenance, retain the conservative pending-state probe: they may
-		// have performed an unreported Next-triggered Close already.
-		if _, observable := it.inner.(tableIteratorCleanupState); observable {
-			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-			if pending || stateErr != nil {
-				diagnostic := stateErr
-				if diagnostic == nil {
-					diagnostic = fmt.Errorf("%w: child cleanup remains pending", ErrTableRetainedResourceCleanup)
-				}
-				it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
-				it.skipChildCloseOnce = true
-			}
-		}
+	// A clean EOF is the first reliable cleanup boundary unless the owned
+	// chain positively reports a prior Next-triggered Close. Pending resource
+	// state alone is not evidence that Close was attempted: legacy iterators
+	// may expose pending ownership before their first Close. Let Close make
+	// that first attempt and preserve its concrete diagnostic for retry.
+	if err == nil && it.inner != nil && hasTableIteratorCloseAttempted(it.inner) {
+		// deferChildCloseAfterAttempt above retained the already-attempted child;
+		// this EOF boundary must not repeat the same Close while unwinding.
 	}
 
 	closeErr := it.Close()
@@ -1451,66 +1437,6 @@ func (it *validatingTableIterator) tableIteratorCloseAttempted() bool {
 	// propagating that result; expose the nested attempt to the parent so it
 	// does not immediately retry the same child Close in this Next call.
 	return it != nil && (it.closeAttemptedFromNext || hasTableIteratorCloseAttempted(it.inner))
-}
-
-// tableIteratorCloseAttemptStateKnown reports whether the owned child chain
-// exposes provenance for a Next-triggered Close attempt. A known false state
-// is materially different from an unknown legacy iterator: the former is safe
-// to Close for the first time at this EOF boundary.
-func tableIteratorCloseAttemptStateKnown(iterator TableRowIterator) bool {
-	if iterator == nil {
-		// A missing child has no Close attempt whose provenance could be unknown.
-		return true
-	}
-	// Keep this traversal aligned with hasTableIteratorCloseAttempted: every
-	// adapter that owns a child must preserve the distinction between a
-	// known-unattempted child and a legacy child with unknown provenance.
-	switch it := iterator.(type) {
-	case *validatingTableIterator:
-		return true
-	case *conditionTableIterator:
-		return tableIteratorCloseAttemptStateKnown(it.inner)
-	case *tableViewIterator:
-		return tableIteratorCloseAttemptStateKnown(it.inner)
-	case *windowTableIterator:
-		return tableIteratorCloseAttemptStateKnown(it.inner)
-	case *filterTableIterator:
-		return tableIteratorCloseAttemptStateKnown(it.inner)
-	case *transformTableIterator:
-		return tableIteratorCloseAttemptStateKnown(it.inner)
-	case *projectFilterTableIterator:
-		return tableIteratorCloseAttemptStateKnown(it.inner)
-	case *filterProjectTableIterator:
-		return tableIteratorCloseAttemptStateKnown(it.inner)
-	case *fusedFilterTableIterator:
-		return tableIteratorCloseAttemptStateKnown(it.inner)
-	case *lastNTableIterator:
-		return tableIteratorCloseAttemptStateKnown(it.inner)
-	case *deferredTableIterator:
-		return tableIteratorCloseAttemptStateKnown(it.inner)
-	case *transformColumnsTableIterator:
-		return tableIteratorCloseAttemptStateKnown(it.inner)
-	case *expandListColumnIterator:
-		return tableIteratorCloseAttemptStateKnown(it.inner)
-	case *expandTableColumnIterator:
-		// Both independently owned branches must expose provenance before the
-		// combined iterator can claim its aggregate state is known.
-		return tableIteratorCloseAttemptStateKnown(it.outer) && tableIteratorCloseAttemptStateKnown(it.nested)
-	case *groupLazyIterator:
-		return true
-	case *localGroupStreamingIterator:
-		return true
-	case *filterThenProjectDistinctTableIterator:
-		return tableIteratorCloseAttemptStateKnown(it.inner)
-	case *filterProjectDistinctTableIterator:
-		return tableIteratorCloseAttemptStateKnown(it.inner)
-	case *projectDistinctTableIterator:
-		return tableIteratorCloseAttemptStateKnown(it.inner)
-	case *distinctTableIterator:
-		return tableIteratorCloseAttemptStateKnown(it.inner)
-	}
-	_, known := iterator.(interface{ tableIteratorCloseAttempted() bool })
-	return known
 }
 
 func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
