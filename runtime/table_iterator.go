@@ -789,7 +789,17 @@ func isTableIteratorDeferredCleanupError(err error) bool {
 }
 
 func isOnlyTableIteratorDeferredCleanupError(err error) bool {
-	return err != nil && sameTableIteratorCloseCauses(err, tableIteratorDeferredCleanupError{})
+	if err == nil {
+		return false
+	}
+	// Closed Next results are wrapped in joinCleanupOnlyError. Inspect the
+	// cleanup payload rather than comparing the outer classification wrapper:
+	// that wrapper intentionally preserves its own diagnostic identity.
+	var cleanupOnly joinCleanupOnlyError
+	if errors.As(err, &cleanupOnly) && cleanupOnly.err != nil {
+		err = cleanupOnly.err
+	}
+	return sameTableIteratorCloseCauses(err, tableIteratorDeferredCleanupError{})
 }
 
 func closeTableIteratorOnce(inner *TableRowIterator, closed *bool, closeErr *error) error {
@@ -1809,7 +1819,11 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
 		}
-		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+		// A terminal Next result may already include a child Close failure
+		// that was retained as pendingChildErr rather than promoted to closeErr.
+		// Exclude both attempt-local cleanup fields for concurrent waiters.
+		stable := removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+		return removeTableIteratorCloseCause(stable, it.pendingChildErr)
 	case *conditionTableIterator:
 		return tableIteratorStableTerminalError(it.inner)
 	case *tableViewIterator:
@@ -2555,7 +2569,9 @@ func (it *fusedFilterTableIterator) releasePendingCallbackArgument() error {
 
 func (it *fusedFilterTableIterator) tableIteratorCleanupPending() bool {
 	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
-	return childPending || childStateErr != nil || it.pendingSourceRowOwned || it.publishedRowOwned ||
+	// The wrapper owns the child reference until Close detaches it, even when
+	// the child's own probe says that it has no internal cleanup work.
+	return it.inner != nil || childPending || childStateErr != nil || it.pendingSourceRowOwned || it.publishedRowOwned ||
 		it.pendingCallbackArgumentReservation != nil || len(it.callbackArgumentReservations) > 0
 }
 
