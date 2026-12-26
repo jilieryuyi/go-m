@@ -74,6 +74,20 @@ func TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds(t *te
 				if nestedTable == nil { t.Fatalf("matches at row %d contains nil table", rowIndex) }
 				return nestedTable.RowCount()
 			}
+			assertNestedPayload := func(rowIndex int, field, want string) {
+				t.Helper()
+				nestedValue, found, fieldErr := joined.rows[rowIndex].FieldWithContext("matches", NewEvaluationContext())
+				if fieldErr != nil { t.Fatalf("read nested join payload at row %d: %v", rowIndex, fieldErr) }
+				if !found { t.Fatalf("nested join output row %d is missing matches field", rowIndex) }
+				nestedTable, ok := nestedValue.Table()
+				if !ok || nestedTable == nil { t.Fatalf("matches at row %d is not a valid table", rowIndex) }
+				if nestedTable.RowCount() != 1 { t.Fatalf("matches at row %d has %d rows, want one", rowIndex, nestedTable.RowCount()) }
+				value, valueFound, valueErr := nestedTable.rows[0].FieldWithContext(field, NewEvaluationContext())
+				if valueErr != nil || !valueFound { t.Fatalf("nested field %q at row %d: value=%v found=%v err=%v", field, rowIndex, value, valueFound, valueErr) }
+				if got, textOK := value.Text(); !textOK || got != want {
+					t.Fatalf("nested field %q at row %d = %v, want %q", field, rowIndex, value, want)
+				}
+			}
 			assertOuterFieldKind := func(rowIndex int, name string, want Kind) {
 				t.Helper()
 				value, found, fieldErr := joined.rows[rowIndex].FieldWithContext(name, NewEvaluationContext())
@@ -102,12 +116,16 @@ func TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds(t *te
 				}
 				assertOuterFieldKind(joined.RowCount()-1, "id", KindNull)
 				assertOuterFieldKind(joined.RowCount()-1, "leftPayload", KindNull)
+				assertNestedPayload(joined.RowCount()-1, "rightPayload", "right")
 			case JoinKindRightOuter, JoinKindRightAnti:
 				if got := readNestedRowCount(joined.RowCount()-1); got != 1 {
 					t.Fatalf("right-only nested table row count = %d, want 1", got)
 				}
 				assertOuterFieldKind(joined.RowCount()-1, "id", KindNull)
 				assertOuterFieldKind(joined.RowCount()-1, "leftPayload", KindNull)
+				if test.kind == JoinKindRightOuter {
+					assertNestedPayload(joined.RowCount()-1, "rightPayload", "right")
+				}
 			}
 			// Inspect the lazy expansion cursor separately from the eager
 			// wrapper, which materializes it. This identifies whether rows are
