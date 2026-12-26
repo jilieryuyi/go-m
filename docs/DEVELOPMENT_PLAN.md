@@ -4402,3 +4402,13 @@
 
 - [x] Replace positional builder entries with keyed fields so optional `closeExcludesTerminal` no longer depends on positional arity; preserve the fused Distinct cleanup-only contract explicitly.
 - [ ] Run gofmt, focused iterator tests, and full `go test ./... -json -timeout=300s` on this main revision. GitHub-only session cannot execute Go; no pass claimed. CI ignored.
+
+
+### 2026-12-26 — latest main iterator test compile repair checkpoint
+
+- [x] Pin the checked branch tip as `0c3daf531410beeff700446e56696df630700854`; inspect the preceding production/test commits and the exact current `runtime/table_iterator_test.go` builder block.
+- [x] Confirm `TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies` now uses keyed builder fields, explicitly setting `closeExcludesTerminal: true` only for the two fused Distinct variants. This removes the positional-literal arity hazard reported by the latest compile failure while preserving the intended Close contract.
+- [x] Confirm the regression remains colocated in `runtime/table_iterator_test.go`; no test file was added.
+- [ ] Run gofmt, the focused iterator test, adjacent iterator lifecycle tests, and full `go test ./... -json -timeout=300s` against this exact SHA. This GitHub-only session cannot execute Go commands; no test pass is claimed. Ignore CI.
+- Status: 3/4 source/checkpoint items complete (75%); source-level compile repair is present on main, runtime verification remains pending.
+- Checked main SHA: `0c3daf531410beeff700446e56696df630700854`.
