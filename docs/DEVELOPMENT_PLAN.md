@@ -1470,6 +1470,7 @@
 
 - [x] 根据本轮三个失败用例拆分问题：MatchTracking 用例在单一 16-byte token 下调用 owner `releaseBytes(16)`，并未建立“前一 reservation 退款成功、后一 reservation 退款失败”的真实场景；同一文件已有 P10-3501 双 reservation 模式可复用。
 - [x] 修复稀疏 lazy row 的预算重试：归一化遇到 transient byte-budget error 时保留当前 validator 已建立的 schema index reservation，只释放嵌套 child 的临时缓存；重试时 schema index 与 pending row 可一并迁移，避免失败 context 的索引被提前退款或重建。
+- [x] 修复 pending-row schema index 的跨 context 转移：root validator 平时保留公共 cursor schema index 的原 owner；但当 `hasPendingRow` 表示存在尚未发布的行时，该 index 属于重试检查点，必须与 pending row 一起迁移到 retry context。
 - [x] 修正 `TestStreamJoinRetriesMatchTrackingRefundAfterRightTailPublication`：先分别 reserve 16-byte build snapshot 与 match bitmap，将 snapshot token 交给 Join，再扣减 owner 的 16-byte 聚合余额。尾行提交先成功退 snapshot，再按预期失败退 match bitmap；保留原文件，不新增测试文件。
 - [x] 定位 EOF/FullOuter 重试卡死的嵌套根因：`deferChildCloseAfterAttempt` 依据历史 `hasTableIteratorCloseAttempted`，在每次传播 cleanup-only 错误时反复重置 `skipChildCloseOnce`；父 Join 每次 Close retry 都被子 validator 再次跳过，旧 `pendingChildErr` 因而循环保留。
 - [x] 修复 `validatingTableIterator.next` 成功边界：成功返回后通过 `tableIteratorCleanupPendingSafely(inner)` 检查真实的传递清理状态；仅当无 pending 清理且无状态错误时，才清除 `skipChildCloseOnce` 和 `pendingChildErr`。不使用 `hasTableIteratorCloseAttempted` 判断是否完成，因为它表示历史上是否尝试过 Close，而不是清理是否仍 pending。
@@ -1478,4 +1479,4 @@
 - [ ] 继续审查其他透明包装器的 cleanup-state 透传，逐类确认 Close 后的 child/resource 所有权；不以缺少接口的保守 pending 作为最终实现。
 - [ ] 在用户本地同步最新 main 后运行三个失败用例，确认 EOF retry 返回 clean EOF，FullOuter 在 Close retry 后恢复 RightTail，match reservation fault injection 在预期阶段失败。
 - [ ] 运行相邻 EOF probe close retry、right/full outer tail、reservation refund 定向测试；随后运行 Runtime 与 `go test ./... -json -timeout=300s`。仅采信本地结果，忽略 CI。
-- 状态：7/10（70%）。Join EOF cleanup retry 已补上嵌套 validator 的 Close 重试；pending-output 测试已调整为符合 Join 保留 lazy payload thunk 的契约；本轮另修复 transient normalization budget failure 提前释放当前 schema index 的问题。透明包装器审查和本地 Go 测试仍未完成，不声称通过。
+- 状态：8/11（72.7%）。Join EOF cleanup retry 已补上嵌套 validator 的 Close 重试；pending-output 测试已调整为符合 Join 保留 lazy payload thunk 的契约；本轮修复 transient normalization budget failure 提前释放 schema index，并使未发布 pending row 的 root schema index 随重试检查点迁移。透明包装器审查和本地 Go 测试仍未完成，不声称通过。
