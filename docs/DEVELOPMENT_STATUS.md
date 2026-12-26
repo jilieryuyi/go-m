@@ -5999,3 +5999,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Updated filterTableIterator.finish in runtime/table_iterator.go to snapshot tableIteratorStableTerminalError(it.inner) before calling Close, falling back to the incoming error only if no stable child terminal cause exists. The existing composition acceptance test already asserts that LastError contains both causes while CloseError contains only the close cause; reused it without adding a file.
 - Production commit: 03802c0a6180b108b08263eb4911824b868958c7.
 - Go tests and gofmt were not executed in this GitHub-only workspace. The fix is source-reviewed but not locally verified; CI ignored.
+
+
+## 2026-12-26 continuation — Broaden stable terminal-cause preservation
+
+- A follow-up audit found the same direct terminalErr assignment in fused Filter, Filter→Project, Transform, and Distinct. Updated each finish path to snapshot tableIteratorStableTerminalError(inner) before Close, falling back to the incoming error only when no stable child cause exists. Added Distinct to the stable-terminal wrapper traversal.
+- LastN had a similar boundary: it stored an upstream joined Next+Close result before closing/detaching the source. Its finish path now captures the stable source read cause first.
+- Added TestTableIteratorFinishPreservesNestedTerminalCause to the existing runtime/table_stats_test.go. It covers Filter, fused Filter, Filter→Project, Transform, Distinct, and LastN, checking that stable terminal diagnostics retain the read cause while nested CloseError contains only the independent close cause.
+- Commits: 874405103872eec12d44c3f67a1e06989cc51032 (operator wrappers), aec91a7d30fb69ca77cec9b95732933172666538 (LastN), ef0a71b644078d114752469ed4f29f0f90cfe443 (regression).
+- Tests/gofmt were not run in this GitHub-only workspace; no pass claimed. CI ignored.
