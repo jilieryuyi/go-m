@@ -1,3 +1,12 @@
+### P10-3731 — Verify empty-table EOF through the public validating boundary (2026-12-26)
+
+- [x] Extend the existing slice-iterator lifecycle test to exercise `NewTable(..., nil).Iterate()`, not only the leaf `sliceTableIterator`.
+- [x] Assert that after the first EOF, the public validating iterator reports no pending cleanup and explicit Close succeeds. This protects the exact wrapper boundary used by Join's empty probe input.
+- [x] Keep the regression in `runtime/table_iterator_test.go`; no additional test file.
+- [ ] Run the leaf and validating empty-table lifecycle cases together with both reported right-tail regressions. If either Join test still reports pending cleanup, inspect the exact child wrapper state rather than broadening the slice fix.
+- [ ] Run adjacent Join cleanup tests and the local Go suite; ignore CI.
+- Status: 3/5 checkpoints (60%). Regression committed; local Go execution remains unavailable, so runtime behavior is not claimed as verified.
+
 ### P10-3730 — Release empty materialized probe slices at EOF (2026-12-26)
 
 - [x] Trace the two right-tail failures to the empty `sliceTableIterator` ownership edge: unlike a non-empty slice, an empty non-nil row slice has no final row to trigger the existing eager release path. The validator therefore sees cleanup pending at EOF and correctly defers Close, blocking the Join tail on the first demand.
