@@ -35,3 +35,12 @@
 - Fixed `runtime/table_iterator.go` by assigning `cleanupOnly := errors.As(err, &cleanupOnlyErr)` and using that classification for the terminal-error branch and cleanup retry branch.
 - Commit: `12b33ac563ff984a92eaef2d52491bb5fa5c9cf3`.
 - This is a source-level correction only. No Go compiler, gofmt, focused tests, or full tests were run in this environment; do not infer success. CI remains ignored.
+
+
+## 2026-12-27 — P10-3729: preserve deferred cleanup-only EOF
+
+- The latest local failures exposed an over-eager retry: fused Filter/Project/Distinct and the validator finish path called `retryTableIteratorEOFCleanup` even when the incoming cleanup-only error was the synthetic `tableIteratorDeferredCleanupError`. That marker is an intentional ownership handoff and must remain observable from `Next`; the caller's explicit `Close` is the next retry boundary.
+- Updated both fused iterator Next paths and `validatingTableIterator.finish` to return/preserve synthetic deferred markers without draining them. Concrete cleanup failures still use bounded EOF retry. This follows the contract already documented beside `tableIteratorDeferredCleanupError` in `runtime/table_iterator.go`.
+- Commits: `eef91b14997253a8142a6c65ecb311ccac9de9fb` (fused owners), `7a3ee73382e2ede2d180313cd605c08a0f9eb7db` (validator).
+- Existing regressions in `runtime/table_pipeline_fusion_test.go` and `runtime/table_pipeline_randomized_differential_test.go` cover the reported behavior; no new test file added.
+- Local Go tests, compiler, and gofmt are unavailable in this GitHub-only execution environment. This patch is source-reviewed only; no pass is claimed. Ignore CI as requested. P10-3729 remains 4/5 (80%), pending local focused and full-suite validation.
