@@ -4782,3 +4782,14 @@
 - [ ] Obtain a test run from a checkout whose `HEAD` is `7b58c076e028eedb78d14dbf7784f68bc1c4a784` or later; then investigate any failures that remain in that exact source state. Do not change runtime behavior or further weaken assertions based on a stale test binary/tree.
 - [ ] Run gofmt and focused/full Go tests in a Go-enabled environment. Go execution unavailable in this session; no test pass claimed. Ignore CI.
 - Status: source/report mismatch diagnosed; local verification pending (3/5 checkpoints complete, 60%).
+
+
+### P10-3608 follow-up 31 — audit nested Group/Distinct/Join cleanup and reservation handoff (2026-12-26)
+
+- [x] Audit LocalGroupStreaming and GroupLazy Close paths for retryable reservation refunds, child Close ownership, and cleanup-pending propagation.
+- [x] Audit Distinct Close/releaseState and fused ProjectDistinct cleanup: child ownership remains attached while child cleanup is pending; callback/equality/index tokens remain reachable when refund fails; successful retry can clear only attempt-local cleanup state.
+- [x] Audit StreamJoin Close and cleanup-pending state: owned probe-row release is attempted before detaching its validator; completed child Close is not replayed; child handle is retained only when needed for row-refund retry; Join's own retained tokens are retried independently.
+- [x] Audit subtree reservation traversal across validating/deferred/filter/project/transform/expand/Group/Distinct/Join wrappers. It collects each known retained owner and delegates to deduplicating, globally ordered token locking plus aggregate atomic context transfer.
+- [x] Cross-check existing regression coverage for nested Join → Group → Distinct cleanup, independent multi-phase refunds, failed aggregate handoff, and retry into a healthy context. No reproducible source defect identified in this pass; no speculative runtime edits made.
+- [ ] Run focused lifecycle/transfer tests and the full Go suite against synchronized main; Go execution unavailable in this session, so runtime behavior remains unverified. Ignore CI.
+- Status: source-level ownership audit complete; no new defect substantiated; synchronized local verification pending (5/6 checkpoints complete, 83%).
