@@ -790,15 +790,9 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		// its iterator; retry the row release before child Close next time.
 		it.skipChildCloseOnce = false
 		it.pendingChildErr = sourceRowErr
-	} else if it.skipChildCloseOnce {
-		// This fused owner holds the one-shot handoff independently of the
-		// descendant's attempt marker. Consume it here; a later Close is the
-		// distinct boundary that retries the retained child.
-		it.skipChildCloseOnce = false
-		if it.pendingChildErr == nil {
-			it.pendingChildErr = tableIteratorDeferredCleanupError{}
-		}
 	} else {
+		// Close is a distinct caller-owned cleanup boundary. Consume any
+		// Next-published handoff marker, then retry the retained child now.
 		it.skipChildCloseOnce = false
 		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	}
