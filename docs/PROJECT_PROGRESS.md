@@ -5,13 +5,21 @@
 - [ ] Run `go test ./runtime -run "^$"` on the new main HEAD. If the same diagnostics persist, capture `git rev-parse HEAD` and `git status --short` from the exact test workspace; the report then conclusively comes from a different checkout or stale worktree.
 - Status: 2/3 checkpoints complete (66.7%). GitHub source update committed; this session cannot execute Go or inspect the external test workspace. No test pass claimed. CI ignored.
 
-## 2026-12-26 — P10-3675: Pinpoint stale LocalGroup test checkout
+## 2026-12-26 — P10-3675: Verify LocalGroup close provenance field placement
 
-- [x] Compared the nine reported compiler-error locations with current `main`: each current location is exactly four lines later, matching the four-line field/comment addition in commit `36b18c6f41f3cb8d75a0b7c447302ed5e446c0be`.
-- [x] Inspected that commit's diff: it adds only the two provenance comments and the `closeCallFromNext` / `lastCloseWasNext` fields to `localGroupStreamingIterator`. The commit is in current main's history.
-- [x] Re-read the current struct; both fields are present. No duplicate source edit is warranted.
-- [ ] Confirm the test runner's HEAD is at or beyond `36b18c6f41f3cb8d75a0b7c447302ed5e446c0be` and the working tree does not contain a stale version of `runtime/table_group_lazy.go`; then run compile-only and resume focused/full tests.
-- Status: 3/4 checkpoints complete (75%). GitHub state verified; this session cannot inspect the user's local checkout or execute Go. No test pass claimed. CI ignored.
+- [x] Compared the reported selector-use locations with the parent source of the field-restoration commit.
+- [x] Confirmed the parent declaration placed the fields on `groupLazyIterator`, while `localGroupStreamingIterator` lacked them. The compiler errors were genuine for that source revision.
+- [x] Confirmed commit `36b18c6f41f3cb8d75a0b7c447302ed5e446c0be` adds both fields to the correct LocalGroup struct and is in current main ancestry.
+- [ ] Compile and run focused tests against current main; inspect local HEAD/worktree only if the same diagnostics persist.
+- Status: 3/4 checkpoints complete (75%). This corrects the earlier overstatement that the line offset alone proved a stale checkout. No local Go execution or test pass claimed. CI ignored.
+
+## 2026-12-26 — P10-3677: Correct LocalGroup compile-failure diagnosis
+
+- [x] Verified all nine reported selector references at the exact line numbers in the parent source of the field-restoration commit.
+- [x] Located the similarly named fields on `groupLazyIterator`; verified they were missing specifically from `localGroupStreamingIterator`.
+- [x] Verified commit `36b18c6f41f3cb8d75a0b7c447302ed5e446c0be` adds the fields to the correct struct and current main retains them there.
+- [ ] Run compile-only and focused LocalGroup cleanup/retry tests on current main.
+- Status: 3/4 checkpoints complete (75%). Diagnosis corrected; source is present on GitHub, but this session cannot execute Go or inspect the user's local workspace. No test pass claimed. CI ignored.
 
 ## 2026-12-26 — P10-3674: Restore LocalGroup close provenance fields
 
