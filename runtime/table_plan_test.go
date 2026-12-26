@@ -55,7 +55,7 @@ func TestTablePlanDescribesProjectionAndFusedFilters(t *testing.T) {
 		t.Fatalf("source child = %#v", projectNode.Children)
 	}
 	// The source node describes the source's own schema. It is expected to
-	// retain "name"; only the Project node describes the narrowed row shape.
+	// retain "name"; only the SelectColumns node describes the narrowed row shape.
 	sourceNode := projectNode.Children[0]
 	if len(sourceNode.OutputColumns) != 2 || sourceNode.OutputColumns[0] != "id" || sourceNode.OutputColumns[1] != "name" {
 		t.Fatalf("source schema = %#v", sourceNode.OutputColumns)
@@ -65,7 +65,7 @@ func TestTablePlanDescribesProjectionAndFusedFilters(t *testing.T) {
 		projectNode.ColumnLineage[0].SourceName != "id" {
 		t.Fatalf("projection column lineage = %#v", projectNode.ColumnLineage)
 	}
-	if got := filtered.Explain(); got != "Filter (predicates=2) [id]\n  Project (columns=id) [id] {lineage: id<-id}\n    LazySource (repeatable iterator factory) [id, name]" {
+	if got := filtered.Explain(); got != "Filter (predicates=2) [id]\n  SelectColumns (columns=id) [id] {lineage: id<-id}\n    LazySource (repeatable iterator factory) [id, name]" {
 		t.Fatalf("unexpected Explain output:\n%s", got)
 	}
 }
