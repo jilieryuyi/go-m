@@ -440,3 +440,83 @@ func releaseRetainedReservations(reservations []*retainedByteReservation, operat
 	}
 	return cleanupErr
 }
+
+
+// RetryableTableCleanupError is returned when an operation cannot finish
+// releasing retained table resources. The error keeps ownership of every
+// reservation whose refund is still pending. Call RetryCleanup again after
+// repairing the underlying accounting condition.
+type RetryableTableCleanupError interface {
+	error
+	RetryCleanup() error
+}
+
+type retryableTableCleanupError struct {
+	mu           sync.Mutex
+	cause        error
+	operation    string
+	reservations []*retainedByteReservation
+}
+
+func (e *retryableTableCleanupError) Error() string {
+	if e == nil {
+		return "<nil>"
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.cause == nil {
+		return "retryable table cleanup pending"
+	}
+	return e.cause.Error()
+}
+
+func (e *retryableTableCleanupError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.cause
+}
+
+// RetryCleanup retries all pending refunds. Tokens that still fail remain
+// attached to this same error value; successfully released tokens are dropped.
+func (e *retryableTableCleanupError) RetryCleanup() error {
+	if e == nil {
+		return nil
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	pending := make([]*retainedByteReservation, 0, len(e.reservations))
+	var retryErr error
+	for i := len(e.reservations) - 1; i >= 0; i-- {
+		reservation := e.reservations[i]
+		if reservation == nil {
+			continue
+		}
+		if err := reservation.Release(); err != nil {
+			pending = append(pending, reservation)
+			retryErr = errors.Join(retryErr, fmt.Errorf("%s reservation %d retry: %w", e.operation, i, err))
+		}
+	}
+	e.reservations = pending
+	return retryErr
+}
+
+func retainTableReservationCleanup(operation string, cause error, reservations ...*retainedByteReservation) error {
+	pending := make([]*retainedByteReservation, 0, len(reservations))
+	for _, reservation := range reservations {
+		if reservation != nil {
+			pending = append(pending, reservation)
+		}
+	}
+	if len(pending) == 0 {
+		return cause
+	}
+	if cause == nil {
+		cause = fmt.Errorf("%s: retained table cleanup remains pending", operation)
+	}
+	return &retryableTableCleanupError{
+		cause:        cause,
+		operation:    operation,
+		reservations: pending,
+	}
+}
