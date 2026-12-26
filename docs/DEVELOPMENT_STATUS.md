@@ -517,3 +517,12 @@ The latest local failures exposed two related boundary errors. First, an outer v
 Removed the recursive retry from the nested-validator Next propagation path. Fused iterators now preserve `skipChildCloseOnce` only when the immediate child is a validating iterator with positive Close-attempt provenance; semantic child owners continue to retry on the first caller Close. This keeps both contracts distinct: do not consume a nested validator's published boundary during the same Next unwind, and do not invent an extra boundary after a semantic owner has already returned its failed cleanup diagnostic.
 
 Commits: `705b51143676691ddaa3c84569eccbcf3921ddfc`, `a2b2a598d31f62e609e49d37633a91e7f049533c`. P10-3776 is 3/5 (60%). This interface cannot run gofmt or Go tests. The two reported tests and full local suite remain outstanding; CI ignored and no pass claimed.
+
+
+## 2026-12-27 — P10-3777: Preserve validator EOF handoff diagnostic
+
+The latest regression showed that the first explicit Close after a cleanup-only EOF handoff could return nil. The validator's Close path consumed `skipChildCloseOnce` and, when `pendingChildErr` was set, immediately called the child Close again. That crossed a second semantic/fused cleanup boundary during the same caller action and overwrote the already-published retained cleanup diagnostic.
+
+Updated `validatingTableIterator.Close` to make the first explicit Close acknowledge its own published handoff only: it clears its local one-shot marker while preserving `pendingChildErr` and does not re-enter the child. The following explicit Close is the fresh retry boundary; the existing pre-Close provenance clearing lets it advance the retained descendant cleanup owner.
+
+Commit: `364c54607bf2db45970e4e1a11e985ce68d7f468`. P10-3777 is 3/5 (60%). This interface cannot execute gofmt or Go tests. The reported focused tests and full local suite remain outstanding. CI is ignored; no test pass is claimed.
