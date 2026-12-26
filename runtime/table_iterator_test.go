@@ -7990,9 +7990,9 @@ func TestFilterProjectDistinctTransferFailurePreservesPipelineAndStats(t *testin
 	if filterCalls != 4 || comparisons != 2 || source.index != 4 {
 		t.Fatalf("retry work counts: filter=%d comparer=%d source=%d, want 4, 2, 4", filterCalls, comparisons, source.index)
 	}
-	if oldReservation.Bytes() != 0 || pipeline.distinct.resourceReservation == nil ||
-		pipeline.distinct.resourceReservation.Context() != retryContext {
-		t.Fatal("successful retry did not atomically transfer retained reservation")
+	if oldReservation.Bytes() <= 0 || pipeline.distinct.resourceReservation != oldReservation ||
+		oldReservation.Context() != retryContext {
+		t.Fatal("successful retry did not preserve and transfer the retained reservation token")
 	}
 	if _, ok, err := pipeline.Next(retryContext); err != nil || ok {
 		t.Fatalf("EOF: ok=%t err=%v", ok, err)
@@ -8192,9 +8192,9 @@ func TestFilterProjectDistinctRecoversAcrossRepeatedCancellationAndTransfers(t *
 		t.Fatalf("final progress: filter=%d comparer=%d source=%d, want 3, 2, 3",
 			filterCalls, comparisons, source.index)
 	}
-	if reservation.Bytes() != 0 || pipeline.distinct.resourceReservation == nil ||
-		pipeline.distinct.resourceReservation.Context() != retry {
-		t.Fatal("successful retry did not transfer the retained reservation")
+	if reservation.Bytes() <= 0 || pipeline.distinct.resourceReservation != reservation ||
+		reservation.Context() != retry {
+		t.Fatal("successful retry did not preserve and transfer the retained reservation token")
 	}
 	if _, ok, err := pipeline.Next(retry); err != nil || ok {
 		t.Fatalf("EOF: ok=%t err=%v", ok, err)
