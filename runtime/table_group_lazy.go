@@ -574,7 +574,6 @@ type localGroupStreamingIterator struct {
 	reservationReleaseHistoryErr error
 	reservationReleaseEverFailed  bool
 	reservationRecoveryDiagnosticRequired bool
-	deferredChildCloseOnce       bool
 	// A failed context handoff remains attempt-local while Next can retry it.
 	// If the caller closes before a successful retry, preserve that abandoned
 	// handoff as a stable cleanup diagnostic.
@@ -1160,19 +1159,14 @@ func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
 }
 
 func (it *localGroupStreamingIterator) Close() error {
-	wasDeferredChildClose := it.deferredChildCloseOnce
 	wasCloseCallFromNext := it.closeCallFromNext
 	it.closeCallFromNext = false
 	it.closeAttemptedFromNext = false
-	// The first explicit Close may have been consumed solely to defer a
-	// child that already closed itself from Next. On the following explicit
-	// retry, clear stale descendant markers so nested wrappers do not each
-	// defer the same retry again.
-	if wasDeferredChildClose || (!wasCloseCallFromNext && it.inner != nil && hasTableIteratorCloseAttempted(it.inner)) {
-		// A Next-triggered child Close is already a completed attempt when
-		// control returns to the caller. The next explicit Close is a distinct
-		// retry, not another deferral boundary. Clear descendant provenance so
-		// nested wrappers retry their retained cleanup in this same call.
+	// A Next-triggered child Close is already a completed attempt when
+	// control returns to the caller. The next explicit Close is a distinct
+	// retry, not another deferral boundary. Clear descendant provenance so
+	// nested wrappers retry their retained cleanup in this same call.
+	if !wasCloseCallFromNext && it.inner != nil && hasTableIteratorCloseAttempted(it.inner) {
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	}
 	firstAttempt := !it.closed
@@ -1277,14 +1271,6 @@ func (it *localGroupStreamingIterator) Close() error {
 	// A child that still owns cleanup keeps its failure attempt-local so a
 	// later retry can succeed; a completed cleanup diagnostic is permanent.
 	if it.inner != nil {
-		// A prior explicit Close consumed the one-shot deferral boundary.
-		// The current explicit Close is the retry and must actually invoke the
-		// child Close.
-		if wasDeferredChildClose {
-			// The previous explicit Close consumed the deferral boundary.
-			// This call is the retry and must actually invoke the child Close.
-			it.deferredChildCloseOnce = false
-		}
 		if wasCloseCallFromNext && hasTableIteratorCloseAttempted(it.inner) {
 			// A descendant may have closed itself while this Next was reaching
 			// EOF or propagating a source error. Do not consume the caller's
@@ -1300,7 +1286,6 @@ func (it *localGroupStreamingIterator) Close() error {
 				it.candidateSourceRowPendingRelease = false
 			}
 		} else {
-			it.deferredChildCloseOnce = false
 			if err := invokeTableIteratorClose(it.inner); err == nil {
 				it.inner = nil
 				it.candidateSourceRowPendingRelease = false
