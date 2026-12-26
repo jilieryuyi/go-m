@@ -310,8 +310,8 @@ func (it *randomizedDeferredEOFIterator) tableIteratorCloseAttempted() bool {
 	return true
 }
 
-// The Filter -> Project -> Distinct fusion must preserve cleanup-only
-// classification when its EOF Close consumes a child's deferral boundary.
+// Both fused Filter/Project/Distinct orders must preserve cleanup-only
+// classification when clean EOF reaches a child's deferred Close boundary.
 func TestRandomizedFilterThenProjectDistinctPreservesDeferredEOFCleanupOnly(t *testing.T) {
 	builders := []struct {
 		name  string
