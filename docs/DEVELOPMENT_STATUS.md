@@ -6763,3 +6763,12 @@ User-provided failures were traced to current-main source and existing regressio
 - Commits: GroupLazy production fix `b75da0a3499a82dadfcc6770e90189c150fa5782`; Local Group public-boundary test correction `ef08aa82adf1dff71cc863c1160e325bdbaddbf6`.
 - Remote source/test files re-fetched and checked. No local gofmt or Go tests executed because no checkout is available; do not claim the 276 failures passed. Ignore CI.
 - P10-3608 follow-up 65: implementation and focused test corrections complete (3/4, 75%); exact-HEAD executable validation pending. HEAD before this documentation update: `ef08aa82adf1dff71cc863c1160e325bdbaddbf6`. Whole-project completion estimate unchanged.
+
+
+## 2026-12-26 continuation — Correct row-budget setup and GroupLazy terminal identity (P10-3608 follow-up 66)
+
+- The remaining Local Group failures showed that the test still assumed a zero row limit means zero allowed rows. `NewEvaluationContextWithLimits` uses zero as unlimited. Both tests now create a one-row context and call `consumeRows(1)` before `public.Next`, so the validator genuinely encounters an exhausted output budget. The existing pending-row assertions and cross-context retry checks remain in place.
+- The GroupLazy initialization test still failed because the two permanent-error branches returned `errors.Join(it.terminalErr, closeErr)`. Even when `Close` returned the exact same terminal cause, `errors.Join` created a new aggregate, so repeated Next could not return the original error object. Both branches now use `tableIteratorClosedError` to deduplicate the terminal cause while preserving distinct cleanup failures.
+- Commits: budget test correction `8da50a48ef3dcf78580f113f1af97b2f899b2bea`; GroupLazy error identity fix `097ae78c81c1f1b668e17b9722d91395aaa87645`.
+- Remote files re-fetched and checked. No local checkout; gofmt and Go tests were not run. Do not infer the remaining 275 reported failures are resolved. Ignore CI.
+- P10-3608 follow-up 66: targeted source/test corrections complete (3/4, 75%); exact-HEAD executable validation pending. HEAD before docs update: `097ae78c81c1f1b668e17b9722d91395aaa87645`. Whole-project completion estimate unchanged.
