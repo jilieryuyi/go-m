@@ -1471,10 +1471,25 @@ func tableIteratorCloseAttemptState(iterator TableRowIterator) (attempted bool, 
 	if iterator == nil {
 		return false, true
 	}
-	if owner, ok := iterator.(interface{ tableIteratorCloseAttempted() bool }); ok {
-		return owner.tableIteratorCloseAttempted(), true
-	}
 	switch it := iterator.(type) {
+	case *validatingTableIterator:
+		if it.closeAttemptedFromNext {
+			return true, true
+		}
+		return tableIteratorCloseAttemptState(it.inner)
+	case *filterThenProjectDistinctTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *filterProjectDistinctTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *projectDistinctTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *distinctTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *localGroupStreamingIterator:
+		if it.closeAttemptedFromNext {
+			return true, true
+		}
+		return tableIteratorCloseAttemptState(it.inner)
 	case *conditionTableIterator:
 		return tableIteratorCloseAttemptState(it.inner)
 	case *tableViewIterator:
@@ -1507,6 +1522,9 @@ func tableIteratorCloseAttemptState(iterator TableRowIterator) (attempted bool, 
 		a, ak := tableIteratorCloseAttemptState(it.sourceIterator)
 		b, bk := tableIteratorCloseAttemptState(it.inner)
 		return it.closeAttemptedFromNext || a || b, ak && bk
+	}
+	if owner, ok := iterator.(interface{ tableIteratorCloseAttempted() bool }); ok {
+		return owner.tableIteratorCloseAttempted(), true
 	}
 	return false, false
 }
