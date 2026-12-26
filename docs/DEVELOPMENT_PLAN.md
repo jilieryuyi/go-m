@@ -1,3 +1,14 @@
+### P10-3769 — Guard against conflating pending Join diagnostics with Close provenance (2026-12-27)
+
+- [x] Extended the existing `TestHasTableIteratorCloseAttemptedTraversesJoinPipelineWrappers` in `runtime/table_join_cancel_close_retry_test.go` with a negative provenance case: a StreamJoin carrying `pendingChildErr` but no `leftCloseAttemptedFromNext` must remain "Close not attempted" through a ProjectDistinct wrapper.
+- [x] Kept the positive matrix asserting that a real Next-owned Join Close attempt remains visible through each existing adapter/wrapper, including ProjectDistinct.
+- [x] Asserted separately that the negative case still exposes a retryable Next cleanup diagnostic; absence of Close provenance must not hide cleanup work.
+- [x] Reused the existing Join cancellation/Close retry test file; no new test file and no production behavior change.
+- [ ] Run `go test ./runtime -run '^TestHasTableIteratorCloseAttemptedTraversesJoinPipelineWrappers$' -count=1` locally, then run the two corrected P10-3768 regressions.
+- [ ] Run adjacent Join/LocalGroup and fused Distinct cleanup retry tests, followed by `go test ./... -json -timeout=300s`. Ignore CI; record only local results.
+- Test commit: `49f612a23d02b51f0115881b4a76715d507de723`.
+- Progress: 4/6 checkpoints (67%); both positive and negative provenance semantics now have explicit regression coverage. Local execution remains pending; no test pass is claimed.
+
 ### P10-3768 — Align EOF provenance regressions with the explicit ownership contract (2026-12-27)
 
 - [x] Reconciled the reported `TestHasTableIteratorCloseAttemptedTraversesJoinPipelineWrappers` failure with the fixture: it constructed a Join with `leftDone` and `pendingChildErr` but omitted `leftCloseAttemptedFromNext`. The production hook intentionally reports an actual Next-owned Close attempt, not merely a pending diagnostic. Set the explicit provenance bit in this synthetic fixture so wrapper traversal tests the intended state.
