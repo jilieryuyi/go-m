@@ -1572,11 +1572,11 @@ func (it *validatingTableIterator) Close() error {
 	wasNextClose := it.closeAttemptedFromNext
 	it.closeAttemptedFromNext = false
 	if wasNextClose {
-		// A cleanup-only Next result can arm this validator's one-shot child
-		// deferral without entering finish(). An explicit Close is a fresh
-		// attempt, so consume the stale deferral before retrying the child.
+		// Consume this validator's own one-shot deferral, but preserve the
+		// descendant provenance until the semantic cleanup owner sees it.
+		// LocalGroup and fused operators distinguish EOF cleanup from a
+		// terminal source-read failure and must make that retry decision.
 		it.skipChildCloseOnce = false
-		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	}
 	// Explicit Close is a fresh cleanup attempt. A previous snapshot may contain
 	// an attempt-local child failure that this call is about to repair.
