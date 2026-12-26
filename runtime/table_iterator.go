@@ -1485,6 +1485,11 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 		// aggregate can itself contain the same terminal cause when cleanup
 		// completed through a plain close helper.
 		return it.terminalErr
+	case *streamJoinIterator:
+		if childErr := tableIteratorStableTerminalError(it.left); childErr != nil {
+			return childErr
+		}
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
 	case *lastNTableIterator:
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
