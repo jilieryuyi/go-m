@@ -39,14 +39,14 @@ func (it *windowTableIterator) finish(err error) error {
 	// validating source iterator that terminalized and failed to close).
 	it.closeErr = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
 	if err != nil {
-		return appendTableIteratorCloseError(err, errors.Join(it.closeErr, it.pendingChildErr))
+		return appendTableIteratorCloseError(err, joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr))
 	}
-	return errors.Join(it.closeErr, it.pendingChildErr)
+	return joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr)
 }
 
 func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if it.closed {
-		return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.pendingChildErr)
+		return Value{}, false, joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.pendingChildErr)
 	}
 	if it.inner == nil { return Value{}, false, nil }
 	if context == nil { context = NewEvaluationContext() }
