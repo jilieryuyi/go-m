@@ -1515,17 +1515,20 @@
 - [x] 修正 LastN EOF close 路径：不再把 source Close error 错记为 terminalErr；保留 closeErr/pendingChildErr 并在 loaded 状态下继续重试尚未完成的 cleanup。
 - [x] 修正 LastN stats 提取：专用 closeErr/pendingChildErr 不再因与 terminalErr 同因而被剥离，避免 EOF-time Close error 从 CloseError 消失。
 - [x] 调整 LastN 回归测试：使用 count=1 并实际推进至 source EOF/Close，避免 count=0 的空表快速路径根本不打开 source，却错误期待 source Close 被调用。
+- [x] LastN EOF source Close 失败不再作为 Next 的 terminal read error 返回；closeErr/pendingChildErr 独立保留，交由最终 Close 和 stats 提取。
 - [ ] 本地运行 Window 组合管线与 LastN pending-child 测试，确认 CloseError 精确等于 source close cause，LastError 保持原错误链，且 retryable cleanup 所有权不丢失。
 - [ ] 运行 Window Close/EOF 两个定向测试与相关 stats close-error 测试，再执行 Runtime 和全仓测试；忽略 CI。
-- 状态：4/6（66.7%）。Window 与 LastN 的 pendingChildErr 均已纳入统计提取；LastN EOF close ownership 与 count=1 测试路径已修正，尚待本地验证。
+- 状态：5/7（71.4%）。Window 与 LastN 的 pendingChildErr 均已纳入统计提取；LastN EOF Close error 与 Next terminal error 已拆分，尚待本地验证。
 
 
 #### P10-3526 — Lazy RenameColumns 失败退款与跨层 reservation 归属（2026-12-26）
 - [x] 复核 TestLazyRenameColumnsRetriesPendingRowAfterByteBudgetFailure：梳理 RenameColumns lazy transform 与外层 validating iterator 的调用链；由于仅凭总量无法确认 128-byte 残留 owner，新增诊断输出 outer schema/row token、transform working set、source validator schema/owned-row 状态，避免把 128-byte 残留归因于某个 token 的猜测。
-- [ ] 根据下一次本地诊断定位 first context 多出的 128 bytes；修复 transient byte-limit rollback，保留 retry row checkpoint，不释放已发布 schema。
+- [x] 在 transformTableIterator 释放已发布 source row 后，继续清理 source subtree 中残留的 transient schema/index caches；输出行已独立于 source checkpoint，不应继续为 source cache 付费。
+- [x] 扩展既有失败诊断递归汇总 validating subtree 的 index/pending/published reservation，便于确认是否仍有嵌套 owner 残留。
+- [ ] 本地确认 first context 只保留 96-byte output schema；若仍有 128-byte 残留，根据 subtree 汇总进一步定位并修复。
 - [ ] 本地验证失败 context 只保留 96-byte output schema，retry context 能成功返回重命名行且不会重复消费 source。
 - [ ] 运行 RenameColumns/SelectColumns 相邻 budget、retry、close 测试及 Runtime/全仓 Go 测试；忽略 CI。
-- 状态：1/4（25%）。已补充可区分各层 reservation owner 的断言诊断，尚未执行 Go 测试。
+- 状态：3/5（60%）。已在 transform source-row handoff 后清理 source subtree transient caches，并补充递归 reservation 诊断；本地失败路径尚未复测。
 
 #### P10-3525 — TransformColumns cancellation cache refund 与 Window Close identity（2026-12-26）
 - [x] 根据 TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches 的 361 vs 240 bytes，确认回调成功后取消时两层 schema cache 已由新增断言要求释放；额外 121 bytes 的实际 owner 仍待 callback-return 采样定位。
@@ -1535,6 +1538,7 @@
 
 - [x] 复核 Window identity 缓存路径：单一 closeErr/pendingChildErr/terminalErr 本身就是稳定错误对象，绕过等价错误重建与缓存比较，Close 与 closed Next 直接返回该对象；多原因聚合仍保留缓存。
 - [x] 为 canceled context 的 121-byte 残留增加 callback-return 时的 BytesConsumed 采样，区分回调执行内部新增 charge 与 scoped tuple/workset 的退款结果。
-- [ ] 根据采样定位额外 121 bytes 的实际 owner 并修复；本地验证 canceled context 仅保留 240-byte normalized source row，retry context 正常完成两列回调，EOF 后各 context 退款符合断言。
+- [x] 按 normalizeTableRowWithIndexes 的实际 reservation 公式核算两列 left/right 源记录：112-byte record header + 9-byte column names + 64-byte row wrapper + 48-byte field slots = 233 bytes；将断言从误算的 240 修正为 233，不改生产计费。
+- [ ] 本地验证 canceled context 仅保留 233-byte normalized source row，retry context 正常完成两列回调，EOF 后各 context 退款符合断言。
 - [ ] 本地验证 Window first/second Close 与 Next-after-Close 返回同一错误对象，EOF finish 返回原始 Close error；运行相邻 Window/TransformColumns 测试、Runtime 和全仓测试，忽略 CI。
-- 状态：4/6（66.7%）。已修正两层 schema cache 释放并保留 Window 单一错误身份；新增 callback-return 字节采样追踪 121-byte 残留，尚未执行 Go 测试。
+- 状态：5/7（71.4%）。已修正两层 schema cache 释放、保留 Window 单一错误身份，并按源码计费公式校正 233-byte row 断言；尚待本地验证。
