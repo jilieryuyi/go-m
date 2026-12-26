@@ -1,3 +1,12 @@
+### P10-3799 — Require post-instrumentation reproduction before changing retry ownership (2026-12-27)
+
+- [x] Rechecked current `main` after P10-3798. The EOF validator regression now asserts its fixture preconditions and emits post-`finish` state (Close calls, pending probe, provenance, pending output, retained child type, and pending diagnostic).
+- [x] Confirmed the latest failure log supplied before this checkpoint does not contain that expanded assertion output. It therefore predates commit `123f1b3252bf9b09513eb07573f2b4846891b211` or was produced from a checkout without that test change; it cannot establish which validator branch returned nil.
+- [x] Re-inspected the current EOF ordering: pending-output preservation intentionally precedes cleanup-state handoff; the unmarked child fixture has no pending-output interface, so its post-instrumentation run will distinguish fixture/helper state from a finish-path regression.
+- [ ] Obtain the full focused-test output from latest `main` (including `git rev-parse HEAD`). For Group failures, retain the complete expanded iterator dump to identify the exact wrapper retaining the synthetic marker and the child Close count.
+- [ ] Only then adjust the narrow owner boundary/error propagation; rerun focused and adjacent tests, then full `go test ./...`. CI remains out of scope.
+- Progress: 4/6 checkpoints (67%). No production change or passing-test claim is made in this checkpoint.
+
 ### P10-3798 — Instrument the reproduced EOF handoff failure (2026-12-27)
 
 - [x] Confirmed the new failure output now includes the P10-3796 Group assertion diagnostics, so the current test source is being exercised; the supplied log still omits the requested HEAD SHA.
