@@ -558,6 +558,7 @@ type localGroupStreamingIterator struct {
 	reservationReleaseErr error
 	reservationReleaseHistoryErr error
 	reservationReleaseEverFailed bool
+	deferredChildCloseOnce bool
 	// A failed context handoff remains attempt-local while Next can retry it.
 	// If the caller closes before a successful retry, preserve that abandoned
 	// handoff as a stable cleanup diagnostic.
@@ -1222,9 +1223,12 @@ func (it *localGroupStreamingIterator) Close() error {
 		// the terminal Next error that brought LocalGroup here. Do not consume
 		// its retry in this same propagation; retain ownership for the caller's
 		// next explicit Close and preserve only the cleanup portion of Next.
-		if hasTableIteratorCloseAttempted(it.inner) {
+		if hasTableIteratorCloseAttempted(it.inner) && !it.deferredChildCloseOnce {
 			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 			if pending {
+				// Consume exactly one LocalGroup Close call as the deferral
+				// boundary. A later explicit Close is allowed to retry.
+				it.deferredChildCloseOnce = true
 				childCleanupErr = errors.Join(
 					removeTableIteratorCloseCause(it.terminalErr, tableIteratorStableTerminalError(it.inner)),
 					stateErr,
@@ -1234,7 +1238,9 @@ func (it *localGroupStreamingIterator) Close() error {
 				it.inner = nil
 				it.candidateSourceRowPendingRelease = false
 			}
-		} else if err := invokeTableIteratorClose(it.inner); err == nil {
+		} else {
+			it.deferredChildCloseOnce = false
+			if err := invokeTableIteratorClose(it.inner); err == nil {
 			it.inner = nil
 			it.candidateSourceRowPendingRelease = false
 		} else {
@@ -1245,6 +1251,7 @@ func (it *localGroupStreamingIterator) Close() error {
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, joinTableIteratorCloseErrors(err, stateErr))
 				it.inner = nil
 				it.candidateSourceRowPendingRelease = false
+			}
 			}
 		}
 	} else {
