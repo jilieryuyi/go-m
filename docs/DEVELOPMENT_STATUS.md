@@ -6699,3 +6699,12 @@ User-provided failures were traced to current-main source and existing regressio
 - Commits: `df5564d` consolidated the test; `4ceafc2` removed the one-purpose file; `c86ed83` routed reads through the validating wrapper; `583b493` formatted the added test block. Current branch head after these changes is recorded separately below after verification.
 - No local `gofmt` or Go tests were run; this session has GitHub repository access but no local checkout. No pass claimed. CI ignored.
 - P10-3608 follow-up 58: reconciliation and targeted test correction complete (5/6, 83%); exact-HEAD executable validation pending. The 276-failure count is not accepted as current-main evidence until rerun on synchronized HEAD.
+
+
+## 2026-12-26 continuation — post-consolidation Group/Equality cleanup audit (P10-3608 follow-up 59)
+
+- Re-read current `localGroupStreamingIterator.Close`, `valueEqualityState.Close`, and `closeValueEqualityPairTableIterators`. Ownership remains attached while child cleanup is pending; completed diagnostics are promoted to stable history only after the child reports no pending cleanup; Group refund errors are attempt-local and are replaced on retry.
+- Confirmed the consolidated `runtime/table_group_local_key_equality_retry_test.go` is the only runtime test file matching the Group/Equality retry naming pattern; the standalone completion-cancel test was deleted.
+- Removed the unused `cancelOnce` member from `groupEqualityBoundaryContext`; its local `sync.Once` closure remains responsible for idempotent cancellation.
+- Correction to the previous log: commit `583b493` made limited manual layout edits but did not execute `gofmt`. No `gofmt` or Go tests have run in this environment. A clone attempt failed because `github.com` DNS resolution and direct outbound connectivity are unavailable. No test pass claimed; CI ignored.
+- Latest code commit for this follow-up: `52d697cae0c367ed23b710474f0a277705e5a342`. P10-3608 follow-up 59: source audit/helper cleanup complete (3/4, 75%); gofmt and synchronized executable verification pending. Whole-project completion estimate unchanged.
