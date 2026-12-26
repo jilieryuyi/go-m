@@ -1217,9 +1217,6 @@ func (it *localGroupStreamingIterator) Close() error {
 			// retryable cleanup. Close() returns only the current attempt error,
 			// while cleanupErr/terminalErr retain already-completed failures.
 			completedEqualityErr := errors.Join(equalityCleanupErr, it.candidateEquality.cleanupErr, it.candidateEquality.terminalErr)
-			if completedEqualityErr != nil {
-
-			}
 			it.candidateEquality = nil
 			it.closeErr = appendTableIteratorCloseError(it.closeErr, completedEqualityErr)
 			equalityCleanupErr = nil
