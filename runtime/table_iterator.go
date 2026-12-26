@@ -1925,12 +1925,11 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 }
 
 func (it *validatingTableIterator) tableIteratorCleanupPending() bool {
-	// A parent wrapper owns this iterator until both its child and every local
-	// reservation have been released. Close may successfully close the child
-	// while a local reservation release fails; reporting only inner != nil
-	// would let the parent detach this iterator and lose the retry owner.
+	// The validator owns its child reference until Close detaches it, even
+	// when the child's own probe reports no internal cleanup work. Local
+	// reservations remain independently retryable after the child is closed.
 	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
-	return childPending || childStateErr != nil || it.indexReservation != nil || it.pendingRowReservation != nil || it.publishedRowReservation != nil || it.returnedRowReservation != nil
+	return it.inner != nil || childPending || childStateErr != nil || it.indexReservation != nil || it.pendingRowReservation != nil || it.publishedRowReservation != nil || it.returnedRowReservation != nil
 }
 
 func (it *validatingTableIterator) releasePublishedRowReservation() error {
@@ -2277,7 +2276,9 @@ func (it *filterTableIterator) finish(err error) error {
 }
 func (it *filterTableIterator) tableIteratorCleanupPending() bool {
 	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
-	return childPending || childStateErr != nil || it.pendingCallbackArgumentCharged || len(it.callbackArgumentReservations) > 0
+	// Keep the child owner visible until Close has detached it; a leaf may
+	// report no internal cleanup state while still requiring its owner Close.
+	return it.inner != nil || childPending || childStateErr != nil || it.pendingCallbackArgumentCharged || len(it.callbackArgumentReservations) > 0
 }
 
 func (it *filterTableIterator) Close() error {
