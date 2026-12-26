@@ -6879,3 +6879,11 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - The newly supplied failure output still references the old assertion text `final retained-state charge = ... want 48` and old line positions. That assertion is absent from current `main`; current `table_group_lazy_test.go` directly checks the Group token and source validator cache (blob `0f13ceac033638cf14aae91c9d7d933e892ddfcc`).
 - Current output-budget test blob `417be9de6dc0296dda46d5e6d5294d4712911dcc` contains row limit 2 and the pre-consumption setup; callback and initial-reservation assertions have shifted beyond reported lines 51 and 123. Thus the supplied test run did not execute the current main file contents.
 - Request/next gate: update the runner to exact main HEAD `0644fa68570052f31386941aedee2655b7940587` or newer, report that SHA, and rerun the three focused tests. The 274 failures are not actionable against current source until this is done. No production change or further budget tweak made. CI ignored.
+
+## P10-3608 follow-up 82 — Local Group terminal/cancellation fixes (2026-12-26)
+
+- Runtime updated: terminal source-read errors are no longer replayed by later `Next` calls after the original call already reported them and the source Close diagnostic.
+- Runtime updated: a pre-canceled first demand closes a fresh Local Group source when no retryable state exists; cancellation with retained state remains retryable.
+- Test corrected: source schema-index reservation is expected to be released after source EOF/Close, not transferred to the final context. The independent Group checkpoint and public output ownership remain separately accounted.
+- Validation pending: focused tests, neighboring Group/Equality tests, and full Go suite have not been executed here. Require runner SHA and `git rev-parse HEAD`; CI ignored.
+- Runtime commit: `315b0d306bbe5440542c91c929c7a1e7366e351c`; test commit: `3d218062382f4e81629128e252838820afd0e2e8`.
