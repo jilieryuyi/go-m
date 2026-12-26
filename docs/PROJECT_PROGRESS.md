@@ -4218,3 +4218,10 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Commits: runtime `315b0d306bbe5440542c91c929c7a1e7366e351c`, tests `3d218062382f4e81629128e252838820afd0e2e8`. Go tests not run in this environment; CI ignored.
 
 - Resource-assertion refinement: `NewTable` already contains normalized rows; its source validator intentionally has no schema-index reservation and stays open with the lookahead row. Updated the test to assert `normalizeRows=false`, no index token, and an open source cursor. Test commit: `5702e64d4d4e78bfd28bfcd168e6db4687f929a8`.
+
+
+## 2026-12-26 — LocalGroup closed-Next diagnostic reconciliation
+
+- Reviewed current `main` HEAD `d1bb67533f4e0bf7b66bcaceea891aba2d8a1c71` and the consolidated Group lifecycle regression. The current test already checks reservation + pending-child diagnostics, repeated error identity, and explicit cleanup retry.
+- No production change made: the supplied failure must first be pinned to the exact tested HEAD and full assertion output; otherwise it may describe an older test/source snapshot.
+- No new test file. Go tests/gofmt not run in the GitHub-only workspace; CI ignored.
