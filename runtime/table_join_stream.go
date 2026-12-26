@@ -918,9 +918,9 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 			}
 			it.pendingChildErr = nil
 		}
-		if it.closeErr != nil {
-			return false, fmt.Errorf("join probe iterator close: %w", it.closeErr)
-		}
+		// A completed child Close diagnostic was already surfaced as a
+		// cleanup-only result on the demand that detached the child. Do not
+		// replay it here: the Join may still owe right-tail rows.
 		return false, nil
 	}
 	// Release the previous probe's cache before advancing the source. If the
@@ -1001,12 +1001,10 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 				return false, joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", attemptErr)}
 			}
 			if it.closeErr != nil {
-				// The probe child has been detached: its Close failure is a
-				// completed cleanup diagnostic, not a probe-read failure. Close
-				// the Join itself before handing this cleanup-only diagnostic to
-				// a parent that may detach the exhausted child.
-				closeErr := it.Close()
-				return false, joinCleanupOnlyError{err: closeErr}
+				// The probe child is detached, but the Join can still owe
+				// unmatched build-side rows. Surface the completed child
+				// diagnostic without closing the Join or discarding its tail.
+				return false, joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", it.closeErr)}
 			}
 		}
 		if err := ctx.HostContext().Err(); err != nil {
@@ -1175,8 +1173,11 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 		}
 		it.pendingChildErr = nil
 		if it.closeErr != nil {
+			// The retained child completed cleanup on this retry. Report its
+			// historical diagnostic once as cleanup-only, then let the next
+			// demand resume the durable right-tail cursor.
 			closeErr := fmt.Errorf("join probe iterator close: %w", it.closeErr)
-			return Value{}, false, closeErr
+			return Value{}, false, joinCleanupOnlyError{err: closeErr}
 		}
 	}
 
