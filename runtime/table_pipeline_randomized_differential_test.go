@@ -113,7 +113,9 @@ func TestRandomizedLazyWindowFilterProjectDistinctMatchesEagerReference(t *testi
 			distinct, err := projected.DistinctLazy()
 			if err != nil { t.Fatal(err) }
 			got, err := distinct.Materialize(NewEvaluationContext(), 0)
-			if err != nil { t.Fatalf("lazy materialize: %v", err) }
+			if err != nil {
+				t.Fatalf("lazy materialize: %v; cleanup trace: %s", err, randomizedLazyPipelineCleanupTrace(distinct))
+			}
 
 			end := offset + limit
 			if end > len(input) { end = len(input) }
@@ -158,5 +160,78 @@ func TestDeferredTableIteratorRefreshesCloseResultAfterCleanupRetry(t *testing.T
 	}
 	if child.closeCalls != 2 || child.pending || iterator.inner != nil {
 		t.Fatalf("after successful retry: calls=%d pending=%t childAttached=%t; want 2/false/false", child.closeCalls, child.pending, iterator.inner != nil)
+	}
+}
+
+func randomizedLazyPipelineCleanupTrace(table *Table) string {
+	iterator, err := table.Iterate()
+	if err != nil {
+		return fmt.Sprintf("reopen iterator: %v", err)
+	}
+	context := NewEvaluationContext()
+	rows := 0
+	for rows < 1024 {
+		_, ok, nextErr := invokeTableIteratorNextOwned(iterator, context)
+		if nextErr != nil {
+			before := describeRandomizedCleanupOwner(iterator)
+			var cleanupOnly joinCleanupOnlyError
+			if errors.As(nextErr, &cleanupOnly) {
+				retryErr := retryTableIteratorEOFCleanup(iterator, nil)
+				return fmt.Sprintf("rows=%d Next=%v before={%s} retry=%v after={%s}",
+					rows, nextErr, before, retryErr, describeRandomizedCleanupOwner(iterator))
+			}
+			closeErr := invokeTableIteratorClose(iterator)
+			return fmt.Sprintf("rows=%d Next=%v before={%s} Close=%v after={%s}",
+				rows, nextErr, before, closeErr, describeRandomizedCleanupOwner(iterator))
+		}
+		if !ok {
+			before := describeRandomizedCleanupOwner(iterator)
+			retryErr := retryTableIteratorEOFCleanup(iterator, nil)
+			return fmt.Sprintf("rows=%d EOF before={%s} retry=%v after={%s}",
+				rows, before, retryErr, describeRandomizedCleanupOwner(iterator))
+		}
+		rows++
+		if releaseErr := releaseOwnedTableIteratorRow(iterator); releaseErr != nil {
+			return fmt.Sprintf("rows=%d row-release=%v owner={%s}",
+				rows, releaseErr, describeRandomizedCleanupOwner(iterator))
+		}
+	}
+	return fmt.Sprintf("row limit reached; owner={%s}", describeRandomizedCleanupOwner(iterator))
+}
+
+func describeRandomizedCleanupOwner(iterator TableRowIterator) string {
+	if iterator == nil {
+		return "<detached>"
+	}
+	pending, probeErr := tableIteratorCleanupPendingSafely(iterator)
+	probe := fmt.Sprintf("pending=%t probeErr=%v", pending, probeErr)
+	switch it := iterator.(type) {
+	case *validatingTableIterator:
+		return fmt.Sprintf("validating{%s closed=%t nextClose=%t skip=%t index=%t pendingChild=%v inner=%s}",
+			probe, it.closed, it.closeAttemptedFromNext, it.skipChildCloseOnce,
+			it.indexReservation != nil, it.pendingChildErr, describeRandomizedCleanupOwner(it.inner))
+	case *filterThenProjectDistinctTableIterator:
+		return fmt.Sprintf("filter-project-distinct{%s closed=%t skip=%t pendingChild=%v close=%v distinctReservation=%t equality=%t callbacks=%d distinctCallbacks=%d inner=%s}",
+			probe, it.closed, it.skipChildCloseOnce, it.pendingChildErr, it.closeErr,
+			it.distinct.resourceReservation != nil, it.distinct.pendingEquality != nil,
+			len(it.callbackArgumentReservations), len(it.distinct.callbackArgumentReservations),
+			describeRandomizedCleanupOwner(it.inner))
+	case *filterProjectDistinctTableIterator:
+		return fmt.Sprintf("project-filter-distinct{%s closed=%t skip=%t pendingChild=%v close=%v distinctReservation=%t equality=%t inner=%s}",
+			probe, it.closed, it.skipChildCloseOnce, it.pendingChildErr, it.closeErr,
+			it.distinct.resourceReservation != nil, it.distinct.pendingEquality != nil,
+			describeRandomizedCleanupOwner(it.inner))
+	case *deferredTableIterator:
+		return fmt.Sprintf("deferred{%s closed=%t pendingChild=%v close=%v tableRetained=%t inner=%s}",
+			probe, it.closed, it.pendingChildErr, it.closeErr, it.table != nil,
+			describeRandomizedCleanupOwner(it.inner))
+	case *windowTableIterator:
+		return fmt.Sprintf("window{%s closed=%t pendingChild=%v close=%v inner=%s}",
+			probe, it.closed, it.pendingChildErr, it.closeErr,
+			describeRandomizedCleanupOwner(it.inner))
+	case *sliceTableIterator:
+		return fmt.Sprintf("slice{%s rows=%d index=%d}", probe, len(it.rows), it.index)
+	default:
+		return fmt.Sprintf("%T{%s}", iterator, probe)
 	}
 }
