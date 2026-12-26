@@ -422,11 +422,11 @@ func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 		t.Fatal("failed nested transfer changed an inner reservation owner")
 	}
 	if got := partial.BytesConsumed(); got != partialBytes {
-		t.Fatalf("partial context charge=%d, want committed outer schema/group and middle schema charge %d", got, partialBytes)
+		t.Fatalf("partial context charge=%d, want admitted outer Group checkpoint %d", got, partialBytes)
 	}
 	originAfterPartial := originBaseline + nonTransferableSchemaBytes + (total - outerBytes) + sourceSchemaBytes
 	if got := origin.BytesConsumed(); got != originAfterPartial {
-		t.Fatalf("origin charge after partial transfer=%d, want baseline plus remaining inner group/schema charge %d", got, originAfterPartial)
+		t.Fatalf("origin charge after partial transfer=%d, want baseline plus retained schema caches, inner Group checkpoints, and untouched source cache %d", got, originAfterPartial)
 	}
 
 	retry := NewEvaluationContext()
@@ -515,10 +515,9 @@ func TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure(t *testing.
 	if baseline < 0 {
 		t.Fatalf("owner usage=%d smaller than retained total=%d", owner.BytesConsumed(), total)
 	}
-	// Only validators that normalize rows own schema-index reservations.
-	// Some nested sources publish already-normalized rows and deliberately
-	// skip that cache; account for the tokens that actually exist rather than
-	// requiring every wrapper layer to allocate an identical index.
+	// A live normalized-row schema cache owns a matching reservation. A cache
+	// already released after its parent consumed the published row owns neither;
+	// normalizeRows describes capability, not whether the cache is currently live.
 	validators := []*validatingTableIterator{
 		iterator.(*validatingTableIterator),
 		outer.inner.(*validatingTableIterator),
