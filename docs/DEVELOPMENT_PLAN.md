@@ -6,6 +6,7 @@
 - [x] Extend the existing `runtime/table_iterator_test.go` coverage to both fused orders (Filter→Project→Distinct and Project→Filter→Distinct), validating/filter wrappers, and a three-level nested ownership chain. No new test file created.
 - [x] Make the common EOF retry boundary clear stale Next-triggered close deferrals throughout the owned iterator chain before issuing explicit Close retries; add regression coverage for both fused Distinct variants.
 - [x] Extend the EOF retry regression to model the public validating root around each fused variant and assert that a nil-but-pending child is retried until its cleanup state clears.
+- [x] Add a nested validating → fused Distinct → validating → source ownership-chain case to verify the retry clears deferrals and detaches every completed owner.
 - [ ] Run the two reported fused tests, the reported ExecuteTablePlan test, adjacent Distinct/Materialize/validator cleanup tests, and then the full local Go suite. Ignore CI.
 - Status: 5/6 checkpoints (83%). EOF retry-boundary fix and expanded public-root regression are committed; executable Go verification remains pending because this GitHub-only session cannot run the repository's Go toolchain. No test pass claimed.
 
