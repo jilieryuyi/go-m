@@ -372,6 +372,9 @@ func (it *filterProjectDistinctTableIterator) tableIteratorNextErrorIsRetryable(
 }
 
 func (it *filterProjectDistinctTableIterator) Close() error {
+	// Each explicit Close is a fresh retry boundary; do not replay a
+	// cached nil result from the EOF-triggered deferral.
+	it.closedResultErr = nil
 	if !it.closed {
 		it.closed = true
 		it.resetPending()
@@ -711,6 +714,9 @@ func (it *filterThenProjectDistinctTableIterator) tableIteratorNextErrorIsRetrya
 }
 
 func (it *filterThenProjectDistinctTableIterator) Close() error {
+	// Each explicit Close is a fresh retry boundary; do not replay a
+	// cached nil result from the EOF-triggered deferral.
+	it.closedResultErr = nil
 	if !it.closed {
 		it.closed = true
 		it.resetPending()
