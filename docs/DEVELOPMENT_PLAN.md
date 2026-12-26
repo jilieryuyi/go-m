@@ -1922,10 +1922,14 @@
 
 ### P10-3556 — Reconcile SelectRows predicate-admission failure against current main (2026-12-26)
 
-- [x] Pin the repository snapshot: current remote `main` head is `6bc72f530ec9935dc276f6496f069f789d4242a6`; the latest supplied local full-suite report is not itself evidence about this exact commit.
+- [x] Pin the runtime source snapshot: implementation under review is based on `6bc72f530ec9935dc276f6496f069f789d4242a6`; subsequent `main` commits `121a2251c55206a8b34260fd6b934bfaf0f5fd60` and `20652fb673cd728e37709b3ea63a972f3dbaa8aa` only update this plan and its README entry. Current remote `main` HEAD is `20652fb673cd728e37709b3ea63a972f3dbaa8aa`.
 - [x] Inspect the existing `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback` in `runtime/table_iterator_test.go`: the rejection context is limited to `unsafe.Sizeof(Value{}) - 1`, expects zero callback entries, and asserts zero bytes consumed; retry admits exactly one tuple and Close refunds it.
 - [x] Inspect `fusedFilterTableIterator.next` in `runtime/table_iterator.go`: it reserves the first predicate tuple before calling the source iterator, retains the pending reservation across transient source failures, and refunds it on source error/EOF. The current source therefore contains the intended admission-before-source ordering from commit `8954c20f3eaf18586f9a8f617d7a925f1d0c59e5`.
 - [x] Preserve module-local test placement; no new test file and no speculative production change.
 - [ ] Run the focused predicate-admission regression and the remaining reported runtime failures against a local checkout at the exact SHA above; capture `git rev-parse HEAD` and complete test output before changing ownership semantics.
 - [ ] After focused tests, run `go test ./...` locally and record the actual result. Ignore CI completely.
 - Status: 4/6 checkpoints complete (66.7%). Current-main source and test contract are reconciled; execution is still pending because this GitHub connector session cannot run Go commands. No test pass is claimed.
+
+
+- Follow-up audit (2026-12-26): re-read the table-driven `TestTableIteratorFinishPreservesNestedTerminalCause` in the existing `runtime/table_stats_test.go`. It already covers Filter, fused Filter, Filter→Project, Transform, Distinct, and LastN, asserting stable read-cause identity and cleanup-only nested CloseError. No additional test file or duplicate regression is warranted. This source review is not a substitute for executing the test.
+- Environment limitation remains: the connected GitHub workflow can inspect and commit repository files but does not provide a local Go command runner in this session. Do not use CI as a substitute; keep both execution checkpoints open until a local test run against the recorded HEAD is available.
