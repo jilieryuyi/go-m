@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3699: Centralize Materialize EOF cleanup draining
+
+- The supplied temporal conversion failures still report `child cleanup remains pending`. Re-inspection found that the previous retry loop was attached only to the typed cleanup-only Next-error branch, while the ordinary EOF (`ok=false, err=nil`) path still relied on the single deferred Close. That left a second EOF completion shape without the explicit retry protocol.
+- Added `retryTableIteratorEOFCleanup` and routed both EOF paths through it. It issues up to 64 distinct Close boundaries, checks root-owned cleanup state after each attempt, and only treats an attempt-local failure as recovered after a later Close succeeds and ownership is no longer pending. Completed Close diagnostics and cleanup-state probe failures remain visible.
+- Existing nested EOF regression remains in `runtime/table_iterator_test.go`; no additional test file was introduced.
+- Commit: `3f642c51a2cba88d09a2a8f52a555fe104891fd7`.
+- Go tests/gofmt cannot be run in this GitHub-only workspace. The reported 1,448 failures are not claimed fixed; run the temporal conversion tests and full local suite before closing this item. CI ignored.
+- Status: 3/4 checkpoints (75%); source committed, executable verification pending.
+
 ## 2026-12-26 — P10-3698: Drain multi-layer deferred cleanup at Materialize EOF
 
 - The supplied run changed from 1,449 to 1,448 failing cases, but the three reported temporal serial conversions still failed with `child cleanup remains pending`. The remaining issue was not conversion output: a single explicit root Close can advance only one layer of a nested validator/Transform cleanup chain.
