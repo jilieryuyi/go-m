@@ -1,3 +1,12 @@
+### P10-3786 — Reconcile the repeated 287-failure report with the current main source (2026-12-27)
+
+- [x] Recorded the latest user-provided local result: 287 failures, with the retained failures still being both fused Distinct skipChildCloseOnce assertions and TestValidatingEOFRetryReachesNestedRetainedSource. CI results remain explicitly excluded.
+- [x] Verified the current main test source contains the exact regression contracts: the first public Close must leave the fused owner's handoff set, the second Close must consume it, and nested validating EOF must return ErrTableRetainedResourceCleanup before the retry helper reaches the leaf.
+- [x] Verified the current main production source contains the intended ownership fix: validatingTableIterator.Close consumes only its own skip marker and preserves descendant provenance; validatingTableIterator.finish propagates a pure synthetic deferred-cleanup marker instead of retrying it in the same Next stack. The production correction is committed as 19369c22d4fad8a0ac3a4368195cac268700a342; the wrapper-dispatch audit is recorded through a6ebf308dcadb259d82c163f9300b9c49fe2be17.
+- [ ] Capture the local tested checkout SHA and working-tree diff, then compare them with current main before changing shared cleanup semantics again. Current repository commit search identifies a6ebf308dcadb259d82c163f9300b9c49fe2be17 as the latest commit.
+- [ ] Run the three reported regressions and adjacent EOF/Close retry tests against that exact checkout, then run go test ./... -json -timeout=300s; record only local results and ignore CI.
+- Progress: 3/5 checkpoints (60%). Current-main implementation and regression expectations match the previously committed fix; the supplied failure cannot yet be reconciled without the exact local checkout identity and execution result on that source.
+
 ### P10-3785 — Preserve nested EOF handoffs across public Close boundaries (2026-12-27)
 
 - [x] Recorded the latest user-provided local test result: 287 failures; the retained regressions are both fused Distinct handoff cases and the nested validating retained-source EOF case. CI remains out of scope.
