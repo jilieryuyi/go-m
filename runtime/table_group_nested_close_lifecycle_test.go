@@ -672,6 +672,9 @@ func TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure(t *testing.
 	if source.closeCalls != 1 {
 		t.Fatalf("leaf source Close calls after retry=%d, want exactly 1", source.closeCalls)
 	}
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || errors.Is(nextErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("closed Next after nested refund recovery=(%t,%v), want no stale retained-resource cleanup error", ok, nextErr)
+	}
 }
 
 
