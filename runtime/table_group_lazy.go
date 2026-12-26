@@ -307,6 +307,10 @@ func (t *Table) GroupLazyWithComparerAndContext(context *EvaluationContext, keys
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
+	// GroupLazy uses a temporary staging reservation only while validating
+	// and snapshotting the input schema. Unlike GroupLocalStreaming, it does
+	// not retain a separate input schema in its published plan, so this token
+	// must be released by the defer below and must never be detached here.
 	staging := newRetainedByteReservation(context)
 	defer func() { if cleanupErr := staging.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.Group schema staging release: %w", cleanupErr)); result = nil } }()
 	if err := reserveTableColumnsSchema(staging, t.columns, "Table.Group input schema snapshot"); err != nil { return nil, err }
