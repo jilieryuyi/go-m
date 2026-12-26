@@ -76,7 +76,7 @@ func TestExecuteTablePlanMaterializesLazyPipelineAndPreservesPlanSnapshot(t *tes
 	if result.LineageGraph.Roots[0].NodeID == "mutated" {
 		t.Fatal("plan-to-lineage index must be detached from lineage graph")
 	}
-	if result.Plan.Operation != "Project" || len(result.Plan.Children) != 1 || result.Plan.Children[0].Operation != "Filter" {
+	if result.Plan.Operation != "SelectColumns" || len(result.Plan.Children) != 1 || result.Plan.Children[0].Operation != "Filter" {
 		t.Fatalf("execution plan snapshot = %#v", result.Plan)
 	}
 	if result.Plan.Children[0].Children[0].Operation != "LazySource" {
