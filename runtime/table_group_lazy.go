@@ -1101,7 +1101,11 @@ func (it *localGroupStreamingIterator) tableIteratorRecoveredCloseDiagnostic() e
 }
 
 func (it *localGroupStreamingIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
-	return it.recoveredReservationReleaseDiagnostic()
+	// Parent owners may have cached the original failed refund attempt before
+	// this iterator completed its retry. Expose both the original contextual
+	// failure and the stable direct-Close recovery marker so the parent can
+	// remove either representation without discarding independent diagnostics.
+	return joinTableIteratorCloseErrors(it.reservationReleaseHistoryErr, it.recoveredReservationReleaseDiagnostic())
 }
 
 func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
