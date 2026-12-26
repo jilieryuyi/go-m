@@ -1883,3 +1883,11 @@
 - [ ] Trace why the Window → Filter → Project terminal read+close aggregate remains in `Stats.CloseError` despite the current stable-terminal stripping helpers; add a focused regression only after identifying the exact wrapper retaining the aggregate.
 - [ ] Run the three reported tests and full `go test ./...` against the exact updated main HEAD. This workspace cannot run Go tests; CI ignored.
 - Status: 3/5 checkpoints complete (60%). Two stale logical-operation expectations aligned; CloseError cause separation remains open and runtime execution is pending.
+
+### P10-3552 — Preserve Filter terminal read cause independently from child cleanup (2026-12-26)
+
+- [x] Trace the failing Window → Filter → SelectColumns pipeline to the filterTableIterator.finish boundary.
+- [x] Capture tableIteratorStableTerminalError(it.inner) before Filter.Close detaches the child; fall back to the incoming error only when the child has no stable terminal cause.
+- [x] Reuse the existing TestWindowFilterProjectPreservesSourceAndCloseErrorChain regression in runtime/table_pipeline_composition_acceptance_test.go; no new test file.
+- [ ] Run the targeted regression, the two SelectColumns plan tests, and full go test ./... against the updated main HEAD; record the tested HEAD. This GitHub-only workspace cannot execute Go tests; CI ignored.
+- Status: 3/4 checkpoints complete (75%). Production fix committed; local execution remains pending.
