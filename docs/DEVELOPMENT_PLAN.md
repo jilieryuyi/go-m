@@ -1672,3 +1672,15 @@
 - [ ] 若定向用例复现，依据新的精确断言定位唯一生产路径后再修改；不得放宽 88-byte public row 或 64-byte schema reservation 契约。
 - [ ] 运行相邻 validating iterator reservation/retry 测试、Runtime 全量与 go test ./... -json -timeout=300s；只记录本地结果，忽略 CI。
 - 状态：3/6（50%）。root token 的静态路径已确认，测试已增强到 token identity 与精确余额级别；当前 GitHub-only 环境不能执行 Go 测试，生产根因仍待最新本地诊断确认。
+
+#### P10-3537 — Reconcile Group schema ownership, ExpandList traversal and Window CloseError separation（2026-12-26）
+
+- [x] 对照最新失败日志与 main：Join→LocalGroup 回归明确要求外层 validator 的 schema cache 继续由创建它的 context 持有；当前通用 subtree walker 会迁移所有 validator 的 indexReservation，与该场景契约存在冲突。
+- [x] 静态核对 ExpandList walker：expandListColumnIterator 分支访问 inner 与 pendingRowOwner，但原测试把 root/child 两个 owner 合并成一个断言，无法确定具体遗漏的是哪一层。
+- [x] 静态核对 Window stats：tableIteratorStatsCloseError 优先返回 tableIteratorNestedStatsCloseError；Window 自身会剥离 terminal cause，但嵌套 Filter/Project wrapper 的 cleanup snapshot 仍可能把 read cause 一并上报。
+- [x] 在现有 Join Group、reservation lifecycle、pipeline acceptance 测试中增加 owner/balance 与 LastError 诊断；未新增测试文件。提交：33ab53b0、da61cf66、e1b5051a。
+- [ ] 在精确 main 上重跑三个定向用例，先确定 ExpandList 是 root index 还是 child index 未迁移，并确认 Join 场景的 outer validator token owner。
+- [ ] 修正 reservation walker 的场景边界：Group 的 retained checkpoint 迁移，但已创建的外层 schema cache 与已发布 Join output 不被误迁移；保留普通 validating iterator 跨 context handoff 契约。
+- [ ] 修正 stats close-cause 提取，使 CloseError 仅包含清理原因、LastError 保留 read + close 组合；覆盖 Window→Filter→Project 嵌套链。
+- [ ] 运行 ExpandList/ExpandTable、Join→LocalGroup、Window stats 相邻用例与 Runtime 全量，再运行 go test ./... -json -timeout=300s。忽略 CI。
+- 状态：4/8（50%）。三处失败已映射到具体 owner/diagnostic 路径并增强现有测试诊断；生产修复与 Go 执行仍待本地结果支持。
