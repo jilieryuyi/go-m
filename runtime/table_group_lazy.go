@@ -1160,6 +1160,7 @@ func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
 
 func (it *localGroupStreamingIterator) Close() error {
 	wasCloseCallFromNext := it.closeCallFromNext
+	wasNextCloseAttempt := it.closeAttemptedFromNext
 	it.closeCallFromNext = false
 	it.closeAttemptedFromNext = false
 	// A Next-triggered child Close is already a completed attempt when
@@ -1177,7 +1178,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// Preserve refund history when an explicit Close observes a previously
 	// failed refund alongside a still-reported child cleanup failure.
 	if it.reservationReleaseEverFailed && !wasCloseCallFromNext &&
-		it.pendingChildErr != nil {
+		it.candidateEquality == nil && it.pendingChildErr != nil {
 		// A previously failed refund and a pending child/Equality cleanup
 		// belong to one recovery sequence. Once both owners are released, the
 		// refund failure is attempt history, not a new Close failure.
@@ -1286,7 +1287,13 @@ func (it *localGroupStreamingIterator) Close() error {
 	// A child that still owns cleanup keeps its failure attempt-local so a
 	// later retry can succeed; a completed cleanup diagnostic is permanent.
 	if it.inner != nil {
-		if wasCloseCallFromNext && hasTableIteratorCloseAttempted(it.inner) {
+		if wasNextCloseAttempt && it.terminalErr != nil {
+			// A terminal source Next already attempted child Close and retained
+			// its failure. The first caller-issued Close is a distinct reporting
+			// boundary, not the retry itself; leave the child attached so the
+			// following explicit Close can consume the retry.
+			childCleanupErr = errors.Join(childCleanupErr, it.pendingChildErr)
+		} else if wasCloseCallFromNext && hasTableIteratorCloseAttempted(it.inner) {
 			// A descendant may have closed itself while this Next was reaching
 			// EOF or propagating a source error. Do not consume the caller's
 			// first explicit-Close deferral boundary from inside that same Next.
@@ -1347,7 +1354,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// explicit Close form one recovery sequence. Record that relationship now:
 	// pendingChildErr was empty at the beginning of this first Close, so
 	// classifying only at the next retry boundary loses the historical refund.
-	if reservationCleanupErr != nil && childCleanupErr != nil && !wasCloseCallFromNext {
+	if reservationCleanupErr != nil && childCleanupErr != nil && !wasCloseCallFromNext && it.candidateEquality == nil {
 		it.reservationRecoveryDiagnosticRequired = true
 	}
 	// Keep only the current refund attempt here. A successful retry must
