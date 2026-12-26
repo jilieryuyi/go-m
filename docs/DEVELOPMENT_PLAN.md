@@ -4835,3 +4835,13 @@
 - [x] Confirm the old unconditional `normalizing validation layer ... has no schema reservation` assertion is absent; current test only requires a token for a live cache.
 - [ ] Obtain local `git rev-parse HEAD` and `git status --short`; synchronize to `b28094e571fe8761b92b9bc80f05b58b70b069fa`, rerun the three focused tests, then the full Go suite.
 - Status: current-main source mismatch confirmed again; no runtime/test edits warranted from this stale report. Go tests/gofmt unavailable here; no pass claimed. Ignore CI (4/5 checkpoints, 80%).
+
+
+### P10-3608 follow-up 36 — re-audit three-level LocalGroup retained-budget regression (2026-12-26)
+
+- [x] Re-fetch the exact current-main test `TestThreeNestedLocalGroupsTransferRetainedBudgetAcrossRetries` from `runtime/table_group_nested_close_lifecycle_test.go`; it is present at line 159 (blob `6a83a51e5f9df7cabea8dff738273e7f34ebc13d`). Do not treat this test as absent or infer that every reported failure is stale.
+- [x] Re-read the current test's ownership model: only Group retained reservations and eligible validator schema reservations transfer; LocalGroup-root and transfer-rejected/pending-normalized schema reservations stay with the original context. The test separately preserves the published-value baseline and checks Close refunds retained schema caches.
+- [x] Re-read `runtime/table_group_lazy.go`: `localGroupStreamingIterator.transferRetained` transfers its retained checkpoint and clears attempt-local transfer diagnostics after success; Close preserves an abandoned transfer diagnostic and retains cleanup owners for retry.
+- [x] Confirm the focused regression remains colocated in the existing Group lifecycle test file; no new test file and no speculative production change.
+- [ ] Obtain the exact newest local failure text and synchronize the local checkout to remote main before changing behavior; then run this test, the adjacent partial-transfer/Group Close retry tests, gofmt, and full `go test ./... -json -timeout=300s`. Go execution is unavailable in this GitHub-only session; no runtime or formatting pass is claimed. Ignore CI.
+- Status: current-main test and implementation re-audit complete; exact failing assertion and local runtime verification remain outstanding (4/5 checkpoints, 80%). Base HEAD inspected: `b4b3dd7d792554cc367b971c53f067f31567b45a`.
