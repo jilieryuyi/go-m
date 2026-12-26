@@ -4339,3 +4339,12 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Audited `projectDistinctTableIterator.Close`, `distinctTableIterator.releaseState`, and the shared child-close retry helper. The current source clears the successful refund error and does not replay the resolved refund-history marker as a new direct Close failure.
 - No production/test edit in this increment; test remains in the existing consolidated module file.
 - Focused Go test, adjacent cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` remain pending in a synchronized local checkout. CI ignored; no test pass claimed.
+
+
+## 2026-12-26 — P10-3630: LocalGroup recovered refund marker propagation
+
+- Three current failures were traced to a mismatch between the parent exclusion hook and LocalGroup's direct Close result. The hook exposed only the original failed refund diagnostic, but a later successful retry returns a distinct stable recovery marker; Join and Equality therefore cached/replayed `ErrTableRetainedResourceCleanup`.
+- Updated `runtime/table_group_lazy.go`: once the retained reservation is released, the reservation-specific hook now returns both the original refund history and the stable recovery marker. The shared parent filter can remove both while retaining independent completed child/Equality diagnostics.
+- Existing tests reused: `runtime/table_join_group_reservation_handoff_test.go` (both Join cases) and `runtime/table_stats_test.go` (Equality retry case). No new test file.
+- Runtime commit: `59569aae7314679485dc9a207e72f925fcf84afb`.
+- Focused Go tests, adjacent Group lifecycle tests, gofmt, and full suite remain pending in a synchronized local checkout. CI ignored; no pass claimed.
