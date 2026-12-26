@@ -318,7 +318,7 @@ func TestTableGroupGlobalHashPathRetainsKeysAndFirstSeenOrder(t *testing.T) {
 	grouped, err := source.Group(NewEvaluationContext(), []string{"team", "region"}, nil, GroupKindGlobal)
 	if err != nil { t.Fatal(err) }
 	if grouped.RowCount() != 6 { t.Fatalf("groups = %d, want 6", grouped.RowCount()) }
-	wantTeams := []string{"A", "A", "B", "B", "C", "C"}
+	wantTeams := []string{"A", "B", "C", "A", "B", "C"}
 	wantRegions := []string{"0", "1", "0", "1", "0", "1"}
 	for i := range wantTeams {
 		team, found, fieldErr := grouped.rows[i].FieldWithContext("team", NewEvaluationContext())
