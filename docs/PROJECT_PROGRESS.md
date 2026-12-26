@@ -4310,3 +4310,9 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Checked current main HEAD 1fb1911dbea21f07c2a2c1822cbbc8d81338568e: LocalGroup's post-refund Close diagnostic is now a stable recovered marker; the prior raw byte-balance error is not replayed.
 - The recovered-reservation fake and shared close filtering hook are aligned in the current test/source blobs. The supplied report still shows the obsolete raw byte-balance message, so it does not match these blobs.
 - P10-3625 added; request failing runner SHA and source status before further runtime edits. Go tests unavailable in this GitHub-only environment; no pass claimed. CI ignored.
+
+## 2026-12-26 — P10-3626: Distinct and LocalGroup refund-history alignment
+
+- Preserved Distinct's recovered reservation cleanup category after successful refund retry instead of dropping all evidence when the token pointer is cleared.
+- Aligned the parent-filtering hooks for LocalGroup and Distinct with the actual cached error history: each now identifies both the original contextual refund failure and the stable recovered marker. Independent parent/Equality diagnostics remain outside the excluded cause set.
+- Changes committed in `594c7891664cf9546f03c70b983fb85a58f9f648` and `d34f616dc93512ff09e29af7b314f21cee4fa8a8`. Runtime tests and gofmt remain unrun in this GitHub-only workspace; no pass claimed. CI ignored.
