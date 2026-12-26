@@ -1084,7 +1084,19 @@ func (it *validatingTableIterator) finish(err error) error {
 			// attempt for permanent EOF cleanup failure. Unknown wrappers remain
 			// conservative: without an explicit ownership probe, make only the
 			// normal single Close attempt below and preserve its original cause.
-			if _, hasCleanupState := it.inner.(interface{ tableIteratorCleanupPending() bool }); hasCleanupState && stateErr == nil {
+			// Only drain a nested validator when its own Next-triggered EOF
+			// Close already failed with a concrete child diagnostic. A child
+			// that merely reports pending after a nil Close (the deferred-close
+			// contract) must remain pending for the caller's next explicit
+			// cleanup boundary; retrying it here would consume that boundary.
+			nestedCloseFailed := false
+			if nested, ok := it.inner.(*validatingTableIterator); ok &&
+				hasTableIteratorCloseAttempted(nested) &&
+				nested.pendingChildErr != nil &&
+				!errors.Is(nested.pendingChildErr, ErrTableRetainedResourceCleanup) {
+				nestedCloseFailed = true
+			}
+			if nestedCloseFailed && stateErr == nil {
 				const maxNestedEOFCleanupRetries = 64
 				var retryErr error
 				for attempt := 0; attempt < maxNestedEOFCleanupRetries; attempt++ {

@@ -7,6 +7,8 @@ P10-3734 — Fix nested validating EOF cleanup and Join Close diagnostic retenti
 - [ ] Run the three reported tests and adjacent iterator/Join cleanup tests on the synchronized local checkout.
 - [ ] Run the full local `go test ./... -json -timeout=300s` and `go test -race ./...`; ignore CI.
 - Status: 4/6 checkpoints (67%). Source changes committed; Go execution is unavailable through the GitHub-only interface, so runtime verification is pending.
+- Follow-up: narrow the nested EOF drain to concrete failed child-Close diagnostics; a nil Close with pending ownership remains deferred to the next explicit cleanup boundary. Await local regression tests.
+
 
 P10-3733 — Finalize Join cleanup after a completed probe Close diagnostic (2026-12-27)
 

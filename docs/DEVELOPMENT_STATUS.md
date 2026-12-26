@@ -1,3 +1,11 @@
+## 2026-12-27 — P10-3734 follow-up: preserve deferred EOF Close boundaries
+
+- Latest user run: 297 failures. The remaining visible iterator failures exposed an over-eager retry in the P10-3734 bounded nested EOF drain.
+- Root cause: the drain treated every nested validator with a pending-state bit as an already-failed Close. That collapses two distinct contracts: (1) a concrete failed Next-triggered Close that the parent may drain through subsequent explicit retries, and (2) a nil Close that deliberately leaves cleanup pending for the caller's next explicit boundary.
+- Change: bounded in-Next draining is now gated on a nested validating iterator that both carries its Next-triggered close marker and retains a concrete child Close diagnostic (not the synthetic pending-cleanup sentinel). Nil-Close deferrals remain pending and are not consumed inside the same EOF Next.
+- This also avoids manufacturing a pending-cleanup error before a normal first child Close, allowing the actual child Close cause to propagate.
+- Validation: source review only; Go tests and gofmt were not available through the GitHub-only interface. CI remains ignored. The three reported tests must be rerun locally before marking this work complete.
+
 ## 2026-12-27 — P10-3734: nested validating EOF cleanup and Join diagnostic retention
 
 - User-reported local run: 299 failures; the three latest are two validating EOF cleanup cases and one Join completed-probe Close diagnostic case.
