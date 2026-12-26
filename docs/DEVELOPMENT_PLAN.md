@@ -4884,3 +4884,12 @@
 - [x] Confirm current main has the semantic `Value.Text()` assertion, detached-publication baseline accounting, and atomic same-owner subtree transfer expectations.
 - [ ] Synchronize the local checkout to the exact main commit above, verify the three changed snippets locally, then rerun the three focused tests before interpreting any remaining failure. Run adjacent tests, gofmt, and the full suite after focused tests pass. Go execution is unavailable in this session; ignore CI.
 - Status: stale-output/source mismatch established; awaiting a genuinely synchronized local test run (3/4 checkpoints, 75%).
+
+
+### P10-3608 follow-up 41 — audit retained-reservation subtree coverage (2026-12-26)
+
+- [x] Re-read the complete transferTableIteratorRetainedReservations traversal in runtime/table_iterator.go: it visits validator caches/row tokens, deferred iterators, Filter and fused callback tuples, Project/Transform working sets, TransformColumns pending output, Expand child branches and explicit row owners, lazy/local Group state, Distinct equality/index state, and StreamJoin retained build/index/output state.
+- [x] Confirm the traversal submits collected tokens to the shared retained-reservation transfer helper before returning; it does not advance the iterator during collection. The LocalGroup retry path checks cancellation before retained-checkpoint recharge, and Close keeps failed reservation/child ownership reachable for a later cleanup attempt.
+- [x] Re-inspect nested Group regression coverage for atomic subtree handoff, detached public output accounting, failed Close recovery, and independent-owner refund failure. These cases remain in the existing lifecycle test file.
+- [ ] Await a local checkout synchronized to current origin/main, then run focused Group/Join retry and lifecycle tests, gofmt, and the full Go suite. This session cannot execute Go; no test pass is claimed. Ignore CI.
+- Status: static traversal/lifecycle audit complete; synchronized local runtime verification remains the only uncompleted checkpoint (4/5, 80%). No speculative runtime change justified by this review.
