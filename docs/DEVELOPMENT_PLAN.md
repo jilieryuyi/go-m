@@ -1703,3 +1703,11 @@
 - [ ] 若 Window CloseError 仍包含 read cause，记录 validating/window/filter/project 每层 terminalErr、closeErr 与 nested stats snapshot，再定位首个污染层；不得直接丢弃所有 terminal aggregate。
 - [ ] 完成 P10-3537 相邻用例、Runtime 全量及 go test ./... -json -timeout=300s；忽略 CI。
 - 状态：7/8（87.5%）。Join Group owner 特例和 Window/Filter/Project/validator stats 分离均已提交；ExpandList walker 已静态核对但测试未执行。Go 测试/gofmt 未运行，不声称通过。
+
+#### P10-3537 implementation follow-up 3（2026-12-26）
+
+- [x] 根据 `TestValidatingIteratorSparseLazyRowBudgetFailureRetriesWithoutDoubleCharge` 的断言修正 raw sparse row normalization budget failure：保留本层已成功建立并用于字段解析的 schema index，仅释放 inner source 的 transient caches；pending raw row 与 schema cache 可一并转移到 retry context。提交：`bdc403b0`。
+- [x] 修正 nested stats 的 terminal cause 选择：validating、Window、Filter、Transform、Project/Filter wrapper 不再只用当前 wrapper 的 `terminalErr` 过滤 CloseError，而是使用子树中最深层的 stable terminal read cause，避免外层缓存的 joined Next+Close aggregate 把 read failure 带入 CloseError。提交：`523b2a80`。
+- [ ] Join→LocalGroup 在本轮用户结果中仍失败；当前 main 的 transfer walker 对直接包裹 `localGroupStreamingIterator` 的 outer validator 明确跳过 schema index token。需要先核对本地 `git rev-parse HEAD` 是否包含 `b70afd59`，若已包含则在现有回归测试中增加 transfer 前后 token owner/identity 与 context balance 诊断，定位另一条 owner 变更路径。
+- [ ] 在精确同步的 main 上运行 sparse-row retry、Join→LocalGroup、Window→Filter→Project stats 三个定向测试及相邻用例；再运行 Runtime 和全仓测试。不得以远端静态审查替代本地测试。
+- 状态：2/4（50%）。稀疏行 schema cache 生命周期与 nested stats terminal-cause 过滤已按明确断言修复；LocalGroup owner 回归尚未解释，全部改动仍待本地 Go 测试验证。
