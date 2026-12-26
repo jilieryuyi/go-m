@@ -72,6 +72,9 @@ func TestLocalGroupDoesNotPromoteEqualityOnlyRetryToReservationHistory(t *testin
 	if iterator.candidateEquality != state || iterator.retainedReservation != reservation {
 		t.Fatal("first Close lost retryable Equality or reservation ownership")
 	}
+	if iterator.reservationRecoveryDiagnosticRequired {
+		t.Fatal("Equality-only retry incorrectly retained source-coupled reservation recovery classification")
+	}
 	if err := reservationContext.consumeBytes(24); err != nil {
 		t.Fatalf("restore reservation ledger before retry: %v", err)
 	}
@@ -150,6 +153,9 @@ func TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries(t *tes
 	if iterator.retainedReservation != reservation || reservation.Bytes() != 24 || reservationContext.BytesConsumed() != 0 {
 		t.Fatalf("first Close lost retryable byte reservation: token=%v owned=%d ledger=%d",
 			iterator.retainedReservation, reservation.Bytes(), reservationContext.BytesConsumed())
+	}
+	if !iterator.reservationRecoveryDiagnosticRequired {
+		t.Fatal("first Close did not retain reservation recovery classification alongside pending source ownership")
 	}
 	if !errors.Is(firstErr, ErrTableRetainedResourceCleanup) {
 		t.Fatalf("first Close error=%v, want retained reservation cleanup diagnostic", firstErr)
