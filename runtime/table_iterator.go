@@ -1124,6 +1124,12 @@ func (it *validatingTableIterator) finish(err error) error {
 					diagnostic = errors.Join(diagnostic, stateErr)
 				}
 				it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
+				// Publish this as a deferred Next-triggered boundary. A parent
+				// validating owner can then distinguish this handoff from an
+				// untouched child and advance the nested retry; a direct explicit
+				// Close consumes the marker and reaches the child on that boundary.
+				it.skipChildCloseOnce = true
+				it.closeAttemptedFromNext = true
 				return joinCleanupOnlyError{err: it.pendingChildErr}
 			}
 		}
