@@ -5245,3 +5245,12 @@
 - [x] Confirm the latest `main` HEAD is `790d186a79434aa850a4a214728db0975603dca9` and the test file blob is `1baa98b2511d6c7d37764008065e5e5e9b869398`.
 - [ ] Obtain an executable checkout at this exact HEAD; run `gofmt -d` on changed Go files, focused Local Group output-budget tests, adjacent Group/Equality retry tests, then `go test ./... -json -timeout=300s`. No executable Go validation is available in this session; do not infer success from source inspection. Ignore CI.
 - Status: remote source and assertion-scope review complete (3/4); executable validation remains the sole exit gate. Do not churn production ownership code or add duplicate test files without a fresh exact-HEAD failure. Whole-project estimate unchanged.
+
+
+### P10-3608 follow-up 79 — Audit partial Group/Equality handoff and Close recovery (2026-12-26)
+
+- [x] Trace `localGroupStreamingIterator.Next` ordering: cancellation is checked before Group reservation transfer; the Group checkpoint is recharged before nested `valueEqualityState.Next` transfers its independent frame reservation.
+- [x] Reconcile intentional partial-handoff semantics with colocated regressions: `TestGroupLocalStreamingRetriesPartialTransferAcrossNestedEqualityReservation` proves Group-only transfer can succeed while Equality transfer is rejected, then a larger retry completes and releases both ledgers.
+- [x] Verify companion Close tests cover partial handoff, independent nested-child cleanup retry, simultaneous Group-refund and Equality-child failures, and canceled Next preserving both owners. Existing tests remain colocated in `table_group_local_key_equality_retry_test.go`; no new test file needed.
+- [ ] Obtain a local checkout of exact `main` HEAD and execute focused Local Group/Equality tests, adjacent Group Close/reservation tests, gofmt, and `go test ./... -json -timeout=300s`. `git clone` still fails because this runtime cannot resolve `github.com`; GitHub CI is intentionally ignored. No executable pass claimed.
+- Status: transfer/cleanup state-machine source audit complete (3/4); executable validation remains the only open checkpoint. No production edit is justified by static inspection without a fresh failing test. Whole-project estimate unchanged.
