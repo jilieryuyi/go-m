@@ -34,7 +34,12 @@ func (it *windowTableIterator) finish(err error) error {
 	// cause, not the aggregate: the source Close cause must remain observable.
 	childCloseErr = removeTableIteratorCloseCause(childCloseErr, terminalErr)
 	_ = it.Close()
-	closeErr := joinTableIteratorCloseErrors(childCloseErr, it.pendingChildErr)
+	// Close may leave a retryable child attached and report its terminal
+	// Next+Close aggregate as an attempt-local pending error. Remove the same
+	// stable read cause here as from the completed nested snapshot; the
+	// independent child Close diagnostic remains in childCloseErr.
+	pendingChildErr := removeTableIteratorCloseCause(it.pendingChildErr, terminalErr)
+	closeErr := joinTableIteratorCloseErrors(childCloseErr, pendingChildErr)
 	if closeErr == nil {
 		closeErr = removeTableIteratorCloseCause(it.closeErr, terminalErr)
 	}
