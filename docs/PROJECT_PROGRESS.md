@@ -4887,3 +4887,10 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Asserted Unpivot's injected row-refund error is retained across the first Close and released by the next Close.
 - Strengthened FillUp source retention assertions and preserved independent reservation cleanup diagnostics.
 - Go tests/gofmt unavailable; CI ignored. P10-3713: 3/4 checkpoints (75%).
+
+
+## 2026-12-26 — P10-3714: Correct Unpivot row-owner cleanup ordering
+
+- Unpivot now closes its child before refunding a parent-held source row, matching the ownership contract exercised by the existing post-child-close release regression.
+- A failed refund remains attached for the next explicit Close; a successful refund can advance a child cleanup boundary that was pending only because the row remained published.
+- Local Go tests/gofmt not executable in this GitHub-only session; CI ignored. P10-3714: 3/4 checkpoints (75%).
