@@ -427,18 +427,22 @@ func TestLazyRenameColumnsRetriesPendingRowAfterByteBudgetFailure(t *testing.T) 
 		t.Fatalf("first Next = (ok=%t, err=%v), want transient byte-limit failure", ok, err)
 	}
 	if got := first.BytesConsumed(); got != 96 {
+		reservationSize := func(token *retainedByteReservation) int64 {
+			if token == nil { return 0 }
+			return token.Bytes()
+		}
 		outer, outerOK := iterator.(*validatingTableIterator)
 		var outerIndex, outerPending, transformWorking, sourceIndex, sourcePublished int64
 		var transformOwned, sourcePending bool
 		if outerOK {
-			outerIndex = reservationBytes(outer.indexReservation)
+			outerIndex = reservationSize(outer.indexReservation)
 			if outer.pendingRowReservation != nil { outerPending = outer.pendingRowReservation.Bytes() }
 			if transform, ok := outer.inner.(*transformTableIterator); ok {
 				transformOwned = transform.pendingSourceRowOwned
 				if transform.workingSet != nil && transform.workingSet.reservation != nil { transformWorking = transform.workingSet.reservation.Bytes() }
 				if source, ok := transform.inner.(*validatingTableIterator); ok {
-					sourceIndex = reservationBytes(source.indexReservation)
-					sourcePublished = reservationBytes(source.publishedRowReservation)
+					sourceIndex = reservationSize(source.indexReservation)
+					sourcePublished = reservationSize(source.publishedRowReservation)
 					sourcePending = source.hasPendingRow
 				}
 			}
