@@ -5848,3 +5848,10 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - The reservation failure remains unexplained by final aggregate diagnostics alone. Added an optional thread-safe observer to `retainedByteReservation.Release` and wired it into the existing all-reservation retry test. It records each token identity, owner identity, byte count, balance before/after, and result during the restored-ledger retry. Normal production behavior is unchanged when no observer is installed.
 - Both probes reuse `runtime/table_join_distinct_group_cancel_retry_test.go`; no new test file. No production refund semantics or test expectations were weakened.
 - No local Go runtime is available in this session; gofmt/tests/race/vet have not been run. CI ignored.
+
+
+## 2026-12-26 follow-up — capture both refund attempts
+
+- User reran the instrumented test: after restoring the exact 1026-byte owner ledger, retry now fails specifically at `Distinct retained resource release`. This narrows the first unresolved refund to the Distinct 298-byte reservation, but the supplied excerpt omits the per-token observer lines.
+- Moved the observer to before the first Close and added phase labels for the deliberately empty-ledger attempt and restored-ledger retry. The next run will expose the complete release order, including any unexpected successful refund before the Distinct token.
+- No production release ordering was changed without that evidence. CI ignored; local Go tests not run in this session.
