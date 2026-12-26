@@ -1744,3 +1744,12 @@
 - [x] 在 nested stats walker 增加 `conditionTableIterator` 透明递归分支，避免 Condition 包裹 validating source 时丢失 source cleanup diagnostic。提交：`1463a675`。
 - [ ] 用户同步当前 main 后复测 Window→Filter→SelectColumns stats 回归、Condition 包裹 source 的相邻 CloseError 测试（如有）、reservation handoff 四项定向测试；提供本地 HEAD 和完整失败断言。
 - 状态：5/7（71%）。两个已确认的透明 wrapper stats traversal 缺口均已修复；仍需本地验证，不能据此推断全仓测试通过。
+
+#### P10-3537 predicate admission, normalized-row handoff, and SelectColumns close diagnostics（2026-12-26）
+
+- [x] 修复 fused Filter 在读取 source row 后才申请 predicate tuple 的预算顺序。现在每次 predicate invocation 前先 reserve tuple；首次 predicate 的 admission 在读取 source row 之前完成；source Next 失败/EOF 或 callback 未进入时回滚 pending token，进入 callback 后转为 iterator-owned reservation。新增 pending token 的 context transfer 与 Close cleanup。提交：`046f2670`、`7d29d613`。
+- [x] 区分两种 normalized pending-row handoff：首次成功 handoff 会迁移 schema index 与 row reservation；若此前 destination 拒绝过原子 handoff，则记录该事实，后续只迁移 row reservation，schema cache 留在原 owner，满足成功直转与拒绝后重试两条不同路径。提交：`046f2670`、`1f8719ca`。
+- [x] 修复 SelectColumns 真正丢失 close diagnostic 的生命周期缺口：`transformColumnsTableIterator.Close` 会 detach child 并将其 aggregate 缓存在自身 `closeErr`，nested stats walker 之前只遍历已被置 nil 的 `inner`，没有读取该 wrapper 自己的 `closeErr`。`finish` 现在在 detach 前保存 innermost stable terminal cause；stable-error walker 在 child detached 后回退到该 cause；nested stats walker 从缓存 aggregate 中只剥离 read cause，并保留 close failure。提交：`351f0acb`、`1ccbc248`、`4a56aa60`。
+- [ ] 用户同步当前 main 后复测 `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback`、两项 normalized-row handoff 测试、`TestWindowFilterProjectPreservesSourceAndCloseErrorChain`；提供 `git rev-parse HEAD`。若任一仍失败，按实际本地 HEAD 和失败路径继续定位。
+- [ ] 完成 ExpandList/ExpandTable、Runtime 与全仓测试；本会话不运行 Go tests/gofmt/race/vet，CI 忽略。
+- 状态：8/10（80%）。实现已更新，所有新增行为仍待本地 Go 测试验证。
