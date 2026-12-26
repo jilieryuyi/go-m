@@ -11317,6 +11317,16 @@ func TestFusedProjectionFilterPropagatesOwnedSourceRow(t *testing.T) {
 }
 
 // TestFusedDistinctIteratorsExposeRetryablePendingRows verifies that both
+type cleanCleanupStateIterator struct{}
+
+func (*cleanCleanupStateIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (*cleanCleanupStateIterator) Close() error { return nil }
+
+func (*cleanCleanupStateIterator) tableIteratorCleanupPending() bool { return false }
+
 // Project/Filter/Distinct fusion orders advertise their saved row checkpoint
 // through an outer validating iterator.
 func TestFusedDistinctIteratorsExposeRetryablePendingRows(t *testing.T) {
@@ -11327,7 +11337,7 @@ func TestFusedDistinctIteratorsExposeRetryablePendingRows(t *testing.T) {
 	}{
 		{
 			name: "project-filter-distinct",
-			build: func() TableRowIterator { return &filterProjectDistinctTableIterator{} },
+			build: func() TableRowIterator { return &filterProjectDistinctTableIterator{inner: &cleanCleanupStateIterator{}} },
 			markPending: func(iterator TableRowIterator) {
 				it := iterator.(*filterProjectDistinctTableIterator)
 				it.hasPendingRow = true
@@ -11336,7 +11346,7 @@ func TestFusedDistinctIteratorsExposeRetryablePendingRows(t *testing.T) {
 		},
 		{
 			name: "filter-project-distinct",
-			build: func() TableRowIterator { return &filterThenProjectDistinctTableIterator{} },
+			build: func() TableRowIterator { return &filterThenProjectDistinctTableIterator{inner: &cleanCleanupStateIterator{}} },
 			markPending: func(iterator TableRowIterator) {
 				it := iterator.(*filterThenProjectDistinctTableIterator)
 				it.hasPendingRow = true
