@@ -241,6 +241,8 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 					if stateErr != nil {
 						diagnostic = errors.Join(diagnostic, stateErr)
 					}
+					it.skipChildCloseOnce = true
+					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
 					return Value{}, false, joinCleanupOnlyError{err: diagnostic}
 				}
 				// No descendant cleanup handoff is outstanding. Drain ordinary
@@ -598,6 +600,10 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					if stateErr != nil {
 						diagnostic = errors.Join(diagnostic, stateErr)
 					}
+					// Keep the caller-owned Close boundary visible while this
+					// cleanup-only EOF result unwinds through validators.
+					it.skipChildCloseOnce = true
+					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
 					return Value{}, false, joinCleanupOnlyError{err: diagnostic}
 				}
 				// No descendant cleanup handoff is outstanding. Drain ordinary
