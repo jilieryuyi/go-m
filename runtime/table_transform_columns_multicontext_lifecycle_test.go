@@ -164,7 +164,7 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 		}
 		workingSetBytes := int64(0)
 		if transform.workingSet != nil { workingSetBytes = reservationBytes(transform.workingSet.reservation) }
-		t.Fatalf("retry context retains %d bytes, want output row plus both validator schema indexes %d; owner snapshot: outer-index=%d source-index=%d source-published-row=%d source-child=%s working-set=%d pending-result=%d canceled-context=%d",
+		t.Fatalf("retry context retains %d bytes, want output row plus the outer validator schema index %d; owner snapshot: outer-index=%d source-index=%d source-published-row=%d source-child=%s working-set=%d pending-result=%d canceled-context=%d",
 			got, normalizedOutputRowBytes+retainedValidatorSchemaIndexes, outerIndexBytes, sourceIndexBytes,
 			sourcePublishedBytes, sourceChildType, workingSetBytes,
 			reservationBytes(transform.pendingResultReservation), canceledOwner.BytesConsumed())
