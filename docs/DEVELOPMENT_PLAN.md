@@ -1521,14 +1521,14 @@
 
 
 #### P10-3526 — Lazy RenameColumns 失败退款与跨层 reservation 归属（2026-12-26）
-- [x] 复核 TestLazyRenameColumnsRetriesPendingRowAfterByteBudgetFailure：确认失败发生在 RenameColumns lazy transform 输出交给外层 validating iterator 的 normalization/admission 边界；新增诊断输出 outer schema/row token、transform working set、source validator schema/owned-row 状态，避免把 128-byte 残留归因于某个 token 的猜测。
+- [x] 复核 TestLazyRenameColumnsRetriesPendingRowAfterByteBudgetFailure：梳理 RenameColumns lazy transform 与外层 validating iterator 的调用链；由于仅凭总量无法确认 128-byte 残留 owner，新增诊断输出 outer schema/row token、transform working set、source validator schema/owned-row 状态，避免把 128-byte 残留归因于某个 token 的猜测。
 - [ ] 根据下一次本地诊断定位 first context 多出的 128 bytes；修复 transient byte-limit rollback，保留 retry row checkpoint，不释放已发布 schema。
 - [ ] 本地验证失败 context 只保留 96-byte output schema，retry context 能成功返回重命名行且不会重复消费 source。
 - [ ] 运行 RenameColumns/SelectColumns 相邻 budget、retry、close 测试及 Runtime/全仓 Go 测试；忽略 CI。
 - 状态：1/4（25%）。已补充可区分各层 reservation owner 的断言诊断，尚未执行 Go 测试。
 
 #### P10-3525 — TransformColumns cancellation cache refund 与 Window Close identity（2026-12-26）
-- [x] 根据 TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches 的 361 vs 240 bytes，定位回调成功后取消的边界：source normalized row 已交给 TransformColumns，但其 validating iterator 的 transient schema index 仍留在 canceled context。
+- [x] 根据 TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches 的 361 vs 240 bytes，确认回调成功后取消时两层 schema cache 已由新增断言要求释放；额外 121 bytes 的实际 owner 仍待 callback-return 采样定位。
 - [x] 在 TransformColumns 成功提交字段回调结果后、返回取消前，释放 source iterator 的 transient caches；保留已归一化 source row 作为 retry checkpoint，不重复执行回调。
 - [x] 根据 Window 两个失败断言核对 Close 与 Next：错误文本一致但对象身份丢失；为 Window 增加 closedResultErr，并在 Close/closed Next 使用 cacheTableIteratorResult 复用同一诊断对象。
 - [x] 扩展既有 runtime/table_transform_columns_multicontext_lifecycle_test.go：分别断言 outer/source validating iterator 的 schema index reservation 与 columnIndexes 均在取消后释放，避免只靠总字节数无法定位缓存归属。
