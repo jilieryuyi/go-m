@@ -4609,3 +4609,13 @@
 - [ ] Run `TestGroupLocalStreamingTransfersOnlyLookaheadAfterGroupCommit`, adjacent Group reservation-transfer/schema-budget tests, `go test ./runtime`, gofmt, and full `go test ./... -json -timeout=300s` on the exact main checkout. This GitHub-only session cannot execute Go; CI ignored.
 - Status: 3/4 checkpoints complete (75%). The failure now has actionable ownership diagnostics, but no actual test output with the split byte values has been supplied; no production behavior is changed or claimed fixed.
 - Diagnostic test commit: 997f6b5affd3de444c3e7922dff77d599351f715.
+
+### P10-3608 follow-up 13 — repair Local Group schema charging and retryable handoff diagnostics (2026-12-26)
+
+- [x] Charge the complete retained Local Group input schema snapshot with `reserveTableColumnsSchema` before cloning/publishing the plan; preserve the independent 48-byte-per-output-column reservation. The existing extended-schema boundary therefore requires 128 input + 48 output = 176 bytes, and the 127-byte rejection rolls back to zero.
+- [x] Keep a failed retained-reservation context transfer attempt-local while `Next` can retry it. A successful retry clears the pending attempt so EOF does not replay a stale source-ledger error.
+- [x] Preserve the transfer diagnostic only when the caller explicitly abandons the failed handoff by calling `Close` before a successful retry; this retains the existing explicit-Close historical diagnostic contract without poisoning the repair-and-Next path.
+- [x] Strengthen the existing source-ledger mismatch test to assert the repaired source balance and unchanged token owner before retry. No new test file and no weakened assertions.
+- [ ] Run the two reported Group schema-budget tests, source-ledger retry and explicit-Close retry tests, adjacent Group/Join reservation lifecycle tests, gofmt, and full `go test ./... -json -timeout=300s` on exact main. This GitHub-only session cannot run Go; CI ignored.
+- Status: 4/5 checkpoints complete (80%). Source and colocated regression changes are committed; local Go verification remains pending and no test pass is claimed.
+- Commits: `ee2958a44733274a16f116eacb4b94d5ded5c905` (schema); `82b60777842ed322806730a4e939e5f1808a5992` (attempt-local transfer); `a01817bf1f5109641829327f0341c87b405eeda9` (abandoned-handoff Close diagnostic); `cd4307c97f52dbdb21eb421786e4d88ef96d4b03` (repair assertion).
