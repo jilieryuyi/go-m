@@ -666,6 +666,12 @@ func tableIteratorCleanupPendingSafely(iterator TableRowIterator) (pending bool,
 // still returned to the caller.
 func retryTableIteratorEOFCleanup(iterator TableRowIterator, initialErr error) error {
 	const maxEOFCleanupRetries = 64
+	// This helper is called only after an EOF cleanup boundary has been
+	// published to an owner that can advance cleanup. Consume stale
+	// Next-triggered deferrals throughout the owned chain before issuing the
+	// explicit retry; otherwise fused/semantic wrappers can spend this retry
+	// merely clearing skipChildCloseOnce without reaching their child.
+	clearTableIteratorCloseAttemptedFromNext(iterator)
 	var retryErr error
 	for attempt := 0; attempt < maxEOFCleanupRetries; attempt++ {
 		retryErr = invokeTableIteratorClose(iterator)
