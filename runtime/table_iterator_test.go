@@ -11363,3 +11363,53 @@ func TestTransformIteratorsKeepCleanupOnlyEOFRetryable(t *testing.T) {
 		})
 	}
 }
+
+
+type materializeNestedEOFReleaseIterator struct {
+	closeCalls int
+	pending    bool
+}
+
+func (*materializeNestedEOFReleaseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *materializeNestedEOFReleaseIterator) Close() error {
+	it.closeCalls++
+	if it.closeCalls < 3 {
+		it.pending = true
+		return fmt.Errorf("%w: nested EOF cleanup attempt %d deferred", ErrTableRetainedResourceCleanup, it.closeCalls)
+	}
+	it.pending = false
+	return nil
+}
+
+func (it *materializeNestedEOFReleaseIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestMaterializeRetriesNestedEOFCleanupUntilOwnershipSettles(t *testing.T) {
+	child := &materializeNestedEOFReleaseIterator{}
+	source, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		validating := &validatingTableIterator{inner: child}
+		return &transformTableIterator{
+			inner: validating,
+			label: "test nested EOF cleanup",
+			transform: func(row Value, _ *EvaluationContext) (Value, error) { return row, nil },
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	materialized, err := source.Materialize(NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatalf("Materialize() error = %v, want nested cleanup retries to settle", err)
+	}
+	if materialized == nil || len(materialized.rows) != 0 {
+		t.Fatalf("Materialize() = %#v, want a complete empty snapshot", materialized)
+	}
+	if child.closeCalls != 3 || child.pending {
+		t.Fatalf("nested child cleanup: Close calls=%d pending=%t, want 3/false", child.closeCalls, child.pending)
+	}
+}
