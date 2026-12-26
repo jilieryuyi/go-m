@@ -716,7 +716,6 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 	case *validatingTableIterator:
 		local = joinTableIteratorCloseErrors(
 			it.closeErr,
-			removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
 			it.indexReleaseErr,
 			it.pendingRowReleaseErr,
 		)
@@ -726,10 +725,7 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 		// closeErr. Trust that dedicated cleanup field here: filtering it a
 		// second time can erase the source Close cause when the propagated
 		// terminal diagnostic is itself a multi-cause wrapper.
-		local = joinTableIteratorCloseErrors(
-			it.closeErr,
-			removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
-		)
+		local = it.closeErr
 		child = it.inner
 	case *filterTableIterator:
 		local = joinTableIteratorCloseErrors(
@@ -740,7 +736,6 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 	case *transformTableIterator:
 		local = joinTableIteratorCloseErrors(
 			it.closeErr,
-			removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
 			it.workingSetReleaseErr,
 			it.pendingSourceRowReleaseErr,
 		)
@@ -748,7 +743,6 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 	case *projectFilterTableIterator:
 		local = joinTableIteratorCloseErrors(
 			it.closeErr,
-			removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
 			it.workingSetReleaseErr,
 		)
 		child = it.inner
@@ -768,14 +762,12 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 	case *distinctTableIterator:
 		local = joinTableIteratorCloseErrors(
 			removeTableIteratorCloseCause(it.closeErr, it.terminalErr),
-			removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
 			it.resourceReleaseErr,
 		)
 		child = it.inner
 	case *projectDistinctTableIterator:
 		local = joinTableIteratorCloseErrors(
 			removeTableIteratorCloseCause(it.closeErr, it.terminalErr),
-			removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
 			it.distinct.resourceReleaseErr,
 		)
 		child = it.inner
