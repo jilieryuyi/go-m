@@ -4963,3 +4963,14 @@
 - [x] Correct the completed-equality regression fixture to retain a distinct lookahead candidate. This prevents final-EOF auto-Close from resetting `candidateCompareIndex` before the assertion; assert the committed cursor while the Group is still active, then consume the lookahead group and verify EOF.
 - [ ] Run the two reservation tests and the completed-equality cancellation test, adjacent Group/Equality cleanup tests, `gofmt`, and full `go test ./... -json -timeout=300s` on synchronized main. Go execution is unavailable in this session; no pass claimed. Ignore CI.
 - Status: reservation fixtures are 1024-byte origin budgets in current main (confirmed in blob `ae9e55a`); reported 256-byte failures indicate the test run did not include commit `9e57ec6`. Regression fixture adjustment committed in `ab322ac`; runtime tests remain pending (5/6 checkpoints, 83%).
+
+
+### P10-3608 follow-up 49 — reconcile Group Close partial-handoff cleanup diagnostics (2026-12-26)
+
+- [x] Re-fetch the reported `TestGroupCloseRetriesNestedEqualityAndReservationAfterPartialHandoff` from current `main`; the regression is present in the existing `runtime/table_group_local_key_equality_retry_test.go` and already covers a failed partial transfer, independent Group/Equality owners, simultaneous refund/child-Close failures, successful retry, and terminal Close replay.
+- [x] Re-read `localGroupStreamingIterator.Close`: Group retained-reservation release failure is currently attempt-local (`reservationReleaseErr`) and is cleared after a successful retry; completed Equality/child cleanup diagnostics are instead accumulated in `closeErr`.
+- [x] Identify an assertion/implementation contract requiring reconciliation: the regression expects the second Close to retain `ErrTableRetainedResourceCleanup` as a historical Group-refund diagnostic after the Group refund succeeds, while the current Group Close comments and state transitions explicitly discard a repaired Group refund error. The nested Equality Close path may independently contribute the same sentinel, so attribution must be established before changing behavior.
+- [x] Keep the investigation and all regression coverage in the existing Group/Equality module test file; no new test file.
+- [ ] Trace `valueEqualityState.Close` and its retained-reservation refund/error caching to determine whether the second-Close sentinel originates from Equality or Group; align the test message and implementation contract to the actual owner without dropping either independent cleanup obligation.
+- [ ] Run the focused partial-handoff Close regression, adjacent nested Equality/Group refund retry tests, `gofmt`, and full `go test ./... -json -timeout=300s` against synchronized `main`. This GitHub-only session cannot execute Go commands; no runtime test pass is claimed. Ignore CI.
+- Status: source-level contract discrepancy isolated; exact diagnostic origin and executable verification pending (4/6 checkpoints, 67%).
