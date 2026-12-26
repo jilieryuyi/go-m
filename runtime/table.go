@@ -724,6 +724,21 @@ func normalizeTableRowWithIndexes(columns []TableColumn, indexes map[string]int,
 			return lazyNormalized, nil
 		}
 	}
+	// Eager normalized records retain a record header and their column-name
+	// strings in addition to the row/value slots. Sparse lazy records use a
+	// compact representation and are charged separately above.
+	const recordHeaderBytes int64 = 112
+	var recordMetadataBytes int64 = recordHeaderBytes
+	for _, column := range columns {
+		nameBytes := int64(len(column.Name))
+		if nameBytes > int64(^uint64(0)>>1)-recordMetadataBytes {
+			return Value{}, fmt.Errorf("table row %d record metadata size overflow", rowIndex)
+		}
+		recordMetadataBytes += nameBytes
+	}
+	if err := reservation.Reserve(recordMetadataBytes); err != nil {
+		return Value{}, fmt.Errorf("table row %d record metadata allocation: %w", rowIndex, err)
+	}
 	if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columns)), "Table row normalization"); err != nil {
 		return Value{}, fmt.Errorf("table row %d allocation: %w", rowIndex, err)
 	}
