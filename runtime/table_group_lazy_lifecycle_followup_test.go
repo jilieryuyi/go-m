@@ -168,7 +168,9 @@ func TestGroupLazyReplaysExplicitInnerCloseFailureOnNext(t *testing.T) {
 	}
 	if inner.closeCalls!=1 { t.Fatalf("inner Close calls=%d, want 1",inner.closeCalls) }
 	if iterator.inner!=nil||iterator.source!=nil||iterator.keys!=nil||iterator.aggregations!=nil {
-		t.Fatal("GroupLazy retained owned iterator or plan references after Close")
+		t.Fatalf("GroupLazy retained references after Close: inner=%t source=%t keys=%t aggregations=%t pending=%t closeErr=%v pendingChildErr=%v",
+			iterator.inner!=nil, iterator.source!=nil, iterator.keys!=nil, iterator.aggregations!=nil,
+			iterator.tableIteratorCleanupPending(), iterator.closeErr, iterator.pendingChildErr)
 	}
 }
 
