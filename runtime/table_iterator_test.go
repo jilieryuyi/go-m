@@ -11415,6 +11415,23 @@ func TestValidatingIteratorCleanEOFAfterChildDetach(t *testing.T) {
 	}
 }
 
+func TestValidatingIteratorRetriesDeferredChildCleanupAtEOF(t *testing.T) {
+	leaf := &p3699NestedEOFCleanupIterator{closeFailures: 2}
+	child := &validatingTableIterator{inner: leaf}
+	parent := &validatingTableIterator{inner: child}
+
+	_, ok, err := parent.Next(NewEvaluationContext())
+	if ok || err != nil {
+		t.Fatalf("nested validating iterator EOF=(%t,%v), want clean EOF after deferred child cleanup retry", ok, err)
+	}
+	if leaf.closeCalls != 3 {
+		t.Fatalf("leaf Close calls=%d, want 3 (initial attempt, failed retry, successful retry)", leaf.closeCalls)
+	}
+	if parent.tableIteratorCleanupPending() {
+		t.Fatal("parent retained cleanup ownership after clean EOF")
+	}
+}
+
 func TestMaterializeRetriesNestedEOFCleanupUntilOwnershipSettles(t *testing.T) {
 	child := &materializeNestedEOFReleaseIterator{}
 	source, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
