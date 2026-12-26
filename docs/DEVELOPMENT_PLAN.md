@@ -11,8 +11,8 @@
 - [x] Reconcile the latest three reported regressions against current-main LocalGroup and fused Project/Filter/Distinct cleanup paths.
 - [x] When a retained Group reservation release succeeds, clear attempt-local errors while preserving the original refund diagnostic if that failure was published alongside a pending sibling child/Equality cleanup; retain the established historical diagnostic for an isolated reservation failure.
 - [x] During LocalGroup child Close retry, remove the terminal operation error already returned by Next from both pending and completed child-close diagnostics, without suppressing independent cleanup failures.
-- [x] Treat a pending nested Equality as a sibling cleanup owner when classifying a refund recovery; a successful retry of both owners must not replay the refund failure.
-- [x] Retain the exact recovered-refund cause for parent wrappers to remove already-cached historical diagnostics, while suppressing it from a successful direct Close retry.
+- [x] Treat a pending nested Equality as a sibling cleanup owner when classifying a refund recovery; preserve the original refund diagnostic in direct Close history after the sibling owners are released.
+- [x] Retain the exact recovered-refund cause for parent wrappers to remove already-cached historical diagnostics, while exposing it in the LocalGroup direct Close retry result.
 - [x] Preserve a terminal Next operation cause after successful explicit Close cleanup; Close retries must not erase the error that subsequent Next calls are required to replay.
 - [x] Preserve recovered-refund diagnostics after a source-only or nested-Equality sibling retry resolves when the original refund failure was published together with pending child cleanup.
 - [x] Classify completed Equality diagnostics immediately after its Close attempt, including when a different nested Equality cursor remains pending, so partial completion is not lost across retries.
