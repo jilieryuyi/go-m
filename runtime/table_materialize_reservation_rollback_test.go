@@ -73,3 +73,50 @@ func TestMaterializePreservesReservationWhenRollbackRefundFails(t *testing.T) {
 		t.Fatalf("context bytes after retry = %d, want 0", got)
 	}
 }
+
+
+func TestNestedJoinRetainsFailedMaterializationRollbackToken(t *testing.T) {
+	context := NewEvaluationContextWithLimits(nil, 10, 256)
+	var source *materializationRefundInterferenceIterator
+	left, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
+		source = &materializationRefundInterferenceIterator{context: context}
+		return source, nil
+	})
+	if err != nil {
+		t.Fatalf("NewLazyTable left: %v", err)
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	})
+	if err != nil {
+		t.Fatalf("TableFromRecords right: %v", err)
+	}
+
+	var failedReleases []retainedByteReservationReleaseObservation
+	restore := setRetainedByteReservationReleaseObserver(func(observation retainedByteReservationReleaseObservation) {
+		if observation.context == context && observation.err != nil {
+			failedReleases = append(failedReleases, observation)
+		}
+	})
+	defer restore()
+
+	_, err = left.NestedJoin(context, right, []string{"id"}, []string{"key"}, "matches", JoinKindInner)
+	if err == nil || !strings.Contains(err.Error(), "Table.NestedJoin") {
+		t.Fatalf("NestedJoin error = %v, want materialization rollback and outer cleanup failures", err)
+	}
+	if source == nil || source.closeCalls != 1 {
+		t.Fatalf("left source Close calls = %v, want 1", source)
+	}
+	if len(failedReleases) != 2 {
+		t.Fatalf("failed reservation release attempts = %d, want initial rollback plus NestedJoin cleanup retry", len(failedReleases))
+	}
+	if failedReleases[0].reservation == nil || failedReleases[0].reservation != failedReleases[1].reservation {
+		t.Fatal("NestedJoin cleanup did not retry the exact rollback token returned by materialization")
+	}
+	if got := failedReleases[0].bytes; got != 64 {
+		t.Fatalf("failed rollback token bytes = %d, want 64", got)
+	}
+	if got := failedReleases[1].bytes; got != 64 {
+		t.Fatalf("retried rollback token bytes = %d, want 64", got)
+	}
+}
