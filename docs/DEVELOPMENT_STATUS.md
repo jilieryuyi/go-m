@@ -7016,3 +7016,11 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Added forwarding hooks to Project-Distinct, Filter-Project-Distinct, and Filter-Then-Project-Distinct so parent cleanup can see the nested Distinct refund history.
 - Commits: `0539e2e3925153f6a0549605916219628956d2d1`, `0b9670b867ca2bf73391d730db979f146d7303d3`, `73c264921f357f16a9217513002b46d2ff42582a`, `4663e04dd7e4d48c71cc27a7ccfc5c4c88bd1206`.
 - Go tests and gofmt remain unrun in this GitHub-only workspace. Awaiting test results against the latest main SHA; CI ignored.
+
+
+## 2026-12-26 — P10-3628: Distinct retry success must clear Close error
+
+- The new failures show that the reservation refund succeeds, but `distinctTableIterator.releaseState()` synthesizes a recovery marker and returns it as a fresh cleanup error. This violates the direct Close retry contract and causes both Distinct and Project-Distinct retry tests to fail.
+- Removed only that synthetic marker from the returned cleanup result. The original `resourceReleaseHistoryErr` remains available through `tableIteratorRecoveredReservationCloseDiagnostic()`, so parent cached-error filtering still has the exact historical cause without turning a successful retry into an error.
+- Reused the existing direct Distinct and independent child/local-resource retry assertions; no new test file and no assertion weakening.
+- Runtime commit: `b18c5e5563c40b6345b22d278a8efb2e316dcdbe`. Go tests and gofmt remain unrun in this GitHub-only workspace; no pass claimed. CI ignored.
