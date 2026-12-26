@@ -149,7 +149,15 @@ type lastNTableIterator struct {
 }
 
 func (it *lastNTableIterator) load(context *EvaluationContext) error {
-	if it.loaded { return it.terminalErr }
+	if it.loaded {
+		// EOF can be reached before the source's Close succeeds. Keep that
+		// cleanup owner attached and retry it on later demand instead of
+		// treating the first Close failure as a terminal read error.
+		if it.inner != nil {
+			it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+		}
+		return joinTableIteratorCloseErrors(it.terminalErr, it.closeErr, it.pendingChildErr)
+	}
 	if context == nil { context = NewEvaluationContext() }
 	if it.context != context {
 		// A transient budget/cancellation failure may be retried with another
@@ -225,15 +233,11 @@ func (it *lastNTableIterator) load(context *EvaluationContext) error {
 		return it.terminalErr
 	}
 	if it.inner != nil {
-		closeErr := it.inner.Close()
-		it.inner = nil
-		if closeErr != nil {
-			it.terminalErr = closeErr
-		}
+		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	}
 	it.loaded = true
 	if it.terminalErr != nil { it.releaseRows() }
-	return it.terminalErr
+	return joinTableIteratorCloseErrors(it.terminalErr, it.closeErr, it.pendingChildErr)
 }
 
 func (it *lastNTableIterator) releaseRows() {
