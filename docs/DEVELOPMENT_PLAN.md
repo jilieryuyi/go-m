@@ -5565,3 +5565,13 @@
 - [x] Keep all changes in the existing `runtime/table_group_lazy.go`; reuse the supplied regressions in `runtime/table_group_lazy_test.go`, `runtime/table_group_streaming_refund_retry_test.go`, and `runtime/table_iterator_test.go`. No new test files.
 - [ ] Verify the three reported tests, adjacent LocalGroup/Join/Distinct reservation retry and terminal-error tests, run gofmt, then full `go test ./... -json -timeout=300s` locally. Ignore CI.
 - Status: production change committed as `b3d6a8427681fc00b4d97b01541650ef3dcc8dd3`; source-level changes are in place, but Go execution and gofmt are unverified in this GitHub-only session. No test pass claimed.
+
+
+
+### P10-3608 follow-up 112 — Keep pending final-group refund visible until Close repairs it (2026-12-26)
+
+- [x] Review follow-up 111 against the active-group refund path: `clearActiveGroup` records a retryable failure in `terminalReservationErr`, but the first explicit `Close` must still report that pending cleanup failure.
+- [x] Include `terminalReservationErr` in `Close` diagnostics while its retained reservation remains owned; successful full refund clears the checkpoint, so a subsequent successful Close does not replay it.
+- [x] Strengthen the existing `TestLocalGroupStreamingCloseRetriesActiveGroupRefund` in `runtime/table_group_streaming_refund_retry_test.go`: assert Close fails while the accounting inconsistency remains, retains the reservation owner, and succeeds after ledger repair. No new test file.
+- [ ] Verify this regression and the other two reported tests, adjacent LocalGroup/Join/Distinct cleanup retry tests, gofmt, and full `go test ./... -json -timeout=300s` locally. Ignore CI.
+- Status: source correction committed as `57a3b44d2e21c5db862fffa75a5cdb2fe0a0b6cc`; regression strengthened and committed as `6fe56b98d1c9c7eeb9c12e8accf19a8956c23604`. Execution and formatting remain unverified in this GitHub-only session. No test pass claimed.
