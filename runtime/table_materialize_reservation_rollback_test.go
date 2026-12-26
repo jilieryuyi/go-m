@@ -6,6 +6,10 @@ import (
 	"testing"
 )
 
+type materializationRollbackTestCallable struct{}
+
+func (materializationRollbackTestCallable) Call([]Value) Value { return NullValue() }
+
 type materializationRefundInterferenceIterator struct {
 	context *EvaluationContext
 	closeCalls int
@@ -211,7 +215,10 @@ func TestSynchronousMaterializersRetainFailedRollbackTokens(t *testing.T) {
 		{
 			name: "AggregateTableColumn",
 			call: func(context *EvaluationContext, table *Table) error {
-				_, err := table.AggregateTableColumn(context, "nested", nil)
+				_, err := table.AggregateTableColumn(context, "nested", []TableAggregation{{
+					Name: "count",
+					Function: FunctionValue(materializationRollbackTestCallable{}),
+				}})
 				return err
 			},
 		},
