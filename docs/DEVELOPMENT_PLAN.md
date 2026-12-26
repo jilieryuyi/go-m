@@ -4265,3 +4265,12 @@
 - [ ] 在最新 main HEAD 执行 gofmt、TestValidatingIteratorClosePreservesIndependentRowReleaseErrors、相邻 validating Close 重试测试及完整 go test ./... -json -timeout=300s。当前会话无法运行 Go 命令，验证待本地执行；忽略 CI。
 - Status: 3/4 checkpoints complete (75%); local compile/runtime verification pending.
 - Production commit: 35759f7d860d79e80535481d1140c344f1c4fd59; regression-test commit: b3d653c9da63c3c9b3c7aedd93eba336b5186703; assertion correction: cdad7dc14d95b2793df26aaf6251d282bd30aaf5.
+
+### P10-3593 — 校正 Materialize / SelectRows / ProjectFilter 资源预算回归断言（2026-12-26）
+
+- [x] Materialize：将峰值预算改为 schema snapshot + iterator index + normalized row + result slot。Normalization staging 在 Next 发布行前已退款，不与 materialized result slot 同时占用，避免重复计入互不重叠的阶段。
+- [x] SelectRows：断言改为实际保留的 normalized-row reservation（88 bytes）+ callback tuple reservation（sizeof(Value)）+ schema index（64 bytes）；不再将 Go Value 结构体大小误作 published-row reservation。
+- [x] ProjectFilter：工作集退款重试成功后，Close 应返回 nil；旧 attempt-local cleanup error 应清除，而非永久缓存。
+- [ ] 在最新 main HEAD 执行 gofmt、三个失败用例及完整 go test ./... -json -timeout=300s。当前会话无法运行 Go 命令；本轮仅依据用户提供的失败输出与远程源码修正测试，不宣称测试通过，忽略 CI。
+- Status: 3/4 checkpoints complete (75%); local compile/runtime verification pending.
+- Test commits: 111f2b7a2d8123405141b523900f225c2926cd85; 5549df7111be1c1103dc18b0ab294b2089edd538.
