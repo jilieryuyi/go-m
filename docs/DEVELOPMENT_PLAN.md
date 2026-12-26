@@ -4702,4 +4702,4 @@
 - [x] Verify the test also releases all transferred tokens and leaves both source and destination ledgers at zero. Keep the coverage in the existing test file.
 - [ ] Run the focused nested-handoff test, adjacent Group/Distinct/Join transfer and cleanup tests, gofmt, and full go test ./... -json -timeout=300s against exact main. Go execution is unavailable in this GitHub-only session; no runtime or formatting pass is claimed. Ignore CI.
 - Status: nested ownership traversal coverage added; runtime verification pending (3/4 checkpoints complete, 75%).
-- Commit: c7f692d0db326d4a1d9132c02253b82d8738e710.
+- Commits: c7f692d0db326d4a1d9132c02253b82d8738e710 (test coverage), 050184d4524e12b4a1c4406f4d3a7a46199dedfa (formatting follow-up).
