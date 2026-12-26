@@ -4239,3 +4239,11 @@
 - [x] 确认文件内容 SHA 为 `0413023abb5a7dae8c0037d4f372a884c790c9d2`，与修复提交 `9027db43632cf608487290e927f41ef9963375f4` 一致。
 - [ ] 需要将本地工作树更新到包含 `9027db4` 的 main HEAD 后重新编译；若仍报错，请提供 `git rev-parse HEAD` 与该测试函数 6005–6020 行的实际内容，以定位是否为另一工作树或未同步文件。
 - Status: 2/3 checkpoints complete (67%); source mismatch identified, local rebuild pending.
+
+### P10-3590 — 独立表达单行与双行 Materialize 预算（2026-12-26）
+
+- [x] 审查 `Table.Materialize` 的保留策略：每行结果槽位由 materialization reservation 持有；源迭代器发布行的 reservation 在追加后立即释放；成功时只保留快照 schema 与结果槽位。
+- [x] 将测试中的单行预算变量重命名为 `singleRowPeakBudget`，双行预算直接由各组成项计算（两个结果槽位），不再依赖“单行预算 + 额外槽位”的派生表达式。
+- [x] 保持现有精确预算、少一字节失败、成功后余额和失败回滚断言；仍复用 `runtime/table_iterator_test.go`。
+- [ ] 在最新 main HEAD 执行 gofmt、目标测试与完整测试。当前会话无法运行 Go 命令；验证待本地执行，不参考 CI。
+- Status: 3/4 checkpoints complete (75%); local compile/runtime verification pending. Commit: `29ac2a4804e14ef4aa59e3f0dc2e7c101f1165c2`.
