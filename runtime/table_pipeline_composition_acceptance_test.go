@@ -384,7 +384,7 @@ func TestWindowFilterProjectPreservesSourceAndCloseErrorChain(t *testing.T) {
 		t.Fatalf("public stats after cached terminal error=%#v; want calls=2 errors=2 rows=0 closed", got)
 	}
 	if got.CloseError != closeFailure.Error() {
-		t.Fatalf("CloseError=%q, want %q", got.CloseError, closeFailure)
+		t.Fatalf("CloseError=%q, want %q (LastError=%q)", got.CloseError, closeFailure, got.LastError)
 	}
 	if !strings.Contains(got.LastError, sourceFailure.Error()) || !strings.Contains(got.LastError, closeFailure.Error()) {
 		t.Fatalf("LastError=%q; want both causal messages", got.LastError)
