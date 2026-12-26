@@ -5473,3 +5473,11 @@
 - [x] The test checks both the attempt-local and cached parent errors, and confirms the child is closed exactly once and detached.
 - [ ] Run this focused helper regression together with `TestJoinDistinctGroupCloseRetriesAllReservationRefunds`, LocalGroup reservation-history tests, adjacent wrapper cleanup tests, gofmt, and the full Go suite. This session still has no executable Go workspace; no test pass is claimed. Ignore CI.
 - Status: regression contract added and committed; runtime execution remains pending.
+
+### P10-3608 follow-up 102 — Remove exact contextual recovered-refund diagnostic (2026-12-26)
+
+- [x] Trace the remaining `TestJoinDistinctGroupCloseRetriesAllReservationRefunds` retry error to `removeTableIteratorCloseCause`: it returned early for contextual multi-errors before checking whether the complete error was the exact child-declared recovered diagnostic.
+- [x] Reorder filtering so an exact whole-diagnostic match is removed first; contextual multi-errors containing additional independent causes remain indivisible and are still preserved.
+- [x] Strengthen `TestNestedCloseSuppressesRecoveredReservationDiagnostic` in the existing `runtime/table_iterator_test.go` to use LocalGroup's actual contextual multi-error shape (`ErrTableRetainedResourceCleanup` plus the refund cause). No new test file.
+- [ ] Run the focused nested-close helper regression, `TestJoinDistinctGroupCloseRetriesAllReservationRefunds`, LocalGroup reservation-history regressions, adjacent wrapper/Join/Distinct/Group cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` against the exact current `main` SHA. Ignore CI.
+- Status: 3/4 checkpoints complete (75%). Source filter and focused regression are committed; Go runtime validation remains pending because this GitHub editing session has no executable local worktree. No test pass claimed.
