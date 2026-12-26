@@ -420,10 +420,10 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
-	// The streaming plan retains an independent outer input-column slice
-	// for aggregation subtables. Semantic Type descriptors remain immutable
-	// shared references, so charge the cloned column slots separately from
-	// the independently allocated output schema.
+	// The streaming plan retains an independent input-column slice and a
+	// detached semantic schema snapshot for aggregation subtables. Account
+	// the outer column slots and nested type graph separately from the
+	// independently allocated output schema.
 	inputSchemaReservation := newRetainedByteReservation(context)
 	outputSchemaReservation := newRetainedByteReservation(context)
 	defer func() {
@@ -432,10 +432,9 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 			result = nil
 		}
 	}()
-	// The streaming plan retains both the outer TableColumn slots and the
-	// nested semantic type graph. The shared schema helper accounts for the
-	// detached column metadata; reserve the retained column slots separately
-	// before cloning the input slice.
+	// The shared schema helper accounts for the detached nested semantic type
+	// graph; reserve the retained outer column slots separately before cloning
+	// the input slice.
 	if err := inputSchemaReservation.ReserveSchema(int64(len(t.columns)), "Table.GroupLocalStreaming input schema column slots"); err != nil { return nil, err }
 	if err := reserveTableColumnsSchema(inputSchemaReservation, t.columns, "Table.GroupLocalStreaming input schema snapshot"); err != nil { return nil, err }
 	inputColumns := cloneTableColumns(t.columns)
