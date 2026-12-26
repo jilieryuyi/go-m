@@ -4087,3 +4087,14 @@
 - [ ] Reconcile the SelectRows 384+64 failure with its exact source; current main's corresponding test is a one-column, pre-normalized slice source and uses a 64-byte retry limit.
 - [ ] Run focused reservation/Join/Distinct/SelectRows tests, gofmt, and `go test ./...` locally. This GitHub-only session cannot execute Go; no pass claimed. CI ignored.
 - Status: 4/6 checkpoints complete (67%); atomic Join regression corrected; SelectRows exact-source reproduction and local validation pending.
+
+
+### P10-3573 — Refine SelectRows validator topology and isolate schema retry charge (2026-12-26)
+
+- [x] Re-read `Table.Iterate`, `SelectRowsLazy`, and the row-normalization marker on current main.
+- [x] Correct the earlier topology note: the ordinary `SelectRowsLazy` branch creates an inner validating iterator around `source.Iterate()`, then an outer validating iterator around the fused filter; however, `fusedFilterTableIterator.tableRowsAlreadyNormalized()` tells the outer wrapper not to normalize rows or build a second schema index. The ordinary one-column test therefore has one schema-index lookup, not two nested schema-index caches.
+- [x] Trace the reported 64-byte request to `validatingTableIterator.next` rebuilding `indexReservation` when `normalizeRows && columnIndexes == nil`.
+- [ ] Obtain the failing worktree's exact HEAD, test body, and `git diff`; determine why its retry context already owns 384 bytes before this single schema lookup. Do not change cache transfer or accounting based only on the aggregate number.
+- [ ] Add a focused regression in `runtime/table_iterator_test.go` for the actual failing context setup, then fix only the proven stale-cache or budget-admission defect.
+- [ ] Run focused tests, gofmt, and `go test ./...` locally; unavailable in this GitHub-only session. No pass claimed; CI ignored.
+- Status: 3/6 checkpoints complete (50%); source topology clarified, exact failing setup still absent.
