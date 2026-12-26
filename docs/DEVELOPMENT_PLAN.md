@@ -1,3 +1,11 @@
+### P10-3681 — Finalize recovered Group refund and child terminal-error lifecycle (2026-12-26)
+
+- [x] Reconcile the latest three reported regressions against current-main LocalGroup and fused Project/Filter/Distinct cleanup paths.
+- [x] When a retained Group reservation release succeeds, clear its attempt-local error, historical refund cause, and recovered-refund classification; retain diagnostics only while the token remains owned.
+- [x] During LocalGroup child Close retry, remove the terminal operation error already returned by Next from both pending and completed child-close diagnostics, without suppressing independent cleanup failures.
+- [ ] Run the three reported regressions plus adjacent Group/Distinct retry tests and the full Go suite on the exact updated main SHA. Keep tests in existing module files; ignore CI.
+- Status: 3/4 checkpoints (75%). Source correction committed; Go execution/gofmt unavailable in this GitHub-only session. No test pass claimed.
+
 ### P10-3680 — Retry Group child cleanup on the first explicit Close (2026-12-26)
 
 - [x] Reconcile the repeated EOF and source-Next cleanup failures against the exact current-main LocalGroup implementation and the existing regressions in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`.
