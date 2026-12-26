@@ -337,10 +337,17 @@ func TestRandomizedFilterThenProjectDistinctPreservesDeferredEOFCleanupOnly(t *t
 				child := &randomizedPendingEOFIterator{pending: true, closeAttempted: closeAttempted}
 				iterator := builder.build(child)
 
+				childPending, childProbeErr := tableIteratorCleanupPendingSafely(child)
+				if !childPending || childProbeErr != nil {
+					t.Fatalf("fixture cleanup probe = (pending=%t, err=%v), want (true, nil)", childPending, childProbeErr)
+				}
 				_, ok, err := iterator.Next(NewEvaluationContext())
 				var cleanupOnly joinCleanupOnlyError
 				if ok || !errors.As(err, &cleanupOnly) || !errors.Is(err, ErrTableRetainedResourceCleanup) {
-					t.Fatalf("Next() = (ok=%t, err=%v), want cleanup-only retained-resource diagnostic", ok, err)
+					pending, probeErr := tableIteratorCleanupPendingSafely(child)
+					wrapperPending, wrapperProbeErr := tableIteratorCleanupPendingSafely(iterator)
+					t.Fatalf("Next() = (ok=%t, err=%v), want cleanup-only retained-resource diagnostic; child=(pending=%t probeErr=%v calls=%d closeAttempted=%t), wrapper=(pending=%t probeErr=%v)",
+						ok, err, pending, probeErr, child.closeCalls, child.closeAttempted, wrapperPending, wrapperProbeErr)
 				}
 				attached := false
 				switch it := iterator.(type) {
