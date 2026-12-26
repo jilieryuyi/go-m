@@ -1272,34 +1272,11 @@ func (it *validatingTableIterator) finish(err error) error {
 			return nil
 		}
 	}
-	// A child may explicitly report retained cleanup state without exposing
-	// Close-attempt provenance. That state is itself evidence that an earlier
-	// cleanup boundary has already run: preserve ownership for the caller's
-	// next explicit Close instead of issuing another Close during this EOF
-	// unwind. Children without the optional state contract still receive their
-	// ordinary first Close below.
-	if err == nil && it.inner != nil && !hasTableIteratorCloseAttempted(it.inner) {
-		_, closeAttemptKnown := tableIteratorCloseAttemptState(it.inner)
-		if _, hasCleanupState := it.inner.(tableIteratorCleanupState); hasCleanupState && !closeAttemptKnown {
-			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-			if pending || stateErr != nil {
-				diagnostic := error(tableIteratorDeferredCleanupError{})
-				if stateErr != nil {
-					diagnostic = errors.Join(diagnostic, stateErr)
-				}
-				it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
-				// Unknown legacy provenance is enough to publish the
-				// cleanup boundary to ancestors, but it is not proof that this
-				// validator's child Close was actually attempted. Keep the
-				// caller-visible marker while allowing the first explicit Close
-				// to reach the retained child instead of consuming a phantom skip.
-				// This is a published handoff, not evidence that child Close ran.
-				// Keep closeAttemptedFromNext false so an owning parent reaches
-				// the retained child on its first explicit cleanup boundary.
-				return joinCleanupOnlyError{err: it.pendingChildErr}
-			}
-		}
-	}
+	// Pending cleanup without positive Close-attempt provenance is not a
+	// completed attempt boundary. In particular, legacy iterators may expose
+	// cleanup state but no provenance method; clean EOF must still issue their
+	// first Close here. Only a child that positively reports a prior attempt
+	// may defer cleanup to the caller's next explicit Close.
 	// A nested validating iterator may already have attempted its child's
 	// Close and retained it for retry. For cleanup-only EOF, resolve that
 	// distinct nested owner before publishing a new deferral on this parent.
