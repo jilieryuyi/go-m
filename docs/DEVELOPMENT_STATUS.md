@@ -6574,3 +6574,12 @@ User-provided failures were traced to current-main source and existing regressio
 - No runtime edits made. The repeated three-test failure report still needs a synchronized local checkout to establish whether it is testing the latest remote source.
 - Go tests/gofmt not run here; no pass claimed and CI ignored.
 - P10-3608 follow-up 33: 5/6 checkpoints (83%); source audit and status update complete, local runtime verification pending. Whole-project completion estimate unchanged.
+
+
+## 2026-12-26 continuation — nested LocalGroup schema-cache accounting (P10-3608 follow-up 34)
+
+- The latest report's three failure locations and assertion messages match current main, so this was not the earlier stale-checkout case.
+- Root cause in the test assumptions: `normalizeRows` does not imply a schema cache is currently retained. Once a parent consumes a published owned row, the validator releases its schema-index reservation and clears its cache. During retry transfer, LocalGroup-root caches and caches protected after a rejected normalized-row handoff intentionally stay charged to their original context.
+- Updated `runtime/table_group_nested_close_lifecycle_test.go`: transfer accounting now excludes schema tokens the transfer walker deliberately retains; assertions verify those tokens remain with the old owner and are refunded on Close. Nested partial-transfer accounting now treats released caches as absent and checks every live cache has a matching positive reservation. The close-failure test likewise checks live cache/token consistency instead of requiring a token merely because normalization is supported.
+- No runtime implementation change. Go tests and gofmt were not run in this session; no pass claimed. CI ignored.
+- P10-3608 follow-up 34: source diagnosis and focused test updates complete (5/6 checkpoints, 83%); local Go verification pending. Whole-project completion estimate unchanged.
