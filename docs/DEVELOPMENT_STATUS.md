@@ -77,3 +77,12 @@
 - Added a focused regression to the existing `runtime/table_pipeline_fusion_test.go` covering both fusion orders, a completed child whose pointer remains attached, and a child with genuinely pending cleanup. No new test file.
 - Commits: production fix `3a9e6a467129f7319e0bbe7487c9054c4dedfb0f`; regression `f842ca1673ad073c636b4c3a64663c7316089439`.
 - P10-3729 progress: 5/6 (83%); Go formatting, focused tests, and full local `go test ./...` remain unverified in this GitHub-only session. The user's reported test failures are local test output, not CI; CI remains ignored.
+
+
+## 2026-12-27 — P10-3729 follow-up: recursive cleanup-state propagation
+
+- Source review after the fused-only correction found the same false-positive pattern in lower ownership wrappers: `validatingTableIterator`, Filter/Project/Transform wrappers, `deferredTableIterator`, Window/Condition/LastN, and Unpivot reported pending solely because `inner != nil`. A completed leaf retained behind one of these wrappers therefore still appeared pending to the fused owner.
+- Updated these cleanup-state probes to call `tableIteratorCleanupPendingSafely(inner)` and combine the child's actual state with the wrapper's own reservations, pending rows, working sets, and retained buffers. Unknown child state and probe panics remain conservatively pending. Nil children are complete.
+- Extended `TestFusedDistinctCleanupPendingReflectsChildStateNotOwnership` in the existing `runtime/table_pipeline_fusion_test.go` to exercise nested validating/deferred owners and completed Window, Condition, LastN, and Unpivot owners in both fusion orders. No new test file.
+- Commits: `7ecbe6dafa2326edd15eaff47ffcb2ff8aa6987c` (core wrappers), `15dc2b0d3abf78dde3b32d9a6fbb52fbf5502e03` (deferred), `fc4dfbf1877f94d11ddb22fa45674da8036b0b1b` (Window/LastN), `b675d5b9de40881284b200b443bd378ce972c4dd` (Unpivot), `464bcf66c087ace2fb335c4ffb1d18a37ccb581b` (Condition), `9a9b9410dada95f354ef4a4d6d898d654383c71e` and `32f04c5609ea20533144484d12cd7140ad80801b` (regression coverage).
+- P10-3729 remains 5/6 (83%); gofmt, focused tests, and local `go test ./...` are still pending. The user's reported failures are local test output; CI remains ignored. No test pass is claimed.
