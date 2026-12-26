@@ -11398,6 +11398,23 @@ func TestTableIteratorCleanupPendingSafelyTreatsNilAsComplete(t *testing.T) {
 	}
 }
 
+func TestValidatingIteratorCleanEOFAfterChildDetach(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name: "value", TypeName: "any"}}, nil)
+	if err != nil {
+		t.Fatalf("NewTable: %v", err)
+	}
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatalf("Iterate: %v", err)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
+		t.Fatalf("empty table EOF=(%t,%v), want clean EOF after child detaches", ok, err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after clean EOF: %v", err)
+	}
+}
+
 func TestMaterializeRetriesNestedEOFCleanupUntilOwnershipSettles(t *testing.T) {
 	child := &materializeNestedEOFReleaseIterator{}
 	source, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
