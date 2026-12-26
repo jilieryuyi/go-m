@@ -1,3 +1,13 @@
+### P10-3797 — Verify the reported failures against the current main checkout (2026-12-27)
+
+- [x] Re-read the exact current `main` versions of `runtime/table_iterator.go`, `runtime/table_group_lazy.go`, `runtime/table_pipeline_fusion.go`, `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`, and `runtime/table_iterator_test.go`.
+- [x] Compared the user's latest failure output with the current-main test source. Current `main` already includes the P10-3796 diagnostic suffixes at the two Group assertions: `source Next=%d Close=%d iterator=%#v` (Group test lines 452 and 531). The supplied output contains neither suffix. Therefore this local test run was not executed against the current `main` test file / latest diagnostic commit `bb04b62ab25b5d57fc18d5493e9d2aaf66726c56`; the reported failures cannot yet validate or falsify the latest current-main code.
+- [x] Rechecked `TestValidatingIteratorRetainsEOFChildWithoutCloseAttemptMarker`: its current fixture reports cleanup pending and exposes no Close-attempt marker; current `validatingTableIterator.finish` preflight checks pending state plus unknown provenance and returns the retained-cleanup handoff before calling Close. The reported `<nil>` is likewise inconsistent with the current-main branch and requires rerunning the exact current revision.
+- [x] Reconfirmed the existing tests remain grouped in their existing runtime files. No test file was added.
+- [ ] Ask for / obtain a fresh local run after synchronizing to `main` commit `9f4a32129086b368ecf6872d122459707ea82e71` (which includes production fix `bded44114f403017a3c86b860e6ae7210a6c9f4a` and diagnostic test commit `bb04b62ab25b5d57fc18d5493e9d2aaf66726c56`). Inspect the added source call counts and iterator dump if the Group cases still fail.
+- [ ] Only after a reproducible current-main failure, trace the precise nested owner and add a narrowly scoped production fix. Then run the three focused regressions and adjacent retry tests locally; full suite last. CI remains ignored.
+- Progress: 4/6 checkpoints (67%). Current-main source/test contracts have been rechecked; no speculative production patch was made because the supplied failure output is demonstrably from a pre-diagnostic checkout. Awaiting a fresh synchronized local reproduction.
+
 ### P10-3796 — Reconcile 284 local cleanup failures against retry ownership (2026-12-27)
 
 - [x] Recorded the latest user-provided local result: 284 failures; retained cases are `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF`, `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`, and `TestValidatingIteratorRetainsEOFChildWithoutCloseAttemptMarker`. CI results are ignored.
