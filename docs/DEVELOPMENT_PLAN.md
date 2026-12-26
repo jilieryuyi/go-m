@@ -4815,3 +4815,13 @@
 - [x] Check fused ProjectDistinct: child Close releases its published source-row chain before the wrapper clears ownership markers; Distinct equality/callback/index owners are independently retained by `releaseState` and represented in cleanup-pending state.
 - [ ] Obtain and run focused tests on the exact current-main checkout, then run the full Go suite and gofmt. Go execution unavailable in this session; no pass claimed. Ignore CI.
 - Status: cleanup-probe/resource matrix audited; no speculative source change (5/6 checkpoints complete, 83%).
+
+
+### P10-3608 follow-up 34 — nested LocalGroup schema-cache accounting (2026-12-26)
+
+- [x] Reproduce the reported assertions against current-main source locations; unlike the previous stale reports, all three failures match the current test file.
+- [x] Trace schema-index lifetime: a validator can normalize rows but no longer own a schema reservation after its parent consumes the published row; `releasePublishedRowReservation` releases the index token and clears `columnIndexes`.
+- [x] Trace retry transfer policy: LocalGroup-root schema caches and schema caches protected after a rejected normalized-row transfer intentionally remain with the original context; Group retained-row tokens and eligible nested tokens transfer independently.
+- [x] Update `runtime/table_group_nested_close_lifecycle_test.go` to assert live cache/token consistency, distinguish transferable from intentionally retained schema tokens, and account for cache refunds on Close. Preserve positive checks for every live cache and owner checks for every retained token.
+- [ ] Run the three focused tests and full `go test ./... -json -timeout=300s`; run gofmt. Go execution is unavailable in this session, so no pass is claimed. Ignore CI.
+- Status: test expectations aligned to the current resource ownership contract; runtime code unchanged; local verification pending (5/6 checkpoints complete, 83%).
