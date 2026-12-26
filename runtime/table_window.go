@@ -20,6 +20,7 @@ type windowTableIterator struct {
 	closeErr error
 	terminalErr error
 	pendingChildErr error
+	closedResultErr error
 }
 
 func (it *windowTableIterator) finish(err error) error {
@@ -46,7 +47,7 @@ func (it *windowTableIterator) finish(err error) error {
 
 func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if it.closed {
-		return Value{}, false, joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.pendingChildErr)
+		return Value{}, false, cacheTableIteratorResult(&it.closedResultErr, joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.pendingChildErr))
 	}
 	if it.inner == nil { return Value{}, false, nil }
 	if context == nil { context = NewEvaluationContext() }
@@ -111,7 +112,7 @@ func (it *windowTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	return joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr)
+	return cacheTableIteratorResult(&it.closedResultErr, joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr))
 }
 
 
