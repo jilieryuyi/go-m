@@ -1825,3 +1825,14 @@
 - [x] Add `TestTableIteratorStatsCloseErrorStripsDetachedTerminalAggregate` in the existing `runtime/table_stats_test.go`; no new test file. Commit: `48af7553`.
 - [ ] Run the focused CloseError regression and the three supplied regressions on a local checkout fast-forwarded to the latest `main`; capture `git rev-parse HEAD` with the output. The two plan/Predicate failures should first be checked against the updated tree before any further source changes.
 - Status: detached-child stats extraction has a targeted fix and regression committed; all Go tests remain unexecuted in this GitHub-only environment. CI remains out of scope.
+
+
+#### P10-3546 — Preserve SelectColumns logical identity and Project instrumentation (2026-12-26)
+
+- [x] Reconcile the new plan/statistics failures: the public logical plan now labels `SelectColumnsLazy` as `SelectColumns`, while execution adapters and counters remain the physical/logical operator kind `Project`. Previously the new plan name removed the `Project` lookup key, so Project aggregate and per-node counters silently remained zero.
+- [x] Register `SelectColumns` nodes as the unique `Project` instrumentation target in execution-statistics snapshots. Preserve ambiguity handling when multiple Project-equivalent nodes exist.
+- [x] Add the same alias to physical-plan candidate indexing so physical Project adapters still point to the SelectColumns logical node.
+- [x] Update the projection plan regression to expect the API-level `SelectColumns` name and retain readable selected-column details (`columns=id`).
+- Commits: `450b53db`, `3d255aab`, `e8d94dff`, `8f440c75`, `4b523ba4`.
+- [ ] Run `TestTablePlanDescribesProjectionAndFusedFilters`, `TestTableIterateWithStatsCapturesOperatorCounters`, and `TestFusedProjectFilterAttributesCountersToEachLogicalNode` plus the prior SelectColumns regression on the exact latest `main` checkout.
+- Status: code and regression expectations committed; Go tests remain unexecuted in this environment. CI remains out of scope.
