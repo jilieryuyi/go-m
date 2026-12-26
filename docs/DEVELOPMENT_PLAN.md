@@ -4637,3 +4637,13 @@
 - [ ] Run the three reported Group tests, the new 175-byte rollback test, explicit-Close handoff retry, adjacent Group/Distinct/Join ownership tests, gofmt, and full `go test ./... -json -timeout=300s` on exact main. Go execution unavailable here; CI ignored.
 - Status: 3/4 checkpoints complete (75%). Code and regression setup committed; runtime verification remains pending.
 - Commits: `6b16da932b7f56d3454307f665be7b16493b78eb` (input slots); `3e8ac7a930e5b8ed85bd1c089d901d7a91bb7660` (ledger repair).
+
+### P10-3608 follow-up 16 — align Group retained-byte assertions with owned checkpoints (2026-12-26)
+
+- [x] Keep the separate outer input-column slot reservation and nested semantic schema snapshot reservation. The fixture's input snapshot totals 316 bytes (64 outer slots plus 252 nested type graph); the independent output schema adds 48 bytes, so retained constructor usage is 364 bytes. The 363-byte boundary must reject the output schema and roll back the input token; the 127-byte test still rejects before publishing the plan.
+- [x] Correct the retry checkpoint expectation to 72 bytes: the canceled nested-key equality retains the active row slot, active key slot, and candidate key slot. The failed 71-byte retry must leave all 72 bytes owned by the first context; a healthy retry releases them.
+- [x] Make the lookahead test assert the Group token itself (48 bytes for one charged lookahead row plus its key slot), zero active rows, and ownership by the first context. Do not confuse that token with other independently owned validating-iterator/source reservations contributing to aggregate `BytesConsumed()`.
+- [x] Keep regression coverage in existing Group test files; no new test file. Clarify implementation comments to distinguish outer slots from nested semantic type graph.
+- [ ] Run the three reported tests, 363-byte rollback boundary, ledger-mismatch retry, adjacent Group/Distinct/Join ownership tests, gofmt, and full `go test ./... -json -timeout=300s` on exact main. Go execution unavailable in this session; CI ignored.
+- Status: 4/5 checkpoints complete (80%). Assertions and plan updated from reported observed values; runtime verification pending, no pass claimed.
+- Commits: `0ece879547b224e5c613f63bfecbfcf7f2ba06d0` (comments); `f309b15c2c16f4eb879c052ef865398ed82dd63f` (checkpoint assertions); `67015b632791b9117014c295f5467bd1699062c1` (schema budget); `3f01078b9a5549f7cae070d76fc98e696ee6cb80` (failed-transfer balance); `6d5632fb67649993a87f5788afe3a45635060aec` (boundary label).
