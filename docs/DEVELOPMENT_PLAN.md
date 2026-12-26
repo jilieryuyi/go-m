@@ -4507,3 +4507,12 @@
 - [ ] Run the three focused tests, adjacent Local Group/Join EOF cleanup tests, gofmt, and full `go test ./... -json -timeout=300s`. Go execution is unavailable in this GitHub-only session; no test pass is claimed. Ignore CI.
 - Status: all three reported failure paths have targeted source changes; runtime verification remains pending.
 - Commits: `0a391994d5fdb36dc76e7a1d5c9948e6078a8727`, `8aac69b42456da01a421175dfc24d93025f1688b`.
+
+
+### P10-3608 follow-up — reconcile supplied Group failures with current main (2026-12-26)
+
+- [x] Inspect the three supplied regression tests and confirm they remain in their existing Group module test files; no additional test file is needed.
+- [x] Inspect current `runtime/table_group_lazy.go`: Local Group now shares the immutable source schema and independently budgets its output schema; candidate-key extraction stores each completed lazy value and advances its checkpoint before checking cancellation; cleanup-only EOF is cached as a completed close diagnostic and the exhausted child is detached before publishing the final group.
+- [x] Confirm the corresponding production changes are present on current `main` in commits `0a391994d5fdb36dc76e7a1d5c9948e6078a8727` and `8aac69b42456da01a421175dfc24d93025f1688b`; latest plan-tracking commit observed: `83c434fe431a84799b058c8d8dc0952076121246`.
+- [ ] Re-run the three supplied tests and adjacent Group/Join lifecycle tests against that exact main revision, then run full `go test ./... -json -timeout=300s`; run gofmt if source changes are needed. This GitHub-only workspace cannot execute Go or gofmt, so the supplied failure output is not treated as evidence that the post-fix main revision still fails. No pass is claimed. Ignore CI.
+- Status: source inspection complete; runtime verification pending (3/4 checkpoints, 75%). Do not change assertions or create additional Group test files.
