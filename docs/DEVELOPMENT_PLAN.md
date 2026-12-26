@@ -5516,3 +5516,12 @@
 - [x] Preserve the original exact-match regression and its LocalGroup contextual multi-error shape. No production-code change and no new test file.
 - [ ] Run the focused nested-close tests, `TestJoinDistinctGroupCloseRetriesAllReservationRefunds`, LocalGroup reservation-history/final-row retry tests, adjacent Join/Distinct/Group cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` against exact current main SHA. Ignore CI.
 - Status: regression test-double contract and assertions corrected and committed; Go execution and formatting remain unverified in this GitHub-only session. No test pass claimed.
+
+
+### P10-3608 follow-up 107 — Stop replaying repaired LocalGroup refund failures (2026-12-26)
+
+- [x] Trace the reported LocalGroup, Join→Group, and Join→Distinct→Group failures to `localGroupStreamingIterator.Close`: it always re-added `reservationReleaseHistoryErr` to every later Close result, even after the retained reservation had been successfully released.
+- [x] Keep the historical refund diagnostic visible on the failed attempt while the reservation remains owned; after a successful retry clears both `retainedReservation` and `reservationReleaseErr`, omit only that recovered attempt from subsequent Close results.
+- [x] Preserve `closeErr` and completed child diagnostics, so independent cleanup failures remain observable. Reuse the existing `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics`, `TestJoinRetainsGroupUntilRetainedReservationRefundCompletes`, and `TestJoinGroupDistinctRetriesMultipleRetainedReservations`; no new test file.
+- [ ] Run those focused regressions plus Join/Distinct/Group retry tests, gofmt, and full `go test ./... -json -timeout=300s` against exact main SHA. Ignore CI.
+- Status: production fix committed; Go execution and formatting remain unverified in this GitHub-only session. No test pass claimed.
