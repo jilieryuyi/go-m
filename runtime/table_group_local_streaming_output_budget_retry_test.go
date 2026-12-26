@@ -19,31 +19,44 @@ func TestLocalGroupRetainsCompletedResultWhenOutputRowBudgetIsExhausted(t *testi
 		}),
 	}
 	input := mustRecord(t, RecordField{Name: "key", Value: TextValue("A")})
-	iterator := &localGroupStreamingIterator{
-		inner: &sliceTableIterator{rows: []Value{input}},
-		inputColumns: []TableColumn{{Name: "key"}},
-		keys: []string{"key"},
-		aggregations: []TableAggregation{aggregation},
+	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{input})
+	if err != nil {
+		t.Fatalf("create input table: %v", err)
 	}
-	public := &validatingTableIterator{inner: iterator, columns: []TableColumn{{Name: "key"}, {Name: "total"}}, normalizeRows: true}
-	defer public.Close()
+	grouped, err := source.GroupLocalStreaming([]string{"key"}, []TableAggregation{aggregation})
+	if err != nil {
+		t.Fatalf("create local streaming group: %v", err)
+	}
+	groupIterator, err := grouped.Iterate()
+	if err != nil {
+		t.Fatalf("open grouped iterator: %v", err)
+	}
+	validating, ok := groupIterator.(*validatingTableIterator)
+	if !ok {
+		t.Fatalf("group iterator = %T, want validatingTableIterator", groupIterator)
+	}
+	iterator, ok := validating.inner.(*localGroupStreamingIterator)
+	if !ok {
+		t.Fatalf("group iterator inner = %T, want localGroupStreamingIterator", validating.inner)
+	}
+	defer groupIterator.Close()
 
 	limited := NewEvaluationContextWithLimits(nil, 1, 1<<20)
 	if err := limited.consumeRows(1); err != nil {
 		t.Fatalf("exhaust output row budget: %v", err)
 	}
-	if _, ok, err := public.Next(limited); ok || !errors.Is(err, ErrEvaluationRowLimit) {
+	if _, ok, err := groupIterator.Next(limited); ok || !errors.Is(err, ErrEvaluationRowLimit) {
 		t.Fatalf("limited Next=(ok=%t, err=%v), want output row budget failure", ok, err)
 	}
 	if callbackCalls != 1 {
 		t.Fatalf("aggregation callback calls after output admission failure=%d, want 1", callbackCalls)
 	}
-	if !public.hasPendingRow || !public.pendingRowNormalized || public.pendingRow.Kind() != KindRecord {
-		t.Fatalf("completed output checkpoint: pending=%t normalized=%t kind=%v, want a retained normalized row", public.hasPendingRow, public.pendingRowNormalized, public.pendingRow.Kind())
+	if !validating.hasPendingRow || !validating.pendingRowNormalized || validating.pendingRow.Kind() != KindRecord {
+		t.Fatalf("completed output checkpoint: pending=%t normalized=%t kind=%v, want a retained normalized row", validating.hasPendingRow, validating.pendingRowNormalized, validating.pendingRow.Kind())
 	}
 
 	retryContext := NewEvaluationContextWithLimits(nil, 1, 1<<20)
-	row, ok, err := public.Next(retryContext)
+	row, ok, err := groupIterator.Next(retryContext)
 	if err != nil || !ok {
 		t.Fatalf("retry Next=(ok=%t, err=%v), want retained completed row", ok, err)
 	}
@@ -58,40 +71,53 @@ func TestLocalGroupRetainsCompletedResultWhenOutputRowBudgetIsExhausted(t *testi
 	if err != nil || !found || total.String() != "73" {
 		t.Fatalf("total=(%v, found=%t, err=%v), want 73", total, found, err)
 	}
-	if public.hasPendingRow || iterator.active {
-		t.Fatalf("published group checkpoint remains retained: pending=%t active=%t", public.hasPendingRow, iterator.active)
+	if validating.hasPendingRow || iterator.active {
+		t.Fatalf("published group checkpoint remains retained: pending=%t active=%t", validating.hasPendingRow, iterator.active)
 	}
 }
 
 
 func TestLocalGroupOutputRetryKeepsCheckpointWhenNewContextCannotAdmitRetainedState(t *testing.T) {
 	callbackCalls := 0
-	iterator := &localGroupStreamingIterator{
-		inner: &sliceTableIterator{rows: []Value{
-			mustRecord(t, RecordField{Name: "key", Value: TextValue("B")}),
-		}},
-		inputColumns: []TableColumn{{Name: "key"}},
-		keys: []string{"key"},
-		aggregations: []TableAggregation{{
-			Name: "total",
-			Function: FunctionValue(&NativeFunction{
-				Name: "P10998Aggregate",
-				Parameters: []NativeParameter{{Name: "group"}},
-				Contextual: func([]Value, *EvaluationContext) (Value, error) {
-					callbackCalls++
-					return NumberFromInt64(88), nil
-				},
-			}),
-		}},
+	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("B")}),
+	})
+	if err != nil {
+		t.Fatalf("create input table: %v", err)
 	}
-	public := &validatingTableIterator{inner: iterator, columns: []TableColumn{{Name: "key"}, {Name: "total"}}, normalizeRows: true}
-	defer public.Close()
+	grouped, err := source.GroupLocalStreaming([]string{"key"}, []TableAggregation{{
+		Name: "total",
+		Function: FunctionValue(&NativeFunction{
+			Name: "P10998Aggregate",
+			Parameters: []NativeParameter{{Name: "group"}},
+			Contextual: func([]Value, *EvaluationContext) (Value, error) {
+				callbackCalls++
+				return NumberFromInt64(88), nil
+			},
+		}),
+	}})
+	if err != nil {
+		t.Fatalf("create local streaming group: %v", err)
+	}
+	groupIterator, err := grouped.Iterate()
+	if err != nil {
+		t.Fatalf("open grouped iterator: %v", err)
+	}
+	validating, ok := groupIterator.(*validatingTableIterator)
+	if !ok {
+		t.Fatalf("group iterator = %T, want validatingTableIterator", groupIterator)
+	}
+	iterator, ok := validating.inner.(*localGroupStreamingIterator)
+	if !ok {
+		t.Fatalf("group iterator inner = %T, want localGroupStreamingIterator", validating.inner)
+	}
+	defer groupIterator.Close()
 
 	original := NewEvaluationContextWithLimits(nil, 1, 1<<20)
 	if err := original.consumeRows(1); err != nil {
 		t.Fatalf("exhaust original output row budget: %v", err)
 	}
-	if _, ok, err := public.Next(original); ok || !errors.Is(err, ErrEvaluationRowLimit) {
+	if _, ok, err := groupIterator.Next(original); ok || !errors.Is(err, ErrEvaluationRowLimit) {
 		t.Fatalf("initial Next=(ok=%t, err=%v), want output row limit", ok, err)
 	}
 	originalCharge := original.BytesConsumed()
@@ -100,18 +126,18 @@ func TestLocalGroupOutputRetryKeepsCheckpointWhenNewContextCannotAdmitRetainedSt
 	}
 
 	undersized := NewEvaluationContextWithLimits(nil, 1, 1)
-	if _, ok, err := public.Next(undersized); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+	if _, ok, err := groupIterator.Next(undersized); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("undersized retry=(ok=%t, err=%v), want retained-state byte limit", ok, err)
 	}
 	if got := original.BytesConsumed(); got != originalCharge {
 		t.Fatalf("failed transfer changed original context charge to %d, want %d", got, originalCharge)
 	}
-	if callbackCalls != 1 || !public.hasPendingRow || !public.pendingRowNormalized {
-		t.Fatalf("after rejected transfer callback calls=%d pending=%t normalized=%t, want 1/true/true", callbackCalls, public.hasPendingRow, public.pendingRowNormalized)
+	if callbackCalls != 1 || !validating.hasPendingRow || !validating.pendingRowNormalized {
+		t.Fatalf("after rejected transfer callback calls=%d pending=%t normalized=%t, want 1/true/true", callbackCalls, validating.hasPendingRow, validating.pendingRowNormalized)
 	}
 
 	retry := NewEvaluationContext()
-	row, ok, err := public.Next(retry)
+	row, ok, err := groupIterator.Next(retry)
 	if err != nil || !ok {
 		t.Fatalf("final retry=(ok=%t, err=%v), want completed row", ok, err)
 	}
