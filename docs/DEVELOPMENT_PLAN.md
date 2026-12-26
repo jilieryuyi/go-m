@@ -5888,3 +5888,13 @@
 - [ ] Run the three supplied tests plus adjacent GroupLazy/LocalGroup close lifecycle tests; verify the recovered result contains no stale byte-balance cause and completed child references are nil.
 - [ ] Run gofmt and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: source and regression fixture updates committed (4/6); execution, formatting, and full-suite verification pending. No test pass claimed.
+
+
+### P10-3610 — Align LocalGroup recovered-close diagnostics across parent ownership (2026-12-26)
+
+- [x] Audit how parent iterator close helpers consume `tableIteratorRecoveredCloseDiagnostic` after a child successfully retries a prior reservation refund.
+- [x] Make the direct LocalGroup Close result and the recovered-child diagnostic expose the same stable `ErrTableRetainedResourceCleanup` category, while excluding the resolved byte-ledger cause.
+- [x] Extend the existing LocalGroup lifecycle test to assert the recovered-child diagnostic contract; no new test file.
+- [ ] Run the three latest lifecycle regressions and adjacent parent/child close-retry tests; verify parent cached diagnostics do not retain the stale low-level refund error.
+- [ ] Run gofmt and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: implementation and regression assertion committed (3/5); execution and formatting pending. No test pass claimed.
