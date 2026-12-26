@@ -2896,9 +2896,12 @@ func (t *Table) Materialize(context *EvaluationContext, maxRows int) (*Table, er
 			// keep the budget charge, but do not leave an unreachable owner token.
 			reservation.Detach()
 		} else {
-			// The internal materializer already attempted rollback. Retry once
-			// here and, critically, surface any still-unrecoverable refund error.
-			err = releaseReservationError(reservation, "Table.Materialize rollback", err)
+			// The internal materializer already attempted rollback. Retry once;
+			// if that also fails, return an error that continues to own the token.
+			if cleanupErr := reservation.Release(); cleanupErr != nil {
+				err = errors.Join(err, fmt.Errorf("Table.Materialize rollback: %w", cleanupErr))
+				err = retainTableReservationCleanup("Table.Materialize rollback", err, reservation)
+			}
 		}
 	}
 	if err != nil {
