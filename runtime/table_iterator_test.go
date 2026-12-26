@@ -11886,3 +11886,20 @@ func TestClosedValidatingNextPreservesCleanupOnlyForPendingDeferredChild(t *test
 			deferred.inner != nil, root.tableIteratorCleanupPending())
 	}
 }
+
+func TestClosedValidatingNextDoesNotReclassifyOrdinaryCloseFailure(t *testing.T) {
+	closeFailure := errors.New("ordinary child close failure")
+	root := &validatingTableIterator{
+		inner:           &deferredTableIterator{inner: &validatingTableIterator{closed: true}},
+		closed:          true,
+		pendingChildErr: closeFailure,
+	}
+	_, ok, err := root.Next(NewEvaluationContext())
+	var cleanupOnly joinCleanupOnlyError
+	if ok || !errors.Is(err, closeFailure) {
+		t.Fatalf("closed Next()=(ok=%t, err=%v), want original close failure", ok, err)
+	}
+	if errors.As(err, &cleanupOnly) {
+		t.Fatalf("closed Next() reclassified ordinary close failure as cleanup-only: %v", err)
+	}
+}
