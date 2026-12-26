@@ -5342,3 +5342,15 @@
 - [x] Reconfirm the three reported regression tests and their current assertions directly from `runtime/table_group_lazy_test.go`; the empty-key guard, 200-byte Blocking Group hash-index expectation, and exact Close error identity are all present in current main.
 - [ ] Obtain a synchronized local checkout of `2fa66aae14e2a364f03c80be94925bd40610e8a0`; run the three focused regressions, adjacent Group/Close/accounting tests, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: exact-main source audit and test-runner capability diagnosis complete (4/5, 80%); executable validation blocked solely by unavailable GitHub network and absent mounted worktree. No speculative runtime edit and no test-pass claim. Keep Group regressions in `runtime/table_group_lazy_test.go`.
+
+
+### P10-3608 follow-up 89 — Audit Local Group checkpoint and cleanup ownership (2026-12-26)
+
+- [x] Re-fetch current `runtime/table_group_lazy.go` and verify the empty-key guard executes before retained schema reservations and lazy-plan publication.
+- [x] Trace the Local Group candidate lifecycle: upstream published-row ownership remains attached until the child iterator Close succeeds; Group retained-row reservation is independently released and retained on refund failure.
+- [x] Trace nested equality cleanup: pending child cleanup remains reachable across repeated Close attempts; completed child diagnostics become stable history, while repaired attempt-local reservation errors are cleared.
+- [x] Verify closed-Next diagnostics are rebuilt from current terminal, completed-close, pending-child, and reservation-release state after every cleanup retry; no stale cached result is relied upon.
+- [x] Inspect colocated regressions in `runtime/table_group_lazy_test.go`, `runtime/table_group_close_reservation_retry_test.go`, and `runtime/table_group_retained_reservation_transfer_test.go`; existing coverage exercises retry ownership, nested cleanup, stable terminal causes, and idempotent Close. No new test file.
+- [x] Recheck execution environment: Go 1.23.2 exists, but there is no mounted `go.mod`/repository worktree; GitHub network access from the container is unavailable. GitHub connector source reads do not provide an executable checkout.
+- [ ] Obtain an exact-main worktree and execute the three supplied Group regressions plus adjacent cleanup/transfer tests, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: Local Group checkpoint/cleanup source audit complete (6/7, 85.7%); executable verification remains blocked by absent worktree and unavailable network. No runtime change is justified by this static audit; do not infer test success.
