@@ -1163,10 +1163,10 @@ func (it *localGroupStreamingIterator) Close() error {
 	wasNextCloseAttempt := it.closeAttemptedFromNext
 	it.closeCallFromNext = false
 	it.closeAttemptedFromNext = false
-	// A Next-triggered child Close is already a completed attempt when
-	// control returns to the caller. The next explicit Close is a distinct
-	// retry, not another deferral boundary. Clear descendant provenance so
-	// nested wrappers retry their retained cleanup in this same call.
+	// A Next-triggered terminal child Close keeps one reporting boundary:
+	// the first explicit Close returns its pending diagnostic without retrying
+	// the source. On the following explicit Close, clear descendant markers
+	// so nested wrappers reach the retained cleanup owner in this same call.
 	if !wasCloseCallFromNext && it.inner != nil && hasTableIteratorCloseAttempted(it.inner) {
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	}
