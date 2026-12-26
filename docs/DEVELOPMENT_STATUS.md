@@ -162,3 +162,13 @@
 - Source review showed the previously added `tableIteratorCleanupPendingForEOF` fallback was logically redundant: its fallback interface is identical to the interface already queried by `tableIteratorCleanupPendingSafely`. Removed the helper and restored direct safe-probe calls. The actual no-attempt-marker regression is addressed at the correct boundary in `validatingTableIterator.finish`: an explicit pending cleanup-state contract now returns a cleanup-only handoff before any duplicate Close is issued.
 - Commit: `5cef9f9a1bd00db30f10fcaef9b58c26502e765f`.
 - No tests were run in this GitHub-only session; local gofmt, focused regressions, and the full Go suite remain pending. CI remains ignored.
+
+
+## 2026-12-27 — P10-3729 follow-up: nested EOF retry settlement and TransformRows terminal diagnostics
+
+- Latest local failures: fused pending-row Close returned a synthetic pending-cleanup error; nested validating EOF returned a cleanup-only error after the leaf's deferred Close retry should have settled; TransformRows exposed only the terminal source-read error and omitted the first Close failure.
+- Fused test fixture correction: the shared TestFusedDistinctIteratorsExposeRetryablePendingRows previously set pendingSourceRowOwned=true on a fusion with no child iterator. It now gives both fusion orders a cleanup-aware child (cleanCleanupStateIterator) so Close validates a real ownership chain. The assertion that cleanup state clears after Close remains in the same runtime/table_iterator_test.go.
+- Nested EOF: added isOnlyTableIteratorDeferredCleanupError so only a pure synthetic handoff stops EOF draining. A concrete cleanup failure accompanied by a deferred marker remains eligible for bounded retry. retryTableIteratorEOFCleanup now snapshots whether the chain was pending before retry; if that pending chain later settles, it discards recovered attempt-local diagnostics and synthetic markers, while preserving a concrete failure from the final attempt.
+- TransformRows: when Next already attempted Close inside a validating iterator, the terminal read error did not necessarily include the owner's attempt-local closeErr/pendingChildErr. Added a diagnostic snapshot helper for the validating owner and joined it into the memoized terminal error. The same combined terminal snapshot is retained for later ListItem retries.
+- Commits: 41b3c4f0bbc4a3e9a91a75b7299e3037125b7166 (nested EOF settlement), f9ade9c91c37c107b39efdfe42eead4087b54912 (TransformRows diagnostics), 24b48b216b6ea91fca8bc5b4ccc69d7a284c1f94 (fusion fixture).
+- P10-3729 remains 5/6 (83%). This GitHub-only session cannot run gofmt or local Go tests; all three reported regressions remain unverified after these changes. No test pass is claimed. CI results remain ignored.
