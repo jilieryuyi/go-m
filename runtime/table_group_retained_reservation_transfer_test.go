@@ -91,7 +91,23 @@ func TestGroupLocalStreamingTransfersOnlyLookaheadAfterGroupCommit(t *testing.T)
 		t.Fatalf("first group key=%v found=%t, want 1", key, found)
 	}
 	if got := firstContext.BytesConsumed(); got != 24 {
-		t.Fatalf("first context retained bytes=%d, want only one lookahead row (24)", got)
+		validator := iterator.(*validatingTableIterator)
+		inner := validator.inner.(*localGroupStreamingIterator)
+		groupBytes := int64(0)
+		var groupOwner *EvaluationContext
+		if inner.retainedReservation != nil {
+			groupBytes = inner.retainedReservation.Bytes()
+			groupOwner = inner.retainedReservation.Context()
+		}
+		indexBytes := int64(0)
+		var indexOwner *EvaluationContext
+		if validator.indexReservation != nil {
+			indexBytes = validator.indexReservation.Bytes()
+			indexOwner = validator.indexReservation.Context()
+		}
+		t.Fatalf("first context retained bytes=%d, want only one lookahead row (24); Group token bytes=%d owner=%p resource context=%p active rows=%d candidate charged=%t has candidate=%t source done=%t pending source-row refund=%t validator index bytes=%d owner=%p",
+			got, groupBytes, groupOwner, inner.resourceContext, len(inner.activeRows), inner.candidateCharged,
+			inner.hasCandidate, inner.sourceDone, inner.candidateSourceRowPendingRelease, indexBytes, indexOwner)
 	}
 
 	secondContext := NewEvaluationContext()
