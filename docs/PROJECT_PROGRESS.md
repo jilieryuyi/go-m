@@ -1,3 +1,13 @@
+## 2026-12-26 — P10-3644: Preserve recovered cleanup classification beside independent Close diagnostics
+
+- The supplied retry observations prove the 64-byte reservation refunds succeeded (nil release error, token owner cleared, bytes zero). The remaining failure was diagnostic composition: after a successful refund retry, standalone Distinct, ProjectDistinct, and LocalGroup returned the independent completed-child diagnostic but omitted the public `ErrTableRetainedResourceCleanup` recovery classification required by the existing regression.
+- Restored `distinctTableIterator.recoveredReservationReleaseCloseMarker` as a marker-only helper. It publishes the stable Distinct recovery sentinel only when the reservation is fully released, prior refund history exists, and the completed Close aggregate contains an independent cause. It deliberately does not replay the old byte-balance error.
+- Wired the marker into standalone Distinct and ProjectDistinct Close. Fused Distinct wrappers already use this shared helper and are now aligned with the restored method.
+- Wired LocalGroup Close to append its stable recovered marker under the same three conditions: token released, refund history exists, and an independent completed diagnostic survives. Parent-facing hooks remain unchanged so parents can filter only the child's recovered reservation cause.
+- Reused `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics` in `runtime/table_iterator_test.go`; no new test file. The test already covers Distinct, ProjectDistinct, both fused Distinct wrappers, and LocalGroup.
+- Runtime commits: `e5910d7e8b654284470d9a1c68ee0233af0b0dfd` (`runtime/table_iterator.go`), `e18c08fcea257c80a704b493cba59e0bb7004333` (`runtime/table_group_lazy.go`).
+- Static source review completed; Go tests and gofmt not run in this GitHub-only session. CI ignored; no pass claimed.
+
 ## 2026-12-26 — P10-3643: Audit nested Group reservation retry matrix
 
 - Re-audited current-main LocalGroup cleanup ownership from candidate-key refund through completed-group refund and explicit Close. Confirmed failed candidate-key `ReleaseBytes` retains the exact token/key checkpoint and blocks source advancement; failed completed-group refund remains in `terminalReservationErr` until a successful full-token Close; failed Close refund retains `retainedReservation` and is independently retryable from child cleanup.
