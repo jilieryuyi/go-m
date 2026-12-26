@@ -832,3 +832,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] This prevents wrapper-level joined cleanup history from misclassifying a nested owner's pure synthetic handoff as a concrete retained-resource failure and prematurely returning before the leaf Close retry.
 - [ ] Re-run `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF` and both fused Distinct subtests; inspect the next failure before further changes.
 - Progress: 2/3 checkpoints (67%); static review only.
+
+
+
+### P10-3792 — Preserve nested EOF cleanup diagnostics and retry markers (2026-12-27)
+
+- [x] When a child Close returns nil but cleanup ownership remains pending, preserve the child's current attempt-local `pendingChildErr` alongside the synthetic deferred marker for validating, fused Distinct, and LocalGroup owners.
+- [x] Let a parent EOF boundary recognize a nested synthetic marker even when it is joined with another diagnostic, so it can advance the nested owner rather than strand the leaf.
+- [x] Deduplicate a child Close cause retained in both `closeErr` and `pendingChildErr` before publishing a validating Close result.
+- [ ] Re-run the Group→Filter→Project→Distinct explicit retry, EOF Close-error deduplication, and nested validating EOF retry tests; inspect any remaining failure before widening the change.
+- Progress: 3/4 checkpoints (75%); static review only.
