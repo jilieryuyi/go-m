@@ -465,3 +465,12 @@ The supplied `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` 
 Added `tableIteratorCleanupPending` methods to `filterThenProjectDistinctTableIterator` and `filterProjectDistinctTableIterator`. They report child cleanup state, pending source-row ownership, callback reservations, and the embedded Distinct state. This allows parent owners to detach a fused wrapper once all retained resources are actually released. Commit: `7704eb7c906828f2c19ba2b04c9a4149d2522b1d`.
 
 The supplied regression test already exercises the required source Close retry (one failed Close followed by a successful Close) and will validate this contract. No Go tests or gofmt were run in this environment. The latest user-reported LocalGroup and nested Validator failures predate the latest recursive-provenance and nested-EOF changes and still require fresh HEAD results. CI remains ignored.
+
+
+## 2026-12-27 — Validator explicit cleanup retry boundary
+
+The latest local report exposed two additional manifestations of deferred-close handoff consumption. First, the nested Validator EOF retry path required `nested.closed`, although `finish(nil)` can intentionally publish a cleanup-only handoff before setting that flag; this prevented the parent from reaching the leaf Close callback. The guard now keys off the nested Validator's cleanup-only `pendingChildErr` and absence of a terminal read error instead.
+
+Second, a Validator with `skipChildCloseOnce` previously consumed that marker on the first caller-issued Close even after the originating Next had returned and left `pendingChildErr`. That turned the first explicit retry into another no-op and caused source Close call counts to remain unchanged. The Close path now clears descendant Next-close provenance and retries the retained child on that explicit boundary. Commits: `6b5c633b67509ebff4b33ac9592946b1ba78cbc6`, `5c04be71be0c27e89d75bfcfc951b75841acdae0`.
+
+No Go tests or gofmt were run in this environment. Awaiting targeted local verification; CI remains ignored.
