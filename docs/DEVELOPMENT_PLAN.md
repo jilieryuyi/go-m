@@ -924,3 +924,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Synchronize the local checkout with origin/main and record `git rev-parse HEAD`; rerun the two focused regressions before making another production change. Do not infer a new code defect from output produced against an unverified revision.
 - [ ] If failures persist on the current main SHA, use the new line-level diagnostics to isolate the remaining nested retry path, then run adjacent local regressions and the full local suite. Ignore CI.
 - Progress: 3/5 checkpoints (60%). Main source and test revision mismatch is confirmed from the fused test line drift; runtime tests have not been executed in this environment.
+
+
+### P10-3794 follow-up — Trace nested cleanup-only EOF dispatch (2026-12-27)
+
+- [x] Re-read the complete `validatingTableIterator.finish` implementation and `validatingTableIterator.Close` on current `main`.
+- [x] Confirmed cleanup-only nested EOF takes a distinct path: it preserves the handoff only when `hasTableIteratorCloseAttempted(nested)` is true; otherwise it invokes `retryTableIteratorEOFCleanup(nested, err)`. The clean-EOF (`err == nil`) nested retry branch is separate and cannot explain a cleanup-only failure by itself.
+- [x] Confirmed the fused Distinct test in current `main` is 667 lines long and the first-Close assertion is at line 635, while the reported failure is at line 607. This independently confirms the reported run did not use the current committed test file.
+- [ ] Determine whether the nested test helper's `tableIteratorCloseAttempted()` contract reports true despite zero leaf Close calls; this requires the exact local checkout and helper definition used by the failing run.
+- [ ] After syncing to current `main`, rerun focused tests and only patch production logic if the same failure reproduces on that revision. Ignore CI.
+- Progress: 4/6 checkpoints (67%). The dispatch path is statically traced; helper provenance and runtime behavior remain unverified.
