@@ -51,8 +51,24 @@ func TestLocalGroupStreamingCloseRetriesActiveGroupRefund(t *testing.T) {
 	if err := ctx.consumeBytes(retainedBytes); err != nil {
 		t.Fatalf("repair byte accounting: %v", err)
 	}
-	if err := iterator.Close(); err != nil {
-		t.Fatalf("Close after repair: %v", err)
+	if got := ctx.BytesConsumed(); got != retainedBytes {
+		t.Fatalf("repaired context balance=%d, want %d before retry", got, retainedBytes)
+	}
+	var releaseObservations []retainedByteReservationReleaseObservation
+	restoreObserver := setRetainedByteReservationReleaseObserver(func(observation retainedByteReservationReleaseObservation) {
+		releaseObservations = append(releaseObservations, observation)
+	})
+	retryErr := iterator.Close()
+	restoreObserver()
+	if retryErr != nil {
+		var diagnostics strings.Builder
+		for _, observation := range releaseObservations {
+			fmt.Fprintf(&diagnostics, " [token=%p owner=%p bytes=%d before=%d after=%d err=%v]",
+				observation.reservation, observation.context, observation.bytes,
+				observation.before, observation.after, observation.err)
+		}
+		t.Fatalf("Close after repair: %v; ctx=%p balance=%d token=%p owner=%p bytes=%d observations:%s",
+			retryErr, ctx, ctx.BytesConsumed(), reservation, reservation.Context(), reservation.Bytes(), diagnostics.String())
 	}
 	if iterator.retainedReservation != nil || reservation.Bytes() != 0 {
 		t.Fatal("Close did not release the retained group reservation")
