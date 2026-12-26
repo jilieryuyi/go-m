@@ -5974,3 +5974,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Compared the three reported failures with current main source. The current `runtime/table_plan_test.go` expects the public plan operation `SelectColumns`; `runtime/table_stats.go` aliases the physical `Project` instrumentation to that logical node, and passes the alias node IDs into both ordinary and fused Project/Filter iterators.
 - Current `runtime/table_stats_test.go` includes direct unique/ambiguous alias tests plus integration assertions for Project aggregate/node equality in ordinary and fused execution. These corrections are already present in main; the supplied failure output is therefore consistent with a test run against an older or different checkout, but cannot be conclusively classified without its exact HEAD and source blob.
 - No speculative runtime edit. Added P10-3549 to DEVELOPMENT_PLAN.md (3/4 static reconciliation checkpoints, 75%). Local Go tests/gofmt unavailable here; CI ignored.
+
+
+## 2026-12-26 continuation — Pin Project counter logical identity
+
+- Re-read the exact current-main versions of `runtime/table_plan_test.go`, `runtime/table_stats.go`, `runtime/table_iterator.go`, and `runtime/table_stats_test.go`. The current plan test expects `SelectColumns`; the stats implementation maps the physical `Project` counter to the unique `SelectColumns` logical node, and fused Project/Filter instrumentation receives both logical node IDs.
+- Strengthened the existing ordinary stats integration test to assert the node-operation metadata is `SelectColumns` and that the complete Project aggregate equals its SelectColumns node counters. Reused `runtime/table_stats_test.go`; no new test file.
+- Test commit: `ff3476d237b173ae8963e3051d9f1279378007f6`. Plan tracking commit: `ca65bdf5da3a6c6f0137b595b5714bfc85e7f2bd`.
+- The supplied test output remains incompatible with the current remote plan-test assertion and therefore cannot be reproduced from this source snapshot without an exact tested HEAD. Go tests/gofmt were not executed in this GitHub-only workspace; no pass claimed. CI ignored.
