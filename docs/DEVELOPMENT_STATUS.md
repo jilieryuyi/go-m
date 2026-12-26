@@ -272,3 +272,11 @@
 - Added `TestLastNDrainsSyntheticNestedEOFDeferral` to the existing `runtime/table_window_test.go`, reusing the established deferred-EOF fixture. It asserts clean EOF, exactly two child Close attempts, detached ownership, and empty terminal/cleanup diagnostics. No new test file and no weakened assertions.
 - Commit: `e794cdecfa3e8cc1f72fd1b03b243781a1c04856`.
 - This is regression coverage from source-level audit, not a test result: this GitHub-only environment cannot execute gofmt or Go tests. P10-3729 remains 5/6 pending local verification; ignore CI results.
+
+## 2026-12-27 — P10-3729 regression follow-up: fused ownership and detached stats aggregate
+
+- The latest local output repeated the two earlier failures and clarified the fused failure also occurs at the direct completed-child assertion (line 133), not only the nested-wrapper assertion.
+- `runtime/table_pipeline_fusion.go`: corrected both `filterProjectDistinctTableIterator` and `filterThenProjectDistinctTableIterator` cleanup probes. They previously still treated `inner != nil` as pending despite correctly probing the child's state. Their own reservations/checkpoints remain independently reported.
+- `runtime/table_stats.go`: when a detached validator's `pendingChildErr` is a genuine `errors.Join(terminalReadErr, closeErr)`, split that join at the Stats boundary and omit only the exact terminal cause. Contextual multi-errors are kept indivisible. This makes the intended cleanup-vs-read distinction explicit rather than relying on recursive filtering of the aggregate.
+- Commits: `75a9b8b7752f3dd2b2f301f6f689d352f47f964b` (both fused probes), `b3e64fc17cdc5a66012d19bc97a10cf2d5bce2f9` (detached stats aggregate).
+- No test assertions were weakened and no new test file was created. Local gofmt and Go tests are unavailable in this GitHub-only environment; these fixes remain unverified. P10-3729 remains 5/6 pending user-side verification. Ignore CI results.
