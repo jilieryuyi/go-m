@@ -4703,3 +4703,11 @@
 - [ ] Run the focused nested-handoff test, adjacent Group/Distinct/Join transfer and cleanup tests, gofmt, and full go test ./... -json -timeout=300s against exact main. Go execution is unavailable in this GitHub-only session; no runtime or formatting pass is claimed. Ignore CI.
 - Status: nested ownership traversal coverage added; runtime verification pending (3/4 checkpoints complete, 75%).
 - Commits: c7f692d0db326d4a1d9132c02253b82d8738e710 (test coverage), 050184d4524e12b4a1c4406f4d3a7a46199dedfa (formatting follow-up).
+### P10-3608 follow-up 23 — transfer Join pending equality checkpoint on in-flight retry (2026-12-26)
+
+- [x] Audit the distinction between Join's own in-flight probe retry and parent-driven subtree handoff. The parent visitor already included Join.pendingEquality.pendingReservation, but streamJoinIterator.transferRetainedReservations omitted it.
+- [x] Add the pending equality reservation to Join's atomic retry token set, preserving all-or-nothing ownership transfer with the build snapshot, index, match tracking, fallback probe cache, and provisional output token.
+- [x] Add a focused regression in the existing nested-key equality cancellation test module. It verifies the probe index, fallback cache, and nested equality checkpoint all transfer to the retry context, and that releasing them returns both ledgers to zero.
+- [ ] Run the focused Join equality retry and cancellation tests, Join fallback/snapshot transfer tests, nested Join→Group→Distinct handoff test, gofmt, and full go test ./... -json -timeout=300s against exact main. Go execution is unavailable in this GitHub-only session; no runtime or formatting pass is claimed. Ignore CI.
+- Status: production omission fixed and regression committed; runtime verification pending (3/4 checkpoints complete, 75%).
+- Commits: 203858748a2a04f8b92d2c9ab87b8c63cccb5364 (production fix), 336aca464b0405791fe369a73d59fd634715ee72 (regression), 67cd728ea7780ab3668d7c65f2d78d6329143100 and bc1dd212bb973564c5f3e433a2bd44dc6459a8fd (test formatting follow-ups).
