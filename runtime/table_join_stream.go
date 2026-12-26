@@ -928,9 +928,9 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 				it.leftCloseComplete = true
 			}
 		}
-		// A completed child Close diagnostic was already surfaced as a
-		// cleanup-only result on the demand that detached the child. Do not
-		// replay it here: the Join may still owe right-tail rows.
+		// The EOF preflight in next has already surfaced any completed
+		// child Close diagnostic. Reaching this branch means no probe cleanup
+		// remains to report, so the caller may proceed to the right-side tail.
 		return false, nil
 	}
 	// Release the previous probe's cache before advancing the source. If the
