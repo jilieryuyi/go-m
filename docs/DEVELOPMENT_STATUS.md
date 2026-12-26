@@ -1,3 +1,12 @@
+## 2026-12-27 — P10-3740: Preserve the first explicit EOF Close boundary
+
+- Follow-up trace of `TestFusedDistinctEOFRetryReachesNestedValidatingSource` found that `validatingTableIterator.Close` eagerly cleared its own and all descendant Next-close deferral markers when `closeAttemptedFromNext` was set. That caused the first caller-issued Close to reach the leaf immediately; a fused wrapper could then return nil after the leaf's Close returned nil while ownership remained pending.
+- Changed the first explicit Close after Next-triggered EOF to consume only the current validator's existing one-shot skip marker, preserving descendant provenance and the retained diagnostic. A subsequent explicit Close clears descendant markers and reaches the actual cleanup owner.
+- Commit: `b1ea1a0df5df354ca9f18931e44c22517115af10`.
+- No local Go tests executed; CI ignored. The two-stage Close assertions remain to be verified by the user's next test run.
+
+---
+
 ## 2026-12-27 — P10-3739: Distinguish concrete Close failures from pending-only deferrals
 
 - Latest user run reports 295 failures. Two highlighted fused-distinct cases now fail because the first explicit Close returns nil; the nested-validator EOF case still fails because recursive cleanup retry is suppressed when the concrete Close error itself wraps ErrTableRetainedResourceCleanup.
