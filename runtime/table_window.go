@@ -47,7 +47,14 @@ func (it *windowTableIterator) finish(err error) error {
 
 func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if it.closed {
-		return Value{}, false, cacheTableIteratorResult(&it.closedResultErr, joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.pendingChildErr))
+		result := joinTableIteratorCloseErrors(tableIteratorClosedError(it.terminalErr, it.closeErr), it.pendingChildErr)
+		// A single stored close cause is already the stable diagnostic object.
+		// Avoid rebuilding/caching an equivalent wrapper: callers rely on the
+		// exact source Close error identity after Window has detached its child.
+		if result == it.closeErr || result == it.pendingChildErr || result == it.terminalErr {
+			return Value{}, false, result
+		}
+		return Value{}, false, cacheTableIteratorResult(&it.closedResultErr, result)
 	}
 	if it.inner == nil { return Value{}, false, nil }
 	if context == nil { context = NewEvaluationContext() }
@@ -112,7 +119,14 @@ func (it *windowTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	return cacheTableIteratorResult(&it.closedResultErr, joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr))
+	result := joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr)
+	// Preserve the original error object when exactly one close cause is
+	// retained. cacheTableIteratorResult is only needed for a multi-cause
+	// aggregate whose wrapper must remain stable across repeated calls.
+	if result == it.closeErr || result == it.pendingChildErr {
+		return result
+	}
+	return cacheTableIteratorResult(&it.closedResultErr, result)
 }
 
 
