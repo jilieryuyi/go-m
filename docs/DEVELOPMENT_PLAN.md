@@ -5281,3 +5281,13 @@
 - Commits: runtime `315b0d306bbe5440542c91c929c7a1e7366e351c`; tests `3d218062382f4e81629128e252838820afd0e2e8`.
 
 - Follow-up correction: `NewTable` uses a materialized `sliceTableIterator`, so its source validator has `normalizeRows == false` and correctly never allocates `indexReservation`; the lookahead keeps that validator open. The test now asserts this actual contract rather than incorrectly expecting an EOF-released or transferred schema cache. Test correction commit: `5702e64d4d4e78bfd28bfcd168e6db4687f929a8`.
+
+
+### P10-3608 follow-up 83 — Reconcile Local Group source-read/Close regression against current main (2026-12-26)
+
+- [x] Pin the current branch tip from the latest commit history: `8fc293b4c19293f839b6ce162183d3570e59f807`; the preceding commits include the Local Group source-cache ownership clarification and cancellation-branch formatting.
+- [x] Re-fetch `runtime/table_group_lazy_test.go` (blob `00a2488adfef7e0b07304827cc2f2a592ab86473`) and inspect `TestGroupLocalStreamingClosesSourceAfterReadFailure`: it requires the first Next to return both the original read error and Close error, exactly one source Close, and subsequent Next to report exhaustion without replaying the terminal error.
+- [x] Trace the current `localGroupStreamingIterator.Next` terminal-error defer and `Close` path: the operation error is marked reported, the completed Close diagnostic is joined into the first return, and the closed-Next branch suppresses a second report. No source-level contradiction justifies another runtime edit.
+- [x] Keep the regression with the existing Group module tests; no new test file and no speculative code change.
+- [ ] Run the focused source-read/Close test, adjacent Local Group cancellation/Close and GroupLazy diagnostic tests, gofmt, and full `go test ./... -json -timeout=300s` from a checkout whose `git rev-parse HEAD` equals this branch tip. This GitHub-only session still has no runnable local checkout; no Go test or formatting pass is claimed. Ignore CI.
+- Status: current-main test and lifecycle source audit complete (4/5 checkpoints, 80%); exact-HEAD executable validation remains outstanding. Whole-project estimate unchanged.
