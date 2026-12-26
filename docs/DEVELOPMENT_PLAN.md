@@ -4,7 +4,9 @@
 - [x] Bound cleanup retries so a permanently pending child fails with a focused diagnostic rather than hanging the suite.
 - [x] Assert the right-only NestedJoin row contains the expected right payload before testing Expand.
 - [ ] Run the focused Join and NestedJoin/Expand tests on the latest main checkout; isolate any remaining eager/lazy materialization mismatch.
-- Status: 3/4 checkpoints (75%). The tests now distinguish deferred EOF cleanup from row semantics and validate the actual right-only nested payload; execution remains pending.
+- [x] Broaden the Join regression's cleanup-only retry classification to include the retained-resource-cleanup sentinel when an intermediate wrapper preserves the cause but not the private marker type.
+- [ ] Run focused tests on a local checkout and fix any production iterator/Expand defects exposed by execution.
+- Status: 4/5 checkpoints (80%). The retry assertion now recognizes both the typed cleanup marker and ErrTableRetainedResourceCleanup; no Go execution is available in this GitHub-only environment.
 
 ### P10-3719 — Expand optional missing nested-column continuation (2026-12-26)
 
