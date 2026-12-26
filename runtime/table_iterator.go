@@ -3728,6 +3728,7 @@ type distinctTableIterator struct {
 	resourceReservation    *retainedByteReservation
 	callbackArgumentReservations []*retainedByteReservation
 	resourceReleaseErr     error
+	resourceReleaseHistoryErr error
 }
 
 func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -4347,10 +4348,20 @@ func (it *distinctTableIterator) releaseState() error {
 	// Close can retry it independently of the equality-state cleanup.
 	if it.resourceReservation != nil {
 		if err := it.resourceReservation.Release(); err != nil {
-			cleanupErr = appendTableIteratorCloseError(cleanupErr, fmt.Errorf("%w: Distinct retained resource release: %w", ErrTableRetainedResourceCleanup, err))
+			releaseErr := fmt.Errorf("%w: Distinct retained resource release: %w", ErrTableRetainedResourceCleanup, err)
+			it.resourceReleaseHistoryErr = appendTableIteratorCloseError(it.resourceReleaseHistoryErr, releaseErr)
+			cleanupErr = appendTableIteratorCloseError(cleanupErr, releaseErr)
 		} else {
 			it.resourceReservation = nil
 		}
+	}
+	// A successful retry clears the current refund failure but keeps a stable
+	// recovery marker for direct Close callers. Parent owners use the narrow
+	// hook below to remove both this marker and the original failed attempt
+	// from any cached aggregate, without suppressing unrelated cleanup errors.
+	if it.resourceReservation == nil && it.resourceReleaseHistoryErr != nil {
+		recovered := fmt.Errorf("%w: prior Distinct retained resource release recovered", ErrTableRetainedResourceCleanup)
+		cleanupErr = appendTableIteratorCloseError(cleanupErr, recovered)
 	}
 	it.resourceReleaseErr = cleanupErr
 	// Drop ordinary transient references even if either retained-resource
@@ -4370,6 +4381,14 @@ func (it *distinctTableIterator) releaseState() error {
 	it.keyNames = nil
 	it.comparer = Value{}
 	return it.resourceReleaseErr
+}
+
+func (it *distinctTableIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
+	if it == nil || it.resourceReservation != nil || it.resourceReleaseHistoryErr == nil {
+		return nil
+	}
+	recovered := fmt.Errorf("%w: prior Distinct retained resource release recovered", ErrTableRetainedResourceCleanup)
+	return joinTableIteratorCloseErrors(it.resourceReleaseHistoryErr, recovered)
 }
 
 func (it *distinctTableIterator) tableIteratorCleanupPending() bool {
