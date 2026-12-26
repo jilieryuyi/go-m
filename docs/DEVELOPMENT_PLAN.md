@@ -5690,3 +5690,12 @@
 - [x] Recheck the three supplied regressions against the updated checked-in assertions: both final-row tests retain pre-repair diagnostics and require clean Close/closed-Next after successful refund; nested Close requires nil attempt error and preserves the independent completed diagnostic in parent `closeErr`.
 - [ ] Obtain a fresh local test run on exact `main` HEAD `823c9fbaa068cd11ade4cef5d5afbf8f1063d057`: run the three supplied tests first, then adjacent LocalGroup refund, shared Close-helper, Window, Join/Distinct cleanup retry tests, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: source/contract audit complete (4/5 checkpoints, 80%); no additional production edit justified without exact-HEAD Go execution. The GitHub editing session cannot run Go tests or gofmt; no pass is claimed.
+
+
+### P10-3608 follow-up 124 — Assert recovered status only after refund ownership ends (2026-12-26)
+
+- [x] Strengthen the existing `TestCloseHelperRetriesRecoveredLocalGroupRefundWithoutCachingHistory` in `runtime/table_stats_test.go`; no new test file.
+- [x] While the retained reservation refund is still failing and the child remains attached, assert `tableIteratorRecoveredCloseDiagnostic()` is nil. This pins the distinction between a retryable pending attempt and a recovered historical diagnostic.
+- [x] Retain the existing retry assertions: after ledger repair the child detaches, only the recovered reservation cause is removed from parent Close history, the independent parent failure remains, and the child's recovered history remains inspectable.
+- [ ] Run the focused shared Close-helper test, LocalGroup final-row/refund retry tests, nested Close tests, adjacent Window/Join/Distinct cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` on the exact updated main HEAD. Ignore CI.
+- Status: one focused lifecycle assertion committed as `dc380a426b5efb53dec3b2c48bbf652611f9b678`; static review complete, runtime verification remains outstanding.
