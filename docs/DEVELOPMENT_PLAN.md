@@ -5596,3 +5596,13 @@
 - [x] Keep the regression in the existing nested lifecycle test file; no new test file.
 - [ ] Run this three-level regression, the adjacent independent-owner and partial-transfer tests, the LocalGroup refund-retry tests, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: nested closed-Next regression committed as `9d1769eb824a2cef86660d0882200ee2c2bd7529`. Source-level review completed; Go execution and formatting remain unverified in this GitHub-only session.
+
+
+
+### P10-3608 follow-up 115 — Separate completed child diagnostics from Close-attempt errors (2026-12-26)
+
+- [x] Fix `closeTableIteratorOnceAttemptWithNestedStats`: a completed child failure remains cached in the parent's durable `closeErr`, but is no longer returned again as an attempt-local error. This prevents wrappers from joining the same child Close cause twice.
+- [x] Fix LocalGroup closed-`Next` and final `Close` aggregation to suppress both historical and terminal reservation-refund markers once the retained reservation is absent and no refund attempt remains pending.
+- [x] Reuse existing regressions: `TestCloseHelperDoesNotCacheDetachedChildTerminalCause`, `TestWindowIteratorCloseIsIdempotentAndDetachesSource`, and `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics/local-group`; no new test file.
+- [ ] Run the three reported regressions, adjacent nested Close/Window tests, LocalGroup/Distinct/Join cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` on the exact updated main SHA. Ignore CI.
+- Status: runtime fixes committed as `4deb426e18b598546d7156a57f38abd49990f6a8` and `8d9de3ab72cf65ac7ac1fb58a88f6138aae6f530`. Source review only; Go execution and formatting remain unverified in this GitHub-only session.
