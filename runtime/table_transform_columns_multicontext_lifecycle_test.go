@@ -97,6 +97,19 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 	if transform.workingSet != nil {
 		t.Fatal("temporary working set remained attached after cancellation")
 	}
+	// Both validators' schema indexes are transient across this callback
+	// cancellation. The normalized source row itself remains charged to the
+	// canceled owner, but neither cache may be stranded there.
+	if validating.indexReservation != nil || validating.columnIndexes != nil {
+		t.Fatal("outer validating iterator retained its schema index after callback cancellation")
+	}
+	sourceValidator, sourceOK := transform.inner.(*validatingTableIterator)
+	if !sourceOK {
+		t.Fatalf("source iterator type = %T, want validating wrapper", transform.inner)
+	}
+	if sourceValidator.indexReservation != nil || sourceValidator.columnIndexes != nil {
+		t.Fatal("source validating iterator retained its schema index after callback cancellation")
+	}
 	// The source row was normalized before the callback canceled its caller.
 	// Its retained constructor charge stays with the context that validated
 	// the row. Both the 64-byte TransformColumns working set and the scoped
