@@ -485,4 +485,16 @@ func TestLocalGroupCloseAttemptProvenanceIsIndependentOfPendingDiagnostic(t *tes
 	if join.leftCloseAttemptedFromNext {
 		t.Fatal("LocalGroup retry boundary left the retained StreamJoin Next-close marker armed")
 	}
+
+	// Equality cleanup is a second retained ownership branch, separate from
+	// LocalGroup.inner. Its nested table cursors must advance at the same retry
+	// boundary or Equality.Close can consume a stale one-shot deferral.
+	equalityJoin := &streamJoinIterator{leftCloseAttemptedFromNext: true}
+	iterator.candidateEquality = &valueEqualityState{
+		pending: []valueEqualityPair{{leftTableIterator: equalityJoin}},
+	}
+	clearTableIteratorCloseAttemptedFromNext(iterator)
+	if equalityJoin.leftCloseAttemptedFromNext {
+		t.Fatal("LocalGroup retry boundary left candidate Equality's nested StreamJoin marker armed")
+	}
 }
