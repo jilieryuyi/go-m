@@ -5007,3 +5007,13 @@
 - [x] Keep all changes in the existing Group/Equality test module; no new test file and no runtime behavior changes.
 - [ ] Re-run the three focused tests and the full suite from a clean checkout synchronized to current `main` (including test blob `809683c9b17345329288b71feb474edbf15f6f6a`), then run `gofmt`. This session still cannot clone because the execution container cannot resolve `github.com`; no local Go test or formatting result is available. Ignore CI.
 - Status: all three reported failures reconciled as stale-local-source indicators against current `main`; executable acceptance remains pending (5/6 checkpoints, 83%).
+
+
+
+### P10-3608 follow-up 53 — fix the remaining impossible nested Equality transfer fixture (2026-12-26)
+
+- [x] Continue auditing adjacent tests after reconciling the three stale failure reports; found `TestGroupLocalStreamingRetriesPartialTransferAcrossNestedEqualityReservation` still initialized its origin context with 256 bytes while immediately reserving 96 bytes for the Group checkpoint and 768 bytes for the nested Equality frame (864 bytes total).
+- [x] Increase only that origin fixture budget to 1024 bytes. Preserve the intended partial-handoff behavior: the first destination still has exactly 96 bytes, and the retry destination still has exactly 864 bytes. No runtime code or assertions changed.
+- [x] Commit the correction to `main` as `90c50558b7842bc0177816fd5baac577610ccd0c`; keep coverage in the existing Group/Equality test file.
+- [ ] Run this test plus the adjacent partial-transfer and partial-Close tests, `gofmt`, and full `go test ./... -json -timeout=300s` on a synchronized checkout. The current execution container cannot resolve `github.com` to clone the repository, so local test and formatting execution remain unavailable. Ignore CI.
+- Status: the remaining impossible setup budget discovered in the adjacent regression has been corrected; executable acceptance pending (4/5 checkpoints, 80%).
