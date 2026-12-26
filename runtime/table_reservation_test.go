@@ -1026,6 +1026,49 @@ func TestRetainedByteReservationTransferAndReserveRollsBackOnSourceRefundFailure
 }
 
 
+func TestRetainedReservationTransferRollbackErrorRetainsDestinationCharge(t *testing.T) {
+	destination := NewEvaluationContextWithLimits(nil, 100, 256)
+	if err := destination.consumeBytes(96); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate interference that makes the immediate rollback fail after
+	// destination admission has already been recorded.
+	if !destination.releaseBytes(96) {
+		t.Fatal("test setup destination refund failed")
+	}
+
+	cause := errors.New("source reservation refund failed")
+	err := retainRetainedReservationRollback(destination, 96, cause)
+	if !errors.Is(err, cause) {
+		t.Fatalf("rollback error %v does not preserve source refund cause", err)
+	}
+	var retryable RetryableTableCleanupError
+	if !errors.As(err, &retryable) {
+		t.Fatalf("rollback error %T does not expose RetryCleanup", err)
+	}
+	if got := destination.BytesConsumed(); got != 0 {
+		t.Fatalf("destination balance before cleanup retry = %d, want 0", got)
+	}
+	if retryErr := retryable.RetryCleanup(); retryErr == nil {
+		t.Fatal("RetryCleanup unexpectedly succeeded while destination balance was underfunded")
+	}
+
+	// Restore the aggregate charge represented by the retained cleanup token.
+	if err := destination.consumeBytes(96); err != nil {
+		t.Fatalf("restore destination aggregate charge: %v", err)
+	}
+	if retryErr := retryable.RetryCleanup(); retryErr != nil {
+		t.Fatalf("RetryCleanup after restoring destination charge: %v", retryErr)
+	}
+	if got := destination.BytesConsumed(); got != 0 {
+		t.Fatalf("destination balance after cleanup retry = %d, want 0", got)
+	}
+	if retryErr := retryable.RetryCleanup(); retryErr != nil {
+		t.Fatalf("repeated RetryCleanup: %v", retryErr)
+	}
+}
+
+
 func TestTransferRetainedReservationsAcrossContextsIsAtomic(t *testing.T) {
 	firstOwner := NewEvaluationContextWithLimits(nil, 100, 256)
 	secondOwner := NewEvaluationContextWithLimits(nil, 100, 256)
