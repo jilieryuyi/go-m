@@ -221,3 +221,11 @@
 - `validatingTableIterator.tableIteratorCleanupPending` and `filterTableIterator.tableIteratorCleanupPending` now include `it.inner != nil`, matching fused Filter. A child remains part of the wrapper's transitive ownership until `Close` detaches it. Existing local reservation/callback checks remain intact.
 - Reuses `TestAllCleanupStateOwnersClearTransitiveOwnershipOnClose` in `runtime/table_iterator_test.go`; no new test file and no weakened assertions. Implementation commit: `5fa8eae02f438c099598a3660c30ce632992e654`.
 - P10-3729 remains 5/6 (83%). No gofmt or local Go tests were run in this GitHub-only session; this fix remains unverified. CI results are ignored.
+
+
+## 2026-12-27 — P10-3729 follow-up: remaining wrapper ownership probes
+
+- Audited every `tableIteratorCleanupPending` implementation in `runtime/table_iterator.go` after the validator/Filter ownership failures. Five additional wrappers had the same gap: `projectFilterTableIterator`, `filterProjectTableIterator`, `transformTableIterator`, `projectDistinctTableIterator`, and `distinctTableIterator` recursively checked child state but omitted the fact that they still held `inner`.
+- Updated those probes to report pending ownership while `inner != nil`, preserving all existing working-set, row, distinct-index, callback-reservation, and child-state checks. This aligns all composed wrappers in this file with Validator, Filter, and fused Filter. Existing Close methods detach children through the shared close helper; no test assertions were weakened and no new test file was added.
+- Implementation commit: `5fa84890dca8d21c7e92ee975f23681584d636c2`.
+- P10-3729 remains 5/6 (83%). No gofmt or local Go tests were run; the ownership-probe sweep is not locally verified. CI results are ignored.
