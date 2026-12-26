@@ -2006,12 +2006,13 @@ func (it *validatingTableIterator) Close() error {
 	wasNextClose := it.closeAttemptedFromNext
 	it.closeAttemptedFromNext = false
 	if wasNextClose {
-		// This is the first caller-driven Close after terminal Next. Preserve
-		// descendant semantic-owner handoffs: a fused child may still need to
-		// consume its own one-shot boundary and report the retained-cleanup
-		// diagnostic. The following explicit Close enters the retry branch
-		// below and clears descendant provenance before reaching the leaf.
-		it.skipChildCloseOnce = false
+		// This is the first caller-driven Close after terminal Next. Consume
+		// this validator's handoff without entering the child: a semantic
+		// owner such as fused Distinct must retain its own one-shot boundary
+		// for the following caller Close. That later Close clears descendant
+		// provenance and reaches the leaf retry.
+		// Leave skipChildCloseOnce set until the child-close branch below
+		// consumes it; clearing it here would enter the fused child too early.
 	} else if it.terminalErr != nil || it.pendingChildErr != nil {
 		// A later explicit Close is a fresh retry boundary. Clear descendant
 		// Next-close provenance so the retained cleanup owner is reached now.
