@@ -45,10 +45,10 @@ func TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds(t *te
 		wantRows int
 	}{
 		{name: "inner", kind: JoinKindInner},
-		{name: "left outer", kind: JoinKindLeftOuter},
+		{name: "left outer", kind: JoinKindLeftOuter, wantOuterRows: 1},
 		{name: "right outer", kind: JoinKindRightOuter, leftSynthesized: true, wantOuterRows: 1, wantRows: 1},
 		{name: "full outer", kind: JoinKindFullOuter, leftSynthesized: true, wantOuterRows: 2, wantRows: 1},
-		{name: "left anti", kind: JoinKindLeftAnti},
+		{name: "left anti", kind: JoinKindLeftAnti, wantOuterRows: 1},
 		{name: "right anti", kind: JoinKindRightAnti, leftSynthesized: true, wantOuterRows: 1, wantRows: 1},
 	}
 
