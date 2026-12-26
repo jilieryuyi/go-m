@@ -6153,3 +6153,12 @@
 - [x] Apply the same exclusion in the recovered-reservation diagnostic hook used by parent cleanup owners, so Join/Group parents do not mistake the Distinct reservation's own retry history for an independent child failure.
 - [ ] Verify `TestDistinctIteratorCloseRetriesFailedResourceRefund`, `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics`, `TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently`, nested-close filtering, and full `go test ./... -json -timeout=300s` locally.
 - Status: 3/4 checkpoints complete (75%); source committed, runtime verification pending.
+
+
+### P10-3637 — Detect independent Close causes beneath contextual wrappers (2026-12-26)
+
+- [x] Trace the remaining `project_distinct` and Join → Distinct → Group retry marker regression to diagnostic shape: the completed aggregate can wrap the Distinct reservation history in one or more contextual errors, so exact-cause removal conservatively leaves a non-nil wrapper and incorrectly publishes the recovery marker.
+- [x] Add a dedicated predicate that traverses single- and multi-cause unwrap chains to determine whether any leaf diagnostic differs from the recovered reservation history. Keep the existing conservative `removeTableIteratorCloseCause` behavior unchanged for actual diagnostic rewriting.
+- [x] Use the predicate for both direct Distinct marker publication and the parent recovered-diagnostic hook; add focused cases to the existing `runtime/table_iterator_test.go` rather than creating a new test file.
+- [ ] Run focused predicate, Distinct refund retry, historical diagnostic, Join-Distinct-Group independent retry, nested-close, and full `go test ./... -json -timeout=300s` locally. Ignore CI.
+- Status: 4/5 checkpoints complete (80%); implementation and regression tests committed, local test verification pending.
