@@ -284,3 +284,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Verify local branch, HEAD, worktree root, module path, and the actual local lines around `finish`; preserve any uncommitted changes before updating.
 - [ ] Run `go test ./runtime -run '^$'` only after confirming local HEAD equals the remote main tip.
 - Progress: 3/5 checkpoints (60%); remote fix independently verified; local source reconciliation pending.
+
+### P10-3754 — Verify current main snapshot and gate runtime retry work (2026-12-27)
+
+- [x] Re-read the live `main` ref after the latest user report; current tip is `7367f6b1f54b90f075f5d15aa28c4c2d26221b98`.
+- [x] Verify `runtime/table_iterator.go` at this snapshot has blob `bc3ee003fe9144a22765b27ad2d5b4dafbc0b597`; the validating iterator `finish` implementation includes `return it.Close()` after the cleanup-only branch (line 1274 in the current file).
+- [x] Verify the latest commit only appends the P10-3753 reconciliation record; no subsequent source change removed the missing-return repair.
+- [ ] Obtain the user's local `git rev-parse HEAD`, `git status --short`, and actual source lines around `validatingTableIterator.finish`; reconcile with remote main while preserving uncommitted changes.
+- [ ] Once local source is confirmed at the current main snapshot, run `go test ./runtime -run '^$'`; then run the focused Validating EOF and LocalGroup refund-recovery tests, adjacent runtime cleanup tests, and full `go test ./... -json -timeout=300s`.
+- [ ] Ignore CI results; record only local test output. Do not alter iterator retry semantics until local/remote source identity and package compilation are established.
+- Progress: 3/6 checkpoints (50%); remote source and commit audit complete, local checkout reconciliation and executable verification pending.
