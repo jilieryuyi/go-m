@@ -985,7 +985,9 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 		// publishes; if it returns a transient error, retry its own state.
 		var ok bool
 		var err error
-		if owned {
+		if deferEOF {
+			row, ok, err = invokeTableIteratorNextDeferredEOF(it.inner, context)
+		} else if owned {
 			row, ok, err = invokeTableIteratorNextOwned(it.inner, context)
 		} else {
 			row, ok, err = invokeTableIteratorNext(it.inner, context)
@@ -1388,6 +1390,9 @@ func (it *validatingTableIterator) releaseTransientCaches() error {
 }
 
 func (it *validatingTableIterator) Close() error {
+	// Explicit Close is a fresh cleanup attempt. A previous snapshot may contain
+	// an attempt-local child failure that this call is about to repair.
+	it.closedResultErr = nil
 	if !it.closed {
 		_, it.closedResultIgnoresContext = it.inner.(interface {
 			tableIteratorClosedResultIgnoresContext()
@@ -4559,6 +4564,21 @@ func invokeTableIteratorNext(iterator TableRowIterator, context *EvaluationConte
 	return invokeTableIteratorNextObserved(iterator, context, false, func() (Value, bool, error) {
 		return iterator.Next(context)
 	})
+}
+
+// invokeTableIteratorNextDeferredEOF propagates Equality's paired-EOF boundary
+// through nested validating wrappers. Deferring only the outer wrapper is not
+// sufficient: an inner validator would still auto-Close its child at EOF and
+// could run a user Close callback before the sibling cursor is probed.
+func invokeTableIteratorNextDeferredEOF(iterator TableRowIterator, context *EvaluationContext) (Value, bool, error) {
+	if deferred, ok := iterator.(interface {
+		nextDeferredEOF(*EvaluationContext) (Value, bool, error)
+	}); ok {
+		return invokeTableIteratorNextObserved(iterator, context, false, func() (Value, bool, error) {
+			return deferred.nextDeferredEOF(context)
+		})
+	}
+	return invokeTableIteratorNext(iterator, context)
 }
 
 // invokeTableIteratorClose contains cleanup panics. Callers mark ownership
