@@ -576,3 +576,9 @@ A second-order issue remained in the fused EOF path. P10-3788 armed the outer Va
 Committed a follow-up in `runtime/table_iterator.go` (commit `370b1da6a904e12c6ea2e4efd1c87873b2e2c3da`): after the internal Next-triggered Close, republish the outer marker when the fused Distinct owner still has its independent marker, and preserve a synthetic cleanup diagnostic. Also avoid returning an empty cleanup-only wrapper when cleanup remains pending. The existing fused regression already asserts both pipeline orders and the public Close retry sequence; no test file was added.
 
 Static review only. Go tests and gofmt remain unrun because the GitHub editing interface cannot execute them. CI remains ignored.
+
+
+
+### P10-3790 follow-up
+
+A final control-flow review found that the post-Close fused handoff was being re-armed correctly, but `finish` still returned nil immediately when the internal Close itself returned nil. That would hide the synthetic retained-cleanup diagnostic from the caller. Follow-up commit `e4bcfb5a07a8dae7fa353cee6f11cbfd5c883600` now returns the cleanup-only diagnostic whenever the child remains attached with a published pending handoff. Runtime tests remain unexecuted; CI remains ignored.
