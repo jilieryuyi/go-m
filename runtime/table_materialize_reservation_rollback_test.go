@@ -187,3 +187,89 @@ func TestRetryableTableCleanupErrorRetainsTokenAcrossRepeatedFailures(t *testing
 		t.Fatalf("cleanup retry after completion = %v, want nil", retryErr)
 	}
 }
+
+
+func TestSynchronousMaterializersRetainFailedRollbackTokens(t *testing.T) {
+	tests := []struct {
+		name string
+		call func(*EvaluationContext, *Table) error
+	}{
+		{
+			name: "Group",
+			call: func(context *EvaluationContext, table *Table) error {
+				_, err := table.Group(context, nil, nil, GroupKindGlobal)
+				return err
+			},
+		},
+		{
+			name: "AggregateTableColumn",
+			call: func(context *EvaluationContext, table *Table) error {
+				_, err := table.AggregateTableColumn(context, "nested", nil)
+				return err
+			},
+		},
+		{
+			name: "SortBy",
+			call: func(context *EvaluationContext, table *Table) error {
+				_, err := table.SortBy(context, nil, Value{})
+				return err
+			},
+		},
+		{
+			name: "RemoveColumnsWithContext",
+			call: func(context *EvaluationContext, table *Table) error {
+				_, err := table.RemoveColumnsWithContext(context, nil)
+				return err
+			},
+		},
+		{
+			name: "Distinct",
+			call: func(context *EvaluationContext, table *Table) error {
+				_, err := table.Distinct(context)
+				return err
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			context := NewEvaluationContextWithLimits(nil, 10, 256)
+			var source *materializationRefundInterferenceIterator
+			table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+				source = &materializationRefundInterferenceIterator{context: context}
+				return source, nil
+			})
+			if err != nil {
+				t.Fatalf("NewLazyTable: %v", err)
+			}
+
+			err = test.call(context, table)
+			if err == nil || !strings.Contains(err.Error(), "reservation release") {
+				t.Fatalf("operation error = %v, want materialization rollback failure", err)
+			}
+			var retryable RetryableTableCleanupError
+			if !errors.As(err, &retryable) {
+				t.Fatalf("operation error %T does not retain its rollback token", err)
+			}
+			if source == nil || source.closeCalls != 1 {
+				t.Fatalf("source Close calls = %v, want 1", source)
+			}
+
+			if retryErr := retryable.RetryCleanup(); retryErr == nil {
+				t.Fatal("cleanup retry succeeded before aggregate balance was repaired")
+			}
+			if err := context.consumeBytes(64); err != nil {
+				t.Fatalf("restore aggregate balance: %v", err)
+			}
+			if retryErr := retryable.RetryCleanup(); retryErr != nil {
+				t.Fatalf("retry retained materialization token: %v", retryErr)
+			}
+			if got := context.BytesConsumed(); got != 0 {
+				t.Fatalf("context bytes after cleanup retry = %d, want 0", got)
+			}
+			if retryErr := retryable.RetryCleanup(); retryErr != nil {
+				t.Fatalf("cleanup retry after completion = %v, want nil", retryErr)
+			}
+		})
+	}
+}
