@@ -3395,14 +3395,15 @@ func TestEOFChildCloseErrorIsNotDuplicatedByClosedNext(t *testing.T) {
 	for _, builder := range builders {
 		t.Run(builder.name, func(t *testing.T) {
 			closeErr := errors.New("injected EOF child close failure")
-			iterator := builder.wrap(&p1972EOFWithCloseErrorIterator{closeErr: closeErr})
+			source := &p1972EOFWithCloseErrorIterator{closeErr: closeErr}
+			iterator := builder.wrap(source)
 
 			_, ok, firstErr := iterator.Next(NewEvaluationContext())
 			if ok {
 				t.Fatal("Next returned a row after source EOF")
 			}
 			if !errors.Is(firstErr, closeErr) {
-				t.Fatalf("first Next error=%v, want child close cause (source Close calls=%d iterator=%#v)", firstErr, iterator.(*validatingTableIterator).inner.(*p1972EOFWithCloseErrorIterator).closeCalls, iterator)
+				t.Fatalf("first Next error=%v, want child close cause (source Close calls=%d iterator=%#v)", firstErr, source.closeCalls, iterator)
 			}
 			if got := strings.Count(firstErr.Error(), closeErr.Error()); got != 1 {
 				t.Fatalf("first Next contains child close cause %d times, want 1: %v", got, firstErr)
