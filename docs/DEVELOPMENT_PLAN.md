@@ -5645,3 +5645,13 @@
 - [x] Confirm the existing `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics` matrix covers Distinct, Project-Distinct, Filter-Project-Distinct, Filter-Then-Project-Distinct, and LocalGroup, including repaired refund followed by closed `Next`.
 - [ ] Run the targeted regression set, full `go test ./... -json -timeout=300s`, and gofmt against the fetched `main`; ignore CI.
 - Status: source review completed with no further runtime edit justified. Go compiler/test execution is unavailable in this GitHub-only session.
+
+
+
+### P10-3608 follow-up 120 — Cover recovered LocalGroup refund through shared close helper (2026-12-26)
+
+- [x] Extend existing `runtime/table_stats_test.go` with `TestCloseHelperRetriesRecoveredLocalGroupRefundWithoutCachingHistory`; no new test file.
+- [x] Exercise the shared `closeTableIteratorOnceAttempt` path directly: first refund failure must remain attempt-local and keep the LocalGroup attached; after ledger repair, retry must detach it without caching recovered refund history in the parent CloseError.
+- [x] Assert the LocalGroup still exposes its recovered refund diagnostic through `tableIteratorRecoveredCloseDiagnostic`, preserving the distinction between direct diagnostic history and parent pipeline cleanup success.
+- [ ] Run the new focused test and related Close/Window/LocalGroup regressions, then full `go test ./... -json -timeout=300s` and gofmt. Ignore CI.
+- Status: regression test committed as `e38ef487d667ac3b03697e6cc0014f234e10c3e0`; test execution and gofmt remain unverified in this GitHub-only session.
