@@ -155,3 +155,8 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Extend the existing `TestRetryTableIteratorEOFCleanupPreservesConcreteFinalErrorAfterDeferredHandoff` test with repeated-marker and mixed-marker assertions; keep the regression in `runtime/table_iterator_test.go`.
 - [ ] Re-run all three reported regressions and adjacent LocalGroup/Validating EOF tests, then full local suite. Changes are committed but unverified.
 - Progress: 4/5 checkpoints (80%); implementation and regression assertions committed, executable verification pending.
+
+- [x] Tighten the synthetic EOF marker classifier: the previous equivalence check used `errors.Is`, which could mistake any concrete error wrapping `ErrTableRetainedResourceCleanup` for the synthetic marker because the marker itself unwraps to that sentinel. The classifier now recursively requires every join branch to terminate at the actual `tableIteratorDeferredCleanupError` type; repeated and wrapped synthetic markers remain accepted.
+- [x] Extend the existing EOF marker regression in `runtime/table_iterator_test.go` to cover wrapped synthetic markers, a real retained-resource failure, and a join containing both marker and real refund failure.
+- [ ] Run the focused marker, nested Validating EOF, and two LocalGroup retry tests; then adjacent lifecycle tests and full suite. No local Go test/gofmt execution is available from this GitHub editing environment.
+- Progress: implementation 5/5 (100%); executable verification remains outstanding (acceptance not complete).
