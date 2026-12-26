@@ -11280,4 +11280,14 @@ func TestStableTerminalErrorTraversesGroupIteratorOwners(t *testing.T) {
 	if got := tableIteratorStableTerminalError(lazy); !errors.Is(got, terminalErr) || errors.Is(got, cleanupErr) {
 		t.Fatalf("GroupLazy stable terminal error=%v, want terminal cause only", got)
 	}
+
+	child := &validatingTableIterator{terminalErr: errors.Join(terminalErr, cleanupErr), closeErr: cleanupErr}
+	local.inner = child
+	if got := tableIteratorStableTerminalError(local); !errors.Is(got, terminalErr) || errors.Is(got, cleanupErr) {
+		t.Fatalf("LocalGroup nested stable terminal error=%v, want innermost terminal cause only", got)
+	}
+	lazy.sourceIterator = child
+	if got := tableIteratorStableTerminalError(lazy); !errors.Is(got, terminalErr) || errors.Is(got, cleanupErr) {
+		t.Fatalf("GroupLazy nested stable terminal error=%v, want innermost terminal cause only", got)
+	}
 }
