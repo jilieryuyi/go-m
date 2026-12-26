@@ -35,8 +35,7 @@ func TestLocalGroupRetainsCompletedResultWhenOutputRowBudgetIsExhausted(t *testi
 	if !ok {
 		t.Fatalf("group iterator = %T, want validatingTableIterator", groupIterator)
 	}
-	iterator, ok := validating.inner.(*localGroupStreamingIterator)
-	if !ok {
+	if _, ok := validating.inner.(*localGroupStreamingIterator); !ok {
 		t.Fatalf("group iterator inner = %T, want localGroupStreamingIterator", validating.inner)
 	}
 	defer groupIterator.Close()
