@@ -42,7 +42,17 @@ func (it *windowTableIterator) finish(err error) error {
 	// alongside its independent Close diagnostic. Strip only the stable read
 	// cause, not the aggregate: the source Close cause must remain observable.
 	childCloseErr = removeTableIteratorCloseCause(childCloseErr, terminalErr)
-	_ = it.Close()
+	// A Window is an owner boundary around a validating source. Its first
+	// Close can merely consume the source validator's Next-triggered deferral
+	// without reaching the leaf Close. Drain that handoff at this EOF boundary;
+	// retryTableIteratorEOFCleanup clears stale Next provenance and advances
+	// distinct Close attempts, while retaining genuinely pending cleanup.
+	var closeAttemptErr error
+	if err == nil || cleanupOnly {
+		closeAttemptErr = retryTableIteratorEOFCleanup(it, err)
+	} else {
+		closeAttemptErr = it.Close()
+	}
 	// Close may leave a retryable child attached and report its terminal
 	// Next+Close aggregate as an attempt-local pending error. Remove the same
 	// stable read cause here as from the completed nested snapshot; the
@@ -58,15 +68,14 @@ func (it *windowTableIterator) finish(err error) error {
 	if cleanupOnly {
 		// Keep attempt-local failures out of closeErr: a later explicit Close
 		// can repair them, and the successful retry must not replay stale
-		// history. closeTableIteratorOnceAttemptWithNestedStats records only
-		// completed child diagnostics in it.closeErr; pendingChildErr remains
-		// the retryable result for this attempt.
+		// history. A completed retry has no pendingChildErr; an unfinished
+		// chain remains attached and is reported as cleanup-only.
 		durableCloseErr := joinTableIteratorCloseErrors(
 			childCloseErr,
 			removeTableIteratorCloseCause(it.closeErr, terminalErr),
 		)
 		it.closeErr = durableCloseErr
-		cleanupErr := joinTableIteratorCloseErrors(durableCloseErr, pendingChildErr)
+		cleanupErr := joinTableIteratorCloseErrors(durableCloseErr, pendingChildErr, closeAttemptErr)
 		if cleanupErr != nil {
 			return joinCleanupOnlyError{err: cleanupErr}
 		}
@@ -81,9 +90,9 @@ func (it *windowTableIterator) finish(err error) error {
 		if it.terminalErr == nil {
 			it.terminalErr = err
 		}
-		return appendTableIteratorCloseError(err, closeErr)
+		return appendTableIteratorCloseError(err, errors.Join(closeErr, closeAttemptErr))
 	}
-	if closeErr != nil {
+	if closeErr != nil || closeAttemptErr != nil {
 		if it.pendingChildErr != nil && !isTableIteratorDeferredCleanupError(it.pendingChildErr) {
 			// A concrete child Close failure is the direct EOF result even when
 			// the child remains attached for a later retry. Do not replace that
@@ -99,7 +108,7 @@ func (it *windowTableIterator) finish(err error) error {
 			if it.closeErr != nil {
 				return it.closeErr
 			}
-			return closeErr
+			return errors.Join(closeErr, closeAttemptErr)
 		}
 		// A clean source EOF followed by a nil-but-incomplete child Close is
 		// durable EOF with a retryable cleanup diagnostic. Preserve that
