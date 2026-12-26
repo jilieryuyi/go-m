@@ -1,3 +1,11 @@
+### P10-3671 — Separate active Next-close provenance from persistent retry markers (2026-12-26)
+
+- [x] Reproduce the provenance ambiguity: `closeAttemptedFromNext` remains set after Next returns and therefore cannot identify the source of a later explicit Close retry.
+- [x] Add a one-call `closeCallFromNext` marker and retain the previous Close provenance for closed-Next snapshots.
+- [x] Preserve recovered refund diagnostics only when an explicit-Close snapshot includes a still-pending child cleanup; completed child/Equality diagnostics and Next-triggered final-row snapshots do not promote refund history.
+- [ ] Verify the three reported regressions plus `TestLocalGroupClosedNextPreservesReservationAndPendingChildDiagnostics`, then full Go suite. Reuse existing tests; ignore CI.
+- Status: 3/4 (75%). Source change committed; validation pending.
+
 ### P10-3670 — Set Next-close provenance before cleanup invocation (2026-12-26)
 
 - [x] Trace LocalGroup Next call sites and confirm the provenance marker was set only after Close returned, too late for Close to capture it.
