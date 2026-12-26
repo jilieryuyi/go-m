@@ -1268,3 +1268,4 @@ func (it *validatingTableIterator) finish(err error) error {
 		}
 		return nil
 	}
+}
