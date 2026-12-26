@@ -171,6 +171,12 @@ func TestGroupLocalStreamingTransferRetriesAfterSourceLedgerMismatch(t *testing.
 	if err := oldContext.consumeBytes(retainedBytes); err != nil {
 		t.Fatalf("repair source-context ledger: %v", err)
 	}
+	if got := oldContext.BytesConsumed(); got != retainedBytes {
+		t.Fatalf("source-context ledger repair balance=%d, want %d before retry", got, retainedBytes)
+	}
+	if got := reservation.Context(); got != oldContext {
+		t.Fatalf("reservation owner changed before retry: got %p, want original context %p", got, oldContext)
+	}
 	if _, ok, err := iterator.Next(newContext); err != nil || ok {
 		t.Fatalf("Next after ledger repair = (ok=%t, err=%v), want clean EOF", ok, err)
 	}
