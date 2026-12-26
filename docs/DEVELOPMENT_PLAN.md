@@ -6046,3 +6046,12 @@
 - [x] Correct the existing recoveredReservationDiagnosticIterator test double to implement tableIteratorRecoveredReservationCloseDiagnostic, the exact interface consumed by the shared close helpers; strengthen the LocalGroup retry assertion to require the stable cleanup category and reject the resolved byte-balance cause.
 - [ ] Run the three supplied focused tests, adjacent LocalGroup/nested-close tests, gofmt, and full go test ./... -json -timeout=300s against the exact resulting main SHA. Ignore CI.
 - Status: source/test changes complete (4/5 checkpoints, 80%); source-level contract reconciled. Executable validation is still pending because this GitHub-only editing session cannot run Go commands. No test pass claimed.
+### P10-3625 — Reconcile repeated LocalGroup retry failures against current main (2026-12-26)
+
+- [x] Re-read the exact current main source and test blobs at HEAD 1fb1911dbea21f07c2a2c1822cbbc8d81338568e.
+- [x] Verify localGroupStreamingIterator.Close() now returns recoveredReservationReleaseDiagnostic() after a successful refund; the recovered marker is ErrTableRetainedResourceCleanup: prior group retained reservation release recovered, not the original byte balance cause.
+- [x] Verify the existing recoveredReservationDiagnosticIterator implements tableIteratorRecoveredReservationCloseDiagnostic, and closeTableIteratorOnceAttempt filters that exact recovered marker on both successful retry and completed-child paths.
+- [x] Compare the supplied failure text with the current source contract: the report still contains group retained reservation release: evaluation context byte balance is smaller than retained reservation release, which current Close() no longer returns after the reservation is detached. This report therefore does not represent the current source/test blobs at the checked HEAD.
+- [ ] Obtain the failing runner's git rev-parse HEAD, git status --short, and the exact runtime/table_group_lazy.go / runtime/table_iterator_test.go versions. Require a clean checkout at this HEAD or a later descendant before treating the same output as a current regression.
+- [ ] Re-run the three named tests on that exact checkout. If the current source still fails, capture complete failure output and trace the concrete state transition before editing.
+- Status: source/test reconciliation complete (4/6 checkpoints, 66.7%); no new runtime/test changes. Go execution remains unavailable in this GitHub-only workspace; no test pass claimed. CI ignored.
