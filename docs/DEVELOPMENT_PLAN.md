@@ -25,5 +25,9 @@
 - [x] Extend the existing fusion regression to cover completed and pending descendants through nested validating/deferred and adjacent iterator-owner wrappers.
 - [x] At clean EOF, preserve an explicitly pending child that has no Close-attempt provenance as a cleanup-only handoff; defer its next Close to the caller instead of issuing a duplicate attempt during the same finish stack.
 - [x] Release the fused Project/Filter/Distinct source-row ownership checkpoint before closing/detaching the child; retain the child and retry the row refund if release fails. Extend the existing retryable-pending-row regression to assert cleanup state is clear after successful Close.
+- [x] Treat a deferred-cleanup error as a handoff only when it consists solely of the synthetic marker; if it also carries a concrete cleanup failure, continue the bounded nested EOF retry.
+- [x] Drop an initial cleanup diagnostic after a previously pending owner chain successfully settles; preserve a concrete failure from the final retry.
+- [x] Preserve the validating iterator's first Close diagnostic when TransformRows publishes a terminal source-read failure, and keep that combined terminal snapshot stable across later cleanup retries.
+- [x] Make the fused retryable-row test fixture include a cleanup-aware child owner, so it exercises a valid source-row ownership chain rather than an impossible owned-row-without-child state.
 - [ ] Run gofmt, the focused validator EOF regressions, adjacent Window/fused cleanup tests, and the local full suite; ignore all CI results.
 - Status: 5/6 checkpoints complete (83%); fused cleanup-state probes now distinguish ownership references from real child cleanup, focused/local executable validation remains pending. No test pass claimed.
