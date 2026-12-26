@@ -1,3 +1,10 @@
+### P10-3718 — Assert unmatched-left NestedJoin payloads (2026-12-26)
+
+- [x] Explicitly assert that LeftOuter and LeftAnti preserve one outer row whose nested right table is empty.
+- [x] Explicitly assert that FullOuter contains both the unmatched-left empty nested table and the right-only one-row nested table.
+- [ ] Verify the focused test on a local checkout containing the latest main commits; investigate any remaining stage-specific failure.
+- Status: 6/8 checkpoints (75%). The NestedJoin row contract is now asserted at both the outer-row and nested-payload levels; runtime execution remains pending.
+
 ### P10-3718 — NestedJoin Expand iterator/materialization boundary (2026-12-26)
 
 - [x] Extend the existing NestedJoin regression to consume the raw lazy ExpandTableColumn iterator through EOF before calling the eager ExpandTableColumn wrapper.
