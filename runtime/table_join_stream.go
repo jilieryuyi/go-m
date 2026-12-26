@@ -962,16 +962,14 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 				return false, joinCleanupOnlyError{err: errors.Join(fmt.Errorf("join probe iterator close: %w", err), stateErr)}
 			}
 			if !pending {
-				// The probe validator has completed its Close and retained only
-				// a stable diagnostic. Detach that completed child before closing
-				// the Join itself; invoking validator.Close again would replay the
-				// same historical cause into both pendingChildErr and closeErr.
+				// The probe validator completed its Close and retained only a
+				// stable diagnostic. Detach that child, but keep Join open: the
+				// build snapshot and match bitmap are still required to emit
+				// unmatched right-side rows for FullOuter and RightAnti.
 				it.left = nil
 				it.leftCloseComplete = true
-				_ = it.Close()
-				// Preserve the original child cause once, adding only independent
-				// Join-owned reservation cleanup failures from this final release.
-				return false, joinCleanupOnlyError{err: errors.Join(fmt.Errorf("join probe iterator close: %w", err), it.closeCleanupErr)}
+				it.pendingChildErr = nil
+				return false, joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", err)}
 			}
 			return false, joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", err)}
 		}
