@@ -10,8 +10,11 @@
 - [x] Classify completed Equality diagnostics immediately after its Close attempt, including when a different nested Equality cursor remains pending, so partial completion is not lost across retries.
 - [x] In LocalGroup child Close propagation, strip only the child's stable terminal Next cause from a joined Close result; do not subtract the entire LocalGroup terminal aggregate, which can itself contain the leaf Close diagnostic.
 - [x] Keep Join's typed EOF cleanup-only diagnostic out of Distinct terminal read state, and defer the next child Close attempt to the enclosing owner instead of retrying it inside the same Next call.
+- [x] Preserve completed StreamJoin leaf Close diagnostics in nested cleanup snapshots, excluding attempt-local Join reservation cleanup errors.
+- [x] Route Distinct and ProjectDistinct child Close through the nested-stats-aware close helper so completed descendant diagnostics survive detachment.
+- [x] Add a StreamJoin nested-Close snapshot regression to the existing Join/Distinct/Group retry test file.
 - [ ] Run the three reported regressions plus adjacent Group/Distinct retry tests and the full Go suite on the exact updated main SHA. Keep tests in existing files; ignore CI.
-- Status: 10/11 checkpoints (91%). Source corrections committed; Go execution/gofmt unavailable in this GitHub-only session. No test pass claimed.
+- Status: 13/14 checkpoints (93%). Source corrections and focused regression coverage committed; Go execution/gofmt unavailable in this GitHub-only session. No test pass claimed.
 
 ### P10-3680 — Retry Group child cleanup on the first explicit Close (2026-12-26)
 
