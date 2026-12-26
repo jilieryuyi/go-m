@@ -5856,3 +5856,14 @@
 - [x] Confirmed all coverage remains in the three existing test files; no new test file or speculative runtime edit.
 - [ ] Execute the three focused regressions, adjacent Group/Equality/LocalGroup lifecycle tests, gofmt, and full `go test ./... -json -timeout=300s` against the exact current `main` HEAD. Ignore CI.
 - Status: static source/test-contract audit complete (5/6); executable validation remains pending. No test pass claimed.
+
+
+### P10-3608 follow-up 141 — Instrument the still-failing LocalGroup refund retry (2026-12-26)
+
+- [x] Reconcile the repeated three-test report: the failure is not only stale history composition; the second `retainedByteReservation.Release()` itself still reports an insufficient owner-context balance.
+- [x] Add pre-retry aggregate-balance assertions to the active-group refund and partial Group/Equality handoff regressions.
+- [x] Reuse the existing `retainedByteReservationReleaseObserver` to capture the exact token pointer, owner context, token byte count, and before/after aggregate balances for the retry attempt; include these diagnostics only when the retry still fails.
+- [x] Keep instrumentation in the existing Group refund and Group/Equality test files; no new test file and no production behavior change pending evidence.
+- [ ] Run the two instrumented focused regressions on the latest `main`, capture the observer output, and identify why the token owner balance differs from the repaired context.
+- [ ] Apply the minimal ownership/accounting fix only after the observed owner/balance is known; rerun the three supplied regressions, adjacent Group/Equality cleanup tests, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: diagnostics committed (4/6); exact-HEAD execution and root-cause confirmation pending. No test pass claimed.
