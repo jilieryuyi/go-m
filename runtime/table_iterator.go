@@ -1366,8 +1366,11 @@ func clearTableIteratorCloseAttemptedFromNext(iterator TableRowIterator) {
 		clearTableIteratorCloseAttemptedFromNext(it.sourceIterator)
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	case *localGroupStreamingIterator:
-		it.closeAttemptedFromNext = false
-		clearTableIteratorCloseAttemptedFromNext(it.inner)
+		// LocalGroup owns a multi-stage child-close deferral protocol. An
+		// enclosing validating wrapper must not erase its Next-close marker;
+		// LocalGroup clears descendant markers itself at the actual retry
+		// boundary after its deferral has been consumed.
+		return
 	case *filterThenProjectDistinctTableIterator:
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	case *filterProjectDistinctTableIterator:
