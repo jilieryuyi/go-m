@@ -199,3 +199,11 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Repair explicit EOF retry through a closed Validating → fused → deferred ownership chain.
 - [ ] Run the three reported focused tests, adjacent cleanup suites, gofmt, and full `go test ./... -json -timeout=300s`.
 - Progress: 1/4 checkpoints (25%); LocalGroup classification committed, EOF retry paths remain under investigation.
+
+
+### P10-3747 — Advance nested and fused EOF cleanup boundaries (2026-12-27)
+
+- [x] In `validatingTableIterator.finish`, advance a nested Validator whenever its cleanup state or retained child diagnostic shows an outstanding cleanup boundary, rather than requiring one exact synthetic-marker shape.
+- [x] In fused Filter/Project/Distinct Close, retry any retained child cleanup diagnostic from a fresh boundary; resolved prior-attempt errors are not replayed as completed Close failures.
+- [ ] Run the reported EOF and LocalGroup regression tests, adjacent runtime cleanup tests, gofmt, and the full Go suite.
+- Progress: 2/3 checkpoints (67%); code committed, local verification pending.
