@@ -288,17 +288,19 @@ func (it *lastNTableIterator) Next(context *EvaluationContext) (Value, bool, err
 }
 
 func (it *lastNTableIterator) finish(err error) error {
-	if err != nil { it.terminalErr = err }
+	if err != nil {
+		it.terminalErr = err
+	}
 	closeErr := it.Close()
 	if err != nil {
 		// Keep the primary read error as Next's result. Close diagnostics are
 		// retained independently and surfaced by explicit Close/stats.
 		return err
 	}
-	// EOF is a successful read outcome. A source Close failure is cleanup
-	// state, not an iteration failure; stats and explicit Close still expose it.
-	_ = closeErr
-	return nil
+	// EOF is a successful read outcome only when source cleanup also
+	// succeeds. A failed source Close is observable at the EOF boundary so
+	// callers do not mistake an incompletely finalized traversal for clean EOF.
+	return closeErr
 }
 
 func (it *lastNTableIterator) tableIteratorCleanupPending() bool {
