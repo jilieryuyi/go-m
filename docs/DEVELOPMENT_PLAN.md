@@ -1524,9 +1524,10 @@
 
 - [x] 按当前回归契约修复 LastN EOF 传播：`finish(nil)` 返回 `Close()` 的 cleanup error，不再吞掉源迭代器 Close failure；真实 read error 仍优先返回，不被 cleanup error 覆盖。
 - [x] 在 `statsTableIterator.Next` 的 EOF 边界检查嵌套 cleanup owner；若 inner wrapper 把 LastN 的 pending source Close error 延后到 stats/Close 状态，仍将其作为 EOF 的 Next error 返回，并用同一 nested stats traversal 填充 CloseError。
+- [x] 修正 stats EOF 检查时序：先执行最终 `inner.Close()` 尝试，再读取嵌套 cleanup owner，并在 `recordNext` 前把该 Close failure 作为 EOF 的 Next error 记录；避免 CloseError 已捕获但 Next 仍报告 clean EOF。
 - [ ] 本地运行 Window 组合管线与 LastN pending-child 测试，确认 CloseError 精确等于 source close cause，LastError 保持原错误链，且 retryable cleanup 所有权不丢失。
 - [ ] 运行 Window Close/EOF 两个定向测试与相关 stats close-error 测试，再执行 Runtime 和全仓测试；忽略 CI。
-- 状态：10/12（83.3%）。Window 与 LastN 的 pendingChildErr 均已纳入统计提取；LastN EOF cleanup-only 与真实 read error 分离，并对多层重复 Close cause 去重，尚待本地验证。
+- 状态：11/13（84.6%）。Window 与 LastN 的 pendingChildErr 均已纳入统计提取；LastN EOF cleanup-only 与真实 read error 分离，并对多层重复 Close cause 去重，尚待本地验证。
 
 
 #### P10-3526 — Lazy RenameColumns 失败退款与跨层 reservation 归属（2026-12-26）
@@ -1535,6 +1536,7 @@
 - [x] 扩展既有失败诊断递归汇总 validating subtree 的 index/pending/published reservation，便于确认是否仍有嵌套 owner 残留。
 - [x] 根据最新失败快照修正预算归因：first context 保留 224 bytes = 96-byte output schema + 128-byte source-validator schema index；source validator 持有 raw pending row（pending reservation 为 0），transform working set 尚未建立。根因是 transient-cache cleanup 对所有 pending row 都保留 index，导致 raw-row normalization 的失败 context 无法退款。
 - [x] 静态复核 reservation transfer 的 root/child 语义：根 public validator 的 schema index 属于原 cursor context，不随 parent-driven subtree handoff 移动；ExpandList/ExpandTable 内部 child validator indexes 必须转移到 retry context。
+- [x] 按 `TestTransferRetainedReservationsTraversesExpandAdapters` 的 ExpandList 断言修正根/子索引转移边界：根 validator index 留在 source context，内部 child index 转移到 destination context。
 - [ ] 本地确认 first context 只保留 96-byte output schema；若仍有 128-byte 残留，根据 subtree 汇总进一步定位并修复。
 - [ ] 本地验证失败 context 只保留 96-byte output schema，retry context 能成功返回重命名行且不会重复消费 source。
 - [ ] 运行 RenameColumns/SelectColumns 相邻 budget、retry、close 测试及 Runtime/全仓 Go 测试；忽略 CI。
@@ -1543,7 +1545,7 @@
 - [x] 在既有 RenameColumns 回归测试中显式断言失败后 source validator 仍保留 raw pending row，但 schema index reservation 与 columnIndexes 均已释放；同时保留 96-byte context 断言和后续 retry/no-duplicate-consumption 检查。
 - [x] 修复 validator 自身的 transient normalization failure 分支：归一化尚未提交、pending row 仍为 raw 时调用自身的 `releaseTransientCaches()`，按 raw/normalized 状态选择退款或保留 schema index，避免只清理子级 cache 而把当前层 128-byte index 留在失败 context。
 - [x] 强化 RenameColumns 回归断言：要求实际 iterator 是 validating wrapper，并验证 raw pending checkpoint 没有 row reservation，schema index token 与 columnIndexes 均已释放。
-- 状态：9/12（75%）。已修复 validator 自身 raw-row normalization 失败时的 schema index 退款，并加强 checkpoint 断言；96-byte 实际余额、跨 context retry/no-duplicate-consumption 与本地测试仍待验证。
+- 状态：10/13（76.9%）。已修复 validator 自身 raw-row normalization 失败时的 schema index 退款，并加强 checkpoint 断言；96-byte 实际余额、跨 context retry/no-duplicate-consumption 与本地测试仍待验证。
 
 #### P10-3525 — TransformColumns cancellation cache refund 与 Window Close identity（2026-12-26）
 - [x] 根据 TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches 的 361 vs 240 bytes，确认回调成功后取消时两层 schema cache 已由新增断言要求释放；额外 121 bytes 的实际 owner 仍待 callback-return 采样定位。
