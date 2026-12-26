@@ -1493,7 +1493,8 @@
 - [x] 在 runtime/table_iterator.go 按 root/pending 状态区分：root 且存在 pending row 时不迁移本层 index；无 pending row 的 root handoff 及所有 nested validator 仍迁移 index；pending/published row reservation 继续随 checkpoint 迁移。
 - [x] 沿用 runtime/table_iterator_test.go 已有三个 schema reservation 回归，不新增测试文件。
 - [ ] 本地运行 TestValidatingIteratorRetriesRejectedPendingRowTransfer、TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts，确认前者 origin 保留 schema index、后者 cached index 转移。
-- [ ] 追踪并修复 TestValidatingIteratorTransfersSchemaReservationAcrossContexts 首次 Next 仅保留 152 bytes、缺少 iterator schema reservation 的问题；核对 LazyTable/validator 是否绕过 normalize/index 初始化。
+- [x] 扩展既有 TestValidatingIteratorTransfersSchemaReservationAcrossContexts 的失败诊断：同时报告 schema reservation bytes、owner context 与 columnIndexes 初始化状态，下一次本地失败可区分索引未创建、未计费或 row reservation 计费路径偏差。
+- [ ] 根据上述诊断定位并修复首次 Next 的 152 bytes 计费问题；核对 LazyTable/validator 的 normalize/index 初始化与 row reservation 分项。
 - [ ] 执行三个用例、相邻 validating iterator reservation/retry 测试、Runtime 全量及 go test ./... -json -timeout=300s；仅采信本地结果，忽略 CI。
 - 状态：3/6（50%）。已修正 root pending-row 与普通 cursor handoff 的索引迁移策略；第三个用例的首次 schema 计费缺失仍待归因，Go 测试未在 GitHub-only 环境执行。
 
