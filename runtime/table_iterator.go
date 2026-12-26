@@ -638,6 +638,12 @@ var errTableIteratorCleanupStateProbePanicked = errors.New("table iterator clean
 // implementations. A panic is treated conservatively as pending: detaching an
 // iterator whose cleanup status cannot be established could leak its resources.
 func tableIteratorCleanupPendingSafely(iterator TableRowIterator) (pending bool, err error) {
+	// A detached owner has no remaining cleanup work. Treat nil as complete
+	// before applying the conservative rule for live iterators that do not
+	// expose an explicit cleanup-state probe.
+	if iterator == nil {
+		return false, nil
+	}
 	cleanup, ok := iterator.(tableIteratorCleanupState)
 	if !ok || cleanup == nil {
 		// Absent an explicit completed-cleanup signal, the owner must be
