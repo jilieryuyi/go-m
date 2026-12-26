@@ -1910,3 +1910,11 @@
 - [x] Add TestCloseHelperDoesNotCacheDetachedChildTerminalCause in runtime/table_stats_test.go to exercise the exact detach/cache boundary; retain the existing composed-pipeline acceptance regression.
 - [ ] Run the three newly reported tests plus the focused CloseError regression and full go test ./... against exact current main. Go execution is unavailable in this GitHub-only workspace; CI ignored.
 - Status: 3/4 checkpoints complete (75%). Code and focused regression are committed; execution pending.
+
+
+### P10-3555 — Keep explicitly snapshotted terminal causes stable after Close (2026-12-26)
+
+- [x] Trace the transform/distinct/last-n regression: the stable-terminal walker re-subtracted the wrapper's cached closeErr after finish had already snapshotted terminalErr; a joined close aggregate could therefore remove the same read cause from terminalErr and yield nil.
+- [x] For Transform, Distinct, and LastN, return the stored terminalErr after recursively checking an attached child. Their finish methods capture the stable child cause before Close, so a second subtraction against closeErr is incorrect.
+- [ ] Run TestTableIteratorFinishPreservesNestedTerminalCause and the CloseError acceptance regression, then full go test ./... against exact main. Local Go execution unavailable; CI ignored.
+- Status: 2/3 checkpoints complete (67%). Runtime fix committed; execution pending.
