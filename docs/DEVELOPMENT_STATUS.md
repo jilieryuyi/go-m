@@ -68,3 +68,12 @@
 - The existing randomized regression only modeled tableIteratorCloseAttempted() == true, so it did not protect the newly broadened contract. Extended the existing test group in runtime/table_pipeline_randomized_differential_test.go (no new test file) to cover both provenance states (false and true) for both fusion orders. It asserts Next does not call Close, keeps the child attached while pending, and explicit Close releases it exactly once.
 - Test-only commit: bbc52e9614451dc7ff68994d1ebbbb85e1246d81.
 - P10-3729 remains 4/5 (80%): the final checkpoint is still local Go formatting, focused regression execution, adjacent cleanup/window tests, and the full Go suite. This GitHub-only session cannot run gofmt or Go tests; no pass is claimed. CI results remain ignored.
+
+
+## 2026-12-27 — P10-3729 follow-up: fused cleanup-state ownership accuracy
+
+- The reported EOF failures exposed a false positive in both fused iterator cleanup-state probes: `inner != nil` was treated as pending cleanup even after the child had completed its own EOF cleanup. This caused normal EOF to be reclassified as retained-resource cleanup failure and caused nested EOF handoffs to disagree across fusion orders.
+- Updated both probes to query `tableIteratorCleanupPendingSafely(inner)` and preserve conservative behavior for unknown/panicking child probes. Local pending source-row/checkpoint state and Distinct/callback reservations remain independently visible; retaining a child pointer alone no longer means cleanup is pending.
+- Added a focused regression to the existing `runtime/table_pipeline_fusion_test.go` covering both fusion orders, a completed child whose pointer remains attached, and a child with genuinely pending cleanup. No new test file.
+- Commits: production fix `3a9e6a467129f7319e0bbe7487c9054c4dedfb0f`; regression `f842ca1673ad073c636b4c3a64663c7316089439`.
+- P10-3729 progress: 5/6 (83%); Go formatting, focused tests, and full local `go test ./...` remain unverified in this GitHub-only session. The user's reported test failures are local test output, not CI; CI remains ignored.
