@@ -1,9 +1,6 @@
 package runtime
 
-import (
-	"fmt"
-	"strings"
-)
+import "fmt"
 
 // resolveLazyTableFieldLineage follows only schema-preserving Project and
 // Rename nodes. Filter, Window, Distinct, and other operators are barriers:
