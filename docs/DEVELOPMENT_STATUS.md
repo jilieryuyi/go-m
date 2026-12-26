@@ -6501,3 +6501,14 @@ User-provided failures were traced to current-main source and existing regressio
 - Workstream P10-3608 follow-up 26: 3/4 checkpoints (75%); source audit and plan/status reconciliation complete, exact-main local runtime verification pending.
 - Whole-project completion estimate unchanged: insufficient new execution/conformance evidence to justify a percentage revision; retain the repository's existing estimate until exact-main local validation is available.
 - Remote main at audit start: `4280d36ccd498b12a914bb5813f90a8b2bbf2e86`.
+
+
+## 2026-12-26 continuation — LocalGroup validator schema-index lifetime clarified (P10-3608 follow-up 27)
+
+- Traced `validatingTableIterator.next` transient error handling and `releaseTransientCaches`. A raw pending row has not consumed its outer schema index; cancellation before normalization releases that attempt-local index, allowing a successful retry to rebuild it in the retry context.
+- After successful public output, the root validator's reusable schema index remains a long-lived cache charged to the context that built it. Group's lookahead checkpoint can transfer independently. These are distinct, intentional lifecycle states, so the two existing tests correctly expect different index owners.
+- No production or test assertion change made; no new test file. Both existing Group tests retained.
+- Plan update committed as `e513673b814b862b7678a49ac1c90dad91e291b7`.
+- Validation: source-level audit only. Go tests and gofmt unavailable in this GitHub-only session; no pass claimed. CI ignored.
+- P10-3608 follow-up 27: 2/3 checkpoints (67%); lifecycle audit complete, exact-main runtime verification pending.
+- Whole-project completion estimate unchanged; no new conformance acceptance evidence.
