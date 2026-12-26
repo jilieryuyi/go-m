@@ -51,6 +51,11 @@ func (it *sliceTableIterator) Next(context *EvaluationContext) (Value, bool, err
 		}
 	}
 	if it.index >= len(it.rows) {
+		// An empty materialized table has no final row to trigger the normal
+		// release path. EOF is nevertheless a completed ownership boundary:
+		// drop the iterator's slice reference before reporting exhaustion.
+		it.rows = nil
+		it.index = 0
 		return Value{}, false, nil
 	}
 	row := it.rows[it.index]
