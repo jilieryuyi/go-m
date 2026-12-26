@@ -1753,3 +1753,11 @@
 - [ ] 用户同步当前 main 后复测 `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback`、两项 normalized-row handoff 测试、`TestWindowFilterProjectPreservesSourceAndCloseErrorChain`；提供 `git rev-parse HEAD`。若任一仍失败，按实际本地 HEAD 和失败路径继续定位。
 - [ ] 完成 ExpandList/ExpandTable、Runtime 与全仓测试；本会话不运行 Go tests/gofmt/race/vet，CI 忽略。
 - 状态：8/10（80%）。实现已更新，所有新增行为仍待本地 Go 测试验证。
+
+#### P10-3538 recovery gate 与终端错误分离复查（2026-12-26）
+
+- [x] 修复 `!linux` 平台 lifecycle gate 原先为空操作的问题：非 Linux 平台现在按规范化目录路径共享进程内 mutex，使同进程多个 FileJoinAdaptiveDecisionRepository 实例的 Snapshot/Recover 互斥；Windows 路径键大小写归一。提交：`91264296`、`abe6e6ae`。注意：这不是跨进程 crash-released gate，非 Linux 跨进程恢复协调仍未实现。
+- [x] 修复 validating iterator 在关闭子 iterator 前把整个 joined Next+Close 错误存入 `terminalErr` 的问题。现在优先保存子树最深层 stable terminal read cause，只有找不到时才回退到当前错误，避免 stats 将独立 close cause 一并剥离。提交：`2632442e`。
+- [ ] `TestValidatingIteratorTransfersSchemaOnNormalizedRowRetry` 在用户环境仍报告 schema token 未转移。当前 main 的直接测试路径中，初次 row-budget pause 不会设置 `schemaReservationTransferRejected`，下一次 handoff 应把 index 与 row token 放进同一 owner group 原子转移；静态检查尚不能解释该失败。必须取得用户 `git rev-parse HEAD`，确认是否运行了包含 `046f2670` 的版本，再继续追踪，暂不再改写 transfer 规则。
+- [ ] 复测 `TestFileJoinAdaptiveDecisionRepositorySnapshotWaitsForRecoveryAcrossInstances` 与 `TestWindowFilterProjectPreservesSourceAndCloseErrorChain`；确认非 Linux gate 行为及 CloseError 分离修复。全仓测试仍未运行。
+- 状态：9/11（82%）。本轮新增修复未经过本地 Go 测试；非 Linux gate 只覆盖进程内多实例，不声称跨进程安全。
