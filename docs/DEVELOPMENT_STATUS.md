@@ -297,3 +297,12 @@
 - Extended the existing `TestTableIteratorNestedStatsCloseErrorCapturesDistinctCleanup` with detached Condition and both fused-wrapper cases. The fused cases also assert that independent Distinct resource-release errors remain visible. No new test file and no weakened assertions.
 - Commits: `b9497b38c67b9c1b620bc468c9a593949b2218fd` (Stats paths), `2acc910b89effed025e544381bf95216d279c2cf` (regression cases), `dc38329b0271955fe80326aa65e9a5bbe4791d79` (shared error causes in tests), `2511995e7c2be649b796987ebed2ebd52737875e` (test block structure).
 - Source-level review only; local gofmt and Go tests are unavailable. P10-3729 remains 5/6 pending local focused and full-suite verification. Ignore CI results.
+
+## 2026-12-27 — P10-3729 follow-up: nested Validator synthetic EOF handoff
+
+- Reproduced the reported control-flow defect by tracing two nested `validatingTableIterator` owners. The inner validator publishes a synthetic nil-but-pending EOF marker; the outer validator's retry gate incorrectly allowed that marker through when `nested.skipChildCloseOnce` was true, immediately consuming the next Close boundary during the same Next unwind.
+- Tightened the nested retry gate: bounded retry is now entered only when the retained diagnostic is not solely the synthetic deferred-cleanup marker. A synthetic handoff remains observable from public `Next` and is advanced by the caller's distinct Close/retry boundary. Concrete cleanup diagnostics remain eligible for bounded retry.
+- The existing `TestValidatingEOFRetryReachesNestedRetainedSource` already asserts the required contract (Next returns the retained-cleanup diagnostic and does not issue the second child Close); no additional test file was created.
+- The two reported fused Distinct probes were already changed on main in commit `75a9b8b7752f3dd2b2f301f6f689d352f47f964b`: their pending-state methods no longer count a retained child pointer as pending. The current main source still has that logic. If those two failures persist after syncing this commit, capture the exact local HEAD and rerun the focused test; the reported result may be from a checkout predating that change.
+- Commit: `391c0ea373d4052e481ddabe7880a82aa0a25505`.
+- No local gofmt or Go tests were run in this environment. P10-3729 remains 5/6 pending local focused and full-suite verification; CI results are ignored.
