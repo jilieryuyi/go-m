@@ -416,10 +416,12 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 
 - [x] Trace why the completed Join probe EOF diagnostic still escaped LocalGroup's cleanup-only branch: the Join owned the Next-triggered probe Close, but did not expose that provenance through the optional iterator hook. The outer validating wrapper therefore could not distinguish a completed EOF cleanup diagnostic from an ordinary source error.
 - [x] Add `streamJoinIterator.tableIteratorCloseAttempted` backed by explicit Next-owned probe Close provenance. Mark the provenance when Next observes cleanup-only probe EOF or initiates the EOF Close/retry itself; clear it when an ancestor starts the next explicit retry so stale provenance cannot classify later unrelated errors.
+- [x] Remove the superseded duplicate `tableIteratorCloseAttempted` method that inferred provenance from `leftDone && pendingChildErr`. Keep the single implementation backed by `leftCloseAttemptedFromNext`, which records the actual Next-owned Close boundary and avoids a Go duplicate-method compile failure.
 - [x] Extend LocalGroup candidate pull to recognize a plain diagnostic as completed EOF cleanup only when the owned source chain reports Next-Close provenance and has no stable terminal read error. Preserve the diagnostic for the next lifecycle boundary and allow the already-accumulated final group to publish.
 - [ ] Run `TestLocalStreamingGroupPublishesFinalGroupBeforeJoinEOFCloseFailure` and adjacent LocalGroup/Join EOF cleanup tests from latest main; verify the probe Close count remains exactly one and the final group is returned first.
 - [ ] Re-run nested Validator deferred EOF retry and both Fused Distinct cleanup-only EOF subtests; then run `gofmt` and full `go test ./... -json -timeout=300s` locally. Ignore CI and report only executed tests.
-- Progress: 3/5 checkpoints (60%); provenance and Group propagation changes committed, local execution outstanding. No test pass is claimed.
+- [ ] Re-run the Join/LocalGroup EOF-close and provenance-reset regression tests after the duplicate-method compile fix.
+- Progress: 4/6 checkpoints (67%); explicit provenance implementation retained and duplicate legacy method removed, targeted/full local execution outstanding. No test pass is claimed.
 
 
 ### P10-3765 — Preserve fused cleanup-only EOF handoffs before transient classification (2026-12-27)
