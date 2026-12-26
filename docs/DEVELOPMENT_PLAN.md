@@ -1,3 +1,15 @@
+### P10-3787 — Reconcile the 285-failure cleanup regression set (2026-12-27)
+
+- [x] Recorded the latest user-provided local result: `go test ./... -json -timeout=300s` failed with 285 tests; retained examples are `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`, `TestValidatingEOFRetryReachesNestedRetainedSource`, and `TestEOFChildCloseErrorIsNotDuplicatedByClosedNext/validating`. CI results are explicitly excluded.
+- [x] Confirmed the three regressions are already colocated in the existing runtime test files; no new test file is warranted.
+- [x] Re-read the current-main assertions and mapped the expected contracts: Group pipeline's first explicit Close must expose the actual pending source cleanup failure; nested Validator EOF must surface the retained-cleanup diagnostic until the caller advances the retry boundary; repeated/closed Next must preserve a child close cause exactly once.
+- [ ] Trace the Group→Filter→Project→Distinct Close error composition from the outer validator through fused Distinct/LocalGroup and identify why the synthetic `child cleanup remains pending` marker wins over the source's `P10-2327 pipeline cleanup remains pending` cause. Preserve the semantic owner's retry boundary.
+- [ ] Trace nested Validator EOF dispatch for the fixture whose child Close returns nil while cleanup remains pending; identify why Next returns nil rather than `ErrTableRetainedResourceCleanup`. Compare `finish`, `deferChildCloseAfterAttempt`, and the nested-owner retry gate.
+- [ ] Trace EOF close-error aggregation and closed-Next replay in the validating wrapper. Ensure an existing child-close cause is not joined/wrapped a second time when the closed iterator replays its terminal diagnostic.
+- [ ] Apply the smallest ownership/error-composition correction and extend assertions only in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go` and `runtime/table_iterator_test.go`; do not create new test files.
+- [ ] Run the three reported tests plus adjacent Group/Fused-Distinct and nested EOF/closed-Next tests, then run the full local suite. Ignore CI entirely; if local Go execution is unavailable, record that limitation and do not claim tests passed.
+- Progress: 3/7 checkpoints (43%). Latest failure baseline and existing test contracts are recorded; production diagnosis and runtime verification remain open. No speculative production change made.
+
 ### P10-3786 — Reconcile the repeated 287-failure report with the current main source (2026-12-27)
 
 - [x] Recorded the latest user-provided local result: 287 failures, with the retained failures still being both fused Distinct skipChildCloseOnce assertions and TestValidatingEOFRetryReachesNestedRetainedSource. CI results remain explicitly excluded.
