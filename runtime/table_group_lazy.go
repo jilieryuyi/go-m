@@ -32,6 +32,7 @@ type groupLazyIterator struct {
 	stats        *TableExecutionStats
 	nodeID       string
 	closed       bool
+	closeAttemptedFromNext bool
 	closeErr         error
 	terminalErr      error
 	pendingChildErr  error
@@ -181,6 +182,7 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 		if isTransientEvaluationError(err) { return Value{}, false, err }
 		it.terminalErr = err
 		closeErr := it.Close()
+		it.closeAttemptedFromNext = true
 		return Value{}, false, tableIteratorClosedError(it.terminalErr, closeErr)
 	}
 	row, ok, err := it.inner.Next(context)
@@ -188,12 +190,15 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 		if isTransientEvaluationError(err) { return Value{}, false, err }
 		it.terminalErr = err
 		closeErr := it.Close()
+		it.closeAttemptedFromNext = true
 		return Value{}, false, tableIteratorClosedError(it.terminalErr, closeErr)
 	}
 	if !ok {
 		if closeErr := it.Close(); closeErr != nil {
+			it.closeAttemptedFromNext = true
 			return Value{}, false, closeErr
 		}
+		it.closeAttemptedFromNext = true
 		return Value{}, false, nil
 	}
 	if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{RowsOut: 1, Groups: 1}) }
@@ -201,6 +206,7 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 }
 
 func (it *groupLazyIterator) Close() error {
+	it.closeAttemptedFromNext = false
 	firstAttempt := !it.closed
 	it.closed = true
 	// A child may own retryable resources even after the lazy Group has
@@ -549,6 +555,7 @@ type localGroupStreamingIterator struct {
 
 	groupIndex int
 	closed bool
+	closeAttemptedFromNext bool
 	closeErr error
 	terminalErr error
 	// Reservation cleanup failures are retryable and must not become permanent
@@ -922,8 +929,10 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		if !it.active && !it.hasCandidate && it.retainedReservation == nil &&
 			it.candidateEquality == nil && !tableIteratorHasRetryableNextError(it.inner) {
 			if closeErr := it.Close(); closeErr != nil {
+				it.closeAttemptedFromNext = true
 				return Value{}, false, errors.Join(err, closeErr)
 			}
+			it.closeAttemptedFromNext = true
 		}
 		return Value{}, false, err
 	}
@@ -961,6 +970,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// risks losing the primary terminal cause during that transition.
 		it.terminalErr = operationErr
 		closeErr := it.Close()
+		it.closeAttemptedFromNext = true
 		// Close is allowed to update cleanup diagnostics, but it must never
 		// erase the operation failure that caused this terminal transition.
 		it.terminalErr = operationErr
@@ -1001,8 +1011,10 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 	}
 	if it.done {
 		if closeErr := it.Close(); closeErr != nil {
+			it.closeAttemptedFromNext = true
 			return Value{}, false, closeErr
 		}
+		it.closeAttemptedFromNext = true
 		return Value{}, false, nil
 	}
 
@@ -1011,8 +1023,10 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		if !it.hasCandidate {
 			it.done = true
 			if closeErr := it.Close(); closeErr != nil {
+				it.closeAttemptedFromNext = true
 				return Value{}, false, closeErr
 			}
+			it.closeAttemptedFromNext = true
 			return Value{}, false, nil
 		}
 		if err := it.activateCandidate(context); err != nil { return Value{}, false, err }
@@ -1079,6 +1093,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// group. A close failure is reported on the following Next/Close so the
 		// successfully computed final row is not lost.
 		_ = it.Close()
+		it.closeAttemptedFromNext = true
 	}
 	return result, true, nil
 }
@@ -1130,6 +1145,7 @@ func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
 }
 
 func (it *localGroupStreamingIterator) Close() error {
+	it.closeAttemptedFromNext = false
 	firstAttempt := !it.closed
 	// A closed-Next snapshot is an externally published cleanup diagnostic.
 	// Preserve its historical refund classification across an explicit retry.
