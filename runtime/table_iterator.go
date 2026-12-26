@@ -1044,13 +1044,13 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 			}
 			wrapped := fmt.Errorf("table row %d: %w", it.index, err)
 			if isTransientEvaluationError(err) {
-				// Keep this validator's schema index: it is part of the retained
-				// normalization checkpoint and the retry context must inherit it
-				// together with the pending source row. Only nested child caches
-				// are transient at this boundary; dropping our own index here
-				// strands its reservation on the failed context and forces a
-				// duplicate schema allocation on retry.
-				if cacheErr := releaseTableIteratorTransientCaches(it.inner); cacheErr != nil {
+				// The source row is still raw: normalization did not commit, so
+				// this validator's schema index is not part of a retained
+				// normalized-row checkpoint. Release it together with nested
+				// transient caches; the retry context can rebuild the index before
+				// retrying normalization. A normalized pending row takes the
+				// separate publication/transfer path below and keeps its index.
+				if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
 					return Value{}, false, errors.Join(wrapped, cacheErr)
 				}
 				return Value{}, false, wrapped
