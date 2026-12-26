@@ -6688,3 +6688,14 @@ User-provided failures were traced to current-main source and existing regressio
 - The reported test name therefore matches a current-main test whose expectation has already been corrected. Do not infer a fresh runtime defect or change assertions again until the local run is synchronized to exact HEAD.
 - No runtime or test files changed; no new test file. Go tests and gofmt were not run because this environment has no local checkout and clone DNS resolution is unavailable. No test pass claimed. CI ignored.
 - P10-3608 follow-up 57: source/assertion reconciliation complete (4/5, 80%); exact-HEAD focused and full-suite verification pending. Whole-project progress estimate unchanged.
+
+
+## 2026-12-26 continuation — Group cancellation wrapper regression and stale-log reconciliation (P10-3608 follow-up 58)
+
+- Supplied failure 1 was a real test harness mismatch: `GroupLocalStreaming.Iterate()` exposes `*validatingTableIterator`; the regression incorrectly asserted the concrete internal iterator type. Updated the test to unwrap `validating.inner` for state assertions while issuing all reads through the validator.
+- Supplied failure 2 is stale relative to current `main`: current retry test at line 202 expects the completed Equality diagnostic to persist and the repaired reservation-refund diagnostic not to replay. This is already committed in `a01d40202921223300cb4e27942d542c119c54b5`.
+- Supplied failure 3 is likewise stale: current retry test at line 723 asserts `candidateCompareIndex == 1`, retained lookahead, and `groupBoundary == false` after publication. The supplied log expects the old transient boundary flag.
+- Moved the cancellation-boundary helper/test into the existing `runtime/table_group_local_key_equality_retry_test.go` and deleted `runtime/table_group_local_key_equality_completion_cancel_test.go`, reducing file fragmentation. No runtime production code changed.
+- Commits: `df5564d` consolidated the test; `4ceafc2` removed the one-purpose file; `c86ed83` routed reads through the validating wrapper; `583b493` formatted the added test block. Current branch head after these changes is recorded separately below after verification.
+- No local `gofmt` or Go tests were run; this session has GitHub repository access but no local checkout. No pass claimed. CI ignored.
+- P10-3608 follow-up 58: reconciliation and targeted test correction complete (5/6, 83%); exact-HEAD executable validation pending. The 276-failure count is not accepted as current-main evidence until rerun on synchronized HEAD.
