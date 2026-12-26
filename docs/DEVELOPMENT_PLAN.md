@@ -5322,3 +5322,13 @@
 - [x] 更新同文件统计测试注释，明确 8 字节是每个不同分组的 map value，而不是每一输入行。
 - [ ] 在精确 main HEAD 上执行空 key 校验、Blocking Group 统计、Close 幂等/错误身份及相邻 Local Group 清理回归；运行 gofmt 和完整 `go test ./... -json -timeout=300s`。本会话无法访问可执行本地 Go 工作树，未声称测试或格式化通过；忽略 CI。
 - 状态：三项代码修复及测试注释已提交（4/5，80%）；精确 HEAD 可执行验证待完成。提交：`e1a5b5279eb4c14425673e29abd49466c732c203`、`340a9e5157ecd96cc5d5f33aa953c43b6fa0d172`、`b50720c43ff16dcf15755f9a3b39110982787238`。
+
+
+### P10-3608 follow-up 87 — Reconcile the 269-failure Group report with current main (2026-12-26)
+
+- [x] Pin the current remote `main` tip as `cdde3dc7fea6cfa6dba2ca2a8f770d5944164ff4`; its ancestry includes all three focused fixes from follow-up 86.
+- [x] Re-read `runtime/table_group_lazy_test.go`: the current empty-key regression is present; the Blocking Group test expects 200 hash-index bytes and documents the per-group 8-byte index value; the Local Group Close test checks exact error identity on both first and repeated Close.
+- [x] Re-read `GroupLocalStreamingWithContext`: empty keys are rejected before schema reservations or plan publication. Re-read `localGroupStreamingIterator.Close` and the shared close-error combiner: a sole completed child-close cause is preserved unchanged, while independent causes remain joined.
+- [x] Verify the Group hash-index admission path accounts encoded-key entries and index slots transactionally; keep the 8-byte per-group value correction from commit `340a9e5157ecd96cc5d5f33aa953c43b6fa0d172`.
+- [ ] Execute the three supplied regressions and adjacent Group/Close/accounting tests from exact HEAD `cdde3dc7fea6cfa6dba2ca2a8f770d5944164ff4`, then run `go test ./... -json -timeout=300s`. This GitHub-only workspace cannot execute Go commands; no test or gofmt pass is claimed. Ignore CI.
+- Status: current-main source and commit-provenance audit complete (4/5, 80%); exact-HEAD executable verification remains the exit gate. No additional runtime edit is justified until a fresh run from this exact HEAD reproduces a failure. Preserve tests in `runtime/table_group_lazy_test.go`; no new test file.
