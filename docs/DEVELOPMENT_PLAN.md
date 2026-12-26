@@ -4423,3 +4423,13 @@
 - [ ] Run gofmt, `TestSynchronousMaterializersRetainFailedRollbackTokens`, the existing materialization rollback/NestedJoin tests, adjacent blocking-operator lifecycle tests, and full `go test ./... -json -timeout=300s` on the exact updated main SHA. This GitHub-only session cannot execute Go; no test pass is claimed. Ignore CI.
 - Status: 4/5 checkpoints complete (80%); regression coverage is committed, runtime compile/test verification remains pending.
 - Regression commits: `5993ae27bcf1fc5d2fb2ce33792e3e252f2b4d07`, `50f8353a89f091dbc23308896c9b04bb15defe64`.
+
+
+### P10-3601 follow-up — ensure AggregateTableColumn reaches the materialization boundary (2026-12-26)
+
+- [x] Re-read the committed table-driven regression and catch a test setup defect before verification: an empty aggregation list is rejected before materialization, so it could not exercise rollback-token ownership.
+- [x] Supply a valid no-op Callable aggregation. The lazy source still fails during materialization rollback before nested-column lookup or callback execution, so the case now reaches the intended failure boundary.
+- [x] Keep the helper and correction in the existing `runtime/table_materialize_reservation_rollback_test.go`; no new file and no production behavior change.
+- [ ] Run gofmt and the focused regression plus adjacent materialization/NestedJoin tests and full `go test ./... -json -timeout=300s`. Go execution unavailable in this GitHub-only session; no pass claimed. Ignore CI.
+- Status: regression setup corrected by source inspection; P10-3601 remains 4/5 checkpoints (80%) until local Go verification.
+- Test correction commit: `90e7111414ecc91b2e144953256c1607850884cd`.
