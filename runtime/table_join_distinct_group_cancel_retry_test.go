@@ -717,6 +717,7 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 		t.Fatal("first Close unexpectedly succeeded with all retained ledger entries removed")
 	}
 	t.Logf("after injected refund failure: owner bytes=%d; %s", owner.BytesConsumed(), joinDistinctGroupReservationLedger(joinDistinctGroupReservationSnapshot(iterator, owner)))
+	logJoinDistinctGroupCloseDiagnostics(t, "after first close", iterator)
 	if leftCloses != 1 || rightCloses != 1 {
 		t.Fatalf("leaf closes after first Close=(%d,%d), want one each", leftCloses, rightCloses)
 	}
@@ -730,6 +731,7 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 	releasePhase = "restored-ledger-retry"
 	t.Logf("begin retry token ledger=%d", owner.BytesConsumed())
 	retryCloseErr := iterator.Close()
+	logJoinDistinctGroupCloseDiagnostics(t, "after restored-ledger retry", iterator)
 	var firstAttemptFailed = make(map[*retainedByteReservation]struct{})
 	var retryAttemptSeen = make(map[*retainedByteReservation]struct{})
 	var retryBytesReleased int64
