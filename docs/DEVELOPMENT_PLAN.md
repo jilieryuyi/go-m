@@ -5332,3 +5332,13 @@
 - [x] Verify the Group hash-index admission path accounts encoded-key entries and index slots transactionally; keep the 8-byte per-group value correction from commit `340a9e5157ecd96cc5d5f33aa953c43b6fa0d172`.
 - [ ] Execute the three supplied regressions and adjacent Group/Close/accounting tests from exact HEAD `cdde3dc7fea6cfa6dba2ca2a8f770d5944164ff4`, then run `go test ./... -json -timeout=300s`. This GitHub-only workspace cannot execute Go commands; no test or gofmt pass is claimed. Ignore CI.
 - Status: current-main source and commit-provenance audit complete (4/5, 80%); exact-HEAD executable verification remains the exit gate. No additional runtime edit is justified until a fresh run from this exact HEAD reproduces a failure. Preserve tests in `runtime/table_group_lazy_test.go`; no new test file.
+
+
+### P10-3608 follow-up 88 — Attempt exact-main executable verification (2026-12-26)
+
+- [x] Refresh remote `main`: current HEAD is `2fa66aae14e2a364f03c80be94925bd40610e8a0`; this is a documentation-only child of runtime HEAD `cdde3dc7fea6cfa6dba2ca2a8f770d5944164ff4` audited in follow-up 87.
+- [x] Confirm Go toolchain is present in the execution container (`go1.23.2`).
+- [x] Attempt to obtain the exact repository checkout via GitHub clone; the environment cannot resolve `github.com` (DNS/network unavailable). No repository worktree is mounted, so the Go tests cannot be run against the source files fetched through the GitHub connector.
+- [x] Reconfirm the three reported regression tests and their current assertions directly from `runtime/table_group_lazy_test.go`; the empty-key guard, 200-byte Blocking Group hash-index expectation, and exact Close error identity are all present in current main.
+- [ ] Obtain a synchronized local checkout of `2fa66aae14e2a364f03c80be94925bd40610e8a0`; run the three focused regressions, adjacent Group/Close/accounting tests, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: exact-main source audit and test-runner capability diagnosis complete (4/5, 80%); executable validation blocked solely by unavailable GitHub network and absent mounted worktree. No speculative runtime edit and no test-pass claim. Keep Group regressions in `runtime/table_group_lazy_test.go`.
