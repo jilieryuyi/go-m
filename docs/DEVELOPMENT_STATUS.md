@@ -5931,3 +5931,10 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - 当前 main 的 sparse normalization transient error 分支（`runtime/table_iterator.go` normalization error handling）确实只调用 `releaseTableIteratorTransientCaches(it.inner)`，保留当前 validator 的 schema index。用户日志仍显示该断言失败，但未提供本地 HEAD，尚不能确认其运行的是包含 `bdc403b0` 的源码。
 - Window/Filter/Project `CloseError` 仍需继续追踪；`tableIteratorStableTerminalError` 能遍历 `transformColumnsTableIterator`，但 nested stats close traversal 对实际 wrapper 链的覆盖仍需核实。
 - 最新生产修复提交：`df5ae5ee9bd8f36ca54ab779a7da648d1b56d91f`。未运行 Go tests、gofmt、race 或 vet；CI 忽略。
+
+## 2026-12-26 continuation — traverse SelectColumns in nested stats
+
+- 复核现有 acceptance test 确认 wrapper 链：`Window → Filter → SelectColumns`（其实现为 `transformColumnsTableIterator`）→ validating source。`tableIteratorStableTerminalError` 已透传 SelectColumns，但 `tableIteratorNestedStatsCloseError` 未识别该 wrapper，导致它直接返回 nil，丢失内层 validator 的 cleanup-only CloseError 快照。
+- 已在 `runtime/table_stats.go` 增加 `case *transformColumnsTableIterator`，只沿 `it.inner` 递归；由内层 validating iterator 负责从缓存 aggregate 中剥离 stable read cause，保留独立 source Close failure。提交 `0dfd2e3c82547333c8e43308fa714047280fbae1`。
+- Reservation handoff 最新实现 `df5ae5ee` 按 `pendingRowNormalized` 区分 raw 与 normalized pending row：raw row 的 schema index 随 checkpoint 转移；normalized row 的 schema index 留在创建它的 context，row reservation 独立转移。用户报告的失败尚未提供本地 HEAD，需同步并复测后再决定是否需进一步修改。
+- 最新生产修复：`0dfd2e3c`。未运行 Go tests、gofmt、race 或 vet；CI 忽略。
