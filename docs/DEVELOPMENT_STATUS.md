@@ -5822,5 +5822,5 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Static audit compared iterator structs carrying independent cleanup state against `tableIteratorNestedStatsCloseError`. Found two omitted owners: `distinctTableIterator` and `projectDistinctTableIterator`; both retain `closeErr` and `pendingChildErr`, while Distinct also retains `resourceReleaseErr` (the fused ProjectDistinct wrapper exposes its embedded Distinct resource-release diagnostic).
 - Added explicit traversal branches so these cleanup causes are included in stats CloseError extraction, while terminal read causes continue to be removed from ordinary wrapper close fields.
 - Added regression coverage to the existing `runtime/table_stats_test.go`, asserting all three independent cleanup causes remain discoverable for both standalone Distinct and ProjectDistinct.
-- Commits: production `7c75b692d94dbaea8e1e658733ffcb5e28852ae6`; test `a1f9dc24bf0424976018962d530cc2d3c5ce57e6`; plan `[plan commit pending]`.
+- Commits: production `7c75b692d94dbaea8e1e658733ffcb5e28852ae6`; test `a1f9dc24bf0424976018962d530cc2d3c5ce57e6`; plan ``3e8c44b6aeda541ba31bc8dd0770ae05fba8eb7e``.
 - This was static remote editing/review only. No local gofmt or Go tests were run; CI ignored.
