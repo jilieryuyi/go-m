@@ -1337,7 +1337,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// explicit Close form one recovery sequence. Record that relationship now:
 	// pendingChildErr was empty at the beginning of this first Close, so
 	// classifying only at the next retry boundary loses the historical refund.
-	if reservationCleanupErr != nil && childCleanupErr != nil && !wasCloseCallFromNext && it.candidateEquality == nil {
+	if reservationCleanupErr != nil && childCleanupErr != nil && !wasCloseCallFromNext {
 		it.reservationRecoveryDiagnosticRequired = true
 	}
 	// Keep only the current refund attempt here. A successful retry must
