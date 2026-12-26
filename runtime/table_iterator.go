@@ -1164,6 +1164,21 @@ func (it *validatingTableIterator) finish(err error) error {
 	// pending" marker stranded at the public iterator boundary.
 	it.deferChildCloseAfterAttempt(err)
 	if cleanupOnly {
+		// A nested validating child has already performed its own EOF Close
+		// attempt. Advance that child's retry boundary directly before this
+		// parent publishes EOF; retrying the parent would consume the parent's
+		// skip marker first and strand the leaf behind two validator layers.
+		if isOnlyTableIteratorDeferredCleanupError(err) {
+			if _, nestedValidator := it.inner.(*validatingTableIterator); nestedValidator && hasTableIteratorCloseAttempted(it.inner) {
+				if cleanupErr := retryTableIteratorEOFCleanup(it.inner, err); cleanupErr != nil {
+					return joinCleanupOnlyError{err: cleanupErr}
+				}
+				it.inner = nil
+				it.pendingChildErr = nil
+				it.skipChildCloseOnce = false
+				return nil
+			}
+		}
 		// A synthetic deferred marker is an intentional ownership handoff,
 		// not an instruction for this Next/finish stack to retry immediately.
 		// Preserve it for the caller's explicit Close boundary. Only a
