@@ -8327,7 +8327,11 @@ func TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback(t *testing.T) {
 		t.Fatalf("bytes consumed = %d, want 0", got)
 	}
 
-	admitted := NewEvaluationContextWithLimits(nil, 10, int64(unsafe.Sizeof(Value{})))
+	// The retry must admit both the predicate argument tuple and the
+	// one-column schema index built by the lazy source validator.
+	const schemaIndexBytes int64 = 64
+	retryBudget := int64(unsafe.Sizeof(Value{})) + schemaIndexBytes
+	admitted := NewEvaluationContextWithLimits(nil, 10, retryBudget)
 	rowValue, ok, err := iterator.Next(admitted)
 	if err != nil || !ok {
 		t.Fatalf("retry Next = %v, %v, %v", rowValue, ok, err)
@@ -8335,8 +8339,8 @@ func TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback(t *testing.T) {
 	if calls != 1 {
 		t.Fatalf("predicate calls after retry = %d, want 1", calls)
 	}
-	if got := admitted.BytesConsumed(); got != int64(unsafe.Sizeof(Value{})) {
-		t.Fatalf("retry bytes consumed = %d, want %d", got, unsafe.Sizeof(Value{}))
+	if got := admitted.BytesConsumed(); got != retryBudget {
+		t.Fatalf("retry bytes consumed = %d, want %d (predicate tuple + schema index)", got, retryBudget)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close: %v", err)

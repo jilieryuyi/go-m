@@ -4008,3 +4008,11 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Fixed stable-terminal traversal to return the terminalErr already snapshotted by Transform, Distinct, and LastN finish methods instead of re-subtracting it against the post-Close aggregate. This prevents a joined close result from erasing the read cause.
 - Commit: 6b5509437fdcf014dcdddcc7af453784c4a9e8d6.
 - Runtime tests remain pending in this GitHub-only workspace; CI ignored.
+
+
+## 2026-12-26 — SelectRows predicate/schema budget calibration
+
+- Corrected the existing Runtime regression's successful retry budget to include both the retained predicate argument tuple and the lazy one-column source validator's 64-byte schema-index reservation.
+- Kept the negative admission check and callback-not-entered assertion unchanged; the post-Close zero-balance assertion still verifies both reservations are released.
+- The two reported Distinct `want 0` failures were checked against current main and are already expressed with the token-preserving ownership contract; no production change was justified.
+- Workstream P10-3575: 4/5 checkpoints (80%); exact-HEAD gofmt and Go tests remain pending. No whole-project progress estimate change: this test-budget calibration does not complete a user-visible capability chain, and the full conformance inventory remains the required basis for revising that estimate. CI ignored.

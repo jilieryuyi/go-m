@@ -4109,3 +4109,13 @@
 - [ ] Obtain the exact failing worktree HEAD and complete test body/diff for the SelectRows 384+64 report before changing runtime accounting.
 - [ ] Run focused tests and `go test ./...` locally; unavailable in this GitHub-only session. No pass claimed; CI ignored.
 - Status: 4/6 checkpoints complete (67%); one stale Distinct assertion corrected, two reports remain tied to a different source snapshot.
+
+
+### P10-3575 — Account for schema-index budget in SelectRows pre-admission regression (2026-12-26)
+
+- [x] Compare the latest reported Distinct handoff failures with the exact current-main tests; both current tests assert identity-preserving transfer (same token pointer, retry-context owner, positive live bytes), so the reported `want 0` assertions are from a different test snapshot.
+- [x] Trace the SelectRows retry budget: the callback argument tuple costs `unsafe.Sizeof(Value{})`, while the lazy one-column source validator separately reserves 64 bytes for its schema index.
+- [x] Preserve the initial under-budget assertion proving the predicate is not entered and the source is not advanced.
+- [x] Increase only the successful retry budget by the explicit one-column schema-index charge and assert the combined live balance; retain the existing Close assertion that both charges are refunded.
+- [ ] Run gofmt, the focused SelectRows regression, adjacent iterator-budget tests, and `go test ./...` locally against the resulting main SHA. Go execution is unavailable in this GitHub-only session; no pass is claimed. CI ignored.
+- Status: 4/5 checkpoints complete (80%); regression budget corrected in the existing `runtime/table_iterator_test.go`, runtime verification remains pending.

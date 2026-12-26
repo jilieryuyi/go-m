@@ -6176,3 +6176,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - The checked-in `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback` also differs from the reported failure setup: it uses a one-Value-slot retry budget and a pre-normalized slice iterator. It does not account for a retry context already holding 384 bytes. No runtime budget/cache change is justified without the exact failing source snapshot.
 - Test-only commit: `a1057a174d6aba6f811203cd054eacc69f8d6641`.
 - Go tests/gofmt unavailable in this GitHub-only session; no pass claimed. CI ignored.
+
+
+## 2026-12-26 continuation — SelectRows schema budget calibration
+
+- Re-read the exact current-main failure tests in `runtime/table_iterator_test.go`. The reported Distinct `old reservation ... want 0` assertions do not match the checked-in versions: `TestDistinctFallbackPendingComparerDecisionSurvivesContextTransfer` and `TestFilterProjectDistinctPipelineRecoversAcrossCancellationAndContextTransfer` both require the same retained token pointer to remain live and change owner to the retry context.
+- Confirmed the SelectRows budget failure is reproducible from the current test setup: the callback tuple is charged before source iteration, and the lazy one-column source validator then separately reserves 64 bytes through `ReserveSchema`. A retry limit of exactly `unsafe.Sizeof(Value{})` cannot admit both allocations.
+- Updated the existing SelectRows regression to retain its initial callback-pre-admission rejection, then retry with `unsafe.Sizeof(Value{}) + 64`; the successful balance assertion now accounts for both callback tuple and schema index, and the existing Close assertion still requires a zero balance.
+- No production runtime change and no new test file. This is a correction to the regression's budget model, not a relaxation of runtime limits.
+- `gofmt`, focused Go tests, and `go test ./...` were not run because this GitHub-only workspace has no Go execution environment. No pass claimed. CI ignored.
