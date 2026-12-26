@@ -1148,8 +1148,15 @@ func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
 
 func (it *localGroupStreamingIterator) Close() error {
 	wasNextClose := it.closeAttemptedFromNext
+	wasDeferredChildClose := it.deferredChildCloseOnce
 	it.closeAttemptedFromNext = false
-	if wasNextClose { clearTableIteratorCloseAttemptedFromNext(it.inner) }
+	// The first explicit Close may have been consumed solely to defer a
+	// child that already closed itself from Next. On the following explicit
+	// retry, clear stale descendant markers so nested wrappers do not each
+	// defer the same retry again.
+	if wasNextClose || wasDeferredChildClose {
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	}
 	firstAttempt := !it.closed
 	// A closed-Next snapshot is an externally published cleanup diagnostic.
 	// Preserve its historical refund classification across an explicit retry.
