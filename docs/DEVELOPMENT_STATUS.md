@@ -7370,3 +7370,10 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - `runtime/table_iterator.go` commit `b3435f5d190de50bf5bc38269a86331504bc9029`: Validator clears a deferred cleanup-only marker after its child ownership chain has detached; completed diagnostics remain in `closeErr`/`terminalErr`.
 - `runtime/table_iterator.go` commit `2a011c0bb568b0bdbb40d6074c9734a41c2133f5`: Validator no longer calls `retryTableIteratorEOFCleanup` inside the same Next demand that first receives a cleanup-only child result. It returns that diagnostic and lets a distinct subsequent Next/Close retry. This directly addresses Stream Join's first EOF Close error being consumed before the caller can observe it.
 - Verification pending for the three focused tests and full suite. No local Go test/gofmt execution available; CI ignored; no test pass claimed.
+
+## 2026-12-26 — P10-3721: Make validator EOF ownership explicit and correct cleanup test fixtures
+
+- `runtime/table_iterator.go` commit `88368080f278f73db06c09dc777d0d528c9eaa42`: EOF finalization now checks the child's cleanup-state contract directly. Pending child cleanup causes the validator to retain ownership, arm one deferred-close boundary, and return `ErrTableRetainedResourceCleanup`, even if an adapter did not propagate `tableIteratorCloseAttempted`.
+- `runtime/table_iterator_test.go` commit `1393b8fc653beb69a91a0be99a722b060da59118`: `transientCacheReleaseRetryTableIterator` explicitly reports no pending cleanup after its successful Close. This matches the production helper's conservative contract for iterators that do not implement cleanup-state reporting.
+- `TestStreamJoinRetriesPendingProbeCloseAfterCancellationRecovery` has not been patched speculatively. Its expected first EOF failure should propagate through the probe validator and Join cleanup-only path; the unchanged local failure needs a checkout SHA and focused rerun to distinguish stale code from a remaining propagation defect.
+- No local Go test/gofmt execution available; CI ignored; no test pass claimed.
