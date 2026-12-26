@@ -5665,3 +5665,13 @@
 - [x] Assert a successful LocalGroup refund retry removes only the recovered `ErrTableRetainedResourceCleanup` cause while preserving the independent parent Close failure; retain direct access to the child's recovered diagnostic.
 - [ ] Run the focused shared Close-helper test, adjacent LocalGroup/Window/nested Close regressions, gofmt, and full `go test ./... -json -timeout=300s` against this exact main SHA. Ignore CI.
 - Status: regression strengthened and committed as `da8a2cbe62f1d27a16e5963b7590927ef3deac40`. Source-level control-flow review completed; Go execution and formatting remain unverified in this GitHub-only session. No test pass claimed.
+
+
+### P10-3608 follow-up 122 — Align recovered-refund and completed-child Close test contracts (2026-12-26)
+
+- [x] Reconcile `TestLocalGroupFinalRowSurvivesReservationReleaseRetry` with the LocalGroup Close contract: after reservation refund succeeds, retry Close returns nil and does not replay a recovered attempt as a new cleanup failure; the stable closed-Next history assertions remain.
+- [x] Apply the same expectation to `TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures`; retain checks that the reservation is released, source cleanup retry completes, and terminal Next preserves the intended stable diagnostics.
+- [x] Reconcile `TestNestedCloseSuppressesOnlyRecoveredReservationDiagnostic` with the shared helper contract: completed child diagnostics are cached in parent `closeErr`, not returned as attempt-local errors; suppress only the recovered reservation cause and preserve the independent permanent cause.
+- [x] Keep changes in existing module test files; no new test files and no production-code change.
+- [ ] Run the three reported tests, related LocalGroup final-row/refund and nested Close helper regressions, gofmt, then full `go test ./... -json -timeout=300s` on exact current main SHA. Ignore CI.
+- Status: test-contract corrections committed as `9da37ca14a1d20952105b1017fa1c5d3a641f056` and `431088cbf45d66a83a9f46c7c914ff3c4856fece`. Go execution and gofmt remain unverified in this GitHub-only session; no test pass claimed.
