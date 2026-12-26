@@ -1,3 +1,13 @@
+## 2026-12-26 — P10-3700: Drain deferred nested EOF cleanup in ExpandTableColumn
+
+- New user report: `go test ./... -json -timeout=300s` exceeded 5m15s with 106 failures. The latest three are NestedJoin multi-expand cross-product and independent-consumer EOF tests, all reporting `child cleanup remains pending`. This is a different failure cluster from the previously reported temporal conversion cases; no claim is made that the earlier 1,448 failures or the current 106 failures are resolved.
+- The ExpandTableColumn path was only issuing one Close at its own cleanup boundary when a validating child propagated a typed cleanup-only EOF marker. In a multi-layer expansion, a single Close can consume one deferral while leaving a deeper owned child pending.
+- Updated `expandTableColumnIterator.finishCleanup` to drain only typed cleanup-only EOF deferrals across distinct Close boundaries, checking transitive ownership after each attempt and stopping after 64 attempts. Ordinary Close failures remain caller-retryable and are not automatically swallowed.
+- Added `TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals` to the existing `runtime/table_expand_table_column_nested_eof_cleanup_test.go`; no new test file was created.
+- Commits: `70511294ef7f5197bef6fc44f23f0a09e163fa8f` (implementation), `f6a1b2bc8df28742724966d22e48154354ab33af` (regression).
+- Go tests/gofmt cannot be run in this GitHub-only workspace. The focused NestedJoin tests and full local suite remain required; CI ignored.
+- Status: 3/4 checkpoints (75%); source and regression committed, executable verification pending.
+
 ## 2026-12-26 — P10-3699: Centralize Materialize EOF cleanup draining
 
 - The supplied temporal conversion failures still report `child cleanup remains pending`. Re-inspection found that the previous retry loop was attached only to the typed cleanup-only Next-error branch, while the ordinary EOF (`ok=false, err=nil`) path still relied on the single deferred Close. That left a second EOF completion shape without the explicit retry protocol.
