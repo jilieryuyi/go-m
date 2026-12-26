@@ -4017,3 +4017,12 @@
 - [x] Add a regression in the existing `runtime/table_reservation_test.go` proving a destination admission failure leaves all source owners and balances unchanged, and a later sufficient destination transfers all tokens.
 - [ ] Run focused reservation/iterator handoff tests and `go test ./...` locally against the exact main SHA. Go execution is unavailable in this GitHub-only session; no pass is claimed. CI ignored.
 - Status: 5/6 checkpoints complete (83%). Runtime execution remains pending.
+
+
+### P10-3566 — Align fused Distinct retry assertions with identity-preserving reservation transfer (2026-12-26)
+
+- [x] Reconcile the two fused Project/Filter/Distinct retry regressions with the documented reservation-token contract: successful transfer updates the existing token's owner and preserves its positive balance; it does not zero the old pointer or replace the token.
+- [x] Update both assertions in the existing `runtime/table_iterator_test.go` to check token identity, positive retained bytes, and the retry context owner.
+- [ ] Run the two focused fused Distinct tests and `go test ./...` locally against the exact main SHA. Go execution is unavailable in this GitHub-only session; no pass is claimed. CI ignored.
+- [ ] Reconcile the reported `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback` failure after obtaining the test runner's exact SHA. The current main test at line 8312 admits only `unsafe.Sizeof(Value{})` bytes, while the report describes a 384-byte limit and a 64-byte schema reservation; these are materially different test conditions.
+- Status: 2/4 checkpoints complete (50%). Runtime execution and the third failure's version alignment remain pending.
