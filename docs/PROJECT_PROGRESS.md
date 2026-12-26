@@ -4030,3 +4030,11 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Fixed the second stale Distinct test that expected reservation-token replacement after a successful retry. The retry now asserts the same token pointer, destination context owner, and retained 256-byte balance; failed transfer continues to assert old ownership and balance.
 - The SelectRows 384-byte failure text still corresponds to a pre-correction test snapshot; current main's regression requires the extra 64-byte schema-index charge.
 - P10-3577: 4/5 checkpoints (80%); exact-SHA local gofmt and Go tests pending. CI ignored.
+
+
+## 2026-12-26 — Retained reservation lock-order hardening
+
+- Hardened multi-token handoffs against lock-order inversion by sorting deduplicated reservation tokens by pointer identity before locking.
+- Added an opposite-order concurrent handoff regression to the existing lifecycle test file, including owner convergence, aggregate balance, and release checks.
+- P10-3578: 3/4 checkpoints (75%); local formatting, focused tests, race detector, and full suite remain pending. CI ignored.
+- Whole-project completion estimate unchanged: this is runtime lifecycle hardening, not a new user-facing capability; the project-wide conformance inventory remains the basis for the estimate.

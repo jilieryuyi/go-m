@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"sync"
+	"time"
 	"strings"
 	"testing"
 )
@@ -739,5 +740,74 @@ func TestTransferRetainedReservationsTraversesExpandAdapters(t *testing.T) {
 	}
 	if source.BytesConsumed() != 0 || destination.BytesConsumed() != 0 {
 		t.Fatalf("balances after release: source=%d destination=%d, want 0/0", source.BytesConsumed(), destination.BytesConsumed())
+	}
+}
+
+
+// P10-3578: overlapping multi-token handoffs can be reached through
+// different iterator roots. Opposite traversal order must not deadlock.
+func TestTransferRetainedReservationsConcurrentOppositeOrder(t *testing.T) {
+	const rounds = 64
+	for round := 0; round < rounds; round++ {
+		source := NewEvaluationContextWithLimits(nil, 100, 1024)
+		left := NewEvaluationContextWithLimits(nil, 100, 1024)
+		right := NewEvaluationContextWithLimits(nil, 100, 1024)
+		first := newRetainedByteReservation(source)
+		second := newRetainedByteReservation(source)
+		if err := first.Reserve(32); err != nil { t.Fatalf("round %d first Reserve: %v", round, err) }
+		if err := second.Reserve(48); err != nil { t.Fatalf("round %d second Reserve: %v", round, err) }
+
+		start := make(chan struct{})
+		done := make(chan []error, 1)
+		go func() {
+			var wg sync.WaitGroup
+			errs := make([]error, 2)
+			wg.Add(2)
+			go func() {
+				defer wg.Done()
+				<-start
+				errs[0] = transferRetainedReservations([]*retainedByteReservation{first, second}, left)
+			}()
+			go func() {
+				defer wg.Done()
+				<-start
+				errs[1] = transferRetainedReservations([]*retainedByteReservation{second, first}, right)
+			}()
+			wg.Wait()
+			done <- errs
+		}()
+		close(start)
+		select {
+		case errs := <-done:
+			for i, err := range errs {
+				if err != nil { t.Fatalf("round %d handoff %d: %v", round, i, err) }
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("round %d opposite-order retained handoffs deadlocked", round)
+		}
+
+		owner := first.Context()
+		if owner == nil || second.Context() != owner {
+			t.Fatalf("round %d tokens have split owners: first=%p second=%p", round, first.Context(), second.Context())
+		}
+		if first.Bytes() != 32 || second.Bytes() != 48 {
+			t.Fatalf("round %d token balances=%d/%d, want 32/48", round, first.Bytes(), second.Bytes())
+		}
+		if source.BytesConsumed() != 0 {
+			t.Fatalf("round %d source retains %d bytes", round, source.BytesConsumed())
+		}
+		if owner.BytesConsumed() != 80 {
+			t.Fatalf("round %d final owner balance=%d, want 80", round, owner.BytesConsumed())
+		}
+		other := left
+		if owner == left { other = right }
+		if other.BytesConsumed() != 0 {
+			t.Fatalf("round %d non-owner context retains %d bytes", round, other.BytesConsumed())
+		}
+		if err := first.Release(); err != nil { t.Fatalf("round %d release first: %v", round, err) }
+		if err := second.Release(); err != nil { t.Fatalf("round %d release second: %v", round, err) }
+		if owner.BytesConsumed() != 0 {
+			t.Fatalf("round %d owner retains %d bytes after release", round, owner.BytesConsumed())
+		}
 	}
 }

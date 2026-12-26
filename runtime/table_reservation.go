@@ -227,8 +227,17 @@ func transferRetainedReservations(reservations []*retainedByteReservation, conte
 			continue
 		}
 		seen[reservation] = struct{}{}
-		reservation.mu.Lock()
 		locked = append(locked, reservation)
+	}
+	// Every multi-token handoff must acquire token mutexes in the same order.
+	// Callers can discover overlapping retained state through different
+	// iterator roots, so preserving traversal order here can deadlock when two
+	// concurrent handoffs visit the same tokens in opposite orders.
+	sort.Slice(locked, func(i, j int) bool {
+		return reflect.ValueOf(locked[i]).Pointer() < reflect.ValueOf(locked[j]).Pointer()
+	})
+	for _, reservation := range locked {
+		reservation.mu.Lock()
 	}
 	defer func() {
 		for i := len(locked) - 1; i >= 0; i-- {

@@ -4139,3 +4139,12 @@
 - [x] Keep Close verification against the transferred token and ensure its balance returns to zero.
 - [ ] Run gofmt, all three Distinct transfer regressions, SelectRows budget regression, adjacent transfer tests, and `go test ./...` locally against exact main SHA. No Go test execution in this GitHub-only session; no pass claimed. CI ignored.
 - Status: 4/5 checkpoints complete (80%); remaining work is local exact-SHA runtime verification.
+
+
+### P10-3578 — Deadlock-safe ordering for overlapping retained-token handoffs (2026-12-26)
+
+- [x] Identify that `transferRetainedReservations` deduplicated tokens but acquired mutexes in caller traversal order, allowing opposite-order concurrent handoffs to deadlock on overlapping token sets.
+- [x] Sort the unique token set by stable pointer identity before acquiring any token mutex.
+- [x] Add a focused lifecycle regression that races opposite-order handoffs across two shared tokens, checks final single-owner accounting, and verifies complete release.
+- [ ] Run gofmt, the new concurrency regression repeatedly, reservation lifecycle tests (including race detector), and `go test ./...` locally against exact main SHA. Execution unavailable in this GitHub-only session; no pass claimed. CI ignored.
+- Status: 3/4 checkpoints complete (75%); local runtime verification pending.

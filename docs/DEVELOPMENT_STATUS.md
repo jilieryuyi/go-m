@@ -6205,3 +6205,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - The reported 384-byte SelectRows failure remains inconsistent with exact current main, where the retry budget is `unsafe.Sizeof(Value{}) + 64`. It indicates the caller's tested worktree has not incorporated the current-main budget correction; it is not evidence to change runtime charging.
 - Local gofmt/tests not run in this GitHub-only session. No pass claimed. CI ignored.
 - Tracking: P10-3577 is 4/5 (80%), pending local verification.
+
+
+## 2026-12-26 continuation — Stable lock ordering for retained reservation sets
+
+- Code review found a lock-order hazard in `transferRetainedReservations`: it deduplicated the token set but locked tokens in caller-provided traversal order. Two concurrent subtree handoffs that overlap tokens but enumerate them in reverse order could each hold one mutex while waiting for the other.
+- Updated the helper to collect/deduplicate first, sort tokens by stable pointer identity, then acquire locks in that common order. Aggregate budget transfer and owner publication remain unchanged.
+- Added `TestTransferRetainedReservationsConcurrentOppositeOrder` in the existing reservation lifecycle test file. It races opposite token orders, checks no deadlock, verifies all tokens converge on one owner with exact accounting, and releases the balances.
+- No additional test file. Local gofmt/tests/race detector not run in this GitHub-only session; no pass claimed. CI ignored.
+- Tracking: P10-3578 is 3/4 (75%), pending exact-SHA local verification.
