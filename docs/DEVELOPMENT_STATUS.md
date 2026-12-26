@@ -5953,3 +5953,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - `runtime/table_iterator.go`：恢复正常 normalized pending-row handoff 中 schema index 随 row 转移；同时保留“目的 context 曾拒绝过原子 transfer”这一状态，后续成功重试只移动 row token、schema cache 留在 origin，避免破坏 `TestValidatingIteratorRetriesRejectedPendingRowTransfer` 的失败后重试约束。提交 `046f2670`、`1f8719ca`。这使直接成功 handoff 与拒绝后重试走不同所有权路径。
 - `runtime/table_transform_columns_iterator.go` / `runtime/table_iterator.go` / `runtime/table_stats.go`：根因是 SelectColumns 在 Close 时 detach child，把 child aggregate 缓存到自己的 `closeErr`；此前 nested stats walker 只递归 `inner`，child 已 nil 时丢失 wrapper 自己缓存的错误。`finish` 现在在 Close 前捕获稳定的 innermost read cause；stable terminal walker 在 child detached 后回退到该 cause；nested stats walker 检查 SelectColumns 的缓存 `closeErr` 并剥离 read cause，保留独立 close cause。提交 `1ccbc248`、`4a56aa60`、`351f0acb`。
 - 本轮未运行 Go tests、gofmt、race 或 vet；不能宣称上述测试已通过。CI 忽略。最新代码与文档均在 main。
+
+## 2026-12-26 follow-up — non-Linux lifecycle gate and terminal-cause split
+
+- 用户新日志仍有 `TestValidatingIteratorTransfersSchemaOnNormalizedRowRetry`、`TestWindowFilterProjectPreservesSourceAndCloseErrorChain`，并新增 `TestFileJoinAdaptiveDecisionRepositorySnapshotWaitsForRecoveryAcrossInstances`。用户依旧未附本地 HEAD。
+- `runtime/resource_scheduler_consumer_coordination_wal_writer_lifecycle_gate_other_v1.go`：原 `!linux` 实现返回 no-op release，Recovery 与 Snapshot 因此没有任何同进程互斥。现增加按绝对、清理后目录路径索引的 `sync.Map`/`sync.Mutex` gate，Windows 路径按大小写不敏感归一；同进程跨 repository instance 的 recovery/snapshot 现在串行。提交 `91264296`、`abe6e6ae`。限制：不提供跨进程 crash-released 锁；Linux 的 flock gate 仍独立实现。
+- `runtime/table_iterator.go`：`validatingTableIterator.finish` 之前把 child 已经组合的 Next+Close aggregate 整体写入 `terminalErr`。随后 stats 用 stable terminal cause 剥离 CloseError 时可能把独立 close cause 一并去掉。现在在 Close/detach child 前，从 `tableIteratorStableTerminalError(it.inner)` 捕获 innermost read cause，仅在不存在时回退到 `err`。提交 `2632442e`。
+- 对 normalized schema reservation 测试重新静态走查：初次 `origin` row-budget pause 时 index 和 row token 都在 origin；在无 transfer failure 的后续 destination handoff 中，walker 应把二者放入同一个 owner group 原子转移。现有 main 代码的静态控制流无法解释用户仍见失败，可能是本地未同步或运行了不同 HEAD；在取得 `git rev-parse HEAD` 前不再猜测性修改 transfer 语义。
+- 本轮未运行 Go tests/gofmt/race/vet；adaptive Windows gate 的实现只保证同进程互斥，不等于跨进程 gate。CI 忽略。
