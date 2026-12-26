@@ -5940,3 +5940,15 @@
 - [ ] Run TestGroupCloseRetriesNestedEqualityAndReservationAfterPartialHandoff, TestLocalGroupStreamingCloseRetriesActiveGroupRefund, and TestCloseHelperRetriesRecoveredLocalGroupRefundWithoutCachingHistory on the updated exact HEAD.
 - [ ] Run adjacent Group/Equality/LocalGroup close-retry tests, gofmt, and full go test ./... -json -timeout=300s. Ignore CI.
 - Status: implementation committed as 433502a18182be0c1e9c7e20269616f073c81e9e; source-level state/diagnostic flow reviewed (4/6 checkpoints, 66.7%). Go execution and formatting remain unavailable in this GitHub-only workspace; no test pass is claimed.
+
+
+### P10-3615 — Reconcile repeated refund-retry report with exact main source (2026-12-26)
+
+- [x] Re-fetch the exact main HEAD and confirm it contains the P10-3614 implementation: successful LocalGroup Close suppresses recovered history, while the original failure remains available only through tableIteratorRecoveredCloseDiagnostic.
+- [x] Trace the direct LocalGroup Close retry: successful retainedReservation.Release clears retainedReservation and terminalReservationErr; reservationReleaseErr is then set to nil; the returned Close result suppresses reservationReleaseHistoryErr. This code path cannot produce the reported synthesized text `prior group retained reservation release recovered` from the current file.
+- [x] Trace the shared parent close helper: on successful child Close it removes the child's recovered diagnostic from the parent's cached CloseError, preserving unrelated parent causes. The existing helper test already models this contract.
+- [x] Confirm the supplied failure signature is not present in the exact current runtime/table_group_lazy.go implementation; the report therefore does not establish that tests ran against current main commit da08519c0aa1fad5da34fbac7eeb9547ef2b9713 (runtime fix 433502a18182be0c1e9c7e20269616f073c81e9).
+- [ ] Re-run the three reported tests after synchronizing the test checkout to current main HEAD da08519c0aa1fad5da34fbac7eeb9547ef2b9713; include the tested commit SHA with the result.
+- [ ] If any regression remains on that exact SHA, capture the full failing Close error and inspect the actual caller/type producing it before changing shared cleanup semantics; do not weaken retry ownership or permanent diagnostic preservation.
+- [ ] Run adjacent Group/Equality/LocalGroup close-retry tests, gofmt, and full go test ./... -json -timeout=300s. Ignore CI.
+- Status: source-level reconciliation complete (4/6 checkpoints, 66.7%); no additional runtime change made because the reported synthesized diagnostic is absent from current main source. Executable verification still pending; no test pass claimed.
