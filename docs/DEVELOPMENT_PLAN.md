@@ -298,3 +298,15 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 `; then run the focused Validating EOF and LocalGroup refund-recovery tests, adjacent runtime cleanup tests, and full `go test ./... -json -timeout=300s`.
 - [ ] Ignore CI results; record only local test output. Do not alter iterator retry semantics until local/remote source identity and package compilation are established.
 - Progress: 4/7 checkpoints (57%); remote source audit and static regression-coverage review complete, local checkout reconciliation and executable verification pending.
+
+
+### P10-3755 — Repair fused EOF handoff and TransformRows terminal cleanup provenance (2026-12-27)
+
+- [x] Reproduce the reported failure clusters against the current remote source and identify the EOF path: ordinary `validatingTableIterator.finish(nil)` could return a deferred child-cleanup marker without classifying it as `joinCleanupOnlyError`, allowing a fused operator to treat retryable EOF cleanup as a terminal operation failure.
+- [x] After the validator's Next-triggered `Close()` returns, restore `closeAttemptedFromNext` so an owning adapter can observe that this same Next demand already performed its cleanup boundary and does not issue a duplicate Close.
+- [x] Classify a failed ordinary-EOF Close as cleanup-only when the validator still reports retained cleanup ownership; preserve completed Close diagnostics as ordinary errors when ownership has settled.
+- [x] In `Table.TransformRows`, snapshot the stable source/read cause before appending attempt-local Close diagnostics, so concurrent waiters do not inherit a cleanup error that a serialized retry can recover.
+- [x] Confirm the existing focused regressions are already colocated in their module test files: `TestExecuteTablePlanRetriesFusedEOFSourceCleanup`, `TestTransformRowsRetriesPendingSourceCloseAfterTerminalPublication`, and `TestTransformRowsSerializesConcurrentTerminalCleanupRetries`.
+- [ ] Run the three focused tests locally, then adjacent iterator EOF/cleanup and TransformRows lifecycle tests; inspect any new failures before further semantic changes.
+- [ ] Run `go test ./... -json -timeout=300s` locally and record the exact remaining failures. Ignore CI results.
+- Progress: 5/7 checkpoints (71%); two production fixes committed and existing regression coverage confirmed, local execution and full-suite verification pending.
