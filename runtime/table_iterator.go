@@ -1182,7 +1182,7 @@ func (it *validatingTableIterator) finish(err error) error {
 	if err == nil {
 		if nested, ok := it.inner.(*validatingTableIterator); ok &&
 			nested.pendingChildErr != nil &&
-			(isOnlyTableIteratorDeferredCleanupError(nested.pendingChildErr) || errors.Is(nested.pendingChildErr, ErrTableRetainedResourceCleanup)) {
+			isOnlyTableIteratorDeferredCleanupError(nested.pendingChildErr) {
 			nested.skipChildCloseOnce = false
 			nested.closeAttemptedFromNext = false
 			diagnostic := nested.pendingChildErr
@@ -1238,6 +1238,14 @@ func (it *validatingTableIterator) finish(err error) error {
 		// first strands the leaf behind the nested validator: neither validator
 		// has a caller-visible Close boundary that can reach it during EOF.
 		if nested, nestedValidator := it.inner.(*validatingTableIterator); nestedValidator {
+			// A retained-resource sentinel means the child Close returned nil
+			// while ownership remained pending. Preserve that diagnostic for
+			// the caller's explicit EOF retry instead of draining it in this
+			// same Next stack. Concrete Close failures remain eligible for
+			// bounded nested EOF retries.
+			if errors.Is(err, ErrTableRetainedResourceCleanup) {
+				return err
+			}
 			pending, stateErr := tableIteratorCleanupPendingSafely(nested)
 			if pending || stateErr != nil || nested.pendingChildErr != nil {
 				if cleanupErr := retryTableIteratorEOFCleanup(nested, err); cleanupErr != nil {
