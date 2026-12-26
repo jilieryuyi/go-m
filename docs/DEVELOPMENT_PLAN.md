@@ -1568,7 +1568,8 @@
 - [x] 修复 Window stats 对已净化 cleanup 字段的二次过滤：`windowTableIterator.finish` 已从 `closeErr` 中剥离稳定 terminal cause，`tableIteratorNestedStatsCloseError` 不应再次用可能包含多个底层 cause 的 terminal aggregate 过滤 `closeErr`，否则会连 source Close cause 一并抹除。提交：`a58c3037613bda860513fddab79658b6a2d13f80`。
 - [x] 修复 Window → Filter → Project CloseError 在父级关闭子链后丢失：新增 `closeTableIteratorOnceAttemptWithNestedStats`，子迭代器完成 Close 后、父级丢弃引用前提取 cleanup-only 诊断，并沿 Transform/Filter/Window 向上传递；stats 对已净化的 `closeErr` 不再用 terminal aggregate 二次过滤。提交：`19c97eca`、`bd0bbb09`、`017b4c81`、`6b723e47`。
 - [ ] 在本地验证 `TestWindowFilterProjectPreservesSourceAndCloseErrorChain`，确认 CloseError 只含 source close cause，LastError 同时保留 read/close 错误链，source Next/Close 仍各调用一次。
+- [x] 补齐公开 validating root 的嵌套 cleanup 诊断快照：`validatingTableIterator.Close` 原先仍调用普通 close helper，导致外层 Transform/Filter/Window 的嵌套诊断在 validating wrapper 关闭时被丢弃；现改为 `closeTableIteratorOnceAttemptWithNestedStats`，提交 `59ce6ecb`，待定向测试验证。
 - [ ] 继续定位 Nested ExpandList 的 119-byte 残留：失败快照中公开输出行 charge 为 112 bytes，所有 validator index/row reservation 与两个 Expand working set 均已归零，但 first context 仍为 231 bytes，且 generator cache 为 1/1；需追踪 generator cache reservation 的 owner/release 生命周期，不能仅凭 cache 长度推断所有权，也不能放宽预算断言。
 - [ ] 在现有嵌套 reservation 测试文件中补充或完善最小 owner 诊断/回归，修复 ExpandList Close/EOF 对 list generator cache 的清理或正确的共享所有权转移；保留外部已发布 row charge，不退款调用者持有的 112 bytes。
 - [ ] 在本地运行两个 Nested ExpandList reservation/early-Close 用例、Window pipeline CloseError 用例及相邻 ExpandList/ExpandTable Close retry 测试；再运行 Runtime 与 `go test ./... -json -timeout=300s`。只记录本地测试结果，忽略 CI。
-- 状态：3/7（42.9%）。Window CloseError 的 cleanup-only 诊断传递已实现但待本地测试；Nested List generator cache 的 119-byte 残留仍待实现 owner 级修复。
+- 状态：4/8（50.0%）。Window CloseError 传递已覆盖 validating root，仍待本地测试；Nested List generator cache 的 119-byte 残留仍待实现 owner 级修复。
