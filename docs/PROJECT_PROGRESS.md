@@ -1,3 +1,10 @@
+## 2026-12-26 — P10-3672: Normalize LocalGroup Next close-error statements
+
+- [x] Confirmed repository default branch is `main` and inspected the three reported LocalGroup Next close sites at the current remote source revision.
+- [x] Rewrote all three close-error short initializers into explicit assignment plus conditional blocks. The edit preserves the same Close call count, error return, and Next-close provenance updates; no new test file was added.
+- [ ] Run `gofmt`, `go test ./runtime`, and the full Go suite against the exact resulting main SHA. If the supplied syntax errors persist, first compare the runner's `git rev-parse HEAD` and working-tree state with remote main.
+- Status: 2/3 checkpoints complete (66.7%). GitHub source edit committed; local Go execution/gofmt unavailable in this session. No compile or test pass claimed. CI ignored.
+
 ## 2026-12-26 — P10-3661: Separate recovered Group refund history from direct Close errors
 
 - [x] Analyzed the three latest failures: direct LocalGroup Close leaked the stable recovered-refund marker into successful retry results, while the parent-facing recovery hook must still expose that marker to filter cached reservation history.
