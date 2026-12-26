@@ -684,7 +684,7 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 	// children through this path directly. A child may keep its recovered
 	// diagnostic for direct callers, but once it is detached that historical
 	// attempt must not become a permanent parent Close diagnostic.
-	if recovered, ok := (*inner).(interface{ tableIteratorRecoveredCloseDiagnostic() error }); ok {
+	if recovered, ok := child.(interface{ tableIteratorRecoveredCloseDiagnostic() error }); ok {
 		if diagnostic := recovered.tableIteratorRecoveredCloseDiagnostic(); diagnostic != nil {
 			*closeErr = removeTableIteratorCloseCause(*closeErr, diagnostic)
 			completedErr = removeTableIteratorCloseCause(completedErr, diagnostic)
