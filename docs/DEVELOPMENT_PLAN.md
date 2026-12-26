@@ -4647,3 +4647,13 @@
 - [ ] Run the three reported tests, 363-byte rollback boundary, ledger-mismatch retry, adjacent Group/Distinct/Join ownership tests, gofmt, and full `go test ./... -json -timeout=300s` on exact main. Go execution unavailable in this session; CI ignored.
 - Status: 4/5 checkpoints complete (80%). Assertions and plan updated from reported observed values; runtime verification pending, no pass claimed.
 - Commits: `0ece879547b224e5c613f63bfecbfcf7f2ba06d0` (comments); `f309b15c2c16f4eb879c052ef865398ed82dd63f` (checkpoint assertions); `67015b632791b9117014c295f5467bd1699062c1` (schema budget); `3f01078b9a5549f7cae070d76fc98e696ee6cb80` (failed-transfer balance); `6d5632fb67649993a87f5788afe3a45635060aec` (boundary label).
+
+
+### P10-3608 follow-up 17 — separate Group checkpoint bytes from validator schema-index ownership (2026-12-26)
+
+- [x] Re-audit the canceled nested-key retry path: the Local Group token owns its active-row, active-key, and candidate-key checkpoints (72 bytes in the current fixture); the outer validating iterator has an independent schema-index reservation.
+- [x] Correct the existing `runtime/table_group_retained_reservation_transfer_test.go` assertion so the first context balance is checked against the sum of the Group token and the validator index token, rather than incorrectly assuming the Group token is the context's only owner.
+- [x] Assert the validator index token remains owned by the first context and include both token balances in the failure diagnostic. Keep the regression in the existing Group test file; no new test file and no weakened Group-token byte assertion.
+- [ ] Run the focused Group retry/lookahead/schema-budget tests, adjacent Group/Distinct/Join ownership and cleanup tests, `gofmt`, and full `go test ./... -json -timeout=300s` against exact main. This GitHub-only session cannot execute Go commands; no runtime pass is claimed. Ignore CI.
+- Status: source ownership audit and test-accounting correction committed; runtime verification remains pending (3/4 checkpoints complete, 75%).
+- Commit: `e9bc487e9d268d92447110945750e4ed05da57cc`.
