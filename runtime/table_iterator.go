@@ -1094,9 +1094,9 @@ func (it *validatingTableIterator) finish(err error) error {
 	// them here without issuing Close strands ordinary EOF forever. Let this
 	// validator perform the first Close. A child that already crossed a
 	// Next-triggered Close boundary is handled above by deferChildCloseAfterAttempt.
-	// A clean EOF is a cleanup boundary when no prior attempt is known or
-	// conservatively deferred above. Explicit no-attempt provenance permits
-	// the first Close; known prior attempts are handled by deferChildCloseAfterAttempt.
+	// Clean EOF is a cleanup boundary. If a prior Next-triggered attempt
+	// is known, deferChildCloseAfterAttempt above preserves that retry boundary;
+	// otherwise this call performs the first Close.
 	closeErr := it.Close()
 	it.closeAttemptedFromNext = true
 	if err == nil && closeErr == nil {
