@@ -1,3 +1,14 @@
+### P10-3767 — Assert cleanup-only EOF handoff symmetrically across fused Distinct orders (2026-12-27)
+
+- [x] Audited the existing `TestFusedDistinctIteratorsDoNotPromoteCleanupOnlyEOFToTerminalFailure` in `runtime/table_pipeline_fusion_test.go`. The `filter-project-distinct` subtest asserted both `skipChildCloseOnce` and `pendingChildErr` after cleanup-only EOF, but the `filter-then-project-distinct` subtest only asserted the absence of a terminal error before exercising Close retries.
+- [x] Added the matching handoff assertion to the second fusion-order subtest. Both orders now explicitly require the fused owner to publish its one-shot Close boundary and retain a pending-child diagnostic before the first explicit Close; existing first-failure/second-success Close assertions remain unchanged.
+- [x] Kept the regression in the existing fused pipeline test file; no new test file added.
+- [ ] Run `go test ./runtime -run '^TestFusedDistinctIteratorsDoNotPromoteCleanupOnlyEOFToTerminalFailure$' -count=1` locally against the commit below.
+- [ ] Run the adjacent fused Distinct cleanup-only EOF, deferred Close handoff, and wrapped-error retry tests, then `go test ./... -json -timeout=300s`. Ignore CI and record only local execution.
+- [ ] Continue local checkout reconciliation from P10-3766 before interpreting any test result.
+- Test change committed to `main`: `e611d9f5c241fd2e308b1305307c5e296522ff00`.
+- Progress: 3/6 checkpoints (50%); asymmetric regression coverage corrected, execution pending. No test pass is claimed.
+
 ### P10-3766 — Reconcile duplicate Join provenance method against main (2026-12-27)
 
 - [x] Inspected `runtime/table_join_stream.go` directly from GitHub `main` at blob `46174f584ad3cb8abce45d272938b9434da01a35`. The method `(*streamJoinIterator).tableIteratorCloseAttempted` occurs exactly once, at line 286; there is no second declaration at or near the reported line 2096 in the current main file.
