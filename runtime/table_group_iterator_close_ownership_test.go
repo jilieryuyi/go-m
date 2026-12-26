@@ -209,11 +209,17 @@ func TestLocalGroupReportsRetainedReservationCleanupOwnership(t *testing.T) {
 	if !iterator.tableIteratorCleanupPending() {
 		t.Fatal("local Group did not expose retained reservation ownership")
 	}
+	if !tableIteratorHasRetryableNextError(iterator) {
+		t.Fatal("LocalGroup retained reservation ownership was not exposed as retryable work")
+	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
 	if iterator.tableIteratorCleanupPending() {
 		t.Fatal("local Group still reports cleanup ownership after reservation release")
+	}
+	if tableIteratorHasRetryableNextError(iterator) {
+		t.Fatal("LocalGroup reported retryable cleanup after reservation release")
 	}
 }
 
