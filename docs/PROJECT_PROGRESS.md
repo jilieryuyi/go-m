@@ -1,3 +1,9 @@
+## 2026-12-26 — P10-3718: Consume complete empty-side Join streams
+
+- Updated `runtime/table_join_zero_row_schema_conformance_test.go`: instead of checking only the first lazy Join output and closing early, the test now consumes the iterator through EOF, guards against excess rows, compares the full stream count with the expected count, and then independently checks Materialize.
+- This directly covers the right-tail completion path for empty-left RightOuter, FullOuter, and RightAnti cases, while also verifying zero-row cases.
+- No production implementation change is justified until this stronger boundary test runs. Go tests were not run here; CI remains ignored.
+
 ## 2026-12-26 — P10-3718: Complete NestedJoin outer-row contract matrix
 
 - Refined the existing regression to distinguish outer NestedJoin rows from expanded rows for every relevant unmatched-side case: LeftOuter and LeftAnti retain one unmatched-left outer row with an empty nested table; RightOuter and RightAnti retain one right-only outer row; FullOuter retains both unmatched sides (2 outer rows), while expansion emits only the right-side nested row (1 row).
