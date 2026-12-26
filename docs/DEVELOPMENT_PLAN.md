@@ -1,3 +1,11 @@
+### P10-3698 — Drain multi-layer deferred cleanup at Materialize EOF (2026-12-26)
+
+- [x] Re-trace the remaining temporal conversion failures through the exact lazy shape: the source validator can retain a failed EOF Close, the Transform adapter propagates the cleanup-only marker, and the outer validator may itself defer its child Close.
+- [x] Change Materialize to issue distinct explicit Close boundaries while the root iterator still reports owned cleanup, stopping when ownership settles and preserving retry/state diagnostics on failure. Cap retries at 64 to prevent a broken owner from hanging materialization indefinitely.
+- [x] Add `TestMaterializeRetriesNestedEOFCleanupUntilOwnershipSettles` to the existing `runtime/table_iterator_test.go`, forcing two failed nested cleanup attempts before the child releases on the third. No new test file.
+- [ ] Run focused temporal conversion/materialization tests, adjacent iterator cleanup retry tests, and the full local Go suite. Ignore CI.
+- Status: 3/4 checkpoints (75%). Source and regression committed; executable verification pending.
+
 ### P10-3697 — Keep cleanup-only EOF retryable across Transform adapters (2026-12-26)
 
 - [x] Trace the remaining failure path: both `transformTableIterator` (used by `TransformColumnTypes`) and `transformColumnsTableIterator` promoted a child's cleanup-only EOF marker through `finish`, storing an attempt-local cleanup result as a permanent terminal read error.
