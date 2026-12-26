@@ -82,6 +82,13 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 	if !it.hasPendingRow {
 		row, ok, err := invokeTableIteratorNext(it.inner, context)
 		if err != nil {
+			// A cleanup-only EOF is not a failed transform operation. Preserve
+			// the child owner for the caller's next explicit Close retry rather
+			// than snapshotting this attempt-local marker in terminalErr.
+			var cleanupOnlyErr joinCleanupOnlyError
+			if errors.As(err, &cleanupOnlyErr) {
+				return Value{}, false, err
+			}
 			// Match callback error handling: cancellation that races with an
 			// ordinary source error must remain retryable, not close the pipeline.
 			if contextErr := context.HostContext().Err(); contextErr != nil {
