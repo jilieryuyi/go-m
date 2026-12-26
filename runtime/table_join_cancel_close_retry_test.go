@@ -701,6 +701,7 @@ func TestTableIteratorStableTerminalErrorTraversesConditionWrapper(t *testing.T)
 func TestHasTableIteratorCloseAttemptedTraversesJoinPipelineWrappers(t *testing.T) {
 	join := &streamJoinIterator{
 		leftDone: true,
+		leftCloseAttemptedFromNext: true,
 		pendingChildErr: errors.New("probe close pending"),
 	}
 	wrappers := []struct {
