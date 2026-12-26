@@ -2567,6 +2567,11 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 		if err := reserveLazyProjectionSchema(context, len(names), "Table.SelectColumns"); err != nil {
 			return nil, err
 		}
+		// Preserve the context-aware API's public operation name without
+		// changing the first-class Project node used by SelectColumnsLazy.
+		projected.planOperation = "SelectColumns"
+		projected.planDetails = fmt.Sprintf("columns=%v", names)
+		projected.planSources = []*Table{t}
 		return projected, nil
 	}
 
