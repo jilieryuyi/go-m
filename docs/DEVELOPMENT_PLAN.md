@@ -4381,3 +4381,12 @@
 - [x] Move existing RunID identity, revision-transition, and terminal-run reopen fences ahead of incoming run snapshot validation in `MemoryTableIncrementalExecutionCheckpointStore.saveCheckpointLocked`. This ensures attempts to reopen a terminal checkpoint return `ErrTableIncrementalExecutionCheckpointConflict` even when the forged Pending snapshot is independently invalid because all tasks remain terminal.
 - [x] Align `TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies` with the later P10-3600 fused Distinct contract: fused Distinct `Close` retries cleanup only and returns nil once cleanup completes; the terminal operation error remains available through `Next`. Other iterator families retain their existing expectation.
 - [ ] Run focused checkpoint and iterator tests, then full `go test ./... -json -timeout=300s` and gofmt on the resulting main revision. This GitHub-only session cannot execute Go commands; no pass claimed. CI ignored.
+
+
+### 2026-12-26 — repeated checkpoint/iterator failures: tested revision alignment
+
+- [x] Re-fetch `main` and inspect the exact reported checkpoint test and iterator regression. Current `saveCheckpointLocked` checks the existing RunID terminal fence before `validateIncrementalRunSnapshot`; the supplied checkpoint assertion is therefore covered by the checked-in implementation.
+- [x] Confirm the current iterator test marks both `filter-project-distinct` and `filter-then-project-distinct` with `closeExcludesTerminal=true` and expects `Close()` to return nil after the cleanup retry. Both production `Close` methods aggregate cleanup diagnostics only; the operation cause remains on the `fail`/closed-`Next` path.
+- [ ] Obtain the exact `git rev-parse HEAD` from the user's failing checkout. The reported assertion says the fused cases still expect the operation error from `Close`, which contradicts the current test source and P10-3600 contract. Do not reintroduce the terminal cause into `Close` or weaken the current regression based on a mismatched checkout.
+- [ ] On the exact current-main SHA, run the two named tests, then the full suite. GitHub-only session cannot execute Go or gofmt; no pass claimed. CI ignored.
+- Checked main at this audit: `69da258c68ce86d417fdca251f7f6f42f2347bac`.
