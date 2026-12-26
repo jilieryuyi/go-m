@@ -1225,6 +1225,13 @@ func (it *validatingTableIterator) finish(err error) error {
 	// pending" marker stranded at the public iterator boundary.
 	it.deferChildCloseAfterAttempt(err)
 	if cleanupOnly {
+		// A pure synthetic marker is an ownership handoff, not a failed Close
+		// result that this Next stack may retry. Preserve it for the caller's
+		// explicit cleanup boundary; only concrete retained-resource failures
+		// are eligible for bounded EOF draining below.
+		if isOnlyTableIteratorDeferredCleanupError(err) {
+			return err
+		}
 		// A nested validating child has already performed its own EOF Close
 		// attempt. Advance that child's retry boundary directly before this
 		// parent publishes EOF; retrying the parent would consume the parent's
@@ -2109,12 +2116,10 @@ func (it *validatingTableIterator) Close() error {
 	}
 	if it.skipChildCloseOnce {
 		it.skipChildCloseOnce = false
-		// This validator is the public handoff boundary. Consume the one-shot
-		// Next-close provenance below it at the same time, so nested semantic
-		// wrappers do not each consume another caller Close without reaching
-		// the retained source. The next explicit Close then advances cleanup
-		// through the complete owned chain.
-		clearTableIteratorCloseAttemptedFromNext(it.inner)
+		// This validator consumes only its own published handoff. Preserve
+		// descendant provenance: a semantic owner such as fused Distinct may
+		// have published a separate one-shot boundary that belongs to the next
+		// caller Close. That later Close clears the full chain before retrying.
 	} else {
 		// Capture cleanup-only diagnostics from nested operator wrappers
 		// before a completed child is detached. The validating iterator is
