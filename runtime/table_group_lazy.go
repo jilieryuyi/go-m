@@ -1175,15 +1175,6 @@ func (it *localGroupStreamingIterator) Close() error {
 	// retryable sibling cleanup. Determine whether one exists after invoking
 	// Equality Close below, because that attempt itself may complete an owner
 	// while publishing its diagnostic.
-	// Preserve refund history when an explicit Close observes a previously
-	// failed refund alongside a still-reported child cleanup failure.
-	if it.reservationReleaseEverFailed && !wasCloseCallFromNext &&
-		it.candidateEquality == nil && it.pendingChildErr != nil {
-		// A previously failed refund and a pending child/Equality cleanup
-		// belong to one recovery sequence. Once both owners are released, the
-		// refund failure is attempt history, not a new Close failure.
-		it.reservationRecoveryDiagnosticRequired = true
-	}
 	it.closed = true
 	// If the caller abandons a failed handoff by closing before Next can retry
 	// it, retain that diagnostic as completed cleanup history. A later
