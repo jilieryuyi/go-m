@@ -1481,8 +1481,14 @@ func tableIteratorCloseAttemptState(iterator TableRowIterator) (attempted bool, 
 		}
 		return tableIteratorCloseAttemptState(it.inner)
 	case *filterThenProjectDistinctTableIterator:
+		if it.skipChildCloseOnce {
+			return true, true
+		}
 		return tableIteratorCloseAttemptState(it.inner)
 	case *filterProjectDistinctTableIterator:
+		if it.skipChildCloseOnce {
+			return true, true
+		}
 		return tableIteratorCloseAttemptState(it.inner)
 	case *projectDistinctTableIterator:
 		return tableIteratorCloseAttemptState(it.inner)
@@ -1573,9 +1579,9 @@ func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
 	case *localGroupStreamingIterator:
 		return it.closeAttemptedFromNext || hasTableIteratorCloseAttempted(it.inner)
 	case *filterThenProjectDistinctTableIterator:
-		return hasTableIteratorCloseAttempted(it.inner)
+		return it.skipChildCloseOnce || hasTableIteratorCloseAttempted(it.inner)
 	case *filterProjectDistinctTableIterator:
-		return hasTableIteratorCloseAttempted(it.inner)
+		return it.skipChildCloseOnce || hasTableIteratorCloseAttempted(it.inner)
 	case *projectDistinctTableIterator:
 		return hasTableIteratorCloseAttempted(it.inner)
 	case *distinctTableIterator:
