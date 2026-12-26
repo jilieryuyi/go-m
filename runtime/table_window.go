@@ -24,10 +24,19 @@ type windowTableIterator struct {
 }
 
 func (it *windowTableIterator) finish(err error) error {
+	var cleanupOnlyErr joinCleanupOnlyError
+	cleanupOnly := errors.As(err, &cleanupOnlyErr)
 	// Snapshot the child's independent cleanup and read diagnostics before
 	// Close detaches completed wrappers. A validating source can return a
 	// joined Next+Close error while still retaining the two causes separately.
 	terminalErr := tableIteratorStableTerminalError(it.inner)
+	if cleanupOnly {
+		// A cleanup-only result means the child already reached EOF and deferred
+		// an outstanding Close attempt. Window owns the next cleanup boundary:
+		// retry it below, but never promote that attempt-local diagnostic into
+		// a permanent terminal read error.
+		terminalErr = nil
+	}
 	childCloseErr := tableIteratorNestedStatsCloseError(it.inner)
 	// The nested snapshot can include a wrapper's cached terminal aggregate
 	// alongside its independent Close diagnostic. Strip only the stable read
@@ -42,6 +51,16 @@ func (it *windowTableIterator) finish(err error) error {
 	closeErr := joinTableIteratorCloseErrors(childCloseErr, pendingChildErr)
 	if closeErr == nil {
 		closeErr = removeTableIteratorCloseCause(it.closeErr, terminalErr)
+	}
+	if cleanupOnly {
+		// A successful retry resolves the child's deferred EOF cleanup. If the
+		// child remains attached or Close reports a new failure, retain that
+		// current diagnostic as cleanup-only so callers can retry Close.
+		it.closeErr = closeErr
+		if closeErr != nil {
+			return joinCleanupOnlyError{err: closeErr}
+		}
+		return nil
 	}
 	it.closeErr = closeErr
 	if err != nil {
