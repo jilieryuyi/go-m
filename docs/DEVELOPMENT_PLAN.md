@@ -1,3 +1,15 @@
+### P10-3778 — Trace fused Distinct EOF retry through nested Validating ownership (2026-12-27)
+
+- [x] Reconciled the latest reported regression, `TestFusedDistinctEOFRetryReachesNestedValidatingSource/filter-project-distinct`, with the current `main` implementation and the preceding P10-3777 validator Close-boundary change.
+- [x] Inspected both fusion-order EOF paths in `runtime/table_pipeline_fusion.go`: cleanup-only errors are classified before transient retained-resource errors; the fused owner retains the diagnostic, and only a directly nested Validating child with actual Close-attempt provenance receives a fused one-shot boundary.
+- [x] Inspected `validatingTableIterator.Close` in `runtime/table_iterator.go`: its own deferred boundary is acknowledged without re-entering the child; descendant provenance is preserved until the next explicit retry boundary. This is a two-owner handoff and must not be collapsed into a generic retry.
+- [x] Confirmed existing regression coverage is already colocated in `runtime/table_pipeline_fusion_test.go` and `runtime/table_iterator_test.go`; no new test file is warranted.
+- [ ] Obtain the exact failing checkout SHA and compare it with current `main`; prior reports have repeatedly come from a checkout that may lag committed fixes.
+- [ ] Capture the nested chain at each boundary for the failing subtest: fused owner and nested validator `skipChildCloseOnce`, `pendingChildErr`, `closeAttemptedFromNext`, child type, cleanup-pending result, and leaf Close-call count before/after Next and each explicit Close.
+- [ ] Make one ownership-boundary correction only if the trace demonstrates a mismatch; add the regression beside the existing fused Distinct tests in `runtime/table_pipeline_fusion_test.go` (and use `runtime/table_iterator_test.go` only if validator semantics independently need coverage).
+- [ ] Run the focused nested-Validating/Fused-Distinct regressions and `go test ./... -json -timeout=300s` locally after checkout synchronization. Ignore CI and record only local execution.
+- Progress: 4/7 checkpoints (57%); remote code and ownership contract inspected, but exact failing checkout and runtime state trace are still missing. No speculative production patch and no test-pass claim.
+
 ### P10-3771 — Surface LocalGroup-owned cleanup reservations as retryable work (2026-12-27)
 
 - [x] Compared `localGroupStreamingIterator.tableIteratorCleanupPending()` with the LocalGroup branch of `tableIteratorHasRetryableNextError()`. The former included retained reservations, candidate-source row-release ownership, and pending nested Equality cleanup; the latter omitted these LocalGroup-owned checkpoints.
