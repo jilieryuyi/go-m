@@ -916,6 +916,7 @@ func TestTransferRetainedReservationsTraversesJoinGroupDistinctChain(t *testing.
 	joinMatchTracking := newToken(16)
 	joinFallbackKeys := newToken(24)
 	joinOutput := newToken(32)
+	joinPublishedOutput := newToken(20)
 	groupRetained := newToken(48)
 	distinctIndex := newToken(56)
 	distinctComparer := newToken(40)
@@ -942,6 +943,7 @@ func TestTransferRetainedReservationsTraversesJoinGroupDistinctChain(t *testing.
 		matchTrackingReservation:          joinMatchTracking,
 		fallbackLeftKeyValuesReservation: joinFallbackKeys,
 		outputReservation:                 joinOutput,
+		publishedOutputReservation:       joinPublishedOutput,
 	}
 
 	if err := transferTableIteratorRetainedReservations(join, destination); err != nil {
@@ -952,6 +954,7 @@ func TestTransferRetainedReservationsTraversesJoinGroupDistinctChain(t *testing.
 		"Join match tracking": joinMatchTracking,
 		"Join fallback keys": joinFallbackKeys,
 		"Join output": joinOutput,
+		"Join parent-held published row": joinPublishedOutput,
 		"Group retained checkpoint": groupRetained,
 		"Distinct index": distinctIndex,
 		"Distinct comparer": distinctComparer,
