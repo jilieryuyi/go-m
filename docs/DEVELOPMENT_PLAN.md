@@ -1,3 +1,10 @@
+### P10-3729 — latest verification checkpoint (2026-12-27)
+
+- [ ] Re-run the latest reported LocalGroup regression, `TestLocalGroupStreamingCloseRetriesActiveGroupRefund`, against current `main`; inspect the active-group reservation/refund and streaming Close retry boundary before changing implementation.
+- [ ] Confirm the nested validating EOF and recovered-refund corrections committed in `da941a43` and `7197ca01` against their focused regressions; the prior user report is not a passing verification result.
+- [ ] Keep related LocalGroup lifecycle regressions in the existing Group lifecycle test file and iterator EOF regressions in the existing iterator/fusion test files; do not add one-off test files.
+- Status: P10-3729 remains implementation-complete for the listed fixes but acceptance is pending. The most recent user-provided full-suite report had 291 failures; CI results are excluded from all decisions.
+
 
 
 ### - [x] Correct validating EOF handoff provenance: when cleanup state is pending but the child exposes no Close-attempt provenance, publish the cleanup-only handoff without setting `closeAttemptedFromNext`. The marker must represent an actual Next-triggered Close attempt, not merely a retained child/handoff; otherwise ancestors mistake the first real Close for a duplicate.
