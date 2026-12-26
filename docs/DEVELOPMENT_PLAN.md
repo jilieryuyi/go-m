@@ -6553,3 +6553,12 @@
 - [x] Add a regression to runtime/table_stats_test.go reusing the existing windowCleanupOnlyEOFIterator fixture from the Window test module; verify the retry count, child detachment, LastError, and empty CloseError. No new test file.
 - [ ] Run gofmt, focused stats/Window EOF retry tests, adjacent iterator cleanup regressions, and go test ./... -json -timeout=300s on exact main SHA. Ignore CI.
 - Status: 3/4 checkpoints complete (75%). Source and regression committed; executable validation remains pending.
+
+
+### P10-3698 — Expose materialized slice iterator cleanup completion (2026-12-26)
+
+- [x] Trace the reported NestedJoin → ExpandTableColumn EOF failures to the shared leaf: materialized nested tables use sliceTableIterator, whose Close released its row slice but did not implement tableIteratorCleanupPending. The validating and Expand owners therefore treated a successfully closed leaf as permanently pending and repeated Close up to the 64-attempt EOF guard.
+- [x] Implement the cleanup-state probe on sliceTableIterator using its retained row-slice reference as the ownership signal. Final-row consumption and Close already nil that reference; no other lifecycle behavior changes.
+- [x] Add grouped regression coverage to runtime/table_iterator_test.go for fresh, exhausted, explicitly closed, and empty slice iterators. Existing M-source NestedJoin/Expand tests remain the integration regressions; no new test file.
+- [ ] Run gofmt, the three reported M-source tests, related Expand nested EOF/Close retry tests, and go test ./... -json -timeout=300s on the exact resulting main SHA. Ignore CI.
+- Status: 3/4 checkpoints complete (75%). Source fix and focused unit regression committed; Go execution remains pending in this GitHub-only workspace.

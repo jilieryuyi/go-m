@@ -4809,3 +4809,11 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Added regression to the existing stats test file, reusing the Window EOF cleanup fixture. No new test file.
 - Workstream progress: 3/4 checkpoints (75%); focused/full Go validation remains pending. Overall project estimate unchanged; this is a diagnostic correctness fix within existing runtime instrumentation.
 - CI ignored.
+
+
+## 2026-12-26 — P10-3698: Materialized leaf cleanup-state contract
+
+- Fixed the common materialized-table leaf ownership gap that caused NestedJoin → ExpandTableColumn to retry EOF cleanup 64 times. A slice iterator now reports pending only while it retains its row slice; this lets validating and expansion wrappers distinguish completed Close from an unobservable child.
+- Added lifecycle regression cases to the existing table iterator test module; no new test file. Existing M-source multi-expand and independent-consumer cases cover the end-to-end behavior.
+- Workstream progress: 3/4 checkpoints (75%); exact-HEAD Go validation remains pending. Whole-project estimate unchanged; this is a correctness repair within existing runtime iterator ownership.
+- CI ignored.

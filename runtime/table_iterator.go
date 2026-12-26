@@ -72,6 +72,13 @@ func (it *sliceTableIterator) Close() error {
 	return nil
 }
 
+// Materialized row slices are the complete retained state of this leaf
+// iterator. Expose its release state so validating/parent wrappers can detach
+// it after Close instead of conservatively retrying a stateless Close forever.
+func (it *sliceTableIterator) tableIteratorCleanupPending() bool {
+	return it.rows != nil
+}
+
 // Materialized tables bypass row normalization in Table.Iterate based on
 // their nil iteratorFactory. A slice iterator returned by a lazy factory is
 // still an arbitrary source and must pass through schema/type validation.

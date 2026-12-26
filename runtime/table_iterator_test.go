@@ -11682,3 +11682,40 @@ func TestMaterializeRetriesNestedEOFCleanupUntilOwnershipSettles(t *testing.T) {
 		t.Fatalf("nested child cleanup: Close calls=%d pending=%t, want 3/false", child.closeCalls, child.pending)
 	}
 }
+
+
+// P10-3698: materialized slice iterators must expose when their row storage
+// has been released; otherwise parent wrappers conservatively retain them.
+func TestSliceTableIteratorReportsCleanupOwnership(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+
+	t.Run("pending until final row is consumed", func(t *testing.T) {
+		iterator := &sliceTableIterator{rows: []Value{row}}
+		if !iterator.tableIteratorCleanupPending() {
+			t.Fatal("fresh slice iterator reports no cleanup ownership")
+		}
+		if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
+			t.Fatalf("Next = (ok:%t, err:%v), want one row", ok, err)
+		}
+		if iterator.tableIteratorCleanupPending() {
+			t.Fatal("slice iterator retains cleanup ownership after final row")
+		}
+	})
+
+	t.Run("close releases unconsumed rows", func(t *testing.T) {
+		iterator := &sliceTableIterator{rows: []Value{row}}
+		if err := iterator.Close(); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+		if iterator.tableIteratorCleanupPending() {
+			t.Fatal("slice iterator retains cleanup ownership after Close")
+		}
+	})
+
+	t.Run("empty iterator", func(t *testing.T) {
+		iterator := &sliceTableIterator{}
+		if iterator.tableIteratorCleanupPending() {
+			t.Fatal("empty slice iterator reports cleanup ownership")
+		}
+	})
+}

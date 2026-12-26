@@ -7229,3 +7229,12 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Added regression coverage to the existing runtime/table_stats_test.go, reusing the Window cleanup-only EOF fixture; no new file.
 - Validation: source reasoning and static inspection only; gofmt and Go execution unavailable in this session. CI ignored; no pass claimed.
 - P10-3697: 3/4 checkpoints (75%); exact-HEAD Go validation pending.
+
+
+## 2026-12-26 — P10-3698: NestedJoin/Expand EOF cleanup loop
+
+- The reported 64-retry failure was traced to materialized nested-table leaves: sliceTableIterator.Close drops its retained rows, but the iterator had no cleanup-state probe. The generic ownership contract conservatively treats iterators without that probe as pending, so validating and Expand wrappers could not detach an already-clean slice leaf.
+- Added tableIteratorCleanupPending to sliceTableIterator, reflecting whether its row slice remains owned. Normal EOF after the final row and explicit Close both release the reference; empty iterators start complete.
+- Added focused lifecycle tests to the existing runtime/table_iterator_test.go. No new test file. The reported NestedJoin/Expand M-source tests are retained as integration coverage.
+- Validation: source inspection only; gofmt and Go tests unavailable in this session. The supplied local test report is treated as user-provided evidence; CI ignored.
+- P10-3698: 3/4 checkpoints (75%); exact-HEAD Go validation pending.
