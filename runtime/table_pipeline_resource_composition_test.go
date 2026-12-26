@@ -576,7 +576,10 @@ func TestCombineCleanupOnlyEOFAdvancesToNextInput(t *testing.T) {
 	row, hasRow, nextErr := iterator.Next(NewEvaluationContext())
 	if nextErr != nil || !hasRow { t.Fatalf("Next = (ok=%t, err=%v), want second input row", hasRow, nextErr) }
 	value, found := row.Field("value")
-	if !found || value.String() != "second" { t.Fatalf("row value=(%v, found=%t), want second", value, found) }
+	textValue, isText := value.Text()
+	if !found || !isText || textValue != "second" {
+		t.Fatalf("row value=(%v, found=%t, text=%t), want text second", value, found, isText)
+	}
 	if _, hasRow, nextErr = iterator.Next(NewEvaluationContext()); nextErr != nil || hasRow {
 		t.Fatalf("terminal Next = (ok=%t, err=%v), want clean EOF", hasRow, nextErr)
 	}
