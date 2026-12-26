@@ -937,8 +937,14 @@ func (it *validatingTableIterator) deferChildCloseAfterAttempt(err error) {
 	// receives its next, separate Close retry. A clean EOF has no operation
 	// error to retain; finish reports the pending cleanup state separately.
 	it.pendingChildErr = stateErr
-	if it.pendingChildErr == nil && err != nil {
-		it.pendingChildErr = err
+	if it.pendingChildErr == nil {
+		if err != nil {
+			it.pendingChildErr = err
+		} else if pending {
+			// A clean EOF has no operation error to retain, but a child that
+			// still owns resources must remain visible as a cleanup failure.
+			it.pendingChildErr = fmt.Errorf("%w: child cleanup remains pending", ErrTableRetainedResourceCleanup)
+		}
 	}
 }
 
@@ -1292,6 +1298,8 @@ func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
 		return it.closeAttemptedFromNext || hasTableIteratorCloseAttempted(it.inner)
 	case *conditionTableIterator:
 		return hasTableIteratorCloseAttempted(it.inner)
+	case *tableViewIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
 	case *windowTableIterator:
 		return hasTableIteratorCloseAttempted(it.inner)
 	case *filterTableIterator:
@@ -1348,6 +1356,8 @@ func clearTableIteratorCloseAttemptedFromNext(iterator TableRowIterator) {
 		it.skipChildCloseOnce = false
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	case *conditionTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *tableViewIterator:
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	case *windowTableIterator:
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
