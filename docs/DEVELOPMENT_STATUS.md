@@ -5773,3 +5773,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - This makes the regression distinguish the required state transition (preserve row checkpoint, refund unused schema cache) from a superficially correct aggregate byte count. No new test file was added.
 - Commits: `9c3f587` added the assertions; `cee9de6` corrected the assertion diagnostic.
 - No local Go execution or gofmt was available; compile/test status remains unverified. CI ignored.
+
+
+## 2026-12-26 continuation — LastN EOF close propagation
+
+- The latest reported regression expects `Next` at LastN source EOF to surface the source Close error. The implementation previously discarded the return value from `Close()` in `finish(nil)`, contradicting that contract.
+- Updated `runtime/table_window.go`: successful row exhaustion now returns the source cleanup error from `finish(nil)`; a primary read error still takes precedence and remains the Next result. LastN retains its closeErr/pendingChildErr fields so explicit Close and IterateWithStats can still report the cleanup cause.
+- Commit: `e036c2d`.
+- The RenameColumns and TransformColumns diagnostics still show the previous 224-byte and 368-byte expectations. The current main versions contain additional raw-checkpoint assertions and the corrected 361-byte expectation; those failures should be rerun only after syncing the local checkout to current main. No local Go tests/gofmt run here; CI ignored.
