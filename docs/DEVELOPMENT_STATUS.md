@@ -6834,3 +6834,8 @@ User-provided failures were traced to current-main source and existing regressio
 ## 2026-12-26 — Follow-up 74: both Local Group test bindings corrected
 
 The previous edit changed the wrong declaration in the neighboring test. Restored `iterator, ok :=` in TestLocalGroupRetainsCompletedResultWhenOutputRowBudgetIsExhausted (its later assertions require `iterator.active`) and changed only the target output-retry test to `_, ok :=`. Re-fetched main and verified each function independently. Go tests remain unrun; no pass claimed; CI ignored. Base HEAD: ab78a19b0b6ebae0d79e4ee594acd8960f169a0f.
+
+
+## 2026-12-26 — Follow-up 75: remove Local Group test binding entirely
+
+The user-reported undefined identifier persisted despite a prior source recheck showing a declaration. To eliminate this fragile binding rather than continue renaming it, the completed-result test now checks the concrete inner type inline and reads its `active` field through `validating.inner.(*localGroupStreamingIterator)` at the final assertion. The exact function was re-fetched from main after commit. Go tests have not been run; no pass claimed. CI ignored. Base HEAD: b09e3b1bbb6cda681abeb0a68d75e121e96201a9.

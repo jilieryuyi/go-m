@@ -5212,3 +5212,11 @@
 - [x] Re-fetch exact main source and verify both functions' bindings and iterator references independently.
 - [ ] Run Go compilation, focused tests, and full suite; not executable in this session. No pass claimed; ignore CI.
 - Status: remote source checks complete (3/4); executable validation pending. Base HEAD: ab78a19b0b6ebae0d79e4ee594acd8960f169a0f.
+
+
+### P10-3608 follow-up 75 — Remove the fragile local binding (2026-12-26)
+
+- [x] In TestLocalGroupRetainsCompletedResultWhenOutputRowBudgetIsExhausted, remove the local iterator variable entirely: keep the inline concrete-type check and read `active` through the already-validated `validating.inner` assertion.
+- [x] Re-fetch exact main source and verify the function contains no standalone `iterator` variable reference; the active-state assertion now accesses the concrete inner iterator directly.
+- [ ] Run focused and full Go tests. Not executable in this session; no test pass claimed. Ignore CI.
+- Status: remote source verification complete; executable validation pending. Base HEAD: b09e3b1bbb6cda681abeb0a68d75e121e96201a9.

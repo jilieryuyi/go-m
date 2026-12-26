@@ -4167,3 +4167,8 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 ## 2026-12-26 — Follow-up 74
 
 Corrected the two function-local binding mistakes in `runtime/table_group_local_streaming_output_budget_retry_test.go`: retained the iterator variable where later assertions use it, and discarded it only in the function that does not use it. Exact source recheck complete; executable tests pending.
+
+
+## 2026-12-26 — Follow-up 75
+
+Removed the local `iterator` variable from the completed-result output-budget test and replaced its two later uses with direct access through the already-validated `validating.inner` concrete type. Remote source recheck complete; Go tests pending.
