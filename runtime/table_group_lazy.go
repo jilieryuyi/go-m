@@ -1137,6 +1137,9 @@ func (it *localGroupStreamingIterator) recoveredReservationReleaseDiagnostic() e
 // the narrower reservation-specific hook below so completed Equality
 // diagnostics are never mistaken for recovered reservation failures.
 func (it *localGroupStreamingIterator) tableIteratorRecoveredCloseDiagnostic() error {
+	if !it.reservationRecoveryDiagnosticRequired {
+		return nil
+	}
 	return it.recoveredReservationReleaseDiagnostic()
 }
 
