@@ -1,3 +1,11 @@
+## 2026-12-26 — P10-3720: fix Expand EOF block syntax
+
+- Latest local test run did not reach test execution: Go compilation failed at runtime/table_expand_table_column.go:388 with a parser error.
+- Cause: the previous clean nested EOF rewrite left one extra closing brace after the `if !it.hasPendingNestedRow` block. That prematurely closed the enclosing nested-iterator branch before the pending nested row was materialized.
+- Removed the unmatched structural brace; nested row materialization now remains inside the `it.nested != nil` branch, while the clean EOF path continues the outer loop.
+- Commit: 35570de76728b37822c5a8cf4c073d704454b68a.
+- Source structure was re-fetched and checked around the corrected block and the reported line. Go tests/formatter are not executable in this GitHub-only environment; compile validation still requires the user's local run.
+
 ## 2026-12-26 — P10-3720: complete the remaining EOF control-flow paths
 
 - Latest local run still reported the same two empty-left Join failures and the NestedJoin FullOuter lazy Expand failure.
