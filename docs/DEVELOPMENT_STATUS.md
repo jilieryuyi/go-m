@@ -183,3 +183,14 @@
 - Existing regressions cover all three cases in `runtime/table_iterator_test.go` and `runtime/table_transform_rows_terminal_followup_test.go`; no new test files or duplicate tests were created.
 - Commits: `c99439076cf09459eeac2c405b80a5a3c99a3689` (CountRows and mixed deferred errors), `6e04cb5689cc79292a0c57043677973041ed7018` (TransformRows diagnostic snapshot), `4b024b66a52454768ad77e8b69b8229a1f88ca8d` (first Close and nested retry boundary), `2d6d7c55c1bf275d55c2e3822f716e12db26cabe` (publish unmarked EOF handoff).
 - P10-3729 remains 5/6 (83%). No gofmt or local Go tests were run in this GitHub-only editing session; these fixes are unverified. CI results are ignored.
+
+
+## 2026-12-27 — P10-3729 follow-up: settled deferred ownership and concurrent TransformRows diagnostics
+
+- Latest local failures: `TestClosedValidatingNextPreservesCleanupOnlyForPendingDeferredChild` returned a retained-resource marker after the deferred owner had been detached; TransformRows did not expose the first child Close diagnostic in its initial ListItem result; a concurrent ListItem waiter received that recovered Close failure instead of the stable source-read failure.
+- EOF retry: `retryTableIteratorEOFCleanup` now treats a pure synthetic deferred-cleanup handoff as attempt-local once the retry reports no pending ownership. This also covers a generic retained-resource handoff whose initial recursive cleanup probe cannot see through a closed wrapper; concrete Close failures are still retained.
+- TransformRows first diagnostic: the close-diagnostic snapshot now includes the validating iterator's exact `closedResultErr` published by its first Close boundary, in addition to live `closeErr`, `pendingChildErr`, and local release errors. This preserves a first-attempt failure even if nested ownership fields have already changed.
+- TransformRows concurrency: the first producer still publishes the combined source-read plus first-Close diagnostic as its terminal result. `retryCleanupStableError` is now built from `tableIteratorStableTerminalError(iterator)` so callers that were already waiting for terminal publication receive only the stable source failure after a concurrent cleanup retry recovers the attempt-local Close error.
+- Existing tests already cover these contracts in `runtime/table_iterator_test.go` and `runtime/table_transform_rows_terminal_followup_test.go`; no test file was added and no assertion was weakened.
+- Commits: `4f586c13db8d1f3d029a416ef24d9e701c2c8d05` (settled synthetic EOF handoff), `6dec162caab8e3231a5fa958fcc9fc692b14e148` (TransformRows snapshot and waiter distinction), `b9dafee32717a685724ec0918dc4d8ebe34edb65` (stable source-cause snapshot).
+- P10-3729 remains 5/6 (83%). No gofmt or local Go tests were run in this GitHub-only editing session; these changes remain unverified. CI results are ignored.
