@@ -5982,3 +5982,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Strengthened the existing ordinary stats integration test to assert the node-operation metadata is `SelectColumns` and that the complete Project aggregate equals its SelectColumns node counters. Reused `runtime/table_stats_test.go`; no new test file.
 - Test commit: `ff3476d237b173ae8963e3051d9f1279378007f6`. Plan tracking commit: `ca65bdf5da3a6c6f0137b595b5714bfc85e7f2bd`.
 - The supplied test output remains incompatible with the current remote plan-test assertion and therefore cannot be reproduced from this source snapshot without an exact tested HEAD. Go tests/gofmt were not executed in this GitHub-only workspace; no pass claimed. CI ignored.
+
+
+## 2026-12-26 continuation — Plan identity and Window close-error separation
+
+- Reconciled the fusion test's expected Project child with the actual public logical plan: `SelectColumnsLazy` is represented as `SelectColumns`; `Project` is the physical/statistics operator alias. Updated the existing fusion assertion to expect `SelectColumns`.
+- Reconciled execution lineage: the root plan node `n0` and its lineage graph node both represent the logical `SelectColumns` operation. Updated the root lineage and plan snapshot assertions while preserving node-ID mapping checks.
+- Test commits: `77721011769fd25493bf962c9d65038ceee1526e`, `0419490c7d29f9b97a9ade1718ab57a324e1b803`, `094cf19cc02f017140fea18742590ea8899a7cdf`.
+- The Window→Filter→Project failure is not treated as an outdated expectation: `CloseError` must contain only the cleanup cause while `LastError` keeps both source read and close failures. Current `table_stats.go` and `table_iterator.go` already attempt to separate those causes, so the exact wrapper that preserves the joined aggregate still needs tracing before a production edit.
+- Plan commit: `0124a16fe534d9a1a9b334d8c84547aaa83b77c9`. No Go compiler/gofmt/tests were available here; no pass claimed. CI ignored.
