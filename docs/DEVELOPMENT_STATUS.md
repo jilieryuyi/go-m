@@ -6158,3 +6158,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - The SelectRows failure still does not match the current checked-in test body (current retry budget is one Value slot and source rows are pre-normalized); exact failing HEAD/test source remains necessary before changing runtime code.
 - Test change commit: `e5d466289fef1d989c1b73f8ee5909b85cf9babb`.
 - Go tests/gofmt unavailable in this GitHub-only session; no pass claimed. CI ignored.
+
+
+## 2026-12-26 continuation — SelectRows validator topology refinement
+
+- A closer source read corrects the earlier broad statement that SelectRows necessarily has two schema-index caches. `SelectRowsLazy` wraps `source.Iterate()` in a fused filter, and the resulting outer `Table.Iterate()` adds a validating wrapper; but `fusedFilterTableIterator.tableRowsAlreadyNormalized()` marks that outer wrapper as row-preserving, so it does not normalize or allocate a second schema index. The ordinary branch has one schema-index lookup in the inner source validator.
+- The reported 64-byte request originates in `validatingTableIterator.next` when `normalizeRows` is true and `columnIndexes == nil`. The report's 384-byte existing charge must therefore be explained by the failing test's actual retry-context setup and retained state, not by assuming a second outer schema cache.
+- No runtime change made. Exact failing HEAD, complete test body, and dirty diff are still required to reproduce the 384+64 condition.
+- Go tests/gofmt unavailable in this GitHub-only session; no pass claimed. CI ignored.
