@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3660: Preserve pending cleanup when validating EOF Close is deferred
+
+- [x] Continued tracing the same Join → Distinct → Group failure one wrapper above LocalGroup. `validatingTableIterator.deferChildCloseAfterAttempt` could set `skipChildCloseOnce` when the child still owned cleanup, yet leave `pendingChildErr` nil when the Next result itself was clean EOF and the cleanup-state probe returned only `pending=true`.
+- [x] Confirmed the parent contract: a nil Close result is treated as completed cleanup by `closeTableIteratorOnceAttempt`, so the validating wrapper must publish an explicit cleanup-pending diagnostic whenever it deliberately skips the child Close.
+- [x] Added an `ErrTableRetainedResourceCleanup` deferral diagnostic for the clean-EOF/pending-child case. The next explicit Close clears the skip boundary, retries the child, and overwrites the attempt-local pending diagnostic.
+- [x] Added `TestValidatingIteratorDefersNextTriggeredChildCloseWithoutDetaching` to the existing `runtime/table_iterator_test.go`; it verifies the first EOF finish retains the child without a duplicate Close and the next explicit Close detaches it after successful cleanup.
+- [ ] Run gofmt, the new focused iterator test, both Join → Distinct → Group regressions, adjacent close-retry tests, and `go test ./...` on the exact revision.
+- Status: 4/5 checkpoints complete (80%). Source-level fix and regression assertion committed; local Go compiler/test runner and gofmt remain unavailable, so no compile/test pass claimed. CI ignored.
+
 ## 2026-12-26 — P10-3659: Do not report deferred LocalGroup child cleanup as complete
 
 - [x] Reconciled the latest failures with current main: only 288 of 1026 reservation bytes were retried; the 176/264/298-byte retained tokens below LocalGroup were not reached, and the probe-panic retry diagnostic was lost at the same Join → Distinct → Group ownership boundary.
