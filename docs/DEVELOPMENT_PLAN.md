@@ -4264,4 +4264,4 @@
 - [x] 在 runtime/table_iterator_test.go 增加双重退款失败回归，断言两个错误均可通过 errors.Is 和错误文本观察，pending-row token 未丢失，child release/Close 不重复。
 - [ ] 在最新 main HEAD 执行 gofmt、TestValidatingIteratorClosePreservesIndependentRowReleaseErrors、相邻 validating Close 重试测试及完整 go test ./... -json -timeout=300s。当前会话无法运行 Go 命令，验证待本地执行；忽略 CI。
 - Status: 3/4 checkpoints complete (75%); local compile/runtime verification pending.
-- Production commit: 35759f7d860d79e80535481d1140c344f1c4fd59; regression-test commit: b3d653c9da63c3c9b3c7aedd93eba336b5186703.
+- Production commit: 35759f7d860d79e80535481d1140c344f1c4fd59; regression-test commit: b3d653c9da63c3c9b3c7aedd93eba336b5186703; assertion correction: cdad7dc14d95b2793df26aaf6251d282bd30aaf5.
