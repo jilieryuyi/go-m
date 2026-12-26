@@ -2797,6 +2797,12 @@ func (it *transformTableIterator) tableIteratorCleanupPending() bool {
 }
 
 func (it *transformTableIterator) Close() error {
+	// A previous source-row/cache release may have failed before the child
+	// Close completed that cleanup. Once the child is detached and no owned
+	// source row remains, discard that attempt-local diagnostic on retry.
+	if !it.pendingSourceRowOwned && it.inner == nil {
+		it.pendingSourceRowReleaseErr = nil
+	}
 	if !it.closed {
 		it.closed = true
 		it.pendingRow = Value{}
