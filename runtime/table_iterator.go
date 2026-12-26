@@ -4362,14 +4362,10 @@ func (it *distinctTableIterator) releaseState() error {
 			it.resourceReservation = nil
 		}
 	}
-	// A successful retry clears the current refund failure but keeps a stable
-	// recovery marker for direct Close callers. Parent owners use the narrow
-	// hook below to remove both this marker and the original failed attempt
-	// from any cached aggregate, without suppressing unrelated cleanup errors.
-	if it.resourceReservation == nil && it.resourceReleaseHistoryErr != nil {
-		recovered := fmt.Errorf("%w: prior Distinct retained resource release recovered", ErrTableRetainedResourceCleanup)
-		cleanupErr = appendTableIteratorCloseError(cleanupErr, recovered)
-	}
+	// A successful retry clears the current refund failure completely. Keep
+	// resourceReleaseHistoryErr only for parent diagnostic filtering through
+	// tableIteratorRecoveredReservationCloseDiagnostic; it is not a new
+	// cleanup failure and must not make a successful direct Close fail.
 	it.resourceReleaseErr = cleanupErr
 	// Drop ordinary transient references even if either retained-resource
 	// cleanup failed; the corresponding owner objects above remain reachable.
