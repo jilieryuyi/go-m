@@ -6736,3 +6736,12 @@ User-provided failures were traced to current-main source and existing regressio
 - Existing coverage includes `TestJoinGroupDistinctRetriesMultipleRetainedReservations` and `TestStreamJoinOutputReservationSurvivesRepeatedFailedTransfers`; no extra fragmented tests added.
 - No local gofmt or Go tests executed: this environment still has no repository checkout and cannot resolve GitHub. No test pass claimed; CI ignored.
 - P10-3608 follow-up 62: static audit complete (4/5, 80%); exact-HEAD executable validation pending. HEAD before this documentation update: `9d568394a859a2ace8fc8837d13691739bcbcf4f`. Whole-project completion estimate unchanged.
+
+
+## 2026-12-26 continuation — Group failure reconciliation and nested-equality reservation accounting (P10-3608 follow-up 63)
+
+- The reported GroupLazy source+cleanup replay failure does not match current main: `groupLazyIterator.Close` caches `errors.Join(terminalErr, closeErr, childCleanupErr, reservationCleanupErr)` and closed `Next` replays the cached result. No additional runtime change made without exact-HEAD reproduction.
+- The repeated LocalStreaming output-row budget failure also does not match current main: inner `localGroupStreamingIterator.Next` no longer charges the public output row; `validatingTableIterator` owns the single output publication charge and pending-row retry. The supplied retry error needs reproduction against the current exact HEAD before changing budget semantics again.
+- Fixed the current cancellation-boundary test's stale reservation expectation. The shared Group token owns three live 24-byte slots at that checkpoint: active row, active key vector, and lookahead candidate key vector (72 bytes total). This is consistent with `TestGroupLocalStreamingRetainedReservationTransfersAcrossRetry`. The undersized transfer case now uses 71 bytes and asserts no partial ownership movement.
+- Test commit: `a9c5595342ec77baeded5ffc302d801188604e69`. No local gofmt or Go tests executed; this environment has no checkout. Do not claim the reported 272 failures passed; CI ignored.
+- P10-3608 follow-up 63: reconciliation and assertion correction complete (3/4, 75%); exact-HEAD executable validation pending. HEAD before this documentation update: `a9c5595342ec77baeded5ffc302d801188604e69`. Whole-project completion estimate unchanged.
