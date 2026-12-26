@@ -1318,6 +1318,11 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 			return childErr
 		}
 		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+	case *distinctTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
 	case *lastNTableIterator:
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
@@ -1904,7 +1909,10 @@ func (it *fusedFilterTableIterator) releasePublishedRowReservation() error {
 }
 
 func (it *fusedFilterTableIterator) finish(err error) error {
-	it.terminalErr = err
+	it.terminalErr = tableIteratorStableTerminalError(it.inner)
+	if it.terminalErr == nil {
+		it.terminalErr = err
+	}
 	return it.Close()
 }
 
@@ -2500,7 +2508,10 @@ func (it *filterProjectTableIterator) next(context *EvaluationContext, ownSource
 	}
 }
 func (it *filterProjectTableIterator) finish(err error) error {
-	it.terminalErr = err
+	it.terminalErr = tableIteratorStableTerminalError(it.inner)
+	if it.terminalErr == nil {
+		it.terminalErr = err
+	}
 	return it.Close()
 }
 
@@ -2779,7 +2790,12 @@ func (it *transformTableIterator) fail(err error) error {
 	return it.finish(err)
 }
 func (it *transformTableIterator) finish(err error) error {
-	it.terminalErr = err
+	// Preserve the child's stable read cause separately from any joined
+	// terminal Next+Close result before Close detaches the child.
+	it.terminalErr = tableIteratorStableTerminalError(it.inner)
+	if it.terminalErr == nil {
+		it.terminalErr = err
+	}
 	return it.Close()
 }
 func (it *transformTableIterator) tableIteratorCleanupPending() bool {
@@ -3773,7 +3789,10 @@ func (it *distinctTableIterator) next(context *EvaluationContext, ownSource bool
 }
 
 func (it *distinctTableIterator) finish(err error) error {
-	it.terminalErr = err
+	it.terminalErr = tableIteratorStableTerminalError(it.inner)
+	if it.terminalErr == nil {
+		it.terminalErr = err
+	}
 	return it.Close()
 }
 
