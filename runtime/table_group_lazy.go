@@ -1192,12 +1192,23 @@ func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
 func (it *localGroupStreamingIterator) Close() error {
 	wasCloseCallFromNext := it.closeCallFromNext
 	wasNextClose := it.closeAttemptedFromNext
+	// A nested validator can perform the first Close while its own Next is
+	// unwinding, before LocalGroup itself has reached its Close boundary. If
+	// that descendant still owns cleanup, this LocalGroup Close must publish
+	// the handoff rather than clearing its marker and retrying the leaf in the
+	// same caller boundary.
+	preserveDescendantNextClose := false
+	if !wasCloseCallFromNext && it.inner != nil && hasTableIteratorCloseAttempted(it.inner) {
+		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+		preserveDescendantNextClose = pending || stateErr != nil
+	}
 	it.closeCallFromNext = false
 	it.closeAttemptedFromNext = false
 	// A Next-triggered child Close is already the first cleanup attempt.
 	// The first caller-issued Close is the retry boundary, so clear descendant
-	// provenance before traversing the retained source owner below.
-	if !wasCloseCallFromNext && it.inner != nil &&
+	// provenance before traversing the retained source owner below, unless a
+	// nested owner has already published that same one-shot handoff.
+	if !wasCloseCallFromNext && !preserveDescendantNextClose && it.inner != nil &&
 		(!wasNextClose || it.pendingChildErr != nil) {
 		// The first caller-issued Close after a Next-triggered attempt is a
 		// real retry boundary when that attempt published a pending diagnostic.
@@ -1328,10 +1339,11 @@ func (it *localGroupStreamingIterator) Close() error {
 		}
 		if preserveNextCloseHandoff {
 			childCleanupErr = errors.Join(childCleanupErr, it.pendingChildErr)
-		} else if wasCloseCallFromNext && hasTableIteratorCloseAttempted(it.inner) {
+		} else if (wasCloseCallFromNext || preserveDescendantNextClose) && hasTableIteratorCloseAttempted(it.inner) {
 			// A descendant may have closed itself while this Next was reaching
 			// EOF or propagating a source error. Do not consume the caller's
-			// first explicit-Close deferral boundary from inside that same Next.
+			// first explicit-Close deferral boundary from inside that same Next
+			// or while the parent is publishing the descendant's handoff.
 			// Preserve the descendant's EOF cleanup diagnostic and leave its
 			// ownership attached for the explicit Close sequence.
 			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
