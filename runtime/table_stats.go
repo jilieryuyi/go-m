@@ -652,6 +652,16 @@ type statsTableIterator struct {
 func (it *statsTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	it.stats.beginNext()
 	row, ok, err := it.inner.Next(context)
+	if err == nil && !ok {
+		// Some operators (notably LastN) reach durable source EOF while
+		// retaining an independent child-Close failure. A validating wrapper
+		// may defer that cleanup attempt and return clean EOF, but the stats
+		// boundary must not report a successful terminal read while a nested
+		// cleanup owner still holds a failure.
+		if closeErr := tableIteratorNestedStatsCloseError(it.inner); closeErr != nil {
+			err = closeErr
+		}
+	}
 	it.stats.recordNext(ok, err)
 	if err != nil && isTransientEvaluationError(err) {
 		// Budget, cancellation and deadline failures are retryable: the wrapped
