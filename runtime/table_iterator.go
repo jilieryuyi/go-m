@@ -510,16 +510,17 @@ func removeTableIteratorCloseCause(result, excluded error) error {
 	if result == nil || excluded == nil {
 		return result
 	}
-	// A custom multi-error may carry an operation-specific message in
-	// addition to its child causes. Never compare it as a flat cause set or
-	// split it: even if one child equals excluded, the wrapper is itself the
-	// cleanup diagnostic that callers need to retain.
-	if _, many := result.(interface{ Unwrap() []error }); many && !isTableIteratorJoinedError(result) {
-		return result
-	}
+	// Remove an exact recovered diagnostic before applying the conservative
+	// rule for contextual multi-errors below. A contextual multi-error must
+	// remain intact when it contains additional causes, but when the complete
+	// value is the diagnostic explicitly marked as recovered by its child,
+	// retaining it would incorrectly poison the parent's successful cleanup.
 	if sameTableIteratorCloseCauses(result, excluded) {
 		return nil
 	}
+	// A custom multi-error may carry an operation-specific message in
+	// addition to its child causes. Never split it: even if one child equals
+	// excluded, the wrapper is itself the cleanup diagnostic to retain.
 	// A terminal diagnostic may be a joined Next+Close aggregate while a
 	// wrapper's pendingChildErr retains only the original Next cause. In that
 	// case the pending diagnostic is still wholly contained in the terminal
