@@ -256,7 +256,13 @@ func (it *groupLazyIterator) Close() error {
 	it.stats = nil
 	it.nodeID = ""
 	it.kind = 0
-	return errors.Join(it.closeErr, childCleanupErr)
+	// Source cleanup can remain pending even before Group initialization has
+	// produced an output iterator. Publish that attempt-local diagnostic just
+	// like an inner-output cleanup failure so closed Next does not hide it
+	// behind caller cancellation. A later successful Close refreshes the
+	// cached result and clears the resolved pending diagnostic.
+	it.pendingChildErr = childCleanupErr
+	return cacheTableIteratorResult(&it.closedResultErr, errors.Join(it.closeErr, childCleanupErr))
 }
 
 func (it *groupLazyIterator) tableIteratorCleanupPending() bool {
