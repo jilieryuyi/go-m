@@ -1,3 +1,16 @@
+# P10-3749 — Drain nested cleanup-only EOF deferrals at the Materialize owner (2026-12-27)
+
+- [x] Re-read the exact failing randomized ownership trace: root validating → Filter/Project/Distinct fusion → deferred source → already-detached validating child.
+- [x] Verify that the materializer already routes cleanup-only Next results through `retryTableIteratorEOFCleanup`, which clears Next-close provenance and retries Close with a bounded limit.
+- [x] Verify that the latest P10-3748 change only covers the Filter → Project → Distinct EOF `!ok` branch; the reported trace names the Project → Filter → Distinct fusion, whose Next-error branch already preserves cleanup-only classification.
+- [ ] Add a grouped regression that builds the complete validating → fused distinct → deferred → nested validating chain and asserts Materialize drains every cleanup boundary before returning the snapshot.
+- [ ] Use that regression to locate the exact owner whose Close remains deferred after the materializer's cleanup drain; change only that owner/boundary, not the randomized expected result.
+- [ ] Run the regression, seeds 137–139, adjacent EOF cleanup tests, runtime package, and full `go test ./... -json -timeout=300s` locally; ignore CI.
+- Status: 3/6 checkpoints (50%). The call chain and existing retry mechanism are verified from main source; the remaining owner-level mismatch is not yet isolated. No new production fix is claimed in this plan.
+- Constraints: continue on main; keep regression in `runtime/table_pipeline_randomized_differential_test.go`; do not create another test file; ignore CI.
+
+---
+
 # P10-3748 — Preserve cleanup-only classification in Filter → Project → Distinct EOF deferral (2026-12-27)
 
 - [x] Compare both fused operator orders against the seed-137–139 ownership trace; identify that Project → Filter → Distinct already wrapped its EOF deferral diagnostic, while Filter → Project → Distinct still returned the same synthetic pending diagnostic as an ordinary terminal error.
