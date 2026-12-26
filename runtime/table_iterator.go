@@ -1259,10 +1259,14 @@ func (it *validatingTableIterator) finish(err error) error {
 			// the caller's explicit EOF retry instead of draining it in this
 			// same Next stack. Concrete Close failures remain eligible for
 			// bounded nested EOF retries.
-			if errors.Is(err, ErrTableRetainedResourceCleanup) {
-				// Publish this validator's independent boundary before handing
-				// the retained-resource diagnostic to the caller. The nested
-				// validator has already attempted Close during its own Next.
+			if errors.Is(err, ErrTableRetainedResourceCleanup) &&
+				!isOnlyTableIteratorDeferredCleanupError(err) {
+				// A concrete retained-resource sentinel means Close returned nil
+				// while ownership remained pending. Preserve that diagnostic for
+				// the caller's explicit retry. A pure synthetic marker, however,
+				// represents a published Close boundary that this EOF owner must
+				// advance; treating it as a concrete retained-resource result
+				// strands nested validators without ever retrying their leaf.
 				it.deferChildCloseAfterAttempt(err)
 				return err
 			}
@@ -1508,6 +1512,26 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 			if err != nil {
 				if cleanupOnly {
 					it.deferChildCloseAfterAttempt(err)
+					// A fused Distinct wrapper is a separate cleanup owner. Its
+					// handoff must be reflected at this Validator boundary even
+					// when another propagation layer has already classified the
+					// error as cleanup-only.
+					switch child := it.inner.(type) {
+					case *filterThenProjectDistinctTableIterator:
+						if child.skipChildCloseOnce {
+							it.skipChildCloseOnce = true
+							if it.pendingChildErr == nil {
+								it.pendingChildErr = err
+							}
+						}
+					case *filterProjectDistinctTableIterator:
+						if child.skipChildCloseOnce {
+							it.skipChildCloseOnce = true
+							if it.pendingChildErr == nil {
+								it.pendingChildErr = err
+							}
+						}
+					}
 					if it.skipChildCloseOnce {
 						// The child already attempted Close during this Next demand.
 						// Do not retry it while propagating the same cleanup-only
