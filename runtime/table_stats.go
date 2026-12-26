@@ -804,6 +804,13 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 		// Condition is another transparent adapter in the terminal-error
 		// walker. Preserve source cleanup diagnostics through it as well.
 		child = it.inner
+	case *streamJoinIterator:
+		// Join retains completed probe-source Close diagnostics separately
+		// from attempt-local reservation/equality cleanup. A parent wrapper
+		// may detach Join after its Close returns nil while a nested wrapper
+		// still exposes the completed leaf diagnostic through this snapshot.
+		local = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
+		child = it.left
 	case *distinctTableIterator:
 		local = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
 		// A detached child has finished its Close attempt, so its diagnostic
