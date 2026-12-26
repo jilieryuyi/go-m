@@ -1806,3 +1806,12 @@
 - [x] Refine stable-terminal diagnostics: when a wrapper has cached a joined Next+Close aggregate, subtract its separately retained `closeErr` before returning the stable terminal cause. This prevents stats from removing the entire joined aggregate (and thereby losing `CloseError`) when the source read error and source close error were first observed together. Commit: `443f9f51`.
 - [ ] Run focused regressions: `go test ./runtime -run 'TestSelectColumnsWithContextKeepsLazyInputLazy|TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback|TestWindowFilterProjectPreservesSourceAndCloseErrorChain|TestTableExecutionStatsFinishCapturesDeferredCloseError' -count=1`.
 - Status: all three reported failure paths have targeted source changes committed; tests remain unverified in the GitHub-only environment.
+
+#### P10-3544 — Reconcile reported test output with current `main` (2026-12-26)
+
+- [x] Re-read the current `main` implementations and regression tests for SelectColumns plan identity, fused Filter schema normalization, and pipeline CloseError diagnostics.
+- [x] Confirm `TestSelectColumnsWithContextKeepsLazyInputLazy` asserts `Plan().Operation == "SelectColumns"`, and `SelectColumnsLazy` now sets that logical operation explicitly (P10-3543).
+- [x] Confirm `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback` creates its retry context with `int64(unsafe.Sizeof(Value{}))` as the byte limit, whereas the supplied failure reports `limit 384, already consumed 384, requested 64`. This does not match the retry limit expressed by the currently fetched test source; do not add another speculative reservation exemption. Verify the local tested HEAD and exact test body before further changing ownership rules.
+- [x] Recheck stats traversal: `tableIteratorStableTerminalError` descends through Window, Filter, fused Filter, Transform, TransformColumns, and validating wrappers; `tableIteratorNestedStatsCloseError` separately collects cleanup causes. The existing pipeline regression exercises the Window -> Filter -> Project chain.
+- [ ] Execute the focused four-test suite against the exact latest `main` checkout and capture the tested commit SHA plus complete failure output if any case remains red.
+- Status: source and test definitions are reconciled against remote `main`; no Go test execution is available in this environment. CI remains out of scope.
