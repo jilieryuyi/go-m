@@ -19,6 +19,7 @@
 - [x] Drain synthetic nested validating-iterator Next-triggered Close deferrals at the Window EOF ownership boundary; keep concrete cleanup failures pending for the caller's next explicit Close retry.
 - [x] Make the first caller-driven Close after a Next-triggered deferral advance the retained child's retry (rather than consuming a second synthetic skip), and preserve cleanup-only classification while a closed validator still owns a deferred child boundary.
 - [x] Keep Window's ordinary clean-EOF Close to one attempt; only a synthetic deferred-cleanup handoff is drained by the bounded retry helper.
+- [x] Keep Window's nil-but-incomplete Close marker attempt-local: do not persist synthetic deferred cleanup in durable `closeErr`, so a later successful explicit Close clears the diagnostic.
 - [x] Extend the existing fusion regression to cover completed and pending descendants through nested validating/deferred and adjacent iterator-owner wrappers.
 - [ ] Run the focused Window/Filter/Project/Distinct tests and the local full suite; ignore all CI results.
 - Status: 5/6 checkpoints complete (83%); fused cleanup-state probes now distinguish ownership references from real child cleanup, focused/local executable validation remains pending. No test pass claimed.
