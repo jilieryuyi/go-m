@@ -6910,3 +6910,11 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - P10-3608 follow-up 139: 4/5 checkpoints (80%); executable validation pending.
 
 - Implementation follow-up: aligned both closed-Next snapshot construction and explicit Close return filtering with the same repaired-token condition. Final runtime commits: `6f6ab15d4864a6fe1481897cb4803544dd5d1d2b`, `c111a8e798e7364f278cf478e5b41464b824dcbd`.
+
+## 2026-12-26 — P10-3608 follow-up 140: LocalGroup refund lifecycle re-audit
+
+- Re-fetched current `main` and confirmed the repaired-token condition remains aligned between closed-Next snapshot construction and explicit Close result composition.
+- Re-audited the three existing regressions: partial Group + nested Equality cleanup retries both owners; active-group refund retry clears the pending reservation diagnostic; completed child-close history remains visible after reservation repair.
+- No production change and no new test file. This was a static source/test-contract audit, not an execution result.
+- Go tests and gofmt remain unrun in this GitHub-only session; CI ignored and no pass claimed.
+- Follow-up 140 static checkpoints: 5/6 complete; exact-HEAD executable validation pending.
