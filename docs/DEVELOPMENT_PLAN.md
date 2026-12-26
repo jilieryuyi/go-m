@@ -4065,3 +4065,14 @@
 - [ ] Obtain the failing worktree's exact `git rev-parse HEAD`, relevant test body, and `git status --short`; reproduce the SelectRows 384-byte case against that source, then decide whether it is a schema-cache lifetime defect or an intentionally insufficient budget.
 - [ ] Run the two focused Distinct tests, the SelectRows budget test, related reservation tests, and `go test ./...` locally; run gofmt. Not executable in this GitHub-only session; no pass claimed. CI ignored.
 - Status: 3/5 checkpoints complete (60%); two stale assertions corrected in the existing test file; SelectRows report reconciliation and local verification pending.
+
+
+### P10-3571 — Reconcile nested SelectRows schema-cache retry budget against the exact failing source (2026-12-26)
+
+- [x] Trace `Table.SelectRowsLazy` through `filterTableIterator.next`, `validatingTableIterator.next`, and `transferTableIteratorRetainedReservations` on current main.
+- [x] Confirm current main's colocated `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback` uses a one-column `sliceTableIterator`, whose rows are already normalized; the test intentionally isolates the predicate-argument reservation and its retry budget is exactly `unsafe.Sizeof(Value{})`.
+- [x] Confirm the supplied failure signature (384 bytes already consumed, then a 64-byte `Table iterator schema lookup`) requires a different iterator/schema topology from the current checked-in regression. The exact failing test body and source SHA are not present in the supplied report.
+- [ ] Obtain the failing worktree's HEAD and complete test body; reproduce the nested validator chain and identify which schema cache is missing or rebuilt on retry.
+- [ ] Add the regression beside existing SelectRows iterator tests in `runtime/table_iterator_test.go`; fix only the proven ownership/cache-lifetime defect, not by raising budgets or suppressing schema accounting.
+- [ ] Run focused SelectRows/schema-reservation tests, gofmt, and `go test ./...` locally. GitHub-only session cannot run Go; no pass claimed. CI ignored.
+- Status: 3/6 checkpoints complete (50%); current-main path audited, mismatch documented, exact failing-source reproduction pending.
