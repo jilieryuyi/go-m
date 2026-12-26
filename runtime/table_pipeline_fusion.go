@@ -393,15 +393,17 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		it.distinct.closed = true
 
 	}
-	if it.skipChildCloseOnce {
-		// The first explicit Close after a Next-triggered EOF consumes only
-		// this deferral boundary. Preserve the child and its diagnostic; the
-		// next explicit Close is the actual cleanup retry.
+	if it.skipChildCloseOnce && hasTableIteratorCloseAttempted(it.inner) {
+		// Skip only while the child still carries the Next-triggered Close
+		// provenance that caused this deferral. An ancestor may already have
+		// cleared that provenance to begin a fresh retry; in that case the
+		// stale marker must not consume the retry without invoking child Close.
 		it.skipChildCloseOnce = false
 		if it.pendingChildErr == nil {
 			it.pendingChildErr = tableIteratorDeferredCleanupError{}
 		}
 	} else {
+		it.skipChildCloseOnce = false
 		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	}
 	// The operation failure is returned by fail and replayed by closed Next;
@@ -739,15 +741,17 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		it.distinct.closed = true
 
 	}
-	if it.skipChildCloseOnce {
-		// The first explicit Close after a Next-triggered EOF consumes only
-		// this deferral boundary. Preserve the child and its diagnostic; the
-		// next explicit Close is the actual cleanup retry.
+	if it.skipChildCloseOnce && hasTableIteratorCloseAttempted(it.inner) {
+		// Skip only while the child still carries the Next-triggered Close
+		// provenance that caused this deferral. An ancestor may already have
+		// cleared that provenance to begin a fresh retry; in that case the
+		// stale marker must not consume the retry without invoking child Close.
 		it.skipChildCloseOnce = false
 		if it.pendingChildErr == nil {
 			it.pendingChildErr = tableIteratorDeferredCleanupError{}
 		}
 	} else {
+		it.skipChildCloseOnce = false
 		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	}
 	// The operation failure is returned by fail and replayed by closed Next;
