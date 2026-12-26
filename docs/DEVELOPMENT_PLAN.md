@@ -6713,3 +6713,11 @@
 - [x] Validator Next: remove the implicit `retryTableIteratorEOFCleanup` loop from the same demand that first receives a cleanup-only child result. Keep the marker and return the cleanup-only diagnostic; a later Next/Close is the retry boundary. This is required for Stream Join's first EOF to surface its injected Close failure exactly once.
 - [ ] Run the three focused tests (`TestTransformIteratorCloseClearsResolvedSourceCacheReleaseError`, `TestValidatingIteratorDefersNextTriggeredChildCloseWithoutDetaching`, `TestStreamJoinRetriesPendingProbeCloseAfterCancellationRecovery`), then adjacent iterator/join cleanup tests and `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: code review and commits complete; runtime verification pending. Go test/gofmt not executed in this session; no pass claimed.
+
+### P10-3721 — Make validator EOF ownership explicit and correct cleanup test fixtures (2026-12-26)
+
+- [x] Validator EOF: inspect the child cleanup-state contract directly at EOF, rather than relying solely on propagation of `tableIteratorCloseAttempted`. If the child still owns cleanup, retain it, set `skipChildCloseOnce`, and publish a cleanup-only diagnostic; only a later explicit demand may retry.
+- [x] Transform test fixture: declare `tableIteratorCleanupPending() == false` after its successful Close. The production cleanup helper conservatively retains iterators that omit the optional cleanup-state contract; the test double must explicitly report completion to model a successfully closed child.
+- [ ] Re-run the two focused iterator tests and `TestStreamJoinRetriesPendingProbeCloseAfterCancellationRecovery` on the latest main. The Stream Join failure remains unresolved pending a run against the current checkout; inspect exact HEAD and focused output before changing its state machine further.
+- [ ] Run adjacent runtime cleanup tests and `go test ./... -json -timeout=300s`; ignore CI.
+- Status: 2/3 changes/checkpoints addressed (67%); no local Go test/gofmt execution in this session and no pass claimed.
