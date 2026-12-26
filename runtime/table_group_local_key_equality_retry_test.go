@@ -1078,20 +1078,18 @@ func TestGroupLocalStreamingResumesDeepNestedKeyEqualityAfterCancellation(t *tes
 // the outer Group cancellation check observes cancellation immediately after
 // the completed comparison returns.
 type groupEqualityBoundaryContext struct {
-	done <-chan struct{}
+	done        <-chan struct{}
 	cancelAtEOF *bool
-	cancelOnce *sync.Once
-	cancel func()
+	cancel      func()
 }
 
 func newGroupEqualityBoundaryContext(cancelAtEOF *bool) *groupEqualityBoundaryContext {
 	done := make(chan struct{})
 	var once sync.Once
 	return &groupEqualityBoundaryContext{
-		done: done,
+		done:        done,
 		cancelAtEOF: cancelAtEOF,
-		cancelOnce: &once,
-		cancel: func() { once.Do(func() { close(done) }) },
+		cancel:      func() { once.Do(func() { close(done) }) },
 	}
 }
 
