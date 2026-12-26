@@ -479,19 +479,19 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 			// Keep the LocalGroup handoff intact while this Next-owned Close
 			// unwinds. The first caller-issued Close is the retry boundary.
 		} else {
-			// LocalGroup itself owns the failed Next-triggered Close attempt.
-			// A caller-issued Close must advance that retained child now rather
-			// than consuming a second, fused-only deferral boundary.
+			// The Next-owned Close was already the first source attempt. This
+			// first caller-issued Close publishes that attempt's diagnostic and
+			// consumes the handoff, but must not retry the source in the same
+			// public Close call. The following explicit Close is the retry.
 			clearTableIteratorCloseAttemptedFromNext(it.inner)
-			attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-			if !pending && stateErr == nil {
-				it.pendingChildErr = nil
+			if pending || stateErr != nil {
+				it.pendingChildErr = errors.Join(
+					diagnostic,
+					stateErr,
+					tableIteratorDeferredCleanupError{},
+				)
 			} else {
-				// Keep the concrete failure from the Next-owned attempt when
-				// this retry only reports the child's pending state. A state probe
-				// cannot reconstruct the source Close error after the fact.
-				it.pendingChildErr = errors.Join(diagnostic, attemptErr, stateErr)
+				it.pendingChildErr = diagnostic
 			}
 		}
 	} else if it.skipChildCloseOnce {
@@ -966,19 +966,19 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 			// Keep the LocalGroup handoff intact while this Next-owned Close
 			// unwinds. The first caller-issued Close is the retry boundary.
 		} else {
-			// LocalGroup itself owns the failed Next-triggered Close attempt.
-			// A caller-issued Close must advance that retained child now rather
-			// than consuming a second, fused-only deferral boundary.
+			// The Next-owned Close was already the first source attempt. This
+			// first caller-issued Close publishes that attempt's diagnostic and
+			// consumes the handoff, but must not retry the source in the same
+			// public Close call. The following explicit Close is the retry.
 			clearTableIteratorCloseAttemptedFromNext(it.inner)
-			attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-			if !pending && stateErr == nil {
-				it.pendingChildErr = nil
+			if pending || stateErr != nil {
+				it.pendingChildErr = errors.Join(
+					diagnostic,
+					stateErr,
+					tableIteratorDeferredCleanupError{},
+				)
 			} else {
-				// Keep the concrete failure from the Next-owned attempt when
-				// this retry only reports the child's pending state. A state probe
-				// cannot reconstruct the source Close error after the fact.
-				it.pendingChildErr = errors.Join(diagnostic, attemptErr, stateErr)
+				it.pendingChildErr = diagnostic
 			}
 		}
 	} else if it.skipChildCloseOnce {

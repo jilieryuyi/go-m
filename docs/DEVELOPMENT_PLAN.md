@@ -1,3 +1,12 @@
+### P10-3818 — Do not retry LocalGroup cleanup inside the first fused-owner Close (2026-12-27)
+
+- [x] Re-analyzed the unchanged failures after P10-3816: the public validator was not taking its `skipChildCloseOnce && handoff` branch in these API pipelines.
+- [x] Located the actual duplicate retry in both fused Distinct Close methods: their `hasLocalGroupNextCloseHandoff` branch cleared the LocalGroup marker and immediately called `closeTableIteratorOnceAttempt`, so the first explicit root Close performed source Close attempt #2 and returned its success instead of attempt #1's failure.
+- [x] Changed both fusion orders to consume the handoff and publish the retained Next-owned diagnostic without invoking child Close. The next explicit Close enters the normal retry branch and advances the source exactly once.
+- [ ] Re-run the three supplied regressions (transient failure, repeated failures, and Next-failure cleanup).
+- [ ] Run adjacent EOF/Group/Distinct tests, Runtime package tests, and full `go test ./...`; ignore CI.
+- Progress: 3/5 checkpoints (60%). Root cause and patch committed; local execution remains blocked because this environment cannot resolve GitHub for a repository checkout.
+
 ### P10-3817 — Include StreamJoin in nested Close provenance traversal (2026-12-27)
 
 - [x] Compared the pending-diagnostic, Close-attempt, LocalGroup-handoff, and clear-handoff walkers against the owned-child topology of `streamJoinIterator`.
