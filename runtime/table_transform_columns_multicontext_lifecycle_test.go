@@ -145,14 +145,14 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 	if transform.workingSet != nil {
 		t.Fatal("temporary working set remained attached after successful row")
 	}
-	// The transformed output row is normalized under the retry context after
-	// the TransformColumns working set has been refunded. Both the source and
-	// outer validating iterators retain their two-column schema indexes until
-	// EOF. Keep those two 128-byte caches separate from the 392-byte normalized
-	// output row that escapes to the caller.
-	const normalizedOutputRowBytes int64 = 112
+	// The transformed output row is normalized under the retry context
+	// after the TransformColumns working set has been refunded. This source is
+	// a counting iterator (not a second validating iterator), so only the
+	// public outer validator retains a two-column schema index. The normalized
+	// two-field output record costs 233 bytes, matching the source row layout.
+	const normalizedOutputRowBytes int64 = 233
 	const validatorSchemaIndexBytes int64 = 2 * 64
-	const retainedValidatorSchemaIndexes int64 = 2 * validatorSchemaIndexBytes
+	const retainedValidatorSchemaIndexes int64 = validatorSchemaIndexBytes
 	if got := retryOwner.BytesConsumed(); got != normalizedOutputRowBytes+retainedValidatorSchemaIndexes {
 		outerIndexBytes := reservationBytes(validating.indexReservation)
 		sourceIndexBytes, sourcePublishedBytes := int64(0), int64(0)
@@ -187,8 +187,8 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 	}{
 		"undersized": {undersized, 0},
 		"canceled":   {canceledOwner, normalizedSourceRowBytes - sourceSchemaIndexBytes},
-		// EOF closes both validating iterators, releasing their schema
-		// indexes. Only the normalized output row remains with the caller.
+		// EOF closes the one public validating iterator, releasing its schema
+		// index. Only the normalized output row remains with the caller.
 		"retry":      {retryOwner, normalizedOutputRowBytes},
 		"final":      {finalOwner, 0},
 	} {
