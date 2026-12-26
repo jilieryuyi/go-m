@@ -905,3 +905,12 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 
 - [x] Re-fetched the committed `main` versions and verified both fused Close branches contain the same one-shot diagnostic handoff, and the nested Validator branch now gates early return on actual Close-attempt provenance. Confirmed the four commits touch only the two existing production files and this plan; no new test files were created.
 - Progress update: 4/6 checkpoints (67%). Static source/commit verification is complete; focused Go tests, gofmt, and full-suite validation remain blocked until an executable local checkout is available.
+
+
+### P10-3793 follow-up — Assert fused EOF handoff state at every Close boundary (2026-12-27)
+
+- [x] Strengthened the existing `TestFusedDistinctEOFConsumesDeferredChildCloseAtDistinctBoundary` in `runtime/table_pipeline_fusion_test.go` for both fusion orders. After the first Close it now verifies the synthetic diagnostic is retained, the fused one-shot marker is consumed, the child remains owned, and the child Close count is still zero.
+- [x] The same regression now checks that the second Close performs exactly one child attempt and retains ownership after its failure, while the third Close settles cleanup and removes pending ownership. Kept the coverage in the existing fusion test file; no new test file added.
+- [x] Re-fetched the updated test source and corrected the assertions to use the existing safe cleanup-state probe (`tableIteratorCleanupPendingSafely`) rather than an undefined helper. Static source verification only.
+- [ ] Run both fused Distinct subtests and `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF` on a local checkout; then run adjacent regressions, gofmt, and the full local suite. Ignore CI.
+- Progress: 3/4 checkpoints (75%). Regression assertions now inspect all three caller-visible boundaries, but tests and gofmt have not been executed through GitHub.
