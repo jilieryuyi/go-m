@@ -1905,7 +1905,7 @@
 
 ### P10-3554 — Strip terminal read causes when caching detached child Close results (2026-12-26)
 
-- [x] Align the Join→SelectColumns→Filter and Window→Filter→SelectColumns→Distinct plan assertions with the current logical operation name SelectColumns; preserve runtime behavior.
+- [x] Align the Filter→SelectColumns→Join and Distinct→SelectColumns→Filter→Window plan assertions with the current logical operation name SelectColumns; preserve runtime behavior.
 - [x] Fix closeTableIteratorOnceAttemptWithNestedStats: when a child has completed cleanup and is detached, remove its stable terminal read cause from the child's aggregate Close result before caching the parent's CloseError; then merge the child's nested cleanup-only diagnostic.
 - [x] Add TestCloseHelperDoesNotCacheDetachedChildTerminalCause in runtime/table_stats_test.go to exercise the exact detach/cache boundary; retain the existing composed-pipeline acceptance regression.
 - [ ] Run the three newly reported tests plus the focused CloseError regression and full go test ./... against exact current main. Go execution is unavailable in this GitHub-only workspace; CI ignored.
