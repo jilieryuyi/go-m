@@ -5312,3 +5312,13 @@
 - [x] Strengthen aggregation-failure replay coverage: assert each independent cause appears exactly once and neither the aggregation callback nor source Close is repeated by closed-Next replay.
 - [ ] Run the three reported regressions, adjacent Local Group/GroupLazy close and cancellation tests, gofmt, and full `go test ./... -json -timeout=300s` on exact current main. This session has no executable local Go checkout; no test or formatting pass is claimed. Ignore CI.
 - Status: implementation and colocated expectation correction committed (4/5, 80%); exact-HEAD executable validation pending. Commits: runtime replay fix `8e60fbd0e4f38598cd2c1d080ab11327b05716cf`, terminal snapshot invalidation `49a708def93462356c8dd52a1da408a00135304a`, test expectation `39f34172e008be91c1ba0e652a5945016d094063`, repeated-replay assertion `25aebbc51ee1c3faeb31663dda84889e8044e50d`, aggregation replay side-effect assertion `47a4816a53b7ebab3cdc9f889ffcb69526b7272d`. Follow-up 84 supersedes follow-up 83's earlier EOF-only replay expectation.
+
+
+### P10-3608 follow-up 86：Group 参数校验、哈希索引统计与 Close 错误身份
+
+- [x] 根据最新 `go test ./... -json -timeout=300s` 报告（268 个失败用例）定位并修复 `TestGroupLocalStreamingValidatesArguments`：`GroupLocalStreamingWithContext` 在创建/保留 schema 资源前拒绝空 key 列表。
+- [x] 修正 Blocking Group 哈希索引工作集核算：每个不同分组除编码 key 和桶元数据外，还保留一个 machine-word group index；按每组额外 8 字节计入预留与 `GroupHashIndexBytes` 统计。
+- [x] 修正 Local Group Close 的单错误返回语义：使用 `joinTableIteratorCloseErrors`，无独立错误需要合并时直接返回原错误对象，保持调用方的错误身份比较兼容；多个独立清理错误仍合并。
+- [x] 更新同文件统计测试注释，明确 8 字节是每个不同分组的 map value，而不是每一输入行。
+- [ ] 在精确 main HEAD 上执行空 key 校验、Blocking Group 统计、Close 幂等/错误身份及相邻 Local Group 清理回归；运行 gofmt 和完整 `go test ./... -json -timeout=300s`。本会话无法访问可执行本地 Go 工作树，未声称测试或格式化通过；忽略 CI。
+- 状态：三项代码修复及测试注释已提交（4/5，80%）；精确 HEAD 可执行验证待完成。提交：`e1a5b5279eb4c14425673e29abd49466c732c203`、`340a9e5157ecd96cc5d5f33aa953c43b6fa0d172`、`b50720c43ff16dcf15755f9a3b39110982787238`。
