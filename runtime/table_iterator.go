@@ -3695,6 +3695,12 @@ func invokeTableDistinctComparer(comparer, left, right Value, context *Evaluatio
 	return value, nil
 }
 
+var errDistinctReservationReleaseRecovered = fmt.Errorf(
+	"%w: %w",
+	ErrTableRetainedResourceCleanup,
+	errors.New("Distinct retained resource release recovered"),
+)
+
 type distinctTableIterator struct {
 	inner                  TableRowIterator
 	keyNames               []string
@@ -4362,10 +4368,13 @@ func (it *distinctTableIterator) releaseState() error {
 			it.resourceReservation = nil
 		}
 	}
-	// A successful retry clears the current refund failure completely. Keep
-	// resourceReleaseHistoryErr only for parent diagnostic filtering through
-	// tableIteratorRecoveredReservationCloseDiagnostic; it is not a new
-	// cleanup failure and must not make a successful direct Close fail.
+	// Once a failed refund has been repaired, stop replaying its low-level
+	// accounting error but keep a stable recovery classification for direct
+	// Close callers. Parent owners can remove both the original attempt and
+	// this recovery marker after detaching the completed Distinct child.
+	if it.resourceReservation == nil && it.resourceReleaseHistoryErr != nil {
+		cleanupErr = appendTableIteratorCloseError(cleanupErr, errDistinctReservationReleaseRecovered)
+	}
 	it.resourceReleaseErr = cleanupErr
 	// Drop ordinary transient references even if either retained-resource
 	// cleanup failed; the corresponding owner objects above remain reachable.
@@ -4390,10 +4399,10 @@ func (it *distinctTableIterator) tableIteratorRecoveredReservationCloseDiagnosti
 	if it == nil || it.resourceReservation != nil {
 		return nil
 	}
-	// Parent owners cached the original failed attempt, not the later
-	// recovery marker. Return exactly that original diagnostic so filtering
-	// can remove it without trying to match a synthetic joined aggregate.
-	return it.resourceReleaseHistoryErr
+	// Parent owners may have cached either the original failed attempt or
+	// the stable recovery marker returned after a successful refund retry.
+	// Exclude both reservation-only diagnostics once the token is released.
+	return errors.Join(it.resourceReleaseHistoryErr, errDistinctReservationReleaseRecovered)
 }
 
 func (it *distinctTableIterator) tableIteratorCleanupPending() bool {
