@@ -582,3 +582,11 @@ Static review only. Go tests and gofmt remain unrun because the GitHub editing i
 ### P10-3790 follow-up
 
 A final control-flow review found that the post-Close fused handoff was being re-armed correctly, but `finish` still returned nil immediately when the internal Close itself returned nil. That would hide the synthetic retained-cleanup diagnostic from the caller. Follow-up commit `e4bcfb5a07a8dae7fa353cee6f11cbfd5c883600` now returns the cleanup-only diagnostic whenever the child remains attached with a published pending handoff. Runtime tests remain unexecuted; CI remains ignored.
+
+
+
+## 2026-12-27 — P10-3791: Separate synthetic EOF handoffs from concrete retained-resource failures
+
+The latest local failures exposed two distinct issues. First, cleanup-only errors propagated through the fused Distinct branch did not reliably leave an outer Validator handoff; the propagation path now explicitly mirrors the fused owner's active marker and retains the diagnostic. Second, nested EOF finalization used `errors.Is(ErrTableRetainedResourceCleanup)` to classify both concrete retained-resource failures and the synthetic deferred marker (which also unwraps to that sentinel). That caused the nested retry loop to return early without reaching the leaf. The code now preserves only concrete retained-resource failures for caller retry and lets a pure synthetic marker advance through the nested EOF retry helper.
+
+Commit: `c97f96c4e4eff2a4141e9a9d9b1ae9b075beb682`. No Go test or gofmt execution is available through the GitHub editing interface; CI remains ignored.
