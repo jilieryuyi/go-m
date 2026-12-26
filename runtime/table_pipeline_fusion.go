@@ -245,9 +245,11 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 					// Pending state alone does not prove a prior Close attempt.
 					// Preserve a one-shot skip only when the child chain exposes
 					// that provenance; otherwise the first caller Close must run.
-					if hasTableIteratorCloseAttempted(it.inner) {
-						it.skipChildCloseOnce = true
-					}
+					// A clean EOF with retained cleanup state publishes a distinct
+					// fused-owner boundary even when the child has no attempt-state
+					// contract. The first caller Close consumes this handoff; the
+					// next explicit Close performs the actual child retry.
+					it.skipChildCloseOnce = true
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
 					return Value{}, false, joinCleanupOnlyError{err: diagnostic}
 				}
