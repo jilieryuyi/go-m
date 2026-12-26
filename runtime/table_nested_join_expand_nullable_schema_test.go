@@ -58,6 +58,11 @@ func TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds(t *te
 			if joinErr != nil {
 				t.Fatal(joinErr)
 			}
+			// NestedJoin is eager; assert its right-only row before expansion
+			// so a failure can be attributed to NestedJoin or Expand precisely.
+			if joined.RowCount() != test.wantRows {
+				t.Fatalf("nested join row count = %d, want %d", joined.RowCount(), test.wantRows)
+			}
 			expanded, expandErr := joined.ExpandTableColumn(NewEvaluationContext(),
 				"matches", []string{"rightPayload"}, []string{"rightPayload"})
 			if expandErr != nil {
