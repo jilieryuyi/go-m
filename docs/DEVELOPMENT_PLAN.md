@@ -24,5 +24,6 @@
 - [x] Honor explicit cleanup-state evidence at Validating EOF even when the child lacks a Close-attempt marker; keep the first Close deferred and let the next explicit owner Close retry it.
 - [x] Extend the existing fusion regression to cover completed and pending descendants through nested validating/deferred and adjacent iterator-owner wrappers.
 - [x] Add an EOF compatibility fallback that reads the immediate child's legacy boolean `tableIteratorCleanupPending()` signal when the recursive safe probe reports no pending state; reuse it for EOF deferral, post-Close checks, and deferred-marker retries. The existing regression stays in `runtime/table_iterator_test.go`.
+- [x] Release the fused Project/Filter/Distinct source-row ownership checkpoint before closing/detaching the child; retain the child and retry the row refund if release fails. Extend the existing retryable-pending-row regression to assert cleanup state is clear after successful Close.
 - [ ] Run gofmt, the focused validator EOF regressions, adjacent Window/fused cleanup tests, and the local full suite; ignore all CI results.
 - Status: 5/6 checkpoints complete (83%); fused cleanup-state probes now distinguish ownership references from real child cleanup, focused/local executable validation remains pending. No test pass claimed.
