@@ -11836,3 +11836,26 @@ func TestFusedDistinctCloseAttemptStateIncludesDeferredChildBoundary(t *testing.
 	}
 }
 
+
+func TestWindowCleanEOFRetainsPendingChildAsCleanupOnly(t *testing.T) {
+	child := &p103704NilClosePendingIterator{pending: true}
+	window := &windowTableIterator{inner: child}
+
+	firstErr := window.finish(nil)
+	var cleanupOnly joinCleanupOnlyError
+	if !errors.As(firstErr, &cleanupOnly) || !errors.Is(firstErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("clean EOF finish=%v, want retryable cleanup-only diagnostic", firstErr)
+	}
+	if child.calls != 1 || !child.pending || window.inner != child {
+		t.Fatalf("after clean EOF: child Close calls=%d pending=%t inner=%T, want 1/true/retained",
+			child.calls, child.pending, window.inner)
+	}
+	if err := window.Close(); err != nil {
+		t.Fatalf("explicit cleanup retry=%v, want nil", err)
+	}
+	if child.calls != 2 || child.pending || window.inner != nil || window.tableIteratorCleanupPending() {
+		t.Fatalf("after retry: child Close calls=%d pending=%t inner=%T cleanupPending=%t, want 2/false/detached",
+			child.calls, child.pending, window.inner, window.tableIteratorCleanupPending())
+	}
+}
+
