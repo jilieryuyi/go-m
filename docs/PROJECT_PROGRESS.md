@@ -4322,3 +4322,11 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Parent exclusion hooks now expose the exact original failed refund cause instead of joining it with a synthetic recovery marker. Direct Close retains its separate stable recovery classification.
 - Fused Project-Distinct, Filter-Project-Distinct, and Filter-Then-Project-Distinct wrappers now forward nested Distinct refund history to parent cleanup.
 - Source commits: `0539e2e3925153f6a0549605916219628956d2d1`, `0b9670b867ca2bf73391d730db979f146d7303d3`, `73c264921f357f16a9217513002b46d2ff42582a`, `4663e04dd7e4d48c71cc27a7ccfc5c4c88bd1206`. Runtime tests remain unrun; no pass claimed. CI ignored.
+
+
+## 2026-12-26 — P10-3628: Clean Distinct Close after refund recovery
+
+- Removed the synthetic recovered-refund marker from Distinct's returned cleanup error. Successful resource refund retry now yields nil from direct Distinct and Project-Distinct Close.
+- Retained the original refund-history cause and the reservation-specific parent-filtering hook; parent wrappers can suppress stale cached refund history while preserving independent child/Equality diagnostics.
+- Reused the existing Distinct retry and child-plus-local-resource retry tests. No new test file; assertions unchanged.
+- Runtime commit: `b18c5e5563c40b6345b22d278a8efb2e316dcdbe`. Executable Go tests and gofmt remain pending; no pass claimed. CI ignored.
