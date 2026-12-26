@@ -42,8 +42,18 @@ func TestGroupLocalStreamingRetainedReservationTransfersAcrossRetry(t *testing.T
 	if reservation == nil || reservation.Bytes() != 72 || reservation.Context() != first {
 		t.Fatalf("retained reservation=%#v, want 72 bytes for retained row and key checkpoints owned by first context", reservation)
 	}
-	if first.BytesConsumed() != 72 {
-		t.Fatalf("first context bytes=%d, want 72", first.BytesConsumed())
+	validator := iterator.(*validatingTableIterator)
+	indexBytes := int64(0)
+	if validator.indexReservation != nil {
+		indexBytes = validator.indexReservation.Bytes()
+		if validator.indexReservation.Context() != first {
+			t.Fatalf("validator schema-index owner=%p, want first context %p (bytes=%d)", validator.indexReservation.Context(), first, indexBytes)
+		}
+	}
+	wantFirstBytes := reservation.Bytes() + indexBytes
+	if got := first.BytesConsumed(); got != wantFirstBytes {
+		t.Fatalf("first context bytes=%d, want Group retained token %d + validator schema-index token %d = %d",
+			got, reservation.Bytes(), indexBytes, wantFirstBytes)
 	}
 
 	tooSmall := NewEvaluationContextWithLimits(nil, 100, 71)
