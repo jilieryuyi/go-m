@@ -48,7 +48,7 @@ func (it *windowTableIterator) finish(err error) error {
 	// retryTableIteratorEOFCleanup clears stale Next provenance and advances
 	// distinct Close attempts, while retaining genuinely pending cleanup.
 	var closeAttemptErr error
-	if err == nil || (cleanupOnly && isTableIteratorDeferredCleanupError(err)) {
+	if cleanupOnly && isTableIteratorDeferredCleanupError(err) {
 		closeAttemptErr = retryTableIteratorEOFCleanup(it, err)
 	} else {
 		closeAttemptErr = it.Close()
