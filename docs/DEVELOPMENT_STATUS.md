@@ -5923,3 +5923,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - 再次静态检查当前 `main`：`validatingTableIterator.next` 在非取消 context 下调用 reservation subtree walker；walker 仅在 outer validator 的直接 child 是 `localGroupStreamingIterator` 时跳过 outer index，LocalGroup 分支迁移自己的 retained reservation 并递归其 Join child。未发现可证明的另一条路径会更改该 outer token owner，因此不增加推测性生产改动。
 - 当前已知 sparse-row 与 Window stats 失败日志均早于 `bdc403b0`、`523b2a80` 的生产修复提交；本轮没有新的用户测试结果，不能判断它们是否仍复现。
 - 最新 main HEAD：`02c8575c4f87528f87adc93cc1742b2f1ae5afb5`。本轮仅远程 GitHub 读取/编辑；未运行 gofmt、Go tests、race 或 vet。CI 忽略。
+
+## 2026-12-26 continuation — normalized pending-row transfer ownership
+
+- 用户反馈 `TestValidatingIteratorRetriesRejectedPendingRowTransfer` 与 sparse lazy normalization test 失败。源码复核确认 transfer walker 原先无条件收集 validator schema token（仅 LocalGroup root 除外），与 normalized pending row 测试要求冲突。
+- 已提交 `df5ae5ee`：只有 `pendingRowNormalized == false` 的 validator 才把 schema index token 加入 transfer 集合；已 normalized 的 pending row 只迁移 row reservation，schema cache 继续由创建它的 context 计费。Raw pending row 仍可连同 schema index 一起迁移。
+- 当前 main 的 sparse normalization transient error 分支（`runtime/table_iterator.go` normalization error handling）确实只调用 `releaseTableIteratorTransientCaches(it.inner)`，保留当前 validator 的 schema index。用户日志仍显示该断言失败，但未提供本地 HEAD，尚不能确认其运行的是包含 `bdc403b0` 的源码。
+- Window/Filter/Project `CloseError` 仍需继续追踪；`tableIteratorStableTerminalError` 能遍历 `transformColumnsTableIterator`，但 nested stats close traversal 对实际 wrapper 链的覆盖仍需核实。
+- 最新生产修复提交：`df5ae5ee9bd8f36ca54ab779a7da648d1b56d91f`。未运行 Go tests、gofmt、race 或 vet；CI 忽略。
