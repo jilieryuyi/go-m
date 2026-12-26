@@ -6988,3 +6988,9 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Aligned the direct Close marker with the reservation-specific parent filtering hook. Updated the existing table_iterator_test.go fake child to implement the exact narrow hook and strengthened the recovered-category assertion. No new test file.
 - Commits: runtime fdaaa00a6ed60e058ca35f122949ea611a1b5ef9; tests b0ac6e8185bfe7fc437cfbd658bcc3239a76b402.
 - Plan P10-3624 added. Go tests, gofmt, and full suite remain unrun in this GitHub-only workspace; no pass claimed. CI ignored.
+
+## 2026-12-26 — P10-3624 validation environment check
+
+- Reconfirmed remote main HEAD before validation: 8267d1a5276d33cc7de5aaf9326e5d1ef875d453.
+- Checked the available execution environment: Go is installed, but no go-m checkout is mounted; attempting to clone the repository fails because github.com cannot be resolved from this runtime.
+- Therefore the focused tests, gofmt, and full suite still cannot be executed here. This is an environment limitation, not a passing test result. No additional production/test edits were made without new runtime evidence; CI remains ignored.
