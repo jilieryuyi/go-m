@@ -288,3 +288,12 @@
 - Extended the existing `TestTableIteratorNestedStatsCloseErrorCapturesDistinctCleanup` in `runtime/table_stats_test.go` with detached Distinct and ProjectDistinct joined-error cases. The tests require the child Close cause to remain and the terminal read cause to be absent. No new test file and no weakened assertions.
 - Commits: `622c425b5d709c2e2e8545f9f004e08387d1345f` (regression coverage), `7f1d6889ae16157bf53b9593244a015a6ec98f2c` (Stats filtering).
 - Source-level audit only: this environment cannot run gofmt or Go tests. P10-3729 remains 5/6 pending local focused and full-suite verification; ignore CI results.
+
+## 2026-12-27 — P10-3729 follow-up: detached Condition and fused Distinct Stats
+
+- Continued auditing `tableIteratorNestedStatsCloseError` for iterator owners that cache child Close diagnostics after detaching the child. Found three missing paths: `conditionTableIterator`, `filterProjectDistinctTableIterator`, and `filterThenProjectDistinctTableIterator`.
+- Condition now reports its cached detached child Close diagnostic after excluding its stable terminal read cause. While the child remains attached, recursive child inspection remains authoritative.
+- Both fused Filter/Project/Distinct wrappers now report detached child Close diagnostics and completed Distinct resource-release errors, while suppressing terminal read causes and deferring resource-release diagnostics until the wrapper has no pending cleanup ownership.
+- Extended the existing `TestTableIteratorNestedStatsCloseErrorCapturesDistinctCleanup` with detached Condition and both fused-wrapper cases. The fused cases also assert that independent Distinct resource-release errors remain visible. No new test file and no weakened assertions.
+- Commits: `b9497b38c67b9c1b620bc468c9a593949b2218fd` (Stats paths), `2acc910b89effed025e544381bf95216d279c2cf` (regression cases), `dc38329b0271955fe80326aa65e9a5bbe4791d79` (shared error causes in tests), `2511995e7c2be649b796987ebed2ebd52737875e` (test block structure).
+- Source-level review only; local gofmt and Go tests are unavailable. P10-3729 remains 5/6 pending local focused and full-suite verification. Ignore CI results.
