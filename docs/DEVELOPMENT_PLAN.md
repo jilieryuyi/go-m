@@ -4562,3 +4562,10 @@
 - [ ] Run focused tests and full Go verification (including gofmt); this GitHub-only session cannot execute Go, so runtime verification remains pending and no pass is claimed. Ignore CI.
 - Status: all three reported failure paths now have targeted code changes and regression assertions; runtime verification pending.
 - Commit: 573b3801511a2a76f936cc7bae744b1cd9b3a53a.
+### P10-3608 follow-up 7 — place the schema reservation commit at the Local Group publication boundary (2026-12-26)
+
+- [x] Correct the reservation commit point so schemaReservation.Detach() is executed only by GroupLocalStreamingWithContext after the LazyTable and plan metadata are successfully published.
+- [x] Remove the misplaced reference from GroupLazy; the GroupLazy constructor continues using its independent staging reservation and is unchanged.
+- [x] Re-fetch and verify exactly one schemaReservation.Detach() remains, inside GroupLocalStreamingWithContext; GroupLazy contains no reference to that Local-only token.
+- [ ] Runtime tests and gofmt remain pending because this session cannot execute Go. No test pass is claimed; ignore CI.
+- Commit: b9f58e24ca32be51e32a3255535ba3d7f79c0561.
