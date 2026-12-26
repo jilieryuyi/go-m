@@ -6320,3 +6320,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Rechecked the reported matching-rows/remove-rows/reverse-rows failures against current `main`. The current `runtime/table_iterator_test.go` blob is `8f9c7de58b016758258fbb1f33510af28f50c198`; its successful-retry switch contains all three concrete wrapper cases, and the failure assertion is currently at line 978 (the supplied report points to line 972).
 - This source/line mismatch indicates the supplied test output was produced from a different or older checkout than the current `main` snapshot. Do not change production Close behavior or duplicate the already-committed switch cases based on that stale-source report.
 - P10-3598 remains 3/4: the source correction is present on main, but exact-main local focused/full Go verification is still required. The GitHub session cannot execute Go commands; CI remains ignored.
+
+
+## 2026-12-26 continuation — Audit remaining Materialize rollback-token call sites
+
+- Audited the five remaining internal `materializeWithReservation` call sites in `runtime/table.go`: `groupWithStats` (Group), `AggregateTableColumn`, lazy-input `sortBy` (Sort), lazy-input `RemoveColumnsWithContext`, and lazy-input `Distinct`.
+- All five share the same unsafe ordering: they inspect/return the materialization error before registering the returned snapshot reservation for cleanup. Their successful paths release the snapshot later, but a failed internal rollback can return a live token that has no owner after the immediate error return.
+- Did not apply a superficial second `Release` attempt or `Detach`: either can still lose a live token if the refund fails persistently, and detaching would preserve the charge rather than prove cleanup. A durable context-owned cleanup handoff needs a defined retry/lifecycle boundary before changing these APIs.
+- P10-3597 updated to 5/8 (63%): five call sites audited; durable handoff design, five regressions, and local verification remain.
+- The latest wrapper failure report still points to a different source line than current main; current main already has the three successful-retry type cases. No duplicate patch or production Close change made. CI ignored; Go commands not run.
