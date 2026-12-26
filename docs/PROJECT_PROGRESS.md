@@ -1,3 +1,10 @@
+## 2026-12-26 — P10-3674: Restore LocalGroup close provenance fields
+
+- [x] Identified that the compile failure was a struct-field placement mismatch: `closeCallFromNext` and `lastCloseWasNext` were present on another iterator type but absent from `localGroupStreamingIterator`.
+- [x] Added both fields to the correct LocalGroup struct. Kept `closeAttemptedFromNext` separate because it tracks durable child-close attempt provenance, while the new active-call marker is transient and the snapshot marker records the previous Close publication source.
+- [ ] Run gofmt and `go test ./runtime`, then rerun the three regressions from P10-3673 and the full suite on exact main.
+- Status: 2/3 checkpoints complete (66.7%). Source committed; no local Go execution available. CI ignored.
+
 ## 2026-12-26 — P10-3673: LocalGroup nested cleanup retry and diagnostic alignment
 
 - [x] Confirmed the three failing tests and traced their assertions to LocalGroup Close provenance, deferred child retry, completed Equality diagnostics, and reservation recovery classification.
