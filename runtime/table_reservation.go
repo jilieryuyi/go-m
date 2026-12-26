@@ -236,9 +236,8 @@ func transferRetainedReservations(reservations []*retainedByteReservation, conte
 		}
 	}()
 
-	var source *EvaluationContext
-	var total int64
 	const maxInt64 = int64(^uint64(0) >> 1)
+	sourceBytes := make(map[*EvaluationContext]int64)
 	for _, reservation := range locked {
 		if reservation.released || reservation.bytes == 0 {
 			continue
@@ -246,24 +245,17 @@ func transferRetainedReservations(reservations []*retainedByteReservation, conte
 		if reservation.context == nil {
 			return fmt.Errorf("retained reservation has bytes without an owner context")
 		}
-		if source == nil {
-			source = reservation.context
-		} else if source != reservation.context {
-			return fmt.Errorf("retained reservations have multiple source contexts")
+		owner := reservation.context
+		if owner == context {
+			continue
 		}
-		if total > maxInt64-reservation.bytes {
+		if sourceBytes[owner] > maxInt64-reservation.bytes {
 			return fmt.Errorf("retained reservation transfer size overflow")
 		}
-		total += reservation.bytes
+		sourceBytes[owner] += reservation.bytes
 	}
-	if source != nil && source != context && total > 0 {
-		if err := source.transferBytesTo(context, total); err != nil {
-			return fmt.Errorf("transfer retained reservations: %w", err)
-		}
-	} else if source == nil && total > 0 {
-		if err := context.consumeBytes(total); err != nil {
-			return fmt.Errorf("transfer retained reservations: %w", err)
-		}
+	if err := context.transferBytesFromMany(sourceBytes); err != nil {
+		return fmt.Errorf("transfer retained reservations: %w", err)
 	}
 	for _, reservation := range locked {
 		if !reservation.released {
