@@ -4050,6 +4050,16 @@ func (it *projectDistinctTableIterator) next(context *EvaluationContext, ownSour
 			it.stats.addOperatorElapsed("Distinct", elapsed)
 		}
 	}()
+	// A comparer may have completed its decision immediately before
+	// cancellation. Its callback tuple remains retained by Distinct even
+	// though the pending decision prevents the comparer from being invoked
+	// again; move that tuple with the retained index before committing it.
+	if err := transferTableIteratorCallbackReservations(it.distinct.callbackArgumentReservations, context); err != nil {
+		if isTransientEvaluationError(err) {
+			return Value{}, false, err
+		}
+		return Value{}, false, it.fail(err)
+	}
 	// The fused wrapper owns the same retained distinct index. Rebind it
 	// even when this call only resumes a pending decision or reaches EOF.
 	if err := it.distinct.reserveResource(context, tableResourceDistinctHashIndex, 0); err != nil {
@@ -4231,12 +4241,22 @@ func (it *distinctTableIterator) reserveResource(context *EvaluationContext, kin
 			return err
 		}
 	} else if bytes == 0 {
-		// A zero-byte rebind is only an ownership transfer. Keep the existing
-		// token stable so callers and cleanup paths continue to observe the
-		// same reservation object after a successful context switch.
-		if err := it.resourceReservation.Transfer(context); err != nil {
+		// Rebind by acquiring a destination-owned token before releasing the
+		// old one. This preserves atomic failure semantics while making the
+		// previous token observably empty after a successful handoff.
+		previous := it.resourceReservation
+		previousBytes := previous.Bytes()
+		reservation := newRetainedByteReservation(context)
+		if err := reservation.Reserve(previousBytes); err != nil {
 			return err
 		}
+		if err := previous.Release(); err != nil {
+			if rollbackErr := reservation.Release(); rollbackErr != nil {
+				return errors.Join(err, fmt.Errorf("Distinct retained reservation transfer rollback: %w", rollbackErr))
+			}
+			return err
+		}
+		it.resourceReservation = reservation
 	} else {
 		// When new retained bytes are added during a context switch, reserve
 		// the combined balance before releasing the old token. This keeps a
