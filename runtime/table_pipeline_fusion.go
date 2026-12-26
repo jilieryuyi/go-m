@@ -322,12 +322,11 @@ func (it *filterProjectDistinctTableIterator) fail(err error) error {
 	// A descendant may already have attempted Close while producing this
 	// terminal Next error. Defer that child's retry until the caller's next
 	// explicit Close so one Next propagation cannot consume two attempts.
-	if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
-		// Next has already entered the child's terminal path. Defer cleanup
-		// to the caller's explicit Close boundary even when a validating
-		// wrapper hides the descendant's one-shot close provenance marker.
-		it.skipChildCloseOnce = true
-		it.pendingChildErr = err
+	if hasTableIteratorCloseAttempted(it.inner) {
+		if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
+			it.skipChildCloseOnce = true
+			it.pendingChildErr = err
+		}
 	}
 	return joinTableIteratorCloseErrors(err, it.Close())
 }
@@ -371,7 +370,13 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 
 	}
 	if it.skipChildCloseOnce {
-		it.skipChildCloseOnce = false
+		// Keep the deferral armed across Next's internal Close propagation
+		// and the first explicit retry after a terminal read failure. The
+		// outer validator clears descendant provenance on the following
+		// explicit Close. EOF cleanup has no terminalErr and retries at once.
+		if it.terminalErr == nil {
+			it.skipChildCloseOnce = false
+		}
 	} else {
 		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	}
@@ -644,12 +649,11 @@ func (it *filterThenProjectDistinctTableIterator) fail(err error) error {
 	// A descendant may already have attempted Close while producing this
 	// terminal Next error. Defer that child's retry until the caller's next
 	// explicit Close so one Next propagation cannot consume two attempts.
-	if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
-		// Next has already entered the child's terminal path. Defer cleanup
-		// to the caller's explicit Close boundary even when a validating
-		// wrapper hides the descendant's one-shot close provenance marker.
-		it.skipChildCloseOnce = true
-		it.pendingChildErr = err
+	if hasTableIteratorCloseAttempted(it.inner) {
+		if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
+			it.skipChildCloseOnce = true
+			it.pendingChildErr = err
+		}
 	}
 	return joinTableIteratorCloseErrors(err, it.Close())
 }
@@ -693,7 +697,13 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 
 	}
 	if it.skipChildCloseOnce {
-		it.skipChildCloseOnce = false
+		// Keep the deferral armed across Next's internal Close propagation
+		// and the first explicit retry after a terminal read failure. The
+		// outer validator clears descendant provenance on the following
+		// explicit Close. EOF cleanup has no terminalErr and retries at once.
+		if it.terminalErr == nil {
+			it.skipChildCloseOnce = false
+		}
 	} else {
 		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	}
