@@ -320,7 +320,8 @@ func (it *expandListColumnIterator) finish(err error) error {
 }
 
 func (it *expandListColumnIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.items != nil || it.workingSet != nil || it.pendingRowOwner != nil
+	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
+	return childPending || childStateErr != nil || it.items != nil || it.workingSet != nil || it.pendingRowOwner != nil
 }
 
 func (it *expandListColumnIterator) Close() error {
