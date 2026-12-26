@@ -723,6 +723,14 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 			it.indexReleaseErr,
 			it.pendingRowReleaseErr,
 		)
+		// A detached child has completed its Close attempt. Its cleanup
+		// diagnostic is then permanent and must be exposed separately from
+		// the validating iterator's terminal Next error. While the child is
+		// still attached, pendingChildErr remains attempt-local and is retried
+		// by the next Close rather than published as a stable CloseError.
+		if it.inner == nil {
+			local = appendTableIteratorCloseError(local, it.pendingChildErr)
+		}
 		child = it.inner
 	case *windowTableIterator:
 		// Window may retain a joined terminal Next+Close result in closeErr
