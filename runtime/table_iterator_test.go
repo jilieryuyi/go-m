@@ -408,19 +408,19 @@ func TestFusedDistinctEOFRetryReachesNestedValidatingSource(t *testing.T) {
 			if !ok {
 				t.Fatalf("root type=%T, want validating iterator", root)
 			}
+			var fusedHandoff func() bool
+			switch fused := outer.inner.(type) {
+			case *filterThenProjectDistinctTableIterator:
+				fusedHandoff = func() bool { return fused.skipChildCloseOnce }
+			case *filterProjectDistinctTableIterator:
+				fusedHandoff = func() bool { return fused.skipChildCloseOnce }
+			default:
+				t.Fatalf("outer child type=%T, want fused distinct iterator", outer.inner)
+			}
 			assertFusedHandoff := func(want bool) {
 				t.Helper()
-				switch fused := outer.inner.(type) {
-				case *filterThenProjectDistinctTableIterator:
-					if fused.skipChildCloseOnce != want {
-						t.Fatalf("fused filter-project-distinct skipChildCloseOnce=%t, want %t", fused.skipChildCloseOnce, want)
-					}
-				case *filterProjectDistinctTableIterator:
-					if fused.skipChildCloseOnce != want {
-						t.Fatalf("fused project-filter-distinct skipChildCloseOnce=%t, want %t", fused.skipChildCloseOnce, want)
-					}
-				default:
-					t.Fatalf("outer child type=%T, want fused distinct iterator", outer.inner)
+				if got := fusedHandoff(); got != want {
+					t.Fatalf("fused skipChildCloseOnce=%t, want %t", got, want)
 				}
 			}
 			assertFusedHandoff(true)
