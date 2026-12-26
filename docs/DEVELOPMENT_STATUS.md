@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3668: Keep recovered LocalGroup refund diagnostics attempt-local
+
+- New regressions traced to over-promoting refund history: the closed-Next path set `reservationRecoveryDiagnosticRequired` for any historical refund, causing successful retry Close calls to replay a recovered marker. A second trigger tied to completed Equality diagnostics also polluted Equality-only results.
+- Removed the unconditional flag mutation from closed Next and removed the Equality-completion trigger. The narrower Close-time snapshot handling remains for further verification against the earlier closed-Next regressions.
+- Commit: `d37a282ea5b9fd3200aa6aa62a3667ef79026dc0` (remove broad Next promotion); `33d78bedcb70972048c6edcf38e0824b84d61135` (remove Equality-only promotion).
+- Existing regression tests reused; no new test file.
+- Validation pending: cannot run gofmt or Go tests in this GitHub-only environment. No pass claimed; CI ignored.
+- P10-3668: 3/4 (75%).
+
 ## 2026-12-26 — P10-3667: Preserve LocalGroup deferral ownership and refund history
 
 - Root cause for repeated Source.Close: an outer `validatingTableIterator.Close` recursively cleared descendant Next-close markers, including LocalGroup's marker, before LocalGroup could apply its staged deferral protocol. The generic clear helper now stops at LocalGroup; LocalGroup owns clearing its descendants at its retry boundary.
