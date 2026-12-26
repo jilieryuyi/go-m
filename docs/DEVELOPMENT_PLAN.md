@@ -1,3 +1,10 @@
+### P10-3685 — Correct terminal validator deferral and recovered-refund reporting (2026-12-26)
+
+- [x] On the first explicit Close after a terminal Next failure, make the outer validating iterator consume its own deferral without invoking the child Close a second time; retain descendant provenance until the next explicit retry.
+- [x] Do not promote a previously failed reservation refund to a permanent recovery diagnostic merely because a later explicit Close sees a pending child diagnostic. Only classify refund/child failures when both are produced by the same explicit Close attempt.
+- [ ] Run the source-Next-failure fused Distinct regression, final-row source/refund recovery regression, and nested Equality/reservation partial-handoff regression; then run adjacent Group/Distinct lifecycle tests and the full Go suite on the exact main SHA. Ignore CI.
+- Status: 2/3 checkpoints (67%). Source changes committed; local Go/gofmt execution unavailable in this GitHub-only session. No test pass claimed.
+
 ### P10-3684 — Fix terminal LocalGroup retry boundary and isolate Equality refund history (2026-12-26)
 
 - [x] Preserve LocalGroup's Next-close marker until its first caller-issued Close can report the pending terminal child cleanup without invoking the source Close a second time; allow the following explicit Close to perform the retry.
