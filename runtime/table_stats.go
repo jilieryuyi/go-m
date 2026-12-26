@@ -753,16 +753,21 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 		local = it.closeErr
 		child = it.inner
 	case *distinctTableIterator:
-		local = joinTableIteratorCloseErrors(
-			removeTableIteratorCloseCause(it.closeErr, it.terminalErr),
-			it.resourceReleaseErr,
-		)
+		local = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
+		// resourceReleaseErr describes the most recent Close attempt, not a
+		// permanent diagnostic. A failed reservation refund keeps its token
+		// reachable and therefore keeps cleanup pending; promoting that error
+		// through a detached ancestor would make a later successful retry look
+		// like a permanently failed Close.
+		if !it.tableIteratorCleanupPending() {
+			local = appendTableIteratorCloseError(local, it.resourceReleaseErr)
+		}
 		child = it.inner
 	case *projectDistinctTableIterator:
-		local = joinTableIteratorCloseErrors(
-			removeTableIteratorCloseCause(it.closeErr, it.terminalErr),
-			it.distinct.resourceReleaseErr,
-		)
+		local = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
+		if !it.tableIteratorCleanupPending() {
+			local = appendTableIteratorCloseError(local, it.distinct.resourceReleaseErr)
+		}
 		child = it.inner
 	case *lastNTableIterator:
 		// LastN stores source cleanup diagnostics in dedicated fields. They
