@@ -1266,6 +1266,11 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 			return childErr
 		}
 		return it.terminalErr
+	case *transformColumnsTableIterator:
+		// SelectColumns can sit between Window and the source validator.
+		// It is a transparent terminal-error adapter: a terminal read cause
+		// belongs to the source, while a later Close failure belongs to cleanup.
+		return tableIteratorStableTerminalError(it.inner)
 	case *projectFilterTableIterator:
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
