@@ -394,7 +394,7 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 ### P10-3762 — Avoid phantom fused Distinct Close deferrals on clean EOF (2026-12-27)
 
 - [x] Trace the remaining fused cleanup retry shape: both clean-EOF-with-pending-child branches armed `skipChildCloseOnce` unconditionally. When the child exposed pending cleanup state but had not attempted Close during Next, the first explicit fused Close was incorrectly consumed as a phantom handoff; the actual first child Close then happened only on the second caller Close.
-- [x] In both Filter → Project → Distinct fusion orders, retain the cleanup-only diagnostic but arm `skipChildCloseOnce` only when `hasTableIteratorCloseAttempted(it.inner)` confirms a real descendant Next-close attempt. Pending ownership alone keeps the child attached; it does not create a Close-attempt boundary.
+- [x] Initial provenance-gated attempt was superseded by P10-3763 after the existing regression clarified that the fused owner must publish its own one-shot handoff even when descendant Close provenance is unavailable. Both fusion orders retain the cleanup-only diagnostic and arm the fused owner's boundary unconditionally; this does not claim the descendant Close itself ran.
 - [ ] Run both subtests in `TestFusedDistinctIteratorsDoNotPromoteCleanupOnlyEOFToTerminalFailure`, plus fused Distinct EOF/Close retry regressions, from the latest main checkout.
 - [ ] Run the nested Validator EOF regression after P10-3761, then run `gofmt` and the full local Go suite. Ignore CI and do not claim unexecuted tests.
 - Progress: 2/4 checkpoints (50%); both production branches are fixed on main, with focused and full local execution outstanding.
