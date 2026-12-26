@@ -6534,3 +6534,13 @@ User-provided failures were traced to current-main source and existing regressio
 - Commits: `a7c5b774fe80b429dc0afb126cb797b276fca9b3`, `4953e7f6d32378f51524299172ceb58cfc41dccd`, `ab70787db69c7da57d12cc92b604708046cefb12`, `e1dae419599f904b343d70d8d549f54c7289e2f6`.
 - Validation: remote source/test diffs re-read. gofmt and Go tests not run because Go runtime is unavailable in this GitHub-only session; no pass claimed. CI ignored.
 - P10-3608 follow-up 29: 4/5 checkpoints (80%); test reconciliation and plan/status updates complete; local runtime validation pending. Whole-project completion estimate unchanged.
+
+
+## 2026-12-26 continuation — stale Group test report identified (P10-3608 follow-up 30)
+
+- Re-fetched current `main` at `7b58c076e028eedb78d14dbf7784f68bc1c4a784` and compared exact source lines with the supplied failures.
+- The supplied output does not match these committed test sources: nested Close line 492 in current main checks the `normalizeRows` branch and its error wording differs from the reported message; the preflight test in current main sets a 450-byte limit, while the supplied output corresponds to the earlier pre-adjustment test; retained-reservation line 89 in current main says `want 2/2`, while the supplied output says `want 2/3`. These mismatches establish that the reported run used a stale/different checkout or test artifact, not the current remote main test sources.
+- No additional code/test assertion edits made: changing runtime behavior against a stale report would risk masking a checkout synchronization problem. Current main already contains commits `a7c5b774`, `4953e7f6`, `ab70787d`, and `e1dae419` for these three test cases.
+- Next required evidence is a fresh local run after synchronizing to main at least `7b58c076e028eedb78d14dbf7784f68bc1c4a784`; then address only failures reproduced against that exact tree.
+- Go tests/gofmt not run here because Go execution is unavailable. No pass claimed; CI ignored.
+- P10-3608 follow-up 30: 3/5 checkpoints (60%); source/report comparison and status update complete, synchronized local verification pending. Whole-project completion estimate unchanged.
