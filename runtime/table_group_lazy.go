@@ -1109,7 +1109,7 @@ var errLocalGroupReservationReleaseRecovered = fmt.Errorf(
 )
 
 func (it *localGroupStreamingIterator) recoveredReservationReleaseDiagnostic() error {
-	if it.retainedReservation != nil || !it.reservationReleaseEverFailed {
+	if it.retainedReservation != nil || it.reservationReleaseHistoryErr == nil {
 		return nil
 	}
 	// Use one stable error value so every parent observes the exact same
@@ -1307,16 +1307,10 @@ func (it *localGroupStreamingIterator) Close() error {
 	// snapshot produced by the previous attempt so Next observes the current
 	// pending-refund state (or the stable historical diagnostics after repair).
 	it.closedResultErr = nil
-	// Direct Close reports a terminal failure, completed independent child
-	// diagnostics, and only the current refund attempt. Recovered reservation
-	// history is exposed separately through the parent-facing hook so an owner
-	// can filter that history without hiding completed Equality diagnostics.
-	recoveredReservationErr := error(nil)
-	if it.retainedReservation == nil && it.reservationReleaseEverFailed &&
-		it.reservationRecoveryDiagnosticRequired {
-		// Publish recovery classification only when a durable Equality
-		// diagnostic or a previously observed closed-Next snapshot requires it.
-		recoveredReservationErr = it.recoveredReservationReleaseDiagnostic()
-	}
-	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr, recoveredReservationErr)
+	// Direct Close reports terminal failures, completed independent child
+	// diagnostics, and only the current refund attempt. A recovered reservation
+	// is historical metadata for parent owners, not a current cleanup failure;
+	// expose it only through the reservation-specific diagnostic hook so a
+	// successful retry cannot pollute the caller's Close result.
+	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
 }
