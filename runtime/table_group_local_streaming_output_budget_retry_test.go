@@ -106,8 +106,7 @@ func TestLocalGroupOutputRetryKeepsCheckpointWhenNewContextCannotAdmitRetainedSt
 	if !ok {
 		t.Fatalf("group iterator = %T, want validatingTableIterator", groupIterator)
 	}
-	_, ok = validating.inner.(*localGroupStreamingIterator)
-	if !ok {
+	if _, valid := validating.inner.(*localGroupStreamingIterator); !valid {
 		t.Fatalf("group iterator inner = %T, want localGroupStreamingIterator", validating.inner)
 	}
 	defer groupIterator.Close()
