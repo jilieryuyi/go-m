@@ -213,3 +213,11 @@
 - `tableIteratorStableTerminalError` now removes both `closeErr` and `pendingChildErr` from a validating iterator's terminal aggregate. The first Close failure may remain in `pendingChildErr` while cleanup is retryable, so excluding only `closeErr` was insufficient for concurrent TransformRows waiters.
 - Reused the existing regressions in `runtime/table_iterator_test.go` and `runtime/table_transform_rows_terminal_followup_test.go`; no new test file and no weakened assertions. Implementation commit: `dfe3e7a270407f01a16178a1dd4f356198149787`.
 - P10-3729 remains 5/6 (83%). This GitHub-only session did not run gofmt or local Go tests; the three reported regressions are not yet verified. CI results remain ignored.
+
+
+## 2026-12-27 — P10-3729 follow-up: attached child ownership in validator and Filter
+
+- Latest local test report narrowed the remaining ownership-probe failures to `TestAllCleanupStateOwnersClearTransitiveOwnershipOnClose/{validating,filter,fused-filter}`. The previous fix handled fused Filter only; validator and unfused Filter still returned false when their child had no internal cleanup state, despite retaining a live child reference.
+- `validatingTableIterator.tableIteratorCleanupPending` and `filterTableIterator.tableIteratorCleanupPending` now include `it.inner != nil`, matching fused Filter. A child remains part of the wrapper's transitive ownership until `Close` detaches it. Existing local reservation/callback checks remain intact.
+- Reuses `TestAllCleanupStateOwnersClearTransitiveOwnershipOnClose` in `runtime/table_iterator_test.go`; no new test file and no weakened assertions. Implementation commit: `5fa8eae02f438c099598a3660c30ce632992e654`.
+- P10-3729 remains 5/6 (83%). No gofmt or local Go tests were run in this GitHub-only session; this fix remains unverified. CI results are ignored.
