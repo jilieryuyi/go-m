@@ -1505,3 +1505,12 @@
 - [ ] 追踪 TestWindowFilterProjectPreservesSourceAndCloseErrorChain 的 stats CloseError 为空：重点核对 Window pendingChildErr 是否经 stats/observer 边界被记录，确保不会把 retryable cleanup 错误错误缓存成永久 closeErr。
 - [ ] 执行三个 Window 定向用例、Window/Filter/Project close-error chain 邻近测试、Runtime 与全仓 Go 测试；忽略 CI。
 - 状态：3/6（50%）。已修正单错误 Join 导致的错误身份变化；pipeline stats CloseError 丢失仍需继续定位；未执行本地 Go 测试。
+
+#### P10-3524 — Window pending child Close 错误纳入执行统计（2026-12-26）
+- [x] 追踪 IterateWithStats 的终止路径：statsTableIterator.Next 在非 transient 终止结果后调用 tableIteratorStatsCloseError，再由 tableIteratorNestedStatsCloseError 遍历包装器清理诊断。
+- [x] 确认 Window Close 失败保存在 pendingChildErr，以便后续 Close 重试；统计遍历的 windowTableIterator 分支此前只读取 closeErr，漏掉了仍附着的 source Close 失败。
+- [x] 在 runtime/table_stats.go 的 Window 分支同时合并 closeErr 与 pendingChildErr，并分别剥离 terminalErr，避免把 source read error 误记为 CloseError。
+- [x] 沿用 runtime/table_pipeline_composition_acceptance_test.go 的 TestWindowFilterProjectPreservesSourceAndCloseErrorChain，不新增测试文件。
+- [ ] 本地运行该组合管线测试，确认 CloseError 精确等于 source close cause，LastError 同时包含 read/close cause，且 source Next/Close 仍只调用一次。
+- [ ] 运行 Window Close/EOF 两个定向测试与相关 stats close-error 测试，再执行 Runtime 和全仓测试；忽略 CI。
+- 状态：4/6（66.7%）。统计诊断遗漏点已修复并提交；本环境无法执行 Go 测试，尚未标记验证通过。
