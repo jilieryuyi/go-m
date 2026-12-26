@@ -420,14 +420,15 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 	// aggregation subtables. Reserve its complete semantic type graph before
 	// cloning, then keep that charge alongside the separately owned output
 	// schema for the lifetime of the published plan.
-	schemaReservation := newRetainedByteReservation(context)
+	inputSchemaReservation := newRetainedByteReservation(context)
+	outputSchemaReservation := newRetainedByteReservation(context)
 	defer func() {
-		if cleanupErr := schemaReservation.Release(); cleanupErr != nil {
-			resultErr = errors.Join(resultErr, fmt.Errorf("Table.GroupLocalStreaming schema rollback: %w", cleanupErr))
+		if cleanupErr := releaseRetainedReservations([]*retainedByteReservation{inputSchemaReservation, outputSchemaReservation}, "Table.GroupLocalStreaming schema rollback"); cleanupErr != nil {
+			resultErr = errors.Join(resultErr, cleanupErr)
 			result = nil
 		}
 	}()
-	if err := reserveTableColumnsSchema(schemaReservation, t.columns, "Table.GroupLocalStreaming input schema snapshot"); err != nil { return nil, err }
+	if err := reserveTableColumnsSchema(inputSchemaReservation, t.columns, "Table.GroupLocalStreaming input schema snapshot"); err != nil { return nil, err }
 	inputColumns := cloneTableColumns(t.columns)
 	if err := context.HostContext().Err(); err != nil { return nil, err }
 	seen := make(map[string]struct{}, len(keys)+len(aggregations))
@@ -453,7 +454,7 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 	aggregationCopy := cloneTableAggregations(aggregations)
 	if err := context.HostContext().Err(); err != nil { return nil, err }
 	if int64(len(columns)) > int64(^uint64(0)>>1)/48 { return nil, fmt.Errorf("Table.GroupLocalStreaming output schema size overflow") }
-	if err := schemaReservation.Reserve(int64(len(columns))*48); err != nil {
+	if err := outputSchemaReservation.Reserve(int64(len(columns))*48); err != nil {
 		return nil, fmt.Errorf("Table.GroupLocalStreaming output schema allocation: %w", err)
 	}
 	grouped, err := NewLazyTable(columns, func() (TableRowIterator, error) {
@@ -466,7 +467,10 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 	grouped.planDetails = fmt.Sprintf("local-streaming, keys=%s, aggregations=%d", strings.Join(keyCopy, ","), len(aggregationCopy))
 	grouped.planSources = []*Table{t}
 	grouped.columnLineage = buildGroupColumnLineage(keyCopy, aggregationCopy)
-	schemaReservation.Detach()
+	// The input snapshot and output schema have independent lifetimes and
+	// accounting owners. Detach both only after the complete plan is published.
+	inputSchemaReservation.Detach()
+	outputSchemaReservation.Detach()
 	return grouped, nil
 }
 
