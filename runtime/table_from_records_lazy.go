@@ -31,6 +31,13 @@ type recordsTableIterator struct {
 // but can avoid rebuilding each row through a one-row Table constructor.
 func (*recordsTableIterator) tableRowsAlreadyNormalized() {}
 
+// tableIteratorCleanupPending reports whether this source still retains its
+// record list or schema. The iterator is a leaf, but its owning validator must
+// be able to distinguish a live source from the completed EOF/Close state.
+func (it *recordsTableIterator) tableIteratorCleanupPending() bool {
+	return it.records.IsValid() || it.columns != nil
+}
+
 func (it *recordsTableIterator) releaseSource() {
 	it.records = Value{}
 	it.columns = nil
