@@ -10421,7 +10421,18 @@ func TestValidatingIteratorTransfersSchemaReservationAcrossContexts(t *testing.T
 		t.Fatalf("first Next = (ok=%t, err=%v)", ok, err)
 	}
 	if got := firstContext.BytesConsumed(); got <= rowBytes {
-		t.Fatalf("first context retained %d bytes, want row plus iterator schema reservation (> %d)", got, rowBytes)
+		schemaBytes := int64(0)
+		schemaOwner := false
+		schemaIndexReady := false
+		if validating, ok := iterator.(*validatingTableIterator); ok {
+			schemaIndexReady = validating.columnIndexes != nil
+			if validating.indexReservation != nil {
+				schemaBytes = validating.indexReservation.Bytes()
+				schemaOwner = validating.indexReservation.Context() == firstContext
+			}
+		}
+		t.Fatalf("first context retained %d bytes, want row plus iterator schema reservation (> %d); schema reservation=%d ownerIsFirst=%t indexReady=%t",
+			got, rowBytes, schemaBytes, schemaOwner, schemaIndexReady)
 	}
 
 	secondContext := NewEvaluationContext()
