@@ -525,7 +525,7 @@ func (it *p101965PendingCloseIterator) Next(*EvaluationContext) (Value, bool, er
 
 func (it *p101965PendingCloseIterator) Close() error {
 	it.calls++
-	if it.calls == 1 {
+	if it.calls == 1 && it.firstErr != nil {
 		return it.firstErr
 	}
 	it.pending = false
@@ -732,7 +732,7 @@ func TestAllCleanupStateOwnersClearTransitiveOwnershipOnClose(t *testing.T) {
 	for _, builder := range builders {
 		t.Run(builder.name, func(t *testing.T) {
 			ctx := NewEvaluationContextWithLimits(nil, 10, 1024)
-			child := &p101965PendingCloseIterator{}
+			child := &p101965PendingCloseIterator{pending: true}
 			iterator := builder.build(ctx, child)
 			state, ok := iterator.(tableIteratorCleanupState)
 			if !ok {
