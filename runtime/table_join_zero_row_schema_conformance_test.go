@@ -289,7 +289,7 @@ func TestJoinMaterializePreservesRightTailThroughProjection(t *testing.T) {
 			if !found || id.Kind() != KindNumber {
 				t.Fatalf("rightID=%v, found=%v; want number", id, found)
 			}
-			if got, ok := id.Number(); !ok || got.String() != "9" {
+			if got, ok := id.Number(); !ok || got.RatString() != "9" {
 				t.Fatalf("rightID=%v; want 9", id)
 			}
 			value, found := row.Field("rightValue")
