@@ -4285,7 +4285,7 @@
 - Production commit: cb7eb8218fbff48ae575af8f17d66da31dd2b236; regression-test commit: e3b02d8495f73ca9ae49496423ec8a1e9ec5a16a.
 
 
-### P10-3586 — Fix Materialize multi-row budget test compile error
+### P10-3595 — Reconcile Materialize multi-row peak budget compile error
 
 - [x] Reconcile the reported undefined `normalizationStageBytes` reference with the existing single-row Materialize budget model and its lifecycle comments.
 - [x] Remove the staging-byte term from the multi-row peak expression: normalization staging is refunded before the output row slot is reserved, so the two charges do not overlap.
