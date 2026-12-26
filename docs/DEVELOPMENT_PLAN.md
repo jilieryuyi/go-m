@@ -4793,3 +4793,14 @@
 - [x] Cross-check existing regression coverage for nested Join → Group → Distinct cleanup, independent multi-phase refunds, failed aggregate handoff, and retry into a healthy context. No reproducible source defect identified in this pass; no speculative runtime edits made.
 - [ ] Run focused lifecycle/transfer tests and the full Go suite against synchronized main; Go execution unavailable in this session, so runtime behavior remains unverified. Ignore CI.
 - Status: source-level ownership audit complete; no new defect substantiated; synchronized local verification pending (5/6 checkpoints complete, 83%).
+
+
+### P10-3608 follow-up 32 — repeated stale Group test output after ownership audit (2026-12-26)
+
+- [x] Re-check remote `main` HEAD and all three reported test files after the latest repeated failure report.
+- [x] Confirm current `main` is still `c0238943fda710f8d76af77e4ff5cc181a80aed9`; nested-close line 492 is the `!normalizeRows` branch, preflight test configures a 450-byte limit and expects one factory call, and retained-reservation test expects 2/2.
+- [x] Confirm the supplied report still describes the pre-update expectations (mandatory schema token, pre-adjustment budget outcome, and 2/3 nested Next calls). This is a repeat of the source/report mismatch, not evidence of a new regression against current main.
+- [x] Preserve current runtime and regression assertions; do not repeatedly change tests or runtime based on output from a different source tree.
+- [ ] Obtain local `git rev-parse HEAD`, verify it is at least `c0238943fda710f8d76af77e4ff5cc181a80aed9`, then rerun the three focused tests and `go test ./... -json -timeout=300s` against that checkout.
+- [ ] Run gofmt and Go tests in a Go-enabled environment. Not available in this session; no test pass claimed. Ignore CI.
+- Status: repeated stale-report diagnosis confirmed; synchronized local verification pending (4/6 checkpoints complete, 67%).
