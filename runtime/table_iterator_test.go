@@ -11142,8 +11142,8 @@ func TestNestedCloseSuppressesOnlyRecoveredReservationDiagnostic(t *testing.T) {
 	if !errors.Is(attemptErr, permanent) || errors.Is(attemptErr, history) {
 		t.Fatalf("nested close attempt=%v, want only independent diagnostic %v", attemptErr, permanent)
 	}
-	if closeErr != nil {
-		t.Fatalf("cached close=%v, want no duplicate recovered or attempt-local diagnostic", closeErr)
+	if !errors.Is(closeErr, permanent) || errors.Is(closeErr, history) {
+		t.Fatalf("cached close=%v, want only independent completed diagnostic %v", closeErr, permanent)
 	}
 	if inner != nil || child.calls != 1 {
 		t.Fatalf("nested child state: inner=%v Close calls=%d, want detached/1", inner, child.calls)
