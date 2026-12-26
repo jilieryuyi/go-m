@@ -1025,6 +1025,69 @@ func TestTransferRetainedReservationsAcrossContextsIsAtomic(t *testing.T) {
 }
 
 
+func TestTransferRetainedReservationsPreservesMixedOwnersAndIsIdempotent(t *testing.T) {
+	originA := NewEvaluationContextWithLimits(nil, 100, 256)
+	originB := NewEvaluationContextWithLimits(nil, 100, 256)
+	destination := NewEvaluationContextWithLimits(nil, 100, 256)
+
+	alreadyOwned := newRetainedByteReservation(destination)
+	fromA := newRetainedByteReservation(originA)
+	fromB := newRetainedByteReservation(originB)
+	emptyFromA := newRetainedByteReservation(originA)
+	for _, reservation := range []*retainedByteReservation{alreadyOwned, fromA, fromB} {
+		if err := reservation.Reserve(32); err != nil {
+			t.Fatalf("reserve mixed-owner token: %v", err)
+		}
+	}
+	reservations := []*retainedByteReservation{
+		alreadyOwned,
+		fromA,
+		fromB,
+		emptyFromA,
+		fromA, // A repeated token must be transferred and charged only once.
+	}
+
+	if err := transferRetainedReservations(reservations, destination); err != nil {
+		t.Fatalf("first mixed-owner transfer: %v", err)
+	}
+	if alreadyOwned.Context() != destination || fromA.Context() != destination ||
+		fromB.Context() != destination || emptyFromA.Context() != destination {
+		t.Fatal("successful mixed-owner transfer did not converge every live token on destination")
+	}
+	if got := originA.BytesConsumed(); got != 0 {
+		t.Fatalf("origin A retained %d bytes after transfer, want 0", got)
+	}
+	if got := originB.BytesConsumed(); got != 0 {
+		t.Fatalf("origin B retained %d bytes after transfer, want 0", got)
+	}
+	if got := destination.BytesConsumed(); got != 96 {
+		t.Fatalf("destination balance after transfer = %d, want 96 (three 32-byte tokens)", got)
+	}
+
+	// Repeating the same handoff must not charge the already-converged tokens
+	// again, including a duplicate pointer in the input slice.
+	if err := transferRetainedReservations(reservations, destination); err != nil {
+		t.Fatalf("idempotent mixed-owner transfer: %v", err)
+	}
+	if got := destination.BytesConsumed(); got != 96 {
+		t.Fatalf("destination balance after repeated transfer = %d, want 96", got)
+	}
+
+	for _, reservation := range []*retainedByteReservation{alreadyOwned, fromA, fromB, emptyFromA} {
+		if err := reservation.Release(); err != nil {
+			t.Fatalf("release transferred token: %v", err)
+		}
+	}
+	if got := destination.BytesConsumed(); got != 0 {
+		t.Fatalf("destination balance after releasing all transferred tokens = %d, want 0", got)
+	}
+	if originA.BytesConsumed() != 0 || originB.BytesConsumed() != 0 {
+		t.Fatalf("origin balances after cleanup: A=%d B=%d, want 0/0",
+			originA.BytesConsumed(), originB.BytesConsumed())
+	}
+}
+
+
 func TestCallbackReservationTransferAcrossOwnersIsAtomic(t *testing.T) {
 	firstOwner := NewEvaluationContextWithLimits(nil, 100, 256)
 	secondOwner := NewEvaluationContextWithLimits(nil, 100, 256)
