@@ -1198,7 +1198,11 @@ func (it *localGroupStreamingIterator) Close() error {
 	// the handoff rather than clearing its marker and retrying the leaf in the
 	// same caller boundary.
 	preserveDescendantNextClose := false
-	if !wasCloseCallFromNext && it.inner != nil && hasTableIteratorCloseAttempted(it.inner) {
+	// If LocalGroup itself already attempted Close from Next, the next
+	// caller-issued Close is unconditionally a fresh retry boundary for its
+	// retained child chain. Descendant markers must not turn that retry into
+	// another deferred handoff.
+	if !wasCloseCallFromNext && !wasNextClose && it.inner != nil && hasTableIteratorCloseAttempted(it.inner) {
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 		preserveDescendantNextClose = pending || stateErr != nil
 	}
@@ -1208,8 +1212,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// The first caller-issued Close is the retry boundary, so clear descendant
 	// provenance before traversing the retained source owner below, unless a
 	// nested owner has already published that same one-shot handoff.
-	if !wasCloseCallFromNext && !preserveDescendantNextClose && it.inner != nil &&
-		(!wasNextClose || it.pendingChildErr != nil) {
+	if !wasCloseCallFromNext && !preserveDescendantNextClose && it.inner != nil {
 		// The first caller-issued Close after a Next-triggered attempt is a
 		// real retry boundary when that attempt published a pending diagnostic.
 		// Later explicit Close calls are also fresh retry boundaries, even if
