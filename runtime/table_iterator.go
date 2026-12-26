@@ -1168,16 +1168,18 @@ func (it *validatingTableIterator) finish(err error) error {
 		// attempt. Advance that child's retry boundary directly before this
 		// parent publishes EOF; retrying the parent would consume the parent's
 		// skip marker first and strand the leaf behind two validator layers.
-		if isOnlyTableIteratorDeferredCleanupError(err) {
-			if _, nestedValidator := it.inner.(*validatingTableIterator); nestedValidator && hasTableIteratorCloseAttempted(it.inner) {
-				if cleanupErr := retryTableIteratorEOFCleanup(it.inner, err); cleanupErr != nil {
-					return joinCleanupOnlyError{err: cleanupErr}
-				}
-				it.inner = nil
-				it.pendingChildErr = nil
-				it.skipChildCloseOnce = false
-				return nil
+		if _, nestedValidator := it.inner.(*validatingTableIterator); nestedValidator && hasTableIteratorCloseAttempted(it.inner) {
+			// The parent has already classified this as cleanup-only EOF.
+			// Advance the nested validator boundary for every cleanup-only
+			// diagnostic, not just the synthetic nil-Close marker: the nested
+			// Close may have retained a concrete retryable failure as well.
+			if cleanupErr := retryTableIteratorEOFCleanup(it.inner, err); cleanupErr != nil {
+				return joinCleanupOnlyError{err: cleanupErr}
 			}
+			it.inner = nil
+			it.pendingChildErr = nil
+			it.skipChildCloseOnce = false
+			return nil
 		}
 		// A synthetic deferred marker is an intentional ownership handoff,
 		// not an instruction for this Next/finish stack to retry immediately.
