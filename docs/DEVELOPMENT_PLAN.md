@@ -239,7 +239,7 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Inspect the current tracked runtime tree and the files named in the diagnostics. The errors span unrelated runtime subsystems and indicate missing declarations or methods in the tested source set, not a single iterator syntax defect.
 - [ ] Establish the exact tested checkout and working-tree contents before changing source: capture `git rev-parse HEAD`, `git status --short`, and `git ls-files runtime` (or at minimum `git ls-files runtime | findstr /i "distinct records iterator table"` on Windows). Confirm no source files are deleted, sparse-checkout-excluded, or replaced by an incomplete branch/worktree.
 - [ ] Compare the local tracked runtime file list with `git ls-tree -r --name-only origin/main runtime`; restore missing tracked files from the intended branch rather than inventing replacement declarations.
-- [ ] Once local source is confirmed at the current main snapshot, run `go test ./runtime -run '^$'`; then run the focused Validating EOF and LocalGroup refund-recovery tests, adjacent runtime cleanup tests, and full `go test ./... -json -timeout=300s`.
+- [ ] Once local source is confirmed at the current main snapshot, run `go test ./runtime -run=^$`; then run the focused Validating EOF and LocalGroup refund-recovery tests, adjacent runtime cleanup tests, and full `go test ./... -json -timeout=300s`.
 - Progress: 3/6 checkpoints (50%); remote source/commit audit complete, local checkout integrity is the blocking unknown. No Go test or compile success is claimed.
 
 ### P10-3749 — Confirm unresolved runtime declarations are absent from remote main (2026-12-27)
