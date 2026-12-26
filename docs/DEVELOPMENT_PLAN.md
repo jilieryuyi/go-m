@@ -310,3 +310,14 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run the three focused tests locally, then adjacent iterator EOF/cleanup and TransformRows lifecycle tests; inspect any new failures before further semantic changes.
 - [ ] Run `go test ./... -json -timeout=300s` locally and record the exact remaining failures. Ignore CI results.
 - Progress: 5/7 checkpoints (71%); two production fixes committed and existing regression coverage confirmed, local execution and full-suite verification pending.
+
+
+### P10-3756 — Reconcile repeated local failures with the committed main snapshot (2026-12-27)
+
+- [x] Re-read the current `main` sources and confirm the P10-3755 edits are present in both `runtime/table_iterator.go` and `runtime/table_transform_rows.go`.
+- [x] Trace the terminal read/Close path: the public validating iterator exposes `tableIteratorCloseAttempted()`; TransformRows checks that marker before issuing its own first Close, and the generator uses `retryCleanupStableError` only for callers that waited for production.
+- [x] Confirm the reported failure signatures are byte-for-byte the same assertions as the existing regression tests; no new failure mode or new stack location has been supplied.
+- [ ] Obtain the user's local `git rev-parse HEAD`, `git branch --show-current`, and `git status --short`; compare the checkout with current `main` tip `3860ea30e1e9ace01af32c672c4991a86cfb8f10` before changing runtime semantics again.
+- [ ] If the checkout is behind, synchronize the committed main changes while preserving local modifications, then rerun the three focused regressions. If it is already at the tip, capture the complete focused-test output and inspect the exact local source around the failing lines.
+- [ ] Only after source identity is established, make the next code change; then run adjacent runtime lifecycle tests and `go test ./... -json -timeout=300s` locally. Ignore CI results.
+- Progress: 3/6 checkpoints (50%); remote source and call-chain audit complete, local checkout identity and reproducible post-sync verification pending.
