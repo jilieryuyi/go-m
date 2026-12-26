@@ -218,22 +218,77 @@ func transferRetainedReservations(reservations []*retainedByteReservation, conte
 	return nil
 }
 
+type retainedByteReservationReleaseObservation struct {
+	reservation *retainedByteReservation
+	context     *EvaluationContext
+	bytes       int64
+	before      int64
+	after       int64
+	err         error
+}
+
+var retainedByteReservationReleaseObserver struct {
+	sync.RWMutex
+	fn func(retainedByteReservationReleaseObservation)
+}
+
+func setRetainedByteReservationReleaseObserver(observer func(retainedByteReservationReleaseObservation)) func() {
+	retainedByteReservationReleaseObserver.Lock()
+	previous := retainedByteReservationReleaseObserver.fn
+	retainedByteReservationReleaseObserver.fn = observer
+	retainedByteReservationReleaseObserver.Unlock()
+	return func() {
+		retainedByteReservationReleaseObserver.Lock()
+		retainedByteReservationReleaseObserver.fn = previous
+		retainedByteReservationReleaseObserver.Unlock()
+	}
+}
+
+func notifyRetainedByteReservationRelease(observation retainedByteReservationReleaseObservation) {
+	retainedByteReservationReleaseObserver.RLock()
+	observer := retainedByteReservationReleaseObserver.fn
+	retainedByteReservationReleaseObserver.RUnlock()
+	if observer != nil {
+		observer(observation)
+	}
+}
+
 // Release returns only this token's charges. It is safe for concurrent and
 // repeated calls; a token cannot be reused after release.
 func (r *retainedByteReservation) Release() error {
-	if r == nil { return nil }
+	if r == nil {
+		return nil
+	}
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.released { return nil }
-	if r.context != nil && r.bytes > 0 && !r.context.releaseBytes(r.bytes) {
+	if r.released {
+		r.mu.Unlock()
+		return nil
+	}
+	context := r.context
+	bytes := r.bytes
+	before := int64(0)
+	if context != nil {
+		before = context.BytesConsumed()
+	}
+	var releaseErr error
+	if context != nil && bytes > 0 && !context.releaseBytes(bytes) {
 		// Keep the token live and intact: the caller may retry after the
 		// aggregate accounting inconsistency has been repaired.
-		return fmt.Errorf("evaluation context byte balance is smaller than retained reservation release")
+		releaseErr = fmt.Errorf("evaluation context byte balance is smaller than retained reservation release")
+	} else {
+		r.released = true
+		r.bytes = 0
+		r.context = nil
 	}
-	r.released = true
-	r.bytes = 0
-	r.context = nil
-	return nil
+	after := int64(0)
+	if context != nil {
+		after = context.BytesConsumed()
+	}
+	r.mu.Unlock()
+	notifyRetainedByteReservationRelease(retainedByteReservationReleaseObservation{
+		reservation: r, context: context, bytes: bytes, before: before, after: after, err: releaseErr,
+	})
+	return releaseErr
 }
 
 // reserveTableConversionBytesWithReservation accounts only allocations owned
