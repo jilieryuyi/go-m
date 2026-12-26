@@ -1043,7 +1043,13 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 			}
 			wrapped := fmt.Errorf("table row %d: %w", it.index, err)
 			if isTransientEvaluationError(err) {
-				if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
+				// Keep this validator's schema index: it is part of the retained
+				// normalization checkpoint and the retry context must inherit it
+				// together with the pending source row. Only nested child caches
+				// are transient at this boundary; dropping our own index here
+				// strands its reservation on the failed context and forces a
+				// duplicate schema allocation on retry.
+				if cacheErr := releaseTableIteratorTransientCaches(it.inner); cacheErr != nil {
 					return Value{}, false, errors.Join(wrapped, cacheErr)
 				}
 				return Value{}, false, wrapped
