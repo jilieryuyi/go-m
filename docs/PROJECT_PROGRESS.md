@@ -3970,3 +3970,11 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Added explicit identity validation to the existing `TestTableIterateWithStatsCapturesOperatorCounters`: physical `Project` statistics must remain attached to logical `SelectColumns` node `n0.0.0`, and aggregate counters must exactly equal that node's counters.
 - Reused `runtime/table_stats_test.go`; no production change and no new test file. Test commit: `ff3476d237b173ae8963e3051d9f1279378007f6`.
 - This hardens observability but does not establish that the supplied 260-failure run used current main. Exact-HEAD local execution remains pending; CI ignored.
+
+
+## 2026-12-26 — Logical SelectColumns plan assertion reconciliation
+
+- Updated the existing fusion test to assert the public logical child operation `SelectColumns` rather than physical/statistics alias `Project`.
+- Updated execution-lineage assertions so the root lineage operation and immutable plan snapshot both retain `SelectColumns`, while preserving the `n0` plan-node mapping.
+- Commits: `77721011769fd25493bf962c9d65038ceee1526e`, `0419490c7d29f9b97a9ade1718ab57a324e1b803`, `094cf19cc02f017140fea18742590ea8899a7cdf`.
+- Window→Filter→Project `CloseError` still needs a targeted wrapper-level fix; existing stats code intends to exclude terminal read causes, but this report shows that separation is not yet demonstrated. Go execution pending; CI ignored.
