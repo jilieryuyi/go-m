@@ -686,6 +686,55 @@ func TestFourLevelIteratorCleanupDetachesCompletedHistoricalDiagnostic(t *testin
 	}
 }
 
+func TestFilterCleanupStateIncludesRetainedRowsAndCallbackReservation(t *testing.T) {
+	builders := []struct {
+		name string
+		build func(TableRowIterator) TableRowIterator
+	}{
+		{"filter", func(child TableRowIterator) TableRowIterator {
+			return &filterTableIterator{inner: child}
+		}},
+		{"fused-filter", func(child TableRowIterator) TableRowIterator {
+			return &fusedFilterTableIterator{inner: child}
+		}},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			child := &p101965PendingCloseIterator{}
+			iterator := builder.build(child)
+			state := iterator.(tableIteratorCleanupState)
+
+			switch it := iterator.(type) {
+			case *filterTableIterator:
+				it.pendingSourceRowOwned = true
+				if !state.tableIteratorCleanupPending() {
+					t.Fatal("filter did not report retained source-row ownership")
+				}
+				it.pendingSourceRowOwned = false
+				it.publishedRowOwned = true
+				if !state.tableIteratorCleanupPending() {
+					t.Fatal("filter did not report published-row ownership")
+				}
+				it.publishedRowOwned = false
+				it.pendingCallbackArgumentReservation = newRetainedByteReservation(NewEvaluationContext())
+				if !state.tableIteratorCleanupPending() {
+					t.Fatal("filter did not report pending callback reservation")
+				}
+			case *fusedFilterTableIterator:
+				it.pendingSourceRowOwned = true
+				if !state.tableIteratorCleanupPending() {
+					t.Fatal("fused filter did not report retained source-row ownership")
+				}
+				it.pendingSourceRowOwned = false
+				it.publishedRowOwned = true
+				if !state.tableIteratorCleanupPending() {
+					t.Fatal("fused filter did not report published-row ownership")
+				}
+			}
+		})
+	}
+}
+
 func TestAllCleanupStateOwnersClearTransitiveOwnershipOnClose(t *testing.T) {
 	builders := []struct {
 		name  string
