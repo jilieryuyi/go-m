@@ -7326,3 +7326,10 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Reordered Unpivot Close so the child releases publication state before the parent refunds its retained source row.
 - Kept failed row refunds independently retryable and added a second child Close boundary only when the successful refund can resolve the child's pending cleanup.
 - Local Go tests/gofmt not executable in this GitHub-only session; CI ignored. P10-3714: 3/4 checkpoints (75%).
+
+## 2026-12-26 — P10-3715: Restore Unpivot row-refund boundary; correct Combine assertion
+
+- Restored Unpivot Close ordering: attempt the parent-held row refund first, then close the child. If refund fails, preserve its owner for the next explicit Close; child cleanup is still attempted in the current call. This matches the existing post-child-close refund retry contract and the injected release-failure contract.
+- Corrected the Combine cleanup-only EOF regression to inspect Value.Text() instead of comparing the quoted Value.String() representation. No new test file.
+- Source commit: 2dbb36768a51038f56d7e2b6b8257a0e5ce2ed69; test commit: 84517db76d8afcb0c87880b53f81a581f358eb84.
+- Local Go tests/gofmt remain unexecuted in this GitHub-only session; CI ignored. P10-3715: 3/4 checkpoints (75%); no test pass claimed.
