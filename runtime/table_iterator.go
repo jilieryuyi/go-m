@@ -1161,12 +1161,13 @@ func (it *validatingTableIterator) finish(err error) error {
 		// attempt. Advance that child's retry boundary directly before this
 		// parent publishes EOF; retrying the parent would consume the parent's
 		// skip marker first and strand the leaf behind two validator layers.
-		if nested, nestedValidator := it.inner.(*validatingTableIterator); nestedValidator && nested.pendingChildErr != nil {
-			// A nested validator can publish a cleanup-only handoff without
-			// Close-attempt provenance (for example, when provenance is
-			// unknown or negative). Its retained diagnostic is the ownership
-			// signal: advance that nested boundary now so the leaf receives
-			// its bounded retry sequence before this parent publishes EOF.
+		if nested, nestedValidator := it.inner.(*validatingTableIterator); nestedValidator &&
+			nested.pendingChildErr != nil && !isOnlyTableIteratorDeferredCleanupError(nested.pendingChildErr) {
+			// A concrete retained child failure means the nested validator has
+			// already attempted cleanup and this parent may advance that retry.
+			// A synthetic nil-but-pending marker instead publishes the first
+			// caller-visible cleanup boundary; draining it here would erase the
+			// diagnostic before Next returns.
 			if cleanupErr := retryTableIteratorEOFCleanup(nested, err); cleanupErr != nil {
 				return joinCleanupOnlyError{err: cleanupErr}
 			}
