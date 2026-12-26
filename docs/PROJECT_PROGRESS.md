@@ -4045,3 +4045,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Added a mixed-set lifecycle test covering nil and duplicate entries, released and zero-byte tokens, source-owned live tokens, and already-destination-owned tokens in a single batch.
 - Verified by source-level assertions in the test that deduplication and accounting must remain idempotent and released tokens cannot be resurrected.
 - P10-3579: 3/4 checkpoints (75%); local gofmt, focused tests, race detector, and full suite pending. CI ignored.
+
+
+## 2026-12-26 — Distinct complete transfer and SelectRows normalization budget
+
+- Aligned the remaining complete-balance Distinct test with in-place reservation ownership transfer and exact source/destination accounting.
+- Corrected SelectRows retry sizing for the 88-byte retained normalized row and 24-byte temporary staging peak; test distinguishes peak 560-byte admission from final 536-byte retained usage.
+- P10-3580: 4/5 checkpoints (80%); exact-SHA gofmt, focused tests, and full suite pending. CI ignored.

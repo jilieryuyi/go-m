@@ -6223,3 +6223,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - It verifies the duplicate is charged once, already-destination ownership is not double charged, zero-byte live ownership moves, released tokens remain released, and all remaining balances refund cleanly.
 - No production code changed in this step. Local gofmt/tests/race detector remain unavailable in this GitHub-only session; no pass claimed. CI ignored.
 - Tracking: P10-3579 is 3/4 (75%), pending exact-SHA verification.
+
+
+## 2026-12-26 continuation — Distinct complete transfer and SelectRows peak budget
+
+- Fixed the remaining stale assertion in `TestDistinctReservationTransfersCompleteBalanceBetweenContexts`: successful handoff preserves the reservation pointer, moves its owner to the destination, refunds the source context, and credits the destination exactly once.
+- The reported retry-after-budget-failure assertion at line 7362 is already fixed on current main: it requires the same token, retry owner, and retained 256-byte balance. A failure with the old "retry reservation: same=true" message means the tested worktree does not contain that fix.
+- Traced the SelectRows retry's additional 88 bytes to normalization's retained one-column record estimate: 64-byte record overhead plus a 24-byte field slot. The normalizer also reserves a temporary 24-byte staging slot and releases it before returning.
+- Updated the test to distinguish peak budget (560 bytes on the supported 64-bit layout) from final retained consumption (536 bytes). This avoids treating the temporary staging charge as retained state.
+- No production runtime code changed. Local gofmt/Go tests unavailable in this GitHub-only session; no pass claimed. CI ignored.
+- Tracking: P10-3580 is 4/5 (80%), pending exact-SHA local verification.

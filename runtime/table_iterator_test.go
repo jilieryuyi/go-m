@@ -7293,17 +7293,23 @@ func TestDistinctReservationTransfersCompleteBalanceBetweenContexts(t *testing.T
 	if err := iterator.reserveResource(secondContext, tableResourceDistinctHashIndex, 0); err != nil {
 		t.Fatalf("transfer to second context: %v", err)
 	}
-	if iterator.resourceReservation == reservation {
-		t.Fatal("transfer reused the old reservation instead of rebinding it")
+	// Transfer changes the owner of the retained token in place. Keeping
+	// token identity lets every iterator wrapper observe and release the same
+	// reservation after a context handoff.
+	if iterator.resourceReservation != reservation {
+		t.Fatal("transfer replaced the retained reservation token")
 	}
-	if got := iterator.resourceReservation.Bytes(); got != retainedBytes {
+	if got := reservation.Bytes(); got != retainedBytes {
 		t.Fatalf("transferred reservation bytes=%d, want %d", got, retainedBytes)
 	}
-	if iterator.resourceReservation.Context() != secondContext {
+	if reservation.Context() != secondContext {
 		t.Fatal("transferred reservation is not owned by second context")
 	}
-	if got := reservation.Bytes(); got != 0 {
-		t.Fatalf("old reservation bytes after transfer=%d, want 0", got)
+	if got := firstContext.BytesConsumed(); got != 0 {
+		t.Fatalf("first context bytes after transfer=%d, want 0", got)
+	}
+	if got := secondContext.BytesConsumed(); got != retainedBytes {
+		t.Fatalf("second context bytes after transfer=%d, want %d", got, retainedBytes)
 	}
 
 	// Rebinding repeatedly to the same context must not duplicate the balance.
@@ -8330,11 +8336,19 @@ func TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback(t *testing.T) {
 		t.Fatalf("bytes consumed = %d, want 0", got)
 	}
 
-	// The retry must admit both the predicate argument tuple and the
-	// one-column schema index built by the lazy source validator.
-	const schemaIndexBytes int64 = 64
-	retryBudget := int64(unsafe.Sizeof(Value{})) + schemaIndexBytes
-	admitted := NewEvaluationContextWithLimits(nil, 10, retryBudget)
+	// Retry must admit the predicate tuple and schema index, plus the
+	// normalized one-column row (64-byte record header + 24-byte field slot).
+	// Normalization also stages one 24-byte field slot temporarily; that charge
+	// is released before Next returns, so the limit must cover the peak while
+	// the final retained balance excludes staging.
+	const (
+		schemaIndexBytes       int64 = 64
+		normalizedRowBytes     int64 = 64 + 24
+		normalizationStageBytes int64 = 24
+	)
+	retainedRetryBytes := int64(unsafe.Sizeof(Value{})) + schemaIndexBytes + normalizedRowBytes
+	retryLimit := retainedRetryBytes + normalizationStageBytes
+	admitted := NewEvaluationContextWithLimits(nil, 10, retryLimit)
 	rowValue, ok, err := iterator.Next(admitted)
 	if err != nil || !ok {
 		t.Fatalf("retry Next = %v, %v, %v", rowValue, ok, err)
@@ -8342,8 +8356,8 @@ func TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback(t *testing.T) {
 	if calls != 1 {
 		t.Fatalf("predicate calls after retry = %d, want 1", calls)
 	}
-	if got := admitted.BytesConsumed(); got != retryBudget {
-		t.Fatalf("retry bytes consumed = %d, want %d (predicate tuple + schema index)", got, retryBudget)
+	if got := admitted.BytesConsumed(); got != retainedRetryBytes {
+		t.Fatalf("retry bytes consumed = %d, want %d (predicate tuple + schema index + normalized row; temporary staging refunded)", got, retainedRetryBytes)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close: %v", err)

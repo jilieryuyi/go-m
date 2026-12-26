@@ -4157,3 +4157,13 @@
 - [x] Verify final source/destination balances and release cleanup.
 - [ ] Run gofmt, this regression, all reservation lifecycle tests, race detector, and `go test ./...` on exact main SHA. Not executable in this GitHub-only session; no pass claimed. CI ignored.
 - Status: 3/4 checkpoints complete (75%); local verification pending.
+
+
+### P10-3580 — Align Distinct complete-balance transfer and SelectRows normalization peak budget (2026-12-26)
+
+- [x] Correct `TestDistinctReservationTransfersCompleteBalanceBetweenContexts` to assert identity-preserving transfer, new owner, source refund, destination balance, and same-context idempotence.
+- [x] Trace the SelectRows retry's additional 88-byte charge to one normalized record header (64 bytes) plus one field slot (24 bytes).
+- [x] Account separately for the 24-byte temporary staging slot: the retry limit covers the 560-byte peak, while the final retained balance is 536 bytes because staging is refunded before return.
+- [x] Confirm the other reported retry-after-budget-failure assertion is already corrected on current main; its failure output comes from an older local test snapshot.
+- [ ] Run gofmt, the three reported focused regressions, adjacent reservation tests, and `go test ./...` on exact main SHA. Not run in this GitHub-only session; no pass claimed. CI ignored.
+- Status: 4/5 checkpoints complete (80%); local verification pending.
