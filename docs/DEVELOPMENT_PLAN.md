@@ -1539,7 +1539,9 @@
 - [x] 修复 validating iterator transient-cache 释放条件：raw pending row 尚未归一化时释放其 schema index reservation，让失败 context 退款；normalized pending row 仍保留 index 与 checkpoint 一起迁移，避免重复计费。
 - [x] 修正 TransformColumns 多 context 生命周期测试的预算模型：源端是 counting iterator，只有 outer validator 持有 128-byte schema index；两字段 normalized output row 为 233 bytes，因此 retry balance 应为 361 bytes，而非错误假设的 368 bytes。
 - [x] 在既有 RenameColumns 回归测试中显式断言失败后 source validator 仍保留 raw pending row，但 schema index reservation 与 columnIndexes 均已释放；同时保留 96-byte context 断言和后续 retry/no-duplicate-consumption 检查。
-- 状态：7/10（70%）。已修复 raw pending row 的 schema index 退款条件，并校正 TransformColumns 单 validator/233-byte 输出行的测试预算；RenameColumns 实际失败路径、跨 context 重试和本地测试仍待验证。
+- [x] 修复 validator 自身的 transient normalization failure 分支：归一化尚未提交、pending row 仍为 raw 时调用自身的 `releaseTransientCaches()`，按 raw/normalized 状态选择退款或保留 schema index，避免只清理子级 cache 而把当前层 128-byte index 留在失败 context。
+- [x] 强化 RenameColumns 回归断言：要求实际 iterator 是 validating wrapper，并验证 raw pending checkpoint 没有 row reservation，schema index token 与 columnIndexes 均已释放。
+- 状态：9/12（75%）。已修复 validator 自身 raw-row normalization 失败时的 schema index 退款，并加强 checkpoint 断言；96-byte 实际余额、跨 context retry/no-duplicate-consumption 与本地测试仍待验证。
 
 #### P10-3525 — TransformColumns cancellation cache refund 与 Window Close identity（2026-12-26）
 - [x] 根据 TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches 的 361 vs 240 bytes，确认回调成功后取消时两层 schema cache 已由新增断言要求释放；额外 121 bytes 的实际 owner 仍待 callback-return 采样定位。
