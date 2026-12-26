@@ -9600,7 +9600,7 @@ func TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts(t *tes
 
 
 
-func TestValidatingIteratorTransfersSchemaOnNormalizedRowRetry(t *testing.T) {
+func TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)})
 	iterator := &validatingTableIterator{
 		inner:         &sliceTableIterator{rows: []Value{row}},
@@ -9626,17 +9626,17 @@ func TestValidatingIteratorTransfersSchemaOnNormalizedRowRetry(t *testing.T) {
 	if !found || id.String() != "7" {
 		t.Fatalf("published row id=%v found=%t, want 7", id, found)
 	}
-	if iterator.indexReservation.Context() != destination {
-		t.Fatal("schema reservation did not follow normalized pending row to destination")
+	if iterator.indexReservation.Context() != origin {
+		t.Fatal("schema reservation moved away from the context that built the reusable schema cache")
 	}
 	if iterator.pendingRowReservation != nil {
 		t.Fatal("published row retained iterator ownership of its row reservation")
 	}
-	if got := origin.BytesConsumed(); got != 0 {
-		t.Fatalf("origin bytes after transfer=%d, want 0", got)
+	if got := origin.BytesConsumed(); got != iterator.indexReservation.Bytes() {
+		t.Fatalf("origin bytes after row handoff=%d, want only retained schema index %d", got, iterator.indexReservation.Bytes())
 	}
-	if got := destination.BytesConsumed(); got <= iterator.indexReservation.Bytes() {
-		t.Fatalf("destination bytes=%d, want schema plus published row charge", got)
+	if got := destination.BytesConsumed(); got == 0 {
+		t.Fatal("destination has no published normalized-row charge")
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
