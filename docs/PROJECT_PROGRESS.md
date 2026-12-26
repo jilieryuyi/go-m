@@ -4001,3 +4001,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Added a focused regression in runtime/table_stats_test.go and corrected the Join and Window composition assertions to match their actual logical plan order and the SelectColumns operation name.
 - Commits: f87cb0d5c5963b1a36e0a0bd6a57dc64e692d329, 4d6ec7b96200a91f8ab37cc9dda5c615a23e5510, e982eba5d0f5d881b4235e377d37c3ad002a1818, 542e6d0168ce2bae31a83c9b49339cf83901420d.
 - Tests/gofmt remain pending because this workspace cannot run Go; CI ignored.
+
+
+## 2026-12-26 — Preserve stored terminal causes for Transform, Distinct, LastN
+
+- Fixed stable-terminal traversal to return the terminalErr already snapshotted by Transform, Distinct, and LastN finish methods instead of re-subtracting it against the post-Close aggregate. This prevents a joined close result from erasing the read cause.
+- Commit: 6b5509437fdcf014dcdddcc7af453784c4a9e8d6.
+- Runtime tests remain pending in this GitHub-only workspace; CI ignored.
