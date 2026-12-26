@@ -74,6 +74,12 @@ func TestCloseHelperRetriesRecoveredLocalGroupRefundWithoutCachingHistory(t *tes
 		t.Fatalf("cached CloseError = %v, want retryable refund to remain attempt-local", cachedCloseErr)
 	}
 
+	// Model a parent that already cached the child's failed Close attempt.
+	// The successful retry must remove only that recovered child diagnostic,
+	// preserving an unrelated failure already owned by the parent.
+	parentErr := errors.New("independent parent close failure")
+	cachedCloseErr = errors.Join(parentErr, firstAttemptErr)
+
 	if err := ctx.consumeBytes(64); err != nil {
 		t.Fatalf("repair reservation accounting: %v", err)
 	}
@@ -83,8 +89,11 @@ func TestCloseHelperRetriesRecoveredLocalGroupRefundWithoutCachingHistory(t *tes
 	if childIterator != nil {
 		t.Fatal("LocalGroup child was not detached after successful refund retry")
 	}
-	if cachedCloseErr != nil {
-		t.Fatalf("cached CloseError = %v, want recovered refund history excluded from parent", cachedCloseErr)
+	if !errors.Is(cachedCloseErr, parentErr) {
+		t.Fatalf("cached CloseError = %v, want independent parent failure preserved", cachedCloseErr)
+	}
+	if errors.Is(cachedCloseErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("cached CloseError = %v, want recovered LocalGroup refund removed", cachedCloseErr)
 	}
 	if diagnostic := child.tableIteratorRecoveredCloseDiagnostic(); diagnostic == nil {
 		t.Fatal("LocalGroup did not retain its recovered refund history for direct diagnostic inspection")
