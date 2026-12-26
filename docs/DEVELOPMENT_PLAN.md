@@ -5375,3 +5375,13 @@
 - [x] Classify the supplied 266-failure output as stale relative to current main: all three displayed failures describe the pre-fix implementation/test expectation. The omitted 263 failures cannot be classified from the supplied excerpt.
 - [ ] Rerun the three focused tests against current main `3cc6570a66fcce5b83c391855f35ee93a93e5f3e`, then adjacent Group lifecycle/reservation tests and full `go test ./... -json -timeout=300s`. No checkout is mounted in this session, and the execution container cannot resolve GitHub; no test result is inferred. Ignore CI.
 - Status: source/report reconciliation complete (5/6, 83.3%); current-main executable confirmation remains the acceptance gate. No additional runtime change justified by this stale report.
+
+
+### P10-3608 follow-up 92 — Audit Local Group subtree reservation handoff (2026-12-26)
+
+- [x] Re-read `transferTableIteratorRetainedReservations` on current main and verify the Local Group case collects its active/lookahead `retainedReservation`, traverses `candidateEquality`, and descends into the child iterator.
+- [x] Verify equality traversal includes both live table cursors held by each pending structural-comparison frame, so nested table iterators remain reachable during a parent-held Group comparison checkpoint.
+- [x] Re-read `transferRetainedReservations`: repeated token references are deduplicated, token locks are acquired in stable pointer order, source balances are grouped by owner context, and destination admission is atomic before token owners are changed.
+- [x] Cross-check the final-row EOF guard from follow-up 90: it bypasses only the transfer that cannot be needed after source EOF with no lookahead; it does not remove the retained token from parent-driven subtree handoff while a Group checkpoint is still live.
+- [ ] Execute Group/equality subtree-handoff tests, Local Group final-row retry tests, adjacent reservation-transfer tests, and full `go test ./... -json -timeout=300s` against exact current main. The session still has no mounted checkout and its container cannot resolve GitHub; no Go test or gofmt result is claimed. Ignore CI.
+- Status: ownership-path source audit complete (4/5, 80%); exact-main execution remains the acceptance gate. No additional walker or Group production change justified by this audit.
