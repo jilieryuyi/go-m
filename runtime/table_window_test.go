@@ -503,6 +503,7 @@ func TestWindowIteratorRecoversAcrossRepeatedCancellations(t *testing.T) {
 type windowCleanupOnlyEOFIterator struct {
 	closeCalls int
 	pending bool
+	failFirstClose bool
 }
 
 func (it *windowCleanupOnlyEOFIterator) Next(*EvaluationContext) (Value, bool, error) {
@@ -510,6 +511,9 @@ func (it *windowCleanupOnlyEOFIterator) Next(*EvaluationContext) (Value, bool, e
 }
 func (it *windowCleanupOnlyEOFIterator) Close() error {
 	it.closeCalls++
+	if it.failFirstClose && it.closeCalls == 1 {
+		return fmt.Errorf("%w: first child close attempt", ErrTableRetainedResourceCleanup)
+	}
 	it.pending = false
 	return nil
 }
@@ -531,5 +535,29 @@ func TestWindowRetriesCleanupOnlyEOFWithoutPromotingItToTerminalError(t *testing
 	}
 	if iterator.terminalErr != nil || iterator.closeErr != nil {
 		t.Fatalf("Window retained terminal=%v close=%v after successful cleanup retry", iterator.terminalErr, iterator.closeErr)
+	}
+}
+
+
+func TestWindowRetainsCleanupOnlyEOFUntilExplicitCloseRetrySucceeds(t *testing.T) {
+	child := &windowCleanupOnlyEOFIterator{pending: true, failFirstClose: true}
+	iterator := &windowTableIterator{inner: child}
+
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	var cleanupOnly joinCleanupOnlyError
+	if ok || !errors.As(err, &cleanupOnly) {
+		t.Fatalf("Window EOF = (ok:%t, err:%v), want cleanup-only diagnostic", ok, err)
+	}
+	if child.closeCalls != 1 || !child.pending || iterator.inner == nil {
+		t.Fatalf("after deferred close: calls=%d pending=%t childAttached=%t; want 1/true/true", child.closeCalls, child.pending, iterator.inner != nil)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("explicit Window Close retry = %v, want success", err)
+	}
+	if child.closeCalls != 2 || child.pending || iterator.inner != nil {
+		t.Fatalf("after successful retry: calls=%d pending=%t childAttached=%t; want 2/false/false", child.closeCalls, child.pending, iterator.inner != nil)
+	}
+	if iterator.terminalErr != nil || iterator.closeErr != nil || iterator.pendingChildErr != nil {
+		t.Fatalf("Window retained terminal=%v close=%v pending=%v after successful retry", iterator.terminalErr, iterator.closeErr, iterator.pendingChildErr)
 	}
 }
