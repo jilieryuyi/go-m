@@ -1333,23 +1333,32 @@ func (it *localGroupStreamingIterator) Close() error {
 			// CloseError can be the LocalGroup terminalErr while still being
 			// an independent cleanup diagnostic that outer owners must retain.
 			stableChildTerminalErr := tableIteratorStableTerminalError(it.inner)
-			if err := invokeTableIteratorClose(it.inner); err == nil {
-				// A successful retry settles the prior attempt-local child
-				// diagnostic. Remove only that cause if an earlier handoff
-				// also cached it in closeErr; preserve independent completed
-				// cleanup diagnostics.
+			childCloseErr := invokeTableIteratorClose(it.inner)
+			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, childCloseErr)
+			if childCloseErr == nil && !pending && stateErr == nil {
+				// A nil Close result is not enough to detach an owner: wrappers
+				// can defer cleanup while retaining the source. Only detach after
+				// the cleanup-state contract confirms that the whole child chain
+				// has relinquished its resources.
 				it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorPendingChildErr)
 				it.inner = nil
 				it.candidateSourceRowPendingRelease = false
 			} else {
-				pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
 				cleanupAttemptErr := joinTableIteratorCloseErrors(
-					removeTableIteratorCloseCause(err, stableChildTerminalErr),
+					removeTableIteratorCloseCause(childCloseErr, stableChildTerminalErr),
 					removeTableIteratorCloseCause(stateErr, stableChildTerminalErr),
 				)
-				if pending {
-					// Keep only the child's still-pending cleanup diagnostic on
-					// this Close attempt; it is not a second cleanup failure.
+				if pending || stateErr != nil {
+					// A wrapper may return nil while retaining a descendant's
+					// cleanup obligation. Keep that ownership and its concrete
+					// nested cause for the next explicit Close boundary.
+					if childCloseErr == nil {
+						cleanupAttemptErr = errors.Join(
+							cleanupAttemptErr,
+							tableIteratorPendingCloseDiagnostic(it.inner),
+							tableIteratorDeferredCleanupError{},
+						)
+					}
 					childCleanupErr = errors.Join(childCleanupErr, cleanupAttemptErr)
 				} else {
 					// A completed child cleanup diagnostic is permanent history,
