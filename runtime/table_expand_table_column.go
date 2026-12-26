@@ -87,7 +87,8 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 					if nestedStateErr != nil {
 						return Value{}, false, errors.Join(fmt.Errorf("nested iterator: %w", err), nestedStateErr)
 					}
-					if pendingNestedCleanup {
+					var nestedCleanupOnlyErr joinCleanupOnlyError
+					if pendingNestedCleanup || errors.As(err, &nestedCleanupOnlyErr) || errors.Is(err, ErrTableRetainedResourceCleanup) {
 						// Nested EOF is local to this outer row, not EOF of the
 						// expansion itself. The conservative cleanup probe also
 						// treats wrappers without an explicit state interface as
