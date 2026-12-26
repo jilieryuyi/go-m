@@ -1409,7 +1409,13 @@ func (it *validatingTableIterator) finish(err error) error {
 		// Close may report the same attempt-local cause through both its
 		// returned error and pendingChildErr. Merge by cause identity rather
 		// than errors.Join so EOF publication does not duplicate that cause.
-		diagnostic := appendTableIteratorCloseError(closeErr, stateErr)
+		// Normalize the Close result itself before merging the other
+		// attempt-local channels. A Close owner may already have returned a
+		// joined aggregate containing the same leaf more than once; appending
+		// pendingChildErr to that aggregate cannot remove duplicates already
+		// present inside its left-hand side.
+		diagnostic := appendTableIteratorCloseError(nil, closeErr)
+		diagnostic = appendTableIteratorCloseError(diagnostic, stateErr)
 		diagnostic = appendTableIteratorCloseError(diagnostic, it.pendingChildErr)
 		if diagnostic == nil && pending {
 			diagnostic = tableIteratorDeferredCleanupError{}
