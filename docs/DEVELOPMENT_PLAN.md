@@ -367,3 +367,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Execute the focused and adjacent tests in a local checkout; this GitHub editing session has no repository checkout or Go test runner, so static inspection is not a substitute.
 - [x] Compare the production-fix commit with current `main`: the four later commits change only `docs/DEVELOPMENT_PLAN.md`; the fused iterator source and regression tests have not changed since the fix.
 - Progress: 7/12 checkpoints (58%); production fix and static handoff/commit audits complete, executable validation pending. No test pass is claimed. The local failure report remains unreconciled with the current remote source until the local HEAD and worktree diff are confirmed.
+
+
+### P10-3760 — Retry nested Validator EOF handoffs carrying retained-resource diagnostics (2026-12-27)
+
+- [x] Reconcile the latest report with current `main`: the nested Validator EOF drain in `validatingTableIterator.finish(nil)` advanced only the internal synthetic deferred marker, while the reported child retained `pendingChildErr = "table retained resource cleanup failed: child cleanup remains pending"`.
+- [x] Extend the nested-validator handoff predicate to also recognize errors wrapping `ErrTableRetainedResourceCleanup`. The existing bounded EOF retry helper still clears descendant one-shot Close provenance, retries the nested owner, verifies transitive cleanup state, and detaches only after ownership settles.
+- [ ] Run `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF` and adjacent nested Validating EOF cleanup regressions locally; verify the leaf Close call count reaches the successful retry and both wrappers detach.
+- [ ] Reproduce both `TestFusedDistinctIteratorsDoNotPromoteCleanupOnlyEOFToTerminalFailure` subtests against the exact current main checkout. Trace the retained child wrapper and one-shot Close boundary before changing fused Close semantics; preserve one-attempt-per-explicit-Close behavior.
+- [ ] Run adjacent fused Distinct Close/EOF tests, gofmt, then the full local `go test ./... -json -timeout=300s`. Ignore CI results and record only local execution.
+- Progress: 2/5 checkpoints (40%); nested diagnostic-shape gap repaired on main, runtime verification and fused retry reproduction remain outstanding. No test pass is claimed.
