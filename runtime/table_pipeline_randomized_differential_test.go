@@ -291,10 +291,12 @@ func describeRandomizedCleanupOwner(iterator TableRowIterator) string {
 type randomizedPendingEOFIterator struct {
 	pending       bool
 	closeAttempted bool
-	closeCalls    int
+	nextCalls      int
+	closeCalls     int
 }
 
 func (it *randomizedPendingEOFIterator) Next(_ *EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
 	return Value{}, false, nil
 }
 
@@ -346,8 +348,8 @@ func TestRandomizedFilterThenProjectDistinctPreservesDeferredEOFCleanupOnly(t *t
 				if ok || !errors.As(err, &cleanupOnly) || !errors.Is(err, ErrTableRetainedResourceCleanup) {
 					pending, probeErr := tableIteratorCleanupPendingSafely(child)
 					wrapperPending, wrapperProbeErr := tableIteratorCleanupPendingSafely(iterator)
-					t.Fatalf("Next() = (ok=%t, err=%v), want cleanup-only retained-resource diagnostic; child=(pending=%t probeErr=%v calls=%d closeAttempted=%t), wrapper=(pending=%t probeErr=%v)",
-						ok, err, pending, probeErr, child.closeCalls, child.closeAttempted, wrapperPending, wrapperProbeErr)
+					t.Fatalf("Next() = (ok=%t, err=%v), want cleanup-only retained-resource diagnostic; child=(pending=%t probeErr=%v nextCalls=%d closeCalls=%d closeAttempted=%t), wrapper=(pending=%t probeErr=%v)",
+						ok, err, pending, probeErr, child.nextCalls, child.closeCalls, child.closeAttempted, wrapperPending, wrapperProbeErr)
 				}
 				attached := false
 				switch it := iterator.(type) {
@@ -356,9 +358,19 @@ func TestRandomizedFilterThenProjectDistinctPreservesDeferredEOFCleanupOnly(t *t
 				case *filterThenProjectDistinctTableIterator:
 					attached = it.inner == child
 				}
-				if child.closeCalls != 0 || !child.pending || !attached {
-					t.Fatalf("after EOF deferral: closeCalls=%d pending=%t childAttached=%t; want 0/true/true",
-						child.closeCalls, child.pending, attached)
+				if child.nextCalls != 1 || child.closeCalls != 0 || !child.pending || !attached {
+					t.Fatalf("after EOF deferral: nextCalls=%d closeCalls=%d pending=%t childAttached=%t; want 1/0/true/true",
+						child.nextCalls, child.closeCalls, child.pending, attached)
+				}
+				deferred := false
+				switch it := iterator.(type) {
+				case *filterProjectDistinctTableIterator:
+					deferred = it.skipChildCloseOnce && errors.Is(it.pendingChildErr, ErrTableRetainedResourceCleanup)
+				case *filterThenProjectDistinctTableIterator:
+					deferred = it.skipChildCloseOnce && errors.Is(it.pendingChildErr, ErrTableRetainedResourceCleanup)
+				}
+				if !deferred {
+					t.Fatalf("after EOF deferral: skipChildCloseOnce/pendingChildErr not preserved; iterator=%s", describeTableIteratorCleanupState(iterator))
 				}
 
 				if err := iterator.Close(); err != nil {
