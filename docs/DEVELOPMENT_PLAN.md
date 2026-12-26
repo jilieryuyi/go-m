@@ -4247,3 +4247,12 @@
 - [x] 保持现有精确预算、少一字节失败、成功后余额和失败回滚断言；仍复用 `runtime/table_iterator_test.go`。
 - [ ] 在最新 main HEAD 执行 gofmt、目标测试与完整测试。当前会话无法运行 Go 命令；验证待本地执行，不参考 CI。
 - Status: 3/4 checkpoints complete (75%); local compile/runtime verification pending. Commit: `29ac2a4804e14ef4aa59e3f0dc2e7c101f1165c2`.
+
+### P10-3591 — 修复 TransformIterator 已完成子清理后的陈旧错误（2026-12-26）
+
+- [x] 定位 `transformTableIterator.Close` 的重试状态缺陷：首次释放 source row 后的 transient-cache cleanup 报错，但 child `Close` 成功并脱离；父迭代器将 `pendingSourceRowOwned` 置 false，却保留 `pendingSourceRowReleaseErr`，导致后续 Close 永远重复返回已解决的 attempt-local 错误。
+- [x] 在子迭代器已脱离且 source-row ownership 已清空时，于后续 Close 重试开始前清除该陈旧错误；不改变首次 Close 的诊断，也不重复调用 child Close。
+- [x] 在现有 `runtime/table_iterator_test.go` 增加一次性 transient cache release 故障回归，断言首次 Close 报错、child Close 只调用一次、第二次 Close 成功且错误状态清空。
+- [ ] 在最新 main HEAD 执行 gofmt、`TestTransformIteratorCloseClearsResolvedSourceCacheReleaseError`、相邻 Transform/Close 重试测试及完整 `go test ./... -json -timeout=300s`。当前会话无法运行 Go 命令，验证待本地执行；忽略 CI。
+- Status: 3/4 checkpoints complete (75%); local compile/runtime verification pending.
+- Production commit: `29439875d6d5fb07e181a3269479cbabc563da84`; regression-test commit: `a588d0242e6c6c7346af3b3a31d7305962a5e723`.
