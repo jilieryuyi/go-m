@@ -426,6 +426,7 @@ type matchingRowsIterator struct {
 	closed               bool
 	closeErr             error
 	terminalErr          error
+	pendingChildErr      error
 	rules                []matchingRowRule
 	replace              bool
 	rowIndex             int
@@ -535,7 +536,7 @@ func (it *matchingRowsIterator) Next(context *EvaluationContext) (Value, bool, e
 	// A closed iterator replays its terminal/cleanup result independently of
 	// the caller's later cancellation state, matching the other table owners.
 	if it.closed {
-		return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr)
+		return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.pendingChildErr)
 	}
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
@@ -656,14 +657,20 @@ func (it *matchingRowsIterator) finish(err error) error {
 	return err
 }
 
+func (it *matchingRowsIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil || it.pendingEquality != nil
+}
+
 func (it *matchingRowsIterator) Close() error {
+	it.closed = true
 	it.pending, it.hasPending = Value{}, false
 	it.pendingMatched = false
 	it.pendingLeftKey, it.pendingRightKey = Value{}, Value{}
 	it.hasPendingLeftKey, it.hasPendingRightKey = false, false
 	it.clearPendingRuleState()
 	it.rules = nil
-	return closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
+	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	return joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr)
 }
 
 func (t *Table) RemoveMatchingRows(context *EvaluationContext, rows []Value, criteria Value) (*Table, error) {
