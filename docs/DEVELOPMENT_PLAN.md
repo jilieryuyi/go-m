@@ -332,3 +332,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Once local source identity is established, add a focused regression for recursive close-attempt visibility if the local call chain confirms a non-validator root; otherwise instrument/inspect the actual terminal path and fix the precise ownership boundary. Do not change cleanup semantics based only on the repeated summary.
 - [ ] Run the three focused tests, adjacent iterator lifecycle tests, then `go test ./... -json -timeout=300s` locally; record results and ignore CI.
 - Progress: 4/7 checkpoints (57%); remote source and ownership-path audit complete, local reproduction/source identity pending.
+
+### P10-3758 — Make TransformRows honor nested Next-triggered Close provenance (2026-12-27)
+
+- [x] Re-read the three reported regression tests and current remote iterator ownership helpers.
+- [x] Confirm that `hasTableIteratorCloseAttempted` recursively traverses known operator/fusion wrappers, while `tableIteratorCloseAlreadyAttempted` previously checked only the root's optional method.
+- [x] Update `tableIteratorCloseAlreadyAttempted` to use the recursive ownership-chain helper. This prevents TransformRows from issuing a duplicate Close when a fused root hides the validating descendant's Next-close marker.
+- [ ] Run `TestTransformRowsRetriesPendingSourceCloseAfterTerminalPublication` and `TestTransformRowsSerializesConcurrentTerminalCleanupRetries` locally; verify exact Close counts and waiter diagnostics.
+- [ ] Run `TestExecuteTablePlanRetriesFusedEOFSourceCleanup`, adjacent iterator lifecycle tests, and `go test ./... -json -timeout=300s`; inspect remaining failures before further edits.
+- [ ] Confirm local HEAD includes this commit and preserve any uncommitted local work while syncing.
+- Progress: 3/6 checkpoints (50%); focused runtime change committed remotely, local validation pending.
