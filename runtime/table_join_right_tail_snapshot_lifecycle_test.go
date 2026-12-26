@@ -327,7 +327,7 @@ func TestStreamJoinRetriesAllFinalTailReservationRefundsIndependently(t *testing
 }
 
 
-func TestStreamJoinTransfersIndependentReservationOwnersAndRetriesPartialHandoff(t *testing.T) {
+func TestStreamJoinTransfersIndependentReservationOwnersAtomicallyAndRetries(t *testing.T) {
 	buildOwner := NewEvaluationContextWithLimits(nil, 1024, 1024)
 	indexOwner := NewEvaluationContextWithLimits(nil, 1024, 1024)
 	matchOwner := NewEvaluationContextWithLimits(nil, 1024, 1024)
@@ -357,8 +357,11 @@ func TestStreamJoinTransfersIndependentReservationOwnersAndRetriesPartialHandoff
 	if err := iterator.transferRetainedReservations(firstDestination); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("first transfer = %v, want destination byte-limit error", err)
 	}
-	if buildOwner.BytesConsumed() != 0 || firstDestination.BytesConsumed() != 32 {
-		t.Fatalf("partial build handoff source=%d destination=%d, want 0/32",
+	// The multi-token transfer is all-or-nothing: a destination that
+	// cannot admit the complete 96-byte set must not receive even the first
+	// build token.
+	if buildOwner.BytesConsumed() != 32 || firstDestination.BytesConsumed() != 0 {
+		t.Fatalf("rejected atomic handoff source=%d destination=%d, want 32/0",
 			buildOwner.BytesConsumed(), firstDestination.BytesConsumed())
 	}
 	if indexOwner.BytesConsumed() != 48 || matchOwner.BytesConsumed() != 16 {
