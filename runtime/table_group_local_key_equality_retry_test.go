@@ -1192,15 +1192,18 @@ func TestGroupLocalStreamingRetainsCompletedNestedEqualityAtCancellationBoundary
 		t.Fatal("completed nested equality checkpoint was not retained across cancellation")
 	}
 	reservation := iterator.retainedReservation
-	if reservation == nil || reservation.Context() != firstContext || reservation.Bytes() != 24 {
-		t.Fatalf("retained reservation=%#v, want 24 bytes owned by canceled context", reservation)
+	// The Group token covers the active row, its active key vector, and the
+	// lookahead candidate key vector at this cancellation boundary. Keep this
+	// expectation aligned with TestGroupLocalStreamingRetainedReservationTransfersAcrossRetry.
+	if reservation == nil || reservation.Context() != firstContext || reservation.Bytes() != 72 {
+		t.Fatalf("retained reservation=%#v, want 72 bytes for active row and key checkpoints owned by canceled context", reservation)
 	}
-	tooSmall := NewEvaluationContextWithLimits(nil, 100, 23)
+	tooSmall := NewEvaluationContextWithLimits(nil, 100, 71)
 	if _, ok, retryErr := groupIterator.Next(tooSmall); ok || !errors.Is(retryErr, ErrEvaluationByteLimit) {
 		t.Fatalf("undersized transfer retry=(ok=%t, err=%v), want byte-limit error", ok, retryErr)
 	}
 	if iterator.candidateEquality == nil || !iterator.candidateEquality.done || reservation.Context() != firstContext ||
-		reservation.Bytes() != 24 || firstContext.BytesConsumed() != 24 || tooSmall.BytesConsumed() != 0 {
+		reservation.Bytes() != 72 || firstContext.BytesConsumed() != 72 || tooSmall.BytesConsumed() != 0 {
 		t.Fatal("failed transfer changed completed equality checkpoint or reservation ownership")
 	}
 
