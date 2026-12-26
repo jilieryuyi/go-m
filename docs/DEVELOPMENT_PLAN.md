@@ -1,3 +1,14 @@
+# P10-3753 — Make CountRows an owned-row terminal consumer (2026-12-27)
+
+- [x] Compare CountRows with Materialize and identify a lifecycle mismatch: CountRows used public Next, detaching each returned row reservation into the evaluation context instead of releasing the row as a terminal consumer.
+- [x] Switch CountRows to `invokeTableIteratorNextOwned` and release each committed row through `releaseOwnedTableIteratorRow`.
+- [x] Match Materialize's cleanup-only EOF handling for committed output tails; do not close while the root iterator still advertises pending output.
+- [ ] Run CountRows budget/reservation tests, `TestFilterProjectDistinctIsRepeatable`, fused EOF cleanup tests, runtime package, and full `go test ./... -json -timeout=300s` locally. Ignore CI.
+- Status: 3/4 checkpoints (75%). CountRows now uses owned-row accounting and pending-output-aware EOF draining on main; local tests remain unexecuted.
+- Constraints: main only; preserve existing test expectations and test-file placement; ignore CI.
+
+---
+
 # P10-3752 — Drain cleanup-only EOF retries in CountRows (2026-12-27)
 
 - [x] Trace the repeatability failure through `Table.CountRows`: unlike `Materialize`, its iterator loop returned cleanup-only EOF diagnostics directly and deferred only one ordinary Close attempt.
