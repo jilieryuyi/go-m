@@ -6010,7 +6010,7 @@ func TestTableMaterializeBudgetsOwnedSchemaAndRowSlots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const multiRowPeakBudget = peakBudget + resultRowSlotBytes
+	multiRowPeakBudget := peakBudget + resultRowSlotBytes
 	multiRowContext := NewEvaluationContextWithLimits(nil, 10, multiRowPeakBudget)
 	multiRowSnapshot, err := multiRowTable.Materialize(multiRowContext, 0)
 	if err != nil {
