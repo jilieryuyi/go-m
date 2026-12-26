@@ -543,12 +543,24 @@ func TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics(t *tes
 			if err := ctx.consumeBytes(64); err != nil {
 				t.Fatalf("repair reservation accounting: %v", err)
 			}
+			var releaseObservations []retainedByteReservationReleaseObservation
+			restoreObserver := setRetainedByteReservationReleaseObserver(func(observation retainedByteReservationReleaseObservation) {
+				releaseObservations = append(releaseObservations, observation)
+			})
 			secondErr := iterator.Close()
+			restoreObserver()
 			if !errors.Is(secondErr, historicalErr) {
 				t.Fatalf("second Close=%v, want historical child diagnostic", secondErr)
 			}
 			if strings.Contains(secondErr.Error(), "byte balance") {
-				t.Fatalf("second Close retained repaired reservation error: %v", secondErr)
+				var diagnostics strings.Builder
+				for _, observation := range releaseObservations {
+					fmt.Fprintf(&diagnostics, " [token=%p owner=%p bytes=%d before=%d after=%d err=%v]",
+						observation.reservation, observation.context, observation.bytes,
+						observation.before, observation.after, observation.err)
+				}
+				t.Fatalf("second Close retained repaired reservation error: %v; ctx=%p balance=%d token=%p owner=%p bytes=%d observations:%s",
+					secondErr, ctx, ctx.BytesConsumed(), reservation, reservation.Context(), reservation.Bytes(), diagnostics.String())
 			}
 			if child.calls != 1 {
 				t.Fatalf("child Close calls after retry=%d, want no replay", child.calls)
