@@ -918,11 +918,13 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// a retryable child may succeed on that second call, detaching the only
 		// cleanup owner before the caller gets a chance to retry explicitly.
 		if it.closed {
-			// A Close failure is a retryable cleanup attempt, not a terminal
-			// operation failure. Keep it in pendingChildErr so a later explicit
-			// Close can repair ownership and clear the attempt-local diagnostic.
+			// A Close failure is a retryable cleanup attempt when this iterator
+			// still owns resources, even if the child returned an ordinary error
+			// rather than the cleanup-only wrapper. Do not promote that attempt
+			// diagnostic to terminalErr: a later explicit Close may repair it.
 			var cleanupOnly joinCleanupOnlyError
-			if !errors.As(operationErr, &cleanupOnly) {
+			pendingCleanup := it.tableIteratorCleanupPending()
+			if !pendingCleanup && !errors.As(operationErr, &cleanupOnly) {
 				it.terminalErr = operationErr
 			}
 			it.closedResultErr = nil
