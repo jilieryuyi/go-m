@@ -5136,3 +5136,11 @@
 - [x] Reconcile the reported failures: direct calls to `localGroupStreamingIterator.Next` bypass the public row-budget owner and therefore correctly do not produce `ErrEvaluationRowLimit`; repeated GroupLazy Next now replays the exact terminal error when no independent cleanup cause exists.
 - [ ] Run gofmt, both Local Group output-budget tests, GroupLazy permanent initialization failure and source/cleanup replay tests, nested Equality handoff regressions, and full `go test ./... -json -timeout=300s` against exact HEAD. No local checkout is available; formatting and executable tests were not run. Ignore CI.
 - Status: code and focused test corrections committed (3/4, 75%); exact-HEAD executable validation pending. Latest main HEAD before this documentation update: `ef08aa82adf1dff71cc863c1160e325bdbaddbf6`. Whole-project completion estimate unchanged.
+
+
+### P10-3608 follow-up 66 — Correct row-budget setup and terminal-error identity replay (2026-12-26)
+
+- [x] Correct both Local Group output-budget tests: `NewEvaluationContextWithLimits` treats a zero row limit as unlimited, so explicitly create a one-row context and consume its single row before invoking the public validator. This now tests an actually exhausted output-row budget rather than assuming zero means no rows.
+- [x] Fix both permanent GroupLazy error return paths. `Next` previously returned `errors.Join(terminalErr, Close())`; when Close preserved the same terminal error, joining the same cause still manufactured a wrapper and broke exact identity. Use `tableIteratorClosedError` to deduplicate the terminal cause while retaining independent cleanup diagnostics.
+- [ ] Run gofmt, both Local Group output-budget tests, GroupLazy permanent initialization failure and close-diagnostic replay tests, nested Equality handoff regressions, and full `go test ./... -json -timeout=300s` on exact HEAD. No local checkout is available; formatting and executable tests were not run. Ignore CI.
+- Status: targeted source/test corrections committed (3/4, 75%); exact-HEAD executable validation pending. HEAD before this documentation update: `097ae78c81c1f1b668e17b9722d91395aaa87645`. Whole-project completion estimate unchanged.
