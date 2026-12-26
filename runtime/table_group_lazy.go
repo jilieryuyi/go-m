@@ -1144,7 +1144,7 @@ func (it *localGroupStreamingIterator) tableIteratorRecoveredCloseDiagnostic() e
 }
 
 func (it *localGroupStreamingIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
-	if it.retainedReservation != nil || !it.reservationReleaseEverFailed || !it.reservationRecoveryDiagnosticRequired {
+	if it.retainedReservation != nil || !it.reservationReleaseEverFailed {
 		return nil
 	}
 	// Parent owners may have cached either the original failed refund attempt
