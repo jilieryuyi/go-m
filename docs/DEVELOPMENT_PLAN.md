@@ -40,5 +40,7 @@
 - [x] Extend transitive ownership reporting to validating and unfused Filter wrappers: an attached child reference remains owned until the wrapper's Close detaches it, even if the leaf reports no internal cleanup state.
 - [x] Apply the attached-child ownership rule to the remaining same-file wrappers: Project→Filter, Filter→Project, Transform, Project→Distinct, and Distinct.
 - [x] Extend attached-child ownership reporting to deferred EOF wrappers and both Filter/Project/Distinct fusion orders in `runtime/table_pipeline_fusion.go`.
+- [ ] Reconcile cleanup probes with the regression contract: retained child pointers must not imply pending cleanup; nested validating children must forward their actual cleanup state while preserving local reservations.
+- [ ] Preserve detached child Close causes independently from terminal read causes in both fused Distinct stats branches.
 - [ ] Run gofmt, the focused validator EOF regressions, adjacent Window/fused cleanup tests, and the local full suite; ignore all CI results.
-- Status: 5/6 checkpoints complete (83%); fused cleanup-state probes now distinguish ownership references from real child cleanup, focused/local executable validation remains pending. No test pass claimed.
+- Status: 5/8 checkpoints complete (63%); current failures traced to validating ownership being misreported as pending and detached fused Distinct stats losing the child Close cause. Source fixes are staged below; executable validation remains pending. No test pass claimed.
