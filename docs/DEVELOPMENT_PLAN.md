@@ -1529,6 +1529,7 @@
 - [x] 复核 TestLazyRenameColumnsRetriesPendingRowAfterByteBudgetFailure：梳理 RenameColumns lazy transform 与外层 validating iterator 的调用链；由于仅凭总量无法确认 128-byte 残留 owner，新增诊断输出 outer schema/row token、transform working set、source validator schema/owned-row 状态，避免把 128-byte 残留归因于某个 token 的猜测。
 - [x] 在 transformTableIterator 释放已发布 source row 后，继续清理 source subtree 中残留的 transient schema/index caches；输出行已独立于 source checkpoint，不应继续为 source cache 付费。
 - [x] 扩展既有失败诊断递归汇总 validating subtree 的 index/pending/published reservation，便于确认是否仍有嵌套 owner 残留。
+- [x] 静态核算预算失败路径：first context 上 output schema 为 96 bytes；source validator 的 96-byte schema index 与 transform 的 64-byte working set 叠加后超过 231-byte 上限，working-set admission 失败时 transform 释放 owned source row/index，并保留已读 pending row；外层 transient cleanup 释放本层临时 index，最终应只留下 output schema。该结论来自源码路径核对，尚非测试结果。
 - [ ] 本地确认 first context 只保留 96-byte output schema；若仍有 128-byte 残留，根据 subtree 汇总进一步定位并修复。
 - [ ] 本地验证失败 context 只保留 96-byte output schema，retry context 能成功返回重命名行且不会重复消费 source。
 - [ ] 运行 RenameColumns/SelectColumns 相邻 budget、retry、close 测试及 Runtime/全仓 Go 测试；忽略 CI。
