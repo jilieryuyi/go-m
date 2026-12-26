@@ -112,6 +112,37 @@ func TestFilterProjectDistinctFusesAndPreservesProjectedSemantics(t *testing.T) 
 // completed EOF cleanup. That ownership reference alone is not pending work:
 // the probe must reflect the child's cleanup state and the fusion's own
 // retained reservations/checkpoints.
+// tableIteratorCleanupChildForTest exposes the direct child of the wrappers
+// covered by TestFusedDistinctCleanupPendingReflectsChildStateNotOwnership.
+// Keeping this diagnostic in the existing test file makes failures distinguish
+// stale child cleanup state from wrapper-local ownership bookkeeping.
+func tableIteratorCleanupChildForTest(iterator TableRowIterator) TableRowIterator {
+	switch it := iterator.(type) {
+	case *filterTableIterator:
+		return it.inner
+	case *fusedFilterTableIterator:
+		return it.inner
+	case *projectFilterTableIterator:
+		return it.inner
+	case *filterProjectTableIterator:
+		return it.inner
+	case *transformTableIterator:
+		return it.inner
+	case *distinctTableIterator:
+		return it.inner
+	case *windowTableIterator:
+		return it.inner
+	case *conditionTableIterator:
+		return it.inner
+	case *lastNTableIterator:
+		return it.inner
+	case *unpivotTableIterator:
+		return it.inner
+	default:
+		return nil
+	}
+}
+
 func TestFusedDistinctCleanupPendingReflectsChildStateNotOwnership(t *testing.T) {
 	builders := []struct {
 		name  string
@@ -168,9 +199,12 @@ func TestFusedDistinctCleanupPendingReflectsChildStateNotOwnership(t *testing.T)
 				{"unpivot", &unpivotTableIterator{inner: &sliceTableIterator{}}},
 			}
 			for _, owner := range completedOwners {
+				child := tableIteratorCleanupChildForTest(owner.iter)
+				childPending, childStateErr := tableIteratorCleanupPendingSafely(child)
 				pending, stateErr = tableIteratorCleanupPendingSafely(owner.iter)
 				if stateErr != nil || pending {
-					t.Errorf("%s completed child cleanup state = (pending=%t, err=%v), want false/nil", owner.name, pending, stateErr)
+					t.Errorf("%s completed child cleanup state = (pending=%t, err=%v); child=(%T, pending=%t, err=%v); owner=%#v, want false/nil",
+						owner.name, pending, stateErr, child, childPending, childStateErr, owner.iter)
 				}
 			}
 
