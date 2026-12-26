@@ -1784,6 +1784,13 @@ func (it *validatingTableIterator) Close() error {
 		// would otherwise discard Window/Filter/Project source CloseError.
 		it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
 	}
+	// A deferred Next-triggered cleanup marker is attempt-local. Once the
+	// child has relinquished its ownership chain, any completed Close
+	// diagnostic is already retained in closeErr/terminalErr; keeping the
+	// marker would replay a stale cleanup-only error after a successful retry.
+	if it.inner == nil {
+		it.pendingChildErr = nil
+	}
 	aggregate := aggregateTableIteratorClosedResult(
 		it.terminalErr,
 		it.closeErr,
