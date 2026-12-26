@@ -5823,3 +5823,14 @@
 - [x] Confirm current `main` is still `4d725f567f432df3e63cf128fa1480598b3bf0eb`; current source blobs are `runtime/table_group_lazy.go` `ed72d35a3bda4c8765c8cad5e91747ff46266d30`, `runtime/evaluator.go` `30303f289423c70dd11a6a6ab2a9d9584770e79f`, `runtime/table_iterator.go` `3c473146d4ae637a7ade594c6652a4a0a2f40a0d`, and `runtime/table_group_lazy_lifecycle_followup_test.go` `f34d7978cf617ab4a3e9fc9c8797c73d302aee67`.
 - [ ] Obtain the exact local tested HEAD and relevant worktree diff, then reconcile the reported failures against that source revision; run focused tests, gofmt, and full `go test ./... -json -timeout=300s` locally. Ignore CI.
 - Status: the three reported retry sequences are internally consistent with the current checked-in source and their expected assertions. No safe production edit can be justified from the supplied failure excerpts alone because the reported outcomes contradict the traced current-main paths. Source trace complete (5/6 checkpoints); local revision reconciliation and all runtime verification remain pending. No test pass is claimed.
+
+
+### P10-3608 follow-up 138 — Reconcile LocalGroup closed-Next cleanup diagnostics on exact main (2026-12-26)
+
+- [x] Synchronize the review baseline to current `main` HEAD `d1bb67533f4e0bf7b66bcaceea891aba2d8a1c71`; the immediately preceding commits record the Group cleanup ownership and assertion-trace audits.
+- [x] Re-read `TestLocalGroupClosedNextPreservesReservationAndPendingChildDiagnostics` in the existing `runtime/table_group_lazy_lifecycle_followup_test.go`; it already asserts both child and retained-reservation diagnostics, stable repeated-Next error identity, no cleanup retry from Next, and successful explicit Close retry after ledger repair.
+- [x] Re-read `localGroupStreamingIterator.Next/Close` and the shared closed-Next cache. Closed Next replays the cached snapshot; explicit Close invalidates it, retries the still-owned child/reservation, and keeps attempt-local refund errors separate from completed child diagnostics.
+- [x] Keep the regression colocated in the existing Group lifecycle test file; no new test file and no speculative weakening of diagnostic/ownership assertions.
+- [ ] Reconcile the supplied failing run with its exact `git rev-parse HEAD` and test-file blob. Run the named test on that exact revision; if it is current HEAD, capture the complete first failing assertion and inspect the first mutation of `closedResultErr`, `pendingChildErr`, and `reservationReleaseErr`.
+- [ ] Run adjacent LocalGroup/GroupLazy cleanup-retry regressions, gofmt, and full `go test ./... -json -timeout=300s` on the exact tested source. Ignore CI.
+- Status: current-main source/test contract audit complete (4/6 checkpoints, 66.7%); no production edit is justified until the reported failure is tied to the exact source revision. This GitHub-only session cannot execute Go or gofmt; no test pass is claimed.
