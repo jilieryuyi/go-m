@@ -646,7 +646,10 @@ func (state *valueEqualityState) finish(equal bool) {
 	state.terminalErr = appendTableIteratorCloseError(state.terminalErr, closeErr)
 	state.cleanupErr = nil
 	state.done = true
-	state.equal = equal && state.terminalErr == nil
+	// Keep the computed comparison result independently of a transient
+	// cleanup interruption. Next publishes it only after cleanup has either
+	// completed or its non-transient diagnostic has been reported.
+	state.equal = equal
 }
 
 type valueEqualityState struct {
@@ -710,11 +713,21 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 		return false, fmt.Errorf("nil value equality state")
 	}
 	if state.terminalErr != nil {
-		// Terminal comparisons cannot resume, but cleanup can. Persist every
-		// retry failure so a later successful Close does not erase a resource
-		// error observed while unwinding the terminal state.
+		// A comparison may have reached its result before a nested iterator's
+		// Close was interrupted by cancellation. In that case the comparison
+		// result is durable, while cleanup remains retryable. Do not turn the
+		// transient cleanup error into a permanent comparison failure: retry
+		// the retained cursors and publish the cached result once ownership is
+		// fully released.
 		closeErr := state.Close()
-		state.terminalErr = appendTableIteratorCloseError(state.terminalErr, closeErr)
+		if closeErr != nil {
+			state.terminalErr = appendTableIteratorCloseError(state.terminalErr, closeErr)
+			return false, state.terminalErr
+		}
+		if state.done && isTransientEvaluationError(state.terminalErr) && !state.hasPendingCleanup() {
+			state.terminalErr = nil
+			return state.equal, nil
+		}
 		return false, state.terminalErr
 	}
 	if state.done {
