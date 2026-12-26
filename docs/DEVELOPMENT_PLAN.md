@@ -15,5 +15,7 @@
 - [x] Treat an authoritative pending-cleanup probe as sufficient to defer plain EOF in both fused iterator orders, even when a Close-attempt marker is absent.
 - [x] Strengthen the existing randomized regression so both fused orders exercise pending EOF with and without Close-attempt provenance; keep the cases in the existing module test file.
 - [x] Make both fused cleanup-state probes distinguish retained child ownership from actual pending cleanup; include local row checkpoints/reservations and conservatively retain unknown or panicking child state.
+- [x] Propagate child cleanup-state results through validating, filter/project/transform, deferred, Window/Condition/LastN, and Unpivot owners; preserve each wrapper's independent local reservations and working sets.
+- [x] Extend the existing fusion regression to cover completed and pending descendants through nested validating/deferred and adjacent iterator-owner wrappers.
 - [ ] Run the focused Window/Filter/Project/Distinct tests and the local full suite; ignore all CI results.
 - Status: 5/6 checkpoints complete (83%); fused cleanup-state probes now distinguish ownership references from real child cleanup, focused/local executable validation remains pending. No test pass claimed.
