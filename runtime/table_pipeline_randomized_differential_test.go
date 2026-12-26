@@ -137,3 +137,25 @@ func TestRandomizedLazyWindowFilterProjectDistinctMatchesEagerReference(t *testi
 	}
 }
 
+// A deferred source is commonly used by Filter/Project/Distinct fusion.
+// Its first Close can retain a child after a concrete cleanup failure; a
+// later explicit retry must return the new result, not replay the first one.
+func TestDeferredTableIteratorRefreshesCloseResultAfterCleanupRetry(t *testing.T) {
+	child := &windowCleanupOnlyEOFIterator{pending: true, failFirstClose: true}
+	iterator := &deferredTableIterator{inner: child}
+
+	firstErr := iterator.Close()
+	if firstErr == nil || !errors.Is(firstErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first deferred Close = %v, want retained cleanup diagnostic", firstErr)
+	}
+	if child.closeCalls != 1 || !child.pending || iterator.inner == nil {
+		t.Fatalf("after first Close: calls=%d pending=%t childAttached=%t; want 1/true/true", child.closeCalls, child.pending, iterator.inner != nil)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("second deferred Close retry = %v, want success", err)
+	}
+	if child.closeCalls != 2 || child.pending || iterator.inner != nil {
+		t.Fatalf("after successful retry: calls=%d pending=%t childAttached=%t; want 2/false/false", child.closeCalls, child.pending, iterator.inner != nil)
+	}
+}
