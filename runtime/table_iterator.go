@@ -1752,13 +1752,6 @@ func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource b
 		defer func() { stats.addOperatorElapsedAtNode("Filter", nodeIDs["Filter"], time.Since(started)) }()
 	}
 	for {
-		if !it.hasPendingRow && len(it.predicates) > 0 && it.pendingCallbackArgumentReservation == nil {
-			reservation := newRetainedByteReservation(context)
-			if err := reservation.Reserve(int64(unsafe.Sizeof(Value{}))); err != nil {
-				return Value{}, false, fmt.Errorf("Table.SelectRows predicate arguments: %w", err)
-			}
-			it.pendingCallbackArgumentReservation = reservation
-		}
 		if !it.hasPendingRow {
 			var row Value
 			var ok bool
