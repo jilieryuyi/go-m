@@ -4241,22 +4241,12 @@ func (it *distinctTableIterator) reserveResource(context *EvaluationContext, kin
 			return err
 		}
 	} else if bytes == 0 {
-		// Rebind by acquiring a destination-owned token before releasing the
-		// old one. This preserves atomic failure semantics while making the
-		// previous token observably empty after a successful handoff.
-		previous := it.resourceReservation
-		previousBytes := previous.Bytes()
-		reservation := newRetainedByteReservation(context)
-		if err := reservation.Reserve(previousBytes); err != nil {
+		// A zero-delta handoff changes only the owner, not the reservation's
+		// identity. Callers and fused wrappers may retain this token pointer to
+		// observe ownership across cancellation and retry boundaries.
+		if err := it.resourceReservation.Transfer(context); err != nil {
 			return err
 		}
-		if err := previous.Release(); err != nil {
-			if rollbackErr := reservation.Release(); rollbackErr != nil {
-				return errors.Join(err, fmt.Errorf("Distinct retained reservation transfer rollback: %w", rollbackErr))
-			}
-			return err
-		}
-		it.resourceReservation = reservation
 	} else {
 		// When new retained bytes are added during a context switch, reserve
 		// the combined balance before releasing the old token. This keeps a
