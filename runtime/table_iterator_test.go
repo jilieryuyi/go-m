@@ -11291,3 +11291,75 @@ func TestStableTerminalErrorTraversesGroupIteratorOwners(t *testing.T) {
 		t.Fatalf("GroupLazy nested stable terminal error=%v, want innermost terminal cause only", got)
 	}
 }
+
+
+// cleanupOnlyEOFIterator models a child whose Next reached EOF but whose
+// Next-triggered Close was deferred by a nested owner. Its cleanup can be
+// completed only by the next explicit Close boundary.
+type cleanupOnlyEOFIterator struct {
+	closeCalls int
+	pending    bool
+}
+
+func (it *cleanupOnlyEOFIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, joinCleanupOnlyError{err: ErrTableRetainedResourceCleanup}
+}
+
+func (it *cleanupOnlyEOFIterator) Close() error {
+	it.closeCalls++
+	it.pending = false
+	return nil
+}
+
+func (it *cleanupOnlyEOFIterator) tableIteratorCleanupPending() bool { return it.pending }
+func (*cleanupOnlyEOFIterator) tableIteratorCloseAttempted() bool  { return true }
+
+func TestTransformIteratorsKeepCleanupOnlyEOFRetryable(t *testing.T) {
+	builders := []struct {
+		name  string
+		build func(TableRowIterator) TableRowIterator
+	}{
+		{
+			name: "transform",
+			build: func(inner TableRowIterator) TableRowIterator {
+				return &transformTableIterator{inner: inner, transform: func(row Value, _ *EvaluationContext) (Value, error) {
+					return row, nil
+				}}
+			},
+		},
+		{
+			name: "transform-columns",
+			build: func(inner TableRowIterator) TableRowIterator {
+				return &transformColumnsTableIterator{inner: inner}
+			},
+		},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			child := &cleanupOnlyEOFIterator{pending: true}
+			iterator := builder.build(child)
+			if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, ErrTableRetainedResourceCleanup) {
+				t.Fatalf("Next = (ok=%t, err=%v), want cleanup-only EOF", ok, err)
+			}
+			switch it := iterator.(type) {
+			case *transformTableIterator:
+				if it.terminalErr != nil {
+					t.Fatalf("transform terminalErr=%v, want nil for cleanup-only EOF", it.terminalErr)
+				}
+			case *transformColumnsTableIterator:
+				if it.terminalErr != nil {
+					t.Fatalf("transform-columns terminalErr=%v, want nil for cleanup-only EOF", it.terminalErr)
+				}
+			}
+			if child.closeCalls != 0 || !child.pending {
+				t.Fatalf("child after Next: Close calls=%d pending=%t, want retained for explicit retry", child.closeCalls, child.pending)
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("explicit Close retry=%v, want successful cleanup", err)
+			}
+			if child.closeCalls != 1 || child.pending {
+				t.Fatalf("child after Close: calls=%d pending=%t, want closed exactly once", child.closeCalls, child.pending)
+			}
+		})
+	}
+}
