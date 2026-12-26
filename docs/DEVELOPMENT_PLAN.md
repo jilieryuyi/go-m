@@ -6064,3 +6064,10 @@
 - [x] Align LocalGroup's reservation-specific hook with the same two-representation contract; direct LocalGroup Close continues to return its stable marker.
 - [ ] Run the three supplied focused regressions plus adjacent Distinct/LocalGroup/Equality cleanup tests on the updated main SHA; then run gofmt and the full Go suite. Ignore CI.
 - Status: source fixes committed; static review complete (4/5 implementation checkpoints). Go execution remains unavailable in this GitHub-only workspace; no test pass claimed.
+
+### P10-3627 — Match parent filtering to exact recovered refund causes (2026-12-26)
+
+- [x] Correct the exclusion contract: parent close caches contain the original failed refund cause, not a synthetic recovery marker. Distinct and LocalGroup reservation-specific hooks now return only the exact original refund-history error.
+- [x] Forward Distinct refund history through Project-Distinct, Filter-Project-Distinct, and Filter-Then-Project-Distinct fused iterator wrappers so the shared close helper can recognize recovered nested reservations.
+- [ ] Validate the fused iterator second-Close recovery marker and the two parent-cache regressions on the latest main SHA; then run adjacent cleanup tests and the full suite. CI ignored.
+- Status: implementation committed; static review complete. Go test/gofmt unavailable in this workspace; no test pass claimed.
