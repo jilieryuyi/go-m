@@ -9338,6 +9338,7 @@ type recoveredReservationDiagnosticIterator struct {
 	diagnostic error
 	recovered  error
 	calls      int
+	closeNil   bool
 }
 
 func (it *recoveredReservationDiagnosticIterator) Next(*EvaluationContext) (Value, bool, error) {
@@ -9346,6 +9347,9 @@ func (it *recoveredReservationDiagnosticIterator) Next(*EvaluationContext) (Valu
 
 func (it *recoveredReservationDiagnosticIterator) Close() error {
 	it.calls++
+	if it.closeNil {
+		return nil
+	}
 	return it.diagnostic
 }
 
@@ -9376,6 +9380,25 @@ func TestNestedCloseSuppressesRecoveredReservationDiagnostic(t *testing.T) {
 	}
 	if inner != nil || child.calls != 1 {
 		t.Fatalf("nested child state: inner=%v Close calls=%d, want detached/1", inner, child.calls)
+	}
+
+	// A later Close may succeed without returning the historical error. The
+	// parent can still have cached that error from an earlier attempt, so the
+	// shared helper must consult the recovered marker on its nil-error path.
+	retriedChild := &recoveredReservationDiagnosticIterator{
+		recovered: history,
+		closeNil:  true,
+	}
+	inner = retriedChild
+	closeErr = history
+	if attemptErr := closeTableIteratorOnceAttempt(&inner, &closeErr); attemptErr != nil {
+		t.Fatalf("successful retry close attempt=%v, want nil", attemptErr)
+	}
+	if closeErr != nil {
+		t.Fatalf("successful retry retained recovered parent diagnostic: %v", closeErr)
+	}
+	if inner != nil || retriedChild.calls != 1 {
+		t.Fatalf("successful retry child state: inner=%v Close calls=%d, want detached/1", inner, retriedChild.calls)
 	}
 }
 
