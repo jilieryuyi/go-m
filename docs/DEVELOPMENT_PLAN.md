@@ -4045,3 +4045,13 @@
 - [ ] Run focused callback/reservation tests and `go test ./...` locally against the exact main SHA. Go execution is unavailable in this GitHub-only session; no pass is claimed. CI ignored.
 - [ ] Reconcile the three user-reported iterator failures after obtaining the test runner's exact SHA. Current main has different assertion text in the two fused Distinct tests and a different retry byte limit in the predicate-budget test.
 - Status: 3/5 checkpoints complete (60%). Runtime execution and reported-runner version alignment remain pending.
+
+
+### P10-3569 — Make fused Project→Distinct reservation handoff atomic across callback tuples and index (2026-12-26)
+
+- [x] Reconcile `TestFilterProjectDistinctTransferFailurePreservesPipelineAndStats` against the exact current-main implementation and its existing regression in `runtime/table_iterator_test.go`; keep coverage in that file.
+- [x] Identify a split-ownership window: `projectDistinctTableIterator.next` transferred retained comparer callback-argument tokens first, then transferred the Distinct index token. If the second admission failed, the pipeline checkpoint could be split across contexts even though its pending row/decision remained intact.
+- [x] Add `distinctTableIterator.transferRetainedResources` to submit callback tuple tokens and the index token to the existing deduplicating multi-owner transaction together. Keep the subsequent zero-delta resource call for its existing statistics/resource path.
+- [x] Extend the existing transfer-failure regression to assert callback-token owners remain unchanged on rejection and all migrate on successful retry. No new test file.
+- [ ] Run the focused regression, related Distinct/fusion tests, `gofmt`, and `go test ./...` locally against the resulting main SHA. The connected GitHub workspace cannot execute Go commands; no test pass is claimed. Ignore CI.
+- Status: 4/5 checkpoints complete (80%); source and colocated regression committed, local verification pending.

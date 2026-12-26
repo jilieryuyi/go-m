@@ -7954,6 +7954,10 @@ func TestFilterProjectDistinctTransferFailurePreservesPipelineAndStats(t *testin
 	before := stats.Snapshot()
 	filterCallsBefore, comparisonsBefore, sourceBefore := filterCalls, comparisons, source.index
 	fallbackBefore, pendingCursorBefore := len(pipeline.distinct.fallback), pipeline.distinct.fallbackCursor
+	callbackOwners := make([]*EvaluationContext, len(pipeline.distinct.callbackArgumentReservations))
+	for i, reservation := range pipeline.distinct.callbackArgumentReservations {
+		callbackOwners[i] = reservation.Context()
+	}
 
 	blocked := NewEvaluationContextWithLimits(nil, 10, oldReservation.Bytes()-1)
 	if _, ok, err := pipeline.Next(blocked); ok || !errors.Is(err, ErrEvaluationByteLimit) {
@@ -7967,6 +7971,11 @@ func TestFilterProjectDistinctTransferFailurePreservesPipelineAndStats(t *testin
 		pipeline.distinct.fallbackCursor != pendingCursorBefore || !pipeline.hasPendingRow ||
 		!pipeline.hasProjected || !pipeline.distinct.hasPendingDecision {
 		t.Fatal("failed transfer mutated pending pipeline or fallback state")
+	}
+	for i, reservation := range pipeline.distinct.callbackArgumentReservations {
+		if i >= len(callbackOwners) || reservation.Context() != callbackOwners[i] {
+			t.Fatalf("failed transfer changed comparer callback reservation %d owner", i)
+		}
 	}
 	if filterCalls != filterCallsBefore || comparisons != comparisonsBefore || source.index != sourceBefore {
 		t.Fatalf("failed transfer replayed work: filter=%d comparer=%d source=%d", filterCalls, comparisons, source.index)
@@ -7993,6 +8002,12 @@ func TestFilterProjectDistinctTransferFailurePreservesPipelineAndStats(t *testin
 	if oldReservation.Bytes() <= 0 || pipeline.distinct.resourceReservation != oldReservation ||
 		oldReservation.Context() != retryContext {
 		t.Fatal("successful retry did not preserve and transfer the retained reservation token")
+	}
+	for i, reservation := range pipeline.distinct.callbackArgumentReservations {
+		if reservation.Context() != retryContext {
+			t.Fatalf("successful retry left comparer callback reservation %d with owner %p, want %p",
+				i, reservation.Context(), retryContext)
+		}
 	}
 	if _, ok, err := pipeline.Next(retryContext); err != nil || ok {
 		t.Fatalf("EOF: ok=%t err=%v", ok, err)

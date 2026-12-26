@@ -4017,14 +4017,15 @@ func (it *projectDistinctTableIterator) next(context *EvaluationContext, ownSour
 	// cancellation. Its callback tuple remains retained by Distinct even
 	// though the pending decision prevents the comparer from being invoked
 	// again; move that tuple with the retained index before committing it.
-	if err := transferTableIteratorCallbackReservations(it.distinct.callbackArgumentReservations, context); err != nil {
+	if err := it.distinct.transferRetainedResources(context); err != nil {
 		if isTransientEvaluationError(err) {
 			return Value{}, false, err
 		}
 		return Value{}, false, it.fail(err)
 	}
-	// The fused wrapper owns the same retained distinct index. Rebind it
-	// even when this call only resumes a pending decision or reaches EOF.
+	// The fused wrapper owns the same retained distinct index. The atomic
+	// handoff above has already rebound it; this call preserves the ordinary
+	// resource/statistics path and is a zero-delta no-op for the same owner.
 	if err := it.distinct.reserveResource(context, tableResourceDistinctHashIndex, 0); err != nil {
 		if isTransientEvaluationError(err) {
 			return Value{}, false, err
@@ -4186,6 +4187,22 @@ func (it *projectDistinctTableIterator) Close() error {
 // reserveResource charges memory retained by this iterator and keeps an exact
 // owner token so Close can refund it. If a retry switches evaluation contexts,
 // acquire the complete new-context balance before releasing the old one.
+// transferRetainedResources moves the Distinct index and comparer callback
+// tuples as one ownership transaction. A fused retry must not move callback
+// arguments first and then fail to move the index, leaving one logical
+// Distinct checkpoint split across EvaluationContexts.
+func (it *distinctTableIterator) transferRetainedResources(context *EvaluationContext) error {
+	if it == nil || context == nil {
+		return ErrEvaluationByteLimit
+	}
+	reservations := make([]*retainedByteReservation, 0, len(it.callbackArgumentReservations)+1)
+	reservations = append(reservations, it.callbackArgumentReservations...)
+	if it.resourceReservation != nil {
+		reservations = append(reservations, it.resourceReservation)
+	}
+	return transferRetainedReservations(reservations, context)
+}
+
 func (it *distinctTableIterator) reserveResource(context *EvaluationContext, kind tableResourceKind, bytes int64) error {
 	if bytes < 0 {
 		return fmt.Errorf("negative Distinct retained resource size: %d", bytes)
