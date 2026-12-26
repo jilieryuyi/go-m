@@ -6277,3 +6277,9 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - The test checks both error causes, no partial publication, exactly-once Close, and zero retained bytes after rollback.
 - No production code changed. Local gofmt/focused tests/full suite/race detector not run; no pass claimed. CI ignored.
 - Tracking: P10-3585 is 2/3 (67%), pending exact-SHA local verification.
+
+
+## 2026-12-26 continuation — Materialize budget test compile fix
+
+- Fixed the undefined `normalizationStageBytes` reference in the existing `TestTableMaterializeBudgetsOwnedSchemaAndRowSlots` multi-row peak expression. The expression now matches the documented lifecycle: per-row normalization staging is refunded before the materialized result slot is reserved.
+- No production code changed and no test file was added. Updated P10-3586 to 3/4 (75%), with local formatting and Go test execution pending. CI ignored.
