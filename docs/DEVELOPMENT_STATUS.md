@@ -7341,3 +7341,10 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Current main's Combine cleanup-only EOF test uses Value.Text() and emits a diagnostic with the text-type flag. The supplied failing output is from the older Value.String() assertion, so that result cannot validate the current main test source; synchronize the local checkout before interpreting it.
 - Commits: validator 98b8337312aa97290e1c52681f8bcac3d8cc201e; fusion 931db615886afdd9f376ed08343db9ba744af927.
 - Local Go tests/gofmt not executed in this GitHub-only session; CI ignored. P10-3716: 3/4 checkpoints (75%); no test pass claimed.
+
+## 2026-12-26 — P10-3717: Exercise Validator pending-output EOF through public Next
+
+- Extended the existing `p3710PendingOutputEOFIterator` fixture in `runtime/table_join_cancel_close_retry_test.go` to produce one retained tail row after its first EOF observation.
+- Added `TestValidatingIteratorNextPreservesPendingOutputAcrossEOF`: verifies the first Next exposes a cleanup-only EOF boundary without closing the child, the next Next publishes the retained tail, and child Close occurs only after the following clean EOF.
+- Test commits: e87fbb946fff3c5785f4981f71721bb9d1184cdd (fixture/test addition), 9f7b1ce14a6d8035295e1ea3bdf32ec22e337bf6 (scope correction).
+- No runtime source changed in P10-3717. Local Go tests/gofmt not executed in this GitHub-only session; CI ignored. P10-3717: 2/3 checkpoints (67%); no test pass claimed.
