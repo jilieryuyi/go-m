@@ -1,3 +1,14 @@
+### P10-3784 — Narrow the nested EOF cleanup failure to the validator-to-leaf retry boundary (2026-12-27)
+
+- [x] Reconfirmed latest `main` HEAD is `08e9800a9c653750f9f3e81b135533c2feb876cd`; no intervening code commit has appeared since the trace prerequisite was recorded.
+- [x] Re-read the complete nested EOF regression setup and its adjacent cleanup-only EOF tests in `runtime/table_iterator_test.go`, plus the Group→Filter→Project→Distinct explicit-Close regressions.
+- [x] Confirmed the nested test is deliberately a two-level `validatingTableIterator` chain around a leaf that must receive exactly three Close attempts (initial failure, retry failure, successful retry). The observed zero leaf calls therefore means the retry is being consumed or bypassed before reaching the innermost validator's child, not merely that the leaf reports a persistent cleanup state.
+- [x] Rechecked the two nested-validator branches in `validatingTableIterator.finish`: the typed/wrapped retained-marker path and the general `cleanupOnly` path both call `retryTableIteratorEOFCleanup`; that helper clears Next-close markers recursively before invoking Close. This makes the failing runtime result inconsistent with the expected straight-line path and strengthens the need to identify the exact tested source revision and actual branch entry.
+- [x] Rechecked the fused Distinct Close implementation: a pending source-row release clears its one-shot skip and retains the child; otherwise a skip consumes a handoff before the next Close retry. The current Group failures likewise require observing which owner publishes and consumes that boundary; changing another shared skip rule without trace risks regressing the other ownership paths.
+- [ ] Obtain the local test checkout SHA and working-tree diff, then capture a focused call trace for the three failures (validator finish/Close, retry helper, fused Distinct Close, LocalGroup Close, and leaf/source Close).
+- [ ] Apply the smallest ownership-boundary fix justified by the trace, keep regressions in the existing module test files, and verify focused tests followed by adjacent and full local Go tests. Ignore CI results.
+- Progress: 5/7 checkpoints (71%). Static path analysis is narrower, but local checkout identity and runtime trace are still absent; no speculative production change or test-pass claim.
+
 ### P10-3783 — Reconcile repeated EOF and nested Validator failures from the latest local run (2026-12-27)
 
 - [x] Recorded the latest user-provided local test result: 285 failures; the three retained failures are the repeated Group→Filter→Project→Distinct EOF Close retry (source Close count remains 1 instead of 2), the source-Next-failure Close retry (second Close still reports the synthetic retained-child marker), and nested Validating EOF cleanup (leaf Close count remains 0 while both validators report pending).
