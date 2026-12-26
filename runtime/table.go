@@ -1979,7 +1979,9 @@ func (t *Table) groupMaterializedWithStatsAndResume(context *EvaluationContext, 
 			index := len(groups)
 			groups = append(groups, groupBucket{keyValues:values, rows:[]Value{row}})
 			if kind == GroupKindGlobal && hashableGroups && encodedGroupKeyOK {
-				entryBytes := int64(len(encodedGroupKey) + 88)
+				// The hash map retains the encoded key, bucket metadata, and one
+				// machine-word group index for each distinct group.
+				entryBytes := int64(len(encodedGroupKey) + 96)
 				if err := reserveGroupWorkingBytes(entryBytes); err != nil { return nil, err }
 				if stats != nil { stats.addOperator("Group", TableOperatorStats{GroupHashIndexBytes: uint64(entryBytes)}) }
 				groupBuckets[encodedGroupKey] = index
