@@ -479,7 +479,7 @@ func TestGroupCloseRetriesNestedEqualityAfterPartialReservationHandoff(t *testin
 // P10-2312 combines independent Group refund failure with retryable nested
 // Equality cleanup after a partial reservation handoff.
 func TestGroupCloseRetriesNestedEqualityAndReservationAfterPartialHandoff(t *testing.T) {
-	origin := NewEvaluationContextWithLimits(nil, 100, 256)
+	origin := NewEvaluationContextWithLimits(nil, 100, 1024)
 	outerReservation := newRetainedByteReservation(origin)
 	const outerBytes int64 = 96
 	if err := outerReservation.Reserve(outerBytes); err != nil {
@@ -590,7 +590,7 @@ func TestGroupCloseRetriesNestedEqualityAndReservationAfterPartialHandoff(t *tes
 // P10-2313 ensures a canceled consumer cannot partially transfer either
 // Group or nested Equality retained ownership before honoring cancellation.
 func TestGroupCanceledNextKeepsGroupAndEqualityReservationsAtOrigin(t *testing.T) {
-	origin := NewEvaluationContextWithLimits(nil, 100, 256)
+	origin := NewEvaluationContextWithLimits(nil, 100, 1024)
 	outerReservation := newRetainedByteReservation(origin)
 	const outerBytes int64 = 96
 	if err := outerReservation.Reserve(outerBytes); err != nil {
