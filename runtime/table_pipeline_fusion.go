@@ -354,8 +354,8 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 
 	}
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	// A child may replay the same terminal Next error from its own Close.
-	// That is not a cleanup failure at this layer: Next already delivered it.
+	// Preserve the terminal operation failure across explicit Close retries.
+	// Pending cleanup failures remain attempt-local and are recomputed below.
 	if it.terminalErr != nil {
 		it.closeErr = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
 		it.pendingChildErr = removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr)
@@ -363,7 +363,7 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
 	resourceErr := errors.Join(it.distinct.releaseState(), callbackErr)
-	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
+	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
@@ -656,6 +656,6 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
 	resourceErr := errors.Join(it.distinct.releaseState(), callbackErr)
-	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
+	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
