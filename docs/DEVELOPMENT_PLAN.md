@@ -5,9 +5,10 @@
 - [x] Traced the nested validating failure to `validatingTableIterator.finish` eagerly retrying a pure synthetic deferred-cleanup marker while propagating the same Next/EOF stack. That converted the required caller-visible retained-cleanup diagnostic into clean EOF before the caller could advance the next explicit cleanup boundary.
 - [x] Updated `runtime/table_iterator.go` so a validator consumes only its own skip marker on the first explicit Close, preserving descendant semantic-owner markers; a subsequent explicit Close clears the full descendant chain before retrying. Also made `finish` propagate a pure synthetic handoff instead of retrying it during Next.
 - [x] Removed the now-unreachable second synthetic-marker deferral branch in `finish`; the earlier pure-marker return is the single authoritative handoff path, while nested concrete cleanup failures continue through the bounded retry path.
+- [x] Audited the iterator wrapper dispatch tables: every concrete wrapper handled by `tableIteratorCloseAttemptState` is also handled by `clearTableIteratorCloseAttemptedFromNext`, including both fused Distinct variants, LocalGroup, GroupLazy, and StreamJoin cleanup traversal; no missing wrapper case was found.
 - [ ] Obtain the local checkout SHA and working-tree diff, then run the three reported regressions plus adjacent nested-validator and fused-Distinct cleanup tests against the exact committed source.
 - [ ] Reconcile any remaining failures from the full local run, then verify the complete local Go test suite. Ignore CI results.
-- Progress: 5/6 checkpoints (83%). The ownership-boundary fixes and control-flow cleanup are committed; local execution is still required to validate them and expose any remaining regressions.
+- Progress: 6/7 checkpoints (86%). Ownership-boundary fixes, control-flow cleanup, and wrapper-dispatch audit are committed; local execution remains the final required validation checkpoint.
 
 ### P10-3784 — Narrow the nested EOF cleanup failure to the validator-to-leaf retry boundary (2026-12-27)
 
