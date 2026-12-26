@@ -69,8 +69,11 @@ func (it *deferredTableIterator) tableIteratorCleanupPending() bool {
 	if it == nil {
 		return false
 	}
+	// Retaining an already-completed child pointer is not itself pending
+	// cleanup. This wrapper forwards the child's actual cleanup state; its
+	// Close path remains responsible for detaching the ownership reference.
 	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
-	return it.inner != nil || childPending || childStateErr != nil
+	return childPending || childStateErr != nil
 }
 
 // tableIteratorNextErrorIsRetryable forwards a pending checkpoint from the
