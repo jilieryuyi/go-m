@@ -1012,7 +1012,8 @@ func TestValidatingIteratorNextPreservesPendingOutputAcrossEOF(t *testing.T) {
 	child := &p3710PendingOutputEOFIterator{pending: true}
 	iterator := &validatingTableIterator{inner: child}
 
-	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err == nil {
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if ok || err == nil {
 		t.Fatalf("first Next = (ok=%t, err=%v), want cleanup-only EOF boundary", ok, err)
 	}
 	var cleanupOnlyErr joinCleanupOnlyError
