@@ -1097,7 +1097,10 @@ func (it *validatingTableIterator) finish(err error) error {
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 		_, known := tableIteratorCloseAttemptState(it.inner)
 		if pending && stateErr == nil && !known && it.pendingChildErr == nil {
-			it.skipChildCloseOnce = true
+			// No prior Close attempt is observable, so do not arm
+			// skipChildCloseOnce: the next explicit Close must be the first
+			// real attempt against this child. Retain only the diagnostic
+			// needed to keep ownership visible until that retry.
 			it.pendingChildErr = tableIteratorDeferredCleanupError{}
 			return joinCleanupOnlyError{err: it.pendingChildErr}
 		}
