@@ -5263,3 +5263,11 @@
 - [x] Keep all regression changes in the existing `table_group_lazy_test.go` and `table_group_local_streaming_output_budget_retry_test.go`; no production ownership code changed.
 - [ ] Run focused tests `TestGroupLocalStreamingRechargesRetainedRowsForFreshContext`, `TestLocalGroupRetainsCompletedResultWhenOutputRowBudgetIsExhausted`, and `TestLocalGroupOutputRetryKeepsCheckpointWhenNewContextCannotAdmitRetainedState`, then adjacent Group/Equality tests and `go test ./... -json -timeout=300s`. Exact-HEAD local clone still fails because `github.com` cannot be resolved; CI ignored. No test pass claimed.
 - Status: failure-boundary and accounting assertions corrected by source reasoning; executable validation pending. Next action is to obtain a runnable exact-HEAD checkout before any further runtime changes.
+
+
+### P10-3608 follow-up 81 — Reject stale Local Group test evidence (2026-12-26)
+
+- [x] Compare the supplied failure text/line locations with current `main`: the reported `final retained-state charge = 288; want 48` assertion no longer exists in `runtime/table_group_lazy_test.go`; current blob `0f13ceac033638cf14aae91c9d7d933e892ddfcc` checks `local.retainedReservation` directly and separately checks source schema-index ownership.
+- [x] Confirm the output-budget test in current `main` has moved the pre-consumed-budget setup to row limit 2 and its callback assertion is now at a later line (blob `417be9de6dc0296dda46d5e6d5294d4712911dcc`). The supplied line 51 / line 123 diagnostics match the prior version, not this current file layout.
+- [ ] Re-run all three focused tests from a clean checkout at `0644fa68570052f31386941aedee2655b7940587` or newer. Until the run reports its exact commit, treat the 274-failure result as stale/unattributed; do not change runtime code or further adjust budgets based on it. Then run adjacent Group/Equality and full Go tests. CI ignored.
+- Status: exact-source mismatch identified; validation blocked on test runner updating to current main. No additional runtime changes justified.
