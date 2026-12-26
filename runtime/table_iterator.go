@@ -678,6 +678,10 @@ func tableIteratorCleanupPendingSafely(iterator TableRowIterator) (pending bool,
 // still returned to the caller.
 func retryTableIteratorEOFCleanup(iterator TableRowIterator, initialErr error) error {
 	const maxEOFCleanupRetries = 64
+	initiallyPending, initialStateErr := tableIteratorCleanupPendingSafely(iterator)
+	if initialStateErr != nil {
+		return errors.Join(initialErr, fmt.Errorf("table iterator EOF cleanup state before retry: %w", initialStateErr))
+	}
 	// This helper is called only after an EOF cleanup boundary has been
 	// published to an owner that can advance cleanup. Consume stale
 	// Next-triggered deferrals throughout the owned chain before issuing the
@@ -696,10 +700,21 @@ func retryTableIteratorEOFCleanup(iterator TableRowIterator, initialErr error) e
 			)
 		}
 		if !pending {
+			// An initial concrete Close failure is attempt-local when the child
+			// explicitly remained pending and a later retry settles ownership.
+			// Do not replay that recovered failure (or a synthetic deferred
+			// marker) as a terminal EOF diagnostic. A concrete failure on the
+			// final attempt remains reportable even if the child detached.
+			if initiallyPending {
+				if retryErr == nil || isOnlyTableIteratorDeferredCleanupError(retryErr) {
+					return nil
+				}
+				return fmt.Errorf("table iterator EOF cleanup retry: %w", retryErr)
+			}
 			if retryErr != nil {
 				return errors.Join(initialErr, fmt.Errorf("table iterator EOF cleanup retry: %w", retryErr))
 			}
-			return nil
+			return initialErr
 		}
 		if attempt == maxEOFCleanupRetries-1 {
 			return errors.Join(
@@ -755,6 +770,10 @@ func (tableIteratorDeferredCleanupError) Unwrap() error {
 func isTableIteratorDeferredCleanupError(err error) bool {
 	var deferred tableIteratorDeferredCleanupError
 	return errors.As(err, &deferred)
+}
+
+func isOnlyTableIteratorDeferredCleanupError(err error) bool {
+	return err != nil && sameTableIteratorCloseCauses(err, tableIteratorDeferredCleanupError{})
 }
 
 func closeTableIteratorOnce(inner *TableRowIterator, closed *bool, closeErr *error) error {
@@ -1111,7 +1130,7 @@ func (it *validatingTableIterator) finish(err error) error {
 		// not an instruction for this Next/finish stack to retry immediately.
 		// Preserve it for the caller's explicit Close boundary. Only a
 		// concrete cleanup failure is eligible for bounded EOF draining here.
-		if isTableIteratorDeferredCleanupError(err) {
+		if isOnlyTableIteratorDeferredCleanupError(err) {
 			return err
 		}
 		if cleanupErr := retryTableIteratorEOFCleanup(it, err); cleanupErr != nil {
