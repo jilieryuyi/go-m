@@ -574,6 +574,9 @@ func TestFusedDistinctIteratorsDoNotPromoteCleanupOnlyEOFToTerminalFailure(t *te
 		if iterator.terminalErr != nil {
 			t.Fatalf("cleanup-only EOF promoted to terminal error: %v", iterator.terminalErr)
 		}
+		if !iterator.skipChildCloseOnce || iterator.pendingChildErr == nil {
+			t.Fatalf("cleanup-only EOF handoff: skip=%t pendingErr=%v; want published one-shot Close boundary", iterator.skipChildCloseOnce, iterator.pendingChildErr)
+		}
 		if err := iterator.Close(); err == nil || iterator.inner == nil || !child.pending {
 			t.Fatalf("first Close retry = %v, childAttached=%t pending=%t; want failure and retained child", err, iterator.inner != nil, child.pending)
 		}
