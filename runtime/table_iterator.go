@@ -697,6 +697,16 @@ func closeTableIteratorOnceAttemptWithNestedStats(inner *TableRowIterator, close
 	// Once the child is detached, its cleanup attempt is complete and any
 	// nested diagnostic can safely be retained by the parent.
 	if *inner == nil {
+		// LocalGroup deliberately keeps a recovered reservation-refund
+		// diagnostic visible to direct Close callers. Once its owner is
+		// detached, that diagnostic must not poison a parent pipeline whose
+		// complete cleanup retry succeeded.
+		if recovered, ok := child.(interface{ tableIteratorRecoveredCloseDiagnostic() error }); ok {
+			if diagnostic := recovered.tableIteratorRecoveredCloseDiagnostic(); diagnostic != nil {
+				*closeErr = removeTableIteratorCloseCause(*closeErr, diagnostic)
+				attemptErr = removeTableIteratorCloseCause(attemptErr, diagnostic)
+			}
+		}
 		// A wrapper's Close result can replay its terminal Next error together
 		// with the independent cleanup failure. The parent has already
 		// snapshotted the child's stable terminal cause at its finish boundary;
