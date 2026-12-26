@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3642: Remove obsolete direct-Close recovery marker path
+
+- Extended the current-main audit across `runtime/table_iterator.go`: `recoveredReservationReleaseCloseMarker` had become an unreferenced private helper after P10-3638 removed its only direct-Close call sites from Distinct and ProjectDistinct.
+- Removed that dead helper and corrected the `releaseState` comment to state the actual contract: recovered refund history is exposed only through the parent-facing recovery hook; direct Close returns current-attempt cleanup failures and independent upstream diagnostics.
+- Kept `recoveredReservationCloseDiagnostic` and `tableIteratorRecoveredReservationCloseDiagnostic` intact because parent ownership/detachment still relies on them.
+- No new tests or files added; existing `TestDistinctIteratorCloseJoinsAndRetriesIndependentCleanup` already asserts the retry excludes `ErrTableRetainedResourceCleanup` while preserving the upstream Close error.
+- P10-3642 source cleanup 1/1 (100%); Go tests and gofmt not run in this GitHub-only session. CI ignored.
+- Current main at start of this task was `5dc2fda64e3698b28dd7fcbfc5dcb85257fb1490`; source cleanup committed separately. The reported 266-failure checkout still needs its HEAD/status captured to resolve the demonstrated source/test mismatch.
+
 ## 2026-12-26 — P10-3641: Reconcile recovered-refund failures against current main
 
 - Reconciled the newly supplied LocalGroup and Distinct/ProjectDistinct failures against current remote `main` at `532084c5423cd7cc7afe8856079ef7ee92efdc31`.
