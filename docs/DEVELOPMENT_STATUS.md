@@ -1,3 +1,12 @@
+## 2026-12-27 — P10-3738: First clean EOF must attempt Close
+
+- Latest user run still reports the same three highlighted EOF cleanup failures (296 total). Review showed the pending-state preprobe could synthesize a retained-cleanup error and skip the first Close even though no positive Next-triggered Close marker existed.
+- Removed the pre-Close pending probe and the now-unneeded close-attempt-state-known traversal. A clean EOF now reaches Close unless deferChildCloseAfterAttempt positively observed an earlier Next-triggered Close.
+- This makes pending ownership a reason to retain/retry after Close, not evidence that Close has already happened. Concrete Close errors remain available to nested retry logic.
+- Commits: c080c987739df6b7b26b9f3d0ae00160af7e2e9f (behavior), 08c69e8487884ec7d234ff2fdc36b6853eceb9aa (comment cleanup). No local Go tests executed; CI ignored.
+
+---
+
 ## 2026-12-27 — P10-3737: Multi-child Expand provenance certainty
 
 - Follow-up review found the ExpandTableColumn provenance helper must not use OR: one known branch cannot make an independently owned unknown branch safe to ignore.
