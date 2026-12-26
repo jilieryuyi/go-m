@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3720 follow-up: classify retained Join cleanup at EOF
+
+- Latest user report: 309 failures remain; the two highlighted cases are JoinLazy empty-side LeftAnti EOF cleanup (child cleanup remains pending) and NestedJoin FullOuter lazy expansion emitting 0 rows instead of 1.
+- Confirmed current main already contains P10-3720's bounded cleanup retry in the focused Join regression and checks the right-only NestedJoin payload before Expand.
+- Updated runtime/table_join_zero_row_schema_conformance_test.go so the bounded retry recognizes both the private joinCleanupOnlyError marker and the public ErrTableRetainedResourceCleanup sentinel. This handles wrappers that preserve the cleanup cause while changing the outer error type.
+- Commit: 2e02a67ecbcf2ef570a6f8bf9528e8b379937ce4.
+- This is a regression-classification improvement, not yet a production fix. Go tests could not be executed in the GitHub-only environment; do not interpret this as passing. CI remains ignored.
+- Next: run the focused Join and NestedJoin/Expand tests on a synchronized local checkout; if Join still fails, trace the closeTableIteratorOnceAttempt/pendingChildErr handoff; if FullOuter still loses the row, trace Expand's nested-EOF transition after the right-only nested payload assertion.
+
 ## 2026-12-26 — P10-3703: Retry deferred cleanup inside validator EOF finalization
 
 - The user's latest rerun still reports 106 failures and the same three NestedJoin/Expand failures. P10-3702's retry in the `Next` cleanup-only error branch did not resolve them.
