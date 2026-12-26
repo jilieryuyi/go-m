@@ -237,3 +237,68 @@ func TestJoinLazyPreservesSchemaAndRowsWhenExactlyOneInputIsEmpty(t *testing.T) 
 	}
 }
 
+
+
+// P10-3725: wrappers around Join must preserve committed right-tail output
+// while Materialize is consuming the pipeline.
+func TestJoinMaterializePreservesRightTailThroughProjection(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	left, err := NewTable([]TableColumn{
+		{Name: "leftID", TypeName: number.String(), Type: &number},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := NewTable([]TableColumn{
+		{Name: "rightID", TypeName: number.String(), Type: &number},
+		{Name: "rightValue", TypeName: textType.String(), Type: &textType},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "rightID", Value: NumberFromInt64(9)},
+			RecordField{Name: "rightValue", Value: TextValue("right-row")},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, kind := range []JoinKind{JoinKindRightOuter, JoinKindFullOuter, JoinKindRightAnti} {
+		t.Run(map[JoinKind]string{
+			JoinKindRightOuter: "right_outer",
+			JoinKindFullOuter:  "full_outer",
+			JoinKindRightAnti:  "right_anti",
+		}[kind], func(t *testing.T) {
+			joined, joinErr := left.JoinLazy(right, []string{"leftID"}, []string{"rightID"}, kind)
+			if joinErr != nil {
+				t.Fatal(joinErr)
+			}
+			projected, projectErr := joined.SelectColumns([]string{"rightID", "rightValue"})
+			if projectErr != nil {
+				t.Fatal(projectErr)
+			}
+			materialized, materializeErr := projected.Materialize(NewEvaluationContext(), 0)
+			if materializeErr != nil {
+				t.Fatalf("materialize projected Join: %v", materializeErr)
+			}
+			if got := materialized.RowCount(); got != 1 {
+				t.Fatalf("projected Join rows=%d; want 1", got)
+			}
+			row := materialized.rows[0]
+			id, found := row.Field("rightID")
+			if !found || id.Kind() != KindNumber {
+				t.Fatalf("rightID=%v, found=%v; want number", id, found)
+			}
+			if got, ok := id.Number(); !ok || got.String() != "9" {
+				t.Fatalf("rightID=%v; want 9", id)
+			}
+			value, found := row.Field("rightValue")
+			if !found {
+				t.Fatal("projected row is missing rightValue")
+			}
+			if got, ok := value.Text(); !ok || got != "right-row" {
+				t.Fatalf("rightValue=%v; want right-row", value)
+			}
+		})
+	}
+}
