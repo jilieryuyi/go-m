@@ -538,6 +538,7 @@ type localGroupStreamingIterator struct {
 	terminalErr error
 	pendingChildErr error
 	reservationReleaseErr error
+	reservationReleaseHistoryErr error
 	// A failed context handoff remains attempt-local while Next can retry it.
 	// If the caller closes before a successful retry, preserve that abandoned
 	// handoff as a stable cleanup diagnostic.
@@ -882,7 +883,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// from the current ownership/error fields on every Next rather than
 		// replaying a cached snapshot that may predate terminal-error publication
 		// or a successful cleanup retry.
-		err := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.reservationReleaseErr)
+		err := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.reservationReleaseErr, it.reservationReleaseHistoryErr)
 		if err == nil {
 			err = context.HostContext().Err()
 		}
@@ -1055,6 +1056,17 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 	return result, true, nil
 }
 
+// tableIteratorRecoveredCloseDiagnostic identifies the reservation failure
+// that remains visible to direct callers after a successful retry. A parent
+// iterator should not turn that recovered, now-complete child cleanup into a
+// permanent failure of the whole pipeline Close.
+func (it *localGroupStreamingIterator) tableIteratorRecoveredCloseDiagnostic() error {
+	if it.retainedReservation == nil && it.reservationReleaseErr == nil {
+		return it.reservationReleaseHistoryErr
+	}
+	return nil
+}
+
 func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
 	return it.inner != nil || it.candidateSourceRowPendingRelease || it.retainedReservation != nil || (it.candidateEquality != nil && it.candidateEquality.hasPendingCleanup())
 }
@@ -1140,7 +1152,11 @@ func (it *localGroupStreamingIterator) Close() error {
 			// even if a later Close retry successfully returns the token: callers
 			// must be able to distinguish a clean first close from recovered cleanup.
 			reservationCleanupErr = fmt.Errorf("%w: group retained reservation release: %w", ErrTableRetainedResourceCleanup, err)
-			it.closeErr = appendTableIteratorCloseError(it.closeErr, reservationCleanupErr)
+			// Keep the diagnostic for direct Close/closed-Next callers, but
+			// distinguish it from completed child diagnostics. A parent may
+			// suppress this recovered reservation error once this iterator
+			// proves that all cleanup ownership has been released.
+			it.reservationReleaseHistoryErr = appendTableIteratorCloseError(it.reservationReleaseHistoryErr, reservationCleanupErr)
 		}
 	}
 	// A child that still owns cleanup keeps its failure attempt-local so a
@@ -1175,5 +1191,5 @@ func (it *localGroupStreamingIterator) Close() error {
 	// the final group (clearActiveGroup runs before Close). Include it in every
 	// explicit Close result so a later successful refund does not make the
 	// recovered cleanup look as though the first attempt was clean.
-	return joinTableIteratorCloseErrors(it.terminalErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
+	return joinTableIteratorCloseErrors(it.terminalErr, it.closeErr, it.reservationReleaseHistoryErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
 }
