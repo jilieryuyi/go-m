@@ -5971,6 +5971,9 @@ func TestTableMaterializeBudgetsOwnedSchemaAndRowSlots(t *testing.T) {
 	)
 	singleRowPeakBudget := materializedSchemaBytes + iteratorIndexBytes +
 		normalizedRowBytes + resultRowSlotBytes
+	if got, want := singleRowPeakBudget, int64(240); got != want {
+		t.Fatalf("single-row peak budget = %d, want %d", got, want)
+	}
 	allowed := NewEvaluationContextWithLimits(nil, 10, singleRowPeakBudget)
 	materialized, err := table.Materialize(allowed, 0)
 	if err != nil {
@@ -6011,6 +6014,9 @@ func TestTableMaterializeBudgetsOwnedSchemaAndRowSlots(t *testing.T) {
 	}
 	multiRowPeakBudget := materializedSchemaBytes + iteratorIndexBytes +
 		normalizedRowBytes + 2*resultRowSlotBytes
+	if got, want := multiRowPeakBudget, int64(264); got != want {
+		t.Fatalf("two-row peak budget = %d, want %d", got, want)
+	}
 	multiRowContext := NewEvaluationContextWithLimits(nil, 10, multiRowPeakBudget)
 	multiRowSnapshot, err := multiRowTable.Materialize(multiRowContext, 0)
 	if err != nil {
