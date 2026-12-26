@@ -2,9 +2,10 @@
 
 - [x] Reassess the latest failure report: fused Filter→Project→Distinct EOF and ExecuteTablePlan materialization fail together, pointing to shared child-ownership cleanup rather than an isolated operator.
 - [x] Inspect both fused iterator variants, the validator EOF retry path, and the shared child-Close primitive.
-- [x] Identify and fix the ownership transition: a child whose Close returns nil but whose cleanup-state probe still reports pending must remain attached. The shared close helper now preserves that owner and returns a retryable retained-cleanup diagnostic. Added focused regression coverage to the existing `runtime/table_iterator_test.go` for validating, filter, and fused Filter→Project→Distinct wrappers.
+- [x] Identify and fix the ownership transition: a child whose Close returns nil but whose cleanup-state probe still reports pending must remain attached. The shared close helper now preserves that owner and returns a retryable retained-cleanup diagnostic.
+- [x] Extend the existing `runtime/table_iterator_test.go` coverage to both fused orders (Filter→Project→Distinct and Project→Filter→Distinct), validating/filter wrappers, and a three-level nested ownership chain. No new test file created.
 - [ ] Run the two reported fused tests, the reported ExecuteTablePlan test, adjacent Distinct/Materialize/validator cleanup tests, and then the full local Go suite. Ignore CI.
-- Status: 3/4 checkpoints (75%). Source fix and focused regression committed; executable Go verification remains pending because this GitHub-only session cannot run the repository's Go toolchain. No test pass claimed.
+- Status: 3/4 checkpoints (75%). Shared fix and expanded regression coverage committed; executable Go verification remains pending because this GitHub-only session cannot run the repository's Go toolchain. No test pass claimed.
 
 ### P10-3703 — Retry deferred cleanup inside validator EOF finalization (2026-12-26)
 
