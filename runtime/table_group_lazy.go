@@ -1168,7 +1168,11 @@ func (it *localGroupStreamingIterator) Close() error {
 	// child that already closed itself from Next. On the following explicit
 	// retry, clear stale descendant markers so nested wrappers do not each
 	// defer the same retry again.
-	if wasDeferredChildClose {
+	if wasDeferredChildClose || (!wasCloseCallFromNext && it.inner != nil && hasTableIteratorCloseAttempted(it.inner)) {
+		// A Next-triggered child Close is already a completed attempt when
+		// control returns to the caller. The next explicit Close is a distinct
+		// retry, not another deferral boundary. Clear descendant provenance so
+		// nested wrappers retry their retained cleanup in this same call.
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	}
 	firstAttempt := !it.closed
@@ -1295,24 +1299,6 @@ func (it *localGroupStreamingIterator) Close() error {
 				it.inner = nil
 				it.candidateSourceRowPendingRelease = false
 			}
-		} else if !wasDeferredChildClose && hasTableIteratorCloseAttempted(it.inner) && !it.deferredChildCloseOnce && it.terminalErr != nil {
-			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-			if pending {
-				// Consume exactly one explicit LocalGroup Close call as the
-				// deferral boundary. A later explicit Close performs the retry.
-				it.deferredChildCloseOnce = true
-				deferredErr := fmt.Errorf("%w: Group child cleanup deferred after Next-triggered close", ErrTableRetainedResourceCleanup)
-				childCleanupErr = errors.Join(
-					removeTableIteratorCloseCause(it.terminalErr, tableIteratorStableTerminalError(it.inner)),
-					it.pendingChildErr,
-					stateErr,
-					deferredErr,
-				)
-			} else {
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, removeTableIteratorCloseCause(it.terminalErr, tableIteratorStableTerminalError(it.inner)))
-				it.inner = nil
-				it.candidateSourceRowPendingRelease = false
-			}
 		} else {
 			it.deferredChildCloseOnce = false
 			if err := invokeTableIteratorClose(it.inner); err == nil {
@@ -1337,17 +1323,23 @@ func (it *localGroupStreamingIterator) Close() error {
 	// pending in this same explicit Close attempt. Do not depend on a later
 	// retry observing the transient child error: that error is intentionally
 	// cleared as soon as the sibling cleanup succeeds.
-	if it.reservationReleaseEverFailed && childCleanupErr != nil && !wasCloseCallFromNext {
-		// A failed refund and a sibling cleanup failure observed in the same
-		// explicit Close sequence form one durable recovery diagnostic. The
-		// child may detach on the next retry, so classify this before its
-		// attempt-local error and ownership handle disappear.
-		it.reservationRecoveryDiagnosticRequired = true
-	}
+	// Do not promote an Equality-only retry failure into durable refund
+	// history. The reservation and Equality are independent owners; a repaired
+	// refund remains attempt-local unless an already-published child diagnostic
+	// was explicitly retained by the earlier Close snapshot.
 	// Keep only the current refund attempt here. A successful retry must
 	// clear the pending diagnostic while preserving completed child-close
 	// diagnostics in closeErr.
 	it.reservationReleaseErr = reservationCleanupErr
+	// The operation error has already been returned by Next. Once an explicit
+	// Close completes every cleanup owner, do not replay that terminal read
+	// error as a cleanup failure from Close; completed child diagnostics remain
+	// independently available through closeErr.
+	if !wasCloseCallFromNext && it.inner == nil && it.candidateEquality == nil &&
+		it.retainedReservation == nil && !it.candidateSourceRowPendingRelease &&
+		childCleanupErr == nil && reservationCleanupErr == nil {
+		it.terminalErr = nil
+	}
 	// An explicit Close is a new cleanup attempt. Invalidate any closed-Next
 	// snapshot produced by the previous attempt so Next observes the current
 	// pending-refund state (or the stable historical diagnostics after repair).
