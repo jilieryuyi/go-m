@@ -1,3 +1,12 @@
+### P10-3729 — Synchronize completed Join probe EOF cleanup state (2026-12-26)
+
+- [x] Reproduce the reported state transition from source: `closeTableIteratorOnceAttempt` detaches a probe child whose Close returned a completed diagnostic, but `streamJoinIterator.loadLeft` did not set `leftCloseComplete` before returning the cleanup-only diagnostic.
+- [x] Set `leftCloseComplete` immediately when the shared close helper has detached the child. This preserves the diagnostic replay boundary and prevents the right tail from being published before the completed diagnostic is observed.
+- [x] Keep the change in the existing `runtime/table_join_stream.go`; reuse `TestStreamJoinDiscoveredEOFCompletedProbeCloseDiagnosticPrecedesRightTail` in `runtime/table_join_stream_test.go`.
+- [ ] Run the completed-probe diagnostic test and verify the next Next replays the cached diagnostic exactly once without a second child Close; then verify the right tail resumes on the following demand.
+- [ ] Continue tracing the two cleanup-pending failures in `table_join_reservation_test.go` and `table_join_right_tail_snapshot_lifecycle_test.go`. Do not hide cleanup errors or weaken cross-context reservation assertions.
+- Status: 3/5 checkpoints (60%). Source correction committed to main; local Go execution is unavailable here. No test pass claimed; CI ignored.
+
 ### P10-3728 — Reconcile projected Join failure report with the committed assertion (2026-12-26)
 
 - [x] Inspect the latest `main` version of `runtime/table_join_zero_row_schema_conformance_test.go` and confirm the RightOuter, FullOuter, and RightAnti projected-tail assertions use `big.Rat.RatString()` rather than the quoted `String()` representation.
