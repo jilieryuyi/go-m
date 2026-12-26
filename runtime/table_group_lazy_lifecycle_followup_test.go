@@ -190,8 +190,13 @@ func TestGroupLazyExplicitCloseBeforeInitializationReleasesPlanReferences(t *tes
 		iterator.stats != nil || iterator.nodeID != "" || iterator.inner != nil {
 		t.Fatal("Close before initialization retained GroupLazy plan references")
 	}
-	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err == nil {
-		t.Fatalf("Next after pre-initialization Close = (ok=%t, err=%v), want closed error", ok, err)
+	_, ok, firstNextErr := iterator.Next(NewEvaluationContext())
+	if ok || firstNextErr == nil {
+		t.Fatalf("Next after pre-initialization Close = (ok=%t, err=%v), want closed error", ok, firstNextErr)
+	}
+	_, ok, repeatedNextErr := iterator.Next(NewEvaluationContext())
+	if ok || repeatedNextErr != firstNextErr {
+		t.Fatalf("repeated Next after pre-initialization Close = (ok=%t, err=%v), want stable cached error identity %v", ok, repeatedNextErr, firstNextErr)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("repeated Close = %v, want idempotent success", err)
