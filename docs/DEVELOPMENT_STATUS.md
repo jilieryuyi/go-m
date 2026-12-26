@@ -5750,3 +5750,9 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Retry reuses the retained transform pending row rather than calling the source iterator again; the retry context can admit the source/outer working state and publish the renamed record.
 - This is a source-level ownership/accounting trace, **not** a test result. No production edit was justified by this review; the exact local failure diagnostic and Go test execution remain required before marking P10-3526 complete.
 - P10-3526 remains 3/5 (60%); no CI result used.
+
+
+## 2026-12-26 continuation — P10-3526 progress reconciliation
+
+- Updated the P10-3526 checkpoint count to 4/6 (66.7%): three existing completed implementation/diagnostic checkpoints plus the new source-level budget/ownership trace. The two remaining functional checkpoints and local Go validation remain open.
+- No production or test source changed; no local Go execution or CI evidence was used.
