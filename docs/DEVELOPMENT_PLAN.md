@@ -276,3 +276,11 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] User reruns `go test ./runtime -run '^$'`; then address any next compiler diagnostic before behavioral tests.
 - [ ] After compilation, run focused validating EOF/deferred-cleanup regressions and the full suite.
 - Progress: 3/5 checkpoints (60%); missing return repaired on remote main, compile/test verification pending.
+### P10-3753 — Reconcile repeated missing-return report with remote source (2026-12-27)
+
+- [x] Recheck remote `main`: tip is `f243542dce3071ecd1cdfbefcc682234fac24f18`.
+- [x] Recheck `runtime/table_iterator.go`: file SHA `bc3ee003fe9144a22765b27ad2d5b4dafbc0b597`, 5,516 lines; `validatingTableIterator.finish` ends with `return it.Close()` at line 1274.
+- [x] Confirm the reported local error points to line 1271, which is now a comment on remote `main`; the report therefore comes from a pre-fix source snapshot, not the current remote file.
+- [ ] Verify local branch, HEAD, worktree root, module path, and the actual local lines around `finish`; preserve any uncommitted changes before updating.
+- [ ] Run `go test ./runtime -run '^$'` only after confirming local HEAD equals the remote main tip.
+- Progress: 3/5 checkpoints (60%); remote fix independently verified; local source reconciliation pending.
