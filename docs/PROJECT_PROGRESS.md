@@ -1,3 +1,13 @@
+## 2026-12-26 — P10-3682: Correct ownership-path hypothesis and isolate LocalGroup source chain
+
+- [x] Rechecked the exact current main source and traced `GroupLocalStreamingWithContext`: its factory opens exactly one source iterator and stores it as `localGroupStreamingIterator.inner`. The separate `sourceIterator` field belongs to `groupLazyIterator`, not LocalGroup. The prior P10-3681 suspicion that LocalGroup.Close closes both aliases was incorrect; no production change was made on that basis.
+- [x] Reconfirmed the LocalGroup regression path: source read error propagates from `pullCandidate`; LocalGroup's Next defer sets `closeCallFromNext` and calls Close; the root validating wrappers propagate the durable Next-close marker via `hasTableIteratorCloseAttempted`; explicit Close uses `skipChildCloseOnce` and LocalGroup's `deferredChildCloseOnce` protocol.
+- [x] Re-read the marker traversal helpers. `clearTableIteratorCloseAttemptedFromNext` intentionally stops at LocalGroup because LocalGroup owns the multi-stage retry boundary. This means an enclosing validator can clear its own markers without clearing LocalGroup's marker; any correction must preserve that ownership contract.
+- [ ] Instrument the existing P10-2327 regression at the LocalGroup/validator boundary to establish which Close call increments the raw source count to 2. Specifically compare source.Close count immediately after Next, after first explicit Close, and after second explicit Close; inspect `skipChildCloseOnce`, `closeAttemptedFromNext`, `closeCallFromNext`, and `deferredChildCloseOnce` at each boundary.
+- [ ] Make a narrowly scoped marker/deferral correction only after the duplicate call owner is proven. Keep P10-2326 repeated EOF failures and P10-2327 Next-failure retries in the existing consolidated test file.
+- [ ] Re-run the three supplied failures and adjacent cleanup-retry tests, then full `go test ./... -json -timeout=300s` against the exact main SHA. Ignore CI.
+- Status: 3/6 checkpoints complete (50%). Source inspection corrected the earlier ownership hypothesis; no runtime fix or passing test is claimed.
+
 ## 2026-12-26 — P10-3681: Trace source-Next cleanup through nested validators
 
 - [x] Revalidated current `main` HEAD `696ad5e7f06b9cefb21b913854c2b6d981fc6b28`; no intervening runtime source change since the P10-3679 implementation. The P10-3680 entry remains intact.
