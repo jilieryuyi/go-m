@@ -535,6 +535,17 @@ func (state *valueEqualityState) popPending() error {
 // closeValueEqualityPairTableIterators attempts both child cursors and
 // preserves any iterator that explicitly reports pending cleanup. A completed
 // cleanup is detached immediately so a later retry cannot replay it.
+func invokeValueEqualityTableIteratorNext(iterator TableRowIterator, context *EvaluationContext) (Value, bool, error) {
+	if deferred, ok := iterator.(interface {
+		nextDeferredEOF(*EvaluationContext) (Value, bool, error)
+	}); ok {
+		return invokeTableIteratorNextObserved(iterator, context, false, func() (Value, bool, error) {
+			return deferred.nextDeferredEOF(context)
+		})
+	}
+	return invokeTableIteratorNext(iterator, context)
+}
+
 func closeValueEqualityPairTableIterators(pair *valueEqualityPair, completedErr *error) error {
 	if pair == nil {
 		return nil
@@ -1117,21 +1128,9 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			continue
 		}
 		if pair.left.Kind() == KindTable {
-			// EOF on the first cursor can run user-owned Close code. That
-			// cleanup may cancel the host context even though the comparison
-			// still needs the sibling's EOF to establish equal table lengths.
-			// Defer observing cancellation only across that paired EOF probe:
-			// ordinary row reads retain the usual cancellation boundary.
-			var restorePostCancellation func()
 			if !pair.leftTableReady && !pair.leftTableDone {
-				restore := context.deferPostCancellationForCallback()
-				row, ok, err := invokeTableIteratorNext(pair.leftTableIterator, context)
+				row, ok, err := invokeValueEqualityTableIteratorNext(pair.leftTableIterator, context)
 				if err != nil {
-					restore()
-					// Table.Iterate's validating wrapper closes itself when its
-					// child reaches EOF. If that automatic Close is retryable,
-					// preserve the EOF checkpoint and let the next equality call
-					// retry cleanup after the sibling cursor reaches EOF.
 					if state.deferTableEOFCleanupRetry &&
 						hasTableIteratorCloseAttempted(pair.leftTableIterator) &&
 						tableIteratorStableTerminalError(pair.leftTableIterator) == nil {
@@ -1143,25 +1142,14 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					return state.tableReadError(err)
 				}
 				if ok {
-					restore()
 					pair.leftTableRow, pair.leftTableReady = row, true
 				} else {
-					// Keep cancellation deferred until the right cursor has
-					// reached its matching EOF or produced the unmatched row.
 					pair.leftTableDone = true
-					restorePostCancellation = restore
 				}
 			}
 			if !pair.rightTableReady && !pair.rightTableDone {
-				row, ok, err := invokeTableIteratorNext(pair.rightTableIterator, context)
-				if restorePostCancellation != nil {
-					restorePostCancellation()
-					restorePostCancellation = nil
-				}
+				row, ok, err := invokeValueEqualityTableIteratorNext(pair.rightTableIterator, context)
 				if err != nil {
-					// Mirror the left-side EOF checkpoint. The validating wrapper
-					// already attempted its child Close as part of Next; defer its
-					// retry until a later equality call rather than closing twice.
 					if state.deferTableEOFCleanupRetry &&
 						hasTableIteratorCloseAttempted(pair.rightTableIterator) &&
 						tableIteratorStableTerminalError(pair.rightTableIterator) == nil {
@@ -1176,18 +1164,6 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					pair.rightTableRow, pair.rightTableReady = row, true
 				} else {
 					pair.rightTableDone = true
-				}
-			}
-			if restorePostCancellation != nil {
-				restorePostCancellation()
-				restorePostCancellation = nil
-			}
-			// If the sibling yielded a row after the left EOF canceled the
-			// context, retain that row and return cancellation before comparing
-			// it. A matching EOF, however, is a durable completed comparison.
-			if pair.leftTableDone && pair.rightTableReady {
-				if err := context.HostContext().Err(); err != nil {
-					return false, err
 				}
 			}
 			if pair.leftTableDone != pair.rightTableDone {
