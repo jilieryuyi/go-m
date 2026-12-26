@@ -7,7 +7,7 @@
 - [x] Retain the exact recovered-refund cause for parent wrappers to remove already-cached historical diagnostics, while suppressing it from a successful direct Close retry.
 - [x] Preserve a terminal Next operation cause after successful explicit Close cleanup; Close retries must not erase the error that subsequent Next calls are required to replay.
 - [x] Preserve recovered-refund diagnostics alongside completed nested Equality diagnostics, but suppress recovered-refund history for a source-only sibling retry that completes cleanly.
-- [x] Classify completed Equality diagnostics after its Close attempt, so diagnostics first produced by that very attempt are not missed when the owner is detached.
+- [x] Classify completed Equality diagnostics immediately after its Close attempt, including when a different nested Equality cursor remains pending, so partial completion is not lost across retries.
 - [ ] Run the three reported regressions plus adjacent Group/Distinct retry tests and the full Go suite on the exact updated main SHA. Keep tests in existing files; ignore CI.
 - Status: 8/9 checkpoints (89%). Source correction committed; Go execution/gofmt unavailable in this GitHub-only session. No test pass claimed.
 
