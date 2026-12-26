@@ -1,3 +1,10 @@
+### P10-3694 — Treat deferred EOF cleanup as retryable in Window (2026-12-26)
+
+- [x] Recognize cleanup-only EOF results in `windowTableIterator.finish`; retry the child at Window's Close boundary without storing the attempt-local cleanup marker as a permanent terminal read error.
+- [x] Add a regression in the existing `runtime/table_window_test.go` proving successful child cleanup retry returns clean EOF and detaches the child.
+- [ ] Verify randomized Window→Filter→Project→Distinct seeds 137–139, adjacent cleanup retry tests, and the full local Go suite. Ignore CI.
+- Status: 2/3 checkpoints (67%). Source and regression test committed; tests not executed in this session. No test pass claimed.
+
 ### P10-3693 — Traverse Group terminal causes independently from cleanup history (2026-12-26)
 
 - [x] Add stable terminal-error traversal for GroupLazy and LocalGroup owners, preferring an attached child's stable operation cause and excluding the owner's separately tracked Close diagnostic.
