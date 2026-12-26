@@ -260,3 +260,11 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] User reruns `go test ./runtime -run '^$'` to identify any remaining compile-time integration differences; do not claim compilation success before that run.
 - [ ] Once runtime package compilation is confirmed, rerun the focused deferred-cleanup regressions and then the full suite.
 - Progress: 4/6 checkpoints (67%); source restoration committed, compile/test verification remains pending.
+### P10-3751 — Reconcile repeated stale compiler diagnostics with remote main (2026-12-27)
+
+- [x] Recheck the live `main` branch after the repeated user report: branch tip is `9b7251c99c351071a90f88b4c73be89308322060`.
+- [x] Re-fetch `runtime/table_iterator.go` from that exact branch tip: the file is 5,512 lines and contains every previously reported missing declaration (`tableRecordsListState`, `distinctTableIterator`, `TableColumnTransform`, `Table.Materialize`, `Table.Iterate`, `invokeTableIteratorNextObserved`, `invokeTableIteratorNext`, and `invokeTableIteratorClose`).
+- [x] Confirm the source restoration is present on remote `main`; the unchanged compiler diagnostics therefore do not describe the current remote source snapshot.
+- [ ] Reconcile the user's local checkout with `origin/main` and verify `git rev-parse HEAD` equals `9b7251c99c351071a90f88b4c73be89308322060`; inspect `git status --short` first and preserve uncommitted work.
+- [ ] After reconciliation, run `go test ./runtime -run '^$'` and report the new compiler output; do not continue changing iterator semantics until the local build is using the restored file.
+- Progress: 3/5 checkpoints (60%); remote verification complete, local revision reconciliation and compile verification pending.
