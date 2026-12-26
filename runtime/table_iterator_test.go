@@ -720,6 +720,7 @@ func TestFilterCleanupStateIncludesRetainedRowsAndCallbackReservation(t *testing
 				if !state.tableIteratorCleanupPending() {
 					t.Fatal("filter did not report pending callback reservation")
 				}
+				it.pendingCallbackArgumentReservation = nil
 			case *fusedFilterTableIterator:
 				it.pendingSourceRowOwned = true
 				if !state.tableIteratorCleanupPending() {
@@ -730,6 +731,18 @@ func TestFilterCleanupStateIncludesRetainedRowsAndCallbackReservation(t *testing
 				if !state.tableIteratorCleanupPending() {
 					t.Fatal("fused filter did not report published-row ownership")
 				}
+				it.publishedRowOwned = false
+				it.pendingCallbackArgumentReservation = newRetainedByteReservation(NewEvaluationContext())
+				if !state.tableIteratorCleanupPending() {
+					t.Fatal("fused filter did not report pending callback reservation")
+				}
+				it.pendingCallbackArgumentReservation = nil
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("Close() = %v", err)
+			}
+			if state.tableIteratorCleanupPending() {
+				t.Fatal("filter wrapper retained cleanup ownership after Close")
 			}
 		})
 	}
