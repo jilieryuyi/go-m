@@ -1305,7 +1305,11 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
 		}
-		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+		// finish snapshots the stable child terminal cause before Close
+		// detaches the child. Do not subtract closeErr here: the cached close
+		// aggregate can itself contain the same terminal cause when cleanup
+		// completed through a plain close helper.
+		return it.terminalErr
 	case *transformColumnsTableIterator:
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
@@ -1330,12 +1334,20 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
 		}
-		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+		// finish snapshots the stable child terminal cause before Close
+		// detaches the child. Do not subtract closeErr here: the cached close
+		// aggregate can itself contain the same terminal cause when cleanup
+		// completed through a plain close helper.
+		return it.terminalErr
 	case *lastNTableIterator:
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
 		}
-		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+		// finish snapshots the stable child terminal cause before Close
+		// detaches the child. Do not subtract closeErr here: the cached close
+		// aggregate can itself contain the same terminal cause when cleanup
+		// completed through a plain close helper.
+		return it.terminalErr
 	}
 	owner, ok := iterator.(interface{ tableIteratorStableTerminalError() error })
 	if !ok {
