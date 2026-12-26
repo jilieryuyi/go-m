@@ -2,8 +2,9 @@
 
 - [x] Recognize cleanup-only EOF results in `windowTableIterator.finish`; retry the child at Window's Close boundary without storing the attempt-local cleanup marker as a permanent terminal read error.
 - [x] Add a regression in the existing `runtime/table_window_test.go` proving successful child cleanup retry returns clean EOF and detaches the child.
+- [x] Keep an initial failed Window child-Close attempt in attempt-local state, and cover a later explicit Close retry that succeeds without replaying the stale failure.
 - [ ] Verify randomized Window→Filter→Project→Distinct seeds 137–139, adjacent cleanup retry tests, and the full local Go suite. Ignore CI.
-- Status: 2/3 checkpoints (67%). Source and regression test committed; tests not executed in this session. No test pass claimed.
+- Status: 3/4 checkpoints (75%). Source and focused regressions committed; Go tests remain blocked by the reported Windows build-cache/temp-file failures. No test pass claimed.
 
 - Verification note (2026-12-26): the latest Windows run reported zero failing test cases; all reported failures were package build/link/vet errors caused by missing temporary files under `E:\\go-build`. This does not establish a source regression or a passing test run. Retry after checking `go env GOCACHE GOTMPDIR`, running `go clean -cache`, and executing `go test -p 1 ./... -json -timeout=300s` to reduce concurrent cache pressure.
 
