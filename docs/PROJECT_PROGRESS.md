@@ -4291,3 +4291,11 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 
 - Latest Join failures isolate a diagnostic propagation bug: LocalGroup correctly retains a stable historical cleanup marker for direct Close, but Join must suppress that marker after successful child refund recovery. Independent completed child diagnostics must remain visible.
 - Shared close helpers support this filtering, but the actual `streamJoinIterator.Close` path still needs to be located and connected to the helper. No speculative code change made. Tests and gofmt remain unrun; CI ignored.
+
+## 2026-12-26 — P10-3624: LocalGroup recovered refund marker
+
+- The latest release observer shows the second refund succeeds and restores the 64-byte balance; the remaining low-level error was stale history replay from LocalGroup Close.
+- LocalGroup now returns a stable ErrTableRetainedResourceCleanup recovery marker after refund ownership is released, while pending refund failures retain their actual byte-balance cause.
+- Corrected the existing nested-close fake iterator to implement the reservation-specific recovered-diagnostic hook. Independent completed child diagnostics remain intact; no new test file.
+- Commits: runtime fdaaa00a6ed60e058ca35f122949ea611a1b5ef9; tests b0ac6e8185bfe7fc437cfbd658bcc3239a76b402; plan P10-3624 recorded.
+- Go tests/gofmt not run in this GitHub-only environment; no test pass claimed. CI ignored.
