@@ -6127,3 +6127,12 @@
 - [x] Return that marker after successful refund repair and expose both the original failed attempt and recovery marker through the reservation-specific parent-filtering hook, guarded so no marker is reported when no refund failure occurred.
 - [ ] Run gofmt, `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics`, adjacent Distinct retry/cleanup tests, the prior Join/Equality regressions, and full `go test ./... -json -timeout=300s` on the latest main SHA. Ignore CI.
 - Status: 4/5 checkpoints complete (80%). Source correction is committed; runtime verification remains pending and no test pass is claimed.
+
+
+### P10-3634 — Scope Distinct recovery marker to independent completed diagnostics (2026-12-26)
+
+- [x] Reconcile the new `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics` contract with the established `TestDistinctIteratorCloseRetriesFailedResourceRefund` contract: a repaired reservation alone must not make direct Close fail, but when an independent completed child diagnostic remains, the returned aggregate must still carry `ErrTableRetainedResourceCleanup` without replaying the stale byte-balance detail.
+- [x] Keep `releaseState` free of synthetic recovered errors. Add the stable recovery classification only to a completed direct Close result that also contains an independent completed child diagnostic.
+- [x] Forward the conditional marker through Project-Distinct and both fused Distinct wrappers; expose the original refund history plus marker to parent filtering only when that marker is present.
+- [ ] Run gofmt, `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics`, `TestDistinctIteratorCloseRetriesFailedResourceRefund`, `TestIteratorCloseRetriesChildAndLocalResourceIndependently`, adjacent nested-close filtering regressions, and full `go test ./... -json -timeout=300s` on latest main. Ignore CI.
+- Status: 4/5 checkpoints complete (80%). Source changes committed; local test verification remains pending.
