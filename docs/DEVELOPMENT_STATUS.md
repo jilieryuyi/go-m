@@ -6473,3 +6473,10 @@ User-provided failures were traced to current-main source and existing regressio
 - Extended `TestGroupLocalStreamingTransferRetriesAfterSourceLedgerMismatch` in the existing `runtime/table_group_retained_reservation_transfer_test.go` to assert that successful retry clears both `pendingTransferErr` and `closeErr`, while still reaching clean EOF and releasing the original token.
 - Test commits: `1a7384225e3eb24a720bd959dc10f3ec9664cefc`, `8f27434305b066d2511eff4e9418707cbde39c5c`; plan commit: `8b3dcd1c44ca054b380d69d3b6bdc8a6736ded75`.
 - No new test file. gofmt and Go tests not run in this GitHub-only session; CI ignored and no test pass claimed.
+
+## 2026-12-26 continuation — Local Group slot accounting and retained-ledger repair (P10-3608 follow-up 15)
+
+- Fixed the 64-byte input-column-slot shortfall in `GroupLocalStreamingWithContext`: reserve retained outer `TableColumn` slots separately from the nested schema snapshot before cloning. This targets the observed 112-versus-176-byte discrepancy while preserving the 48-byte output schema charge.
+- Updated `TestGroupLocalStreamingTransferRetriesAfterSourceLedgerMismatch` to restore the retained source ledger with `consumeResources(0, retainedBytes)`, matching the primitive used by `retainedByteReservation.Reserve`; aggregate-only `consumeBytes` was insufficient for the transfer ledger.
+- Commits: `6b16da932b7f56d3454307f665be7b16493b78eb`, `3e8ac7a930e5b8ed85bd1c089d901d7a91bb7660`; plan commit: `e5c44bbc54f77bb0f9b0c56bcf6e931f20521d06`.
+- Go tests and gofmt not run in this GitHub-only session; CI ignored. No test pass claimed.
