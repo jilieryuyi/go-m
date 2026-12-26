@@ -6727,3 +6727,11 @@
 - [x] Add a focused regression test in `runtime/table_iterator_test.go` for a child that reports pending cleanup but does not implement `tableIteratorCloseAttempted`. `validatingTableIterator.finish(nil)` must still retain the child and return `ErrTableRetainedResourceCleanup`; a later explicit Close must perform exactly one retry and detach it.
 - [ ] Run the Transform, Validator, and Stream Join focused tests against the latest main, then the adjacent Runtime cleanup suite and full `go test ./... -json -timeout=300s`.
 - Status: regression coverage added; runtime behavior is not locally verified in this session. No Go test/gofmt pass claimed; CI ignored.
+
+### P10-3723 — Make retryable Close test doubles report cleanup ownership (2026-12-26)
+
+- [x] Update `p1976RetryCloseIterator` in `runtime/table_iterator_test.go` to implement `tableIteratorCleanupPending()`: pending after its injected first Close failure, complete after the successful retry. This preserves the production rule that an iterator without an explicit cleanup-state contract must be retained conservatively, while making the fixture's intended lifecycle explicit.
+- [x] Re-verify the Transform fixture on main: `transientCacheReleaseRetryTableIterator` already implements `tableIteratorCleanupPending() == false`; its first Close should detach the successfully closed child even though source-cache release reports an independent transient error. If the same assertion still fails locally, compare local HEAD with main before changing production ownership logic.
+- [ ] Re-run `TestStreamJoinRetriesPendingProbeCloseAfterCancellationRecovery` on the latest main. Current source path retains the cleanup-only EOF error in `streamJoinIterator.loadLeft`; the previous nil result has not been reproduced against current main and may also be from a stale checkout.
+- [ ] Run the three reported tests plus the new P10-3722 EOF-without-marker test, adjacent runtime cleanup tests, and full `go test ./... -json -timeout=300s`.
+- Status: one fixture fix committed; remaining reported failures require confirmation against the current main SHA. No local Go test/gofmt execution or pass claimed; CI ignored.
