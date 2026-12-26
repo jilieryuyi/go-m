@@ -1,3 +1,11 @@
+### P10-3718 — Empty-side outer Join row preservation (2026-12-26) — diagnostic refinement
+
+- [x] Add a direct lazy-iterator assertion to the existing zero-row Join conformance test, before Materialize, to distinguish Join tail emission from downstream materialization/ownership handoff.
+- [x] Add an eager NestedJoin row-count assertion to the existing nullable-schema/Expand test, before ExpandTableColumn, to distinguish NestedJoin synthesis from expansion loss.
+- [ ] Use the focused test outcomes to select and implement the smallest production correction for JoinLazy and/or NestedJoin/Expand.
+- [ ] Run focused tests, adjacent outer-tail/differential tests, then the full local Go suite. Ignore CI.
+- Status: 2/4 checkpoints (50%) for this diagnostic refinement; source-level root cause still unconfirmed and no production fix claimed.
+
 ### P10-3718 — Repair empty-side outer Join row preservation (2026-12-26)
 
 - [x] Reproduce and classify the three reported regressions: flat JoinLazy drops right-tail rows when the left input is empty; NestedJoin/Expand loses the right-only full-outer row when the left side has no match.
