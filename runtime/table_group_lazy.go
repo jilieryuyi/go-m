@@ -1304,19 +1304,30 @@ func (it *localGroupStreamingIterator) Close() error {
 			// This call is the retry and must actually invoke the child Close.
 			it.deferredChildCloseOnce = false
 		}
-		if !wasDeferredChildClose && hasTableIteratorCloseAttempted(it.inner) && !it.deferredChildCloseOnce {
+		if wasCloseCallFromNext && hasTableIteratorCloseAttempted(it.inner) {
+			// A descendant may have closed itself while this Next was reaching
+			// EOF or propagating a source error. Do not consume the caller's
+			// first explicit-Close deferral boundary from inside that same Next.
+			// Preserve the descendant's EOF cleanup diagnostic and leave its
+			// ownership attached for the explicit Close sequence.
 			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 			if pending {
-				// Consume exactly one LocalGroup Close call as the deferral
-				// boundary. A later explicit Close is allowed to retry.
+				childCleanupErr = errors.Join(childCleanupErr, it.pendingChildErr, stateErr)
+			} else {
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, removeTableIteratorCloseCause(it.terminalErr, tableIteratorStableTerminalError(it.inner)))
+				it.inner = nil
+				it.candidateSourceRowPendingRelease = false
+			}
+		} else if !wasDeferredChildClose && hasTableIteratorCloseAttempted(it.inner) && !it.deferredChildCloseOnce {
+			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+			if pending {
+				// Consume exactly one explicit LocalGroup Close call as the
+				// deferral boundary. A later explicit Close performs the retry.
 				it.deferredChildCloseOnce = true
-				// Deferral is not successful cleanup. The parent must retain this
-				// Group until a later explicit Close actually retries the child;
-				// returning nil here would make closeTableIteratorOnceAttempt
-				// detach the Group and orphan every reservation below it.
 				deferredErr := fmt.Errorf("%w: Group child cleanup deferred after Next-triggered close", ErrTableRetainedResourceCleanup)
 				childCleanupErr = errors.Join(
 					removeTableIteratorCloseCause(it.terminalErr, tableIteratorStableTerminalError(it.inner)),
+					it.pendingChildErr,
 					stateErr,
 					deferredErr,
 				)
