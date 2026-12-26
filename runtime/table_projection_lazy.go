@@ -133,6 +133,11 @@ func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
 	if err != nil { return nil, err }
 	result.projectionSource = source
 	result.projectionNames = append([]string(nil), sourceNames...)
+	// Preserve the API-level operation name in the logical plan while the
+	// iterator continues to execute through its physical Project adapter.
+	result.planOperation = "SelectColumns"
+	result.planDetails = fmt.Sprintf("columns=%d", len(names))
+	result.planSources = []*Table{t}
 	sourceOperation := source.planNode().Operation
 	lineageByOutput := make(map[string]ColumnLineage, len(t.columnLineage))
 	for _, item := range t.columnLineage {
