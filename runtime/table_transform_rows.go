@@ -121,14 +121,16 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 				// child Next error and performs the first Close attempt before
 				// returning that error. Do not retry the same cleanup in this
 				// demand; listGenerator.retryCleanup owns the later retry.
+				// Snapshot a Close diagnostic already retained by the iterator
+				// before a second boundary can recover and clear that attempt-local
+				// failure. The Next-attempt marker is useful for avoiding a
+				// duplicate Close, but is not the diagnostic source of truth.
+				initialCloseDiagnostic := tableTransformRowsIteratorCloseDiagnostic(iterator)
 				if !tableIteratorCloseAlreadyAttempted(iterator) {
-					nextErr = errors.Join(nextErr, closeIterator())
+					nextErr = appendTableIteratorCloseError(nextErr, initialCloseDiagnostic)
+					nextErr = appendTableIteratorCloseError(nextErr, closeIterator())
 				} else {
-					// The validating iterator already made the first Close attempt
-					// inside Next. Its attempt-local failure is stored on that
-					// owner, not necessarily returned alongside the terminal read
-					// error; publish both before the generator memoizes the result.
-					nextErr = appendTableIteratorCloseError(nextErr, tableTransformRowsIteratorCloseDiagnostic(iterator))
+					nextErr = appendTableIteratorCloseError(nextErr, initialCloseDiagnostic)
 				}
 				wrapped = fmt.Errorf("Table.TransformRows row %d: %w", index, nextErr)
 				terminalErr = wrapped
