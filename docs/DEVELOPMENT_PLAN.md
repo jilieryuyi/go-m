@@ -4332,3 +4332,14 @@
 - [x] Reuse the existing regressions in `runtime/table_iterator_test.go`: `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics` and `TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies`; no test file added.
 - [ ] Run gofmt, the two focused tests, adjacent iterator/group lifecycle tests, and full `go test ./... -json -timeout=300s` on the exact updated main SHA. Go execution unavailable in this GitHub session; do not claim a pass. Ignore CI.
 - Status: 3/4 checkpoints complete (75%); both reported implementation defects are patched and read back from main, local Go verification remains.
+
+
+### P10-3597 design checkpoint — define durable rollback-token ownership boundary (2026-12-26)
+
+- [x] Inspect the current `EvaluationContext` implementation in `runtime/thunk.go`: it owns thunk-chain state and row/byte/work/depth budgets, but has no cleanup registry, finalizer, or explicit Close/drain lifecycle.
+- [x] Confirm `retainedByteReservation` is deliberately tied to one `EvaluationContext`; failed `Release` preserves the token and its owner context. A context field alone is therefore not a durable handoff unless a deterministic retry boundary also exists.
+- [x] Reject a superficial one-shot second `Release` and `Detach`: persistent refund failure would still lose retry ownership, while detaching keeps the charge without proving cleanup.
+- [ ] Define the top-level evaluation finalization contract (including repeated finalization, independent cleanup errors, cancellation, and context reuse) before adding a context-owned pending-token registry. Audit every public evaluation boundary that must drain it.
+- [ ] Only after the lifecycle contract is explicit, implement the registry and migrate the five remaining synchronous materialization call sites (Group, AggregateTableColumn, Sort, RemoveColumns, Distinct), with colocated tests in existing reservation/operator test files.
+- [ ] Run gofmt, focused failure-injection tests, adjacent operator lifecycle tests, and full `go test ./... -json -timeout=300s` on exact main SHA. Go execution is unavailable in this GitHub session; no pass claimed. Ignore CI.
+- Status: 3/6 checkpoints complete (50%); ownership/lifecycle audit complete, but the finalization boundary is intentionally unresolved. No production behavior changed in this checkpoint.
