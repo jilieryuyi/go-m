@@ -1,3 +1,9 @@
+## 2026-12-26 — P10-3720 final classification guard
+
+- Tightened Expand's nested Next error branch once more: the retry/local-EOF path is now selected when the conservative cleanup-state probe reports pending, OR when the returned error itself carries joinCleanupOnlyError or ErrTableRetainedResourceCleanup. This prevents a wrapper's inconsistent/optimistic state probe from overriding an explicit cleanup-only result.
+- Commit: 705f32d5b1c4f68f0360264fecade243eef6a168.
+- This is a production code-path update only; Go tests remain unexecuted and unverified.
+
 ## 2026-12-26 — P10-3720: preserve Join tails and conservatively detect nested cleanup
 
 - Join root cause: after probe EOF, a completed child Close could leave a historical closeErr. The EOF path called Join.Close before returning the diagnostic; Close clears the right build snapshot/match bitmap and disables right-tail tracking. This discarded FullOuter/RightAnti rows. Now it surfaces the completed diagnostic as cleanup-only without closing Join; subsequent Next proceeds from durable leftDone into right-tail emission. The early retained-child retry path follows the same one-time diagnostic behavior.
