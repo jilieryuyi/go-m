@@ -1880,9 +1880,10 @@
 - [x] Reconcile `TestFilterProjectDistinctFusesAndPreservesProjectedSemantics`: current `Table.Plan()` exposes the logical `SelectColumns` operation, not the internal physical `Project` alias; update the existing assertion accordingly.
 - [x] Reconcile `TestExecuteTablePlanMaterializesLazyPipelineAndPreservesPlanSnapshot`: root plan and lineage graph both describe the logical root as `SelectColumns`; update both existing assertions while retaining the stable plan-node ID check.
 - [x] Keep edits in the existing `runtime/table_pipeline_fusion_test.go` and `runtime/table_plan_execution_test.go`; no new test file.
-- [ ] Trace why the Window → Filter → Project terminal read+close aggregate remains in `Stats.CloseError` despite the current stable-terminal stripping helpers; add a focused regression only after identifying the exact wrapper retaining the aggregate.
+- [x] Trace the Window → Filter → Project aggregate to `filterTableIterator.finish`, which retained the child's joined Next+Close error as its own terminal error; capture the child's stable terminal cause before Close detaches it.
+- [x] Reuse the existing composition acceptance regression to verify `LastError` retains both causes while `CloseError` exposes only the close cause; no new test file was needed.
 - [ ] Run the three reported tests and full `go test ./...` against the exact updated main HEAD. This workspace cannot run Go tests; CI ignored.
-- Status: 3/5 checkpoints complete (60%). Two stale logical-operation expectations aligned; CloseError cause separation remains open and runtime execution is pending.
+- Status: 4/5 checkpoints complete (80%). Both logical-operation assertions and the Filter error-ownership fix are committed; local runtime execution remains pending.
 
 ### P10-3552 — Preserve Filter terminal read cause independently from child cleanup (2026-12-26)
 
