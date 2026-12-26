@@ -1169,5 +1169,9 @@ func (it *localGroupStreamingIterator) Close() error {
 	// snapshot produced by the previous attempt so Next observes the current
 	// pending-refund state (or the stable historical diagnostics after repair).
 	it.closedResultErr = nil
-	return joinTableIteratorCloseErrors(it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
+	// terminalErr can contain a cleanup failure discovered while publishing
+	// the final group (clearActiveGroup runs before Close). Include it in every
+	// explicit Close result so a later successful refund does not make the
+	// recovered cleanup look as though the first attempt was clean.
+	return joinTableIteratorCloseErrors(it.terminalErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
 }
