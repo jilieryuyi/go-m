@@ -902,7 +902,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// an explicit Close retry invalidates that snapshot before refreshing it.
 		historyErr := it.reservationReleaseHistoryErr
 		terminalReservationErr := it.terminalReservationErr
-		if it.sourceDone && it.retainedReservation == nil && it.reservationReleaseErr == nil {
+		if it.retainedReservation == nil && it.reservationReleaseErr == nil {
 			historyErr = nil
 			terminalReservationErr = nil
 		}
