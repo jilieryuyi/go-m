@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3720 production retry fixes
+
+- Join: in streamJoinIterator.loadLeft's leftDone branch, clear stale Next-triggered cleanup deferrals before retrying the retained probe iterator Close. A new Next demand now advances the actual child cleanup boundary instead of repeating a deferred no-op Close.
+- Expand: finishCleanup now recognizes ErrTableRetainedResourceCleanup as well as joinCleanupOnlyError. Before each bounded Close retry, it clears Next-triggered deferrals throughout the owned nested iterator chain. This prevents an empty nested table's EOF cleanup sentinel from terminating Expand before later outer rows (including FullOuter right-only rows) are visited.
+- Commits: 2eaff18fdea7e9cc1b0555ecf19099fe24d2879d (Join), e54ffd0c2165b5160de655b462dd9945636088df (Expand).
+- Existing focused regression tests remain in their current module test files; no new test files were created.
+- Tests were not executed because this GitHub-only session has no local Go runtime/checkout. Do not mark the fixes verified; CI results remain intentionally ignored.
+- Next: run TestJoinLazyPreservesSchemaAndRowsWhenExactlyOneInputIsEmpty and TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds locally, then run the runtime package suite.
+
 ## 2026-12-26 — P10-3720 follow-up: classify retained Join cleanup at EOF
 
 - Latest user report: 309 failures remain; the two highlighted cases are JoinLazy empty-side LeftAnti EOF cleanup (child cleanup remains pending) and NestedJoin FullOuter lazy expansion emitting 0 rows instead of 1.
