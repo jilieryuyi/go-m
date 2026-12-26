@@ -205,6 +205,13 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 		it.fieldIndex++
 		restoreCompletion()
 		if err := context.HostContext().Err(); err != nil {
+			// The source row has already crossed its validating boundary and
+			// remains the transform's retry checkpoint. Its schema lookup
+			// index is only a transient cache: refund it in the canceled
+			// context so that only the normalized source row remains charged.
+			if cacheErr := releaseTableIteratorTransientCaches(it.inner); cacheErr != nil {
+				return Value{}, false, errors.Join(err, cacheErr)
+			}
 			return Value{}, false, err
 		}
 	}
