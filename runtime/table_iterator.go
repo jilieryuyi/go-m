@@ -3267,10 +3267,35 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 			// do not fail a completed snapshot for a retryable EOF-only marker.
 			var cleanupOnlyErr joinCleanupOnlyError
 			if errors.As(err, &cleanupOnlyErr) {
-				if retryErr := invokeTableIteratorClose(iterator); retryErr == nil {
-					break
-				} else {
-					return nil, reservation, statsSnapshot, errors.Join(err, fmt.Errorf("table iterator EOF cleanup retry: %w", retryErr))
+				// One explicit Close can advance only the nearest deferred owner
+				// in a deeply nested iterator chain. Keep issuing distinct cleanup
+				// boundaries while the root still owns descendants; each Close
+				// clears the previous Next-close provenance before descending.
+				const maxEOFCleanupRetries = 64
+				var retryErr error
+				for attempt := 0; attempt < maxEOFCleanupRetries; attempt++ {
+					retryErr = invokeTableIteratorClose(iterator)
+					pending, stateErr := tableIteratorCleanupPendingSafely(iterator)
+					if stateErr != nil {
+						return nil, reservation, statsSnapshot, errors.Join(
+							err,
+							fmt.Errorf("table iterator EOF cleanup state: %w", stateErr),
+							retryErr,
+						)
+					}
+					if !pending {
+						if retryErr != nil {
+							return nil, reservation, statsSnapshot, errors.Join(err, fmt.Errorf("table iterator EOF cleanup retry: %w", retryErr))
+						}
+						break
+					}
+					if attempt == maxEOFCleanupRetries-1 {
+						return nil, reservation, statsSnapshot, errors.Join(
+							err,
+							fmt.Errorf("table iterator EOF cleanup remains pending after %d retries", maxEOFCleanupRetries),
+							retryErr,
+						)
+					}
 				}
 			}
 			return nil, reservation, statsSnapshot, err
