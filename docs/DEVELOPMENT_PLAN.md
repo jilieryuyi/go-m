@@ -4308,10 +4308,12 @@
 - [x] Trace the failure contract of `materializeWithReservationAndStats`: a failed rollback returns its live reservation token with the error rather than discarding ownership.
 - [x] Confirm the existing `TestMaterializePreservesReservationWhenRollbackRefundFails` covers the token-retention contract and retry after the aggregate balance is repaired.
 - [x] Fix both NestedJoin materialization entry points: append each returned reservation token to the existing deferred cleanup stack before checking the materialization error, covering left-side failure and right-side failure after left-side acquisition.
-- [ ] Audit and preserve non-nil rollback tokens at the remaining five `runtime/table.go` call sites (Group, AggregateTableColumn, Sort, RemoveColumns, Distinct); do not treat a one-shot retry as durable ownership if the refund still fails.
+- [x] Audit all five remaining `runtime/table.go` call sites (Group, AggregateTableColumn, Sort, RemoveColumns, Distinct): each currently returns immediately on Materialize error before registering or releasing a possibly-live rollback token. The success path has a later snapshot release; the error path has no owner.
+- [ ] Design a durable failure-token handoff for synchronous APIs that return only `(*Table, error)`. A local one-shot `Release` retry is insufficient if it fails again; do not discard a live token or silently `Detach` it as if cleanup succeeded. Prefer a context-owned retryable cleanup registry if its lifecycle and terminal retry boundary can be defined safely.
 - [x] Extend the existing `runtime/table_materialize_reservation_rollback_test.go` with a NestedJoin regression that observes the same failed rollback token being retried by the outer cleanup stack; no new test file.
+- [ ] Add regressions for all five remaining call-site shapes after the durable handoff is designed; keep them in existing table reservation/operator test files.
 - [ ] Run gofmt, focused tests, adjacent blocking-operator lifecycle tests, and full `go test ./... -json -timeout=300s` on exact main SHA. Go execution unavailable in this GitHub session; do not claim a pass. Ignore CI.
-- Status: 4/6 checkpoints complete (67%); NestedJoin ownership path corrected, five other call sites and local verification remain.
+- Status: 5/8 checkpoints complete (63%); NestedJoin is fixed and all remaining unsafe error paths are mapped. Durable ownership handoff, regressions, and local verification remain.
 
 
 ### P10-3598 — 修正包装器 Close 重试回归测试的 child 状态检查（2026-12-26）
