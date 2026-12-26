@@ -1020,11 +1020,20 @@ func (it *validatingTableIterator) deferChildCloseAfterAttempt(err error) {
 	// failed retry must not arm skipChildCloseOnce again. The parent is already
 	// issuing a distinct Close retry; re-arming the skip marker on every
 	// propagated cleanup-only error causes nested validators to skip forever.
-	if it.pendingChildErr != nil {
+	if it.pendingChildErr != nil || it.inner == nil {
 		return
 	}
-	if !hasTableIteratorCloseAttempted(it.inner) {
-		return
+	attempted := hasTableIteratorCloseAttempted(it.inner)
+	// Some legacy children expose cleanup state but not attempt provenance.
+	// An explicit pending result is still sufficient evidence that their EOF
+	// Close boundary has already run elsewhere; do not issue another Close
+	// while unwinding this same EOF. Children without a cleanup-state contract
+	// retain the historical first-Close behavior unless attempt provenance
+	// explicitly says otherwise.
+	if !attempted {
+		if _, ok := it.inner.(tableIteratorCleanupState); !ok {
+			return
+		}
 	}
 	pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 	if !pending && stateErr == nil {
