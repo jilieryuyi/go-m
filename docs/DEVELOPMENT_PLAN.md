@@ -6080,3 +6080,13 @@
 - [x] Reuse the existing `TestDistinctIteratorCloseRetriesFailedResourceRefund` and `TestIteratorCloseRetriesChildAndLocalResourceIndependently/project-distinct-reservation` assertions; no new test file and no weakened assertions.
 - [ ] Run the supplied focused Distinct/parent-close regressions, adjacent cleanup tests, gofmt, and the full Go suite against the exact updated main SHA. CI ignored.
 - Status: source correction committed; static review only. Executable Go validation remains pending; no test pass claimed.
+
+
+### P10-3629 — Reconcile Project-Distinct independent cleanup retry on current main (2026-12-26)
+
+- [x] Pin the exact current `main` HEAD as `786ec3337f4e5cbf261091e3ec10dc6ca816c3ba`; confirm it contains the P10-3628 Distinct successful-refund retry correction.
+- [x] Re-read the existing `TestIteratorCloseRetriesChildAndLocalResourceIndependently/project-distinct-reservation` fixture in `runtime/table_iterator_test.go`; it deliberately damages the 64-byte reservation ledger, independently retries the child and local reservation, and requires the final Close to return nil with zero retained bytes.
+- [x] Trace `projectDistinctTableIterator.Close`, `distinctTableIterator.releaseState`, and `closeTableIteratorOnceAttempt`: child retry and local refund are attempted independently; the successful reservation retry clears the current resource error; the P10-3628 change prevents stale refund history from becoming a new direct-Close error.
+- [x] Confirm the regression already resides in the consolidated `runtime/table_iterator_test.go`; no new test file or weakened assertion is needed.
+- [ ] Execute the focused subtest, adjacent Distinct/Project-Distinct cleanup retries, gofmt, and full `go test ./... -json -timeout=300s` on this exact HEAD or a later descendant. Ignore CI.
+- Status: 4/5 checkpoints complete (80%). Static source/test audit supports the P10-3628 fix, but the supplied failure predates the current checked-in correction and runtime execution is still required; no test pass claimed.
