@@ -5,11 +5,14 @@
 - [x] Assert the right-only NestedJoin row contains the expected right payload before testing Expand.
 - [x] Retry Join probe cleanup after clearing stale Next-triggered deferrals at the new EOF demand boundary.
 - [x] Clear stale Next-triggered deferrals in the earlier `next` preamble retry path, before `loadLeft` is reached.
+- [x] Preserve Join's right-tail snapshot when probe EOF Close completes with a historical diagnostic; report cleanup-only once without closing Join.
 - [x] Treat retained-resource cleanup sentinels as cleanup-only in Expand.
 - [x] Keep nested EOF cleanup local to the current outer row; retry nested Close and continue scanning subsequent outer rows instead of terminating the whole expansion.
+- [x] Use the conservative cleanup-state probe in Expand so wrappers without an explicit cleanup-state interface are retained and retried rather than treated as terminal.
 - [x] Broaden the Join regression's cleanup-only retry classification to include the retained-resource-cleanup sentinel when an intermediate wrapper preserves the cause but not the private marker type.
 - [ ] Run focused tests on a local checkout and fix any remaining production iterator/Expand defects exposed by execution.
-- Status: 8/9 checkpoints (89%). Both newly isolated control-flow defects are patched; execution remains unverified in this GitHub-only environment.
+- [ ] Run focused tests on a local checkout and fix any remaining production iterator/Expand defects exposed by execution.
+- Status: 10/11 checkpoints (91%). Join tail preservation and conservative nested cleanup detection are patched; execution remains unverified in this GitHub-only environment.
 
 ### P10-3719 — Expand optional missing nested-column continuation (2026-12-26)
 
