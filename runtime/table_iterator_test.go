@@ -279,6 +279,38 @@ func (it *p103704NilClosePendingIterator) tableIteratorCleanupPending() bool {
 // alone must not suppress the first EOF Close boundary.
 func (*p103704NilClosePendingIterator) tableIteratorCloseAttempted() bool { return false }
 
+type p3729SettledEOFWithCloseErrorIterator struct {
+	closeErr error
+	calls int
+}
+
+func (*p3729SettledEOFWithCloseErrorIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p3729SettledEOFWithCloseErrorIterator) Close() error {
+	it.calls++
+	return it.closeErr
+}
+
+func (*p3729SettledEOFWithCloseErrorIterator) tableIteratorCleanupPending() bool {
+	return false
+}
+
+func TestRetryTableIteratorEOFCleanupPreservesConcreteFinalErrorAfterDeferredHandoff(t *testing.T) {
+	closeErr := errors.New("final EOF close failed after deferred handoff")
+	child := &p3729SettledEOFWithCloseErrorIterator{closeErr: closeErr}
+	initialErr := joinCleanupOnlyError{err: tableIteratorDeferredCleanupError{}}
+
+	err := retryTableIteratorEOFCleanup(child, initialErr)
+	if !errors.Is(err, closeErr) {
+		t.Fatalf("EOF cleanup retry error=%v, want completed Close failure", err)
+	}
+	if child.calls != 1 {
+		t.Fatalf("Close calls=%d, want one distinct retry boundary", child.calls)
+	}
+}
+
 func TestRetryTableIteratorEOFCleanupAdvancesFusedCloseDeferral(t *testing.T) {
 	builders := []struct {
 		name  string
