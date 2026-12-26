@@ -5481,3 +5481,12 @@
 - [x] Strengthen `TestNestedCloseSuppressesRecoveredReservationDiagnostic` in the existing `runtime/table_iterator_test.go` to use LocalGroup's actual contextual multi-error shape (`ErrTableRetainedResourceCleanup` plus the refund cause). No new test file.
 - [ ] Run the focused nested-close helper regression, `TestJoinDistinctGroupCloseRetriesAllReservationRefunds`, LocalGroup reservation-history regressions, adjacent wrapper/Join/Distinct/Group cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` against the exact current `main` SHA. Ignore CI.
 - Status: 3/4 checkpoints complete (75%). Source filter and focused regression are committed; Go runtime validation remains pending because this GitHub editing session has no executable local worktree. No test pass claimed.
+
+
+### P10-3608 follow-up 103 — Fix LocalGroup closed-Next compile regression (2026-12-26)
+
+- [x] Fix the compile error in `localGroupStreamingIterator.Next`: combine `reservationReleaseErr` and `reservationReleaseHistoryErr` with `errors.Join` before passing the result to the four-argument `aggregateTableIteratorClosedResult` helper.
+- [x] Preserve both current-attempt and historical refund diagnostics; neither error is discarded.
+- [x] Keep the fix in the existing `runtime/table_group_lazy.go`; no additional test file.
+- [ ] Run `go test ./runtime -run 'TestJoinDistinctGroupCloseRetriesAllReservationRefunds|TestNestedCloseSuppressesRecoveredReservationDiagnostic'`, adjacent LocalGroup reservation retry tests, gofmt, then full `go test ./... -json -timeout=300s` on exact main SHA. Ignore CI.
+- Status: compile call-site correction committed; runtime verification pending. The GitHub-only editing session cannot execute Go tests, so no test pass is claimed.
