@@ -855,6 +855,54 @@ func closeTableIteratorOnce(inner *TableRowIterator, closed *bool, closeErr *err
 // whose cleanup has completed. A retryable child failure stays attached and is
 // returned only for the current attempt, so a later successful retry can clear
 // the transient diagnostic. A completed failure/panic is detached and cached.
+// tableIteratorPendingCloseDiagnostic returns attempt-local cleanup causes
+// retained by known cleanup owners. It is used when a parent observes only a
+// pending-state boolean during a Next-triggered Close unwind; the boolean alone
+// must not replace the concrete Close error already published by the child.
+func tableIteratorPendingCloseDiagnostic(iterator TableRowIterator) error {
+	if iterator == nil {
+		return nil
+	}
+	switch it := iterator.(type) {
+	case *validatingTableIterator:
+		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
+	case *filterThenProjectDistinctTableIterator:
+		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
+	case *filterProjectDistinctTableIterator:
+		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
+	case *localGroupStreamingIterator:
+		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
+	case *filterTableIterator:
+		return tableIteratorPendingCloseDiagnostic(it.inner)
+	case *projectFilterTableIterator:
+		return tableIteratorPendingCloseDiagnostic(it.inner)
+	case *filterProjectTableIterator:
+		return tableIteratorPendingCloseDiagnostic(it.inner)
+	case *fusedFilterTableIterator:
+		return tableIteratorPendingCloseDiagnostic(it.inner)
+	case *distinctTableIterator:
+		return tableIteratorPendingCloseDiagnostic(it.inner)
+	case *projectDistinctTableIterator:
+		return tableIteratorPendingCloseDiagnostic(it.inner)
+	case *windowTableIterator:
+		return tableIteratorPendingCloseDiagnostic(it.inner)
+	case *tableViewIterator:
+		return tableIteratorPendingCloseDiagnostic(it.inner)
+	case *conditionTableIterator:
+		return tableIteratorPendingCloseDiagnostic(it.inner)
+	case *renameTableRowsIterator:
+		return tableIteratorPendingCloseDiagnostic(it.inner)
+	case *demoteHeadersIterator:
+		return tableIteratorPendingCloseDiagnostic(it.inner)
+	case *groupLazyIterator:
+		return appendTableIteratorCloseError(
+			tableIteratorPendingCloseDiagnostic(it.sourceIterator),
+			tableIteratorPendingCloseDiagnostic(it.inner),
+		)
+	}
+	return nil
+}
+
 func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (attemptErr error) {
 	if inner == nil || *inner == nil {
 		return nil
@@ -1212,19 +1260,14 @@ func (it *validatingTableIterator) finish(err error) error {
 		if nested, ok := it.inner.(*validatingTableIterator); ok &&
 			nested.pendingChildErr != nil &&
 			isTableIteratorDeferredCleanupError(nested.pendingChildErr) {
-			nested.skipChildCloseOnce = false
-			nested.closeAttemptedFromNext = false
+			// The nested validator already attempted Close while this same
+			// Next demand was reaching EOF. Do not advance its retry here:
+			// publish the retained-cleanup boundary to this parent and let the
+			// caller's explicit Close sequence advance it.
 			diagnostic := nested.pendingChildErr
-			if cleanupErr := retryTableIteratorEOFCleanup(nested, diagnostic); cleanupErr != nil {
-				return joinCleanupOnlyError{err: cleanupErr}
-			}
-			if pending, stateErr := tableIteratorCleanupPendingSafely(nested); stateErr != nil || pending {
-				return joinCleanupOnlyError{err: errors.Join(diagnostic, stateErr)}
-			}
-			it.inner = nil
-			it.pendingChildErr = nil
-			it.skipChildCloseOnce = false
-			return nil
+			it.deferChildCloseAfterAttempt(diagnostic)
+			it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
+			return joinCleanupOnlyError{err: diagnostic}
 		}
 	}
 	// A child may explicitly report retained cleanup state without exposing
