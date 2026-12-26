@@ -4359,10 +4359,12 @@
 
 - [x] Reject a context-owned cleanup registry as the primary handoff: `EvaluationContext` has no Close/finalize contract, and internal methods that create a context when passed nil cannot expose a deterministic caller-driven drain boundary.
 - [x] Choose the returned error as the durable owner for a failed rollback token. The synchronous API already returns an error on this path; an exported retry interface can preserve ordinary `errors.Is/As` behavior while allowing repeated cleanup attempts. A failed retry keeps the same token attached; a successful retry releases and clears it.
-- [ ] Implement the retryable error type and apply it to Group, AggregateTableColumn, Sort, RemoveColumns, and Distinct; preserve outstanding tokens when NestedJoin's deferred cleanup itself fails.
-- [ ] Add failure-injection coverage in existing `runtime/table_materialize_reservation_rollback_test.go` and adjacent reservation tests, including repeated retry failure followed by success and `errors.Is/As` preservation.
+- [x] Implement exported `RetryableTableCleanupError` with `RetryCleanup()`, preserving the original cause through `Unwrap`; repeated failures retain the same reservation token and successful retries clear only completed tokens.
+- [x] Apply durable error ownership to Group, AggregateTableColumn, Sort, RemoveColumns, and Distinct materialization failures; apply the same retained-token handoff to public `Table.Materialize` when its outer retry also fails.
+- [x] Change NestedJoin's deferred reservation-stack cleanup to retain every token whose outer refund attempt fails, while still attempting all tokens in reverse acquisition order.
+- [x] Add a colocated regression in `runtime/table_materialize_reservation_rollback_test.go` for repeated retry failure, later successful refund, idempotent retry, and `errors.Is/As` preservation.
 - [ ] Run gofmt, focused tests, adjacent operator lifecycle tests, and full `go test ./... -json -timeout=300s` on exact main SHA. GitHub-only session cannot execute Go; no pass claimed. Ignore CI.
-- Status: design resolved; implementation and verification pending.
+- Status: implementation and regression committed; runtime verification pending.
 
 
 ### P10-3600 verification gate — repeated duplicate-cause report (2026-12-26)
