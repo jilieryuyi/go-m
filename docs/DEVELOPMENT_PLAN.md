@@ -1,3 +1,11 @@
+### P10-3692 — Advance terminal Close retries at the caller boundary (2026-12-26)
+
+- [x] Make LocalGroup's first caller-issued Close retry a source whose Close failed during terminal Next, rather than replaying the stale attempt diagnostic without touching the source.
+- [x] Make validating iterators treat the first caller-issued Close after terminal Next as the retry boundary; preserve only the stable terminal operation error after cleanup succeeds.
+- [x] Preserve an explicit cleanup-only result when clean EOF defers a child whose Next-triggered Close has already been attempted and still reports pending ownership.
+- [ ] Verify the three reported regressions plus nested Group/validator retry cases, then run adjacent lifecycle tests and full local Go tests. Ignore CI.
+- Status: 3/4 checkpoints (75%). Source changes committed; Go test/gofmt execution unavailable in this session. No test pass claimed.
+
 ### P10-3691 — Preserve EOF deferred-cleanup diagnostics and unwrap View terminal causes (2026-12-26)
 
 - [x] At validating EOF finish, explicitly publish a retained-cleanup diagnostic when Close is deferred and the child still reports pending ownership, even if the child exposes only a pending-state bit.
