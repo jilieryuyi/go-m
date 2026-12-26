@@ -1425,7 +1425,14 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 			// deferring EOF for structural Equality, advance that already-published
 			// EOF owner's bounded cleanup retries before propagating the handoff.
 			if cleanupOnly && !deferEOF {
-				if nested, ok := it.inner.(*validatingTableIterator); ok && nested.closed && nested.terminalErr == nil {
+				// A nested validator can publish an EOF cleanup handoff before
+				// marking itself closed. Its pendingChildErr is the authoritative
+				// proof that this is an already-attempted cleanup boundary; requiring
+				// nested.closed here strands the leaf behind an unclosed validator.
+				if nested, ok := it.inner.(*validatingTableIterator); ok &&
+					nested.terminalErr == nil && nested.pendingChildErr != nil &&
+					(errors.Is(nested.pendingChildErr, ErrTableRetainedResourceCleanup) ||
+						isOnlyTableIteratorDeferredCleanupError(nested.pendingChildErr)) {
 					pending, stateErr := tableIteratorCleanupPendingSafely(nested)
 					if pending || stateErr != nil || nested.pendingChildErr != nil {
 						if retryErr := retryTableIteratorEOFCleanup(nested, err); retryErr != nil {
