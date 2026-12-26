@@ -215,7 +215,12 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 					// Its Next-triggered Close attempt, if any, is therefore complete;
 					// the caller's first explicit Close must advance that retry rather
 					// than consume another synthetic one-shot boundary.
-					it.skipChildCloseOnce = false
+					// A nested validating iterator owns its own published EOF
+					// handoff. Preserve one boundary for that wrapper; semantic
+					// owners that already returned the failed Close diagnostic
+					// must be retried on the caller's first explicit Close.
+					_, nestedValidator := it.inner.(*validatingTableIterator)
+					it.skipChildCloseOnce = nestedValidator && hasTableIteratorCloseAttempted(it.inner)
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
@@ -611,7 +616,12 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					// Its Next-triggered Close attempt, if any, is therefore complete;
 					// the caller's first explicit Close must advance that retry rather
 					// than consume another synthetic one-shot boundary.
-					it.skipChildCloseOnce = false
+					// A nested validating iterator owns its own published EOF
+					// handoff. Preserve one boundary for that wrapper; semantic
+					// owners that already returned the failed Close diagnostic
+					// must be retried on the caller's first explicit Close.
+					_, nestedValidator := it.inner.(*validatingTableIterator)
+					it.skipChildCloseOnce = nestedValidator && hasTableIteratorCloseAttempted(it.inner)
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
