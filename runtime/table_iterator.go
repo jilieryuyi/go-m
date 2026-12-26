@@ -1289,11 +1289,12 @@ func (it *validatingTableIterator) releaseTransientCaches() error {
 	if it == nil {
 		return nil
 	}
-	// A retained source row is a retry checkpoint. Keep this validator's
-	// schema index with that row even when another transient boundary asks us
-	// to discard nested child caches; otherwise the retry context has to
-	// allocate a second index while the original charge is stranded.
-	if !it.hasPendingRow && it.indexReservation != nil {
+	// A normalized pending row and its schema index form one retained
+	// checkpoint, so keep that index with the row across retry. A raw pending
+	// row has not consumed the index yet: its parent may be unable to admit the
+	// normalization working set, and the index must be refunded to the failed
+	// context so the retry can rebuild it under the new context.
+	if (!it.hasPendingRow || !it.pendingRowNormalized) && it.indexReservation != nil {
 		if err := it.indexReservation.Release(); err != nil {
 			return fmt.Errorf("Table iterator schema index transient release: %w", err)
 		}
