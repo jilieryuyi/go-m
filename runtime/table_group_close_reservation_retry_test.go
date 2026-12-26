@@ -993,3 +993,70 @@ func TestGroupCloseRetriesNestedEqualityAndGroupReservationIndependently(t *test
 			equalityChild.closeCalls, source.closeCalls, groupContext.BytesConsumed(), equalityContext.BytesConsumed())
 	}
 }
+
+
+func TestGroupLazyCloseRetriesReservationRefundWithoutHistoricalError(t *testing.T) {
+	cases := []struct {
+		name string
+		attach func(*groupLazyIterator, *retainedByteReservation)
+	}{
+		{
+			name: "source reservation",
+			attach: func(iterator *groupLazyIterator, reservation *retainedByteReservation) {
+				iterator.sourceReservation = reservation
+			},
+		},
+		{
+			name: "materialized reservation",
+			attach: func(iterator *groupLazyIterator, reservation *retainedByteReservation) {
+				iterator.materializedReservation = reservation
+			},
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := NewEvaluationContextWithLimits(nil, 10, 256)
+			reservation := newRetainedByteReservation(ctx)
+			if err := reservation.Reserve(64); err != nil {
+				t.Fatalf("Reserve: %v", err)
+			}
+			if !ctx.releaseBytes(64) {
+				t.Fatal("failed to create aggregate/token mismatch")
+			}
+			iterator := &groupLazyIterator{}
+			test.attach(iterator, reservation)
+
+			firstErr := iterator.Close()
+			if !errors.Is(firstErr, ErrTableRetainedResourceCleanup) {
+				t.Fatalf("first Close=%v, want retryable retained-resource cleanup error", firstErr)
+			}
+			if reservation.Bytes() != 64 || reservation.Context() != ctx {
+				t.Fatalf("failed refund lost reservation: bytes=%d context=%p", reservation.Bytes(), reservation.Context())
+			}
+			if test.name == "source reservation" && iterator.sourceReservation != reservation {
+				t.Fatal("failed source refund detached its reservation")
+			}
+			if test.name == "materialized reservation" && iterator.materializedReservation != reservation {
+				t.Fatal("failed materialized refund detached its reservation")
+			}
+
+			if err := ctx.consumeBytes(64); err != nil {
+				t.Fatalf("repair aggregate balance: %v", err)
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("Close after ledger repair=%v, want successful retry without historical refund error", err)
+			}
+			if reservation.Bytes() != 0 || reservation.Context() != nil || ctx.BytesConsumed() != 0 {
+				t.Fatalf("reservation after retry: bytes=%d context=%p consumed=%d",
+					reservation.Bytes(), reservation.Context(), ctx.BytesConsumed())
+			}
+			if iterator.sourceReservation != nil || iterator.materializedReservation != nil {
+				t.Fatalf("successful retry retained reservations: source=%p materialized=%p",
+					iterator.sourceReservation, iterator.materializedReservation)
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("third Close=%v, want idempotent success", err)
+			}
+		})
+	}
+}
