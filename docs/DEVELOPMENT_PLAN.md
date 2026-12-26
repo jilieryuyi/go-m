@@ -1,3 +1,14 @@
+### P10-3663 — Reconcile recovered-refund diagnostic failures against the exact runner source (2026-12-26)
+
+- [x] Re-fetch the reported LocalGroup implementation and all three existing regression tests from remote `main`.
+- [x] Trace the reported direct-Close diagnostic path: current `localGroupStreamingIterator.Close` returns only `terminalReservationErr`, completed `closeErr`, current equality/child attempt errors, and the current refund attempt. It does not append `recoveredReservationReleaseDiagnostic` or the parent-only `tableIteratorRecoveredReservationCloseDiagnostic`.
+- [x] Check the reported hook failure: current `recoveredReservationReleaseDiagnostic` returns the stable marker whenever the reservation is detached and `reservationReleaseHistoryErr` exists. The supplied test constructs exactly that state, so this remote source returns a non-nil marker.
+- [x] Check the third report: the current LocalGroup direct Close implementation does not append the recovered marker after a repaired refund; the marker is exposed only through the dedicated parent hook.
+- [x] Confirm all three reported outcomes contradict the fetched source at remote `main`, rather than identifying a safe source-level defect that can be patched without runner revision evidence.
+- [ ] Obtain the failing runner's exact `git rev-parse HEAD`, `git status --short`, and the current implementations of `recoveredReservationReleaseDiagnostic`, `tableIteratorRecoveredReservationCloseDiagnostic`, `tableIteratorRecoveredReservationCloseDiagnostic` call sites, and `localGroupStreamingIterator.Close`. Reconcile before changing runtime behavior.
+- [ ] Once source identity is established, reproduce the three existing regressions, fix only the proven diagnostic ownership/filtering boundary, and run focused plus full Go tests on that exact source. Keep tests in existing module files; CI ignored.
+- Status: 5/7 checkpoints (71.4%). Remote-source contradiction established; no speculative code/test change made. Go execution and gofmt unavailable in this GitHub-only session. Do not claim the supplied run passes on current remote `main`.
+
 ### P10-3662 — Advance nested Group cleanup after a deferred child Close (2026-12-26)
 
 - [x] Reconcile the post-P10-3661 failures in `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` and `TestJoinDistinctGroupCloseRetriesAllReservationRefunds` with the existing nested Join → Distinct → Group ownership chain.
