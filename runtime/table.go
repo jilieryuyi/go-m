@@ -324,7 +324,9 @@ func tablePlanNodeHeader(t *Table) (TablePlanNode, []*Table) {
 		// SelectColumns is the public logical operation. Project remains the
 		// physical iterator/statistics adapter name and is mapped separately.
 		node.Operation = "SelectColumns"
-		node.Details = "columns=" + strings.Join(t.projectionNames, ",")
+		// Describe the logical output schema, not the physical source fields
+		// retained by lazy projection for row access.
+		node.Details = "columns=" + strings.Join(columns, ",")
 		sources = []*Table{t.projectionSource}
 	case t.renameSource != nil:
 		node.Operation = "Rename"
