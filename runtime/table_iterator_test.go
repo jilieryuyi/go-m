@@ -2978,6 +2978,19 @@ func TestSliceTableIteratorReleasesRowsAfterFinalYield(t *testing.T) {
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
 		t.Fatalf("Next() after final yield = (ok=%t, err=%v), want clean EOF", ok, err)
 	}
+
+	// Empty materialized tables have no final row to trigger the normal
+	// release path. Their first EOF observation must release the empty slice.
+	empty := &sliceTableIterator{rows: make([]Value, 0)}
+	if !empty.tableIteratorCleanupPending() {
+		t.Fatal("non-nil empty source should initially be owned")
+	}
+	if _, ok, err := empty.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("empty Next() = (ok=%t, err=%v), want clean EOF", ok, err)
+	}
+	if empty.tableIteratorCleanupPending() || empty.rows != nil || empty.index != 0 {
+		t.Fatal("empty iterator retained its source slice after EOF")
+	}
 }
 
 
