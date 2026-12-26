@@ -488,7 +488,10 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 			if !pending && stateErr == nil {
 				it.pendingChildErr = nil
 			} else {
-				it.pendingChildErr = errors.Join(attemptErr, stateErr)
+				// Keep the concrete failure from the Next-owned attempt when
+				// this retry only reports the child's pending state. A state probe
+				// cannot reconstruct the source Close error after the fact.
+				it.pendingChildErr = errors.Join(diagnostic, attemptErr, stateErr)
 			}
 		}
 	} else if it.skipChildCloseOnce {
@@ -968,7 +971,10 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 			if !pending && stateErr == nil {
 				it.pendingChildErr = nil
 			} else {
-				it.pendingChildErr = errors.Join(attemptErr, stateErr)
+				// Keep the concrete failure from the Next-owned attempt when
+				// this retry only reports the child's pending state. A state probe
+				// cannot reconstruct the source Close error after the fact.
+				it.pendingChildErr = errors.Join(diagnostic, attemptErr, stateErr)
 			}
 		}
 	} else if it.skipChildCloseOnce {
