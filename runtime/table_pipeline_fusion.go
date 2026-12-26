@@ -219,9 +219,11 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 					// cleanup directly from Next. Publish a one-shot handoff only
 					// when the owned child chain exposes attempt provenance; otherwise
 					// this fused owner must issue the first Close on caller cleanup.
-					if hasTableIteratorCloseAttempted(it.inner) {
-						it.skipChildCloseOnce = true
-					}
+					// A cleanup-only EOF result already publishes the child's deferred
+					// cleanup boundary. Preserve it even when the child does not expose
+					// optional Close-attempt provenance; the caller's first explicit
+					// Close consumes this handoff and the next Close retries the child.
+					it.skipChildCloseOnce = true
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
@@ -603,9 +605,11 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					// cleanup directly from Next. Publish a one-shot handoff only
 					// when the owned child chain exposes attempt provenance; otherwise
 					// this fused owner must issue the first Close on caller cleanup.
-					if hasTableIteratorCloseAttempted(it.inner) {
-						it.skipChildCloseOnce = true
-					}
+					// A cleanup-only EOF result already publishes the child's deferred
+					// cleanup boundary. Preserve it even when the child does not expose
+					// optional Close-attempt provenance; the caller's first explicit
+					// Close consumes this handoff and the next Close retries the child.
+					it.skipChildCloseOnce = true
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
