@@ -1458,7 +1458,12 @@ func (it *validatingTableIterator) tableIteratorCloseAttempted() bool {
 // is materially different from an unknown legacy iterator: the former is safe
 // to Close for the first time at this EOF boundary.
 func tableIteratorCloseAttemptStateKnown(iterator TableRowIterator) bool {
-	if iterator == nil { return false }
+	if iterator == nil {
+		return false
+	}
+	// Keep this traversal aligned with hasTableIteratorCloseAttempted: every
+	// adapter that owns a child must preserve the distinction between a
+	// known-unattempted child and a legacy child with unknown provenance.
 	switch it := iterator.(type) {
 	case *validatingTableIterator:
 		return true
@@ -1478,8 +1483,20 @@ func tableIteratorCloseAttemptStateKnown(iterator TableRowIterator) bool {
 		return tableIteratorCloseAttemptStateKnown(it.inner)
 	case *fusedFilterTableIterator:
 		return tableIteratorCloseAttemptStateKnown(it.inner)
+	case *lastNTableIterator:
+		return tableIteratorCloseAttemptStateKnown(it.inner)
 	case *deferredTableIterator:
 		return tableIteratorCloseAttemptStateKnown(it.inner)
+	case *transformColumnsTableIterator:
+		return tableIteratorCloseAttemptStateKnown(it.inner)
+	case *expandListColumnIterator:
+		return tableIteratorCloseAttemptStateKnown(it.inner)
+	case *expandTableColumnIterator:
+		return tableIteratorCloseAttemptStateKnown(it.outer) || tableIteratorCloseAttemptStateKnown(it.nested)
+	case *groupLazyIterator:
+		return true
+	case *localGroupStreamingIterator:
+		return true
 	case *filterThenProjectDistinctTableIterator:
 		return tableIteratorCloseAttemptStateKnown(it.inner)
 	case *filterProjectDistinctTableIterator:
