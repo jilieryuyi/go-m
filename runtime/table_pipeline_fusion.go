@@ -367,6 +367,13 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
+func (it *filterProjectDistinctTableIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
+	if it == nil {
+		return nil
+	}
+	return it.distinct.tableIteratorRecoveredReservationCloseDiagnostic()
+}
+
 // filterThenProjectDistinctTableIterator fuses Filter -> Project -> Distinct.
 // Predicates see the complete source row; distinct keys use projected output.
 type filterThenProjectDistinctTableIterator struct {
@@ -658,4 +665,11 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 	resourceErr := errors.Join(it.distinct.releaseState(), callbackErr)
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
+}
+
+func (it *filterThenProjectDistinctTableIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
+	if it == nil {
+		return nil
+	}
+	return it.distinct.tableIteratorRecoveredReservationCloseDiagnostic()
 }
