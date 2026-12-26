@@ -321,3 +321,14 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] If the checkout is behind, synchronize the committed main changes while preserving local modifications, then rerun the three focused regressions. If it is already at the tip, capture the complete focused-test output and inspect the exact local source around the failing lines.
 - [ ] Only after source identity is established, make the next code change; then run adjacent runtime lifecycle tests and `go test ./... -json -timeout=300s` locally. Ignore CI results.
 - Progress: 3/6 checkpoints (50%); remote source and call-chain audit complete, local checkout identity and reproducible post-sync verification pending.
+
+### P10-3757 — Trace the remaining fused EOF and TransformRows cleanup boundaries (2026-12-27)
+
+- [x] Re-read the current remote `main` implementation and the three reported regression tests; confirm the failure signatures still match the existing assertions.
+- [x] Trace the TransformRows terminal-error path: `tableTransformRowsIteratorCloseDiagnostic` and `tableIteratorCloseAlreadyAttempted` currently inspect only a top-level validating wrapper, while the iterator ownership helpers support recursive traversal through fused/operator wrappers.
+- [x] Trace generator waiter publication: `retryCleanupStableError` is selected only for callers that waited for terminal production; cleanup retry runs after releasing the generator mutex and is serialized by the TransformRows close mutex.
+- [x] Trace the fused EOF retry protocol: `retryTableIteratorEOFCleanup` clears Next-close provenance across known owned wrappers before issuing explicit Close attempts; nested validators and fused Distinct wrappers each retain separate one-shot boundaries.
+- [ ] Obtain the actual local checkout identity (`git rev-parse HEAD`, current branch, and `git status --short`) and the focused-test output from that checkout. The remote source snapshot alone cannot establish which code produced the user's test result.
+- [ ] Once local source identity is established, add a focused regression for recursive close-attempt visibility if the local call chain confirms a non-validator root; otherwise instrument/inspect the actual terminal path and fix the precise ownership boundary. Do not change cleanup semantics based only on the repeated summary.
+- [ ] Run the three focused tests, adjacent iterator lifecycle tests, then `go test ./... -json -timeout=300s` locally; record results and ignore CI.
+- Progress: 4/7 checkpoints (57%); remote source and ownership-path audit complete, local reproduction/source identity pending.
