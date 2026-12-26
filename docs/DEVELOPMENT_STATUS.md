@@ -6369,3 +6369,12 @@ User-provided failures were traced to current-main source and existing regressio
 - This confirms that simply storing failed Materialize rollback tokens on the context would not establish durable ownership: the context may be reused and has no guaranteed finalization hook. A one-shot retry can fail again; Detach retains the accounting charge rather than proving refund.
 - No speculative registry or one-shot cleanup retry was added. P10-3597 now records the required design gate: define and audit top-level evaluation finalization (including reuse, repeated finalization, cancellation, and aggregation of independent cleanup errors) before migrating Group, AggregateTableColumn, Sort, RemoveColumns, and Distinct.
 - P10-3597 design checkpoint: 3/6 (50%). No production/test files changed. Go formatting and tests not run in this GitHub session; no pass claimed. CI ignored.
+
+
+## 2026-12-26 continuation — Fused Distinct duplicate terminal cause
+
+- User reported three failures in the two existing fused Distinct regressions. Both fusion orders shared the same bug: `fail(err)` returned `errors.Join(err, Close())`, but `Close()` also included the persistent `terminalErr`; therefore the operation cause was rendered twice.
+- Updated both `filterProjectDistinctTableIterator.Close` and `filterThenProjectDistinctTableIterator.Close` to aggregate cleanup diagnostics only. The operation error remains returned by `fail` and replayed by closed `Next`; successful explicit Close retry can now return nil once cleanup succeeds.
+- Reused the existing test coverage in `runtime/table_pipeline_fusion_test.go`; no test file or new test case was added because the current tests already assert exactly-once causes, retained child ownership, successful cleanup retry, and stable terminal replay.
+- Production commit: `734d43bacd5a13973d554a981c009f57d5304b11`.
+- P10-3600: 3/4 (75%). GitHub-only session cannot run gofmt or Go tests; exact-main local verification remains pending. CI ignored; no test pass claimed.
