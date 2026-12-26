@@ -207,19 +207,10 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				// cleanup explicitly instead of making this diagnostic terminal.
 				var cleanupOnlyErr joinCleanupOnlyError
 				if errors.As(err, &cleanupOnlyErr) {
-					// A synthetic deferred-cleanup marker means the child
-					// deliberately yielded this EOF boundary to its owner. Do not
-					// consume that boundary from Next; the caller's explicit Close
-					// is the retry. Concrete cleanup failures, in contrast, may be
-					// drained here because they already represent an attempted
-					// cleanup operation.
-					if isTableIteratorDeferredCleanupError(err) {
-						return Value{}, false, err
-					}
-					if cleanupErr := retryTableIteratorEOFCleanup(it, err); cleanupErr != nil {
-						return Value{}, false, joinCleanupOnlyError{err: cleanupErr}
-					}
-					return Value{}, false, nil
+					// The child has already surfaced a cleanup-only EOF. Do not spend
+					// another Close attempt from this Next stack: retain ownership
+					// until the caller's explicit Close advances the retry boundary.
+					return Value{}, false, err
 				}
 				return Value{}, false, it.fail(err)
 			}
@@ -229,15 +220,13 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				// attempt is an explicit handoff: preserve a cleanup-only
 				// diagnostic and wait for the caller's Close rather than
 				// consuming the descendant's retry from this Next stack.
-				if hasTableIteratorCloseAttempted(it.inner) {
-					pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-					if pending || stateErr != nil {
-						diagnostic := error(tableIteratorDeferredCleanupError{})
-						if stateErr != nil {
-							diagnostic = errors.Join(diagnostic, stateErr)
-						}
-						return Value{}, false, joinCleanupOnlyError{err: diagnostic}
+				pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+				if pending || stateErr != nil {
+					diagnostic := error(tableIteratorDeferredCleanupError{})
+					if stateErr != nil {
+						diagnostic = errors.Join(diagnostic, stateErr)
 					}
+					return Value{}, false, joinCleanupOnlyError{err: diagnostic}
 				}
 				// No descendant cleanup handoff is outstanding. Drain ordinary
 				// EOF cleanup before publishing clean EOF.
@@ -567,19 +556,10 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 				// cleanup boundary instead of passing this through fail().
 				var cleanupOnlyErr joinCleanupOnlyError
 				if errors.As(err, &cleanupOnlyErr) {
-					// A synthetic deferred-cleanup marker means the child
-					// deliberately yielded this EOF boundary to its owner. Do not
-					// consume that boundary from Next; the caller's explicit Close
-					// is the retry. Concrete cleanup failures, in contrast, may be
-					// drained here because they already represent an attempted
-					// cleanup operation.
-					if isTableIteratorDeferredCleanupError(err) {
-						return Value{}, false, err
-					}
-					if cleanupErr := retryTableIteratorEOFCleanup(it, err); cleanupErr != nil {
-						return Value{}, false, joinCleanupOnlyError{err: cleanupErr}
-					}
-					return Value{}, false, nil
+					// The child has already surfaced a cleanup-only EOF. Do not spend
+					// another Close attempt from this Next stack: retain ownership
+					// until the caller's explicit Close advances the retry boundary.
+					return Value{}, false, err
 				}
 				return Value{}, false, it.fail(err)
 			}
@@ -589,15 +569,13 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 				// attempt is an explicit handoff: preserve a cleanup-only
 				// diagnostic and wait for the caller's Close rather than
 				// consuming the descendant's retry from this Next stack.
-				if hasTableIteratorCloseAttempted(it.inner) {
-					pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-					if pending || stateErr != nil {
-						diagnostic := error(tableIteratorDeferredCleanupError{})
-						if stateErr != nil {
-							diagnostic = errors.Join(diagnostic, stateErr)
-						}
-						return Value{}, false, joinCleanupOnlyError{err: diagnostic}
+				pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+				if pending || stateErr != nil {
+					diagnostic := error(tableIteratorDeferredCleanupError{})
+					if stateErr != nil {
+						diagnostic = errors.Join(diagnostic, stateErr)
 					}
+					return Value{}, false, joinCleanupOnlyError{err: diagnostic}
 				}
 				// No descendant cleanup handoff is outstanding. Drain ordinary
 				// EOF cleanup before publishing clean EOF.
