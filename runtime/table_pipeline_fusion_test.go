@@ -590,6 +590,29 @@ func TestFusedDistinctIteratorsDoNotPromoteCleanupOnlyEOFToTerminalFailure(t *te
 }
 
 
+
+func iteratorPendingChildErr(iterator TableRowIterator) error {
+	switch it := iterator.(type) {
+	case *filterProjectDistinctTableIterator:
+		return it.pendingChildErr
+	case *filterThenProjectDistinctTableIterator:
+		return it.pendingChildErr
+	default:
+		return nil
+	}
+}
+
+func iteratorSkipChildCloseOnce(iterator TableRowIterator) bool {
+	switch it := iterator.(type) {
+	case *filterProjectDistinctTableIterator:
+		return it.skipChildCloseOnce
+	case *filterThenProjectDistinctTableIterator:
+		return it.skipChildCloseOnce
+	default:
+		return false
+	}
+}
+
 func TestFusedDistinctEOFConsumesDeferredChildCloseAtDistinctBoundary(t *testing.T) {
 	builders := []struct {
 		name string
@@ -609,17 +632,29 @@ func TestFusedDistinctEOFConsumesDeferredChildCloseAtDistinctBoundary(t *testing
 			if child.calls != 0 {
 				t.Fatalf("first Close invoked child %d times, want 0 while consuming the handoff", child.calls)
 			}
+			var deferred tableIteratorDeferredCleanupError
+			if !errors.As(iteratorPendingChildErr(iterator), &deferred) {
+				t.Fatalf("first Close lost the synthetic handoff diagnostic: %v", iteratorPendingChildErr(iterator))
+			}
+			if iteratorSkipChildCloseOnce(iterator) {
+				t.Fatal("first Close did not consume the fused owner's one-shot handoff")
+			}
+			if !tableIteratorCleanupPending(iterator) {
+				t.Fatal("first Close detached the child before a retry attempt")
+			}
 			if err := iterator.Close(); !errors.Is(err, cause) {
 				t.Fatalf("second Close=%v, want first child cleanup failure", err)
 			}
-			if child.calls != 1 {
-				t.Fatalf("second Close child calls=%d, want 1", child.calls)
+			if child.calls != 1 || !tableIteratorCleanupPending(iterator) {
+				t.Fatalf("after second Close: child calls=%d cleanup pending=%t, want 1/true",
+					child.calls, tableIteratorCleanupPending(iterator))
 			}
 			if err := iterator.Close(); err != nil {
 				t.Fatalf("third Close=%v, want successful cleanup retry", err)
 			}
-			if child.calls != 2 {
-				t.Fatalf("third Close child calls=%d, want 2", child.calls)
+			if child.calls != 2 || tableIteratorCleanupPending(iterator) {
+				t.Fatalf("after third Close: child calls=%d cleanup pending=%t, want 2/false",
+					child.calls, tableIteratorCleanupPending(iterator))
 			}
 		})
 	}
