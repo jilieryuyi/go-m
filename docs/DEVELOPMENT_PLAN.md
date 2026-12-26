@@ -889,3 +889,14 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Deduplicate a child Close cause retained in both `closeErr` and `pendingChildErr` before publishing a validating Close result.
 - [ ] Re-run the Group→Filter→Project→Distinct explicit retry, EOF Close-error deduplication, and nested validating EOF retry tests; inspect any remaining failure before widening the change.
 - Progress: 3/4 checkpoints (75%); static review only.
+
+
+
+### P10-3793 — Advance synthetic nested EOF handoffs and expose fused Close boundaries (2026-12-27)
+
+- [x] Recorded the latest user-provided local test result: 290 failures. The retained failures identify two contracts: nested Validator EOF retry must reach the leaf Close; fused Distinct's first explicit Close must return the deferred cleanup diagnostic without invoking its child. CI remains ignored.
+- [x] Updated both fused Distinct Close implementations in `runtime/table_pipeline_fusion.go`: when a caller Close consumes `skipChildCloseOnce` and no diagnostic was retained, publish `tableIteratorDeferredCleanupError{}` before clearing the marker. This makes the first handoff boundary observable and leaves the next Close to perform the child retry. Existing regression coverage is in `runtime/table_pipeline_fusion_test.go`; no new file added.
+- [x] Updated `runtime/table_iterator.go`: a nested Validator's pure synthetic deferred marker is now distinguished from a concrete retained-resource failure using the nested owner's `pendingChildErr`. The parent advances the synthetic handoff through `retryTableIteratorEOFCleanup` rather than returning early with the leaf untouched; concrete retained-resource failures remain caller-visible.
+- [ ] Reconcile the user's local checkout with the two production commits and run `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF` plus both `TestFusedDistinctEOFConsumesDeferredChildCloseAtDistinctBoundary` subtests. Verify leaf Close counts and owner markers at each boundary.
+- [ ] Run adjacent nested Validator/fused Distinct/LocalGroup EOF cleanup regressions, `gofmt`, and full local `go test ./... -json -timeout=300s`. Ignore CI entirely; record only local test output.
+- Progress: 3/5 checkpoints (60%). Two targeted production changes committed to `main`; static verification only. No Go test or gofmt execution is available through the GitHub editing interface, so no test pass is claimed.
