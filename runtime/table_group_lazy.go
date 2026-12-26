@@ -1290,10 +1290,9 @@ func (it *localGroupStreamingIterator) Close() error {
 	// A child that still owns cleanup keeps its failure attempt-local so a
 	// later retry can succeed; a completed cleanup diagnostic is permanent.
 	if it.inner != nil {
-		// The Next-triggered Close already consumed the child's first attempt.
-		// The first explicit Close after that publication is still a deferral
-		// boundary: report the retained cleanup state without consuming the
-		// child's retry. The following explicit Close performs the retry.
+		// A prior explicit Close consumed the one-shot deferral boundary.
+		// The current explicit Close is the retry and must actually invoke the
+		// child Close.
 		if wasDeferredChildClose {
 			// The previous explicit Close consumed the deferral boundary.
 			// This call is the retry and must actually invoke the child Close.
@@ -1364,11 +1363,10 @@ func (it *localGroupStreamingIterator) Close() error {
 	// is historical metadata for parent owners, not a current cleanup failure;
 	// expose it only through the reservation-specific diagnostic hook so a
 	// successful retry cannot pollute the caller's Close result.
-	// A closed-Next snapshot or a completed nested Equality diagnostic makes
-	// the recovered refund classification part of the durable direct-Close
-	// contract. A plain explicit retry without either published diagnostic
-	// keeps a repaired refund attempt-local, so it does not pollute callers'
-	// otherwise successful Close result.
+	// Only a refund failure that was published together with a pending child
+	// cleanup remains a durable direct-Close classification. A completed
+	// Equality diagnostic by itself does not make an independently repaired
+	// refund failure part of the caller's later Close result.
 	recoveredReservationErr := error(nil)
 	if it.reservationRecoveryDiagnosticRequired {
 		// Keep the original failed-refund cause as durable history as well as
