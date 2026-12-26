@@ -228,8 +228,10 @@ func TestJoinFilterGroupRetainsLookaheadAcrossAggregationCancellation(t *testing
 	if err != nil || !ok {
 		t.Fatalf("retry first group=(ok=%t, err=%v), want first group", ok, err)
 	}
-	if key, found := first.Field("team"); !found || key.String() != "Compiler" {
+	if key, found := first.Field("team"); !found {
 		t.Fatalf("first group key=%v found=%t, want Compiler", key, found)
+	} else if text, isText := key.Text(); !isText || text != "Compiler" {
+		t.Fatalf("first group key=%v text=%q isText=%t, want Compiler", key, text, isText)
 	}
 	if firstCalls != 1 || secondCalls != 1 || filterCalls != 2 {
 		t.Fatalf("after first retry aggregate/filter calls=%d/%d/%d, want 1/1/2", firstCalls, secondCalls, filterCalls)
@@ -239,8 +241,10 @@ func TestJoinFilterGroupRetainsLookaheadAcrossAggregationCancellation(t *testing
 	if err != nil || !ok {
 		t.Fatalf("second group=(ok=%t, err=%v), want retained lookahead group", ok, err)
 	}
-	if key, found := second.Field("team"); !found || key.String() != "Runtime" {
+	if key, found := second.Field("team"); !found {
 		t.Fatalf("second group key=%v found=%t, want Runtime", key, found)
+	} else if text, isText := key.Text(); !isText || text != "Runtime" {
+		t.Fatalf("second group key=%v text=%q isText=%t, want Runtime", key, text, isText)
 	}
 	if firstCalls != 2 || secondCalls != 2 || filterCalls != 2 {
 		t.Fatalf("after second group aggregate/filter calls=%d/%d/%d, want 2/2/2", firstCalls, secondCalls, filterCalls)
