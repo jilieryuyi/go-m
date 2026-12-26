@@ -1,3 +1,12 @@
+### P10-3679 — Preserve LocalGroup EOF cleanup and recovered-refund retry semantics (2026-12-26)
+
+- [x] Keep a descendant's EOF cleanup diagnostic when LocalGroup itself is closed from the same Next call; do not replace it with the generic child-close deferral marker.
+- [x] Do not consume the first explicit-Close deferral boundary from inside a Next-triggered Close. The first explicit Close reports retained cleanup; the next explicit Close performs the child retry.
+- [x] Keep a repaired retained-reservation refund attempt-local when the only completed independent diagnostic is nested Equality; do not append historical refund classification to direct Close.
+- [x] Remove the obsolete Equality-only recovery flag and clarify the close lifecycle comments.
+- [ ] Run the three reported regressions, adjacent LocalGroup/Filter-Project-Distinct cleanup tests, then the full suite. CI ignored.
+- Status: 4/5 checkpoints (80%). Source changes committed; no Go execution available in this session and no test pass claimed.
+
 ### P10-3678 — Cover final LocalGroup row with simultaneous cleanup failures (2026-12-26)
 
 - [x] Trace the final-row publication boundary: `Next` clears the completed group, attempts Next-triggered `Close`, and deliberately returns the already-computed row even when cleanup fails.
