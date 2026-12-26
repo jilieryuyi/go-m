@@ -868,7 +868,20 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 		// cleanup-state contract is authoritative when it is available.
 		pending, stateErr := retainTableIteratorAfterCloseFailure(child, nil)
 		if pending || stateErr != nil {
-			diagnostic := tableIteratorDeferredCleanupError{}
+			// A wrapper can report nil while retaining a child whose most
+			// recent Close produced a concrete retryable diagnostic. Preserve
+			// that attempt-local cause alongside the synthetic ownership marker.
+			diagnostic := error(tableIteratorDeferredCleanupError{})
+			switch owner := child.(type) {
+			case *validatingTableIterator:
+				diagnostic = errors.Join(diagnostic, owner.pendingChildErr)
+			case *filterThenProjectDistinctTableIterator:
+				diagnostic = errors.Join(diagnostic, owner.pendingChildErr)
+			case *filterProjectDistinctTableIterator:
+				diagnostic = errors.Join(diagnostic, owner.pendingChildErr)
+			case *localGroupStreamingIterator:
+				diagnostic = errors.Join(diagnostic, owner.pendingChildErr)
+			}
 			return errors.Join(diagnostic, stateErr)
 		}
 		*inner = nil
@@ -1198,7 +1211,7 @@ func (it *validatingTableIterator) finish(err error) error {
 	if err == nil {
 		if nested, ok := it.inner.(*validatingTableIterator); ok &&
 			nested.pendingChildErr != nil &&
-			isOnlyTableIteratorDeferredCleanupError(nested.pendingChildErr) {
+			isTableIteratorDeferredCleanupError(nested.pendingChildErr) {
 			nested.skipChildCloseOnce = false
 			nested.closeAttemptedFromNext = false
 			diagnostic := nested.pendingChildErr
@@ -2225,6 +2238,10 @@ func (it *validatingTableIterator) Close() error {
 			it.closeErr = removeTableIteratorCloseCause(it.closeErr, deferred)
 		}
 	}
+	// The same completed child Close cause can be retained in closeErr
+	// and replayed through pendingChildErr by nested wrappers. Keep it in
+	// only one channel so EOF Next and closed Next expose it exactly once.
+	it.pendingChildErr = removeTableIteratorCloseCause(it.pendingChildErr, it.closeErr)
 	aggregate := aggregateTableIteratorClosedResult(
 		it.terminalErr,
 		it.closeErr,
