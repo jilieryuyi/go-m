@@ -280,3 +280,11 @@
 - `runtime/table_stats.go`: when a detached validator's `pendingChildErr` is a genuine `errors.Join(terminalReadErr, closeErr)`, split that join at the Stats boundary and omit only the exact terminal cause. Contextual multi-errors are kept indivisible. This makes the intended cleanup-vs-read distinction explicit rather than relying on recursive filtering of the aggregate.
 - Commits: `75a9b8b7752f3dd2b2f301f6f689d352f47f964b` (both fused probes), `b3e64fc17cdc5a66012d19bc97a10cf2d5bce2f9` (detached stats aggregate).
 - No test assertions were weakened and no new test file was created. Local gofmt and Go tests are unavailable in this GitHub-only environment; these fixes remain unverified. P10-3729 remains 5/6 pending user-side verification. Ignore CI results.
+
+## 2026-12-27 — P10-3729 follow-up: detached Distinct Stats diagnostics
+
+- Continued auditing the same terminal-read-versus-cleanup boundary after the validator regression. Found sibling Stats branches for `distinctTableIterator` and `projectDistinctTableIterator` that appended a detached `pendingChildErr` directly, unlike the validating-wrapper path. If that field contains a joined terminal Next + child Close result, the read cause could be duplicated into Stats.CloseError.
+- Updated both branches in `runtime/table_stats.go` to remove the stable `terminalErr` from the detached child diagnostic before appending it to CloseError.
+- Extended the existing `TestTableIteratorNestedStatsCloseErrorCapturesDistinctCleanup` in `runtime/table_stats_test.go` with detached Distinct and ProjectDistinct joined-error cases. The tests require the child Close cause to remain and the terminal read cause to be absent. No new test file and no weakened assertions.
+- Commits: `622c425b5d709c2e2e8545f9f004e08387d1345f` (regression coverage), `7f1d6889ae16157bf53b9593244a015a6ec98f2c` (Stats filtering).
+- Source-level audit only: this environment cannot run gofmt or Go tests. P10-3729 remains 5/6 pending local focused and full-suite verification; ignore CI results.
