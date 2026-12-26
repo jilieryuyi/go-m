@@ -1415,45 +1415,57 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 		if err != nil {
 			var cleanupOnlyErr joinCleanupOnlyError
 			cleanupOnly := errors.As(err, &cleanupOnlyErr)
-			// Retained-resource cleanup diagnostics can cross a closed nested
-			// Validator boundary without preserving the internal cleanup-only
-			// wrapper. The sentinel itself is sufficient to keep EOF cleanup
-			// retryable and to advance a nested validator's retained child.
 			if !cleanupOnly && errors.Is(err, ErrTableRetainedResourceCleanup) {
 				err = joinCleanupOnlyError{err: err}
 				cleanupOnly = true
 			}
-			if cleanupOnly {
-				it.deferChildCloseAfterAttempt(err)
-				if it.skipChildCloseOnce {
-					// The child already attempted Close during this Next demand.
-					// Do not retry it while propagating the same cleanup-only
-					// result through another validating boundary. A later Next
-					// or explicit Close is the distinct retry attempt.
-					it.closeAttemptedFromNext = true
+
+			// A nested validator can finish its EOF Next by attempting Close
+			// and returning a cleanup-only handoff. When this wrapper is not
+			// deferring EOF for structural Equality, advance that already-published
+			// EOF owner's bounded cleanup retries before propagating the handoff.
+			if cleanupOnly && !deferEOF {
+				if nested, ok := it.inner.(*validatingTableIterator); ok && nested.closed && nested.terminalErr == nil {
+					pending, stateErr := tableIteratorCleanupPendingSafely(nested)
+					if pending || stateErr != nil || nested.pendingChildErr != nil {
+						if retryErr := retryTableIteratorEOFCleanup(nested, err); retryErr != nil {
+							return Value{}, false, joinCleanupOnlyError{err: retryErr}
+						}
+						pending, stateErr = tableIteratorCleanupPendingSafely(nested)
+						if stateErr != nil || pending {
+							return Value{}, false, joinCleanupOnlyError{err: errors.Join(err, stateErr)}
+						}
+						it.inner = nil
+						it.pendingChildErr = nil
+						it.skipChildCloseOnce = false
+						err = nil
+						ok = false
+					}
 				}
 			}
-			if errors.As(err, &cleanupOnlyErr) {
-				// A nested validator may publish a cleanup-only handoff without
-				// having attempted its leaf Close (for example, when cleanup state
-				// is pending but Close-attempt provenance is explicitly false).
-				// Do not drain that nested owner from this Next stack: doing so
-				// consumes the caller's distinct retry boundary and can turn a
-				// required cleanup diagnostic into clean EOF. The public Close or
-				// bounded EOF cleanup owner advances the nested chain later.
-				it.deferChildCloseAfterAttempt(err)
-			}
-			if errors.As(err, &cleanupOnlyErr) || isTransientEvaluationError(err) || tableIteratorHasRetryableNextError(it.inner) {
-				// A retry may use a different evaluation context. Drop this
-				// wrapper's schema index as well as nested transient caches;
-				// the pending child state remains owned by its iterator.
-				if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
-					return Value{}, false, errors.Join(err, cacheErr)
+			if err != nil {
+				if cleanupOnly {
+					it.deferChildCloseAfterAttempt(err)
+					if it.skipChildCloseOnce {
+						// The child already attempted Close during this Next demand.
+						// Do not retry it while propagating the same cleanup-only
+						// result through another validating boundary.
+						it.closeAttemptedFromNext = true
+					}
 				}
-				return Value{}, false, err
+				if errors.As(err, &cleanupOnlyErr) {
+					it.deferChildCloseAfterAttempt(err)
+				}
+				if errors.As(err, &cleanupOnlyErr) || isTransientEvaluationError(err) || tableIteratorHasRetryableNextError(it.inner) {
+					if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
+						return Value{}, false, errors.Join(err, cacheErr)
+					}
+					return Value{}, false, err
+				}
+				return Value{}, false, it.finish(err)
 			}
-			return Value{}, false, it.finish(err)
 		}
+
 		// A previous child Next may have surfaced an attempt-local EOF
 		// cleanup failure. The wrapper deliberately deferred its own Close
 		// once so the child could retry on a later demand. If this successful
