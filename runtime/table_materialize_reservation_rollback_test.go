@@ -119,6 +119,23 @@ func TestNestedJoinRetainsFailedMaterializationRollbackToken(t *testing.T) {
 	if got := failedReleases[1].bytes; got != 64 {
 		t.Fatalf("retried rollback token bytes = %d, want 64", got)
 	}
+
+	var retryable RetryableTableCleanupError
+	if !errors.As(err, &retryable) {
+		t.Fatalf("NestedJoin error %T does not retain its failed cleanup token", err)
+	}
+	if retryErr := retryable.RetryCleanup(); retryErr == nil {
+		t.Fatal("NestedJoin's retained token unexpectedly refunded without repairing aggregate balance")
+	}
+	if err := context.consumeBytes(64); err != nil {
+		t.Fatalf("restore NestedJoin aggregate balance: %v", err)
+	}
+	if retryErr := retryable.RetryCleanup(); retryErr != nil {
+		t.Fatalf("retry NestedJoin retained token after balance repair: %v", retryErr)
+	}
+	if got := context.BytesConsumed(); got != 0 {
+		t.Fatalf("context bytes after NestedJoin cleanup retry = %d, want 0", got)
+	}
 }
 
 
