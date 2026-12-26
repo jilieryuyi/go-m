@@ -758,7 +758,7 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 		// remain CloseError causes even when Next surfaces the same failure as
 		// its terminal result; stripping terminalErr here loses the only
 		// durable record of an EOF-time source Close failure.
-		local = joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr)
+		local = appendTableIteratorCloseError(it.closeErr, it.pendingChildErr)
 		child = it.inner
 	default:
 		return nil
