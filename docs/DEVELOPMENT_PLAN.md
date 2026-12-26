@@ -5898,3 +5898,13 @@
 - [ ] Run the three latest lifecycle regressions and adjacent parent/child close-retry tests; verify parent cached diagnostics do not retain the stale low-level refund error.
 - [ ] Run gofmt and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: implementation and regression assertion committed (3/5); execution and formatting pending. No test pass claimed.
+
+
+### P10-3611 — Correct recovered LocalGroup refund state and diagnose GroupLazy detachment (2026-12-26)
+
+- [x] Reproduce the reported LocalGroup failures against the current state machine and identify the recovered-diagnostic predicate that incorrectly depended on the attempt-local error remaining non-nil after a successful retry.
+- [x] Make recovered reservation history depend on the retained token being released and the historical failure being present; the attempt-local error is expected to be cleared on success.
+- [x] Improve the existing GroupLazy lifecycle assertion to report exactly which owned reference remains, cleanup-pending state, and cached diagnostics if detachment still fails.
+- [ ] Run the three reported regressions against the latest main; inspect the expanded GroupLazy failure details if it persists.
+- [ ] Run adjacent Group/LocalGroup lifecycle tests, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: predicate correction and diagnostic test instrumentation committed (3/5); runtime verification pending.
