@@ -4921,3 +4921,13 @@
 - [ ] Resolve retry classification for wrapped nested cursors: transient source Close errors must remain attempt-local when cleanup is genuinely pending, and successful retry must clear them without replay. Reconcile the `groupRetryKeyIterator.tableIteratorCleanupPending` test fixture with the cleanup-state contract before changing production code.
 - [ ] Add/adjust regression coverage in the existing test file, then run focused tests, `gofmt`, and full `go test ./... -json -timeout=300s` on synchronized main. This session cannot execute Go; no pass claimed. Ignore CI.
 - Status: failure cluster reproduced by source-level mapping and ownership paths traced; production fix and executable validation pending (2/5, 40%).
+
+
+### P10-3608 follow-up 45 — resume completed Group Equality after cleanup cancellation (2026-12-26)
+
+- [x] Re-read the existing `TestGroupLocalStreamingResumesCompletedEqualityAfterCleanupCancellation` regression in `runtime/table_group_local_key_equality_retry_test.go`; keep it in the existing Group/Equality test module.
+- [x] Trace the failure: `valueEqualityState.finish` cached a transient nested-iterator Close cancellation in `terminalErr` and also forced the already-computed equality result to false. On retry, `Next` retried cleanup but unconditionally returned the stale terminal error, so Group could never commit its completed comparison.
+- [x] Update `valueEqualityState.Next` to retry retained cleanup after a completed comparison and publish its cached result only when cleanup succeeds and no retained cleanup remains. Preserve non-transient terminal diagnostics and pending ownership.
+- [x] Keep the computed equality result independent of a transient cleanup interruption in `finish`; the terminal error still takes precedence until cleanup is recovered.
+- [ ] Run `TestGroupLocalStreamingResumesCompletedEqualityAfterCleanupCancellation`, adjacent Group nested Equality cleanup/retry tests in the same file, `gofmt`, and full `go test ./... -json -timeout=300s` on synchronized `main`. This GitHub-only session cannot execute Go; no test pass claimed. Ignore CI.
+- Status: targeted production fix committed; existing regression reused, no new test file; executable verification pending (4/5 checkpoints, 80%). Commit: `f8c7a2ca08979eb8ade955dbdd82c39a1805b007`.
