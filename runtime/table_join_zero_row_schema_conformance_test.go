@@ -159,7 +159,7 @@ func TestJoinLazyPreservesSchemaAndRowsWhenExactlyOneInputIsEmpty(t *testing.T) 
 				_, streamOK, streamErr := iterator.Next(NewEvaluationContext())
 				if streamErr != nil {
 					var cleanupOnly joinCleanupOnlyError
-					if errors.As(streamErr, &cleanupOnly) {
+					if errors.As(streamErr, &cleanupOnly) || errors.Is(streamErr, ErrTableRetainedResourceCleanup) {
 						// EOF cleanup may be deferred by a nested validating
 						// iterator. The Join retains that child and requires a
 						// separate Next demand to retry the exact cleanup owner.
