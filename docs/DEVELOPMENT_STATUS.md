@@ -438,3 +438,12 @@ The three P10-3773 targeted tests, adjacent runtime tests, `gofmt`, and full `go
 Extended `TestLocalGroupCloseAttemptProvenanceIsIndependentOfPendingDiagnostic` so it arms both `localGroupStreamingIterator.closeAttemptedFromNext` and the retained StreamJoin's `leftCloseAttemptedFromNext`, invokes `clearTableIteratorCloseAttemptedFromNext`, and asserts that neither marker remains armed. This directly covers the recursive descendant-clearing behavior added in commit `0dd0724b96fe3c15d367f0a76c0e6598f279b16b`.
 
 Test commit: `84a5a79b8242c4051029011301085ed026f791d2`. The test has not been executed here; targeted and full local Go verification remain outstanding. No pass is claimed; CI remains ignored.
+
+
+## 2026-12-27 — LocalGroup Equality-owned cursor retry boundary
+
+A follow-up ownership audit found that LocalGroup has a second retained cleanup branch besides `inner`: `candidateEquality`, whose `valueEqualityState.pending` frames can retain left and right table iterators. The generic LocalGroup provenance clear previously recursed only through `inner`. Consequently, a nested cursor retained by interrupted equality could keep a stale Next-close marker when LocalGroup began an explicit Close retry. Added `clearValueEqualityStateCloseAttemptedFromNext` to walk each pending equality frame's left/right table iterators, and invoked it from the LocalGroup branch of `clearTableIteratorCloseAttemptedFromNext`.
+
+Regression coverage now arms a StreamJoin marker in a pending `candidateEquality` frame and asserts that clearing the LocalGroup boundary disarms it. Commits: evaluator helper `00ac32e1f6989744534ea68f3145f7db36895605`; LocalGroup integration `9700b85df92412e75027c25fe92c7c739776409e`; regression test `435901cca6433b4a8d93a62958f11b27660e1a35`.
+
+No Go tests or gofmt were run in this remote-edit environment. Targeted local verification is still required; CI remains ignored.
