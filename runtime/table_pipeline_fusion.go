@@ -467,8 +467,12 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		} else {
 			// Clean EOF already published a distinct fused-owner handoff.
 			// The first caller-issued Close consumes that boundary only; it must
-			// not enter the child. The following explicit Close is the retry
-			// attempt and may release/detach the retained descendant.
+			// not enter the child. Preserve a concrete or synthetic diagnostic
+			// so this boundary is observable even when the marker was installed
+			// by an adapter without populating pendingChildErr.
+			if it.pendingChildErr == nil {
+				it.pendingChildErr = tableIteratorDeferredCleanupError{}
+			}
 			it.skipChildCloseOnce = false
 		}
 	} else {
@@ -909,8 +913,12 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		} else {
 			// Clean EOF already published a distinct fused-owner handoff.
 			// The first caller-issued Close consumes that boundary only; it must
-			// not enter the child. The following explicit Close is the retry
-			// attempt and may release/detach the retained descendant.
+			// not enter the child. Preserve a concrete or synthetic diagnostic
+			// so this boundary is observable even when the marker was installed
+			// by an adapter without populating pendingChildErr.
+			if it.pendingChildErr == nil {
+				it.pendingChildErr = tableIteratorDeferredCleanupError{}
+			}
 			it.skipChildCloseOnce = false
 		}
 	} else {
