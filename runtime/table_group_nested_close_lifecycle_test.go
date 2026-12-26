@@ -291,7 +291,36 @@ func TestThreeNestedLocalGroupsTransferRetainedBudgetAcrossRetries(t *testing.T)
 		}
 	}
 	if got := retryContext.BytesConsumed(); got <= 0 {
-		t.Fatalf("retry context retained bytes=%d, want next lookahead checkpoint", got)
+		t.Fatalf("retry context retained bytes=%d, want next lookahead checkpoint and published result", got)
+	}
+	// The second result has crossed the public iterator boundary. Its charge
+	// belongs to the caller and must survive Close; subtract only reservations
+	// that the iterator still owns to derive that published-value baseline.
+	retryPublishedBaseline := retryContext.BytesConsumed()
+	countedReservations := make(map[*retainedByteReservation]struct{})
+	subtractOwned := func(reservation *retainedByteReservation) {
+		if reservation == nil {
+			return
+		}
+		if _, seen := countedReservations[reservation]; seen {
+			return
+		}
+		countedReservations[reservation] = struct{}{}
+		if reservation.Context() == retryContext {
+			retryPublishedBaseline -= reservation.Bytes()
+		}
+	}
+	for _, reservation := range reservations {
+		subtractOwned(reservation)
+	}
+	for _, validator := range validators {
+		subtractOwned(validator.indexReservation)
+		subtractOwned(validator.pendingRowReservation)
+		subtractOwned(validator.publishedRowReservation)
+		subtractOwned(validator.returnedRowReservation)
+	}
+	if retryPublishedBaseline < 0 {
+		t.Fatalf("retry context owned reservations exceed total charge: baseline=%d total=%d", retryPublishedBaseline, retryContext.BytesConsumed())
 	}
 
 	if err := iterator.Close(); err != nil {
@@ -300,8 +329,8 @@ func TestThreeNestedLocalGroupsTransferRetainedBudgetAcrossRetries(t *testing.T)
 	if got := firstContext.BytesConsumed(); got != publishedBaseline-retainedSchemaBytes {
 		t.Fatalf("first context after Close=%d, want published-value baseline %d after refunding retained schema cache %d", got, publishedBaseline-retainedSchemaBytes, retainedSchemaBytes)
 	}
-	if got := retryContext.BytesConsumed(); got != 0 {
-		t.Fatalf("retry context after Close=%d, want 0", got)
+	if got := retryContext.BytesConsumed(); got != retryPublishedBaseline {
+		t.Fatalf("retry context after Close=%d, want published-value baseline %d", got, retryPublishedBaseline)
 	}
 	if got := tooSmall.BytesConsumed(); got != 0 {
 		t.Fatalf("undersized context after Close=%d, want 0", got)
@@ -349,7 +378,12 @@ func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 	outer := outerValidator.inner.(*localGroupStreamingIterator)
 	middleValidator := outer.inner.(*validatingTableIterator)
 	middle := middleValidator.inner.(*localGroupStreamingIterator)
-	inner := middle.inner.(*validatingTableIterator).inner.(*localGroupStreamingIterator)
+	innerValidator := middle.inner.(*validatingTableIterator)
+	inner := innerValidator.inner.(*localGroupStreamingIterator)
+	validators := []*validatingTableIterator{
+		outerValidator, middleValidator, innerValidator,
+		inner.inner.(*validatingTableIterator),
+	}
 
 	origin := NewEvaluationContext()
 	if _, ok, err := iterator.Next(origin); err != nil || !ok {
@@ -377,28 +411,28 @@ func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 	if middleValidator.indexReservation != nil {
 		middleSchemaBytes = middleValidator.indexReservation.Bytes()
 	}
-	innerValidator := middle.inner.(*validatingTableIterator)
 	innerSchemaBytes := int64(0)
 	if innerValidator.indexReservation != nil {
 		innerSchemaBytes = innerValidator.indexReservation.Bytes()
 	}
-	// The leaf source validator is below the innermost Group. It is not
-	// reached by the deliberately failing partial transfer, but its schema
-	// reservation is part of the origin baseline and moves on the full retry.
+	// The leaf source validator is below the innermost Group and its schema
+	// reservation participates in the same-owner subtree handoff.
 	var sourceSchemaBytes int64
-	if sourceValidator, ok := inner.inner.(*validatingTableIterator); ok && sourceValidator.indexReservation != nil {
+	if sourceValidator := validators[3]; sourceValidator.indexReservation != nil {
 		sourceSchemaBytes = sourceValidator.indexReservation.Bytes()
 	}
 	schemaBytes := outerSchemaBytes + middleSchemaBytes + innerSchemaBytes + sourceSchemaBytes
 	nonTransferableSchemaBytes := outerSchemaBytes + middleSchemaBytes + innerSchemaBytes
-	originBaseline := origin.BytesConsumed() - total - schemaBytes + sourceSchemaBytes
+	// Exclude every iterator-owned Group/schema token. The remaining bytes
+	// belong to the already-published first result and unrelated caller state.
+	originBaseline := origin.BytesConsumed() - total - schemaBytes
 	if originBaseline < 0 {
 		t.Fatalf("origin total charge=%d is smaller than retained group/schema reservations=%d", origin.BytesConsumed(), total+schemaBytes)
 	}
 	if total <= outerBytes {
 		t.Fatalf("nested reservation total=%d, outer-only=%d; need inner reservations", total, outerBytes)
 	}
-	for i, validator := range []*validatingTableIterator{outerValidator, middleValidator, innerValidator} {
+	for i, validator := range validators[:3] {
 		if !validator.normalizeRows {
 			if validator.columnIndexes != nil || validator.indexReservation != nil {
 				t.Fatalf("validation layer %d skips normalization but retains schema cache/token", i)
@@ -419,34 +453,32 @@ func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 		}
 	}
 
-	// LocalGroup-root schema caches remain with their original owner. Admit
-	// only the outer Group checkpoint; the middle Group transfer must fail.
+	// The iterator-subtree handoff groups all reservations owned by origin
+	// into one atomic transfer. A destination that can admit only the outer
+	// Group token is insufficient, so no token may change owner.
 	partialBytes := outerBytes
+	originBeforePartial := origin.BytesConsumed()
 	partial := NewEvaluationContextWithLimits(nil, 100, partialBytes)
 	if _, ok, err := iterator.Next(partial); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("partial transfer Next=(%t,%v), want byte-limit error", ok, err)
 	}
-	if outer.retainedReservation.Context() != partial {
-		t.Fatal("outer reservation did not complete its independently valid transfer")
+	for i, reservation := range reservations {
+		if reservation.Context() != origin {
+			t.Fatalf("layer %d reservation owner after rejected atomic transfer=%p, want origin %p", i, reservation.Context(), origin)
+		}
 	}
-	if middle.retainedReservation.Context() != origin || inner.retainedReservation.Context() != origin {
-		t.Fatal("failed nested transfer changed an inner reservation owner")
+	if got := partial.BytesConsumed(); got != 0 {
+		t.Fatalf("partial context after rejected atomic transfer=%d, want 0", got)
 	}
-	if got := partial.BytesConsumed(); got != partialBytes {
-		t.Fatalf("partial context charge=%d, want admitted outer Group checkpoint %d", got, partialBytes)
-	}
-	originAfterPartial := originBaseline + nonTransferableSchemaBytes + (total - outerBytes) + sourceSchemaBytes
-	if got := origin.BytesConsumed(); got != originAfterPartial {
-		t.Fatalf("origin charge after partial transfer=%d, want baseline plus retained schema caches, inner Group checkpoints, and untouched source cache %d", got, originAfterPartial)
+	if got := origin.BytesConsumed(); got != originBeforePartial {
+		t.Fatalf("origin charge after rejected atomic transfer=%d, want unchanged %d", got, originBeforePartial)
 	}
 
 	retry := NewEvaluationContext()
 	if _, ok, err := iterator.Next(retry); err != nil || !ok {
 		t.Fatalf("recovery retry=(%t,%v), want second grouped row", ok, err)
 	}
-	for i, reservation := range []*retainedByteReservation{
-		outer.retainedReservation, middle.retainedReservation, inner.retainedReservation,
-	} {
+	for i, reservation := range reservations {
 		if reservation == nil {
 			t.Fatalf("layer %d reservation disappeared during recovery", i)
 		}
@@ -461,11 +493,40 @@ func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 		t.Fatalf("partial context after recovery=%d, want 0", got)
 	}
 
+	// The second group is now public output. Its detached charge remains with
+	// retry even after Close; subtract live iterator-owned tokens to measure it.
+	retryPublishedBaseline := retry.BytesConsumed()
+	countedReservations := make(map[*retainedByteReservation]struct{})
+	subtractOwned := func(reservation *retainedByteReservation) {
+		if reservation == nil {
+			return
+		}
+		if _, seen := countedReservations[reservation]; seen {
+			return
+		}
+		countedReservations[reservation] = struct{}{}
+		if reservation.Context() == retry {
+			retryPublishedBaseline -= reservation.Bytes()
+		}
+	}
+	for _, reservation := range reservations {
+		subtractOwned(reservation)
+	}
+	for _, validator := range validators {
+		subtractOwned(validator.indexReservation)
+		subtractOwned(validator.pendingRowReservation)
+		subtractOwned(validator.publishedRowReservation)
+		subtractOwned(validator.returnedRowReservation)
+	}
+	if retryPublishedBaseline < 0 {
+		t.Fatalf("retry context owned reservations exceed total charge: baseline=%d total=%d", retryPublishedBaseline, retry.BytesConsumed())
+	}
+
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close after recovered partial transfer: %v", err)
 	}
-	if got := retry.BytesConsumed(); got != 0 {
-		t.Fatalf("retry context after Close=%d, want 0", got)
+	if got := retry.BytesConsumed(); got != retryPublishedBaseline {
+		t.Fatalf("retry context after Close=%d, want published-value baseline %d", got, retryPublishedBaseline)
 	}
 	if got := origin.BytesConsumed(); got != originBaseline {
 		t.Fatalf("origin context after Close=%d, want unrelated baseline after schema-cache cleanup %d", got, originBaseline)
