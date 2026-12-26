@@ -4911,3 +4911,13 @@
 - [x] Review existing focused tests for owned-row propagation, release idempotence, retryable reservation transfer, independent published-row/schema-index Close failures, and retryable nested child cleanup. No confirmed runtime defect emerged from static review.
 - [ ] Add/adjust an end-to-end regression test only if a synchronized local run reproduces a parent-held row handoff defect; run focused tests, gofmt, and the full suite after syncing main. Go is unavailable in this session; no test pass claimed. Ignore CI.
 - Status: transfer and cleanup paths reviewed; local validation/reproduction remains pending (4/5, 80%).
+
+
+### P10-3608 follow-up 44 — Group nested Equality cleanup retry failures (2026-12-26)
+
+- [x] Match the three reported failures to current `main` tests in `runtime/table_group_local_key_equality_retry_test.go` (lines 663, 804, 874); the assertions are present on the fetched branch.
+- [x] Trace Group Close ownership in `runtime/table_group_lazy.go` and Equality child cleanup in `runtime/evaluator.go` (`closeValueEqualityPairTableIterators`, `hasPendingCleanup`, `valueEqualityState.Close`). Group retains `candidateEquality` while Equality still exposes child or reservation ownership; completed diagnostics are promoted to Group's stable close error.
+- [ ] Resolve why cleanup cancellation during left child EOF leaves the right nested cursor unclosed at the first Next boundary, while preserving the completed Equality checkpoint.
+- [ ] Resolve retry classification for wrapped nested cursors: transient source Close errors must remain attempt-local when cleanup is genuinely pending, and successful retry must clear them without replay. Reconcile the `groupRetryKeyIterator.tableIteratorCleanupPending` test fixture with the cleanup-state contract before changing production code.
+- [ ] Add/adjust regression coverage in the existing test file, then run focused tests, `gofmt`, and full `go test ./... -json -timeout=300s` on synchronized main. This session cannot execute Go; no pass claimed. Ignore CI.
+- Status: failure cluster reproduced by source-level mapping and ownership paths traced; production fix and executable validation pending (2/5, 40%).
