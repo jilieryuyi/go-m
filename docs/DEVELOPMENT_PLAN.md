@@ -782,3 +782,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run the three user-reported subtests against the exact updated main checkout and verify: outer and fused markers both true immediately after EOF; first Close leaves leaf call count unchanged and preserves fused marker; second Close retries leaf and clears ownership; nested retained-source Next returns `ErrTableRetainedResourceCleanup` after exactly one leaf Close and the explicit retry settles it.
 - [ ] Run adjacent nested Validator, fused Distinct, LocalGroup cleanup regressions, gofmt, then full local `go test ./... -json -timeout=300s`. Ignore CI and record only locally executed results.
 - Progress: 4/6 checkpoints (67%). Two targeted production handoff/diagnostic corrections committed; runtime reproduction and full local validation remain outstanding. No test pass is claimed.
+
+
+
+### P10-3789 — Exercise nested retained-resource retry through public Close boundaries (2026-12-27)
+
+- [x] Reviewed the P10-3788 correction against the existing nested retained-source regression and traced the caller-visible Close sequence: outer handoff consumption, descendant marker reset, then leaf retry.
+- [x] Strengthened the existing `TestValidatingEOFRetryReachesNestedRetainedSource` in `runtime/table_iterator_test.go`: assert the outer Validator publishes its handoff; first explicit Close preserves the retained diagnostic without a duplicate leaf Close; second explicit Close retries the leaf exactly once and detaches the nested chain. Kept the test in the existing test file.
+- [ ] Run this focused regression and both fused Distinct subtests on the exact updated main checkout.
+- [ ] Run adjacent EOF cleanup regressions and full local suite; run gofmt. CI remains ignored.
+- Progress: 2/4 checkpoints (50%). Test coverage now directly exercises public Close semantics, but no Go tests or gofmt have been executed through the GitHub editing interface.
