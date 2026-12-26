@@ -719,7 +719,7 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 		// the subsequent child Close error. Stats.CloseError must expose
 		// only the cleanup portion; LastError retains the full Next result.
 		local = joinTableIteratorCloseErrors(
-			removeTableIteratorCloseCause(it.closeErr, it.terminalErr),
+			removeTableIteratorCloseCause(it.closeErr, tableIteratorStableTerminalError(it)),
 			it.indexReleaseErr,
 			it.pendingRowReleaseErr,
 		)
@@ -729,32 +729,32 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 		// after a child Close completes. Stats.CloseError reports cleanup only;
 		// remove the stable terminal read cause while preserving independent
 		// source Close diagnostics.
-		local = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
+		local = removeTableIteratorCloseCause(it.closeErr, tableIteratorStableTerminalError(it))
 		child = it.inner
 	case *filterTableIterator:
-		local = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
+		local = removeTableIteratorCloseCause(it.closeErr, tableIteratorStableTerminalError(it))
 		child = it.inner
 	case *transformTableIterator:
 		local = joinTableIteratorCloseErrors(
-			removeTableIteratorCloseCause(it.closeErr, it.terminalErr),
+			removeTableIteratorCloseCause(it.closeErr, tableIteratorStableTerminalError(it)),
 			it.workingSetReleaseErr,
 			it.pendingSourceRowReleaseErr,
 		)
 		child = it.inner
 	case *projectFilterTableIterator:
 		local = joinTableIteratorCloseErrors(
-			removeTableIteratorCloseCause(it.closeErr, it.terminalErr),
+			removeTableIteratorCloseCause(it.closeErr, tableIteratorStableTerminalError(it)),
 			it.workingSetReleaseErr,
 		)
 		child = it.inner
 	case *filterProjectTableIterator:
 		local = joinTableIteratorCloseErrors(
-			removeTableIteratorCloseCause(it.closeErr, it.terminalErr),
+			removeTableIteratorCloseCause(it.closeErr, tableIteratorStableTerminalError(it)),
 			it.workingSetReleaseErr,
 		)
 		child = it.inner
 	case *fusedFilterTableIterator:
-		local = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
+		local = removeTableIteratorCloseCause(it.closeErr, tableIteratorStableTerminalError(it))
 		child = it.inner
 	case *distinctTableIterator:
 		local = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
