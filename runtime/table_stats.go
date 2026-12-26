@@ -731,6 +731,15 @@ func tableIteratorStatsCloseError(iterator TableRowIterator, fallback error) err
 	if cleanupErr := tableIteratorNestedStatsCloseError(iterator); cleanupErr != nil {
 		return cleanupErr
 	}
+	// Cleanup-only EOF is an attempt-local diagnostic. statsTableIterator
+	// retries Close before reaching this point, so when no nested cleanup
+	// diagnostic remains the cleanup has recovered and must not be copied
+	// into the durable CloseError snapshot. LastError still records the
+	// original Next result independently.
+	var cleanupOnly joinCleanupOnlyError
+	if errors.As(fallback, &cleanupOnly) {
+		return nil
+	}
 	// Next may already have published terminal and cleanup causes together.
 	// Use the innermost stable source error rather than the outer validating
 	// wrapper's terminalErr, which can itself contain the child's Close error.

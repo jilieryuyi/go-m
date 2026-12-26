@@ -1242,3 +1242,29 @@ func TestStatsTableIteratorForwardsCleanupLifecycle(t *testing.T) {
 		t.Fatalf("nil wrapped cleanup state = (pending:%t, err:%v), want completed without error", pending, stateErr)
 	}
 }
+
+
+// P10-3697: cleanup-only EOF remains an observed Next error, but a successful
+// Close retry must not leave a stale durable CloseError in execution stats.
+func TestStatsTableIteratorDoesNotRetainRecoveredCleanupOnlyEOF(t *testing.T) {
+	child := &windowCleanupOnlyEOFIterator{pending: true, failFirstClose: true}
+	window := &windowTableIterator{inner: child}
+	stats := newTableExecutionStats()
+	iterator := &statsTableIterator{inner: window, stats: stats}
+
+	_, ok, nextErr := iterator.Next(NewEvaluationContext())
+	var cleanupOnly joinCleanupOnlyError
+	if ok || !errors.As(nextErr, &cleanupOnly) {
+		t.Fatalf("stats EOF = (ok:%t, err:%v), want cleanup-only Next diagnostic", ok, nextErr)
+	}
+	if child.closeCalls != 2 || child.pending || window.inner != nil {
+		t.Fatalf("child Close calls=%d pending=%t window child attached=%t; want 2/false/false", child.closeCalls, child.pending, window.inner != nil)
+	}
+	snapshot := stats.Snapshot()
+	if snapshot.LastError == "" || !strings.Contains(snapshot.LastError, ErrTableRetainedResourceCleanup.Error()) {
+		t.Fatalf("LastError=%q, want original cleanup-only Next diagnostic", snapshot.LastError)
+	}
+	if snapshot.CloseError != "" {
+		t.Fatalf("CloseError=%q, want empty after successful cleanup retry", snapshot.CloseError)
+	}
+}

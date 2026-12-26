@@ -4801,3 +4801,11 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Added regression coverage in the existing stats module test file; no new test file or test-only source file was introduced.
 - Workstream: 3/4 checkpoints complete (75%); focused and full Go validation remain pending. Whole-project progress estimate is unchanged because this is lifecycle hardening within the existing Table/query-engine capability, not a new user-visible capability. Confidence in the unchanged estimate remains low pending the broader conformance inventory and exact-HEAD Go validation.
 - CI ignored.
+
+
+## 2026-12-26 — P10-3697: Distinguish recovered cleanup-only EOF from durable stats cleanup failure
+
+- Tightened stats diagnostic attribution after confirming that a stats wrapper retries Close once at terminal Next. A recovered cleanup-only EOF remains in LastError as observed, but no longer pollutes CloseError once the nested cleanup owner is gone.
+- Added regression to the existing stats test file, reusing the Window EOF cleanup fixture. No new test file.
+- Workstream progress: 3/4 checkpoints (75%); focused/full Go validation remains pending. Overall project estimate unchanged; this is a diagnostic correctness fix within existing runtime instrumentation.
+- CI ignored.

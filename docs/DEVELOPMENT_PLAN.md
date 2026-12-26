@@ -6544,3 +6544,12 @@
 - [x] Add regression coverage to the existing runtime/table_stats_test.go for pending-state forwarding, explicit retry-boundary forwarding, completed-state forwarding, and nil inner state. No new test file.
 - [ ] Run gofmt, the focused stats/materialization EOF retry tests, adjacent fused pipeline cleanup tests, and go test ./... -json -timeout=300s on the exact resulting main SHA. Ignore CI.
 - Status: 3/4 checkpoints complete (75%). Implementation and grouped regression are committed; Go execution remains unavailable in this GitHub-only workspace, so no test pass is claimed.
+
+
+### P10-3697 — Do not retain recovered cleanup-only EOF in stats CloseError (2026-12-26)
+
+- [x] Trace statsTableIterator.Next: a cleanup-only EOF causes one final wrapped Close retry before the stats snapshot is finalized.
+- [x] Fix tableIteratorStatsCloseError so a cleanup-only fallback is not promoted to durable CloseError when no nested cleanup diagnostic remains; nested outstanding cleanup errors still take precedence. LastError continues to preserve the original Next diagnostic.
+- [x] Add a regression to runtime/table_stats_test.go reusing the existing windowCleanupOnlyEOFIterator fixture from the Window test module; verify the retry count, child detachment, LastError, and empty CloseError. No new test file.
+- [ ] Run gofmt, focused stats/Window EOF retry tests, adjacent iterator cleanup regressions, and go test ./... -json -timeout=300s on exact main SHA. Ignore CI.
+- Status: 3/4 checkpoints complete (75%). Source and regression committed; executable validation remains pending.

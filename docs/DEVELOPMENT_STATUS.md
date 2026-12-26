@@ -7220,3 +7220,12 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Implementation was already present in main commit e10879ed71921b0a24c2b0cc14a42c0386fdf800; this batch adds its regression and synchronizes the plan/progress records.
 - Validation: source inspection only. This GitHub-only session cannot execute Go commands or gofmt; focused and full tests remain pending. CI ignored; no pass claimed.
 - P10-3696: 3/4 checkpoints (75%); exact-HEAD executable validation is the remaining gate.
+
+
+## 2026-12-26 — P10-3697: Stats CloseError excludes recovered cleanup-only EOF
+
+- Found that statsTableIterator retries wrapped Close after a cleanup-only EOF, but tableIteratorStatsCloseError subsequently treated the original cleanup-only Next result as a durable CloseError even when the retry had detached the child successfully.
+- Updated the diagnostic classifier: a still-present nested cleanup error remains authoritative; otherwise a cleanup-only fallback is attempt-local and excluded from CloseError. LastError remains unchanged and records the observed Next diagnostic.
+- Added regression coverage to the existing runtime/table_stats_test.go, reusing the Window cleanup-only EOF fixture; no new file.
+- Validation: source reasoning and static inspection only; gofmt and Go execution unavailable in this session. CI ignored; no pass claimed.
+- P10-3697: 3/4 checkpoints (75%); exact-HEAD Go validation pending.
