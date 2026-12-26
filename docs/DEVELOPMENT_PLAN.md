@@ -37,9 +37,9 @@
 - [x] Separate TransformRows' first caller diagnostic (source read plus first Close attempt) from the source-only stable error returned to callers that waited for concurrent terminal publication.
 - [x] Preserve a concrete error returned by the final Close attempt even when it settles a previously pure synthetic EOF handoff; add the regression to the existing iterator test file.
 - [x] Keep fused-filter child-reference ownership visible until detachment; classify wrapped cleanup-only EOF payloads independently of their outer wrapper; exclude pending attempt-local child Close diagnostics from TransformRows' stable waiter error.
-- [x] Extend transitive ownership reporting to validating and unfused Filter wrappers: an attached child reference remains owned until the wrapper's Close detaches it, even if the leaf reports no internal cleanup state.
-- [x] Apply the attached-child ownership rule to the remaining same-file wrappers: Project→Filter, Filter→Project, Transform, Project→Distinct, and Distinct.
-- [x] Extend attached-child ownership reporting to deferred EOF wrappers and both Filter/Project/Distinct fusion orders in `runtime/table_pipeline_fusion.go`.
+- [x] Preserve transitive child Close ownership in validating and unfused Filter wrappers while keeping cleanup-pending probes tied to real child work and local reservations; a retained pointer alone is not pending cleanup.
+- [x] Apply the same separation of Close ownership from pending-cleanup state to Project→Filter, Filter→Project, Transform, Project→Distinct, and Distinct wrappers.
+- [x] Preserve child detachment responsibility in deferred EOF wrappers and both Filter/Project/Distinct fusion orders without treating a completed retained child as pending cleanup.
 - [x] Reconcile cleanup probes with the regression contract: retained child pointers must not imply pending cleanup; nested validating children must forward their actual cleanup state while preserving local reservations.
 - [x] Preserve detached child Close causes independently from terminal read causes in both fused Distinct stats branches.
 - [ ] Run gofmt, the focused validator EOF regressions, adjacent Window/fused cleanup tests, and the local full suite; ignore all CI results.
