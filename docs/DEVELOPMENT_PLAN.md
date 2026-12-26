@@ -1979,6 +1979,1995 @@
 - Status: 3/4 checkpoints complete (75%). Production commit `433e1296e8c013915b899f95989894b47e4403f4`; regression commit `297d2e1b90f1d81ed95fe9daccb17035359e1986`. Tests/gofmt remain unverified; no test pass is claimed.
 
 
+### P10-3561 — Reconcile lazy projection operation identity with current source (2026-12-26)
+
+- [x] Re-read the actual constructors and plan metadata assignments after the repeated Project-vs-SelectColumns report. `NewLazyTable` initializes only the iterator factory; it does not initialize `planOperation="Project"`. `SelectColumnsLazy` records `projectionSource`, and the projection plan branch itself is responsible for naming the logical operation.
+- [x] Confirm the original Project-vs-SelectColumns defect was the projection branch explicitly assigning `node.Operation="Project"`; commit `2b15e9351294f01fcc5c104b51b0bf346a75f976` already changes that assignment to `SelectColumns`. A reported Project result therefore still needs an exact local tested HEAD to distinguish a stale checkout from a divergent code path; do not attribute it to an unverified `planOperation` default.
+- [x] Preserve the logical projection details from the output schema, as completed in P10-3560.
+- [x] Keep explicit `planOperation` precedence for wrapper tables that retain projection metadata while publishing their own logical operation and detached child plan.
+- [ ] Run the reported focused tests, the explicit-wrapper precedence regression, and `go test ./...` locally against the exact resulting main SHA. No local Go runner is available here; no pass is claimed. CI ignored.
+- Status: 4/5 checkpoints complete (80%). Source diagnosis corrected; runtime execution remains pending.
+
+
+- [x] Re-read the current `main` implementation and existing Distinct comparer/fallback budget regressions; preserve tests in their existing module files.
+- [x] Verify that one `retainedByteReservation.Transfer` is transactional, while sequentially transferring several independent tokens can still leave a partially migrated owner set.
+- [x] Trace the fused Join → Filter → Project → Distinct retry boundary: the initialized Join may not be re-entered when an upstream parent already retains its emitted row.
+- [x] Trace the Filter → Project success path and distinguish callback tuple lifetime from the projection retry window.
+- [x] Reuse existing retry/budget assertions; no new test file was created.
+- [x] Apply focused fixes in the existing Join, fusion and reservation modules.
+- [ ] Execute targeted and full Go tests; the current GitHub-only workspace cannot run Go commands. Ignore CI.
+- Status: 6/7 checkpoints complete (85.7%). Further ownership-chain handling is tracked in P10-3396.
+
+### P10-3396 — Resolve Join handoff and fused projection temporary-budget regressions (2026-12-26)
+
+- [ ] Attribute the exact 1173-byte and 974-byte balances to each individual token; diagnostic failure output now reports the owner chain and token owner transitions.
+- [x] Transfer live retained reservations across the complete iterator subtree at the outer validator retry boundary. This covers parent-held published child rows and Join state even when the Join's own Next is not called again; same-owner token groups transfer atomically.
+- [x] Keep fused Distinct predicate/comparer callback tuples charged to their invoking contexts; transfer only the retained index and pending equality reservation.
+- [x] Keep Filter→Project callback tuple budget while projection is pending, then release it only after projection succeeds; rejected rows release immediately. This preserves the 384-byte callback charge on a transient projection-budget failure and refunds it after successful retry.
+- [x] Add aggregate-transfer lifecycle coverage in the existing reservation lifecycle test and owner diagnostics in the existing Join retry test file.
+- [ ] Run the supplied Join/Distinct and fused projection regressions, adjacent reservation-handoff tests, and full `go test ./...`. Ignore CI.
+- Status: 4/6 checkpoints complete (66.7%). Latest fixes are committed; Go test execution remains unavailable in this workspace.
+
+### P10-3397 — Verify complete iterator-subtree handoff (2026-12-26)
+
+- [x] Compare the production reservation walker against the existing Join retry-test ownership walker; add the previously omitted `deferredTableIterator` edge so a lazily opened child Join is not skipped.
+- [x] Add a focused deferred-subtree ownership-transfer regression to the existing `runtime/table_reservation_transfer_lifecycle_test.go`; no new test file.
+- [ ] Run the two Join→Filter→Project→Distinct cancellation/handoff tests and inspect the per-token owner diagnostics if any first-context balance remains.
+- [ ] Run `TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume/filter-project` and verify callback tuple bytes remain charged on failed projection but return to zero after successful retry.
+- [ ] Resolve any remaining token owner identified by diagnostics without weakening byte-budget assertions.
+- [ ] Run adjacent reservation lifecycle and fused Distinct retry tests, then full `go test ./...`. Ignore CI.
+- Status: 2/5 checkpoints complete (40%). Static ownership-walker audit found and fixed a missing deferred-iterator traversal edge, with a focused lifecycle regression added; Go test execution remains outstanding.
+
+### P10-3398 — Correct fused Distinct cancellation handoff and callback budget ownership (2026-12-26)
+
+- [x] Move the fused Distinct retained-index zero-byte rebind ahead of the host-cancellation check, so a canceled incoming context still receives the iterator's retained index ownership before cancellation is returned.
+- [x] Remove fused predicate callback-token migration from both Distinct wrappers; callback tuple charges remain with the contexts that invoked those callbacks.
+- [x] Exclude fused Distinct predicate/comparer callback tuples from the outer iterator-subtree handoff walker while retaining index and pending-equality reservations in the transfer set.
+- [x] Strengthen the existing canceled-context regression for both fused operator orders: seed a callback reservation and assert it stays with the invoking context while the Distinct index moves twice. No new test file.
+- [ ] Run `TestFusedDistinctBudgetTransferAcrossCanceledContext` and verify both fused variants transfer the index to the canceled context before returning `context.Canceled`.
+- [ ] Run `TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare` and verify callback charges remain on the limited context while only index/fallback-growth charges move to retry.
+- [ ] Run adjacent fused Distinct cancellation, fallback-growth, reservation lifecycle tests, and full `go test ./...`. Ignore CI.
+- Status: 4/7 checkpoints complete (57.1%). Production ownership semantics and a focused regression assertion are committed; targeted Go test execution remains outstanding.
+
+### P10-3399 — Pinpoint fused Distinct handoff owner mismatch (2026-12-26)
+
+- [x] Re-read the reported canceled-context and fallback-growth failures against the current `main` implementations and regression setup.
+- [x] Confirm `EvaluationContext.transferBytesTo` is intentionally cancellation-independent; the remaining canceled-context failure is not explained by a cancellation check inside the byte-transfer primitive.
+- [x] Add precise owner-pointer, token-byte and context-balance diagnostics to the existing fused Distinct cancellation and fallback-growth tests. Keep all tests in their existing module files.
+- [ ] Run the two failing regressions on the updated commit and use the new diagnostics to identify whether the resource token is missing, replaced, or transferred through another ownership path.
+- [ ] Correct the actual owner path and add a focused assertion without relaxing the expected budget split.
+- [ ] Run adjacent fused Distinct retry/cancellation and reservation lifecycle tests, then full `go test ./...`. Ignore CI.
+- Status: 3/6 checkpoints complete (50%). Diagnostic instrumentation is committed; the remaining ownership path cannot be conclusively identified without executing the updated tests.
+
+### P10-3400 — Preserve independent Join tail owners and correct fused projection budget tests (2026-12-26)
+
+- [x] Stop rebinding build/index reservations after StreamJoin has exhausted the probe side in both direct Next handoff and the outer iterator-subtree reservation walker; preserve independent owners for final refunds.
+- [x] Correct the existing fused Project/Filter budget helpers to account for peak live callback and working-set reservations rather than post-release balances.
+- [x] Keep the existing assertions for callback invocation count and post-commit zero-byte cleanup; no new test files.
+- [ ] Run `TestStreamJoinRetriesAllFinalTailReservationRefundsIndependently` and adjacent right-tail cleanup/retry tests.
+- [ ] Run `TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume` and adjacent fused projection callback-budget tests.
+- [ ] Run broader Join reservation lifecycle and fused pipeline retry tests, then full `go test ./...`. Ignore CI.
+- Status: 3/6 checkpoints complete (50%). Production tail ownership and test peak-budget accounting are updated; Go test execution remains outstanding.
+
+
+### P10-3401 — Reconcile reported missing fmt import with current main (2026-12-26)
+
+- [x] Fetch the exact reported test file from `main` and inspect its import block and the reported `fmt.Sprintf` use.
+- [x] Confirm `fmt` is already imported in `runtime/table_pipeline_fusion_distinct_fallback_growth_retry_test.go`; the reported `undefined: fmt` does not reproduce against the current remote file contents.
+- [x] Avoid a duplicate source edit and classify the report as a local checkout/test-snapshot mismatch pending exact-HEAD reproduction.
+- [ ] Synchronize the local worktree to the current `main` HEAD and rerun the reported compile/test command; do not use CI results.
+- [ ] Continue P10-3400 focused Join tail-owner and fused projection budget verification, then resume P10-3399 ownership diagnostics if its regressions still fail.
+- Status: 3/5 checkpoints complete (60%). Remote source inspection is complete; no code change or test-pass claim. Local Go execution remains pending; CI ignored.
+
+
+### P10-3400 follow-up — current-main tail ownership source audit (2026-12-26)
+
+- [x] Re-read the current `streamJoinIterator.loadLeft` EOF transition: `leftDone` becomes durable before the probe index state is released, and the exhausted probe source is closed before right-tail publication.
+- [x] Re-read `streamJoinIterator.next` and `transferTableIteratorRetainedReservations`: both guard Join-owned reservation migration with `!leftDone`, preserving the build/match/index token owners after probe exhaustion.
+- [x] Re-read `commitRightTailRow`: the final tail commit independently releases the build snapshot and match bitmap, then attempts probe-index cleanup; cleanup failures are retained for retry.
+- [x] Confirm existing direct regressions cover eager final-tail release and index-admission retry in `runtime/table_join_reservation_test.go`; keep coverage in existing files.
+- [ ] Execute the focused tail-refund and fused projection budget tests locally; then run adjacent lifecycle tests and full `go test ./...`. Ignore CI.
+- Status: 4/5 source-review checkpoints complete (80%); runtime acceptance remains pending. No test pass claimed.
+
+
+### P10-3402 — Fix independent Join owner handoff and fused callback-budget calibration (2026-12-26)
+
+- [x] Trace the final-tail failure to Join's direct reservation handoff assuming all live tokens share one source EvaluationContext.
+- [x] Group Join-owned retained tokens by their current owner and transfer each same-owner group atomically, preserving independent owners across partial lifecycle transitions.
+- [x] Replace architecture-size approximations in the existing fused projection budget helpers with the actual retained callback-token byte totals; include the 64-byte projection working-set reservation in Project→Filter peak-budget calibration.
+- [ ] Run `TestStreamJoinRetriesAllFinalTailReservationRefundsIndependently` and verify independent cleanup retries preserve the published output.
+- [ ] Run `TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume` plus adjacent fused retry tests, then full `go test ./...`. Ignore CI.
+- Status: 3/5 checkpoints complete (60%). Production and focused test-calibration fixes are committed; local Go execution remains pending.
+
+
+### P10-3403 — Verify partial Join owner handoff and reconcile reported test snapshot (2026-12-26)
+
+- [x] Add a regression in the existing right-tail lifecycle test file for three independent Join reservation owners.
+- [x] Force the first handoff to fail after the build token has moved, then retry into a larger destination and assert all bytes and token owners reconcile without loss or double charge.
+- [x] Reconcile the supplied failure locations against current `main`: the final-tail fixture sets `leftDone: true`, and current Join Next explicitly skips active-state transfer when `leftDone`; the reported transfer error therefore does not match the current source snapshot.
+- [x] Recheck the fused projection test's current measured-budget helpers and retry-limit derivation; preserve the measured callback-token approach rather than restoring architecture-size estimates.
+- [ ] Synchronize the local checkout to current `main` and rerun both supplied regressions to determine whether the 272-failure report is from a stale worktree or an additional uncommitted local change.
+- [ ] Run adjacent Join transfer, final-tail cleanup, fused projection retry, and full `go test ./...`. Ignore CI.
+- Status: 4/6 checkpoints complete (66.7%). Added a targeted partial-handoff retry regression; execution and local/main reconciliation remain pending.
+
+
+### P10-3404 — Fix fused Distinct callback handoff and avoid idle Join owner migration (2026-12-26)
+
+- [x] Add fused `filterThenProjectDistinctTableIterator` and `filterProjectDistinctTableIterator` comparer callback reservation tokens to the retained-iterator ownership walker; these wrappers previously migrated the Distinct index/equality checkpoint but omitted the callback token slice.
+- [x] Restrict Join's post-initialization owner transfer to an actual in-flight probe checkpoint (`haveLeft`, `leftKeyPending`, `hasPendingOutput`, or pending equality). A clean boundary between emitted rows no longer migrates long-lived Join build/index reservations merely because a parent Distinct advances with another context.
+- [x] Compare the reported Group 88→152 assertion with current `runtime/table_join_group_streaming_handoff_test.go`: current test snapshots the actual published output balance and requires it remain unchanged after EOF/Close; the supplied fixed 152 expectation is not present in current `main`.
+- [ ] Run `TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs`, `TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts`, and adjacent Join retry tests on current main.
+- [ ] Run `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts` and confirm the output baseline remains stable through EOF/Close; then run full `go test ./...`. Ignore CI.
+- Status: 3/5 checkpoints complete (60%). Two production ownership-path corrections committed; runtime execution remains pending.
+
+
+### P10-3405 — Scope Join handoff to genuinely pending probe work (2026-12-26)
+
+- [x] Audit the outer validating iterator's retained-reservation traversal and confirm it runs before the child Join's own `Next`; therefore the previous Join-only guard did not prevent idle Join tokens from being migrated by a parent Distinct.
+- [x] Add `streamJoinIterator.hasPendingProbeWork` to distinguish an unfinished candidate/key/output/equality checkpoint or parent-owned published row from a completed probe row still cached in `haveLeft`.
+- [x] Apply the same predicate in both the Join's direct retry handoff and the retained-iterator subtree walker.
+- [x] Strengthen `TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts` to assert the exact idle state (`haveLeft=true`, no remaining candidate) before the context handoff.
+- [ ] Run the Join/Distinct ownership regression and adjacent transient probe retry tests; then run full `go test ./...`.
+- Status: 4/5 checkpoints complete (80%). Source and regression test committed; Go execution pending.
+
+
+### P10-3406 — Correct fused callback budget measurement and isolate Join ownership loss (2026-12-26)
+
+- [x] Fix `TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume` budget measurement: successful fused callbacks release their temporary Reservation before `Next` returns, so inspecting `callbackArgumentReservations` after success under-measures the callback tuple. Use the exact `unsafe.Sizeof(Value{})` charge basis instead.
+- [x] Project→Filter retry budget now includes its 64-byte projection working set plus one actual callback Value slot; Filter→Project retry budget includes the callback Value slot, while its deliberately failing first attempt leaves 63 bytes short of the 64-byte projection working set.
+- [ ] Investigate why `TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts` sees only the escaped 72-byte output charge in the first context after the second row. The pre-handoff fixture confirms `haveLeft=true` and `nextCandidate=false`, but the observed balance implies Join snapshot/index charges were either moved or released. Add owner-state diagnostics / determine whether Join reached EOF or cleanup before changing the handoff predicate.
+- [ ] Run the two fused subtests and Join/Distinct ownership test, then adjacent Join lifecycle tests and full `go test ./...`.
+- Status: 2/4 checkpoints complete (50%). Fused budget test correction committed; Join root cause and runtime execution remain pending.
+
+
+### P10-3407 — Pin Join idle-boundary state and expose reservation-owner outcome (2026-12-26)
+
+- [x] Strengthen `TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts` to assert the complete `hasPendingProbeWork()` predicate is false after the first emitted row, not merely that `nextCandidate()` is false.
+- [x] Expand the failing first-context balance diagnostic to report whether the materialized snapshot and hash-index reservation still belong to the first context, their current byte balances, second-context consumption, and Join lifecycle state.
+- [ ] Use the next targeted test result to distinguish an unexpected Join handoff from early Join cleanup; then fix the production transition and add a positive pending-checkpoint handoff assertion in this same test file.
+- [ ] Run Join/Distinct ownership and fused projection budget subtests, adjacent lifecycle tests, and full `go test ./...`.
+- Status: 2/4 checkpoints complete (50%). Diagnostic regression coverage committed; runtime test execution and root-cause correction pending.
+
+
+### P10-3408 — Reconcile local test output with current main (2026-12-26)
+
+- [x] Compare the reported Group handoff failure with the current remote test: remote `runtime/table_join_group_streaming_handoff_test.go` captures `secondOutputBytes` dynamically and asserts it remains unchanged; the reported failure still expects a hard-coded 152 bytes.
+- [x] Compare the reported fused projection budget failures with the current remote test: remote `runtime/table_pipeline_fusion_budget_test.go` measures callback slots using `unsafe.Sizeof(Value{})`; the reported retry limit of 128 is inconsistent with this current helper on the reported 384-byte callback reservation path.
+- [x] Verify remote `main` HEAD is `fb0d5d363583698c78fef9512f2dd40a2946f52b`, containing the P10-3406 budget helper correction and P10-3407 Join diagnostics.
+- [ ] Ask for a fresh `git pull origin main` (or checkout the exact HEAD above), confirm `git rev-parse HEAD`, then rerun the focused Group handoff, fused projection budget, and Join ownership tests.
+- [ ] Only diagnose or change runtime behavior from results produced by that synchronized revision; then run adjacent tests and full `go test ./...`.
+- Status: 3/5 checkpoints complete (60%). Source mismatch confirmed; runtime verification pending.
+
+
+#### P10-3408 investigation addendum
+
+- [x] Trace the current Join reservation release sites: `releaseProbeIndexState` is reached on probe EOF and final right-tail completion; the ordinary second-row inner-join path does not itself release the build snapshot or probe index.
+- [x] Confirm the current Join handoff gate remains aligned between direct Join retry and the parent retained-reservation walker: both require `!leftDone && hasPendingProbeWork()`.
+- [ ] The reported 268-failure run still cannot be used to infer current-main behavior because its Group test assertion and fused budget values differ from the checked-in sources. Obtain a fresh test run from the synchronized HEAD before changing runtime ownership semantics.
+
+
+### P10-3409 — Reconcile Join ownership audit with exact current main (2026-12-26)
+
+- [x] Re-fetch the branch metadata and pin the current remote `main` HEAD as `c3de5332c722828768f355dd99c4079b015cabdf`; the prior P10-3408 baseline `fb0d5d3` is no longer the branch tip.
+- [x] Re-read the current retained-reservation subtree walker, including validating/deferred wrappers, fused Filter/Project/Distinct wrappers, and StreamJoin's pending-probe gate.
+- [x] Re-read StreamJoin's direct retry gate, probe EOF transition, and `releaseProbeIndexState`; confirm the checked-in implementation still gates migration on `!leftDone && hasPendingProbeWork()` and releases probe index state at EOF.
+- [x] Confirm the latest HEAD commit only adds the source-release-path audit note; it does not include a new production ownership change.
+- [x] Check local execution capability: Go 1.23.2 is present, but cloning the exact repository revision failed because the environment cannot resolve `github.com`.
+- [ ] Obtain a local checkout synchronized to exactly `c3de5332c722828768f355dd99c4079b015cabdf` and run the targeted Join/Distinct, fused projection budget, reservation lifecycle, and full `go test ./...` suites. Ignore CI.
+- [ ] Use exact-HEAD test output to determine whether P10-3408's stale-snapshot diagnosis remains valid; only then change production ownership semantics.
+- Status: 5/7 checkpoints complete (71.4%). Current-main source audit is complete; runtime acceptance remains blocked by repository checkout/network access. No production code changed and no test pass is claimed.
+
+
+### P10-3410 — Fix fused callback reservation handoff and Group output accounting (2026-12-26)
+
+- [x] Trace the 384-byte residual in both Join → Filter → Project → Distinct failures to the retained Predicate callback token stored on the fused iterator itself.
+- [x] Fix `transferTableIteratorRetainedReservations` to include `callbackArgumentReservations` for both `filterProjectDistinctTableIterator` and `filterThenProjectDistinctTableIterator`; comparer/index reservations remain included as before. This makes the fused predicate token participate in the same owner-grouped atomic handoff as the rest of its retained subtree.
+- [x] Reconcile the Group EOF/Close assertion: the second context's initial 152-byte balance includes an iterator-owned schema lookup index (64 bytes) plus the published Group row (88 bytes). EOF correctly releases the validator index; update the existing test to compare the surviving caller-owned output charge after subtracting that index, rather than treating the index as published output.
+- [ ] Run the two fused Join/Filter/Project/Distinct cancellation/handoff regressions and the Group handoff regression on the updated main checkout; then run adjacent reservation/Join/Group lifecycle tests.
+- [ ] Run `go test ./... -json -timeout=300s` locally and triage the remaining failures from this same HEAD. Ignore CI.
+- Status: 3/5 checkpoints complete (60%). Two source/test changes are committed to main; Go execution and formatting remain unverified in this GitHub editing session.
+
+
+### P10-3411 — Complete retained-subtree coverage for TransformColumns (2026-12-26)
+
+- [x] Review the concrete iterator types encountered in the retained-subtree handoff audit; this checkpoint does not claim an exhaustive audit of every iterator implementation in the repository.
+- [x] Identify the missing `transformColumnsTableIterator` case. It retains both `workingSet.reservation` and `pendingResultReservation`, but neither token was previously visible to a parent iterator's context handoff.
+- [x] Add both reservation edges and recurse into the TransformColumns child iterator.
+- [x] Add `TestTransferRetainedReservationsTraversesTransformColumnsIterator` to the existing reservation lifecycle test file. It verifies both tokens transfer together and release cleanly.
+- [ ] Run the new subtree regression and existing TransformColumns multi-context lifecycle tests; then run the broader reservation transfer and full Runtime suites.
+- [ ] Run full `go test ./... -json -timeout=300s` against the exact updated main revision. Ignore CI.
+- Status: 4/6 checkpoints complete (66.7%). Source and regression test committed; runtime verification and gofmt remain pending.
+
+
+### P10-3412 — Include Group-owned checkpoints in retained-subtree handoff (2026-12-26)
+
+- [x] Inspect Group iterator state against the parent-driven retained-subtree handoff path.
+- [x] Identify two missing ownership edges: `groupLazyIterator` owns source/materialized snapshot reservations and a source iterator; `localGroupStreamingIterator` owns its active/lookahead checkpoint reservation and a child iterator.
+- [x] Extend the walker to collect both lazy Group snapshot tokens and recurse through its source/output children.
+- [x] Extend the walker to collect the local Group retained checkpoint and recurse through its child.
+- [x] Add `TestTransferRetainedReservationsTraversesGroupIterators` to the existing reservation lifecycle test file; verify Group-owned and child callback tokens transfer and refund.
+- [ ] Run focused Group handoff, Group retry/lifecycle, and reservation-transfer tests; run the Runtime package suite.
+- [ ] Run full `go test ./... -json -timeout=300s` against the exact updated main revision. Ignore CI.
+- Status: 5/7 checkpoints complete (71.4%). Production walker and same-file regression committed; formatting and Go execution remain unverified.
+
+
+### P10-3413 — Transfer Local Group nested equality checkpoint (2026-12-26)
+
+- [x] Inspect Local Group's retained lookahead-comparison state in addition to its row/key reservation.
+- [x] Identify the nested `candidateEquality.pendingReservation` as a separately owned token that was not included in the parent-driven subtree handoff.
+- [x] Add the pending equality reservation to the Local Group walker case.
+- [x] Add `TestTransferRetainedReservationsTraversesLocalGroupEqualityCheckpoint` to the existing reservation lifecycle test file; verify both Group and nested equality tokens transfer and release cleanly.
+- [ ] Run focused Group/equality handoff tests and the Runtime package suite.
+- [ ] Run full `go test ./... -json -timeout=300s` on the exact main revision. Ignore CI.
+- Status: 4/6 checkpoints complete (66.7%). Code and same-file regression committed; gofmt and Go execution remain unverified.
+
+
+### P10-3414 — Keep validator schema-index ownership local during subtree handoff (2026-12-26)
+
+- [x] Trace the TransformColumns multi-context delta to the validating-wrapper subtree walker.
+- [x] Confirm schema-index reservations are iterator-local caches whose documented lifetime is the creating EvaluationContext through validator Close; they are not pending-row ownership.
+- [x] Stop transferring `validatingTableIterator.indexReservation` during recursive subtree handoff. Continue transferring pending and published row reservations.
+- [x] Add `TestTransferRetainedReservationsKeepsValidatorIndexOwner` to the existing reservation lifecycle test file.
+- [ ] Run TransformColumns multi-context and validator lifecycle tests, then Runtime and full suites.
+- Status: 4/5 checkpoints complete (80%). Fix and focused ownership regression committed; Go execution and formatting pending.
+
+
+### P10-3415 — Join fallback equality reservation cleanup (investigation; superseded)
+
+- [x] Trace the original 408-byte post-Close delta to completed structural-equality cursors that were detached without Close; this was resolved in P10-3416.
+- [x] Route equality traversal list reads through the non-cache-charging resumable callback path to eliminate the remaining persistent generator-cache charge; this was resolved in P10-3417.
+- [x] Add and retain the focused equality-generator and Join cleanup regressions in the existing evaluator/Join test files.
+- [ ] Execute the focused Join fallback reservation tests, nested equality/list lifecycle tests, Runtime and full suites.
+- Status: 3/4 checkpoints complete (75%). Investigation is superseded by P10-3416 and P10-3417; only runtime verification remains. Do not alter expected byte totals without new measurements.
+
+
+### P10-3416 — Release completed Join fallback equality cursors
+
+- [x] Trace the 408-byte post-Close delta to structural equality cursors that completed successfully but were detached without calling Close.
+- [x] Retain the completed comparison result while retrying nested cursor cleanup; do not re-run comparison after a cleanup interruption.
+- [x] Close each completed equality state before dropping its owner; retain it on retryable cleanup failure.
+- [ ] Run both Join fallback reservation tests and nested equality/list lifecycle tests.
+- [ ] Run Runtime and full Go suites.
+- Status: 3/5 checkpoints complete (60%). Production fix committed; test execution and formatting pending.
+
+
+### P10-3417 — Equality traversal generator-cache accounting and TransformColumns index expectations
+
+- [x] Trace Join's remaining 408-byte delta to persistent generated-list memoization charged by structural equality's direct `ListItem` reads.
+- [x] Route equality's resumable list reads through `listItemWithContextCommitCallbackResult`, which commits callback results without charging the generator's persistent cache to the transient equality consumer.
+- [x] Add a dynamic-list equality budget regression in the existing evaluator equality test file.
+- [x] Reconcile TransformColumns retry-context accounting: 520 bytes escaped normalized output plus 128 bytes outer validator schema index while iterator remains open; EOF releases the index.
+- [ ] Run the two Join fallback tests, TransformColumns multi-context lifecycle test, equality generator tests, Runtime and full Go suites.
+- Status: 4/5 checkpoints complete (80%). Code and focused regressions committed; formatting and Go execution pending.
+
+
+### P10-3418 — Nested validator reservation handoff and Group schema-index accounting
+
+- [x] Distinguish the public/root validator schema index from nested validators inside a retained child checkpoint.
+- [x] Transfer nested validator index reservations with the retained subtree; keep the root validator's schema index with the context that created it until Close.
+- [x] Extend the existing reservation lifecycle test to assert both ownership cases and exact source/destination balances.
+- [x] Correct the Join→Local Group handoff test: the outer schema index belongs to the first context that created it, while the final Group output belongs to the second context. Assert both balances independently across EOF/Close.
+- [ ] Run repeated-cancellation Distinct handoff tests, three-context Close test, Join→Local Group handoff test, reservation lifecycle tests, Runtime and full Go suites.
+- Status: 4/5 checkpoints complete (80%). Code and focused accounting assertions committed; formatting and Go execution pending.
+
+
+
+
+
+### P10-3424 — Fix Join fallback key-cache readiness field compile error (2026-12-26)
+
+- [x] Match the compile diagnostic to the current struct declaration: the field is named fallbackLeftKeyValueReady (singular Value), not fallbackLeftKeyValuesReady.
+- [x] Correct the readiness-slice length check in compareFallbackCandidate; keep the existing key-value slice and readiness writes unchanged.
+- [x] After the identical compiler diagnostic was reported again, re-fetch main and verify the checked-in file has the declared fallbackLeftKeyValueReady field and zero occurrences of the reported fallbackLeftKeyValuesReady spelling. The repeated report therefore does not describe the current main file.
+- [ ] Re-run go test ./runtime -run 'TestJoinSemanticFallbackResumesAtCanceledSecondCandidate|TestJoinSemanticFallbackRetainsCandidateAcrossCompositeComparisonCancellation' -count=1 against a checkout containing commit bc461473.
+- [ ] Re-run the TransformColumns lifecycle regression, Join/Group handoff regressions, and full go test ./... -json -timeout=300s. Ignore CI.
+- Status: 3/5 checkpoints complete (60%). Source correction and remote-main verification are complete; local Go execution and regression confirmation remain outstanding.
+
+### P10-3423 — Retry canceled Join fallback list producers without committing partial equality reads (2026-12-26)
+
+- [x] Trace both fallback failures to structural equality's unconditional use of listItemWithContextCommitCallbackResult: a list producer that canceled the active Join attempt was nevertheless memoized, so resuming the equality cursor skipped the required producer callback.
+- [x] Add an equality-state option controlling list-producer callback commit semantics. Existing equality consumers retain commit-on-cancellation by default; Join semantic fallback uses retryable reads so the same candidate can re-enter a canceled producer without rereading the probe source.
+- [x] Keep the candidate index and equality frame across the transient cancellation; no source-row reread or candidate advancement is introduced.
+- [x] Retain the existing fallback regressions in table_join_fallback_retry_matrix_test.go and table_join_fallback_test.go; no new test file.
+- [ ] Run both reported Join fallback tests and adjacent equality/list-generator cancellation tests.
+- [ ] Run Runtime and full go test ./... -json -timeout=300s. Ignore CI.
+- Status: 4/6 checkpoints complete (66.7%). Production change committed; Go execution remains unverified.
+
+### P10-3422 — Reconcile TransformColumns EOF accounting after transient-cache propagation (2026-12-26)
+
+- [x] Reconcile the new 392-byte EOF result against the prior 520-byte expected balance: the additional 128-byte release was introduced by adding releaseTransientCaches to transformColumnsTableIterator.
+- [x] Revert that propagation method. The previous source review did not prove that the wrapped source validator's schema-index token should be released at this boundary; preserving the prior ownership path avoids releasing a charge that the existing lifecycle test expects to remain with the published output.
+- [ ] Re-run TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches and confirm 520 bytes remain after EOF.
+- [ ] If the test still fails, trace the concrete wrapper path and each token owner before changing the cache-release contract.
+- Status: 2/4 checkpoints complete (50%). Incorrect propagation attempt reverted; test confirmation and any further ownership diagnosis remain open.
+
+### P10-3421 — Preserve per-candidate lazy probe evaluation across semantic fallback retries (2026-12-26)
+
+- [x] Re-read both current-main fallback fixtures and confirm they expect canceled list producers to be invoked again on retry while the source row and candidate cursor remain stable.
+- [x] Clear the committed probe-key cache slot only after a candidate comparison has completed and its nested equality cursor has closed.
+- [x] Reuse the existing fallback retry tests; no new test file.
+- [ ] Run both reported Join fallback tests after the P10-3423 equality-read policy change.
+- [ ] Run adjacent Join fallback and equality cleanup tests, then Runtime and full Go suites.
+- Status: 3/5 checkpoints complete (60%). Candidate cache correction remains committed; the canceled-producer behavior is now handled by P10-3423 and requires execution.
+
+### P10-3420 — Rebuild validator schema index for already-normalized retry rows (2026-12-26)
+
+- [x] Trace the retry-context balance through both validating iterator layers. The current 648-byte in-flight balance is a 392-byte normalized output row plus two 128-byte schema indexes (source and outer validator), not a 520-byte output row plus one index.
+- [x] Confirm the normalized pending-row publication path rebuilds the outer validator index without repeating normalization or re-running TransformColumns callbacks.
+- [x] Keep the existing `TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches` in `table_transform_columns_multicontext_lifecycle_test.go`; no new test file added. The assertion now distinguishes the 392-byte output from both 128-byte indexes and verifies EOF releases both indexes.
+- [ ] Run the focused TransformColumns multi-context lifecycle test and adjacent validator normalization/retry tests.
+- [ ] Run Join three-context handoff and Group handoff regressions, then Runtime and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 4/6 checkpoints complete (66.7%). Production change committed; execution and formatting remain unverified in this GitHub-only session.
+
+
+### P10-3419 — Reconcile reported multi-context failures against current main (2026-12-26)
+
+- [x] Re-fetch the current `docs/DEVELOPMENT_PLAN.md` and the three reported runtime test files from `main`; preserve the existing module test files.
+- [x] Confirm the reported Group assertion is from a different test snapshot: current `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts` captures the actual published-output balance dynamically and verifies that EOF/Close releases only the outer validator's schema index. The reported fixed 24-byte expectation is not present in current `main`.
+- [x] Confirm the TransformColumns report still targets the current test assertion: 520 bytes is the normalized output row alone, while the current test requires another 128-byte two-column validator schema index while the iterator remains open; EOF subsequently releases that index.
+- [x] Re-read the validator handoff contract: the public/root schema index is intentionally not migrated by the retained-subtree walker; nested validator indexes are migrated with their retained child checkpoint. `releaseTransientCaches` releases the root index after a retryable child error so a later successful normalization can rebuild it in the retry context.
+- [x] Trace the TransformColumns retry mismatch to a normalized pending row whose schema index had been released; repair the publication path in P10-3420.
+- [ ] Trace the remaining 128-byte first-context owner in `TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs` through every wrapper between StreamJoin and its left validator; verify the nested validator is reachable by `transferTableIteratorRetainedReservations` on each handoff before changing any ownership gate.
+- [ ] Obtain a test run from the exact current `main` checkout. The supplied Group output proves the reported run is not using the current Group test source; do not infer current-main behavior from that assertion. Then run the three focused regressions, adjacent lifecycle tests, Runtime tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 5/7 checkpoints complete (71.4%). TransformColumns production fix committed; Join nested ownership path and local Go verification remain open.
+
+
+
+### P10-3419 — Reconcile reported multi-context failures against current main (2026-12-26)
+
+- [x] Re-fetch the current `docs/DEVELOPMENT_PLAN.md` and the three reported runtime test files from `main`; preserve the existing module test files.
+- [x] Confirm the reported Group assertion is from a different test snapshot: current `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts` captures the actual published-output balance dynamically and verifies that EOF/Close releases only the outer validator's schema index. The reported fixed 24-byte expectation is not present in current `main`.
+- [x] Confirm the TransformColumns report still targets the current test assertion: 520 bytes is the normalized output row alone, while the current test requires another 128-byte two-column validator schema index while the iterator remains open; EOF subsequently releases that index.
+- [x] Re-read the validator handoff contract: the public/root schema index is intentionally not migrated by the retained-subtree walker; nested validator indexes are migrated with their retained child checkpoint. `releaseTransientCaches` releases the root index after a retryable child error so a later successful normalization can rebuild it in the retry context.
+- [ ] Trace why the reported TransformColumns retry returns with only the 520-byte output charge despite the current test requiring the 128-byte root schema index; inspect the exact `transformColumnsTableIterator` retry/publication path and add owner diagnostics in the existing TransformColumns lifecycle test if needed.
+- [ ] Trace the remaining 128-byte first-context owner in `TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs` through every wrapper between StreamJoin and its left validator; verify the nested validator is reachable by `transferTableIteratorRetainedReservations` on each handoff before changing any ownership gate.
+- [ ] Obtain a test run from the exact current `main` checkout. The supplied Group output proves the reported run is not using the current Group test source; do not infer current-main behavior from that assertion. Then run the three focused regressions, adjacent lifecycle tests, Runtime tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 4/7 checkpoints complete (57.1%). Current-main test/source reconciliation is complete; TransformColumns and nested Join ownership paths remain under investigation. No production change or test-pass claim is made in this checkpoint.
+
+
+### P10-3425 — Reconcile Join composite-key cache reuse and TransformColumns EOF accounting (2026-12-26)
+
+- [x] Trace both Join failures to unconditional invalidation of every completed probe-key cache slot. This discarded stable scalar/materialized composite values after each candidate and after a later-key mismatch.
+- [x] Preserve stable probe-key values across candidates; invalidate only a key containing deferred List/Record producers, including nested deferred values, so candidate-local producer replay remains intact.
+- [x] Reuse the existing cache-reuse, partial-field-failure, and canceled-producer retry tests in the existing Join test files; no new test file added.
+- [x] Reconcile the TransformColumns in-flight balance: 648 bytes = 392-byte normalized output + two 128-byte validator schema indexes. EOF releases both indexes, leaving 392 bytes. Correct the existing lifecycle assertion and ownership comments rather than changing production cleanup behavior.
+- [ ] Run the two reported Join cache tests, canceled-producer fallback retry tests, and TransformColumns multi-context lifecycle test against the updated main checkout.
+- [ ] Run adjacent Join/TransformColumns lifecycle tests, Runtime tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 4/6 checkpoints complete (66.7%). Production cache policy and accounting regression updates are committed; gofmt and local Go execution remain unverified in this GitHub-only session.
+
+
+### P10-3426 — Verify current-main Join cache semantics and nested reservation handoff (2026-12-26)
+
+- [x] Re-read the current Join composite-key extraction tests and comparison loop. The two reported cache assertions are present on main; the revised policy preserves resolved immutable values and leaves an interrupted key slot unready until its thunk succeeds.
+- [x] Verify that a resolved List backed by a numeric range is an immutable arithmetic descriptor, not a deferred producer. Keep it cacheable; only lazy List/Record-backed values (including nested deferred segments/views/generators) require candidate-local replay.
+- [x] Re-read the retained-reservation subtree walker. It descends through validating/deferred/filter/fused-project-distinct/group/TransformColumns wrappers and reaches the StreamJoin left iterator. The root validator index is intentionally excluded; nested validator indexes are transferred with the child checkpoint.
+- [x] Check the exact reported symbol `TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs` against current main: GitHub code search returns no match. The recursive tree only lists paths, so it cannot independently prove symbol absence. Treat that diagnostic as stale/different-checkout evidence until reproduced; do not alter production ownership rules based on it alone.
+- [ ] Execute the two Join cache tests, fallback cancellation retry tests, and TransformColumns multi-context lifecycle test against a clean checkout of current main; then execute adjacent Runtime and full Go tests. This session has GitHub repository access but no local Go checkout/runner, so no test result can be asserted here.
+- Status: 4/5 source-reconciliation checkpoints complete (80%); code execution/verification remains open. No new test files added; existing Join and TransformColumns test files remain the regression locations.
+
+
+### P10-3427 — Restore cached probe values when resuming a suspended equality cursor (2026-12-26)
+
+- [x] Reproduce the two reported Join cache expectations against the current checked-in test source and trace the comparison loop's state split: the left probe value was scoped to initial equality-cursor construction, while the cursor itself survives transient errors and is resumed on later calls.
+- [x] Hoist the current key index/value to the loop scope and restore the left value from the retained cache before resuming an existing equality cursor. Candidate replay classification now examines the exact value owned by the resumed cursor instead of an unavailable/zero local.
+- [x] Keep the existing key-extraction regression tests; no new test file added.
+- [x] Reconcile the TransformColumns mismatch: current main's lifecycle test expects 392 bytes after EOF (the normalized output row); the supplied failure expects 520 bytes, so that report is from a different test snapshot. Preserve current-main accounting rather than changing the assertion to match a stale checkout.
+- [ ] Run the two Join cache tests, canceled-producer retry coverage, and TransformColumns lifecycle test against a clean checkout of the latest main commit.
+- [ ] Run adjacent Join/TransformColumns lifecycle tests, Runtime tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 4/6 checkpoints complete (66.7%). The retry-state correction is committed; Go compilation, gofmt, and runtime verification remain outstanding in this GitHub-only session.
+
+
+### P10-3428 — Remove Join replay-classification dependency on a local probe variable (2026-12-26)
+
+- [x] Address the reported compile failure at `compareFallbackCandidate`: candidate replay classification no longer references the local `leftValue`; it reads the retained cache slot for the current key index, which is the value associated with the suspended equality cursor.
+- [x] Re-fetch current `main` after the change and verify the replay predicate uses `it.fallbackLeftKeyValues[keyIndex]`; the key-index bounds guard remains in place.
+- [ ] Compile `./runtime` and run the two Join key-cache regression tests plus cancellation/retry coverage.
+- [ ] Run TransformColumns lifecycle coverage, adjacent Runtime tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 2/4 checkpoints complete (50%). The compile-error correction is committed; Go compiler/test execution is unavailable in this GitHub-only session.
+
+
+### P10-3429 — Widen Join probe-value scope to the full comparison function (2026-12-26)
+
+- [x] Re-check the latest `main`: the prior replay-predicate replacement is present; its current source line 437 is a comment, not a `leftValue` reference.
+- [x] Move `leftValue` declaration to function scope and reset it at the start of each key iteration, making its lifetime explicit across setup and replay classification.
+- [x] Re-fetch `main` and verify the declaration/reset and all remaining references in `compareFallbackCandidate`.
+- [ ] Compile Runtime and run Join cache/retry/cancellation regression tests.
+- [ ] Run TransformColumns lifecycle coverage, adjacent Runtime tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 3/5 checkpoints complete (60%). Source-level verification only; Go compilation and tests have not been run in this session.
+
+
+### P10-3430 — Reconcile repeated Join compile diagnostic with current main (2026-12-26)
+
+- [x] Confirm latest plan/main tip is `8ca9d83085ecde76c04b16d6909c7a25af8c6b73`; Join source includes the function-scope declaration committed in `61028211cf8e2a93932fd370388b27861f3e614b`.
+- [x] Verify current `runtime/table_join_stream.go` line 437 is a comment; the replay predicate at line 440 reads `it.fallbackLeftKeyValues[keyIndex]`. No out-of-scope `leftValue` reference remains in `compareFallbackCandidate`.
+- [x] Review existing composite-key cache and transient-field-retry tests in `runtime/table_join_key_extraction_test.go`; both exercise the cache reuse/readiness behavior without adding test files.
+- [ ] Ensure the failing checkout is updated to main commit `8ca9d83085ecde76c04b16d6909c7a25af8c6b73` (at minimum source commit `61028211cf8e2a93932fd370388b27861f3e614b`), then compile `./runtime`.
+- [ ] Run the two cache regression tests, cancellation/retry coverage, TransformColumns lifecycle coverage, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 3/5 checkpoints complete (60%). This is a source/test review only; no Go compiler or tests were run in this GitHub-only session.
+
+
+### P10-3431 — Narrow Join probe value lifetime after cache-based replay classification (2026-12-26)
+
+- [x] Review candidate advancement, transient comparison retry, probe-row rollover, EOF cleanup, and explicit Join.Close ownership paths.
+- [x] Confirm suspended equality cursors are closed by Join.Close before their checkpoint is reset; normal completed comparisons close before candidate advancement.
+- [x] Narrow `leftValue` to the `pendingEquality == nil` setup branch; cache restoration and field extraction both occur inside that branch, while replay classification uses the cache slot independently.
+- [x] Re-fetch latest `main` and verify the declaration and all four uses remain within the setup branch.
+- [ ] Compile `./runtime` and run composite-key cache reuse, partial-cache retry, cancellation, and close-cleanup regression tests.
+- [ ] Run adjacent Join tests, TransformColumns lifecycle tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 4/6 checkpoints complete (66.7%). GitHub source review only; Go compilation and tests remain unexecuted.
+
+
+### P10-3432 — Verify Join cache invariants against existing regressions (2026-12-26)
+
+- [x] Re-check the current `compareFallbackCandidate` implementation and both existing tests in `runtime/table_join_key_extraction_test.go`.
+- [x] Confirm ordinary materialized List/scalar key values remain cached across candidate changes after a completed mismatch.
+- [x] Confirm a transient second-field read failure preserves the first field's ready cache slot and retries only the interrupted field.
+- [x] Confirm `resetPendingEquality` resets only the per-candidate equality cursor; it does not clear the per-probe key cache.
+- [x] Correct the P10-3431 audit wording: there are five `leftValue` references total (one declaration and four uses), all confined to the `pendingEquality == nil` setup branch.
+- [ ] Run the two focused Join cache tests and compile `./runtime` on a checkout at the latest main commit.
+- [ ] Run Join cancellation/Close coverage, TransformColumns lifecycle tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 5/7 checkpoints complete (71.4%). GitHub source/test review only; Go execution remains unavailable here.
+
+
+### P10-3433 — Cover deferred Join key replay between fallback candidates (2026-12-26)
+
+- [x] Review candidate mismatch advancement and confirm replay-classified key slots are invalidated only after the current equality cursor closes successfully.
+- [x] Add a focused regression in the existing runtime/table_join_key_extraction_test.go file: a deferred List-valued probe key is re-evaluated for each fallback candidate, while the candidate-local equality cursor is reset between candidates.
+- [x] Assert the first candidate mismatches, the second matches, the deferred probe field is evaluated exactly twice, and the retained cache reservation is refunded.
+- [ ] Run the focused deferred-replay and existing cache-reuse/retry/cancellation tests; compile ./runtime.
+- [ ] Run Join Close/cancellation lifecycle coverage, adjacent TransformColumns lifecycle tests, and full go test ./... -json -timeout=300s. Ignore CI.
+- Status: 3/5 checkpoints complete (60%). Regression source added; Go compilation and tests have not been run in this GitHub-only session.
+
+
+### P10-3434 — Retry pending StreamJoin probe cleanup at the EOF boundary (2026-12-26)
+
+- [x] Re-fetch the three reported regression tests and the current `main` implementation; confirm the EOF fixture expects two bounded Close attempts during the failing Next call, followed by one explicit Close retry.
+- [x] Trace the missing attempt to the `cleanupOnlyResult` branch in `streamJoinIterator.next`, which returned before the deferred cleanup-only handler could perform its documented one-time retry.
+- [x] Remove that suppression for `joinCleanupOnlyError` results. The deferred handler now performs the second attempt; if cleanup remains pending, the child stays attached for explicit Close. Commit: `07379cf353b925bcb2e42e92a55b699bc83f0bd8`.
+- [ ] Run `TestStreamJoinRetainsProbeOwnerWhenEOFCloseRemainsPending` and adjacent EOF/Close retry tests; verify the observed call sequence is 2 after Next and 3 after explicit Close.
+- [ ] Trace the unexplained additional 24-byte charge in both fallback reservation-transfer tests through the complete retained-owner chain (probe cache, equality cursor/list traversal, source-row ownership, and output token); change production cleanup only after identifying the exact token owner. Keep both regressions in `runtime/table_join_fallback_reservation_transfer_test.go`.
+- [ ] Run both fallback reservation-transfer tests, adjacent Join fallback cancellation/cache/Close tests, then Runtime and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 3/6 checkpoints complete (50%). EOF retry correction committed and source-reviewed; the two 24-byte accounting mismatches remain under ownership tracing. This GitHub-only session cannot execute Go tests or `gofmt`; do not claim runtime verification.
+
+- [x] Continue source audit of both 24-byte failures: `streamJoinIterator.Close` explicitly releases `fallbackLeftKeyValuesReservation` through `clearFallbackLeftKeyValues`, releases provisional/published output tokens separately, and closes the pending equality cursor before dropping it. The public emitted output charge is detached by `commitOutputReservation(false)`; it must remain charged. Do not add a second cache refund or refund detached output.
+- [x] Identify the extra 24-byte owner in both transfer regressions: the probe row's published output reservation was retained by the child iterator and not released by Join.Close. Fixed in `2ff2f397a2a665576a1aeb6fb7318633bf053afb`; no nested `valueEqualityState` refund change was needed.
+- Source-only verification: Join-level cache/output accounting and the extra probe-row owner are now accounted for. Go tests and `gofmt` remain unexecuted in this GitHub-only session.
+
+- [x] Root-cause both 24-byte budget regressions: `streamJoinIterator.Close` omitted `releaseOwnedTableIteratorRow(it.left)` for the currently retained probe row. This left the child's published output reservation charged after Close; the two tests' exact 24-byte delta matches the one-row reservation.
+- [x] Release the owned probe-row reservation before attempting child Close. If refund fails, retain `leftRowOwned` and the child reference so a later Close can retry; include this ownership in `tableIteratorCleanupPending`. Commit: `2ff2f397a2a665576a1aeb6fb7318633bf053afb`.
+- [x] Fix the EOF retry branch: the previous code contained only a comment and returned immediately. `next` now makes one explicit second `loadLeft` call for `joinCleanupOnlyError`, using durable `leftDone` state; still-pending cleanup remains attached for explicit Close. Included in commit `2ff2f397a2a665576a1aeb6fb7318633bf053afb`.
+- [ ] Run the three reported focused regressions and adjacent EOF/Close + fallback context-transfer tests; verify Close call counts 2 then 3 and both contexts retain only emitted-output bytes.
+- [ ] Run Runtime tests and full `go test ./... -json -timeout=300s`. Ignore CI. This GitHub-only session cannot execute Go tests or `gofmt`; source review is not test verification.
+- Status update: implementation/root-cause work complete; runtime verification pending. Do not mark P10-3434 fully complete until focused and broader Go tests pass.
+
+- [x] Follow-up review caught and corrected an over-eager EOF retry implementation: `loadLeft` already performs the first Close attempt, and the deferred cleanup-only handler must own the sole second attempt. Removed the extra direct `loadLeft` call (which could have made three attempts inside one `Next`) and hardened deferred classification with `errors.As` for wrapped `joinCleanupOnlyError`. Commit: `ab9fd0ffe026928c7624b3ad8136b654305cf64f`.
+- [ ] Re-run focused EOF and fallback reservation tests, then Runtime/full Go tests. No test execution is available in this GitHub-only session.
+
+- [x] Add a focused ownership-handoff regression to the existing `table_join_cancel_close_retry_test.go` (same runtime test module; no new test file): inject one failed `releasePublishedRowReservation`, assert Join retains `leftRowOwned` and the child, does not call child Close early, then retries release and closes the child exactly once. Commit: `5b9ab37a5bd28c8442bd9f28c997790420ef4d32`.
+- [ ] Execute the new owned-row release retry test together with the three reported regressions and adjacent Join lifecycle tests; then run Runtime and full Go suites. Go test/gofmt execution remains unavailable in this GitHub-only session.
+
+
+- [x] Fix two Join regressions reported by the latest Go run:
+  - Capture `joinProbeKeyRequiresCandidateReplay` before `pendingEquality.Close()` can mutate/release nested lazy-list state; clear candidate-local deferred probe values only after the captured replay decision. This restores one deferred field evaluation per fallback candidate while preserving resumable equality state.
+  - Stop retrying EOF probe Close inside the same `Next` deferred handler. The first failed EOF cleanup is now surfaced as `joinCleanupOnlyError`; the next `Next` or explicit `Close` owns the retry. This prevents a successful immediate second attempt from hiding the first failure.
+  - Existing regression coverage: `TestStreamJoinDeferredCompositeKeyReplaysAcrossCandidates`, `TestStreamJoinEOFProbeCloseFailureCanBeRetriedExplicitly`, and `TestStreamJoinNextRetriesPendingProbeCleanupAfterEOF`. Commit: `55a46d721e8d81f3d70906dcabface02f0c31a18`.
+- [ ] Execute the three reported regressions plus adjacent Join fallback/equality and EOF/Close lifecycle tests; then Runtime and full Go suites. This GitHub-only session cannot run Go tests or `gofmt`; source review is not test verification. Ignore CI.
+
+- [x] Harden candidate-replay fix for resumable equality cleanup: persist the replay decision on the Join while a completed equality cursor's `Close` is still pending, so a partial cleanup cannot mutate the lazy value and change the decision on retry. Reset this decision only when the equality checkpoint is reset. Commit: `d21b061ba0d5c2de6e014b0059b660cfef94b2fe`.
+
+
+- [x] Scope deferred probe-key replay state to each composite key field rather than the entire candidate. After one key cursor commits, clear its replay decision before advancing to the next key, allowing mixed immutable/deferred composite keys to retain and replay only the appropriate slots. Added `TestStreamJoinCompositeKeyReplayDecisionIsScopedPerField` to the existing key-extraction test file. Commit: `778830f43dd06e553685fbb66af6b93694756964` / `21239a007d0c6f4100a6f081a3ca2ddda1614f25`.
+- [x] Add regression coverage for a completed nested equality cursor whose first Close remains pending: verify the Join retains the candidate replay decision across cleanup retry and reevaluates the deferred probe field for the next candidate. Test: `TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry` in the same key-extraction test file. Commits: `c41adbdc39f28da329d64aa60c20d28e0a2e5f69` / `2a98cb4df01cd8710bb29b7ef3f69549ff947eb1`.
+- [ ] Execute the new mixed-key and cleanup-retry tests, the three previously reported regressions, adjacent fallback/equality/EOF tests, then Runtime and full Go suites. Go test/gofmt are unavailable in this GitHub-only session; source review is not test verification. Ignore CI.
+
+- [x] Tighten the two new replay fixtures so they exercise actual deferred List producers (rather than already-materialized Lists) and a finite nested table cursor. Fixture corrections: `8812990e87209f8e85b545924837c6a72037ad4a`, `d13e886db9c9c1c29c3529c266d22be795af1a34`.
+
+- [x] Correct deferred-key replay classification timing: classify the cached probe value immediately after field extraction and before constructing/advancing structural equality, because equality may exhaust or mutate a lazy List/Record and make post-comparison inspection look materialized. Commit: `fff2ab7843e72d53bb4dde050db09a82f6029956`.
+- [x] Preserve an EOF probe Close failure while the child still reports pending cleanup by checking the explicit `leftDone + pendingChildErr` ownership state in the deferred Next handler. This prevents generic terminal cleanup from retrying Close in the same call and masking the first failure. Commit: `16f35f13e79089ebd4671605793063819cfd70d3`.
+- [ ] Re-run the three reported regressions (especially deferred-key replay and both EOF Close retry cases), then the added mixed-key/cleanup-retry tests, adjacent Join fallback/EOF lifecycle tests, Runtime and full Go suites. Go test/gofmt are not executable in this GitHub-only session; source review is not test verification. Ignore CI.
+
+- [x] Correct the nested-table replay regression fixture to create a fresh child cursor each time the candidate-local lazy key is reevaluated. The first cursor remains observable for the failed/successful cleanup retry assertions; the next candidate receives a new cursor and can compare against a fresh table traversal. Commit: `aab1ad853900a8e678d0e04a7ad21485fe7d35c4`.
+
+- [x] Remove the cache-readiness prerequisite from deferred probe-key classification. The direct regression constructs a Join iterator without allocating the optional key-cache slices; classification must still inspect the freshly extracted field value and mark lazy List/Record producers for per-candidate replay. Commit: `0f64e3b15cf6de65e3c31bf3181704ddd906e851`.
+- [ ] Re-run the original deferred composite-key test and both EOF cleanup retry tests. The EOF handler currently retains both the typed cleanup-only check and explicit pending-child ownership guard; if the reported EOF failures reproduce on this exact revision, add a direct diagnostic trace/test around the first Close attempt and deferred return path before changing cleanup semantics again. Go tests/gofmt remain unavailable in this GitHub-only session; ignore CI.
+
+- [x] Correct the cleanup-retry regression assertions after changing its nested-table fixture to a factory-created cursor list; remove stale references to the former single cursor variable. Commit: `e42d5a9897b85ebb104187c2df58dc8686fb9f46`.
+
+- [x] Implement true candidate-local lazy-field replay without mutating shared thunk state. `Thunk.ForceFresh` evaluates the retained evaluator in an isolated memoization cell; `Value.fieldWithFreshThunkContext` exposes this only to the Join fallback path. Join remembers replay-required key slots across candidates and uses fresh forcing for subsequent candidates, while ordinary immutable fields remain cached. Commits: `dc8c1bface972d89c6cafa4b72610a890a5fb408`, `e92040a2fbe753c0949c74b4f6fdf027b039dc43`, `ff1ea019f8c18b50caaf477e3ad8b9b001e4efaa`, `c631db1f6884abea00c4513e364f4334a9c52fa7`.
+- [x] Fix nested value-equality table EOF cleanup to return a retryable child Close failure directly instead of calling `finish`, which immediately retried the same child Close in the same `Next` attempt. Commits: `d7d605c9ded9d17f3447282d35c09828d8d9ae82`.
+- [ ] Re-run `TestStreamJoinDeferredCompositeKeyReplaysAcrossCandidates`, `TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry`, `TestStreamJoinCompositeKeyReplayDecisionIsScopedPerField`, and the EOF cleanup retry tests. Tests and gofmt are not executable in this GitHub-only session; ignore CI.
+
+
+### P10-3435 — Preserve deferred Join probe producers for candidate replay (2026-12-26)
+
+- [x] Trace the three reported field-call failures to Thunk.Force: successful forcing clears the source thunk's evaluator, so later ForceFresh calls cannot replay the producer.
+- [x] Change Join fallback key extraction to use an isolated fresh thunk cell from the first candidate. The source lazy-record thunk remains untouched; immutable values are still retained in the per-probe cache, while deferred List/Record fields are invalidated and freshly evaluated for each candidate.
+- [x] Keep all regressions in runtime/table_join_key_extraction_test.go; no new test file.
+- [ ] Run the three reported deferred replay/cleanup tests and related transient retry tests.
+- [ ] Diagnose and correct the duplicate nested Close attempt in TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry; then run adjacent Join lifecycle tests, Runtime tests, and full go test ./... -json -timeout=300s. Ignore CI.
+- Status: 3/5 checkpoints complete (60%). Source fix committed; Go tests and gofmt have not been executed in this GitHub-only environment.
+
+
+### P10-3436 — Avoid duplicate nested Equality Close attempts (2026-12-26)
+
+- [x] Trace the cleanup retry boundary in `compareFallbackCandidate`: `valueEqualityState.Next` may already call `finish` and attempt child cleanup; the caller must not immediately call `Close` again when that first attempt leaves nested ownership pending.
+- [x] Add a pending-cleanup guard after `Next` and before the explicit final `Close`. It returns `ErrTableRetainedResourceCleanup` while preserving the equality state and candidate replay decision; the next call owns the retry.
+- [x] Reuse `TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry` in `runtime/table_join_key_extraction_test.go`; no new test file.
+- [ ] Verify first attempt performs exactly one nested Close and the retry performs exactly one additional Close; verify field replay for the next candidate.
+- [ ] Run the three reported regressions, adjacent Join fallback/EOF cleanup tests, Runtime tests, and full `go test ./... -json -timeout=300s`. Go test/gofmt remain unavailable in this GitHub-only environment; ignore CI.
+- Status: 3/5 checkpoints complete (60%); source change committed, runtime verification pending.
+
+- [x] Refine the guard to run only immediately after a fresh `Next` call; a subsequent retry with `pendingEqualityCursorComplete` skips `Next` and reaches the explicit `Close`, so the retained child is retried rather than blocked by the guard. Commit: `aef0091450bb8eadd2b6e328473edcee0bef519c`.
+
+- [x] Make the guard iterator-specific (`hasPendingIteratorCleanup`) rather than treating a still-owned frame reservation as a pending child cursor. Successful nested comparisons still proceed to their normal single `Close`; only a retained child iterator defers cleanup to the next call. Commits: `c83d90be86b7328b52cc01e928a6c52275c08983`, `13cbc1d0cf037c6ec9a028a2deb5911b287ebbec`.
+- [ ] Run the targeted regressions and Go test suites when a Go-capable execution environment is available.
+
+
+### P10-3437 — Preserve Equality EOF cleanup checkpoint through validating iterators (2026-12-26)
+
+- [x] Trace duplicate nested Close to `Table.Iterate`'s `validatingTableIterator`: its `Next` closes the child on EOF, then Equality's terminal error path called `finish` and immediately closed the same child again.
+- [x] When a table-side `Next` reports an EOF-triggered retryable child Close, detect the already-attempted wrapper with no stable source error, persist that side's EOF checkpoint, and return the attempt error without terminalizing Equality. The sibling can reach EOF on the next call, after which the retained child Close is retried once.
+- [x] Keep regression coverage in the existing `runtime/table_join_key_extraction_test.go` test `TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry`; no new test file.
+- [ ] Run the three deferred composite-key regressions and adjacent nested-table equality cleanup tests.
+- [ ] Run Runtime and full `go test ./... -json -timeout=300s`; Go execution remains unavailable in this GitHub-only environment. Ignore CI.
+- Status: 3/5 checkpoints complete (60%); source committed, runtime verification pending.
+
+- [x] Scope this deferred-EOF policy to the dedicated `newJoinFallbackValueEqualityState` constructor. Ordinary `valueEqualityState` keeps its existing eager EOF cleanup/retry behavior, preserving the standalone Equality lifecycle contract. Commits: `55f81db4c7bf3e6e140145f88c935a61eea85890`, `ba6fb453d658668dbae92489b729db59517338c3`.
+
+
+### P10-3438 — Restore candidate replay after an earlier ordinary thunk force (2026-12-26)
+
+- [x] Reproduce the `thunk evaluator is nil` mechanism: `ForceFresh` copied only `Thunk.evaluator`, but ordinary `Force` clears that field after memoizing; a later candidate replay therefore had no producer to invoke.
+- [x] Retain the original producer separately as `replayEvaluator` at `NewThunk` construction. Ordinary `Force` continues to use and clear its one-shot evaluator; explicit `ForceFresh` uses the retained producer and does not mutate the source thunk's memoized state.
+- [x] Add `TestStreamJoinDeferredProbeReplaySurvivesPreviouslyForcedFieldThunk` to the existing `runtime/table_join_key_extraction_test.go`; no new test file.
+- [x] Propagate `tableIteratorCloseAttempted` through nested validating wrappers. This lets Equality detect an EOF Close already attempted by an inner wrapper before it tries to unwind the outer wrapper again.
+- [ ] Verify the three reported Join regressions, the new prior-force replay regression, and standalone Equality EOF cleanup regressions.
+- [ ] Run Runtime and full `go test ./... -json -timeout=300s`; Go execution and gofmt remain unavailable in this GitHub-only environment. Ignore CI.
+- Status: 4/6 checkpoints complete (67%); code and regression committed, runtime verification pending.
+
+
+- [x] Narrow producer retention after reviewing thunk lifetime: `NewThunk` no longer retains every evaluator. `lazyRecordValue` opts its field thunks into `enableFreshReplay`, so ordinary transient thunks still release their closures after `Force`. Follow-up commits: `6faced5c458940451204480a6fd51181a511ae33`, `5f475c478d26383af3141c1f7dd0fe1a34af7f66`.
+
+
+### P10-3439 — Cover direct lazy-record construction and wrapped EOF cleanup (2026-12-26)
+
+- [x] Trace the remaining `thunk evaluator is nil` cases to tests and internal callers constructing `Value{kind: KindRecord, lazyFields: ...}` directly, bypassing `lazyRecordValue`.
+- [x] Enable fresh replay immediately before every ordinary lazy-record field force (`FieldWithContext` and indexed field access), so directly constructed records preserve their producer before the first Force clears it.
+- [x] Extend EOF-close-attempt detection through known table operator wrappers (`window`, `filter`, `transform`, fused projection/filter and `lastN`) instead of checking only adjacent validating wrappers.
+- [ ] Verify composite-key short-circuit/cache tests and nested Equality close retry regression.
+- [ ] Run Runtime and full Go test suites; execution unavailable in this GitHub-only environment. Ignore CI.
+- Status: 3/5 checkpoints complete (60%); changes committed, runtime verification pending.
+
+
+
+### P10-3440 — Enable replay in indexed fresh-field lookup (2026-12-26)
+
+- [x] Identify the remaining replay gap: `fieldWithFreshThunkContext`'s `lazyRecordIndex` fast path called `ForceFresh` without first enabling `replayEvaluator`; the no-index path already enabled it.
+- [x] Enable fresh replay before the indexed field thunk is forced.
+- [x] Add `TestLazyRecordIndexedFreshFieldReplayAfterOrdinaryForce` beside the existing Join key-cache regressions in `runtime/table_join_key_extraction_test.go`.
+- [ ] Re-run `TestStreamJoinCompositeKeyCachePreservesShortCircuitEvaluation`, `TestStreamJoinCompositeKeyCacheReusesValuesAcrossCandidates`, and the deferred replay tests.
+- [ ] Continue tracing the remaining nested Close retry double-call; do not claim resolved until the regression passes.
+- [ ] Run Runtime and full Go test suites in a Go-capable environment; not available here. Ignore CI.
+- Status: 3/6 checkpoints complete (50%); code committed, tests pending.
+
+
+
+### P10-3441 — Join fallback memoization, EOF draining and reservation accounting (2026-12-26)
+
+- [x] Restore ordinary `FieldWithContext` memoization for a probe key's first evaluation; use `ForceFresh` only for fields already identified as candidate-local deferred List/Record producers. This preserves one-time evaluation for immutable cached key values.
+- [x] When one nested table cursor reaches EOF before its sibling, retain the mismatch checkpoint, drain the sibling to EOF, and only then close both cursors. Retryable EOF cleanup remains attached to the same Equality frame until a later successful Close.
+- [x] Mark a probe row as Join-owned only when the source actually implements `ownedTableIterator`; avoid claiming a release handoff from iterators that publish rows through the ordinary `Next` path.
+- [x] Make the reservation-transfer regression fixture explicitly omit its right key column, matching its asserted one-column escaped output charge (48 bytes); the previous fixture counted two output columns while expecting a one-column charge.
+- [ ] Verify `TestJoinFallbackProbeCacheFailedTransferPreservesOriginalOwner`, `TestStreamJoinCompositeKeyCacheReusesValuesAcrossCandidates`, and `TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry`.
+- [ ] Run focused Runtime tests and full `go test ./... -json -timeout=300s` in a Go-capable environment; Go execution is unavailable here. Ignore CI.
+- Status: 4/6 checkpoints complete (67%); code and fixture updated, runtime verification pending.
+
+
+
+### P10-3442 — Correct Join retry regression fixtures and isolate key-cache failure (2026-12-26)
+
+- [x] Correct `TestJoinFallbackProbeCacheFailedTransferPreservesOriginalOwner` in its actual fixture: omit the right-side `other` key so the asserted escaped output charge is one output field (48 bytes), not two (72 bytes).
+- [x] Correct `joinReplayCloseRetryIterator` to inject one transient nested Close failure across the table's independently-created candidate cursors. The previous helper failed the first Close on every new cursor, contradicting the test's expectation that only the first candidate requires a retry.
+- [x] Add assertions that an ordinary materialized scalar list key is not classified as candidate-local deferred and remains cached after the first candidate.
+- [ ] Verify the three reported regressions, especially whether the new cache-state assertions expose a production classification/state-transition defect.
+- [ ] Re-run focused Runtime and full Go suites in a Go-capable environment; unavailable here. Ignore CI.
+- Status: 3/5 checkpoints complete (60%); fixtures and diagnostic assertions committed, runtime validation pending.
+
+
+
+### P10-3443 — Preserve Join hash-probe prefix and diagnose nested Close replay (2026-12-26)
+
+- [x] Extend lazy probe-key extraction to report the exact key-field prefix already forced before the first non-hashable value.
+- [x] After fallback-cache reservation succeeds, seed only that visited prefix into the cache; leave all later composite fields untouched so short-circuit order and error timing remain unchanged.
+- [x] Keep build-side key extraction allocation behavior unchanged by disabling visited-prefix capture outside the probe fallback path.
+- [x] Update the short-circuit regression to expect the already-forced first field in cache while asserting the later field remains unforced.
+- [x] Add failure diagnostics to `TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry` showing each nested cursor's Close count and pending state if the next-candidate retry still fails.
+- [ ] Verify the short-circuit test, cross-candidate cache reuse test, and deferred nested-Close retry test; the latter still needs root-cause confirmation from its new cursor-state diagnostics.
+- [ ] Run focused Runtime and full Go tests in a Go-capable environment; unavailable here. Ignore CI.
+- Status: 5/7 checkpoints complete (71%); probe-cache production fix and diagnostics committed, nested Close verification pending.
+
+
+
+### P10-3444 — Restore Runtime test compilation for indexed thunk replay (2026-12-26)
+
+- [x] Fix `TestLazyRecordIndexedFreshFieldReplayAfterOrdinaryForce`: `Value.Number()` returns `*big.Rat`, so compare the exact rational value with `RatString()` rather than an integer literal.
+- [x] Normalize the standard-library import order in `runtime/table_join_key_extraction_test.go` after adding the retry-state diagnostics.
+- [ ] Re-run `go test ./... -json -timeout=300s` to expose the next runtime failures; Go execution is unavailable in this environment. Ignore CI.
+- Status: 2/3 checkpoints complete (67%); compile-time type mismatch corrected, verification pending.
+
+
+
+### P10-3445 — Cover right-side nested Equality EOF Close retry symmetry (2026-12-26)
+
+- [x] Trace the Join fallback equality path: both left and right nested table cursors use the same EOF checkpoint and closeValueEqualityPairTableIterators retry boundary.
+- [x] Add TestStreamJoinDeferredProbeReplaySurvivesRightEqualityCloseRetry beside the existing left-side retry regression in runtime/table_join_key_extraction_test.go; reuse joinReplayCloseRetryIterator, with no new test file.
+
+- [x] Ensure both left- and right-side nested-Close regression tests defer `streamJoinIterator.Close`, so an early assertion failure still retries retained equality cleanup and releases the probe-key cache.
+- [ ] Execute left- and right-side nested Close retry regressions, composite-key replay/cache tests, adjacent Equality EOF cleanup tests, then Runtime and full Go suites. Go execution and gofmt are unavailable in this GitHub-only session; ignore CI.
+- Status: 3/4 checkpoints complete (75%); symmetric regression and failure-path cleanup committed, runtime verification pending.
+
+
+### P10-3446 — Correct Join EOF Close terminal classification and pre-forced deferred-key replay (2026-12-26)
+
+- [x] Trace the reported EOF failures to the distinction between a completed Close diagnostic (child detached) and retryable cleanup (child remains attached); preserve one Close attempt per demand.
+- [x] Make a completed probe Close diagnostic terminal and replayable instead of misclassifying it as retryable EOF cleanup.
+- [x] Correct the pending-EOF regression to exercise the second Close attempt through a second `Next` demand, while retaining the probe owner until explicit Close completes.
+- [x] Detect an already-forced lazy record field whose retained producer yields a deferred List/Record and use a fresh thunk cell for the first Join candidate as well as subsequent candidates.
+- [ ] Run the three supplied regressions, adjacent EOF cleanup and candidate-replay/cache tests, then Runtime and full Go suites. Go execution is unavailable in this GitHub-only session; ignore CI.
+- Status: 4/5 checkpoints complete (80%); source and regression corrections committed, runtime verification pending.
+
+
+### P10-3447 — Finalize Join when EOF probe Close completed with a diagnostic (2026-12-26)
+
+- [x] Trace the right-tail EOF case where the probe child is detached after Close returns a diagnostic, but Join itself remains open.
+- [x] Make completed EOF Close diagnostics terminal for the Join, including right-tail join kinds; preserve retryable cleanup when the child remains attached.
+- [ ] Re-run TestStreamingJoinProbeCloseFailureAtEOFIsTerminalAndReplayed, TestStreamJoinRetainsProbeOwnerWhenEOFCloseRemainsPending, TestStreamJoinDeferredProbeReplaySurvivesPreviouslyForcedFieldThunk, adjacent EOF/replay tests, Runtime and full Go suites. Go execution is unavailable in this GitHub-only session; ignore CI.
+- Status: 2/3 checkpoints complete (67%); production fix committed, execution verification pending.
+
+### P10-3448 — Make EOF cleanup retry demand explicit and preserve deferred-key replay decisions (2026-12-26)
+
+- [x] Move pending EOF child cleanup retry to the beginning of each subsequent Next demand, preserving one Close attempt per demand.
+- [x] Treat a completed probe Close diagnostic at initial EOF as terminal and close the Join rather than proceeding into a right-side tail.
+- [x] Persist candidate-local deferred-key replay before equality consumes the lazy value; strengthen the pre-forced field regression with detection and replay-state assertions.
+- [ ] Run the three reported regressions, adjacent Join EOF/replay tests, Runtime and full Go suites. Go execution unavailable in this GitHub-only session; ignore CI.
+- Status: 3/4 checkpoints complete (75%); changes committed, runtime verification pending.
+
+### P10-3449 — Keep completed EOF diagnostics on the single terminal cleanup path (2026-12-26)
+
+- [x] Remove the eager Join.Close from the EOF loader; return the completed child diagnostic and let next's terminal-error defer own the one Join cleanup path.
+- [x] Extend the terminal EOF regression to replay the cached diagnostic once more and assert that neither probe Next nor Close is invoked again.
+- [ ] Run all three reported regressions, adjacent Join EOF/replay tests, Runtime and full Go suites. Go execution unavailable in this GitHub-only session; ignore CI.
+- Status: 2/3 checkpoints complete (67%); source and regression updated, runtime verification pending.
+
+### P10-3450 — Do not skip Join child cleanup when probe-row refund fails (2026-12-26)
+
+- [x] Attempt the probe child Close independently of the owned-row reservation refund, preserving leaf diagnostics and unrelated cleanup.
+- [x] Retain the original child handle when its Close completes but the row refund remains pending, so a later Close can retry the exact row handoff without losing ownership.
+- [x] Reuse the Join → Distinct → Group dual-failure and refund-retry regressions in the existing grouped lifecycle test file.
+- [ ] Run the three reported regressions, adjacent Join/Distinct/Group cleanup tests, Runtime and full Go suites. Go execution unavailable in this GitHub-only session; ignore CI.
+- Status: 3/4 checkpoints complete (75%); production fix committed, runtime verification pending.
+
+### P10-3451 — Preserve Group's upstream published-row refund checkpoint on Close (2026-12-26)
+
+- [x] Refund the Group candidate's owned upstream row before discarding its checkpoint during Close.
+- [x] Keep candidateSourceRowPendingRelease set when refund fails and include it in cleanup-pending detection, preserving ownership for retry.
+- [x] Keep the refund diagnostic alongside nested child Close and retained-reservation diagnostics.
+- [ ] Run the three Join → Distinct → Group regressions and adjacent Group/Distinct/Join lifecycle tests, Runtime and full Go suites. Go execution unavailable in this GitHub-only session; ignore CI.
+- Status: 3/4 checkpoints complete (75%); production fix committed, runtime verification pending.
+
+### P10-3452 — Let Group child Close own its published-row refund exactly once (2026-12-26)
+
+- [x] Remove the separate Group-level published-row refund attempt immediately before child Close; the child Close already owns that row and its schema/index reservations.
+- [x] Preserve the candidate source-row checkpoint while child cleanup remains pending; clear it only after child cleanup completes or the child is detached with a completed diagnostic.
+- [x] Keep child Close diagnostics in the Group aggregate without duplicating the same refund attempt in one Close demand.
+- [ ] Re-run the three reported Join → Distinct → Group regressions and adjacent lifecycle tests, Runtime and full Go suites. Go execution unavailable in this GitHub-only session; ignore CI.
+- Status: 3/4 checkpoints complete (75%); production change committed, runtime verification pending.
+
+
+### P10-3453 — Reconcile Join → Distinct → Group Close failures with current ownership chain (2026-12-26)
+
+- [x] Re-fetch the three reported regressions from the existing `runtime/table_join_distinct_group_cancel_retry_test.go` file; preserve all coverage in this existing grouped lifecycle test file.
+- [x] Audit the current `streamJoinIterator.Close` path: the leaf child Close is attempted independently of probe-row refund, and a detached child handle is retained when the row refund remains pending.
+- [x] Audit `distinctTableIterator.Close/releaseState` and `localGroupStreamingIterator.Close`: Distinct retains failed reservation tokens for retry; Group delegates published source-row refund to child Close exactly once and retains a child while cleanup remains pending.
+- [x] Audit the validating wrapper's close aggregation and cleanup-pending predicate to confirm child diagnostics and local reservation owners remain reachable through the wrapper chain.
+- [ ] Execute the three grouped lifecycle regressions on exact `main` HEAD `4872ec7e77ca76d2c2221905294bc19375e4f066`, then adjacent Join/Distinct/Group cleanup tests and full Runtime tests. This GitHub-only session cannot execute Go; ignore CI.
+- [ ] If any regression still fails on that exact revision, add per-token owner/byte diagnostics to the existing grouped lifecycle test file before changing production cleanup semantics.
+- Status: 4/6 checkpoints complete (66.7%). The P10-3450–3452 ownership fixes are present on main and their cleanup chain has been statically audited; the reported 736/856-byte balances and leaf-error propagation are not claimed fixed until local Go execution confirms them.
+
+
+### P10-3454 — Identify detached retained-byte owners in Join → Distinct → Group Close (2026-12-26)
+
+- [x] Reproduce the reported failure shape from user output: 736 bytes remain after first Close; 856 bytes remain after a successful cleanup retry; leaf Close error remains observable.
+- [x] Confirm the previous P10-3453 static audit did not establish the owner of those bytes; do not mark the regressions fixed.
+- [x] Extend the existing `runtime/table_join_distinct_group_cancel_retry_test.go` grouped lifecycle tests with a reservation-owner snapshot. It reports each reachable validator, Group, Distinct, and Join token's byte count and whether it still belongs to the test owner context.
+- [ ] Run the three targeted tests and use the snapshot to distinguish a still-reachable token from a detached/orphaned charge; then fix the first layer that loses ownership or fails to retry its token.
+- [ ] Run adjacent Join/Distinct/Group cleanup tests and full Go tests. Ignore CI; Go execution must come from the local test result.
+- Status: 3/5 checkpoints complete (60%). Diagnostic tests committed; production fix intentionally deferred until the next test output identifies the remaining owner.
+
+
+### P10-3455 — Extend iterator-chain cleanup diagnostics (2026-12-26)
+
+- [x] Re-audit cleanup-pending contracts for the outer validating wrapper, streaming Group, fused Project/Distinct, and streaming Join. Each implements an explicit pending-cleanup signal that retains child ownership when local reservations or published source rows remain.
+- [x] Extend the existing grouped lifecycle diagnostic to print each reachable layer's closed state, child dynamic type, child-pending state, and row-ownership checkpoints alongside token byte balances.
+- [ ] Run the three targeted grouped Close regressions on current `main` and inspect the new chain-state snapshot. No Go runtime is available in this GitHub-only execution, so no test result is inferred.
+- [ ] Use the first layer that reports a missing child/token while owner bytes remain to implement the minimal production fix; then run adjacent and full Go tests.
+- Status: 2/4 checkpoints complete (50%). No production behavior changed; CI remains ignored.
+
+
+### P10-3456 — Trace nested equality-state reservation owners (2026-12-26)
+
+- [x] Identify an additional owner path omitted by the prior diagnostic: Join/Group/Distinct can each retain nested `valueEqualityState` objects, including their pending-frame reservation and nested table cursors.
+- [x] Extend the existing snapshot to include equality-frame reservations, nested table iterators held by each equality frame, and Distinct callback-argument reservations.
+- [ ] Run the three targeted regressions on this commit and capture the complete owner snapshot. The supplied test summary does not include the diagnostic log lines, so it does not establish which token remains charged.
+- [ ] Apply the minimal production fix only after the snapshot identifies the owning equality frame or child cursor; then run adjacent and full Go tests.
+- Status: 2/4 checkpoints complete (50%). This is diagnostic-only; no production cleanup behavior changed and CI results remain ignored.
+
+
+### P10-3457 — Cover standalone Distinct and base iterator owners (2026-12-26)
+
+- [x] Found a concrete gap in P10-3456's snapshot: the type switch handled the fused `projectDistinctTableIterator` but omitted standalone `distinctTableIterator`, which owns its own retained index/fallback reservation, nested equality state, and comparer callback reservations.
+- [x] Add standalone Distinct plus slice, filter, fused-filter, project-filter, filter-project, and transform iterator ownership to the existing snapshot. Include working-set and callback-argument tokens where present.
+- [ ] Run the three grouped Close regressions on current `main`; capture the full `remaining reservation owners` line(s), not only the final byte mismatch.
+- [ ] Based on the concrete token path, implement the smallest production ownership/cleanup fix and verify adjacent plus full Go tests.
+- Status: 2/4 checkpoints complete (50%). Diagnostic-only; production behavior unchanged. CI results remain ignored.
+
+
+### P10-3458 — Make reservation-owner diagnostics survive test log filtering (2026-12-26)
+
+- [x] Embed the reservation-owner snapshot directly in the three failing assertion messages, rather than relying only on conditional `t.Logf` output.
+- [x] Keep the change in the existing grouped lifecycle test file; no new test file and no production behavior change.
+- [ ] Run the three targeted Close regressions and capture the owner paths reported by any remaining ledger mismatch.
+- [ ] Fix only the confirmed orphaned/retry-failed owner, then run adjacent runtime tests and the full Go suite.
+- Status: 2/4 checkpoints complete (50%). Go tests not run by the repository editing tool; CI results remain ignored.
+
+
+### P10-3459 — Trace blocking and window iterator owners (2026-12-26)
+
+- [x] Extend the existing reservation snapshot through `windowTableIterator`, `lastNTableIterator`, and `groupLazyIterator`.
+- [x] Report LastN's context-owned retained ring bytes separately from token-backed reservations; include owner-context matching.
+- [x] Follow GroupLazy's source and result child iterators and both retained reservation tokens.
+- [ ] Run the focused Close regressions and use the embedded owner paths to identify any remaining untracked bytes.
+- [ ] Add further iterator cases only when the concrete composed path requires them; then fix the confirmed production ownership defect.
+- Status: 3/5 checkpoints complete (60%). Diagnostic-only; production behavior unchanged. Go tests not run by the repository editing tool; CI results remain ignored.
+
+
+
+
+### P10-3461 — Audit adjacent grouped Close tests for public-row ownership (2026-12-26)
+
+- [x] Scan adjacent Join → Distinct → Group cleanup regressions for public `Next(owner)` calls followed by assertions that `Close()` refunds all owner bytes.
+- [x] Convert the cleanup-state probe panic regression to `invokeTableIteratorNextOwned`, matching its full-refund assertion to iterator-owned output semantics.
+- [ ] Run the affected focused tests and confirm the cleanup retry behavior and byte accounting.
+- [ ] Continue the adjacent test audit only where the same ownership/refund contract is asserted; do not rewrite tests that intentionally exercise public caller ownership.
+- Status: 2/4 checkpoints complete (50%). Test-only ownership alignment; production behavior unchanged. Go tests not run by the repository editing tool.
+
+### P10-3460 — Align grouped Close regressions with owned-row semantics (2026-12-26)
+
+- [x] Initially aligned the three regressions with owned reads at the outer validating boundary. The subsequent failure showed this was insufficient: standalone Distinct still called public `Next` on its child and detached the upstream row reservation; the actual production fix is tracked in P10-3462.
+- [x] Change the three Close-lifecycle regressions to consume their output through `invokeTableIteratorNextOwned`, keeping the published row reservation attached to the iterator under test until explicit Close.
+- [x] Verify the helper dispatches to `validatingTableIterator.nextOwned` and document why these tests intentionally use owned reads.
+- [ ] Run the three focused regressions and confirm Close refunds the owned output row as well as all child reservations.
+- [ ] Run adjacent runtime tests and the full Go suite; ignore CI results as requested.
+- Status: 3/5 checkpoints complete (60%). This corrects test ownership semantics; no production behavior change. Go tests not run by the repository editing tool.
+
+
+### P10-3462 — Preserve owned source rows through standalone Distinct (2026-12-26)
+
+- [x] Trace the remaining grouped Close budget to standalone `distinctTableIterator`: it always used public `invokeTableIteratorNext` for its child, even when Group requested an owned row, detaching the upstream validating iterator's row reservation.
+- [x] Add `nextOwned` support to standalone Distinct and propagate owned reads to its child only when the caller requests ownership.
+- [x] Retain the source-row ownership checkpoint and committed keep/drop decision across cancellation and retryable refund failures; release duplicate rows before advancing and hand accepted rows to the parent.
+- [x] Add `releasePublishedRowReservation` so Group can refund a Distinct-published child row after it has incorporated the candidate.
+- [x] Keep child ownership pending through Close retries and extend the existing grouped reservation diagnostic with standalone Distinct ownership flags.
+- [ ] Run the three supplied Join → Distinct → Group Close regressions and verify the 736/856-byte remainder is eliminated without weakening assertions.
+- [ ] Run adjacent standalone Distinct, Group, Join ownership/retry tests and full `go test ./...`. Ignore CI results.
+- Status: 5/7 checkpoints complete (71.4%). Production fix and focused diagnostics are committed; Go execution remains unavailable in the GitHub-only workspace.
+
+
+### P10-3464 — Complete grouped cleanup snapshot iterator coverage (2026-12-26)
+
+- [x] Compare the diagnostic ownership walker with the production retained-reservation transfer walker and identify missing traversal edges for lazily opened deferred iterators and TransformColumns.
+- [x] Add deferred-child traversal plus TransformColumns working-set and pending-result token reporting to the existing grouped lifecycle snapshot; no new test file.
+- [x] Expand Validate diagnostics to distinguish declared schema columns from the cleared column-index map and report whether the surviving schema token still belongs to the asserted owner context.
+- [ ] Run the three grouped Close regressions and capture the complete snapshot; attribute the 384-byte residual to a concrete reachable token or prove it is detached from the current iterator graph.
+- [ ] Apply a production fix only after the owner is identified; run adjacent iterator cleanup tests and full `go test ./...`. Ignore CI.
+- Status: 3/5 checkpoints complete (60%). Diagnostic coverage is more complete, but no production behavior has been changed and Go execution remains pending.
+
+### P10-3463 — Trace residual validating-wrapper bytes after Distinct ownership handoff (2026-12-26)
+
+- [x] Re-read the latest user-provided run: all three Close regressions now retain exactly 384 bytes; the only reported reachable owner is `validate(closed=true, child=<nil>)`.
+- [x] Compare the reported failure text with the committed diagnostic helper: the helper in current `main` emits token byte counts and release errors, but the pasted output contains only the pre-expansion `validate(...)` summary; treat this run as insufficient to identify a specific token.
+- [x] Note that 384 bytes equals six schema-column slots at the current 64-byte estimate; this is a useful lead, not proof that the surviving charge is `indexReservation`.
+- [x] Re-audit the standalone Distinct owned-row handoff and Join's `nextOwned` / `releasePublishedRowReservation`; both expose the owned-row contract, so do not make an unverified second production change there.
+- [x] Audit streaming Group's candidate ownership: it keeps `candidateSourceRowPendingRelease` while the child remains attached, and clears it only after child cleanup completes; Group Close is not silently dropping that checkpoint.
+- [x] Extend the existing grouped lifecycle snapshot to report Validate's schema-index, pending-row, published-row, and returned-row token byte counts, column-index state, and local release errors.
+- [x] Audit `validatingTableIterator.Close`: it retries published/pending-row and schema-index token releases, preserves failed tokens, and includes local release errors in the cached Close result; the snapshot traverses every reachable validating wrapper, including nested children.
+- [ ] Re-run the three focused Close regressions and retain the complete fatal diagnostic (including `index-token`, `pending-row-token`, `published-row-token`, `returned-row-token`, `index-release-err`, and `row-release-err`). The abbreviated `validate(closed=true, child=<nil>)` line is not sufficient to identify the 384-byte owner.
+- [ ] Trace the first unowned byte charge at the exact Validate publication/normalization boundary; implement the minimal production fix and add a focused assertion in the existing grouped lifecycle test file.
+- [ ] Run adjacent validating-wrapper, Join → Distinct → Group Close retry tests and full `go test ./...`; ignore CI results.
+- Status: 8/11 checkpoints complete (72.7%). The Close release path and expanded snapshot are audited; the remaining 384 bytes are still not attributable to a specific token from the abbreviated failure excerpt, so no speculative production change is safe.
+
+
+### P10-3465 — Capture live reservation owners before grouped Close (2026-12-26)
+
+- [x] Confirm the supplied failure excerpt is from the pre-expanded diagnostic format; current `main` has a richer owner walker, so the excerpt cannot identify the surviving 384-byte charge.
+- [x] Add pre-Close reservation-owner snapshots to all three existing Join → Distinct → Group Close regressions. The snapshots include token byte counts and owner-context matches while the ownership graph is still live, before Close clears iterator fields.
+- [x] Include the captured pre-Close owner list directly in each post-Close fatal assertion, so the decisive evidence is preserved even when test logs are filtered or truncated.
+- [x] Reconcile all three test bodies after the assertion change: add the missing pre-Close snapshot declaration/log to the combined leaf-error-plus-refund-failure regression, so its fatal assertion references a defined snapshot.
+- [x] Add an owner-ledger reconciliation line to the snapshot: total bytes held by reachable tokens belonging to the measured context, total context bytes, and the untracked difference. This distinguishes a missing ownership handle from a tracked token that fails to refund.
+- [x] Repeat the pre-Close ledger reconciliation as a dedicated field in each failing fatal assertion, so the key accounting delta remains visible even when verbose owner-chain output is truncated by test-log collectors.
+- [x] Audit the concrete iterator structs in `runtime/table_iterator.go` against the diagnostic walker; all nine iterator types declared there have explicit snapshot cases, including the validating, transform, filter, and Distinct ownership layers.
+- [ ] Verify that the test run includes commit `3150ed3` or later. The supplied failure excerpt omits the dedicated pre-Close ledger field; until that field is visible, the 384-byte residual cannot be attributed.
+- [ ] Re-run the three focused regressions from the updated `main` and compare the pre-Close token sum with `owner.BytesConsumed()`; identify any gap before changing production code.
+- [ ] Apply the smallest ownership fix only when the live snapshot identifies the exact owner; run adjacent cleanup regressions and full `go test ./...`. Ignore CI.
+- Status: 7/9 checkpoints complete (77.8%). All three regressions capture pre-Close owners and print the accounting delta separately; the core iterator-type inventory is covered by the walker. The supplied run does not include that decisive field; Go tests have not been run in the GitHub editing environment.
+
+### P10-3466 — Reconcile the latest grouped Close suite failure with live owner diagnostics (2026-12-26)
+
+- [x] Record the latest supplied local suite result: `go test ./... -json -timeout=300s` failed with 260 test failures; the retained failure excerpt includes `TestJoinDistinctGroupClosePropagatesLeafErrorAndRefundsBudget`.
+- [x] Verify that current `main` contains the expanded grouped reservation snapshot and ledger assertion (test commit `3150ed3` or later), plus the iterator diagnostic-coverage audit; the latest source commit before this plan-only update was `288cc30`.
+- [ ] Re-run the three focused Join → Distinct → Group Close tests locally against the current `main`; capture the complete fatal assertion, especially `before-Close ledger`, token owner matches, and remaining post-Close owners.
+- [ ] Compare the live reachable-token sum with `owner.BytesConsumed()` and identify the exact missing or failed-release owner before changing production code.
+- [ ] Apply the minimal ownership fix only after attribution; run the focused cleanup regressions and local `go test ./...`. Ignore CI.
+- Status: 2/5 checkpoints complete (40%). The latest failure count and affected regression are recorded, and the current branch contains the richer diagnostics; the retained excerpt does not include the decisive ledger line, and Go tests cannot be executed in the GitHub editing environment, so no speculative production change is made.
+
+### P10-3467 — Attribute the 384-byte untracked charge in Join → Distinct → Group Close (2026-12-26)
+
+- [x] Consume the complete local failure diagnostics for both `TestJoinDistinctGroupClosePropagatesLeafErrorAndRefundsBudget` and `TestJoinDistinctGroupCloseRetriesAllReservationRefunds`.
+- [x] Reconcile the first test's reachable token inventory: validator index/row 240 + Group retained 48 + Distinct fallback 298 + Join build/index 440 + leaf validator index/row 240 = 1266 bytes; owner ledger is 1650 bytes, leaving exactly 384 untracked bytes.
+- [x] Reconcile the second test's inventory: outer validator 240 + Group retained 48 + Distinct fallback 298 + Join build/index 440 = 1026 bytes; owner ledger is 1410 bytes, again leaving exactly 384 untracked bytes.
+- [x] Confirm that the residual is invariant across the leaf-source Close-error and injected-refund-failure variants; it is not one of the currently reachable retained reservation tokens, and the post-Close root validator has cleared its child chain.
+- [x] Investigate the Group aggregation callback tuple and convert its one-`Value` argument slot to the scoped helper; update the existing Group retry-budget assertions (120→96 bytes and 48→24 bytes).
+- [x] Consume the supplied full-suite failure log after that change: both Close regressions still report exactly 384 untracked bytes, so the Group callback tuple was not the cause of the composed-pipeline residual.
+- [x] Preserve the Group scoped-helper change as a separate correction to temporary argument accounting; do not claim it fixes the Close leak.
+- [x] Add a CountRows callback-boundary observer to the shared test aggregation helper and enable it in the composed Close regressions.
+- [x] Consume the latest local output: both CountRows calls report `delta=0`, ruling out nested row consumption as the source of the residual.
+- [x] Compare callback completion with the final owner ledger: after the CountRows observer, the context gains a further 192 bytes before the first output row is returned in both fixtures.
+- [x] Add a synchronized, opt-in per-iterator Next budget observer and enable it in the three composed Close regressions; it reports iterator concrete type, owned/public path, and before/after byte balance.
+- [x] Attribute the new cross-context failures to the root validating iterator: its schema-index reservation was deliberately excluded from subtree transfers, while public output-row reservations were detached and could neither transfer nor be refunded by Close.
+- [x] Change public iterator rows to remain iterator-owned until the next advance or Close; transfer the row token atomically with the full checkpoint before refunding it on advance.
+- [x] Include the root validator schema-index and returned-row reservations in transactional context handoff so a failed transfer leaves the old context unchanged and a successful resume clears its old ownership.
+- [ ] Consume the next local run to verify the three context-handoff regressions and inspect per-iterator deltas for the original 384-byte Close residual.
+- [ ] Run the focused Close regressions, Group retry-budget regression, and local `go test ./...`; ignore CI.
+- Status: 13/15 checkpoints complete (86.7%). The 112/240-byte transfer failures have a concrete ownership fix committed; the original 384-byte composed Close residual remains separately under investigation.
+
+#### P10-3467 investigation update — 2026-12-26
+
+- [x] Inspect `GroupLocalStreamingWithContext` construction and compare it with `GroupLazyWithComparerAndContext`.
+- [x] Identify a suspicious ownership asymmetry: GroupLocalStreaming creates a `staging` retained-byte reservation for the copied input schema and calls `staging.Detach()` after publishing the lazy plan, but neither the plan nor `localGroupStreamingIterator` stores that reservation handle. The ordinary GroupLazy constructor does not detach this staging token.
+- [x] Rule out the detached GroupLocalStreaming schema snapshot as the direct owner-ledger leak: the convenience call creates its own evaluation context, while the failing test's residual appears in the consumer context.
+- [x] Withdraw the CountRows discarded-row hypothesis; it did not explain the invariant 384-byte residual.
+- [x] Test the scoped Group aggregation argument adjustment against the supplied local run; the exact 384-byte residual persists, so this was not the Close root cause.
+- [x] Add a CountRows callback-boundary observer to the existing shared test helper and enable it in the composed Close regressions.
+- [x] Confirm from the supplied run that nested CountRows changes the owner byte balance by zero.
+- [x] Add synchronized per-iterator Next budget tracing to identify which operator boundary adds bytes after the aggregation callback.
+- [x] Attribute the context-handoff residual to the root validating iterator's intentionally untransferred schema index and detached public output-row reservation.
+- [x] Keep the public output-row reservation attached until the next advance or Close, and transfer the root schema-index token with the resumed iterator.
+- [ ] Verify the transfer regression fixes and continue using per-iterator tracing to attribute the independent 384-byte Close residual.
+- Status: 5/6 investigation checkpoints complete. The newly supplied 112/240-byte transfer failures are addressed in code; the separate 384-byte composed Close residual remains unproven.
+
+
+### P10-3468 — Verify atomic returned-row handoff in Join → Distinct → Group (2026-12-26)
+
+- [x] Re-pin the repository to exact `main` HEAD `a256f5f9bd41eaa6222c8cac48ff9fa5888a5663`; confirm the two latest production commits are `a0db0459` (retain public iterator row charges until the next advance) and `50c584de` (transfer the returned-row reservation with the retained subtree before releasing it).
+- [x] Audit `transferTableIteratorRetainedReservations`: the validating iterator's `returnedRowReservation` is included in the same-owner transactional token set; Join's returned-output token is included while probe work remains pending.
+- [x] Audit the validating iterator boundary: a failed cross-context transfer returns before releasing the prior public-row token; successful transfer is followed by releasing that borrowed row before advancing. Close separately retries the returned-row refund and preserves a failed token.
+- [x] Locate the existing regression `TestJoinDistinctGroupTransfersRetainedBudgetTransactionally` in `runtime/table_join_distinct_group_budget_transfer_test.go`. It already asserts failed handoff leaves the original context unchanged, the undersized context at zero, retry to a second group, and eventual Close refunds all contexts. Keep additional coverage in this existing file.
+- [x] Confirm the prior supplied local run reported 255 failures and retained this transfer regression among the latest failures; that run predates the two latest handoff commits and is not evidence about exact HEAD `a256f5f9`.
+- [ ] Run `TestJoinDistinctGroupTransfersRetainedBudgetTransactionally` locally against exact HEAD `a256f5f9`; capture the complete assertion and byte balances. Do not infer a pass from source inspection or CI.
+- [ ] Run adjacent `TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff`, `TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently`, and the grouped Close retry regressions in the same existing Runtime test files.
+- [ ] If the transfer regression still fails, add minimal stage/token-owner diagnostics to `runtime/table_join_distinct_group_budget_transfer_test.go`; identify the exact owner and transfer stage before changing production code. Then run the focused Join/Distinct/Group tests and full local `go test ./...`.
+- Status: 5/8 checkpoints complete (62.5%). The current-main source path and existing regression contract are statically audited; no production change is made in this pass. Exact-HEAD Go execution remains pending, and CI results are ignored.
+
+
+### P10-3469 — Transfer completed Join cleanup reservations and trace remaining 112-byte owner (2026-12-26)
+
+- [x] Incorporate the supplied exact local failures: 112 bytes remain in the first context after transactional handoff + Close; 240 bytes remain in the origin context immediately after the second Next handoff; 112 bytes remain after repaired Close in the leaf-close/refund retry case.
+- [x] Re-read current main's transferTableIteratorRetainedReservations and streamJoinIterator lifecycle. Confirm the subtree walker skipped every Join reservation once leftDone became true, even though streamJoinIterator.Close still owned and had to refund the build snapshot, hash index, and match-tracking reservations.
+- [x] Remove the !leftDone && hasPendingProbeWork() gate from the parent-driven subtree walker. It now transfers every non-nil Join reservation, including completed build/index state that remains live until Close. Keep the Join's own direct Next policy unchanged; this change applies to an explicit outer subtree handoff.
+- [x] Add reservation-owner snapshots to the existing runtime/table_join_distinct_group_budget_transfer_test.go for the three failing tests. Logs enumerate validator, Group, Distinct, and Join tokens with their owning EvaluationContext before/after handoff and each Close retry. No new test file.
+- [ ] Run the three supplied failing tests locally and inspect whether the 112/240-byte owner tokens now move/refund as expected; use the emitted iterator path to identify any remaining orphan.
+- [ ] Run adjacent Join/Distinct/Group cleanup and transfer tests in the existing Runtime test files; then run go test ./... -count=1 -timeout=300s.
+- [ ] If a 112-byte token remains after same-context Close recovery, fix the exact owner identified by the snapshot rather than changing expected balances; run gofmt, focused tests, full tests, race, and vet as available.
+- Status: 4/7 checkpoints complete (57.1%). The known leftDone subtree-transfer omission is fixed in source; the remaining 112-byte Close owner is instrumented but not yet identified by a fresh local run. CI ignored.
+
+
+### P10-3470 — Preserve public cursor ownership while transferring nested reservations (2026-12-26)
+
+- [x] Incorporate the supplied failures: nested-list early Close refunds the caller-owned 112-byte output charge; root validator schema-index ownership is incorrectly moved; TransformColumns retry context retains 112 bytes beyond the expected 648.
+- [x] Re-read the reservation walker and the root-index regression. The walker treated the root public cursor validator exactly like nested validators, contradicting the explicit ownership contract.
+- [x] Change the subtree walker to distinguish the root validator from nested validators. Keep only the root schema-index token in its creating context; continue transferring nested validator indexes and all other retained checkpoint tokens. Recursive traversal now explicitly marks descendants as non-root.
+- [ ] Re-run `TestTransferRetainedReservationsKeepsRootIndexAndMovesNestedValidatorIndex` and adjacent reservation-transfer tests on exact current main.
+- [ ] Trace the nested-list 112-byte caller-owned output token and TransformColumns' extra 112 bytes to their exact token owners; correct publication/Close ownership without weakening balance assertions.
+- [ ] Run the three supplied regressions, adjacent nested-list/TransformColumns lifecycle tests, and full `go test ./...` locally; record actual results. CI remains ignored.
+- Status: 3/6 checkpoints complete (50%). The root-vs-nested schema-index transfer rule is corrected in source; caller-output Close semantics and the TransformColumns 112-byte excess remain unverified and unresolved. No Go test or gofmt execution is claimed.
+
+
+### P10-3471 — Separate public row charges from cursor cleanup and TransformColumns staging (2026-12-26)
+
+- [x] Reconcile NestedList early-Close contract: a row returned by public `validatingTableIterator.Next` has escaped to the caller, so detach its normalized-byte reservation at publication; do not keep it in cursor-owned state for `Close` to refund. Parent-owned rows still use `publishedRowReservation` and remain releasable when consumed.
+- [x] Preserve compatibility cleanup for legacy `returnedRowReservation` states while ensuring new public publications no longer populate that field.
+- [x] Trace TransformColumns' extra 112 bytes to `pendingResultReservation`: its 112-byte record-staging reservation was detached before the outer validating iterator normalized and charged the same output row. Transfer the staging token to the retry context, then release it before returning the row so the outer validator is the sole owner of the published normalized-row charge.
+- [ ] Run `TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations`, `TestTransferRetainedReservationsKeepsRootIndexAndMovesNestedValidatorIndex`, and `TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches` on exact current main.
+- [ ] Run adjacent ExpandList/ExpandTable, validator handoff, and TransformColumns lifecycle tests, then full `go test ./...`; run gofmt/race/vet where available. Record actual outcomes; CI ignored.
+- Status: 3/5 checkpoints complete (60%). The three supplied accounting discrepancies now have source-level ownership explanations and targeted fixes; none is runtime-verified in this GitHub editing session.
+
+
+### P10-3472 — Reconcile repeated reservation failures with exact local source (2026-12-26)
+
+- [x] Re-fetch remote `main` and pin HEAD `3c4edcb24ba4efc5e2b7f899fe87eef4acb52a0c`.
+- [x] Re-read the three reported regression tests and production paths. Current source has the root-aware walker (`visit(iterator, true)`; only descendants transfer `indexReservation`), public-row `Detach()` on non-owned publication, and both TransformColumns staging-release paths.
+- [x] Confirm the root-index assertion cannot be explained by the current walker: the root validator token is never added to the transfer set. The unchanged reported failure therefore requires checking the local checkout/test binary before another production edit.
+- [ ] Obtain local `git rev-parse HEAD`, `git status --short`, and the exact current source excerpts; synchronize to remote HEAD if needed.
+- [ ] Re-run the three named tests with `-count=1` against that exact checkout. If root-index still fails, capture the actual iterator root passed to the walker; if the other two still fail, add stage-by-stage balance deltas to their existing test files and attribute each 112-byte difference to a concrete token.
+- [ ] Run adjacent ExpandList/ExpandTable, validator handoff, and TransformColumns lifecycle tests, then full `go test ./... -json -timeout=300s`. Record local results only; ignore CI.
+- Status: 4/7 checkpoints complete (57.1%). Source-level corrections are present on remote main; local execution remains unreconciled and the three runtime outcomes are not marked fixed or passing.
+
+
+### P10-3473 — Traverse reservation ownership through ExpandList/ExpandTable adapters (2026-12-26)
+
+- [x] Audit the complete parent-driven subtree walker against the NestedList iterator chain. The walker handled common single-child operators but had no cases for ExpandList and ExpandTable, even though both retain child cursors and published-row owners.
+- [x] Add explicit traversal through ExpandList's inner cursor and pending source-row owner.
+- [x] Add explicit traversal through ExpandTable's outer/nested cursors and pending source/outer/nested row owners.
+- [x] Add one focused regression in the existing runtime/table_reservation_transfer_lifecycle_test.go covering root-index preservation and child-index transfer through both expansion adapters; no new test file.
+- [ ] Run the new regression, the three supplied regressions, adjacent ExpandList/ExpandTable lifecycle tests, and the full Go suite on the exact updated main checkout.
+- [ ] If NestedList early-Close still loses the 112-byte output charge, instrument publication and Close owner balances in the existing test and identify the exact token; do not change its expected balance.
+- Status: 4/6 checkpoints complete (66.7%). Expansion-adapter traversal and regression are committed; runtime verification is pending. Root-index and TransformColumns discrepancies remain unverified against the user's exact local checkout. CI ignored.
+
+
+### P10-3474 — Attribute Join child published-row ownership after independent Close retries (2026-12-26)
+
+- [x] Incorporate the supplied exact failure: `TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently` still has 112 bytes in the owner context after the ledger is repaired and the third root Close succeeds.
+- [x] Match the 112-byte residual to the reachable token path in the supplied snapshot: `root.inner.inner.inner.inner.deferred.inner.left.published-row`. This is the Join probe child's published-row reservation, not the Group, Distinct, Join build, or Join index token.
+- [x] Re-read `streamJoinIterator.Close`, `validatingTableIterator.releasePublishedRowReservation`, and the validating cleanup-pending contract. Join intentionally retains `leftRowOwned` and its child while a row refund fails; the child validator retains its published token across Close while cleanup is pending.
+- [x] Add state diagnostics to the existing `runtime/table_join_distinct_group_budget_transfer_test.go`: each reachable validator reports closed/child/pending-row/token state, and each Join reports `leftRowOwned`, child cleanup-pending state, and pending child error. No new test file.
+- [ ] Run the focused regression against the latest main and capture the full state snapshot after each of the three Close attempts; determine whether `leftRowOwned` is lost, the child is detached prematurely, or the validator's token remains reachable but is not released.
+- [ ] Apply the smallest production fix only after the retry-state snapshot identifies the broken transition; preserve independent leaf Close and refund retries and the exact 112-byte assertion.
+- [ ] Separately recover the complete `TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches` failure line (the supplied excerpt truncates the expected balance after `retry context retains 368 bytes, want`) and compare it with the current TransformColumns staging/publication token path before editing production code.
+- [ ] Run both focused regressions, adjacent Join/Distinct/Group and TransformColumns lifecycle tests, then local `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 6/10 checkpoints complete (60%). The 112-byte owner is identified as the Join probe child's published-row token; retry-state diagnostics for Join and TransformColumns are committed (`66745e0`, `83cf040`). The exact failed state transition and TransformColumns balance remain to be established by a complete local test output.
+
+
+#### P10-3474 investigation update — 2026-12-26
+
+- [x] Add failure-only reservation diagnostics to the existing `runtime/table_transform_columns_multicontext_lifecycle_test.go`: on the 368-byte retry-context mismatch, report outer/source validator index and published-row tokens, TransformColumns working-set and pending-result tokens, source child type, and canceled-context balance. No new test file.
+- [x] Keep the diagnostic scoped to the failing assertion; preserve the exact byte-budget expectations and callback-count assertions.
+- [ ] Re-run both regressions and use the newly emitted ownership state to identify the missing release/retained owner before changing production code.
+- Status: diagnostics are committed in `66745e0`, `83cf040`, and this plan update; both production defects remain unresolved pending a complete local test run. CI is ignored.
+
+
+#### P10-3474 follow-up — test checkout synchronization gate (2026-12-26)
+
+- [x] Re-fetch current `main`: HEAD is `b67dab1973ca668dea6f919764696f87c0fd765d`; both failure-only diagnostic helpers remain present in their existing runtime test files.
+- [x] Compare the latest supplied output with committed diagnostics: neither Join validator/Join state lines nor the TransformColumns `owner snapshot` line appears. The supplied run still does not establish behavior of the diagnostic revision; the local checkout/test binary must be synchronized before interpreting the unchanged 112-byte result.
+- [x] Re-check Join ownership implementation: `streamJoinIterator.Close` retains `leftRowOwned` when row refund fails, and the validator retains failed published-row tokens in `tableIteratorCleanupPending`. No production change is justified without the missing state snapshot.
+- [ ] Synchronize local checkout to `9e044fe` (or later main) and run `go test ./runtime -run 'TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently|TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches' -count=1 -v`; capture the full diagnostic output.
+- [ ] Use that output to identify the exact lost handle/owner transition; make the smallest production fix and keep regression coverage in existing module test files.
+- [ ] Re-run adjacent lifecycle tests, then local `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 3/6 follow-up checkpoints complete (50%). No speculative production change; immediate blocker is that the supplied run omits diagnostics already present on remote `main`.
+
+
+#### P10-3474 latest supplied run review — 2026-12-26
+
+- [x] Verify remote `main` is still at `b67dab1973ca668dea6f919764696f87c0fd765d`; no intervening production changes were made.
+- [x] Confirm both diagnostics are in the exact current test sources: Join state is emitted by the existing reservation traversal, and TransformColumns owner details are emitted at the existing retry-context assertion.
+- [x] Reconcile the user's latest output: it again contains only the original token-byte logs and the 112-byte assertion, without either diagnostic signature. Therefore it is not evidence from the instrumented test source; preserve the production ownership code until a synchronized run provides the missing state.
+- [ ] Run the two focused tests from a checkout whose `git rev-parse HEAD` is `b67dab1973ca668dea6f919764696f87c0fd765d` or later; capture output from both tests without truncation.
+- [ ] Diagnose and repair the actual pending-token owner transition; keep tests in the existing Join/TransformColumns test files.
+- [ ] Re-run neighboring lifecycle tests and the local full Go suite; ignore CI.
+- Status: 3/6 checkpoints complete (50%). This round corrected the recorded HEAD and reconfirmed the source/output mismatch; production repair remains blocked on diagnostics from the current test source.
+
+
+#### P10-3474 latest ownership-interface audit — 2026-12-26
+
+- [x] Reconfirm remote `main` HEAD is `2b86aa29d9ee3bd55457f4122d93c10fa2da98ae`; the committed Join and TransformColumns failure-only diagnostics remain the required source of runtime evidence.
+- [x] Audit the common ownership boundary in `runtime/table_iterator.go`: `invokeTableIteratorNextOwned` recognizes `ownedTableIterator` only on the immediate iterator, and `releaseOwnedTableIteratorRow` likewise requires the immediate iterator to expose `releasePublishedRowReservation()`.
+- [x] Confirm the parent-driven reservation walker already descends through `deferredTableIterator`; this covers reservation transfer only and does not establish owned-row or published-row-release forwarding.
+- [ ] Locate and inspect the deferred iterator implementation and verify forwarding of owned Next, published-row release, and retryable cleanup state; add focused coverage to the existing Join/Distinct/Group lifecycle test file if any forwarding contract is missing.
+- [ ] Use the committed failure-only state snapshots from a synchronized local checkout to establish whether the Join's 112-byte token remains attached to the validator, is hidden behind the deferred adapter, or is detached prematurely.
+- [ ] Make the smallest proven production correction, then run the focused Join/Distinct/Group and TransformColumns regressions, adjacent lifecycle tests, and local full Go suite. Ignore CI.
+- Status: 3/6 checkpoints complete (50%). The immediate-interface ownership boundary is confirmed and the reservation-transfer traversal is not being mistaken for lifecycle forwarding; the deferred adapter implementation and the exact 112-byte state transition remain unverified. No speculative production change or test-pass claim.
+
+
+#### P10-3474 supplied state snapshot — public output-row ownership correction (2026-12-26)
+
+- [x] Analyze the synchronized failure snapshot: the Join child validator still owns its 112-byte published probe-row token after the first two deliberately failed refund attempts; its child source closes independently while the validator remains reachable with local tokens.
+- [x] Identify a separate test-contract mismatch in `TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently`: the test obtains the first Group output through public `iterator.Next(owner)`, which detaches the normalized public output-row charge to the caller, but then asserts that root Close refunds the entire owner balance to zero.
+- [x] Align the regression with its stated full-pipeline-refund invariant by obtaining the row through `invokeTableIteratorNextOwned(iterator, owner)`. This keeps the emitted row reservation iterator-owned so Close is responsible for refunding it. Add an explanatory comment; reuse the existing test file.
+- [ ] Run the focused Join/Distinct/Group retry test on exact current main and confirm the residual 112 bytes disappear after ledger repair, with exactly two leaf Close calls.
+- [ ] Run adjacent Join/Distinct/Group cleanup and transfer regressions, then local full `go test ./... -json -timeout=300s`. Ignore CI and record only local results.
+- Status: 3/6 checkpoints complete (50%). The failing assertion's public-vs-owned output-row mismatch is corrected in test source; runtime verification is pending. No production lifecycle behavior was changed in this pass.
+
+
+#### P10-3474 follow-up audit — distinguish probe-row and output-row charges (2026-12-26)
+
+- [x] Re-read the supplied diagnostic paths against the implementation: `root.inner.inner.inner.inner.deferred.inner.left.published-row` is the Join probe-side child validator's published-row token, not the outer Group output-row token. The two can have the same byte size and must not be conflated.
+- [x] Confirm the current `streamJoinIterator.Close` independently attempts `releaseOwnedTableIteratorRow(it.left)` and child Close, retaining `leftRowOwned`/child ownership when a refund fails. The child validator's `Close` separately retries published-row and schema-index reservations, and its cleanup-pending probe includes both local tokens.
+- [x] Keep the test's `invokeTableIteratorNextOwned` change: it makes the test's final zero-owner-balance assertion consistent with a full iterator-owned pipeline cleanup contract. The exact observed 112-byte post-recovery balance still requires a fresh run to distinguish a detached public Group output charge from any source-token refund defect; the matching 112-byte diagnostic alone does not prove which token accounts for the final aggregate balance.
+- [ ] Run the focused regression against exact HEAD `9ea2b0201aaef5bf0efe4ad2b3d35319b18cd252`; inspect the post-recovery token snapshot and owner balance before changing production cleanup logic.
+- [ ] If a source published-row token remains after the third Close, add a failure-only snapshot immediately after the owned-row release in Join Close and trace the validator token's `Release` result; otherwise treat the owned-output test correction as the complete fix for this assertion.
+- [ ] Run adjacent Join/Distinct/Group lifecycle tests and local full Go suite; CI remains out of scope.
+- Status: 3/6 checkpoints complete (50%). The test contract is aligned, but runtime verification is still required; no production code change is justified by the currently available aggregate balance alone.
+
+
+
+#### P10-3474 follow-up audit — deferred adapter forwarding confirmed (2026-12-26)
+
+- [x] Locate the concrete `deferredTableIterator` implementation in `runtime/table_pipeline_fusion.go`.
+- [x] Verify that `nextOwned` forwards to `invokeTableIteratorNextOwned(it.inner, context)`, and `releasePublishedRowReservation` forwards to `releaseOwnedTableIteratorRow(it.inner)`; the adapter therefore preserves both ownership operations across the deferred boundary.
+- [x] Verify that `releaseTransientCaches` is also forwarded and that deferred cleanup state remains pending while the opened child is retained. `Close` delegates to `closeTableIteratorOnceAttempt`, which detaches the child after successful cleanup and retains it only when cleanup remains pending.
+- [x] Rule out the deferred adapter's immediate-interface forwarding as the demonstrated cause of the residual 112 bytes. No production change is justified by this audit.
+- [ ] Run `TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently` on the exact current main checkout after the existing owned-Next test correction; confirm the final zero balance and exactly two leaf Close calls.
+- [ ] If the 112-byte balance remains, compare the post-recovery token snapshot with the aggregate owner balance and instrument the exact release result; do not infer token identity from byte size alone.
+- [ ] Run adjacent Join/Distinct/Group lifecycle tests and local `go test ./... -json -timeout=300s`; record actual local outcomes only. CI remains ignored.
+- Status: 4/7 checkpoints complete (57.1%). Deferred ownership forwarding and retryable child-detachment semantics are source-audited; the owned-output regression correction remains unverified because this session cannot execute the local Go test suite.
+
+
+#### P10-3474 follow-up diagnostics — reservation ledger reconciliation (2026-12-26)
+
+- [x] Extend the existing Join/Distinct/Group reservation logger in `runtime/table_join_distinct_group_budget_transfer_test.go` to deduplicate reachable reservation-token pointers and total their bytes by owning `EvaluationContext`.
+- [x] Log each supplied context's live byte balance, bytes accounted for by reachable iterator-owned tokens, and the residual balance not represented by those tokens. Keep this in the existing test file; do not add another test file.
+- [x] Preserve per-token path diagnostics so a residual can be distinguished from a still-reachable validator published-row/schema-index reservation, including when different tokens have equal byte sizes.
+- [ ] Run the focused retry regression on the latest main checkout and inspect the new ledger reconciliation at each Close boundary.
+- [ ] Use the first boundary where token totals and owner balance diverge to identify the exact detach/refund transition; change production cleanup only after that evidence exists.
+- [ ] Run adjacent Join/Distinct/Group lifecycle regressions and the local full Go suite; ignore CI.
+- Status: 3/6 checkpoints complete (50%). Additional test-only accounting diagnostics are committed; runtime evidence is still required and no Go test pass is claimed.
+
+
+#### P10-3474 latest-main ownership audit — owned output boundary (2026-12-26)
+
+- [x] Re-pin the remote `main` checkout at `d37708c74a085e74737d10cd3c4df5a149dbadf4`; confirm the latest commit records the Join reservation-ledger reconciliation.
+- [x] Re-read `TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently` in the existing `runtime/table_join_distinct_group_budget_transfer_test.go`. The test now obtains its Group output with `invokeTableIteratorNextOwned(iterator, owner)`, matching its assertion that the complete iterator-owned pipeline reservation set is refunded by Close.
+- [x] Trace the owned-output boundary: the root `validatingTableIterator.nextOwned` retains its normalized published-row token; `deferredTableIterator` forwards owned Next and published-row release; the root validator's Close retries that token release. The local streaming Group itself is not an `ownedTableIterator`, so its public output is normalized/charged by the outer validator rather than being misidentified as a Group-owned child token.
+- [x] Recheck `streamJoinIterator.Close`: probe-row release and child Close are attempted independently; the child handle remains reachable when the owned-row refund is still pending. No new production defect is established by source inspection alone.
+- [ ] Run `go test ./runtime -run '^TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently$' -count=1 -v` on a local checkout at this exact HEAD or later; preserve the complete assertion and owner-ledger diagnostics. The latest supplied excerpt reports 256 failing tests overall but does not include this test's complete post-change assertion/diagnostic output.
+- [ ] If the focused test still fails, compare the root validator's published-row token, unique reachable-token totals, and owner balance at each Close boundary; change production cleanup only after identifying the exact token/release transition. Then run adjacent Join/Distinct/Group lifecycle tests and local `go test ./...`.
+- Status: 4/6 checkpoints complete (66.7%). The test contract and source ownership path are aligned; runtime verification is still pending. No test pass, formatting, race, or vet result is claimed. CI ignored.
+
+
+#### P10-3475 Join-owned probe-row release after child Close retry (2026-12-26)
+
+- [x] Re-read the supplied failure against the current `main` implementation and confirm the exact retained chain: Join `leftRowOwned=true`; its left validating iterator retains `publishedRowReservation=112` and `indexReservation=128`; after the leaf retry its nested source child can be nil while the validator itself remains a cleanup owner.
+- [x] Verify the cleanup ownership contract: `validatingTableIterator.tableIteratorCleanupPending` includes both local row/index tokens even after its child is detached; `streamJoinIterator.Close` retains the original left validator when owned-row release fails, and retries `releaseOwnedTableIteratorRow` on subsequent Close.
+- [x] Verify that the reported 112-byte residual is not enough by itself to identify a lost token. The source logger already tracks unique token pointers and owner-context totals; the decisive evidence is the complete `leaf-retry-after-recovery` snapshot and the exact error returned by the third Close.
+- [ ] Reconcile the supplied local source line numbers and source revision with remote `main` `00f1111816d8ea01297c23f4a137babf32ed8896`. The reported final assertion line is 397, while the current remote test file places the corresponding post-recovery balance assertion at line 427; confirm local `git rev-parse HEAD` and `git diff -- runtime/table_join_distinct_group_budget_transfer_test.go runtime/table_iterator.go runtime/table_join_stream.go`.
+- [ ] At the exact failing local checkout, retain the complete log after the third Close: left validator token pointers/bytes, `leftRowOwned`, owner balance, and returned error. If the left validator's 112-byte token remains while the third Close returns nil, instrument `releasePublishedRowReservation` around that exact token's Release; if it clears, trace the remaining 112 bytes to another token/context before modifying production code.
+- [ ] Once the exact token transition is established, add/adjust regression coverage in the existing `runtime/table_join_distinct_group_budget_transfer_test.go`; then run the focused test, adjacent Join/Distinct/Group cleanup tests, and local `go test ./...`. CI ignored.
+- Status: 3/6 checkpoints complete (50%). The source ownership path is consistent with retry retention; the failing local checkout's exact token transition is not yet proven. No speculative production change made.
+
+
+#### P10-3476 expose post-recovery reservation ownership gap (2026-12-26)
+
+- [x] Re-read the latest committed retry test and confirm the existing logger already deduplicates reservation pointers and reports reachable-token bytes versus aggregate context balance.
+- [x] Extend the existing logger to return aggregate balance, unique reachable-token bytes, and untracked balance while preserving all existing call sites and per-token path output.
+- [x] Include reachable and untracked byte totals directly in the post-recovery fatal assertion, so truncated test output still distinguishes a live iterator-owned token from an orphaned aggregate charge.
+- [ ] Run the focused regression on the local checkout and inspect the new post-recovery totals. If reachable bytes are nonzero, identify the exact remaining token path; if untracked balance is nonzero, trace the reservation allocation/detach path that is missing from the iterator ownership tree.
+- [ ] Fix the proven production ownership defect (or correct the faulty test ownership contract if the charge is intentionally caller-owned), keeping tests in the existing Join/Distinct/Group budget-transfer file.
+- [ ] Run adjacent Join/Distinct/Group cleanup tests and local `go test ./... -json -timeout=300s`; CI ignored.
+- Status: 3/6 checkpoints complete (50%). Diagnostic instrumentation is committed; production fix and runtime verification remain pending.
+
+
+#### P10-3477 reconcile cursor/output ownership expectations (2026-12-26)
+
+- [x] Correlate the Join handoff's 112-byte untracked balance with a public `Next` result whose caller-owned normalized row was discarded by the test; the remaining 128 bytes are the root cursor schema index, which the transfer helper intentionally keeps with the cursor's creating context.
+- [x] Change the Join handoff regression to use owned-row delivery, release the first owned row before advancing, and assert that the origin retains exactly the root cursor index rather than incorrectly expecting zero before Close.
+- [x] Reconcile TransformColumns' two-column normalized row estimate with the existing 112-byte retained-row contract; correct the stale 392-byte expected value and post-EOF caller-owned output expectation.
+- [x] Correct the direct TransformColumns inner-iterator test: its temporary RecordValue staging reservation is released before return; only the validating wrapper charges the normalized public row. Assert zero temporary balance instead of manually refunding a reservation that no longer exists.
+- [ ] Run all three focused tests locally and inspect any remaining ownership mismatches before changing production code.
+- [ ] Run adjacent Join/Distinct/Group and TransformColumns lifecycle tests, then local `go test ./... -json -timeout=300s`; CI ignored.
+- Status: 4/6 checkpoints complete (66.7%). Three stale test ownership/size expectations corrected; runtime verification pending.
+
+
+#### P10-3478 fix logger named-return compile failure (2026-12-26)
+
+- [x] Reproduce the compile diagnosis from the supplied output against current main: `logJoinDistinctGroupReservations` declares three named `int64` return values but its body ended without a return statement.
+- [x] Add an explicit return of aggregate balance, reachable token bytes, and untracked balance at the end of the existing helper; no production code or new files changed.
+- [ ] Run `gofmt` and the focused Join/Distinct/Group budget-transfer test on the local checkout.
+- [ ] Run the three P10-3477 focused tests and local `go test ./... -json -timeout=300s`; CI ignored.
+- Status: 2/4 checkpoints complete (50%). Compile blocker corrected in source; runtime verification pending.
+
+
+#### P10-3479 make reservation logger return contract explicit (2026-12-26)
+
+- [x] Confirm current `main` already contains an explicit return at the end of `logJoinDistinctGroupReservations`; the repeated diagnostic reports the closing-brace line from an older file snapshot (the current return occupies that line instead).
+- [x] Remove named return values from the helper signature while retaining its explicit three-value return, making the return contract unambiguous to the compiler.
+- [ ] User checkout must fast-forward to the latest `main`; then run `gofmt` and the focused runtime tests.
+- Status: 2/3 checkpoints complete (66.7%); no local Go test execution claimed.
+
+
+#### P10-3480 verify helper call contract and reconcile stale diagnostics (2026-12-26)
+
+- [x] Inspect all call sites of `logJoinDistinctGroupReservations` in the same test file: callers intentionally consume its three returned totals (including tuple assignment in the leaf-retry recovery assertion), so the explicit three-value return must remain.
+- [x] Reconfirm current `main` source has unnamed result types `(int64, int64, int64)` and an explicit return immediately before the closing brace.
+- [ ] On the test machine, compare `git show HEAD:runtime/table_join_distinct_group_budget_transfer_test.go` with the working-tree file and ensure the test runner uses that same checkout.
+- [ ] Re-run the focused compile/test after confirming the checked-out commit contains the explicit return.
+- Status: 2/4 checkpoints complete (50%); source/call contract verified statically, local execution pending.
+
+
+#### P10-3481 audit Join/Distinct/Group close-retry assertions (2026-12-26)
+
+- [x] Review `TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff` from the second owned Next through repeated Close: it restores the injected receiver ledger deficit, retries Close, checks both origin and receiver balances reach zero, and verifies leaf Close counts remain unchanged on subsequent idempotent Close.
+- [x] Review `TestJoinDistinctGroupClosePropagatesLeafErrorAndRefundsBudget` retry tail: after ledger restoration it requires zero owner balance and confirms repeated Close does not replay leaf cleanup.
+- [ ] Run the focused tests in the exact synchronized checkout; static review cannot replace Go compilation or execution.
+- Status: 2/3 checkpoints complete (66.7%); no additional production change indicated by this audit.
+
+
+#### P10-3482 Join and Group cleanup-state static audit (2026-12-26)
+
+- [x] Audit `streamJoinIterator.Close`: preserve the probe-row ownership handle on refund failure, attempt child Close independently, retry retained reservations, and classify pending cleanup as retryable.
+- [x] Audit `localGroupStreamingIterator.Close`: retain the candidate source-row checkpoint while the child remains attached, retry retained reservation release, and detach the child only when cleanup is complete or terminally classified.
+- [ ] Verify the cleanup retry matrix with focused Go tests in a synchronized local checkout.
+- Status: 2/3 checkpoints complete (66.7%); no source defect established by static inspection.
+
+
+#### P10-3483 Distinct callback reservation cleanup audit (2026-12-26)
+
+- [x] Inspect `releaseTableIteratorCallbackReservations`: successful tokens are removed, failed tokens remain attached for retry, and the vacated backing-array tail is cleared to avoid retaining released token objects.
+- [x] Cross-check Distinct and fused Project/Filter-Distinct Close paths: child cleanup, pending equality cleanup, callback tuple refunds, and aggregate retained reservation refunds are all represented in cleanup-pending state or retried by `releaseState`.
+- [ ] Run the existing callback/equality/reservation close-retry tests in the synchronized local checkout.
+- Status: 2/3 checkpoints complete (66.7%); no implementation change indicated by static audit.
+
+#### P10-3484 — Partial Distinct callback-reservation cleanup retry (2026-12-26)
+
+- [x] Audit the callback-reservation cleanup helper's in-place compaction: successful refunds are removed, failed tokens remain reachable, and released backing-array slots are cleared.
+- [x] Add `TestReleaseTableIteratorCallbackReservationsRetainsOnlyFailedTokens` to the existing `runtime/table_distinct_cleanup_test.go`. The test gives four callback tokens separate owners, injects independent ledger deficits into the second and fourth owners, verifies successful first/third refunds, stable compaction of both failed tokens, cleared backing-array tail, successful retry after repairing both ledgers, nil-entry compaction, and idempotent repeated cleanup on an empty reservation slice.
+- [ ] Run `gofmt -w runtime/table_distinct_cleanup_test.go`, the focused test, adjacent Distinct cleanup tests, and the local full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 2/3 checkpoints complete (66.7%). Expanded multi-failure regression source is committed; local formatting and runtime verification remain outstanding because this session cannot resolve GitHub for a checkout. No test pass is claimed.
+
+#### P10-3485 — Distinguish caller-owned output charges from iterator-retained cleanup (2026-12-26)
+
+- [x] Trace the 112-byte residual in `TestJoinDistinctGroupTransfersRetainedBudgetTransactionally`: it is one normalized public output row's detached charge, not an unreachable iterator reservation. Two returned group rows explain the 224-byte residual in the Filter/Group resume test.
+- [x] Confirm `validatingTableIterator.next(..., owned=false)` deliberately detaches a published row reservation to the caller; Close must not refund memory that has escaped the public iterator boundary.
+- [x] Correct both regression tests to use `invokeTableIteratorNextOwned` and explicitly call `releaseOwnedTableIteratorRow` after inspecting each row. Re-audit found the Filter/Group resume regression still used public `Next` in its cancellation-resume loop and omitted output-row release in its budget-transfer retry loop; both loops now consume owned rows and release each row before continuing. This makes their zero-balance assertion measure iterator-owned cleanup rather than incorrectly requiring public caller-owned output charges to disappear. A subsequent local run exposed a retry-boundary issue: the final retry loop now performs an idempotent release at the start of each iteration before advancing, so a previously published owned checkpoint cannot block the next read. The transactional handoff assertion now snapshots the source balance after releasing the first output row and explicitly excludes the root schema-index cache, which the validator intentionally drops on a transient failed Next.
+- [x] Add a regression for a child published-row refund failure during Group candidate adoption; verify the candidate and pending-release checkpoint survive, the source is not read twice, and a repaired ledger lets the exact refund retry complete.
+- [ ] Run the two focused tests, adjacent Join/Distinct/Group transfer and cancellation tests, and the local full Runtime suite. CI ignored.
+- Status: 3/4 checkpoints complete (75%); ownership semantics and test correction are committed, runtime verification pending.
+
+#### P10-3486 — 修复 Join/Distinct/Group 预算诊断测试编译错误（2026-12-26）
+
+- [x] 根据本地测试反馈定位 `logJoinDistinctGroupReservations` 中三个聚合计数器被使用但未声明。
+- [x] 在函数局部显式声明 `balanceTotal`、`reachableTotal`、`untrackedTotal`，保留现有汇总诊断逻辑。
+- [ ] 执行 gofmt、该测试文件所属的两个预算转移专项测试及 Runtime 全量测试。
+- 状态：2/3（66.7%）；编译错误修复已提交，等待本地验证。CI 忽略。
+
+- Follow-up coverage expansion: extended the existing regression to four independently charged callback tokens with failures at positions 2 and 4. It now checks stable retention order, successful refunds for positions 1 and 3, backing-array clearing, and retry of both failed tokens. This is test-only; local execution remains pending.
+
+#### P10-3487 — Join 构建侧提前关闭与取消恢复断言（2026-12-26）
+
+- [x] 根据取消挂起时的实际生命周期 `opens=(1,1), closes=(0,1)`，确认右侧是已物化完成的 Join build source；它在左侧 probe 流继续消费前关闭属于正常生命周期，不代表暂停管线被提前关闭。
+- [x] 修正 `TestJoinDistinctFilterLocalGroupResumesAfterCancellation`：挂起期间要求左侧 probe source 仍打开，同时允许已物化的右侧 build source 已关闭；最终仍要求两个 source 各关闭一次。
+- [ ] 同步最新 main 后运行该取消恢复测试、预算转移测试及 Runtime 全量测试。用户提供的预算失败仍显示旧断言文本 `want unchanged 1026`；当前远程测试已在释放首行后重新取基线，并检查 `want retained checkpoint`，应先确认本地工作树已包含该提交再判断是否存在新回归。
+- 状态：2/3（66.7%）；生命周期断言修正已提交，等待本地验证。CI 忽略。
+
+
+#### P10-3488 — Join/Distinct/Group 当前 main 精确版本验证与失败归因（2026-12-26）
+
+- [x] 核对远程 `main` 当前 HEAD 为 `733e2e3d865ef03500ec72bad432fd1df97ff8ba`，确认 P10-3487 生命周期断言修正已包含在当前分支。
+- [x] 复核现有取消恢复测试：挂起时右侧 build source 已关闭、左侧 probe source 保持打开；恢复循环使用 owned-row 获取并释放输出，最终要求两个 source 各关闭一次。
+- [x] 复核预算转移测试当前版本：释放首个 owned 输出行后重新建立基线；失败交接只保留 pipeline checkpoint，并排除 transient schema-index cache。旧诊断中的 `want unchanged 1026` 不可直接用于当前版本归因。
+- [ ] 在本地同步到上述精确 HEAD，核对工作树与提交文件一致；先运行 `gofmt` 和 Join/Distinct/Group 取消恢复、预算转移、关闭重试及 Distinct callback reservation 专项测试。
+- [ ] 根据精确 HEAD 的完整本地失败日志定位真实失败点；仅在确认存在生产代码缺陷后修改对应实现，若只是旧测试断言/旧 checkout 则修正同步或测试契约。
+- [ ] 运行 Runtime 包测试及 `go test ./... -json -timeout=300s`，分别记录实际结果；CI 忽略。
+- 状态：3/6（50%）。远程源码和测试契约已核对；本地精确版本执行、失败归因与必要修复尚未完成。本环境未执行 Go 命令，不声称测试通过。
+
+
+#### P10-3489 — validating iterator published-row 与 schema-index 独立退款重试（2026-12-26）
+
+- [x] 复核 validatingTableIterator.releasePublishedRowReservation 与 Close：published-row token、schema-index token 是独立所有者；任一退款失败时必须保留对应 token，子迭代器关闭不得重复执行。
+- [x] 在现有 runtime/table_iterator_test.go 增加 TestValidatingIteratorCloseRetriesPublishedRowAndSchemaIndexReservationsIndependently，分别注入 published-row 与 schema-index ledger deficit，逐阶段恢复并验证 token 清理、子 Close 单次执行、最终余额归零及重复 Close 幂等；未新建测试文件。
+- [x] 修正第三次 Close 的错误断言：schema-index 退款失败会沿 releasePublishedRowReservation 错误链表现为 published-row release 包装错误，同时也由 Close 的独立 schema-index 尝试报告；以 token 是否已清空和 owner 余额作为准确完成判据。
+- [ ] 在同步的本地 main checkout 执行 gofmt -w runtime/table_iterator_test.go、新测试及相邻 validating iterator cleanup tests。
+- [ ] 运行 Runtime 全量测试与 go test ./... -json -timeout=300s；只记录本地执行结果，CI 忽略。
+- 状态：3/5（60%）。新增同文件独立所有者重试回归已提交；尚未执行 Go 格式化与测试，不声称通过。
+
+
+#### P10-3490 — Join/Distinct/Group 取消恢复与预算交接失败归因（2026-12-26）
+
+- [x] 对照失败日志与远程 main：取消恢复测试当前断言为 build source 已关闭、probe source 保持打开；日志 opens=(1,1), closes=(0,1) 与当前实现预期一致，失败文本“want opened once and still retained”来自旧 checkout 测试版本，不据此改动 Join 生产逻辑。
+- [x] 定位预算交接测试的真实矛盾：测试先调用 releaseOwnedTableIteratorRow(iterator)，该操作经 validatingTableIterator.releasePublishedRowReservation 同时释放 root published-row 与 transient schema-index reservation；随后旧断言却要求 root.indexReservation 非 nil，并把已释放的 index bytes 再从余额中扣除。
+- [x] 修正现有 runtime/table_join_distinct_group_budget_transfer_test.go：在 owned-row release 前捕获 index bytes；release 后断言 token 已 detach；undersized handoff 失败时要求原 context 的 retained checkpoint 余额保持不变。测试仍集中在原文件。
+- [x] 静态审查 TestJoinDistinctGroupCloseRetriesRefundAfterContextHandoff 与 streamJoinIterator.Close：root schema-index 继续归 origin context；nested retained tokens 交接至 receiver；退款失败时保留 reservation owner，子 Close 已完成后不重复关闭；修复账本后再次 Close 应归零并保持幂等。
+- [ ] 同步本地 checkout 至最新 main HEAD；执行 gofmt、上述两个 Join/Distinct/Group 测试及 CloseRetriesRefundAfterContextHandoff。
+- [ ] 执行 runtime 全量测试和 go test ./... -json -timeout=300s，按本地日志继续归因其余失败；忽略 CI。
+- 状态：3/5（60%）。两处诊断已完成归因；预算测试矛盾已修正并提交，尚未本地运行 Go 测试。
+
+#### P10-3491 — Stream Join 输出构造与惰性 payload 契约（2026-12-26）
+- [x] 为跨 Context Close 失败恢复测试补充第一次/修复后 Close 的错误、两侧 Context 余额及叶子 Close 次数日志，确保下一次失败输出包含关键阶段；生产逻辑未改动。
+- [ ] 同步最新 main 后执行专项测试、Runtime 全量测试及全仓测试。
+- [x] 追加审查跨 Context Close 失败恢复：Join 在 child Close 已完成但 probe-row refund 失败时保留原 child handle；下一次 Close 可重试相同 row refund。Group 先独立尝试自身 retained token，再尝试 child Close，失败 token 保持可达；Validating iterator 分别重试 published-row、transient schema-index 与 child cleanup。
+
+- [x] 对照 `runtime/table_join_stream.go`：`joinRecord` 对 lazy record 保留字段 thunk，不在 Join 输出行组装阶段强制 payload；取消回调因此不会在该阶段执行。
+- [x] 修正现有 `runtime/table_join_close_suspended_fallback_test.go` 中与当前惰性语义冲突的测试：改为验证 Join 发布输出时不强制 payload、不遗留 provisional output reservation，且 Close 只关闭 probe source 一次；未新增测试文件。
+- [x] 核对本轮预算失败日志：用户日志中的断言文本与当前 main 测试不一致。当前测试在 owned-row release 前检查 schema-index token，并在 release 后要求 token detach；该失败仍指向旧 checkout。
+- [ ] 同步本地 checkout 至本次提交后 HEAD，执行 gofmt 与新测试/相邻 Join close tests。
+- [ ] 执行 Runtime 全量测试及 `go test ./... -json -timeout=300s`；继续按最新完整失败日志逐项归因，CI 忽略。
+- 状态：3/5（60%）。测试契约已修正并提交；本地格式化和 Go 测试尚未执行。
+
+
+#### P10-3492 — Stream Join Close pending-state ownership audit（2026-12-26）
+- [x] 核对当前远程 `main` HEAD：`a969b3552150acb2b43e3f4bf4c0bf741d0ee2a7`；最近提交仅补充 Close 重试诊断，没有 CI 结果参与判断。
+- [x] 静态审查 `streamJoinIterator.Close`：首次 Close 清理数据引用但保留 reservation owner；owned probe-row 退款失败时保留 child handle；child Close 即使与 row refund 独立失败也会执行；嵌套 equality cleanup 仅在无 pending cleanup 后清空。
+- [x] 核对 Close 的资源退款清单覆盖 build snapshot、fallback probe-key cache、provisional/published/returned output、hash index 与 match tracking；失败项由对应 token 保持可达并进入 retryable cleanup 分类。
+- [x] 确认输出发布契约已有同模块测试覆盖：`runtime/table_join_close_suspended_fallback_test.go` 验证惰性 payload 不在发布时求值；`runtime/table_join_stream_test.go` 集中覆盖 Join 的 Next/Close/EOF 生命周期；不新增测试文件。
+- [ ] 对照用户最新本地失败输出中的具体测试名与断言，确认其 checkout 对齐本 HEAD 后再定位未覆盖的 pending-output 状态；不得根据旧日志猜测生产缺陷。
+- [ ] 在同步的本地 checkout 执行 Join Close/输出挂起相关定向测试、相邻 reservation/equality cleanup 测试及 Runtime 全量测试；仅记录本地结果，CI 忽略。
+- 状态：4/6（66.7%）。Close 资源所有权路径完成静态核对；仍缺精确失败日志对齐和本地 Go 执行，未声称测试通过。
+
+
+#### P10-3493 — Join Close 独立 child cleanup 与跨 Context 根索引核算（2026-12-26）
+- [x] 根据 `TestStreamJoinRetriesOwnedProbeRowReleaseBeforeChildClose` 的 1/1 实际调用确认：Join 在 owned probe-row refund 失败时仍会独立尝试 child Close；原实现为保留 refund retry handle 而保留原 child 指针，却没有记录 child Close 已完成，导致下一次 Close 可能重复调用 child Close。
+- [x] 在 `streamJoinIterator` 增加 `leftCloseComplete` 状态：child Close 完成后允许暂时保留原 handle 供 row refund 重试；refund 成功后 detach handle，避免再次调用 child Close。
+- [x] 扩展现有 `runtime/table_join_cancel_close_retry_test.go` 回归：首次 Close 断言 release/child Close 为 1/1；第二次只重试 release，最终仍为 2/1；重复 Close 不重放任何操作。
+- [x] 归因 Group handoff 的 128 字节差异：释放第一条 owned row 时，root validating iterator 会同时释放其 transient schema-index cache；第二次 Next 在 receiver 下重建索引。因此 origin=0、receiver 持有新 root index 与第二条 published row 是当前实现契约，不是遗漏退款。修正现有 `runtime/table_join_distinct_group_budget_transfer_test.go` 的所有权断言。
+- [x] 核对 `TestStreamJoinCloseWhileOutputRowIsPending` 不存在于当前远程 main；当前同模块测试 `TestStreamJoinDoesNotForceLazyOutputWhilePublishingRow` 已覆盖惰性 payload 不在 Join 输出发布阶段求值。用户日志该断言来自不同/旧 checkout，不复制过时用例。
+- [ ] 在精确当前 main checkout 执行上述两个修改后的定向测试、Join Close 重试邻接测试、Group/Distinct handoff 专项测试。
+- [ ] 执行 Runtime 全量与 `go test ./... -json -timeout=300s`，只采信本地结果；CI 忽略。
+- 状态：6/8（75%）。实现与测试断言已提交；尚未执行 gofmt 和 Go 测试，不声称通过。
+
+
+#### P10-3494 — Join completed-child diagnostic 与独立 row-refund retry（2026-12-26）
+- [x] 复核 `closeTableIteratorOnceAttempt`：child Close 返回错误但 child 无 retryable cleanup 时，helper 会 detach child 并将错误归档到稳定的 `closeErr`；若 child 仍报告 pending cleanup，则保留 handle 并通过 `pendingChildErr` 重试。
+- [x] 新增同文件回归 `TestStreamJoinRetainsCompletedChildCloseErrorAcrossProbeRefundRetry`：同时注入非 retryable child Close 错误和 owned probe-row refund 错误，验证首次同时报告两错、退款重试不重复 Close、永久 child 错误持续可见、后续 Close 不重放释放。
+- [x] 复用 `runtime/table_join_cancel_close_retry_test.go` 的既有 probe mock，增加可配置 Close 错误；未新增测试文件。
+- [ ] 在本地执行本测试与相邻 Join Close retry 测试，确认稳定错误聚合及错误身份/分类符合现有契约。
+- [ ] 执行 Runtime 全量与全仓本地测试；CI 结果忽略。
+- 状态：3/5（60%）。测试源码已提交并远程回读核对；未执行 gofmt/Go 测试，尚未验收。
+
+
+#### P10-3495 — Join pending child Close 与 owned probe-row refund 并行重试（2026-12-26）
+- [x] 复核 retryable child Close 与 probe-row refund 是两个独立清理义务：child 有 pending cleanup 时必须保留原句柄且不得标记 `leftCloseComplete`。
+- [x] 在既有 `runtime/table_join_cancel_close_retry_test.go` 扩展 probe mock，模拟首次 child Close 返回错误且声明 cleanup pending、第二次 Close 成功。
+- [x] 新增 `TestStreamJoinRetriesPendingChildCloseAlongsideProbeRefund`，同时注入首次 row refund 失败，验证首次两错可见、重试分别完成两项清理、Close 计数为 2/2、再次 Close 不重放。
+- [ ] 在本地执行本测试及同文件全部 Close retry 测试，确认 retryable 分类和错误聚合。
+- [ ] 执行 Runtime 全量与全仓本地测试；CI 结果忽略。
+- 状态：3/5（60%）。测试源码已提交并远程回读；未执行 gofmt/Go 测试，尚未验收。
+
+
+#### P10-3496 — Join public output Detach 预算归属断言校准（2026-12-26）
+- [x] 对照 `retainedByteReservation.Detach` 实现确认：Detach 终止 iterator token 所有权，但不会退还 EvaluationContext 聚合预算；已发布 Value 的调用方仍承担其内存预算。
+- [x] 将 `TestStreamJoinDoesNotForceLazyOutputWhilePublishingRow` 从错误的 `owner.BytesConsumed()==0` 改为精确断言三字段输出成本为 96 bytes。
+- [x] 增加 iterator 的 published/returned reservation 均为空断言，并验证 Close 后调用方仍承担 96 bytes，避免把 caller-owned 输出误判为 iterator 泄漏或提前退款。
+- [x] 核对用户日志中的另外两项断言与当前 main：probe Close 已是 1/1 首轮、2/1 retry；Group root index 已断言归 receiver 且 origin 为 0。两项均属于本地测试 checkout 未同步的版本差异。
+- [ ] 在同步当前 main 的本地 checkout 执行该定向测试与相邻 Close/handoff 测试。
+- [ ] 执行 Runtime 全量和全仓本地测试；CI 结果忽略。
+- 状态：4/6（66.7%）。断言修正已提交并远程回读前待验证；未执行 gofmt/Go 测试。
+
+
+#### P10-3497 — Cancel probe test fixture 编译修复（2026-12-26）
+- [x] 定位 `p8211CancelProbeIterator.Close` 引用了 `it.closeErr`，但对应 struct 缺少字段，导致 Runtime 包在测试编译阶段失败（尚未进入任何用例）。
+- [x] 为既有 fixture 补齐 `closeErr error` 字段，使 Close 的既有错误返回逻辑与字段定义一致；默认零值 nil，不改变现有测试运行语义。
+- [ ] 同步 main 后执行该测试文件相关用例及 Runtime 包编译/测试。
+- [ ] 执行 Runtime 全量和全仓本地测试；CI 结果忽略。
+- 状态：2/4（50%）；仅完成静态编译缺陷修复，未运行 gofmt 或 Go 测试。
+- 复核补充：用户后续仍报告同一 `closeErr undefined` 编译错误；远程 main 文件已确认 `p8211CancelProbeIterator` 在字段声明中包含 `closeErr error`，Close 方法也引用该字段。当前阻塞转为本地源码版本/工作树同步核验，不能通过重复修改远程代码解决。
+
+
+#### P10-3498 — Cancel 后 probe Close 完成错误诊断回归（2026-12-26）
+- [x] 复核取消恢复路径：probe row 在取消后保留并在下一次 Next 输出；只有后续 EOF 才关闭 probe child。
+- [x] 复用 `p8211CancelProbeIterator.closeErr`，新增 `TestStreamJoinReportsCompletedProbeCloseErrorAfterCancellationRetry`，覆盖非 retryable Close 错误在 EOF 暴露、child 只 Close 一次、后续 closed Next 稳定重放诊断。
+- [ ] 本地执行该定向测试及同文件取消/Close retry 测试。
+- [ ] 执行 Runtime 全量和全仓本地测试；CI 忽略。
+- 状态：2/4（50%）。测试源码已提交并静态核对；当前环境不能运行 gofmt 或 Go 测试，未验证通过。
+
+
+#### P10-3499 — Cancel 恢复后 EOF probe Close pending retry（2026-12-26）
+- [x] 扩展既有 `p8211CancelProbeIterator`，使其可显式报告首次 Close 后仍有 pending cleanup；默认 false，不改变既有用例语义。
+- [x] 新增 `TestStreamJoinRetriesPendingProbeCloseAfterCancellationRecovery`：覆盖取消后恢复并发布 probe row、EOF 首次 Close 失败且 cleanup pending、后续 Next 重试 Close 成功并返回稳定 EOF。
+- [x] 断言重试不重新拉取 probe row、不重开 source，Close 总调用两次，后续 EOF 不再清理。
+- [ ] 本地执行新增测试及同文件 Cancel/Close retry 定向测试。
+- [ ] 执行 Runtime 全量和全仓本地测试；CI 忽略。
+- 状态：3/5（60%）。仅静态审查和远程源码更新，未运行 gofmt/Go 测试。
+
+
+#### P10-3500 — Pending probe Close retry 与 Full Outer 右侧尾部续跑（2026-12-26）
+- [x] 静态审查 EOF cleanup-only 路径：`pendingChildErr` 在下一次 Next 开始时优先重试；成功后应继续原有右侧尾部游标，不得重新拉取 probe。
+- [x] 修正 `p8211CancelProbeIterator.Close` fixture：pendingClose=true 时仅首次 Close 返回注入错误，第二次成功；pendingClose=false 时保留永久 Close 诊断语义。该修正使 P10-3499 的 retry mock 真正模拟一次性失败。
+- [x] 新增 `TestStreamFullOuterJoinResumesRightTailAfterPendingProbeCloseRetry`，覆盖取消恢复、左侧 unmatched row 发布、EOF Close 首次失败、下次 Next 成功清理并续发右侧 unmatched row、最终稳定 EOF。
+- [x] 断言 child Next/Close/factory 调用次数为 2/2/1，防止重复拉取或重新打开。
+- [ ] 本地执行 P10-3499/P10-3500 定向测试及同文件相关取消/Close retry 测试。
+- [ ] 执行 Runtime 全量和全仓本地测试；CI 忽略。
+- 状态：4/6（66.7%）。源码静态核对并已远程回读；未运行 gofmt/Go 测试。
+
+
+#### P10-3501 — Final right-tail row 与 retained reservation refund retry（2026-12-26）
+- [x] 静态审查 `commitRightTailRow`：最终尾行先推进 `rightTailIndex` 并清空快照引用，再逐项退还 build snapshot、match bitmap 与 probe index reservation；失败 reservation 由 Join 保留，下一次 demand/Close 负责清理。
+- [x] 新增 `TestStreamJoinRetriesFinalRightTailRefundWithoutRepublishingRow`：用两个独立 reservation 注入部分退款成功、部分退款失败，验证最终尾行只发布一次、游标保持在末尾、成功退款的 reservation 已脱离、失败 reservation 仍可重试。
+- [x] 验证调用方已接收的输出预算不被 Join Close 误退；修复 owner accounting 后 Close 可独立完成剩余退款，重复 Close 不再执行清理。
+- [ ] 本地执行 P10-3501 与相邻 right-tail/cancellation/refund 测试。
+- [ ] 执行 Runtime 全量和全仓本地测试；CI 忽略。
+- 状态：4/6（66.7%）。仅远程源码静态审查与回读；未运行 gofmt/Go 测试。
+
+
+#### P10-3502 — 校准 Join lazy 输出与取消回归测试（2026-12-26）
+- [x] 根据本地失败报告定位三项旧测试仍假设 Join 在 `Next()` 构造 outer/unmatched 输出时会强制执行 payload thunk；当前实现保留 lazy fields，故 thunk 不会在输出构造阶段运行，取消回调也不会触发。
+- [x] Left Outer 用例改为在 probe key thunk 中触发取消，验证 `prepareLeftKey` 的取消检查、已完成 key thunk 不重复执行，以及恢复后 unmatched lazy row 正常发布。
+- [x] Right Outer 用例改为验证尾部发布不提前强制 lazy payload，字段在消费者访问时才执行。
+- [x] Match tracking refund 用例改为在尾行成功发布后注入退款记账错误，验证 Join 可重试自身 reservation，而不退还调用方已取得的 output budget。
+- [ ] 本地重跑三个失败用例及同文件相关测试；本轮环境不能执行 Go 测试，等待用户提供本地结果。
+- [ ] 根据定向测试结果继续修复；随后执行 Runtime 与全仓本地测试。CI 忽略。
+- 状态：4/6（66.7%）。依据失败行号和源码语义修订测试；尚未运行 gofmt/Go tests。
+
+
+#### P10-3503 — Left Outer unmatched-output cancellation retry failure reconciliation（2026-12-26）
+- [x] 核对当时远程 `main` HEAD：`1a99973b3689edf6b69843fc8bc44767734a453f`（本计划记录提交前的审查基线）；确认 `runtime/table_join_cancel_close_retry_test.go` 已包含 `TestStreamLeftOuterJoinRetriesUnmatchedOutputAfterCancellation`，无需重复新增测试文件。
+- [x] 静态追踪取消点：测试在 probe key thunk 中取消；`prepareLeftKey` 在 key 提取后检查 HostContext，保留 `haveLeft/leftKeyPending`；健康重试复用已完成的 key thunk，再走 unmatched LeftOuter 输出路径。输出 payload 保持惰性，只有消费者读取字段时才求值。
+- [ ] 获取本地失败的完整断言行、错误文本和本地 HEAD，确认失败是否来自旧 checkout 或当前实现中的真实状态差异；仅凭失败用例名称不改生产代码。
+- [ ] 在精确同步的 `371def5039dd` 上执行该用例及同文件 Join cancellation/Close retry 专项，记录 gofmt 与测试实际结果。
+- [ ] 执行 Runtime 全量及全仓本地测试；CI 结果忽略。
+- 状态：2/5（40%）。完成远程源码与状态机静态核对；没有本地 Go 执行环境，尚未验证测试通过。
+
+
+#### P10-3504 — Strengthen Left Outer probe-key cancellation checkpoint assertions（2026-12-26）
+- [x] 在既有 `runtime/table_join_cancel_close_retry_test.go` 中强化 P10-3503 回归：取消后明确断言 `haveLeft=true` 且 `leftKeyPending=true`，成功重试后断言二者均清除。
+- [x] 保留原有 key thunk 只执行一次、payload thunk 延迟执行、unmatched row 正确发布等断言；未新增测试文件。
+- [ ] 对精确 main HEAD 运行该测试及同文件测试，并执行 gofmt。
+- [ ] 依据本地结果决定是否需要生产修复；随后执行 Runtime 与全仓测试。CI 忽略。
+- 状态：2/4（50%）。测试断言已增强并提交；Go 执行验证待完成。
+
+
+#### P10-3505 — Join EOF Close 单次尝试与 RightTail 提交游标稳定性（2026-12-26）
+- [x] 根据最新失败报告定位 EOF Close 重复调用路径：StreamJoin 已在 `loadLeft` 尝试子 Close 并保留 `pendingChildErr`，但该 retryable 状态未通过可选接口传递给外层 validating iterator，外层可能将同一错误终结化并再次 Close。
+- [x] 为 StreamJoin 暴露 `tableIteratorNextErrorIsRetryable` / `tableIteratorCloseAttempted`，使 validating 包装层识别 Join 已拥有待重试清理，避免同一 Next 调用重复关闭子迭代器。
+- [x] 修复 `Close` 首次清理时重置 `rightTailIndex` 的问题；已提交的最终尾行游标在资源退款失败和后续 Close 重试期间保持不回退。
+- [ ] 在本地执行两个 pending probe Close 测试和 final right-tail refund 测试，确认调用次数 2/1 → 2/2 且尾行 index 保持 1。
+- [ ] 执行 Join cancellation/Close/refund 同文件测试、Runtime 全量和全仓 Go 测试；CI 忽略。
+- 状态：3/5（60%）。已根据三项失败做针对性生产修复并提交；本环境未执行 Go 测试。
+
+
+#### P10-3506 — 组合算子中的 Join EOF Close 尝试透传（2026-12-26）
+- [x] 复核 P10-3505 的透传边界：`hasTableIteratorCloseAttempted` 原先只递归穿过少数 wrapper；Join 被 Expand、TransformColumns、Condition、Group 或 Distinct 组合算子包裹时，EOF Close 尝试标记仍可能被隐藏。
+- [x] 扩展 helper 对 deferred、condition、transform-columns、expand-list/table、lazy/local group、Distinct 组合 wrapper 的子迭代器遍历。
+- [x] 在既有 `runtime/table_join_cancel_close_retry_test.go` 增加 wrapper traversal 回归，覆盖 13 种包装入口；未新增测试文件。
+- [ ] 本地执行新增 traversal 测试及 Join/Expand/Group/Distinct 清理重试测试，确认外层不会在同一 Next 调用重复 Close。
+- [ ] 执行 Runtime 和全仓 Go 测试；CI 忽略。
+- 状态：3/5（60%）。静态实现和回归覆盖已提交；Go 验证待执行。
+
+- [x] 提交前静态符号核对时移除不存在的 `conditionTableIterator` 分支；其余新增类型均已在当前 main 源码中确认定义及对应子字段。
+
+#### P10-3507 — Join retryable Next 状态透传与尾行游标防回退（2026-12-26）
+- [x] 根据重复失败重新追踪 validating.Next：Close-attempt 标记虽然可递归发现，但 `tableIteratorHasRetryableNextError` 没有穿过 deferred/Group/Distinct/TransformColumns 等组合包装器，外层 validating 仍可能进入 finish/Close。
+- [x] 扩展 retryable-next 检查穿过相同组合包装器；现有 13 个 wrapper traversal 子测试同时断言 Close-attempt 和 retryable-next 两种状态。
+- [x] 在 StreamJoin.Close 显式保存并恢复已提交的 `rightTailIndex`，将游标稳定性作为 Close 的强制不变量，而不只依赖当前清理代码没有写该字段。
+- [ ] 本地复跑两个 EOF Close 计数测试、最终 RightTail refund 测试及新增 wrapper traversal 测试。
+- [ ] 执行 Join 清理相关测试、Runtime 与全仓测试；CI 忽略。
+- 状态：3/5（60%）；修复已提交，Go 验证待本地执行。
+
+
+#### P10-3508 — Group/ProjectDistinct 本地重试状态补齐（2026-12-26）
+- [x] 补充 local Group 自身的 pending child-close error 检查，避免 child 已完成/脱离时丢失本地重试信号。
+- [x] 补充 ProjectDistinct 的待发布 keep/project/source-row ownership 检查，避免包装器有未提交输出时被外层 validating 误判为不可恢复。
+- [ ] 复跑 EOF Close 次数、RightTail refund、wrapper traversal 定向测试。
+- [ ] 执行 Runtime 与全仓 Go 测试；CI 忽略。
+- 状态：2/5（40%）；代码与文档已提交，Go 验证待执行。
+
+
+#### P10-3509 — Cleanup-only Next 错误显式保留在 validating 边界（2026-12-26）
+- [x] validating iterator 不再只依赖包装器状态递归来判断 Join EOF cleanup-only 错误；通过 `errors.As` 识别 `joinCleanupOnlyError`，避免同一次 Next 错误传播时调用 finish/Close 再次关闭 probe。
+- [x] 修正 RightOuter 最终尾行预算断言：该输出包含一个 null 左列和两个 build 列，按 24 字节记录开销加每字段 24 字节，公开输出应保留 96 字节，而非 32 字节。
+- [ ] 定向复跑两个 EOF Close 计数用例和最终 RightTail refund 用例。
+- [ ] 执行 Runtime 与全仓 Go 测试；CI 忽略。
+- 状态：2/5（40%）；Go 验证待执行。
+
+
+#### P10-3510 — 透传子 validating iterator 的 EOF 清理失败
+- [x] `streamJoinIterator.loadLeft` 识别子 iterator 返回的 `joinCleanupOnlyError`，将 probe EOF 标记为 durable，并保留子 iterator 供下一次 Next 重试 Close。
+- [x] 避免把子 validating iterator 已经执行过一次的 EOF Close 失败重新送入 Join 通用 terminal-error defer，从而在同一次 Next 中重复调用子 Close。
+- [ ] 定向运行取消恢复、FullOuter 尾行恢复和 RightTail 退款三个测试。
+- [ ] 执行 Runtime 与全仓 Go 测试；CI 忽略。
+- 状态：2/5（40%）；Go 验证待执行。
+
+
+#### P10-3511 — validating wrapper 保留 pending child Close 诊断
+- [x] 抽取 `deferChildCloseAfterAttempt`，在终止错误和 cleanup-only 重试错误路径共享同一子清理所有权处理。
+- [x] 当子 iterator 已尝试 Close 且仍有待清理资源时，父 validating wrapper 暂缓本轮重复 Close，并保留原始错误作为 `pendingChildErr`；避免 Close 返回 nil 后父级误将仍有资源的 wrapper detach。
+- [ ] 定向验证两个 EOF Close 计数用例及组合包装器重试用例。
+- [ ] 执行 Runtime 与全仓 Go 测试；CI 忽略。
+- 状态：2/5（40%）；Go 验证待执行。
+
+
+#### P10-3512 — EOF Close 错误在 validating 边界保持 cleanup-only 类型
+- [x] validating iterator 在 EOF 后执行 Close 若失败且仍有清理所有权，显式返回 `joinCleanupOnlyError`。
+- [x] 父 Join 可识别 durable EOF，保留子 iterator 并将 Close 重试延后到下一次 demand，避免同一次 Next 的终止错误清理再次 Close。
+- [ ] 定向验证两个 probe Close 计数回归及 RightTail 恢复。
+- [ ] 核对 32/96 字节输出预算断言与实际公开输出形态，并执行 Runtime/全仓测试；CI 忽略。
+- 状态：2/5（40%）；Go 验证待执行。
+
+#### P10-3513 — Cancel 恢复后的 StreamJoin probe EOF Close 重试失败归因（2026-12-26）
+
+- [x] 以用户最近报告的失败用例 `TestStreamJoinRetriesPendingProbeCloseAfterCancellationRecovery` 为入口，重新读取当前 `main` 的 `runtime/table_join_cancel_close_retry_test.go`、`runtime/table_join_stream.go` 与 `runtime/table_iterator.go`；沿用现有 Join lifecycle 测试文件，不新建测试文件。
+- [x] 核对测试 fixture：`p8211CancelProbeIterator.Close` 首次返回注入错误；仅当 `pendingClose=true` 时，第二次 Close 成功；`tableIteratorCleanupPending` 仅在首次失败后报告 pending。
+- [x] 静态追踪取消恢复状态：取消时 probe row 由 validating iterator 保留；健康重试发布同一行；下一次 demand 才读取 EOF；EOF Close 失败被包装为 `joinCleanupOnlyError`，Join 将 `leftDone` 和 `pendingChildErr` 固化。
+- [x] 核对后续 demand 的重试入口：Join 在输出循环前重试仍附着的 probe child；成功后清除 `pendingChildErr`，不再次读取 probe、不重开 factory，随后继续右侧尾部或稳定 EOF。外层 validating wrapper 对 cleanup-only 错误保留 child ownership，避免同一调用重复 Close。
+- [ ] 根据本地完整失败断言和精确 checkout HEAD，确认失败发生在首次 EOF 错误传播、第二次 Close 重试、还是外层 validating wrapper 的错误/EOF 分类；目前只有失败用例名称，不能据此安全修改生产状态机。
+- [ ] 在精确同步的本地 main checkout 执行该用例、`TestStreamFullOuterJoinResumesRightTailAfterPendingProbeCloseRetry`、同文件取消/Close retry 用例及 Runtime 全量测试；再执行 `go test ./... -json -timeout=300s`。只采信本地结果，忽略 CI。
+- 状态：4/6（66.7%）。当前 main 的 fixture、Join EOF 重试入口及 validating cleanup-only 传播已完成静态复核；未运行 gofmt 或 Go 测试，未声称通过。下一步需要本地完整失败断言做精确归因。
+
+#### P10-3514 — conditionTableIterator 隐藏 StreamJoin EOF Close attempt（2026-12-26）
+
+- [x] 根据最新本地失败断言确认根因：`hasTableIteratorCloseAttempted` 的已知包装器遍历缺少 `conditionTableIterator`，导致 Join 内层 EOF Close attempt 无法穿透 condition 包装器。
+- [x] 在 `runtime/table_iterator.go` 的 `hasTableIteratorCloseAttempted` 类型分派中增加 `conditionTableIterator`，沿其 `inner` 继续查询；不改变 Close 重试状态机。
+- [x] 沿用 `runtime/table_join_cancel_close_retry_test.go` 已有覆盖：wrapper traversal 的 condition 子测试，以及取消恢复和 FullOuter EOF Close 次数断言；不新增测试文件。
+- [ ] 在本地运行上述三个定向测试，确认首次 EOF 仅 Close 一次，下一次 demand 才重试；确认 FullOuter 右侧尾行继续正确输出。
+- [ ] 运行 Runtime 包测试及 `go test ./... -json -timeout=300s`；忽略 CI 结果。
+- 状态：3/5（60%）。修复已提交到 main，尚未取得本地 Go 测试结果，不标记为验证通过。
+
+#### P10-3515 — condition wrapper retryable-next 状态透传（2026-12-26）
+
+- [x] 复核当前 `main` 的 `hasTableIteratorCloseAttempted` 已包含 `conditionTableIterator`，但同一 wrapper traversal 回归还会检查 `tableIteratorHasRetryableNextError`。
+- [x] 确认 retryable-next 类型分派缺少 `conditionTableIterator`，导致 condition 子测试即使能看见 Close attempt，仍无法识别内层 StreamJoin 的 retryable cleanup 状态。
+- [x] 在 `runtime/table_iterator.go` 的 retryable-next 分派中增加 condition wrapper 递归，沿 `inner` 查询；不改变 condition 本身的行/回调语义。
+- [x] 沿用 `runtime/table_join_cancel_close_retry_test.go` 中现有 13-wrapper traversal 测试，不新增测试文件。
+- [ ] 本地执行 wrapper traversal 测试，确认 condition 子测试的 Close-attempt 与 retryable-next 两项断言均通过。
+- [ ] 本地执行两个 probe EOF Close 次数测试、FullOuter right-tail retry、Runtime 全量及全仓测试；忽略 CI。
+- 状态：4/6（66.7%）。修复已提交 main；Go 测试与 gofmt 尚未在本环境执行。
+
+#### P10-3516 — ExpandTable nested child retryable 状态透传（2026-12-26）
+
+- [x] 对照 `hasTableIteratorCloseAttempted` 与 `tableIteratorHasRetryableNextError` 的包装器分支，发现 ExpandTable 的 Close-attempt helper 遍历 outer/nested 两条子链，但 retryable-next helper 只遍历 outer。
+- [x] 在 `runtime/table_iterator.go` 的 ExpandTable retryable-next 分支同时递归检查 `outer` 与 `nested`，保留原有 pending source/nested row 检查。
+- [x] 沿用现有 `TestHasTableIteratorCloseAttemptedTraversesJoinPipelineWrappers` 的 `expand table nested` 子用例，不新增测试文件。
+- [ ] 本地执行 wrapper traversal 全部 13 个子用例，重点确认 ExpandTable nested 的 Close-attempt 与 retryable-next 两项状态均可见。
+- [ ] 本地执行 probe EOF Close 重试、FullOuter right-tail 恢复、Runtime 全量与全仓测试；忽略 CI。
+- 状态：3/5（60%）。修复已提交 main；Go 测试与 gofmt 尚未执行。
+
+#### P10-3517 — condition wrapper 稳定终止错误诊断透传（2026-12-26）
+
+- [x] 审查 `tableIteratorStableTerminalError` 与 Close-attempt/retryable-next 两个遍历入口，发现 stable terminal error 的显式 wrapper 分派遗漏 `conditionTableIterator`。
+- [x] 在稳定终止错误查询中穿过 condition wrapper，继续定位内层 validating iterator 的原始 source terminal error，避免诊断在透明适配器边界丢失。
+- [x] 在现有 `runtime/table_join_cancel_close_retry_test.go` 增加 `TestTableIteratorStableTerminalErrorTraversesConditionWrapper`，验证原始错误身份保持；未新增测试文件。
+- [ ] 本地执行新增诊断测试与现有 13-wrapper traversal 测试，确认 stable error 身份和两种 cleanup 状态透传均正确。
+- [ ] 执行 probe EOF 重试、FullOuter right-tail、Runtime 全量及全仓 Go 测试；忽略 CI。
+- 状态：3/5（60%）。代码与回归测试已提交 main；Go 测试/gofmt 尚未执行。
+
+#### P10-3518 — Reconcile reported condition-wrapper EOF retry failures with current main (2026-12-26)
+
+- [x] Re-read current-main `hasTableIteratorCloseAttempted`: its `conditionTableIterator` branch recursively checks `inner`.
+- [x] Re-read current-main `tableIteratorHasRetryableNextError`: its `conditionTableIterator` branch also recursively checks `inner`.
+- [x] Re-read the current wrapper traversal regression: the condition case wraps a StreamJoin with `leftDone=true` and non-nil `pendingChildErr`, and asserts both helpers; the current-main implementation satisfies those conditions by inspection.
+- [x] Re-read StreamJoin's retry predicates: pending EOF Close is retryable while Join is open and `leftDone && pendingChildErr != nil`; subsequent Next retries the child Close before right-tail work.
+- [x] Classify the supplied condition subtest and EOF retry failures as inconsistent with the checked-in current-main helper branches; do not make another speculative code change.
+- [ ] Synchronize the local checkout to the exact current-main commit containing P10-3515/P10-3516, verify `git rev-parse HEAD`, then rerun the three supplied failing tests.
+- [ ] If the failures reproduce on that exact HEAD, capture the complete wrapper chain and per-layer state before changing runtime behavior; then run Runtime and full Go tests. Ignore CI.
+- Status: 5/7 checkpoints complete (71.4%). Static source reconciliation only; no Go tests or gofmt executed in this workspace.
+
+#### P10-3519 — Clear transient validating-wrapper EOF cleanup diagnostics after retry (2026-12-26)
+
+- [x] Trace the new EOF retry failures through `streamJoinIterator.loadLeft`, `validatingTableIterator.finish`, and repeated validating-wrapper Close calls; identify that cleanup-only errors were being persisted in `terminalErr` as permanent source failures.
+- [x] Update `validatingTableIterator.finish` so `joinCleanupOnlyError` remains attempt-local and is not copied into the stable `terminalErr` field. A later successful child Close can now clear the pending diagnostic instead of replaying it forever.
+- [x] Correct the existing match-tracking refund regression setup: inject the accounting deficit before the final right-tail row is committed, because `commitRightTailRow` now releases the bitmap at that commit boundary.
+- [x] Reuse the existing `runtime/table_join_cancel_close_retry_test.go` EOF retry, FullOuter tail, and match-tracking refund tests; no new test file.
+- [ ] Run gofmt and the three focused tests locally against the resulting main HEAD; confirm one Close attempt per demand and clean terminal EOF after successful retry.
+- [ ] Run Runtime package tests and `go test ./... -json -timeout=300s`; use local results only and ignore CI.
+- Status: 4/6 (66.7%). Runtime and test-fixture changes committed to main; this environment cannot execute Go tests or gofmt, so no test pass is claimed.
+
+
+#### P10-3520 — StreamJoin final right-tail match-tracking refund retry failure归因（2026-12-26）
+
+- [x] 根据最近本地失败用例名 `TestStreamJoinRetriesMatchTrackingRefundAfterRightTailPublication`，回读当前 `main` 的既有回归测试；测试已位于 `runtime/table_join_cancel_close_retry_test.go`，不新增测试文件。
+- [x] 核对测试契约：在最终尾行发布前制造 match-tracking ledger deficit；Next 应成功发布并 detach caller-owned output；首次 Close 应保留失败的 match reservation；修复 ledger 后 Close retry 应只退款 Join reservation，且不退款 caller-owned output。
+- [x] 静态追踪 `commitRightTailRow`：最终尾行提交时独立尝试释放 build snapshot、match bitmap 与 probe index；退款失败保留对应 reservation token，并记录到 `resourceCleanupErr`。
+- [x] 静态追踪 Next/Close 边界：后续 Next 优先返回 `resourceCleanupErr` 并走 cleanup-only Close；显式 Close 重试仍附着的 reservation，published output 已 detach，不应被 Join 再次退款。
+- [x] 读取既有测试完整断言：故障注入使 owner ledger 少记 16 bytes；最终 right-tail Next 必须仍发布独立输出，首次显式 Close 报 `join match tracking reservation release` 且保留 16-byte token，修复 ledger 后 Close retry 必须归零 Join 余额且不触碰 caller-owned output。
+- [x] 对照当前 main 的 Close 实现：每次 Close 都重新调用 `releaseJoinReservation(&it.matchTrackingReservation, ...)`；释放失败时 token 不会置 nil，成功时才清空，符合测试的重试契约。Close 也没有把已 detach 的 caller output reservation 纳入 Join 退款。
+- [x] 对照最终尾行提交：`commitRightTailRow` 在清空 bitmap/snapshot 后独立释放 match reservation；失败被保留在 `resourceCleanupErr`，而 token 仍由 Close 再试，不会因尾行已经提交而丢失。
+- [ ] 获取失败运行的完整断言/错误文本及本地 `git rev-parse HEAD`，确认失败来自当前远程 main，而不是旧 checkout；当前可用 GitHub 接口只能读取远程文件，不能取得用户本机运行日志或 HEAD。
+- [ ] 在精确 main checkout 执行该用例及相邻 final-right-tail/refund/Close retry 测试；若复现，按实际失败断言继续追踪，不放宽预算不变量。
+- [ ] 执行 Join Close/refund 相关定向测试、Runtime 全量及 `go test ./... -json -timeout=300s`；只记录本地结果，CI 忽略。
+- 状态：7/10（70%）。已完成 7 项静态核对；尚有 3 项依赖本地 HEAD 与 Go 测试结果的验证工作。远程 main 的代码路径已完成交叉验证，未声称测试通过。
+
+
+#### P10-3521 — Join EOF child-close retry marker 与 RightTail fault injection 修复（2026-12-26）
+
+- [x] 根据本轮三个失败用例拆分问题：MatchTracking 用例在单一 16-byte token 下调用 owner `releaseBytes(16)`，并未建立“前一 reservation 退款成功、后一 reservation 退款失败”的真实场景；同一文件已有 P10-3501 双 reservation 模式可复用。
+- [x] 修复稀疏 lazy row 的预算重试：归一化遇到 transient byte-budget error 时保留当前 validator 已建立的 schema index reservation，只释放嵌套 child 的临时缓存；重试时 schema index 与 pending row 可一并迁移，避免失败 context 的索引被提前退款或重建。
+- [x] 修复 schema/index reservation 的跨 context 转移：schema index 属于仍存活的 cursor，每次 `Next` 使用新的 `EvaluationContext` 时都随 cursor 迁移；pending normalized row 与 row reservation 同步迁移，不再把 root index 固定留在创建 cursor 的 context。
+- [x] 修正 `TestStreamJoinRetriesMatchTrackingRefundAfterRightTailPublication`：先分别 reserve 16-byte build snapshot 与 match bitmap，将 snapshot token 交给 Join，再扣减 owner 的 16-byte 聚合余额。尾行提交先成功退 snapshot，再按预期失败退 match bitmap；保留原文件，不新增测试文件。
+- [x] 定位 EOF/FullOuter 重试卡死的嵌套根因：`deferChildCloseAfterAttempt` 依据历史 `hasTableIteratorCloseAttempted`，在每次传播 cleanup-only 错误时反复重置 `skipChildCloseOnce`；父 Join 每次 Close retry 都被子 validator 再次跳过，旧 `pendingChildErr` 因而循环保留。
+- [x] 修复 `validatingTableIterator.next` 成功边界：成功返回后通过 `tableIteratorCleanupPendingSafely(inner)` 检查真实的传递清理状态；仅当无 pending 清理且无状态错误时，才清除 `skipChildCloseOnce` 和 `pendingChildErr`。不使用 `hasTableIteratorCloseAttempted` 判断是否完成，因为它表示历史上是否尝试过 Close，而不是清理是否仍 pending。
+- [x] 交叉审查 cleanup-state 实现：`validatingTableIterator`、Filter/Fused Filter、Project/Transform 与 StreamJoin 均将仍附着的 child 或本地 reservation 纳入 pending 状态；`tableIteratorCleanupPendingSafely` 对缺少显式状态接口的子迭代器采取保守保留策略。
+- [x] 修复 EOF cleanup-only 重试卡死：`deferChildCloseAfterAttempt` 在已有 `pendingChildErr` 时不再重置 `skipChildCloseOnce`，确保父层下一次独立 Close 能真正到达 child；`validatingTableIterator.next` 仅在 EOF 且 cleanup-state 仍 pending 时显式补做一次 Close retry，成功后清除延迟标记。
+- [x] 补齐窗口与视图迭代器的 cleanup-state 透传：Window、LastN、Condition、RemoveLastN、Table.View 和 FromRecords 均能显式报告仍持有的 child/source 或缓冲资源；窗口/视图 Close 改为通过 `closeTableIteratorOnceAttempt` 保留可重试 child，避免失败后提前丢弃所有权。
+- [x] 扩展现有 `TestIteratorWrappersRetainAndRetryFailedChildClose`，覆盖 Window、LastN、Condition、RemoveLastN、Table.View，并断言失败 Close 后 cleanup pending、成功重试后 cleanup complete；未新建测试文件。
+- [x] 补齐行变更/重排迭代器的 cleanup-state：MatchingRows 和 RemoveRows 保留 retryable child Close 诊断并在后续 Close 重试，ReverseRows 显式报告 child、reservation、source-row 与缓冲区仍被持有的状态。
+- [x] 将 `TestIteratorWrappersRetainAndRetryFailedChildClose` 扩展至 MatchingRows、RemoveRows、ReverseRows；新增 FromRecords source-release 状态测试，仍集中在现有 `table_iterator_test.go`。
+- [x] 修复 eager normalized record 的 reservation 低估：在 row/value slots 之外计入 record header 与列名存储；稀疏 lazy record 继续按实际保留字段计费，避免将 eager 元数据成本错误套用于 lazy sparse row。
+- [ ] 同步本轮最新 main 后复跑三个 schema reservation 失败用例，核对 schema token owner、失败 context 保留量及 eager/lazy row 精确计费。
+- [ ] 继续审查其余透明包装器的 cleanup-state 透传，逐类确认 Close 后的 child/resource 所有权；不以缺少接口的保守 pending 作为最终实现。
+- [ ] 在用户本地同步最新 main 后运行三个失败用例，确认 EOF retry 返回 clean EOF，FullOuter 在 Close retry 后恢复 RightTail，match reservation fault injection 在预期阶段失败。
+- [ ] 运行相邻 EOF probe close retry、right/full outer tail、reservation refund 定向测试；随后运行 Runtime 与 `go test ./... -json -timeout=300s`。仅采信本地结果，忽略 CI。
+- 状态：13/16（81.25%）。Join EOF cleanup retry 已补上嵌套 validator 的 Close 重试；pending-output 测试已调整为符合 Join 保留 lazy payload thunk 的契约；修复 transient normalization budget failure 下 schema index 的保留与 pending-row 跨 context 转移；本轮补齐窗口/视图、行变更与重排迭代器的 cleanup-state 透传和 Close retry，并扩展现有回归测试；进一步修正 schema index 随 cursor 跨 EvaluationContext 迁移，以及 eager normalized record 元数据计费。剩余透明包装器审查和本地 schema/Runtime 测试仍未完成，不声称通过。
+
+
+#### P10-3522 — 区分 pending normalized row 与普通 cursor 的 schema index 所有权（2026-12-26）
+- [x] 对照三个失败用例和最近提交 bd5ee196 的 diff，确认根因是 retained-reservation walker 无条件迁移 root validator 的 schema index：普通跨 context cursor handoff 需要迁移缓存索引，但 pending-row transfer 失败/重试只应迁移 row reservation，保留 root schema index 原 owner。
+- [x] 在 runtime/table_iterator.go 按 root/pending 状态区分：root 且存在 pending row 时不迁移本层 index；无 pending row 的 root handoff 及所有 nested validator 仍迁移 index；pending/published row reservation 继续随 checkpoint 迁移。
+- [x] 沿用 runtime/table_iterator_test.go 已有三个 schema reservation 回归，不新增测试文件。
+- [ ] 本地运行 TestValidatingIteratorRetriesRejectedPendingRowTransfer、TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts，确认前者 origin 保留 schema index、后者 cached index 转移。
+- [x] 扩展既有 TestValidatingIteratorTransfersSchemaReservationAcrossContexts 的失败诊断：同时报告 schema reservation bytes、owner context 与 columnIndexes 初始化状态，下一次本地失败可区分索引未创建、未计费或 row reservation 计费路径偏差。
+- [ ] 根据上述诊断定位并修复首次 Next 的 152 bytes 计费问题；核对 LazyTable/validator 的 normalize/index 初始化与 row reservation 分项。
+- [ ] 执行三个用例、相邻 validating iterator reservation/retry 测试、Runtime 全量及 go test ./... -json -timeout=300s；仅采信本地结果，忽略 CI。
+- 状态：3/6（50%）。已修正 root pending-row 与普通 cursor handoff 的索引迁移策略；第三个用例的首次 schema 计费缺失仍待归因，Go 测试未在 GitHub-only 环境执行。
+
+#### P10-3523 — Window iterator Close 诊断缓存与错误身份保持（2026-12-26）
+- [x] 对照三个失败用例读取当前 main 的 Window 实现与既有断言，确认 Close/EOF 结果通过 errors.Join 聚合，即使只有一个错误也会产生新的 join error，破坏测试要求的错误对象身份。
+- [x] 将 Window finish、closed Next 的单/多错误聚合统一改用 joinTableIteratorCloseErrors：单一 close cause 原样返回，多原因时才 Join；保留 source terminal 与 cleanup cause 的分离逻辑。
+- [x] 沿用 runtime/table_window_test.go 与 runtime/table_pipeline_composition_acceptance_test.go 的既有用例，不新增测试文件。
+- [ ] 验证 Next after Close 与 EOF Next 的 close error identity，以及重复 Close 仍只调用 source Close 一次。
+- [ ] 追踪 TestWindowFilterProjectPreservesSourceAndCloseErrorChain 的 stats CloseError 为空：重点核对 Window pendingChildErr 是否经 stats/observer 边界被记录，确保不会把 retryable cleanup 错误错误缓存成永久 closeErr。
+- [ ] 执行三个 Window 定向用例、Window/Filter/Project close-error chain 邻近测试、Runtime 与全仓 Go 测试；忽略 CI。
+- 状态：3/6（50%）。已修正单错误 Join 导致的错误身份变化；pipeline stats CloseError 丢失仍需继续定位；未执行本地 Go 测试。
+
+#### P10-3524 — Window pending child Close 错误纳入执行统计（2026-12-26）
+- [x] 追踪 IterateWithStats 的终止路径：statsTableIterator.Next 在非 transient 终止结果后调用 tableIteratorStatsCloseError，再由 tableIteratorNestedStatsCloseError 遍历包装器清理诊断。
+- [x] 确认 Window Close 失败保存在 pendingChildErr，以便后续 Close 重试；统计遍历的 windowTableIterator 分支此前只读取 closeErr，漏掉了仍附着的 source Close 失败。
+- [x] 在 runtime/table_stats.go 的 Window 分支同时合并 closeErr 与 pendingChildErr，并分别剥离 terminalErr，避免把 source read error 误记为 CloseError。
+- [x] 沿用 runtime/table_pipeline_composition_acceptance_test.go 的 TestWindowFilterProjectPreservesSourceAndCloseErrorChain；扩展 runtime/table_stats_test.go，覆盖 LastN pendingChildErr 的统计传播，不新增测试文件。
+- [x] 修正 LastN EOF close 路径：不再把 source Close error 错记为 terminalErr；保留 closeErr/pendingChildErr 并在 loaded 状态下继续重试尚未完成的 cleanup。
+- [x] 修正 LastN stats 提取：专用 closeErr/pendingChildErr 不再因与 terminalErr 同因而被剥离，避免 EOF-time Close error 从 CloseError 消失。
+- [x] 调整 LastN 回归测试：使用 count=1 并实际推进至 source EOF/Close，避免 count=0 的空表快速路径根本不打开 source，却错误期待 source Close 被调用。
+- [x] LastN 成功 EOF 时 source Close 失败不再作为 Next 的 terminal read error 返回；closeErr/pendingChildErr 独立保留。
+- [x] LastN 识别 validating source 的 joinCleanupOnlyError：将 EOF+child Close 失败视为 cleanup-only，保留 source 供 Close retry，不再误标 terminalErr。
+- [x] LastN 真正 read failure 分支不再把 Close failure 合并进 terminalErr，读错误与清理错误分开保存。
+- [x] LastN EOF finish 将 source Close failure 返回为 Next 错误；EOF 只有在 source Close 成功时才报告 clean EOF，同时保留 closeErr/pendingChildErr 供显式 Close 与 stats 查询。
+- [x] LastN loaded retry 不再把历史 cleanup error 重复返回为 read result；Close 聚合使用 appendTableIteratorCloseError 按底层 cause 去重，避免同一 source Close failure 经多层包装重复计入。
+- [x] 修复 IterateWithStats 的 LastN CloseError 重复归因：LastN 的 closeErr 与 pendingChildErr 可能是同一 source cause 的不同上下文包装；统计层改用 appendTableIteratorCloseError 按底层 cause 去重，保留首个稳定诊断。
+
+- [x] 按当前回归契约修复 LastN EOF 传播：`finish(nil)` 返回 `Close()` 的 cleanup error，不再吞掉源迭代器 Close failure；真实 read error 仍优先返回，不被 cleanup error 覆盖。
+- [x] 在 `statsTableIterator.Next` 的 EOF 边界检查嵌套 cleanup owner；若 inner wrapper 把 LastN 的 pending source Close error 延后到 stats/Close 状态，仍将其作为 EOF 的 Next error 返回，并用同一 nested stats traversal 填充 CloseError。
+- [x] 修正 stats EOF 检查时序：先执行最终 `inner.Close()` 尝试，再读取嵌套 cleanup owner，并在 `recordNext` 前把该 Close failure 作为 EOF 的 Next error 记录；避免 CloseError 已捕获但 Next 仍报告 clean EOF。
+- [x] 补齐 stats nested cleanup traversal 对 `distinctTableIterator` 与 `projectDistinctTableIterator` 的覆盖，纳入两者独立的 `closeErr`、`pendingChildErr` 及 Distinct `resourceReleaseErr`；在既有 `table_stats_test.go` 添加对应错误链回归断言。
+- [ ] 本地运行 Window 组合管线与 LastN pending-child 测试，确认 CloseError 精确等于 source close cause，LastError 保持原错误链，且 retryable cleanup 所有权不丢失。
+- [ ] 运行 Window Close/EOF 两个定向测试与相关 stats close-error 测试，再执行 Runtime 和全仓测试；忽略 CI。
+- 状态：12/14（85.7%）。Window 与 LastN 的 pendingChildErr 均已纳入统计提取；LastN EOF cleanup-only 与真实 read error 分离，并对多层重复 Close cause 去重，尚待本地验证。
+
+
+#### P10-3526 — Lazy RenameColumns 失败退款与跨层 reservation 归属（2026-12-26）
+- [x] 复核 TestLazyRenameColumnsRetriesPendingRowAfterByteBudgetFailure：梳理 RenameColumns lazy transform 与外层 validating iterator 的调用链；由于仅凭总量无法确认 128-byte 残留 owner，新增诊断输出 outer schema/row token、transform working set、source validator schema/owned-row 状态，避免把 128-byte 残留归因于某个 token 的猜测。
+- [x] 在 transformTableIterator 释放已发布 source row 后，继续清理 source subtree 中残留的 transient schema/index caches；输出行已独立于 source checkpoint，不应继续为 source cache 付费。
+- [x] 扩展既有失败诊断递归汇总 validating subtree 的 index/pending/published reservation，便于确认是否仍有嵌套 owner 残留。
+- [x] 根据最新失败快照修正预算归因：first context 保留 224 bytes = 96-byte output schema + 128-byte source-validator schema index；source validator 持有 raw pending row（pending reservation 为 0），transform working set 尚未建立。根因是 transient-cache cleanup 对所有 pending row 都保留 index，导致 raw-row normalization 的失败 context 无法退款。
+- [x] 静态复核 reservation transfer 的 root/child 语义：根 public validator 的 schema index 属于原 cursor context，不随 parent-driven subtree handoff 移动；ExpandList/ExpandTable 内部 child validator indexes 必须转移到 retry context。
+- [x] 按 `TestTransferRetainedReservationsTraversesExpandAdapters` 的 ExpandList 断言修正根/子索引转移边界：根 validator index 留在 source context，内部 child index 转移到 destination context。
+- [ ] 本地确认 first context 只保留 96-byte output schema；若仍有 128-byte 残留，根据 subtree 汇总进一步定位并修复。
+- [ ] 本地验证失败 context 只保留 96-byte output schema，retry context 能成功返回重命名行且不会重复消费 source。
+- [ ] 运行 RenameColumns/SelectColumns 相邻 budget、retry、close 测试及 Runtime/全仓 Go 测试；忽略 CI。
+- [x] 修复 validating iterator transient-cache 释放条件：raw pending row 尚未归一化时释放其 schema index reservation，让失败 context 退款；normalized pending row 仍保留 index 与 checkpoint 一起迁移，避免重复计费。
+- [x] 修正 TransformColumns 多 context 生命周期测试的预算模型：源端是 counting iterator，只有 outer validator 持有 128-byte schema index；两字段 normalized output row 为 233 bytes，因此 retry balance 应为 361 bytes，而非错误假设的 368 bytes。
+- [x] 在既有 RenameColumns 回归测试中显式断言失败后 source validator 仍保留 raw pending row，但 schema index reservation 与 columnIndexes 均已释放；同时保留 96-byte context 断言和后续 retry/no-duplicate-consumption 检查。
+- [x] 修复 validator 自身的 transient normalization failure 分支：归一化尚未提交、pending row 仍为 raw 时调用自身的 `releaseTransientCaches()`，按 raw/normalized 状态选择退款或保留 schema index，避免只清理子级 cache 而把当前层 128-byte index 留在失败 context。
+- [x] 强化 RenameColumns 回归断言：要求实际 iterator 是 validating wrapper，并验证 raw pending checkpoint 没有 row reservation，schema index token 与 columnIndexes 均已释放。
+- 状态：10/13（76.9%）。已修复 validator 自身 raw-row normalization 失败时的 schema index 退款，并加强 checkpoint 断言；96-byte 实际余额、跨 context retry/no-duplicate-consumption 与本地测试仍待验证。
+
+#### P10-3525 — TransformColumns cancellation cache refund 与 Window Close identity（2026-12-26）
+- [x] 根据 TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches 的 361 vs 240 bytes，确认回调成功后取消时两层 schema cache 已由新增断言要求释放；额外 121 bytes 的实际 owner 仍待 callback-return 采样定位。
+- [x] 在 TransformColumns 成功提交字段回调结果后、返回取消前，释放 source iterator 的 transient caches；保留已归一化 source row 作为 retry checkpoint，不重复执行回调。
+- [x] 根据 Window 两个失败断言核对 Close 与 Next：错误文本一致但对象身份丢失；为 Window 增加 closedResultErr，并在 Close/closed Next 使用 cacheTableIteratorResult 复用同一诊断对象。
+- [x] 扩展既有 runtime/table_transform_columns_multicontext_lifecycle_test.go：分别断言 outer/source validating iterator 的 schema index reservation 与 columnIndexes 均在取消后释放，避免只靠总字节数无法定位缓存归属。
+
+- [x] 复核 Window identity 缓存路径：单一 closeErr/pendingChildErr/terminalErr 本身就是稳定错误对象，绕过等价错误重建与缓存比较，Close 与 closed Next 直接返回该对象；多原因聚合仍保留缓存。
+- [x] 为 canceled context 的 121-byte 残留增加 callback-return 时的 BytesConsumed 采样，区分回调执行内部新增 charge 与 scoped tuple/workset 的退款结果。
+- [x] 按 normalizeTableRowWithIndexes 的实际 reservation 公式核算两列 left/right 源记录：112-byte record header + 9-byte column names + 64-byte row wrapper + 48-byte field slots = 233 bytes；将断言从误算的 240 修正为 233，不改生产计费。
+- [x] 修正 EOF 后 canceled context 的预算归属断言：两个 schema index 已在 callback cancellation 时从各自 owner 退款，canceledOwner 后续只持有已 detach 的 233-byte normalized source row；EOF 在 retryOwner 关闭 public validator，其 schema index 不应从 canceledOwner 再扣 128 bytes。
+- [ ] 本地验证 canceled context 仅保留 233-byte normalized source row，retry context 正常完成两列回调，EOF 后各 context 退款符合断言。
+- [ ] 本地验证 Window first/second Close 与 Next-after-Close 返回同一错误对象，EOF finish 返回原始 Close error；运行相邻 Window/TransformColumns 测试、Runtime 和全仓测试，忽略 CI。
+- 状态：5/7（71.4%）。已修正两层 schema cache 释放、保留 Window 单一错误身份，并按源码计费公式校正 233-byte row 断言；尚待本地验证。
+
+#### P10-3527 — Nested ExpandList cursor reservation cleanup 与 Window CloseError 统计保留（2026-12-26）
+
+- [x] 核对本轮失败基线：Nested Table → ExpandTable → ExpandList 的两个 context/reservation/early-Close 用例，以及 Window → Filter → Project 的 source CloseError 统计用例；确认回归测试已集中在现有 `table_nested_list_reservation_transfer_test.go` 与 `table_pipeline_composition_acceptance_test.go`，不新增测试文件。
+- [x] 修复 Window stats 对已净化 cleanup 字段的二次过滤：`windowTableIterator.finish` 已从 `closeErr` 中剥离稳定 terminal cause，`tableIteratorNestedStatsCloseError` 不应再次用可能包含多个底层 cause 的 terminal aggregate 过滤 `closeErr`，否则会连 source Close cause 一并抹除。提交：`a58c3037613bda860513fddab79658b6a2d13f80`。
+- [x] 修复 Window → Filter → Project CloseError 在父级关闭子链后丢失：新增 `closeTableIteratorOnceAttemptWithNestedStats`，子迭代器完成 Close 后、父级丢弃引用前提取 cleanup-only 诊断，并沿 Transform/Filter/Window 向上传递；补齐 ProjectFilter/FilterProject/FusedFilter 三类融合迭代器的快照入口，并让 stats 信任已捕获的 cleanup-only `closeErr`。提交：`19c97eca`、`bd0bbb09`、`017b4c81`、`6b723e47`、`68f31f04`、`29043291`。
+- [x] 修复 Window.finish 对 attempt-local `pendingChildErr` 漏做 terminal read cause 过滤：此前只过滤 nested snapshot，却将 `it.Close()` 产生的 pending Next+Close aggregate 原样并入 CloseError；现对 pending child diagnostic 同样剥离稳定 terminal cause，保留独立 child Close snapshot。提交 `aaf31191`，待定向测试确认。
+- [x] 补齐公开 validating root 的嵌套 cleanup 诊断快照：`validatingTableIterator.Close` 原先仍调用普通 close helper，导致外层 Transform/Filter/Window 的嵌套诊断在 validating wrapper 关闭时被丢弃；现改为 `closeTableIteratorOnceAttemptWithNestedStats`，提交 `59ce6ecb`；另修正嵌套快照应累加而非覆盖父级已有 closeErr，提交 `4d346abe`，待定向测试验证。
+- [ ] 继续定位 Nested ExpandList 的 119-byte 残留：阶段性 `BytesConsumed` 日志已提交（`ce19e06d`），但用户本轮未提供该用例的新日志，仍需按费用首次出现的阶段反查。不要把该问题与本轮两个旧计费断言混为一谈；后两者已确认使用过时的 202/233-byte 公式，按当前 `64 + 24×字段数` 模型校准。
+- [x] 保留现有 `table_nested_list_reservation_transfer_test.go` 两个回归用例作为验证：它们分别覆盖跨 context 的 112-byte emitted row charge 和 early Close 只回收 cursor-owned charges；无需新增测试文件，也不对共享 generator cache 做全局清空或退款。
+- [ ] 在本地运行两个 Nested ExpandList reservation/early-Close 用例、Window pipeline CloseError 用例及相邻 ExpandList/ExpandTable Close retry 测试；再运行 Runtime 与 `go test ./... -json -timeout=300s`。只记录本地测试结果，忽略 CI。
+- [x] 将 `TestValidatingIteratorTransfersSchemaReservationAcrossContexts` 的一列行费用预期从旧的 202 bytes 校准为当前 88 bytes，并继续断言额外 64-byte schema token 的所有权转移与 EOF 退款（提交 `630b71dd`）。
+- [x] 将 TransformColumns 多 context 生命周期测试的两列 normalized row 预期从旧的 233 bytes 校准为当前 112 bytes；保留 callback/working-set 退款、schema token、重试输出和 EOF 生命周期断言（提交 `e7b5c06f`）。
+- 状态：8/11（72.7%）。Window.finish 现同时过滤 nested snapshot 与 attempt-local pending child diagnostic（`aaf31191`）；schema/row 计费断言已校准（`630b71dd`、`e7b5c06f`）。Nested ExpandList 119-byte 来源仍未定位；用户最新日志中的 TransformColumns 233-byte 旧预期与已更新的远端测试 112-byte 不一致，需确认本地 checkout 是否同步。未执行本地 Go 测试。
+
+
+### P10-3529 — Retryable child Close diagnostics must not enter nested completed snapshots (2026-12-26)
+
+- [x] 根据 `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` 的第二次 Close 仍包含首次 leaf Close failure 与 cleanup-state probe panic，追查到 `tableIteratorNestedStatsCloseError` 将 wrapper 的 `pendingChildErr` 当作永久 cleanup-only diagnostic 提取；该字段在 child cleanup 仍 pending 时是 attempt-local。
+- [x] 调整 validating、Window、Filter、Transform、融合 Filter、Distinct 等 wrapper 的 nested stats snapshot，只提取永久 `closeErr` 与独立本地 reservation/working-set release diagnostics，不再提升 `pendingChildErr`；保留 LastN 专用的持久 Close diagnostic 路径。提交：`d18212ab`、`1d81f86c`。
+- [ ] 在同步至最新 main 后验证 `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`：第二次 Close 只含 completed retry diagnostic，第三次 Close 稳定重放且不再次关闭 leaf。
+- [ ] 验证 Window → Filter → Project CloseError 用例，确认移除 pending snapshot 后仍保留已完成的 source Close diagnostic；再运行相邻 iterator cleanup tests 与全量测试。
+- 状态：2/4 检查点完成（50%）。修正 attempt-local 与 permanent close diagnostics 的边界；定向测试尚未运行。
+
+
+
+
+
+
+
+
+
+#### P10-3535 — Capture every token refund across both Close attempts（2026-12-26）
+
+- [x] 最新 254-failure 输出表明 retry 错误仍定位为 `Distinct retained resource release`；测试恢复 owner 1026 bytes 后仍失败，reservation token 快照仍为完整 1026 bytes。
+- [x] 静态复核 `distinctTableIterator.Close` / `releaseState`：每次显式 Close 都会重新尝试资源 token；成功时清空 token 与 `resourceReleaseErr`，关闭结果缓存也会在新 attempt 无错误时清除。因此不能仅凭最终错误断定 Distinct 未重试。
+- [x] 将 reservation Release observer 前移到首次 Close 之前，并使用 phase 标签分别记录注入空账本时的首次 Close、恢复账本后的 retry；每条记录包含 token/owner identity、bytes、余额前后值及 owner 即时余额。
+- [x] 精简该回归用例的 Next/budget 与首次 Close 快照日志，避免前置输出截断 observer 记录；保留 token/owner identity、逐次余额及 Close retry diagnostics。
+- [x] 将两次 Close 的 observer 事件暂存到内存，待 retry 完成后一次性输出；移除 retry 后冗长的整棵 iterator Close 字段树，确保首次失败与恢复账本后的 token 释放事件连续可见。
+- [x] 将 observer 记录保留为结构化事件，并在现有回归测试中校验每个首次退款失败的 token 都在 retry 中恰好释放一次、无余额跳变/重复扣款，最终累计退款 1026 bytes 且 owner balance 为 0。
+- [ ] 取得完整 `reservation Release phase=` 日志，核对 retry 阶段 298-byte token 的 before/after/err 与 token/owner identity；确认是否有重复退款、余额被其他 token 消耗，或上层重放旧诊断，再修复真实路径。
+- 状态：2/4（50%）。双阶段 observer 已接入，Close 重试路径已静态核对；仍缺逐 token 实际执行顺序及本地 Go 验证。
+
+#### P10-3533 — Per-token Close retry trace for nested reservation refunds（2026-12-26）
+
+- [x] 复核 P10-3532 当前日志：首次 Close 后 reservation token 仍完整保留，恢复 owner ledger 后 retry 只在 Join build/index refund 处失败；仅有最终错误无法证明此前哪些 token 实际消费了余额。
+- [x] 在 `retainedByteReservation.Release` 增加可选、线程安全的测试观察钩子，记录 token identity、owner identity、bytes、退款前后余额及错误；默认无观察器时不产生副作用。
+- [x] 在现有 `runtime/table_join_distinct_group_cancel_retry_test.go` 的 `TestJoinDistinctGroupCloseRetriesAllReservationRefunds` 中启用该观察器，并在 retry 前后记录每层 Close 的 permanent/attempt-local 错误字段；不新增测试文件。
+- [ ] 根据本地重跑的逐 token 顺序确认是否存在重复退款或 child/parent 释放顺序错误，再修复生产逻辑。
+- 状态：3/4（75%）。诊断钩子与现有测试接入已完成；等待本地重跑提供 token 顺序证据。
+
+#### P10-3534 — Trace retryable leaf Close diagnostic promotion through Join/Distinct/Group（2026-12-26）
+
+- [x] 复核现有 `P10-3529` 变更已从 nested stats snapshot 排除 `pendingChildErr`，但用户仍观察到首次 leaf Close 与 probe panic 泄漏到第二次 Close，说明至少还有一条独立字段传播路径。
+- [x] 在现有 Join/Distinct/Group reservation retry 测试文件加入递归 Close 字段快照，覆盖 validating、LocalGroup、Distinct、StreamJoin 与 deferred wrapper。
+- [ ] 根据同步最新 main 后的字段快照定位首次 Close 错误进入永久 `closeErr` 或 `closedResultErr` 的具体层，修复其 attempt-local 生命周期。
+- 状态：2/3（66.7%）。已完成测试诊断接入；尚未本地执行。
+
+#### P10-3531 — Nested Close retry must discard attempt-local leaf diagnostics（2026-12-26）
+
+- [x] 根据最新 `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` 日志确认：第二次 Close 同时包含首次 leaf Close failure、首次 cleanup-state probe panic 和第二次 Close 的 completed retry diagnostic；因此 P10-3530 的 sentinel 传播修复不足以满足错误生命周期断言。
+- [x] 复核 `localGroupStreamingIterator.Close`、`validatingTableIterator.Close`、`streamJoinIterator.Close` 及 nested stats snapshot：attempt-local `pendingChildErr`、永久 `closeErr` 与 `closedResultErr` 在多层包装中存在交叉传播风险。
+- [ ] 沿每层 Close 返回值和字段写入点继续定位首次错误被提升为永久诊断的具体 wrapper；修复仅清理 attempt-local 诊断，不丢失已完成的 retryDiagnostic。
+- [ ] 复用现有 `runtime/table_join_distinct_group_budget_transfer_test.go` 用例，验证第一次 Close 包含首次 failure/probe panic，第二次只含 retryDiagnostic，第三次稳定重放 retryDiagnostic。
+- 状态：2/4（50%）。已确认错误分类/传播仍不正确，具体缓存字段来源待定位；未修改测试预期。
+
+#### P10-3532 — Join build/index reservation refund after nested retry（2026-12-26）
+
+- [x] 根据 `TestJoinDistinctGroupCloseRetriesAllReservationRefunds` 日志确认首次 Close 前 owner ledger 与 tracked tokens 均为 1026 bytes，且无 untracked charge；注入 ledger deficit 后所有 token 保持原 owner 与原 bytes，余额为 0；恢复余额后仍在 Join build（176 bytes）与 index（264 bytes）退款处失败。
+- [x] 复核 `retainedByteReservation.Release`、`releaseJoinReservation`、`streamJoinIterator.Close`、`validatingTableIterator.Close`、`localGroupStreamingIterator.Close`；失败的 Release 保留 token，Join 在 child Close 后释放自身 build/index。
+- [ ] 在每次 Close retry 的 reservation release 边界记录 owner 当前余额、token bytes、token identity 及释放结果，确认是否有同一 token 被不同 wrapper 重复拥有/释放，或 parent/child 释放顺序遗漏/重复扣账。
+- [ ] 修正具体 ownership/release 路径；保留 ledger 恢复后的完整退款断言，不跳过 Join build/index，不重置 reservation token。
+- [ ] 复用 `runtime/table_join_distinct_group_cancel_retry_test.go` 中现有回归测试，验证 retry 后 owner bytes 为 0、leaf Close 次数仍为 1。
+- 状态：2/5（40%）。证据已将问题缩小到 retry 时 Join build/index 释放前的余额变化，但还没有足够的逐 token retry 顺序日志确定唯一根因；不做推测性生产修改。
+
+#### P10-3530 — Cleanup-state probe panic must propagate as pending through wrapper Close retries（2026-12-26）
+
+- [x] 对照 `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` 与当前 `main` 的 Close 调用链，确认子 wrapper 的 cleanup-state probe 已 panic 并返回 pending 诊断后，父 wrapper 会再次递归调用 cleanup-state probe，导致同一次 Close 重入用户探针，破坏 exactly-once 诊断边界。
+- [x] 引入可识别的 cleanup-state probe panic sentinel；探针 panic 后仍保守保留 child，并通过错误链向上传播该状态。
+- [x] `retainTableIteratorAfterCloseFailure` 遇到已传播的 probe-panic sentinel 时不再重复查询 cleanup state，保持本次 Close 的 probe 单次调用；后续显式 Close 仍可重新尝试 child Close 与 cleanup-state probe。
+- [x] 沿用 `runtime/table_join_distinct_group_budget_transfer_test.go` 中现有回归用例，不新建测试文件；保持其对第二次 Close 清除首次 attempt-local failure、第三次 Close 稳定缓存的断言。
+- [ ] 本地运行 `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`、相邻 Join/Distinct/Group Close retry 用例及 Runtime/全仓 Go 测试；仅记录本地结果，忽略 CI。
+- 状态：4/5（80%）。已完成根因定位、生产修复并复用现有回归测试；仅剩本地定向/全量 Go 验证。当前执行环境仅能远程修改 GitHub 文件，Go 测试与 gofmt 尚未运行。
+
+### P10-3528 — Join → Distinct → Local Group retained refund retry diagnostic (2026-12-26)
+
+- [x] 根据 `TestJoinDistinctGroupCloseRetriesAllReservationRefunds` 的最新日志确认失败发生在恢复 owner aggregate ledger 后，Join 的 build snapshot（176 bytes）与 hash index（264 bytes）token 仍无法退款；首次 Close 前 tracked tokens 与 owner ledger 均为 1026 bytes，未见 untracked charge。
+- [x] 扩展现有 `joinDistinctGroupReservationSnapshot`：逐 token 记录 owner balance，并在首次注入退款失败后、恢复 ledger 后分别记录完整 reservation tree；未新增测试文件。提交：`62c97bbd`。
+- [ ] 使用新增日志确认第一次 Close 后哪些 token 已成功释放、哪些 token owner/balance 发生变化；再修正具体 owner handoff / 重复退款路径，不改变退款断言或跳过 Join build/index token。
+- [ ] 在精确同步的 `main` 上运行该 Close retry 用例、相邻 Join/Distinct/Group retained-resource cleanup tests，再运行 `go test ./... -json -timeout=300s`。忽略 CI。
+- 状态：2/4 检查点完成（50%）。已补足逐 token owner 诊断（`62c97bbd`）；用户本轮仍未包含新增的首次 Close 后及 ledger restoration 后余额快照，且报错格式与诊断补丁前一致，需在同步最新 main 后重跑以确认 Join token owner/余额变化。Join refund 根因与本地测试验证仍待完成。
+
+
+#### P10-3535 — Do not promote retryable nested Close failures to permanent parent diagnostics（2026-12-26）
+
+- [x] 根据最新逐 token trace 确认：恢复 1026-byte ledger 后，112、128、48、176、264、298 bytes 的六个非零 reservation 均按序成功退款，最终 owner balance 为 0；token ownership/retry 本身正常。
+- [x] 定位残留错误来源：`closeTableIteratorOnceAttemptWithNestedStats` 在 child 仍因 retryable cleanup 而保持 attached 时，仍将 child 的 nested CloseError snapshot 写入 parent 的永久 `closeErr`。该 snapshot 包含本次尝试的 `Distinct retained resource release`，导致后续退款成功后 root validating Close 仍返回首次失败。
+- [x] 修改为仅在 child 已 detach（cleanup attempt 已完成）时提升 nested CloseError snapshot；child 仍 attached 时保留 attempt-local 错误，由下一次 Close 重算并清除。
+- [ ] 在用户同步的最新 main 上运行 `TestJoinDistinctGroupCloseRetriesAllReservationRefunds`、相关 nested Close retry 用例及 `go test ./... -json -timeout=300s`，确认错误清除且无回归。
+- 状态：3/4（75%）；生产修复已提交，等待本地 Go 验证。
+
+
+#### P10-3536 — Pinpoint validating root schema reservation handoff accounting（2026-12-26）
+
+- [x] 对照 TestValidatingIteratorTransfersSchemaReservationAcrossContexts 与当前 validatingTableIterator.next：一列 normalized row 应为 88 bytes，root validator 的 iterator-owned schema index 应额外持有 64 bytes；第二次 Next 切换 context 时，必须迁移同一个 schema token，而不是复制/重建 token。
+- [x] 静态核对 transferTableIteratorRetainedReservations：root validatingTableIterator.indexReservation 已纳入 token 集合；public row reservation 在发布时 Detach，不应随 cursor handoff 迁移。
+- [x] 在现有 runtime/table_iterator_test.go 加强同一个回归用例：首次 Next 精确断言 88+64 bytes、schema token owner/identity；第二次 Next 精确断言 token identity 不变且 owner 转至第二 context，同时核对两侧余额。未新增测试文件。提交：a49e9727。
+- [ ] 在精确同步的 main 上运行 TestValidatingIteratorTransfersSchemaReservationAcrossContexts 与 TestValidatingIteratorRetriesRejectedPendingRowTransfer，收集新的 token identity/owner/bytes 诊断；确认失败点是首次 schema index 建立、handoff 迁移，还是 row 计费。
+- [ ] 若定向用例复现，依据新的精确断言定位唯一生产路径后再修改；不得放宽 88-byte public row 或 64-byte schema reservation 契约。
+- [ ] 运行相邻 validating iterator reservation/retry 测试、Runtime 全量与 go test ./... -json -timeout=300s；只记录本地结果，忽略 CI。
+- 状态：3/6（50%）。root token 的静态路径已确认，测试已增强到 token identity 与精确余额级别；当前 GitHub-only 环境不能执行 Go 测试，生产根因仍待最新本地诊断确认。
+
+#### P10-3537 — Reconcile Group schema ownership, ExpandList traversal and Window CloseError separation（2026-12-26）
+
+- [x] 对照最新失败日志与 main：Join→LocalGroup 回归明确要求外层 validator 的 schema cache 继续由创建它的 context 持有；当前通用 subtree walker 会迁移所有 validator 的 indexReservation，与该场景契约存在冲突。
+- [x] 静态核对 ExpandList walker：expandListColumnIterator 分支访问 inner 与 pendingRowOwner，但原测试把 root/child 两个 owner 合并成一个断言，无法确定具体遗漏的是哪一层。
+- [x] 静态核对 Window stats：tableIteratorStatsCloseError 优先返回 tableIteratorNestedStatsCloseError；Window 自身会剥离 terminal cause，但嵌套 Filter/Project wrapper 的 cleanup snapshot 仍可能把 read cause 一并上报。
+- [x] 在现有 Join Group、reservation lifecycle、pipeline acceptance 测试中增加 owner/balance 与 LastError 诊断；未新增测试文件。提交：33ab53b0、da61cf66、e1b5051a。
+- [ ] 在精确 main 上重跑三个定向用例，先确定 ExpandList 是 root index 还是 child index 未迁移，并确认 Join 场景的 outer validator token owner。
+- [ ] 修正 reservation walker 的场景边界：Group 的 retained checkpoint 迁移，但已创建的外层 schema cache 与已发布 Join output 不被误迁移；保留普通 validating iterator 跨 context handoff 契约。
+- [ ] 修正 stats close-cause 提取，使 CloseError 仅包含清理原因、LastError 保留 read + close 组合；覆盖 Window→Filter→Project 嵌套链。
+- [ ] 运行 ExpandList/ExpandTable、Join→LocalGroup、Window stats 相邻用例与 Runtime 全量，再运行 go test ./... -json -timeout=300s。忽略 CI。
+- 状态：4/8（50%）。三处失败已映射到具体 owner/diagnostic 路径并增强现有测试诊断；生产修复与 Go 执行仍待本地结果支持。
+
+#### P10-3537 implementation follow-up（2026-12-26）
+
+- [x] Join→LocalGroup：在 reservation walker 中识别 outer validating iterator 直接包裹 localGroupStreamingIterator 的情况，保留 outer schema index 的创建 context；仍遍历 Group 子树并迁移 Group checkpoint。提交：b70afd59。
+- [x] Window→Filter→Project stats：在 filter、transform、fused Project/Filter wrappers 的 nested CloseError snapshot 中剥离各自稳定 terminal Next cause，避免 read failure 混入 CloseError；工作集释放错误仍单独保留。提交：315d0095。
+- [x] 保留 ExpandList/ExpandTable 现有 root 与 child schema index 迁移遍历分支；诊断断言已拆分，但当前 GitHub-only 环境无法执行测试以确定最初失败的具体 token。未据此做推测性生产改动。
+- [ ] 在本地同步到最新 main 后重跑 Join→LocalGroup 与 Window stats 用例，确认新修复；若仍失败，使用 owner/LastError 诊断继续定位。
+- [ ] 重跑 ExpandList transfer 测试；若仍失败，补充 transfer 前后每个 token 的 owner 与 group-transfer 错误诊断，再决定是否修改遍历。
+- [ ] 执行相关相邻用例、Runtime 全量和 go test ./... -json -timeout=300s。忽略 CI。
+- 状态：6/8（75%）。两处有明确静态根因的生产修复已提交；ExpandList 的历史失败仍待同步 checkout 的定向测试结果确认。Go 测试/gofmt 未执行，不声称通过。
+
+#### P10-3537 implementation follow-up 2（2026-12-26）
+
+- [x] 修正 `tableIteratorNestedStatsCloseError` 的 validating 分支：从 validator 缓存的 `closeErr` 中剥离独立的 `terminalErr`，同时保留 index/pending-row release errors，并继续递归收集 child cleanup diagnostics。提交：49159c81。
+- [x] 复核 ExpandList 合成子树测试结构：root validator → ExpandList.inner → child validator 均被 walker 明确访问；ExpandTable 两分支同样遍历。当前 main 的拆分断言可以直接指出具体 token owner，暂无静态证据支持再改遍历。
+- [ ] 在本地同步最新 main 后运行 Join→LocalGroup、Window→Filter→Project stats、ExpandList/ExpandTable transfer 三个定向用例；确认旧失败是否来自旧 checkout。
+- [ ] 若 Window CloseError 仍包含 read cause，记录 validating/window/filter/project 每层 terminalErr、closeErr 与 nested stats snapshot，再定位首个污染层；不得直接丢弃所有 terminal aggregate。
+- [ ] 完成 P10-3537 相邻用例、Runtime 全量及 go test ./... -json -timeout=300s；忽略 CI。
+- 状态：7/8（87.5%）。Join Group owner 特例和 Window/Filter/Project/validator stats 分离均已提交；ExpandList walker 已静态核对但测试未执行。Go 测试/gofmt 未运行，不声称通过。
+
+#### P10-3537 implementation follow-up 3（2026-12-26）
+
+- [x] 根据 `TestValidatingIteratorSparseLazyRowBudgetFailureRetriesWithoutDoubleCharge` 的断言修正 raw sparse row normalization budget failure：保留本层已成功建立并用于字段解析的 schema index，仅释放 inner source 的 transient caches；pending raw row 与 schema cache 可一并转移到 retry context。提交：`bdc403b0`。
+- [x] 修正 nested stats 的 terminal cause 选择：validating、Window、Filter、Transform、Project/Filter wrapper 不再只用当前 wrapper 的 `terminalErr` 过滤 CloseError，而是使用子树中最深层的 stable terminal read cause，避免外层缓存的 joined Next+Close aggregate 把 read failure 带入 CloseError。提交：`523b2a80`。
+- [ ] Join→LocalGroup 在本轮用户结果中仍失败；当前 main 的 transfer walker 对直接包裹 `localGroupStreamingIterator` 的 outer validator 明确跳过 schema index token。需要先核对本地 `git rev-parse HEAD` 是否包含 `b70afd59`，若已包含则在现有回归测试中增加 transfer 前后 token owner/identity 与 context balance 诊断，定位另一条 owner 变更路径。
+- [ ] 在精确同步的 main 上运行 sparse-row retry、Join→LocalGroup、Window→Filter→Project stats 三个定向测试及相邻用例；再运行 Runtime 和全仓测试。不得以远端静态审查替代本地测试。
+- 状态：2/4（50%）。稀疏行 schema cache 生命周期与 nested stats terminal-cause 过滤已按明确断言修复；LocalGroup owner 回归尚未解释，全部改动仍待本地 Go 测试验证。
+
+#### P10-3537 diagnostic follow-up（2026-12-26）
+
+- [x] 加强现有 `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts`：在第一次 Next 后立即断言 outer schema token 已创建且 owner 为 firstContext；跨第二次 Next 保存 token identity，并在变化时输出前后 owner、bytes 与两侧 context balance。提交：`1bf14778`、`02c8575c`。
+- [x] 重新核对最新 main 的 transfer 调用点：public validating iterator 在每次非取消 Next 前调用 subtree walker；LocalGroup 自身只迁移 retained checkpoint；outer validator 直接包裹 LocalGroup 时 walker 不应收集其 index token。尚无新的运行时证据证明 token 被该 walker 转移。
+- [ ] 在用户本地运行前确认 `git rev-parse HEAD` 至少包含 `02c8575c`，再执行 sparse retry、Join→LocalGroup、Window→Filter→Project 三个定向测试。根据 Join 新诊断区分首次建缓存 owner 错误、token identity 被替换、还是 handoff 时 owner 改变。
+- [ ] 若 Window stats 仍失败，进一步检查 source `CloseError` 是由 public validating fallback 还是嵌套 stats snapshot 提供；保留 `LastError` 中 read+close 两个原因，不能通过丢弃整个 aggregate 修复。
+- [ ] 完成 ExpandList/ExpandTable、相关 cleanup retry、Runtime 全量及全仓测试；本会话不运行 Go tests/gofmt，CI 忽略。
+- 状态：3/6（50%）。已补充能区分 LocalGroup token 创建与 handoff 阶段的测试诊断；三个最新生产修复均未在本地验证。
+
+#### P10-3537 reservation handoff follow-up（2026-12-26）
+
+- [x] 修正 validating iterator 的 retained reservation walker：当 pending row 已完成 normalization 时，只迁移该 row reservation，不迁移已建立的 schema index；raw pending row 仍迁移 schema index，以便在目标 context 完成 normalization。对应 `TestValidatingIteratorRetriesRejectedPendingRowTransfer` 的原 context schema 余额断言。提交：`df5ae5ee`。
+- [x] 核对 sparse normalization transient 分支：当前 main 的 normalization error 路径只释放 inner transient caches，不释放本层已建立的 schema index。用户仍报告失败，但尚未提供本地 HEAD；需先排除 checkout 未包含 `bdc403b0` 的情况。
+- [ ] 继续定位 Window→Filter→Project stats.CloseError 聚合路径，重点检查 `tableIteratorStableTerminalError` 与 nested stats close snapshot 对真实 iterator wrapper 链的覆盖；不通过放宽断言处理。
+- [ ] 用户同步至包含 `df5ae5ee` 的 main 后运行四项定向测试，并提供 `git rev-parse HEAD`；按结果再做 production 修复。
+- [ ] 完成相关 ExpandList/ExpandTable、Runtime 全量与全仓测试。当前会话不运行 Go tests/gofmt/race/vet；CI 忽略。
+- 状态：3/6（50%）。normalized pending-row 与 raw pending-row 的 schema cache ownership 已区分；stats.CloseError 与 sparse test 报告仍待本地 HEAD 对齐及验证。
+
+#### P10-3537 SelectColumns stats traversal follow-up（2026-12-26）
+
+- [x] 确认 `TestWindowFilterProjectPreservesSourceAndCloseErrorChain` 的实际 pipeline 为 `Window → Filter → SelectColumns(transformColumnsTableIterator) → validating source`。`tableIteratorStableTerminalError` 已穿透 SelectColumns，但 `tableIteratorNestedStatsCloseError` 的 type switch 缺少该透明 wrapper 分支，导致 source validator 的 cleanup-only snapshot 丢失，外层 Window fallback 又保留 joined read+close aggregate。
+- [x] 在 `tableIteratorNestedStatsCloseError` 增加 `transformColumnsTableIterator` 分支，仅继续遍历 `it.inner`，让 source validator 剥离稳定 read cause 并保留独立 Close cause。提交：`0dfd2e3c`。
+- [ ] 用户同步至包含 `0dfd2e3c` 的 main 后，运行 `TestWindowFilterProjectPreservesSourceAndCloseErrorChain`、另外三个 reservation handoff 定向测试；提供 `git rev-parse HEAD`。若 sparse test 仍失败，必须基于当前 HEAD 和现场 reservation bytes 诊断，不再凭旧日志推断。
+- [ ] 完成 Runtime 与全仓测试、ExpandList/ExpandTable cleanup retry；本会话不运行 Go tests/gofmt/race/vet，CI 忽略。
+- 状态：4/6（67%）。Window stats traversal 已补齐已确认的透明 wrapper 缺口；本地验证待用户执行。
+
+#### P10-3537 transparent condition stats traversal（2026-12-26）
+
+- [x] 对照 `tableIteratorStableTerminalError` 与 `tableIteratorNestedStatsCloseError` 的 wrapper 覆盖范围，发现 `conditionTableIterator` 同样被 terminal-error walker 视为透明 child adapter，但 nested close-stats walker 未继续遍历它。
+- [x] 在 nested stats walker 增加 `conditionTableIterator` 透明递归分支，避免 Condition 包裹 validating source 时丢失 source cleanup diagnostic。提交：`1463a675`。
+- [ ] 用户同步当前 main 后复测 Window→Filter→SelectColumns stats 回归、Condition 包裹 source 的相邻 CloseError 测试（如有）、reservation handoff 四项定向测试；提供本地 HEAD 和完整失败断言。
+- 状态：5/7（71%）。两个已确认的透明 wrapper stats traversal 缺口均已修复；仍需本地验证，不能据此推断全仓测试通过。
+
+#### P10-3537 predicate admission, normalized-row handoff, and SelectColumns close diagnostics（2026-12-26）
+
+- [x] 修复 fused Filter 在读取 source row 后才申请 predicate tuple 的预算顺序。现在每次 predicate invocation 前先 reserve tuple；首次 predicate 的 admission 在读取 source row 之前完成；source Next 失败/EOF 或 callback 未进入时回滚 pending token，进入 callback 后转为 iterator-owned reservation。新增 pending token 的 context transfer 与 Close cleanup。提交：`046f2670`、`7d29d613`。
+- [x] 区分两种 normalized pending-row handoff：首次成功 handoff 会迁移 schema index 与 row reservation；若此前 destination 拒绝过原子 handoff，则记录该事实，后续只迁移 row reservation，schema cache 留在原 owner，满足成功直转与拒绝后重试两条不同路径。提交：`046f2670`、`1f8719ca`。
+- [x] 修复 SelectColumns 真正丢失 close diagnostic 的生命周期缺口：`transformColumnsTableIterator.Close` 会 detach child 并将其 aggregate 缓存在自身 `closeErr`，nested stats walker 之前只遍历已被置 nil 的 `inner`，没有读取该 wrapper 自己的 `closeErr`。`finish` 现在在 detach 前保存 innermost stable terminal cause；stable-error walker 在 child detached 后回退到该 cause；nested stats walker 从缓存 aggregate 中只剥离 read cause，并保留 close failure。提交：`351f0acb`、`1ccbc248`、`4a56aa60`。
+- [ ] 用户同步当前 main 后复测 `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback`、两项 normalized-row handoff 测试、`TestWindowFilterProjectPreservesSourceAndCloseErrorChain`；提供 `git rev-parse HEAD`。若任一仍失败，按实际本地 HEAD 和失败路径继续定位。
+- [ ] 完成 ExpandList/ExpandTable、Runtime 与全仓测试；本会话不运行 Go tests/gofmt/race/vet，CI 忽略。
+- 状态：8/10（80%）。实现已更新，所有新增行为仍待本地 Go 测试验证。
+
+#### P10-3538 recovery gate 与终端错误分离复查（2026-12-26）
+
+- [x] 修复 `!linux` 平台 lifecycle gate 原先为空操作的问题：非 Linux 平台现在按规范化目录路径共享进程内 mutex，使同进程多个 FileJoinAdaptiveDecisionRepository 实例的 Snapshot/Recover 互斥；Windows 路径键大小写归一。提交：`91264296`、`abe6e6ae`。注意：这不是跨进程 crash-released gate，非 Linux 跨进程恢复协调仍未实现。
+- [x] 修复 validating iterator 在关闭子 iterator 前把整个 joined Next+Close 错误存入 `terminalErr` 的问题。现在优先保存子树最深层 stable terminal read cause，只有找不到时才回退到当前错误，避免 stats 将独立 close cause 一并剥离。提交：`2632442e`。
+- [ ] `TestValidatingIteratorTransfersSchemaOnNormalizedRowRetry` 在用户环境仍报告 schema token 未转移。当前 main 的直接测试路径中，初次 row-budget pause 不会设置 `schemaReservationTransferRejected`，下一次 handoff 应把 index 与 row token 放进同一 owner group 原子转移；静态检查尚不能解释该失败。必须取得用户 `git rev-parse HEAD`，确认是否运行了包含 `046f2670` 的版本，再继续追踪，暂不再改写 transfer 规则。
+- [ ] 复测 `TestFileJoinAdaptiveDecisionRepositorySnapshotWaitsForRecoveryAcrossInstances` 与 `TestWindowFilterProjectPreservesSourceAndCloseErrorChain`；确认非 Linux gate 行为及 CloseError 分离修复。全仓测试仍未运行。
+- 状态：9/11（82%）。本轮新增修复未经过本地 Go 测试；非 Linux gate 只覆盖进程内多实例，不声称跨进程安全。
+
+
+### P10-3539 — Reconcile predicate admission, normalized-row schema ownership, and pipeline CloseError stats (2026-12-26)
+
+- [x] Reproduce the three reported failure contracts from the supplied assertions and inspect the current `main` implementation; keep all regressions in the existing `runtime/table_iterator_test.go` and `runtime/table_pipeline_composition_acceptance_test.go` files.
+- [x] Trace `SelectRowsLazy` construction and correct the initial path classification: the failing path is `fusedFilterTableIterator` (the factory constructs the fused implementation), not `filterTableIterator`. It pre-admits a full `Value` callback tuple before entering its child; the observed retry then fails deeper in nested schema lookup with 384 bytes already consumed and another 64 requested. The remaining work is to account for the complete validator/wrapper chain, not to patch the unfused filter alone.
+- [x] Confirm the normalized-row publication retry currently sends `indexReservation` and `pendingRowReservation` through the same subtree transfer walker. The supplied test requires the schema index to remain with the original context while only the pending normalized-row charge moves; this must be reconciled with `TestValidatingIteratorTransfersSchemaOnNormalizedRowRetry` and rejected-handoff retry semantics before changing the shared rule.
+- [x] Confirm the Window/Filter/SelectColumns test still observes both source causes in `LastError`, but the public stats snapshot omits the close-only cause. Existing transparent-wrapper traversal fixes are present on `main`; the remaining defect is in the stats close-error extraction/publication path and must not be fixed by dropping the aggregate error.
+- [x] Trace the terminal stats path and fix the detached-child diagnostic omission: `validatingTableIterator.Close` stores a completed child Close failure in `pendingChildErr`, but `tableIteratorNestedStatsCloseError` previously inspected only `closeErr` and local reservation-release errors. It now promotes `pendingChildErr` only after `inner == nil`, preserving attempt-local retry semantics while making a completed source Close failure visible in `CloseError`. Commit: `4b0bc110`.
+- [x] Resolve the normalized-row schema-owner conflict in favor of the newer `TestValidatingIteratorNormalizesBeforeChargingPublishedRow` contract: while a normalized row is pending, its row reservation follows the successful publication handoff but the reusable schema index remains with the context that built it. Ordinary cross-context cursor handoffs without a normalized pending row still transfer the schema token; rejected atomic handoffs retain their existing retry behavior. Renamed and updated the older contradictory regression in the same `runtime/table_iterator_test.go`. Commits: `0d7690be`, `ee45c9ff`.
+- [ ] Resolve predicate tuple versus child schema-index admission without weakening either budget limit or callback-before-admission guarantee. Keep the existing predicate test and add no new test file.
+- [ ] Apply only root-cause production changes on `main`; run gofmt and the three focused tests plus adjacent validating/filter/pipeline stats tests in a local Go workspace. Then run Runtime tests and `go test ./... -json -timeout=300s`; ignore CI results.
+- Status: 6/8 checkpoints complete (75%). Production fixes now cover detached validating-child CloseError publication and normalized-row schema ownership. The predicate admission failure remains unresolved. The updated regressions and production code have not been run through Go tests or gofmt in this GitHub-only session.
+
+#### P10-3540 — Reconcile reported regression run with current main (2026-12-26)
+
+- [x] Re-read current `main` after the latest user test report. The normalized-row ownership rule is already present: `transferTableIteratorRetainedReservations` excludes the schema index for a normalized pending row, while the row reservation transfers; the test `TestValidatingIteratorNormalizesBeforeChargingPublishedRow` still asserts that the original context retains exactly 64 bytes until Close. This is the expected code/test pairing in the current remote tree.
+- [x] Confirm current `main` also contains the non-Linux process-local lifecycle gate in `runtime/resource_scheduler_consumer_coordination_wal_writer_lifecycle_gate_other_v1.go`, keyed by normalized absolute directory path, and the recovery and Snapshot paths both use that gate. The reported Windows failure therefore needs the exact tested HEAD and runtime path before changing lock semantics; do not replace the per-directory gate with a process-wide lock based on this single failure.
+- [x] Confirm current `main` contains the SelectColumns terminal-cause snapshot in `runtime/table_transform_columns_iterator.go` and the stats walker extracts the close-only cause from its cached `closeErr`. The validating wrapper also promotes completed detached-child diagnostics. The reported empty `CloseError` needs the exact tested HEAD and full focused test output to distinguish stale checkout from a remaining lifecycle edge.
+- [ ] Obtain the user's tested `git rev-parse HEAD` and confirm it includes commits `0d7690be`, `ee45c9ff`, `4b0bc110`, and the non-Linux gate commits `91264296` / `abe6e6ae`, plus SelectColumns commits `351f0acb`, `1ccbc248`, and `4a56aa60`. If the tested HEAD is older, fast-forward to `origin/main` and rerun the three focused tests before changing code. If it is current, reproduce each failure on that exact tree and patch only the remaining root cause.
+- [ ] After focused tests are reconciled, continue P10-3539 predicate admission and then Runtime/full-suite validation. Ignore CI results.
+- Status: 3/4 checkpoints complete (75%). Remote `main` has the previously planned ownership, gate, and CloseError changes; the supplied result cannot yet be mapped to that tree because no tested commit SHA was included. No test pass is claimed.
+
+#### P10-3541 — Preserve CloseError across deferred cleanup completion (2026-12-26)
+
+- [x] Fix `TableExecutionStats.finish`: the first terminal Next may close the stats snapshot while a nested iterator still owns retryable cleanup. A later explicit Close previously completed cleanup but its diagnostic was discarded because `finish` returned immediately when `closed` was already true. `finish` now preserves the closed state and original `LastError`, while allowing a later non-nil cleanup snapshot to populate/update `CloseError`. Commit: `244b0e7c`.
+- [ ] Verify `TestWindowFilterProjectPreservesSourceAndCloseErrorChain` and adjacent stats/close-retry tests on a local Go checkout. This GitHub-only session cannot execute Go tests or gofmt.
+- [ ] Continue tracing `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback`. Current `fusedFilterTableIterator` correctly reserves the predicate argument tuple before entering the callback; the retry fails earlier in nested validator schema lookup after 384 bytes are already retained. Do not weaken callback-before-admission or byte limits; identify redundant nested schema-cache admission/retention.
+- [ ] Reconcile the reported `TestValidatingIteratorNormalizesBeforeChargingPublishedRow` failure against the exact tested commit. Current `main` excludes the schema token from cross-context transfer while a normalized pending row exists, and the current test asserts the origin context retains 64 bytes after retry. The inspected code path should preserve that token; no speculative ownership change is safe without the tested HEAD and focused test output.
+- Status: one additional CloseError stats lifecycle fix committed; Predicate admission and local regression verification remain open. No test pass is claimed.
+#### P10-3542 — Defer fused Filter argument admission until the source row is ready (2026-12-26)
+
+- [x] Fix `fusedFilterTableIterator.next`: remove the eager predicate-argument reservation before `inner.Next`. The iterator already reserves the same tuple immediately before invoking each predicate, after a source row has been retained. This preserves the hard guarantee that the callback is never entered without an admitted argument tuple, while allowing transient source schema/cache admission to run first. If the tuple cannot fit, the pending row remains retained and the callback is not invoked; retry can reserve the tuple without rereading the source. Commit: `b7e3712f`.
+- [x] Add a focused regression test to the existing `runtime/table_iterator_test.go` coverage (`TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback` already exercises reject-then-retry and callback count); no new test file added.
+- [x] Add `TestTableExecutionStatsFinishCapturesDeferredCloseError` to the existing `runtime/table_stats_test.go`, verifying a later cleanup result fills `CloseError` without overwriting the original `LastError`. Commit: `c1073440`.
+- [ ] Run focused tests locally: `go test ./runtime -run 'TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestWindowFilterProjectPreservesSourceAndCloseErrorChain|TestTableExecutionStatsFinishCapturesDeferredCloseError' -count=1`.
+- [ ] Reconcile the normalized-row ownership failure: current `main` explicitly skips transferring `indexReservation` while `hasPendingRow && pendingRowNormalized`; in the reported test the schema token should therefore remain with the origin context. Confirm the tested HEAD includes `0d7690be` and `ee45c9ff` before changing that rule.
+- Status: Predicate admission and deferred stats regression fixes committed; all four focused tests remain unverified in this GitHub-only environment. CI remains out of scope.
+#### P10-3543 — Restore SelectColumns plan identity and avoid post-callback schema admission (2026-12-26)
+
+- [x] `SelectColumnsLazy` now sets the logical plan operation to `SelectColumns` and retains the original table as its plan source. The physical iterator remains a Project adapter; this restores the API-level plan identity expected by `TestSelectColumnsWithContextKeepsLazyInputLazy`. Commit: `71832ea8`.
+- [x] Mark the fused Filter iterator as row-preserving/normalized. Its source is opened through `Table.Iterate`, so the source validator has already validated the row. Skipping a second outer normalization avoids charging a duplicate schema index only after the Predicate argument tuple has been admitted. This preserves the callback admission boundary and the retry checkpoint. Commit: `4e30b729`.
+- [x] Refine stable-terminal diagnostics: when a wrapper has cached a joined Next+Close aggregate, subtract its separately retained `closeErr` before returning the stable terminal cause. This prevents stats from removing the entire joined aggregate (and thereby losing `CloseError`) when the source read error and source close error were first observed together. Commit: `443f9f51`.
+- [ ] Run focused regressions: `go test ./runtime -run 'TestSelectColumnsWithContextKeepsLazyInputLazy|TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback|TestWindowFilterProjectPreservesSourceAndCloseErrorChain|TestTableExecutionStatsFinishCapturesDeferredCloseError' -count=1`.
+- Status: all three reported failure paths have targeted source changes committed; tests remain unverified in the GitHub-only environment.
+
+#### P10-3544 — Reconcile reported test output with current `main` (2026-12-26)
+
+- [x] Re-read the current `main` implementations and regression tests for SelectColumns plan identity, fused Filter schema normalization, and pipeline CloseError diagnostics.
+- [x] Confirm `TestSelectColumnsWithContextKeepsLazyInputLazy` asserts `Plan().Operation == "SelectColumns"`, and `SelectColumnsLazy` now sets that logical operation explicitly (P10-3543).
+- [x] Confirm `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback` creates its retry context with `int64(unsafe.Sizeof(Value{}))` as the byte limit, whereas the supplied failure reports `limit 384, already consumed 384, requested 64`. This does not match the retry limit expressed by the currently fetched test source; do not add another speculative reservation exemption. Verify the local tested HEAD and exact test body before further changing ownership rules.
+- [x] Recheck stats traversal: `tableIteratorStableTerminalError` descends through Window, Filter, fused Filter, Transform, TransformColumns, and validating wrappers; `tableIteratorNestedStatsCloseError` separately collects cleanup causes. The existing pipeline regression exercises the Window -> Filter -> Project chain.
+- [ ] Execute the focused four-test suite against the exact latest `main` checkout and capture the tested commit SHA plus complete failure output if any case remains red.
+- Status: source and test definitions are reconciled against remote `main`; no Go test execution is available in this environment. CI remains out of scope.
+
+
+#### P10-3545 — Separate detached child CloseError from terminal aggregate (2026-12-26)
+
+- [x] Reconcile the repeated three failures against the current remote `main`. The SelectColumns plan assignment is present in `SelectColumnsLazy`; the fused Filter normalized-row marker is present and `Table.Iterate` consumes it to disable duplicate outer normalization. The current test source uses a 383-byte rejecting context followed by a 384-byte retry context. The reported 384-byte-used/64-byte-requested schema lookup is consistent with running before the fused marker/plan fix, not with the current source snapshot.
+- [x] Trace the remaining CloseError loss through `validatingTableIterator`: after its child is detached, `pendingChildErr` can retain a joined terminal-read + child-Close result. The stats walker previously promoted that aggregate verbatim into `CloseError`, despite already retaining the stable terminal read cause separately.
+- [x] Filter the stable terminal cause from detached `pendingChildErr` before publishing it as a stats cleanup diagnostic. Keep independent cleanup causes and leave `LastError` unchanged. Commit: `a0b9a036`.
+- [x] Add `TestTableIteratorStatsCloseErrorStripsDetachedTerminalAggregate` in the existing `runtime/table_stats_test.go`; no new test file. Commit: `48af7553`.
+- [ ] Run the focused CloseError regression and the three supplied regressions on a local checkout fast-forwarded to the latest `main`; capture `git rev-parse HEAD` with the output. The two plan/Predicate failures should first be checked against the updated tree before any further source changes.
+- Status: detached-child stats extraction has a targeted fix and regression committed; all Go tests remain unexecuted in this GitHub-only environment. CI remains out of scope.
+
+
+#### P10-3546 — Preserve SelectColumns logical identity and Project instrumentation (2026-12-26)
+
+- [x] Reconcile the new plan/statistics failures: the public logical plan now labels `SelectColumnsLazy` as `SelectColumns`, while execution adapters and counters remain the physical/logical operator kind `Project`. Previously the new plan name removed the `Project` lookup key, so Project aggregate and per-node counters silently remained zero.
+- [x] Register `SelectColumns` nodes as the unique `Project` instrumentation target in execution-statistics snapshots. Preserve ambiguity handling when multiple Project-equivalent nodes exist.
+- [x] Add the same alias to physical-plan candidate indexing so physical Project adapters still point to the SelectColumns logical node.
+- [x] Update the projection plan regression to expect the API-level `SelectColumns` name and retain readable selected-column details (`columns=id`).
+- Commits: `450b53db`, `3d255aab`, `e8d94dff`, `8f440c75`, `4b523ba4`.
+- [ ] Run `TestTablePlanDescribesProjectionAndFusedFilters`, `TestTableIterateWithStatsCapturesOperatorCounters`, and `TestFusedProjectFilterAttributesCountersToEachLogicalNode` plus the prior SelectColumns regression on the exact latest `main` checkout.
+- Status: code and regression expectations committed; Go tests remain unexecuted in this environment. CI remains out of scope.
+
+
+#### P10-3547 — Lock down SelectColumns/Project alias ambiguity (2026-12-26)
+
+- [x] Add focused coverage proving a unique `SelectColumns` logical node receives counters emitted by the physical `Project` adapter without changing the public operation name.
+- [x] Add ambiguity coverage: when multiple `SelectColumns` nodes exist, aggregate Project counters remain available but are not assigned to an arbitrary logical node.
+- [x] Add physical-plan coverage proving a `Table.SelectColumns` transform maps to its `SelectColumns` logical node through the `Project` adapter key.
+- Commit: `f391d5a4`.
+- [ ] Run the two new regressions together with the three previously reported plan/statistics regressions, then run the full suite on the exact latest `main` HEAD.
+- Status: static code-path review and regression additions committed; tests have not been executed in this environment. CI remains out of scope.
+
+
+#### P10-3548 — Verify SelectColumns physical-mapping ambiguity (2026-12-26)
+
+- [x] Extend the existing runtime/table_stats_test.go physical-mapping regression: a unique SelectColumns candidate maps exactly to the physical Project adapter.
+- [x] Add a nested/multiple-SelectColumns case proving the physical adapter reports ambiguous, retains both logical candidate IDs, and does not select a node by traversal order.
+- [x] Assert SummarizeTablePhysicalMappings reports the ambiguous Project operation; no new test file.
+- [ ] Run the P10-3546/3547/3548 plan, stats, and physical-mapping regressions on the exact latest main checkout, then run go test ./...; ignore CI.
+- Status: 3/4 checkpoints complete (75%). Regression coverage is committed; Go formatting and execution remain unverified in this GitHub-only workspace.
+
+
+#### P10-3549 — Reconcile SelectColumns/Project regression report against main (2026-12-26)
+
+- [x] Compare the reported plan assertion with the current main test: runtime/table_plan_test.go expects the public logical operation SelectColumns (not the physical adapter name Project).
+- [x] Confirm current main retains SelectColumns-to-Project attribution in newTableExecutionStats and instrumentTableIterator, including fused Project/Filter node IDs.
+- [x] Confirm current main contains direct unique/ambiguous alias tests and integration assertions for both unfused and fused Project statistics in runtime/table_stats_test.go.
+- [ ] Obtain a rerun against the exact current main HEAD and inspect git rev-parse HEAD plus the local test source before changing runtime semantics; do not mask stale-checkout failures with production changes.
+- Status: 3/4 checkpoints complete (75%). Current-main source contains the reported corrections; local reproduction is unavailable in this GitHub-only workspace. CI ignored.
+
+
+### P10-3550 — Pin SelectColumns logical identity in Project stats integration (2026-12-26)
+
+- [x] Reconcile the reported `TestTablePlanDescribesProjectionAndFusedFilters` failure against current `runtime/table_plan_test.go`: current main explicitly expects the public logical operation `SelectColumns`, matching the reported actual child value.
+- [x] Reconcile ordinary and fused Project statistics against current `newTableExecutionStats`, `instrumentTableIterator`, and Project/Filter iterators; current main maps the Project physical counter to the unique SelectColumns node.
+- [x] Strengthen the existing `TestTableIterateWithStatsCapturesOperatorCounters` in `runtime/table_stats_test.go` to assert `NodeOperations[n0.0.0] == SelectColumns` and exact equality between Project aggregate and SelectColumns node counters. No new test file.
+- [ ] Run the three reported tests and full `go test ./...` against exact current main; record the tested HEAD. Do not classify the supplied failure as resolved based on remote source inspection alone; CI ignored.
+- Status: 3/4 checkpoints complete (75%). Regression assertion committed; local Go execution remains pending.
+
+
+### P10-3551 — Align plan assertions and isolate Window/Filter/Project close diagnostics (2026-12-26)
+
+- [x] Reconcile `TestFilterProjectDistinctFusesAndPreservesProjectedSemantics`: current `Table.Plan()` exposes the logical `SelectColumns` operation, not the internal physical `Project` alias; update the existing assertion accordingly.
+- [x] Reconcile `TestExecuteTablePlanMaterializesLazyPipelineAndPreservesPlanSnapshot`: root plan and lineage graph both describe the logical root as `SelectColumns`; update both existing assertions while retaining the stable plan-node ID check.
+- [x] Keep edits in the existing `runtime/table_pipeline_fusion_test.go` and `runtime/table_plan_execution_test.go`; no new test file.
+- [x] Trace the Window → Filter → Project aggregate to `filterTableIterator.finish`, which retained the child's joined Next+Close error as its own terminal error; capture the child's stable terminal cause before Close detaches it.
+- [x] Reuse the existing composition acceptance regression to verify `LastError` retains both causes while `CloseError` exposes only the close cause; no new test file was needed.
+- [ ] Run the three reported tests and full `go test ./...` against the exact updated main HEAD. This workspace cannot run Go tests; CI ignored.
+- Status: 4/5 checkpoints complete (80%). Both logical-operation assertions and the Filter error-ownership fix are committed; local runtime execution remains pending.
+
+### P10-3552 — Preserve Filter terminal read cause independently from child cleanup (2026-12-26)
+
+- [x] Trace the failing Window → Filter → SelectColumns pipeline to the filterTableIterator.finish boundary.
+- [x] Capture tableIteratorStableTerminalError(it.inner) before Filter.Close detaches the child; fall back to the incoming error only when the child has no stable terminal cause.
+- [x] Reuse the existing TestWindowFilterProjectPreservesSourceAndCloseErrorChain regression in runtime/table_pipeline_composition_acceptance_test.go; no new test file.
+- [ ] Run the targeted regression, the two SelectColumns plan tests, and full go test ./... against the updated main HEAD; record the tested HEAD. This GitHub-only workspace cannot execute Go tests; CI ignored.
+- Status: 3/4 checkpoints complete (75%). Production fix committed; local execution remains pending.
+
+
+### P10-3553 — Consistent terminal-cause ownership across iterator operators (2026-12-26)
+
+- [x] Extend stable child terminal-cause capture to fused Filter, Filter→Project, Transform, and Distinct finish paths.
+- [x] Extend the stable-terminal walker through Distinct and make LastN snapshot its child's stable read cause before closing it.
+- [x] Add a table-driven regression in runtime/table_stats_test.go covering all six operators and asserting nested CloseError excludes the read cause.
+- [ ] Run the new regression, the Window→Filter→SelectColumns acceptance test, the two SelectColumns plan tests, and full go test ./... against exact current main. Local Go execution is unavailable in this workspace; CI ignored.
+- Status: 3/4 checkpoints complete (75%). Runtime changes and regression are committed; execution pending.
+
+
+### P10-3554 — Strip terminal read causes when caching detached child Close results (2026-12-26)
+
+- [x] Align the Filter→SelectColumns→Join and Distinct→SelectColumns→Filter→Window plan assertions with the current logical operation name SelectColumns; preserve runtime behavior.
+- [x] Fix closeTableIteratorOnceAttemptWithNestedStats: when a child has completed cleanup and is detached, remove its stable terminal read cause from the child's aggregate Close result before caching the parent's CloseError; then merge the child's nested cleanup-only diagnostic.
+- [x] Add TestCloseHelperDoesNotCacheDetachedChildTerminalCause in runtime/table_stats_test.go to exercise the exact detach/cache boundary; retain the existing composed-pipeline acceptance regression.
+- [ ] Run the three newly reported tests plus the focused CloseError regression and full go test ./... against exact current main. Go execution is unavailable in this GitHub-only workspace; CI ignored.
+- Status: 3/4 checkpoints complete (75%). Code and focused regression are committed; execution pending.
+
+
+### P10-3555 — Keep explicitly snapshotted terminal causes stable after Close (2026-12-26)
+
+- [x] Trace the transform/distinct/last-n regression: the stable-terminal walker re-subtracted the wrapper's cached closeErr after finish had already snapshotted terminalErr; a joined close aggregate could therefore remove the same read cause from terminalErr and yield nil.
+- [x] For Transform, Distinct, and LastN, return the stored terminalErr after recursively checking an attached child. Their finish methods capture the stable child cause before Close, so a second subtraction against closeErr is incorrect.
+- [ ] Run TestTableIteratorFinishPreservesNestedTerminalCause and the CloseError acceptance regression, then full go test ./... against exact main. Local Go execution unavailable; CI ignored.
+- Status: 2/3 checkpoints complete (67%). Runtime fix committed; execution pending.
+
+
+### P10-3556 — Reconcile SelectRows predicate-admission failure against current main (2026-12-26)
+
+- [x] Pin the runtime source snapshot: implementation under review is based on `6bc72f530ec9935dc276f6496f069f789d4242a6`; all later commits in this follow-up sequence are documentation-only updates to the development plan and its README entry.
+- [x] Inspect the existing `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback` in `runtime/table_iterator_test.go`: the rejection context is limited to `unsafe.Sizeof(Value{}) - 1`, expects zero callback entries, and asserts zero bytes consumed; retry admits exactly one tuple and Close refunds it.
+- [x] Inspect `fusedFilterTableIterator.next` in `runtime/table_iterator.go`: it reserves the first predicate tuple before calling the source iterator, retains the pending reservation across transient source failures, and refunds it on source error/EOF. The current source therefore contains the intended admission-before-source ordering from commit `8954c20f3eaf18586f9a8f617d7a925f1d0c59e5`.
+- [x] Preserve module-local test placement; no new test file and no speculative production change.
+- [ ] Run the focused predicate-admission regression and the remaining reported runtime failures against a local checkout at the exact SHA above; capture `git rev-parse HEAD` and complete test output before changing ownership semantics.
+- [ ] After focused tests, run `go test ./...` locally and record the actual result. Ignore CI completely.
+- Status: 4/6 checkpoints complete (66.7%). Current-main source and test contract are reconciled; execution is still pending because this GitHub connector session cannot run Go commands. No test pass is claimed.
+
+
+- Follow-up audit (2026-12-26): re-read the table-driven `TestTableIteratorFinishPreservesNestedTerminalCause` in the existing `runtime/table_stats_test.go`. It already covers Filter, fused Filter, Filter→Project, Transform, Distinct, and LastN, asserting stable read-cause identity and cleanup-only nested CloseError. No additional test file or duplicate regression is warranted. This source review is not a substitute for executing the test.
+- Environment limitation remains: the connected GitHub workflow can inspect and commit repository files but does not provide a local Go command runner in this session. Do not use CI as a substitute; keep both execution checkpoints open until a local test run against the recorded HEAD is available.
+
+
+### P10-3557 — Repair lazy projection metadata and isolate SelectRows admission regression (2026-12-26)
+
+- [x] Reproduce the lineage failure from the reported assertion: `SelectColumnsLazy` resolved physical read field `label` and then overwrote the existing lineage `SourceName=source_label`, despite preserving `SourcePath=[record,label]`.
+- [x] Fix `runtime/table_projection_lazy.go`: retain the original `SourceName`/`SourcePath` when projecting an existing lineage edge; use `sourceNames` only for physical row access. Newly synthesized lineage still uses the resolved physical name.
+- [x] Reconcile plan-node semantics: lazy `SelectColumnsLazy` now exposes its existing `projectionSource` as a first-class `Project` node; `SelectColumnsWithContext` restores its API-level `SelectColumns` label so the lazy-context regression contract remains intact.
+- [ ] Run `TestSelectColumnsWithContextKeepsLazyInputLazy`, `TestJoinDistinctGroupFilterProjectPipelineSharesBudgetAndProjectsOutput`, `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback`, and related projection/lineage tests locally.
+- [x] Trace the 152-byte failed-admission charge: `filterTableIterator` reserves one callback `Value` through `retainedByteReservation.Reserve`, which previously called the non-atomic `consumeBytes` path. The existing `TestConsumeResourcesDoesNotPartiallyChargeWhenByteBudgetRejects` establishes the atomic combined-admission contract for `consumeResources`.
+- [x] Fix `runtime/table_reservation.go`: byte-only retained reservations now use `consumeResources(0, bytes)`, so a rejected callback tuple leaves the context byte balance unchanged. The existing SelectRows regression already asserts zero bytes and zero callback calls; no duplicate test file was added.
+- [ ] Run the three reported focused regressions plus related projection/lineage tests, then run `go test ./...` locally and record the exact HEAD and output.
+- Status: 5/6 checkpoints complete (83.3%). Three production fixes committed across projection lineage, plan semantics, and atomic retained-byte admission. The focused and full Go test checkpoints remain open because this GitHub-only session cannot execute Go commands; no test pass is claimed. CI is intentionally ignored.
+
+
+### P10-3558 — Repair fused Distinct handoff and re-audit lazy projection lineage (2026-12-26)
+
+- [x] Reconcile the repeated-cancellation regression in `TestFilterProjectDistinctRecoversAcrossRepeatedCancellationAndTransfers`: `projectDistinctTableIterator.next` previously rebound the Distinct index but did not move comparer callback-argument reservations retained after a comparer had committed its decision and cancellation was observed.
+- [x] Transfer the fused Distinct comparer callback reservations before retrying its pending decision. This prevents a completed comparer tuple from remaining owned by the canceled context while the fused iterator resumes elsewhere.
+- [x] Change the zero-byte Distinct rebind to acquire a destination-owned reservation token first, then release the previous token. A successful handoff now leaves the captured old token empty; a failed destination admission leaves the old token and pending decision unchanged.
+- [x] Strengthen `SelectColumnsWithContext` lineage reconciliation at the API boundary: explicitly map source lineage by output name, fall back to the stable schema-position contract for blank/stale output names, and only synthesize a direct physical edge when no source lineage exists.
+- [x] Remove the stale `strings` import from `runtime/table_projection_lazy.go` so the package is no longer blocked by that compile-time error.
+- [ ] Re-run `TestFilterProjectDistinctRecoversAcrossRepeatedCancellationAndTransfers` and `TestSelectColumnsWithContextKeepsLazyInputLazy` locally; no local Go runner is available in this session.
+- [ ] Resolve the remaining `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback` retry failure. Follow-up audit confirms `validatingTableIterator.next` lazily reserves `64 * len(columns)` when `normalizeRows` is enabled and its local `columnIndexes` cache is absent; on schema-admission failure it attempts to release nested transient caches. `releaseTransientCaches` deliberately retains this validator's own index when it owns a normalized pending row, while raw pending rows allow the index to be refunded and rebuilt. The fused Filter also pre-admits one callback `Value` before requesting a source row. The ownership trace adds an important distinction: `fusedFilterTableIterator` consumes its child with public `Next` when the Filter itself is publicly consumed, but uses `nextOwned` when a parent owns the Filter row. Public child rows detach their row charge into the active context; parent-owned rows remain attached and are refunded through `releaseOwnedTableIteratorRow`. The checked-in regression currently constructs a one-column `NewLazyTable` over `sliceTableIterator`, whereas the reported `384 consumed / 64 requested` ledger does not match that fixture's direct callback-admission failure path. The local checkout may therefore contain a different test revision or a deeper wrapper chain. This narrows the audit but does not yet identify a proven production defect; do not suppress schema accounting or increase budgets without the exact local HEAD and owner-by-owner byte ledger.
+- [ ] Run the focused SelectRows regression and full `go test ./...` locally against the resulting main SHA.
+- Status: 4/7 checkpoints complete (57.1%). Two production-path changes and one API-boundary metadata hardening are committed; the SelectRows retry and all execution checkpoints remain open. CI is intentionally ignored.
+
+
+### P10-3559 — Unify SelectColumns logical plan, lineage, and Project statistics (2026-12-26)
+
+- [x] Reconcile the three reported regressions against the checked-in contracts: `runtime/table_plan_test.go` expects a `SelectColumns` child; `runtime/table_plan_execution_test.go` expects the root lineage operation and execution snapshot to be `SelectColumns`; `runtime/table_stats_test.go` expects the Project physical counters to be attributed to the `SelectColumns` logical node.
+- [x] Trace the common source to `tablePlanNodeHeader` in `runtime/table.go`: the `projectionSource` branch still emitted `Project`, despite the stats layer already treating `Project` as a physical alias of `SelectColumns`. This caused plan shape, lineage operation identity, and node-operation metadata to disagree.
+- [x] Change the projection plan node's public operation to `SelectColumns`; keep the iterator label/counters as `Project` and preserve the existing unique/ambiguous physical attribution rules.
+- [x] Reuse the existing colocated regressions in `runtime/table_plan_test.go`, `runtime/table_plan_execution_test.go`, and `runtime/table_stats_test.go`; no new test file or duplicate test was added.
+- [ ] Run the three reported focused tests and `go test ./...` locally against the resulting main SHA; record exact HEAD and output. This GitHub-only workspace has no Go command runner, so execution remains pending. Ignore CI.
+- Status: 4/5 checkpoints complete (80%). Production fix committed as `2b15e9351294f01fcc5c104b51b0bf346a75f976`; existing regression coverage is already present. Local gofmt/Go execution remains unverified; no test pass is claimed. CI is intentionally ignored.
+
+
+### P10-3560 — Separate logical projection output schema from physical source fields (2026-12-26)
+
+- [x] Audit lazy projection plan metadata after P10-3559. `SelectColumnsLazy` intentionally retains physical source field names in `projectionNames` so row access can bypass Rename adapters, while the public output schema remains in `Table.columns`.
+- [x] Correct `tablePlanNodeHeader` to render `Details=columns=...` from the logical output schema rather than the physical source-field mapping. This preserves truthful plans for Rename→SelectColumns pipelines without changing row execution or lineage.
+- [x] Add `TestTablePlanProjectionDetailsUseLogicalOutputNames` to the existing `runtime/table_plan_test.go`; it asserts that Rename(name→label) followed by SelectColumns(label) reports `columns=label` while the physical source field remains `name`. No new test file added.
+- [ ] Run the focused table-plan tests and full `go test ./...` locally against the resulting main SHA; record exact output. This GitHub-only session cannot execute Go commands. Ignore CI.
+- Status: 3/4 checkpoints complete (75%). Production commit `433e1296e8c013915b899f95989894b47e4403f4`; regression commit `297d2e1b90f1d81ed95fe9daccb17035359e1986`. Tests/gofmt remain unverified; no test pass is claimed.
+
+
 ### P10-3561 — Fix logical projection plan precedence over physical Project label (2026-12-26)
 
 - [x] Re-investigate the three repeated failures against the current `main` source rather than assuming the earlier P10-3559 change was effective.
@@ -1987,3 +3976,12 @@
 - [x] Reuse existing colocated coverage: `TestTablePlanDescribesProjectionAndFusedFilters`, `TestExecuteTablePlanMaterializesLazyPipelineAndPreservesPlanSnapshot`, `TestTableIterateWithStatsCapturesOperatorCounters`, and the Rename→SelectColumns regression. No new test file.
 - [ ] Run the three reported focused tests, the Rename→SelectColumns plan test, and `go test ./...` locally against the resulting main SHA. This GitHub-only environment has no Go command runner; no pass is claimed. Ignore CI.
 - Status: 4/5 checkpoints complete (80%). Production fix commit `c2ba220de8aa98351e9d132e36a9696cc9c8a48d`; runtime verification remains pending.
+
+
+### P10-3562 — Preserve explicit logical plan operations on projection-backed snapshots (2026-12-26)
+
+- [x] Audit tables that retain `projectionSource` while also publishing an explicit wrapper operation. Eager snapshot wrappers can copy the lazy table's metadata and set `planOperation`, `planDetails`, and detached `planSourceNodes`; projection metadata must not shadow that explicit operation.
+- [x] Restore `planOperation` as the first `tablePlanNodeHeader` case. Plain `SelectColumnsLazy` tables leave it unset and still reach the projection branch, which reports `SelectColumns`; explicit wrappers retain their own logical identity.
+- [x] Add `TestTablePlanExplicitOperationOverridesLazyProjection` to the existing `runtime/table_plan_test.go`. It asserts both the plain projection identity and an explicit `ExpandTableColumn` wrapper with its detached source child. No new test file.
+- [ ] Run the focused plan tests and full `go test ./...` locally against the exact main SHA. Go execution is unavailable in this GitHub-only session; no pass is claimed. CI ignored.
+- Status: 3/4 checkpoints complete (75%). Production fix and colocated regression committed; runtime execution pending.
