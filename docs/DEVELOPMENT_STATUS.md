@@ -6488,3 +6488,16 @@ User-provided failures were traced to current-main source and existing regressio
 - Updated the lookahead test to inspect the Group-owned token directly (48 bytes for one lookahead row and its key slot), rather than incorrectly equating the whole evaluation context's aggregate usage with one row.
 - Commits: `0ece879547b224e5c613f63bfecbfcf7f2ba06d0`, `f309b15c2c16f4eb879c052ef865398ed82dd63f`, `67015b632791b9117014c295f5467bd1699062c1`, `3f01078b9a5549f7cae070d76fc98e696ee6cb80`, `6d5632fb67649993a87f5788afe3a45635060aec`; plan commit: `0be6ec7bf1828f55f3826a3bfe95ca4863c7aac4`.
 - Go tests and gofmt not run in this GitHub-only session; CI ignored. No pass claimed.
+
+
+## 2026-12-26 continuation — Group retry report reconciled with current main (P10-3608 follow-up 26)
+
+- Audited the exact remote-main Group implementation and the two existing Group regression files. The current tests already account for detached public output-row charges separately from the Group checkpoint and reusable validator schema index.
+- The current lazy-key retry assertion expects the completed key vector/cursor after candidate-row admission fails; the completed thunk is retained and must not be re-executed.
+- The supplied failure messages reflect older test assertions than those present on current remote main. No production-code change was made based on that stale evidence, and no assertion was weakened.
+- Test organization preserved: only the existing `runtime/table_group_retained_reservation_transfer_test.go` and `runtime/table_group_source_cancel_retry_test.go` are relevant; no new test files.
+- Plan updated in commit `e6c6cd30bb3735dacd1b1ba6f5b6df37855ec2d1`.
+- Validation: Go toolchain execution is unavailable in this GitHub-only session. gofmt, focused Group tests, related ownership/retry tests, and full `go test ./... -json -timeout=300s` were not run. No pass claimed. CI ignored.
+- Workstream P10-3608 follow-up 26: 3/4 checkpoints (75%); source audit and plan/status reconciliation complete, exact-main local runtime verification pending.
+- Whole-project completion estimate unchanged: insufficient new execution/conformance evidence to justify a percentage revision; retain the repository's existing estimate until exact-main local validation is available.
+- Remote main at audit start: `4280d36ccd498b12a914bb5813f90a8b2bbf2e86`.
