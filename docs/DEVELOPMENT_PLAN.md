@@ -13,8 +13,9 @@
 - [x] Preserve completed StreamJoin leaf Close diagnostics in nested cleanup snapshots, excluding attempt-local Join reservation cleanup errors.
 - [x] Route Distinct and ProjectDistinct child Close through the nested-stats-aware close helper so completed descendant diagnostics survive detachment.
 - [x] Add a StreamJoin nested-Close snapshot regression to the existing Join/Distinct/Group retry test file.
+- [x] Separate StreamJoin's stable terminal read cause from its completed Close history when parent wrappers classify nested diagnostics.
 - [ ] Run the three reported regressions plus adjacent Group/Distinct retry tests and the full Go suite on the exact updated main SHA. Keep tests in existing files; ignore CI.
-- Status: 13/14 checkpoints (93%). Source corrections and focused regression coverage committed; Go execution/gofmt unavailable in this GitHub-only session. No test pass claimed.
+- Status: 14/15 checkpoints (93%). Source corrections and focused regression coverage committed; Go execution/gofmt unavailable in this GitHub-only session. No test pass claimed.
 
 ### P10-3680 — Retry Group child cleanup on the first explicit Close (2026-12-26)
 
