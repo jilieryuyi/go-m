@@ -1,4 +1,12 @@
 
+### P10-3715 — Restore Unpivot row-refund boundary and correct Combine regression assertion (2026-12-26)
+
+- [x] Reconcile the latest failures against the existing post-child-close row-refund contract: Unpivot must attempt the parent-held row refund before child Close; a failed refund stays independently owned while child Close runs, and a later explicit Close retries only the row refund.
+- [x] Restore that ordering without adding an in-call second refund attempt. This preserves both the injected-release retry case and the child-publication-token case.
+- [x] Correct the Combine cleanup-only EOF regression to compare the text payload with Value.Text(), rather than comparing Value.String() (which includes its quoted representation).
+- [ ] Run the two Unpivot Close regressions, the Combine cleanup-only EOF regression, the existing ExpandList/Unpivot post-child-close refund regression, related composition tests, and the full local Go suite. Ignore CI.
+- Status: 3/4 checkpoints (75%). Source and existing-test corrections committed; executable Go verification remains outstanding. No test pass claimed.
+
 
 ### P10-3714 — Close Unpivot children before refunding parent-held source rows (2026-12-26)
 
