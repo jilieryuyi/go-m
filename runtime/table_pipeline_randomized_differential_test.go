@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"math/rand"
 	"reflect"
-	"testing"
+	"testing"\n\t"strings"
 )
 
 // P7-913 uses fixed seeds so randomized pipeline coverage is reproducible.
@@ -176,9 +176,7 @@ func randomizedLazyPipelineCleanupTrace(table *Table) string {
 			before := describeRandomizedCleanupOwner(iterator)
 			var cleanupOnly joinCleanupOnlyError
 			if errors.As(nextErr, &cleanupOnly) {
-				retryErr := retryTableIteratorEOFCleanup(iterator, nil)
-				return fmt.Sprintf("rows=%d Next=%v before={%s} retry=%v after={%s}",
-					rows, nextErr, before, retryErr, describeRandomizedCleanupOwner(iterator))
+				return traceRandomizedCleanupRetries(iterator, rows, nextErr, before)
 			}
 			closeErr := invokeTableIteratorClose(iterator)
 			return fmt.Sprintf("rows=%d Next=%v before={%s} Close=%v after={%s}",
@@ -186,9 +184,7 @@ func randomizedLazyPipelineCleanupTrace(table *Table) string {
 		}
 		if !ok {
 			before := describeRandomizedCleanupOwner(iterator)
-			retryErr := retryTableIteratorEOFCleanup(iterator, nil)
-			return fmt.Sprintf("rows=%d EOF before={%s} retry=%v after={%s}",
-				rows, before, retryErr, describeRandomizedCleanupOwner(iterator))
+			return traceRandomizedCleanupRetries(iterator, rows, nil, before)
 		}
 		rows++
 		if releaseErr := releaseOwnedTableIteratorRow(iterator); releaseErr != nil {
@@ -197,6 +193,28 @@ func randomizedLazyPipelineCleanupTrace(table *Table) string {
 		}
 	}
 	return fmt.Sprintf("row limit reached; owner={%s}", describeRandomizedCleanupOwner(iterator))
+}
+
+// traceRandomizedCleanupRetries mirrors the EOF retry boundary but records
+// every Close attempt. This makes a stale skip marker distinguishable from a
+// child whose Close returns nil while its cleanup-state probe remains pending.
+func traceRandomizedCleanupRetries(iterator TableRowIterator, rows int, initialErr error, before string) string {
+	const maxAttempts = 64
+	var trace strings.Builder
+	fmt.Fprintf(&trace, "rows=%d initial=%v before={%s}", rows, initialErr, before)
+	clearTableIteratorCloseAttemptedFromNext(iterator)
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		stateBefore := describeRandomizedCleanupOwner(iterator)
+		closeErr := invokeTableIteratorClose(iterator)
+		pending, probeErr := tableIteratorCleanupPendingSafely(iterator)
+		stateAfter := describeRandomizedCleanupOwner(iterator)
+		fmt.Fprintf(&trace, "\\n retry[%d] pending=%t probeErr=%v Close=%v before={%s} after={%s}",
+			attempt, pending, probeErr, closeErr, stateBefore, stateAfter)
+		if probeErr != nil || !pending {
+			break
+		}
+	}
+	return trace.String()
 }
 
 func describeRandomizedCleanupOwner(iterator TableRowIterator) string {
