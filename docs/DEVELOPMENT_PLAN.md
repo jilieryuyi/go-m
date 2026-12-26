@@ -1,3 +1,10 @@
+### P10-3718 — Verify NestedJoin synthesized outer values (2026-12-26)
+
+- [x] Assert unmatched-left rows retain a concrete left key while their nested right table is empty.
+- [x] Assert right-only rows in RightOuter, RightAnti, and FullOuter carry NULL in synthesized left-side fields.
+- [ ] Run focused NestedJoin/Expand and JoinLazy regressions on a checkout containing the latest main commit.
+- Status: 7/9 checkpoints (78%). Regression coverage now checks row counts, nested payload cardinality, and synthesized NULL field kinds; execution remains pending.
+
 ### P10-3718 — Assert unmatched-left NestedJoin payloads (2026-12-26)
 
 - [x] Explicitly assert that LeftOuter and LeftAnti preserve one outer row whose nested right table is empty.
