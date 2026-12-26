@@ -1323,5 +1323,14 @@ func (it *localGroupStreamingIterator) Close() error {
 	// is historical metadata for parent owners, not a current cleanup failure;
 	// expose it only through the reservation-specific diagnostic hook so a
 	// successful retry cannot pollute the caller's Close result.
-	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
+	// A closed-Next snapshot or a completed nested Equality diagnostic makes
+	// the recovered refund classification part of the durable direct-Close
+	// contract. A plain explicit retry without either published diagnostic
+	// keeps a repaired refund attempt-local, so it does not pollute callers'
+	// otherwise successful Close result.
+	recoveredReservationErr := error(nil)
+	if it.reservationRecoveryDiagnosticRequired {
+		recoveredReservationErr = it.recoveredReservationReleaseDiagnostic()
+	}
+	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr, recoveredReservationErr)
 }
