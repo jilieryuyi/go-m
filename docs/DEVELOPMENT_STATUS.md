@@ -6781,3 +6781,12 @@ User-provided failures were traced to current-main source and existing regressio
 - Rechecked GroupLazy terminal replay: permanent failure paths use `tableIteratorClosedError` so a lone terminal error retains object identity, while independent cleanup failures remain discoverable.
 - No production change made without an exact-HEAD executable counterexample. Local Go/gofmt execution remains unavailable because this session has no repository checkout and the container cannot resolve `github.com`. Exact focused and full tests remain pending; CI ignored and no pass claimed.
 - P10-3608 follow-up 67: source/test reconciliation 5/6 (83%); executable acceptance pending. Whole-project estimate unchanged.
+
+
+## 2026-12-26 continuation — Local Group output schema and Equality handoff diagnosis (P10-3608 follow-up 68)
+
+- Fixed both manually assembled Local Group output-budget test validators to use the real Group output schema: grouping key `key` plus aggregation output `total`. The prior fixture declared only the source/input schema, so normalization rejected `total` before the intended row-budget check.
+- Kept the nested Equality transfer assertions strict and expanded the failure diagnostic to print checkpoint completion/equality, reservation identity and owner, reservation bytes, and source/destination context balances. This is diagnostic instrumentation only; it does not mask or relax atomicity requirements.
+- No production ownership change made without evidence identifying which invariant moved. The two budget tests' schema issue is corrected in source; the nested Equality root cause still needs a fresh executable result.
+- Local gofmt and Go tests remain unavailable without a checkout; exact focused tests, adjacent handoff tests, and full suite remain pending. CI ignored; no pass claimed.
+- P10-3608 follow-up 68: 2/3 checkpoints (67%); exact-HEAD execution and Equality root-cause confirmation pending. HEAD before docs update: `977f549aea09f6b9c18592e7999860b8d49cf862`. Whole-project estimate unchanged.

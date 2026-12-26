@@ -4119,3 +4119,11 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Reconfirmed GroupLazy terminal-error identity handling and independent cleanup-diagnostic preservation. No further code change is justified by source inspection alone.
 - P10-3608 follow-up 67: 5/6 checkpoints (83%); exact-HEAD gofmt, focused Group/Equality tests, and full Go suite remain unexecuted because no local checkout is available. CI ignored.
 - Whole-project completion estimate unchanged; this maintenance batch does not add a new top-level M capability.
+
+
+## 2026-12-26 — Local Group output schema fixture correction
+
+- Corrected both Local Group output-row budget test validators to declare the actual output columns (`key`, `total`), preventing schema-normalization failure from preempting row-budget admission.
+- Expanded the failed nested Equality handoff assertion with exact checkpoint, reservation owner/size, and source/destination byte-ledger diagnostics. Atomicity assertions remain unchanged.
+- P10-3608 follow-up 68: 2/3 checkpoints (67%); nested Equality diagnosis and exact-main gofmt/focused/full Go tests pending. CI ignored.
+- Whole-project completion estimate unchanged; this is a focused test-fixture correction and lifecycle diagnostic, not a new top-level capability.

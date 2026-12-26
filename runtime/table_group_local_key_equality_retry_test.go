@@ -1204,7 +1204,17 @@ func TestGroupLocalStreamingRetainsCompletedNestedEqualityAtCancellationBoundary
 	}
 	if iterator.candidateEquality == nil || !iterator.candidateEquality.done || reservation.Context() != firstContext ||
 		reservation.Bytes() != 72 || firstContext.BytesConsumed() != 72 || tooSmall.BytesConsumed() != 0 {
-		t.Fatal("failed transfer changed completed equality checkpoint or reservation ownership")
+		t.Fatalf("failed transfer changed checkpoint or ownership: equality=%p done=%t equal=%t reservation=%p reservationContext=%p wantContext=%p reservationBytes=%d firstBytes=%d destinationBytes=%d",
+			iterator.candidateEquality,
+			iterator.candidateEquality != nil && iterator.candidateEquality.done,
+			iterator.candidateEquality != nil && iterator.candidateEquality.equal,
+			reservation,
+			reservation.Context(),
+			firstContext,
+			reservation.Bytes(),
+			firstContext.BytesConsumed(),
+			tooSmall.BytesConsumed(),
+		)
 	}
 
 	result, ok, err := groupIterator.Next(NewEvaluationContext())

@@ -25,7 +25,7 @@ func TestLocalGroupRetainsCompletedResultWhenOutputRowBudgetIsExhausted(t *testi
 		keys: []string{"key"},
 		aggregations: []TableAggregation{aggregation},
 	}
-	public := &validatingTableIterator{inner: iterator, columns: iterator.inputColumns, normalizeRows: true}
+	public := &validatingTableIterator{inner: iterator, columns: []TableColumn{{Name: "key"}, {Name: "total"}}, normalizeRows: true}
 	defer public.Close()
 
 	limited := NewEvaluationContextWithLimits(nil, 1, 1<<20)
@@ -84,7 +84,7 @@ func TestLocalGroupOutputRetryKeepsCheckpointWhenNewContextCannotAdmitRetainedSt
 			}),
 		}},
 	}
-	public := &validatingTableIterator{inner: iterator, columns: iterator.inputColumns, normalizeRows: true}
+	public := &validatingTableIterator{inner: iterator, columns: []TableColumn{{Name: "key"}, {Name: "total"}}, normalizeRows: true}
 	defer public.Close()
 
 	original := NewEvaluationContextWithLimits(nil, 1, 1<<20)
