@@ -1215,6 +1215,9 @@ func (it *localGroupStreamingIterator) Close() error {
 			completedEqualityErr := errors.Join(equalityCleanupErr, it.candidateEquality.cleanupErr, it.candidateEquality.terminalErr)
 			if completedEqualityErr != nil {
 				it.hasCompletedEqualityDiagnostic = true
+				if it.reservationReleaseEverFailed && !closedSnapshotWasNextClose {
+					it.reservationRecoveryDiagnosticRequired = true
+				}
 			}
 			it.candidateEquality = nil
 			it.closeErr = appendTableIteratorCloseError(it.closeErr, completedEqualityErr)
