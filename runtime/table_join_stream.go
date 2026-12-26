@@ -1019,7 +1019,16 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 				it.leftCloseComplete = true
 			}
 			if attemptErr != nil {
-				it.pendingChildErr = attemptErr
+				if it.left == nil {
+					// Close completed and detached the probe despite returning
+					// its stable diagnostic. Do not mark that completed cleanup
+					// as pending: the caller must finalize Join-owned build and
+					// index reservations before replaying the diagnostic.
+					it.leftCloseComplete = true
+					it.pendingChildErr = nil
+				} else {
+					it.pendingChildErr = attemptErr
+				}
 				return false, joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", attemptErr)}
 			}
 			if it.closeErr != nil {
