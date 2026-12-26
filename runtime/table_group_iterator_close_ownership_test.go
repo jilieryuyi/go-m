@@ -497,4 +497,17 @@ func TestLocalGroupCloseAttemptProvenanceIsIndependentOfPendingDiagnostic(t *tes
 	if equalityJoin.leftCloseAttemptedFromNext {
 		t.Fatal("LocalGroup retry boundary left candidate Equality's nested StreamJoin marker armed")
 	}
+
+	// A StreamJoin can itself retain a structural Equality state for its
+	// composite-key fallback. Clearing the Join boundary must reach those
+	// nested cursors too, not only the probe-side left iterator.
+	joinEqualityCursor := &streamJoinIterator{leftCloseAttemptedFromNext: true}
+	joinEqualityLeaf := &streamJoinIterator{leftCloseAttemptedFromNext: true}
+	joinEqualityCursor.pendingEquality = &valueEqualityState{
+		pending: []valueEqualityPair{{rightTableIterator: joinEqualityLeaf}},
+	}
+	clearTableIteratorCloseAttemptedFromNext(joinEqualityCursor)
+	if joinEqualityCursor.leftCloseAttemptedFromNext || joinEqualityLeaf.leftCloseAttemptedFromNext {
+		t.Fatal("StreamJoin retry boundary left its own or Equality-owned close marker armed")
+	}
 }
