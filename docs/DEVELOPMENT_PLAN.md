@@ -944,3 +944,14 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Locate and inspect the exact `p3699NestedEOFCleanupIterator` helper definition and its optional provenance method in the local revision used for the failure.
 - [ ] Re-run focused regressions on synchronized `main`; change the gate only if the current revision reproduces the mismatch. Ignore CI.
 - Progress: 3/5 checkpoints (60%) for this follow-up; control-flow distinction is verified, helper implementation and runtime reproduction remain open.
+
+
+### P10-3795 — Make first validating EOF Close depend on attempt provenance (2026-12-27)
+
+- [x] Matched all three newly reported failures to the current `main` tests in `runtime/table_iterator_test.go` (including the exact line 417, 489, and 3403 assertions).
+- [x] Traced the shared cause to the clean-EOF preflight in `validatingTableIterator.finish`: it treated any pending cleanup state with non-positive Close-attempt provenance as proof that Close must be deferred. This skipped the first Close for both explicit-negative provenance and unknown provenance, causing missing child calls and masking concrete child Close errors.
+- [x] Removed that preflight. Pending ownership alone no longer suppresses the first EOF Close; existing positive Next-triggered attempts continue through `deferChildCloseAfterAttempt` and their one-shot owner markers.
+- [ ] Run the three reported regressions plus adjacent nested-validator/fused-Distinct EOF cleanup tests on the local checkout synchronized to this commit.
+- [ ] Run `gofmt` on changed Go files and the full local `go test ./... -json -timeout=300s`; ignore CI.
+- Progress: 3/5 checkpoints (60%). Production fix committed; runtime validation and formatting remain unverified in this environment.
+- Production commit: `a859aabae2cc5c99ad63b5baac9936fd44bd5ea5`.
