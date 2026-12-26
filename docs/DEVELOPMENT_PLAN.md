@@ -4026,3 +4026,12 @@
 - [ ] Run the two focused fused Distinct tests and `go test ./...` locally against the exact main SHA. Go execution is unavailable in this GitHub-only session; no pass is claimed. CI ignored.
 - [ ] Reconcile the reported `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback` failure after obtaining the test runner's exact SHA. The current main test at line 8312 admits only `unsafe.Sizeof(Value{})` bytes, while the report describes a 384-byte limit and a 64-byte schema reservation; these are materially different test conditions.
 - Status: 2/4 checkpoints complete (50%). Runtime execution and the third failure's version alignment remain pending.
+
+
+### P10-3567 — Make Stream Join's own multi-owner handoff atomic (2026-12-26)
+
+- [x] Audit Stream Join's direct resume handoff independently from parent iterator-subtree handoff.
+- [x] Replace sequential per-owner groups with one call that transfers the complete Join-owned reservation set in a single transaction.
+- [x] Add a regression in existing `runtime/table_join_reservation_test.go` using two independently-owned Join tokens; verify destination admission failure leaves both owners/balances unchanged and retry transfers both together.
+- [ ] Run focused Stream Join reservation tests and `go test ./...` locally against the exact main SHA. Go execution is unavailable in this GitHub-only session; no pass is claimed. CI ignored.
+- Status: 3/4 checkpoints complete (75%). Runtime execution remains pending.
