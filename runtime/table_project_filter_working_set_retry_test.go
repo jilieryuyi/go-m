@@ -82,8 +82,8 @@ func TestProjectFilterCloseRetriesFailedWorkingSetCleanup(t *testing.T) {
 		t.Fatalf("repair byte accounting: %v", err)
 	}
 	secondErr := iterator.Close()
-	if secondErr == nil || !strings.Contains(secondErr.Error(), "close cleanup") {
-		t.Fatalf("second Close() = %v, want cached original cleanup error", secondErr)
+	if secondErr != nil {
+		t.Fatalf("second Close() = %v, want nil after successful cleanup retry", secondErr)
 	}
 	if iterator.workingSet != nil {
 		t.Fatal("repeated Close did not release retained working-set owner")
