@@ -1126,6 +1126,10 @@ func (it *p1976RetryCloseIterator) Close() error {
 	return nil
 }
 
+func (it *p1976RetryCloseIterator) tableIteratorCleanupPending() bool {
+	return it.closeCalls == 1
+}
+
 // P10-1976: wrappers must retain a child after failed Close and retry it when
 // Close is called again. The original error remains observable, but ownership
 // is released once the child confirms cleanup.
