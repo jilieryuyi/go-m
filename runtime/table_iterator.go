@@ -667,7 +667,8 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 	if inner == nil || *inner == nil {
 		return nil
 	}
-	err := invokeTableIteratorClose(*inner)
+	child := *inner
+	err := invokeTableIteratorClose(child)
 	if err == nil {
 		*inner = nil
 		return nil
