@@ -6726,3 +6726,13 @@ User-provided failures were traced to current-main source and existing regressio
 - The reported `table_group_local_key_equality_completion_cancel_test.go:102` is stale: that file is absent on current main; the test has been consolidated into `table_group_local_key_equality_retry_test.go` and unwraps the validating wrapper before inspecting the inner iterator.
 - No local gofmt or Go tests executed: there is no checkout and GitHub DNS resolution remains unavailable. Do not infer test success; CI ignored.
 - Code commit: `e232faf3d5faa8a41bda283759289bab138ee204`. P10-3608 follow-up 61: source fixes and stale-log reconciliation complete (3/4, 75%); synchronized executable validation pending. Whole-project completion estimate unchanged.
+
+
+## 2026-12-26 continuation — Cross-operator retained-reservation handoff audit (P10-3608 follow-up 62)
+
+- Rechecked the validating wrapper's output boundary: pending normalized-row bytes transfer to the publishing context, and `validatingTableIterator` performs the sole public row-budget charge. This confirms the follow-up 61 removal of LocalStreaming's inner duplicate charge is consistent with the actual wrapper path.
+- Rechecked `transferTableIteratorRetainedReservations`: Group contributes its active/lookahead token and pending Equality token; Distinct contributes its retained index, pending Equality, callback tokens and nested child; Join contributes build/index/match/fallback/output/published-row tokens, pending Equality and its probe subtree. Tokens are transferred together by the shared batch helper.
+- Join's own transfer method is intentionally narrower for in-flight probe retries, while parent-driven subtree traversal includes completed Join allocations that remain owned until Close. No missing token or justified production change found in this audit.
+- Existing coverage includes `TestJoinGroupDistinctRetriesMultipleRetainedReservations` and `TestStreamJoinOutputReservationSurvivesRepeatedFailedTransfers`; no extra fragmented tests added.
+- No local gofmt or Go tests executed: this environment still has no repository checkout and cannot resolve GitHub. No test pass claimed; CI ignored.
+- P10-3608 follow-up 62: static audit complete (4/5, 80%); exact-HEAD executable validation pending. HEAD before this documentation update: `9d568394a859a2ace8fc8837d13691739bcbcf4f`. Whole-project completion estimate unchanged.
