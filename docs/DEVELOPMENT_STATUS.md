@@ -56,3 +56,5 @@
 
 
 - Expanded `TestRandomizedFilterThenProjectDistinctPreservesDeferredEOFCleanupOnly` into subtests for both Project -> Filter -> Distinct and Filter -> Project -> Distinct. Each asserts that Next does not call child Close, the child remains attached while pending, and explicit Close releases/detaches it exactly once. Commits: `adfd147c22bf65d023ffa591ac2e6188164b5f60` (coverage expansion), `70a63a514510e6fefdc45faccd82804a12f53492` (ownership assertions).
+
+- Follow-up source review verified that both fused iterator implementations use the same clean-EOF pending-cleanup guard and that the randomized test comment now accurately describes both orders. No additional runtime changes were justified by this review. The focused and full Go suites remain unexecuted in this environment.
