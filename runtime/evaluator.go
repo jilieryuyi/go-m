@@ -563,9 +563,9 @@ func closeValueEqualityPairTableIterators(pair *valueEqualityPair, completedErr 
 			// child may still expose its earlier refund failure so an enclosing
 			// owner can remove that exact cause from cached Close history.
 			if recovered, ok := iterator.(interface {
-				tableIteratorRecoveredCloseDiagnostic() error
+				tableIteratorRecoveredReservationCloseDiagnostic() error
 			}); ok {
-				if diagnostic := recovered.tableIteratorRecoveredCloseDiagnostic(); diagnostic != nil {
+				if diagnostic := recovered.tableIteratorRecoveredReservationCloseDiagnostic(); diagnostic != nil {
 					closeErr = removeTableIteratorCloseCause(closeErr, diagnostic)
 					*completedErr = removeTableIteratorCloseCause(*completedErr, diagnostic)
 				}
@@ -593,9 +593,9 @@ func closeValueEqualityPairTableIterators(pair *valueEqualityPair, completedErr 
 			// LocalGroup refund failure that succeeded on retry must not become
 			// permanent Equality cleanup history or poison an enclosing Group.
 			if recovered, ok := iterator.(interface {
-				tableIteratorRecoveredCloseDiagnostic() error
+				tableIteratorRecoveredReservationCloseDiagnostic() error
 			}); ok {
-				if diagnostic := recovered.tableIteratorRecoveredCloseDiagnostic(); diagnostic != nil {
+				if diagnostic := recovered.tableIteratorRecoveredReservationCloseDiagnostic(); diagnostic != nil {
 					closeErr = removeTableIteratorCloseCause(closeErr, diagnostic)
 					*completedErr = removeTableIteratorCloseCause(*completedErr, diagnostic)
 				}
