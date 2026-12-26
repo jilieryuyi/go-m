@@ -4105,3 +4105,9 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Added the missing 64-byte retained input-column-slot charge in addition to the nested schema snapshot, addressing the reported 112-byte versus 176-byte budget mismatch.
 - Changed the source-ledger recovery test to restore accounting through `consumeResources(0, bytes)`, the retained reservation admission path, rather than aggregate-only `consumeBytes`.
 - P10-3608 follow-up 15: 3/4 checkpoints (75%); focused tests, gofmt, and full Go suite remain pending. CI ignored.
+
+## 2026-12-26 — Group retained checkpoint accounting
+
+- Documented exact schema accounting: 316-byte input snapshot plus 48-byte output schema = 364 bytes; output-schema rejection boundary is 363 bytes with full rollback.
+- Updated retry and lookahead assertions to measure Group-owned retained checkpoints (72 bytes across nested-key cancellation; 48 bytes for one lookahead row plus its key slot) rather than an unrelated aggregate context total.
+- P10-3608 follow-up 16: 4/5 checkpoints (80%); Go tests and gofmt pending. CI ignored.
