@@ -12184,3 +12184,14 @@ func TestClosedValidatingNextDoesNotReclassifyOrdinaryCloseFailure(t *testing.T)
 		t.Fatalf("closed Next() reclassified ordinary close failure as cleanup-only: %v", err)
 	}
 }
+
+
+func TestTableIteratorPendingCloseDiagnosticTraversesTransparentWrappers(t *testing.T) {
+	closeErr := errors.New("nested source close attempt failed")
+	leafOwner := &validatingTableIterator{pendingChildErr: closeErr}
+	wrapped := &filterTableIterator{inner: leafOwner}
+
+	if got := tableIteratorPendingCloseDiagnostic(wrapped); !errors.Is(got, closeErr) {
+		t.Fatalf("pending close diagnostic=%v, want nested source error", got)
+	}
+}
