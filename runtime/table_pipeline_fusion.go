@@ -111,6 +111,7 @@ type filterProjectDistinctTableIterator struct {
 	terminalErr                  error
 	pendingChildErr              error
 	skipChildCloseOnce           bool
+	closeCallFromNext            bool
 	closedResultErr              error
 	pendingRow                   Value
 	hasPendingRow                bool
@@ -392,10 +393,10 @@ func (it *filterProjectDistinctTableIterator) fail(err error) error {
 		if it.pendingChildErr == nil {
 			it.pendingChildErr = tableIteratorDeferredCleanupError{}
 		}
-		// The descendant already attempted cleanup during this Next call.
-		// Calling fused Close now would immediately consume the marker just
-		// published above, erasing the caller's distinct retry boundary.
-		return err
+		// Run this owner's local cleanup, but tell Close not to consume the
+		// descendant handoff while this Next call is still unwinding.
+		it.closeCallFromNext = true
+		return joinTableIteratorCloseErrors(err, it.Close())
 	}
 	return joinTableIteratorCloseErrors(err, it.Close())
 }
@@ -431,6 +432,8 @@ func (it *filterProjectDistinctTableIterator) tableIteratorNextErrorIsRetryable(
 }
 
 func (it *filterProjectDistinctTableIterator) Close() error {
+	wasCloseCallFromNext := it.closeCallFromNext
+	it.closeCallFromNext = false
 	// Each explicit Close is a fresh retry boundary; do not replay a
 	// cached nil result from the EOF-triggered deferral.
 	it.closedResultErr = nil
@@ -453,13 +456,17 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		it.skipChildCloseOnce = false
 		it.pendingChildErr = sourceRowErr
 	} else if it.skipChildCloseOnce {
-		// Next already published this cleanup boundary to the caller. The
-		// first explicit Close consumes that handoff without re-entering the
-		// child; a subsequent Close is the retry attempt.
-		it.skipChildCloseOnce = false
-		if it.pendingChildErr == nil {
-			it.pendingChildErr = tableIteratorDeferredCleanupError{}
+		if !wasCloseCallFromNext {
+			// The first caller-issued Close consumes this published handoff;
+			// the next caller Close is the actual retry attempt.
+			it.skipChildCloseOnce = false
+			if it.pendingChildErr == nil {
+				it.pendingChildErr = tableIteratorDeferredCleanupError{}
+			}
 		}
+		// A Close invoked by fail while Next is unwinding performs this
+		// owner's local resource release but must leave the descendant marker
+		// intact for the caller's next, distinct Close boundary.
 	} else {
 		// A prior fused Close may have consumed only this owner's published
 		// EOF handoff. The next caller Close is a new retry boundary: clear
@@ -528,6 +535,7 @@ type filterThenProjectDistinctTableIterator struct {
 	terminalErr                  error
 	pendingChildErr              error
 	skipChildCloseOnce           bool
+	closeCallFromNext            bool
 	closedResultErr              error
 	pendingRow                   Value
 	hasPendingRow                bool
@@ -818,10 +826,10 @@ func (it *filterThenProjectDistinctTableIterator) fail(err error) error {
 		if it.pendingChildErr == nil {
 			it.pendingChildErr = tableIteratorDeferredCleanupError{}
 		}
-		// The descendant already attempted cleanup during this Next call.
-		// Calling fused Close now would immediately consume the marker just
-		// published above, erasing the caller's distinct retry boundary.
-		return err
+		// Run this owner's local cleanup, but tell Close not to consume the
+		// descendant handoff while this Next call is still unwinding.
+		it.closeCallFromNext = true
+		return joinTableIteratorCloseErrors(err, it.Close())
 	}
 	return joinTableIteratorCloseErrors(err, it.Close())
 }
@@ -857,6 +865,8 @@ func (it *filterThenProjectDistinctTableIterator) tableIteratorNextErrorIsRetrya
 }
 
 func (it *filterThenProjectDistinctTableIterator) Close() error {
+	wasCloseCallFromNext := it.closeCallFromNext
+	it.closeCallFromNext = false
 	// Each explicit Close is a fresh retry boundary; do not replay a
 	// cached nil result from the EOF-triggered deferral.
 	it.closedResultErr = nil
@@ -880,13 +890,17 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		it.skipChildCloseOnce = false
 		it.pendingChildErr = sourceRowErr
 	} else if it.skipChildCloseOnce {
-		// Next already published this cleanup boundary to the caller. The
-		// first explicit Close consumes that handoff without re-entering the
-		// child; a subsequent Close is the retry attempt.
-		it.skipChildCloseOnce = false
-		if it.pendingChildErr == nil {
-			it.pendingChildErr = tableIteratorDeferredCleanupError{}
+		if !wasCloseCallFromNext {
+			// The first caller-issued Close consumes this published handoff;
+			// the next caller Close is the actual retry attempt.
+			it.skipChildCloseOnce = false
+			if it.pendingChildErr == nil {
+				it.pendingChildErr = tableIteratorDeferredCleanupError{}
+			}
 		}
+		// A Close invoked by fail while Next is unwinding performs this
+		// owner's local resource release but must leave the descendant marker
+		// intact for the caller's next, distinct Close boundary.
 	} else {
 		// A prior fused Close may have consumed only this owner's published
 		// EOF handoff. The next caller Close is a new retry boundary: clear
