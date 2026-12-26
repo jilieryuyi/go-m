@@ -938,12 +938,12 @@ func TestTransferRetainedReservationsTraversesJoinGroupDistinctChain(t *testing.
 		retainedReservation: groupRetained,
 	}
 	join := &streamJoinIterator{
-		left:                         group,
-		indexReservation:             joinIndex,
-		matchTrackingReservation:     joinMatchTracking,
-		fallbackLeftKeyValuesReservation: joinFallbackKeys,
-		outputReservation:             joinOutput,
-		publishedOutputReservation:   joinPublishedOutput,
+		left:                            group,
+		indexReservation:                joinIndex,
+		matchTrackingReservation:        joinMatchTracking,
+		fallbackLeftKeyValuesReservation:joinFallbackKeys,
+		outputReservation:               joinOutput,
+		publishedOutputReservation:      joinPublishedOutput,
 	}
 
 	if err := transferTableIteratorRetainedReservations(join, destination); err != nil {
