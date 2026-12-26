@@ -7508,3 +7508,12 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Commits: 82e418dd57c46b5f07aee14dc856c24b797f6550 (StreamJoin state marker), 4ed2be61c822bd533ab6f9609c2db37a3e174841 (discovered-EOF regression), 8630712790c56362daf14aa0a201e476f02b393a and d8d4866b7e4f12a327db85f1638ffb9c60033066 (statistics EOF cleanup retry), a6538317ffa6fc956709dd18fe271190b8bbb868 and 29ea572926048a2a8c23a9aecefe54baac78c2a7 (statistics regression).
 - Static review only; no local Go test/gofmt execution is available. Run the three reported tests plus the two new regressions on the exact latest main checkout, then the Join statistics and StreamJoin test groups. CI remains ignored; no test pass is claimed.
 - Status: implementation and focused regression coverage committed; executable verification pending.
+
+
+## 2026-12-26 — P10-3728: Keep completed probe-close diagnostics ahead of the Join tail contract
+
+- Static integration review found that StreamJoin correctly replayed a completed probe Close diagnostic before tail output, but its pending-output probe still advertised the unmatched right tail. Materialize/statistics consumers could therefore issue repeated Next calls instead of honoring the stable diagnostic.
+- Updated streamJoinIterator.tableIteratorHasPendingOutput to report no pending output once probe Close is complete with a retained diagnostic. Retryable cleanup still advertises the right tail and can resume after cleanup succeeds; clean EOF with no diagnostic continues to expose the tail normally.
+- Extended TestStreamJoinEOFCompletedProbeCloseFailureRemainsObservable to assert that the completed diagnostic suppresses the pending-tail signal.
+- Commits: e0fdd6ed2fc4a666e771adf92907d7ff2e7f7255 (pending-output contract), 45a929266919a34aebbf570110e45a80842b0d12 (regression assertion).
+- Static review only; executable tests/gofmt remain pending. Verify the completed-close tests, Join Materialize right-tail tests, statistics EOF retry test, then broader Join tests on the exact main checkout. CI remains ignored.
