@@ -137,6 +137,7 @@ type renameTableRowsIterator struct {
 	skipHeader bool
 	pendingRow Value
 	hasPendingRow bool
+	closeErr error
 }
 
 func (it *renameTableRowsIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
@@ -173,7 +174,7 @@ func (it *renameTableRowsIterator) Next(ctx *EvaluationContext) (Value, bool, er
 func (it *renameTableRowsIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
-	return closeHeaderTransformIterator(it.inner)
+	return closeHeaderTransformIterator(&it.inner, &it.closeErr)
 }
 
 type demoteHeadersIterator struct {
@@ -184,6 +185,7 @@ type demoteHeadersIterator struct {
 	newNames []string
 	pendingRow Value
 	hasPendingRow bool
+	closeErr error
 }
 
 func (it *demoteHeadersIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
@@ -218,23 +220,11 @@ func (it *demoteHeadersIterator) Next(ctx *EvaluationContext) (Value, bool, erro
 func (it *demoteHeadersIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
-	return closeHeaderTransformIterator(it.inner)
+	return closeHeaderTransformIterator(&it.inner, &it.closeErr)
 }
 
-func closeHeaderTransformIterator(inner TableRowIterator) error {
-	if inner == nil {
-		return nil
-	}
-	closeErr := inner.Close()
-	pending, stateErr := tableIteratorCleanupPendingSafely(inner)
-	if pending || stateErr != nil {
-		diagnostic := error(tableIteratorDeferredCleanupError{})
-		if stateErr != nil {
-			diagnostic = joinTableIteratorCloseErrors(diagnostic, stateErr)
-		}
-		return joinTableIteratorCloseErrors(closeErr, diagnostic)
-	}
-	return closeErr
+func closeHeaderTransformIterator(inner *TableRowIterator, closeErr *error) error {
+	return closeTableIteratorOnceAttempt(inner, closeErr)
 }
 
 func (it *demoteHeadersIterator) tableIteratorCleanupPending() bool {
