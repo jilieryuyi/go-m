@@ -104,6 +104,12 @@ func TestFileJoinAdaptiveDecisionRepositoryConcurrentAppendCompactAndSnapshot(t 
 	close(errs)
 	for err := range errs { t.Error(err) }
 
+	// The compactor is allowed to stop as soon as the writer finishes, so
+	// the final append may legitimately occur after its last compaction pass.
+	// Apply one quiescent compaction before asserting the hard retention bound.
+	if _, err := repository.Compact(9); err != nil {
+		t.Fatalf("final compact: %v", err)
+	}
 	history, err := repository.Snapshot(workloadID)
 	if err != nil { t.Fatal(err) }
 	if len(history) == 0 || len(history) > 9 { t.Fatalf("final retained count=%d, want 1..9", len(history)) }
