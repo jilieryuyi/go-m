@@ -1,3 +1,10 @@
+## 2026-12-26 — P10-3676: Advance LocalGroup source revision after repeated stale compile report
+
+- [x] Rechecked current main: `localGroupStreamingIterator` declares `closeCallFromNext` and `lastCloseWasNext`; every reported selector use has a corresponding field.
+- [x] Committed a documentation-only clarification in the runtime source for field lifetimes, creating a new source revision after the repeated stale compile report without changing runtime behavior or duplicating declarations.
+- [ ] Run `go test ./runtime -run "^$"` on the new main HEAD. If the same diagnostics persist, capture `git rev-parse HEAD` and `git status --short` from the exact test workspace; the report then conclusively comes from a different checkout or stale worktree.
+- Status: 2/3 checkpoints complete (66.7%). GitHub source update committed; this session cannot execute Go or inspect the external test workspace. No test pass claimed. CI ignored.
+
 ## 2026-12-26 — P10-3675: Pinpoint stale LocalGroup test checkout
 
 - [x] Compared the nine reported compiler-error locations with current `main`: each current location is exactly four lines later, matching the four-line field/comment addition in commit `36b18c6f41f3cb8d75a0b7c447302ed5e446c0be`.
