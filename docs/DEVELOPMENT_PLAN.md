@@ -4433,3 +4433,14 @@
 - [ ] Run gofmt and the focused regression plus adjacent materialization/NestedJoin tests and full `go test ./... -json -timeout=300s`. Go execution unavailable in this GitHub-only session; no pass claimed. Ignore CI.
 - Status: regression setup corrected by source inspection; P10-3601 remains 4/5 checkpoints (80%) until local Go verification.
 - Test correction commit: `90e7111414ecc91b2e144953256c1607850884cd`.
+
+
+### P10-3602 — Correct three unrelated runtime regression assertions (2026-12-26)
+
+- [x] `TestTableGroupGlobalHashPathRetainsKeysAndFirstSeenOrder`: align expected group order with the input's actual first-seen composite-key sequence (`A/0`, `B/1`, `C/0`, `A/1`, `B/0`, `C/1`). The hash index stores group indices and appends groups on first encounter; do not sort or reorder production results.
+- [x] `TestClaimReadyTasksWithLeasePrioritizesExpiredAndSortsEachClass`: assert token 2 for reclaimed expired tasks (previous attempt 1) and token 1 for never-claimed ready tasks. Ownership fencing tokens are per-task attempt counters, not one batch-global token.
+- [x] `TestFileStoreAuditSnapshotRejectsDifferentContentForExistingDigest`: mutate an existing operation key rather than adding an extra key/count. This preserves report validity and sorted operation keys, allowing the test to reach the immutable digest collision check rather than failing earlier validation.
+- [x] Keep all three corrections in their existing module test files; no production behavior change and no new test files.
+- [ ] Run the three focused tests, adjacent Group hash/fallback tests, batch lease reclaim/atomicity tests, audit snapshot validation/idempotency tests, and full `go test ./... -json -timeout=300s` on the exact current main SHA. Go execution and gofmt unavailable in this GitHub-only session; no test pass claimed. Ignore CI.
+- Status: source-level diagnosis and regression corrections committed; runtime verification pending.
+- Commits: `f75e70200bea496cc7be0d65b8440c00f59f7848`, `d95f70658966576fa7b5187eb9a1f92116fa5a96`, `7218459f7f418fc85790e681a827bb7fb4b8e2df`, `89ce7a7927c0e34850d34044346a8c2e25f3c280`.
