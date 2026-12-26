@@ -1,3 +1,10 @@
+### P10-3686 — Prevent synthetic retained-cleanup errors during clean EOF (2026-12-26)
+
+- [x] Distinguish a terminal Next error from a clean EOF while preserving nested Close retry ownership.
+- [x] Avoid manufacturing a retained-cleanup diagnostic when EOF unwinding finds a nested iterator still reporting ownership; allow the normal Close path to advance the nested EOF boundary.
+- [ ] Run randomized lazy/eager differential seeds 137–139, the explicit EOF Close retry regressions, adjacent Distinct/Group lifecycle tests, and the full Go suite on the exact main SHA. Ignore CI.
+- Status: 2/3 checkpoints (67%). Source change committed; local Go/gofmt execution unavailable in this GitHub-only session. No test pass claimed.
+
 ### P10-3685 — Correct terminal validator deferral and recovered-refund reporting (2026-12-26)
 
 - [x] On the first explicit Close after a terminal Next failure, make the outer validating iterator consume its own deferral without invoking the child Close a second time; retain descendant provenance until the next explicit retry.
