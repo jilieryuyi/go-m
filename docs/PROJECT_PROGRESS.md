@@ -3963,3 +3963,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Reconciled the reported plan/statistics failures with current main. The plan regression now asserts the public `SelectColumns` node name; statistics preserve `Project` as the physical instrumentation key and attribute it to the unique SelectColumns logical node, including fused Project/Filter execution.
 - Existing same-file tests cover unique/ambiguous aliases and aggregate-versus-node counters. No runtime code change was justified from the report because these fixes are already present on main; exact local HEAD is required to distinguish stale checkout from a remaining regression.
 - Plan P10-3549: 3/4 static reconciliation checkpoints (75%), pending a local rerun on exact main. CI ignored.
+
+
+## 2026-12-26 — SelectColumns logical identity assertion
+
+- Added explicit identity validation to the existing `TestTableIterateWithStatsCapturesOperatorCounters`: physical `Project` statistics must remain attached to logical `SelectColumns` node `n0.0.0`, and aggregate counters must exactly equal that node's counters.
+- Reused `runtime/table_stats_test.go`; no production change and no new test file. Test commit: `ff3476d237b173ae8963e3051d9f1279378007f6`.
+- This hardens observability but does not establish that the supplied 260-failure run used current main. Exact-HEAD local execution remains pending; CI ignored.
