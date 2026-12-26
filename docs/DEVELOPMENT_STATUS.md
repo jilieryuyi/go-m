@@ -1,3 +1,10 @@
+## 2026-12-26 — P10-3720 additional nested EOF boundary
+
+- Follow-up inspection found a second nested-EOF path: a nested iterator can return clean EOF while its subsequent Close reports retryable cleanup. That branch also previously called finishCleanup on the entire Expand iterator.
+- Updated it to retry only the nested child, with a 64-attempt bound, and then proceed through the existing outer-row reservation release and next-source-row flow. This complements the prior fix for cleanup errors returned directly by nested Next.
+- Commit: 4abcd2e73374d09f17909d3a198ba896152fd290.
+- Still unverified by Go execution; run the focused NestedJoin/Expand regression after pulling main.
+
 ## 2026-12-26 — P10-3720 follow-up: preserve right tails and outer Expand rows
 
 - Latest user report: 306 failures remain. The highlighted Join cases are empty-left FullOuter and RightAnti returning 0 instead of 1; NestedJoin FullOuter lazy Expand also returns 0 instead of 1.
