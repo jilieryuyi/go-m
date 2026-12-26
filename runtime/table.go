@@ -321,7 +321,9 @@ func tablePlanNodeHeader(t *Table) (TablePlanNode, []*Table) {
 		node.Details = fmt.Sprintf("predicates=%d", len(t.filterPredicates))
 		sources = []*Table{t.filterSource}
 	case t.projectionSource != nil:
-		node.Operation = "Project"
+		// SelectColumns is the public logical operation. Project remains the
+		// physical iterator/statistics adapter name and is mapped separately.
+		node.Operation = "SelectColumns"
 		node.Details = "columns=" + strings.Join(t.projectionNames, ",")
 		sources = []*Table{t.projectionSource}
 	case t.renameSource != nil:
