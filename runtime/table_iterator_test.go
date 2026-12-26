@@ -11805,3 +11805,34 @@ func TestSliceTableIteratorReportsCleanupOwnership(t *testing.T) {
 		}
 	})
 }
+
+func TestFusedDistinctCloseAttemptStateIncludesDeferredChildBoundary(t *testing.T) {
+	builders := []struct {
+		name string
+		build func(TableRowIterator) TableRowIterator
+	}{
+		{"filter-project-distinct", func(child TableRowIterator) TableRowIterator {
+			return &filterThenProjectDistinctTableIterator{inner: child, skipChildCloseOnce: true}
+		}},
+		{"project-filter-distinct", func(child TableRowIterator) TableRowIterator {
+			return &filterProjectDistinctTableIterator{inner: child, skipChildCloseOnce: true}
+		}},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			child := &p103704NilClosePendingIterator{pending: true}
+			iterator := builder.build(child)
+			if attempted, known := tableIteratorCloseAttemptState(iterator); !attempted || !known {
+				t.Fatalf("close attempt state=(%t,%t), want authoritative attempted state", attempted, known)
+			}
+			if !hasTableIteratorCloseAttempted(iterator) {
+				t.Fatal("fused owner hid its deferred child-close boundary")
+			}
+			clearTableIteratorCloseAttemptedFromNext(iterator)
+			if attempted, known := tableIteratorCloseAttemptState(iterator); attempted || !known {
+				t.Fatalf("cleared close attempt state=(%t,%t), want explicit no-attempt state", attempted, known)
+			}
+		})
+	}
+}
+
