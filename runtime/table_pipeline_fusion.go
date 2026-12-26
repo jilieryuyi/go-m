@@ -99,27 +99,27 @@ func (it *deferredTableIterator) Close() error {
 // filterProjectDistinctTableIterator fuses Project -> Filter -> Distinct.
 // Pending state keeps the current row and stage position across transient errors.
 type filterProjectDistinctTableIterator struct {
-	inner                   TableRowIterator
-	names                   []string
-	predicates              []Value
-	indexes                 []int
-	distinct                distinctTableIterator
-	stats                   *TableExecutionStats
-	nodeIDs                 map[string]string
-	closed                  bool
-	closeErr                error
-	terminalErr             error
-	pendingChildErr         error
-	skipChildCloseOnce      bool
-	closedResultErr         error
-	pendingRow              Value
-	hasPendingRow           bool
-	pendingSourceRowOwned   bool
-	pendingProjected        Value
-	hasProjected            bool
-	pendingProjectionFields []RecordField
-	projectionCursor        int
-	predicateCursor         int
+	inner                        TableRowIterator
+	names                        []string
+	predicates                   []Value
+	indexes                      []int
+	distinct                     distinctTableIterator
+	stats                        *TableExecutionStats
+	nodeIDs                      map[string]string
+	closed                       bool
+	closeErr                     error
+	terminalErr                  error
+	pendingChildErr              error
+	skipChildCloseOnce           bool
+	closedResultErr              error
+	pendingRow                   Value
+	hasPendingRow                bool
+	pendingSourceRowOwned        bool
+	pendingProjected             Value
+	hasProjected                 bool
+	pendingProjectionFields      []RecordField
+	projectionCursor             int
+	predicateCursor              int
 	pendingKeep                  bool
 	hasPendingKeep               bool
 	callbackArgumentReservations []*retainedByteReservation
@@ -452,28 +452,28 @@ func (it *filterProjectDistinctTableIterator) tableIteratorRecoveredReservationC
 // filterThenProjectDistinctTableIterator fuses Filter -> Project -> Distinct.
 // Predicates see the complete source row; distinct keys use projected output.
 type filterThenProjectDistinctTableIterator struct {
-	inner                   TableRowIterator
-	predicates              []Value
-	indexes                 []int
-	names                   []string
-	outputNames             []string
-	distinct                distinctTableIterator
-	stats                   *TableExecutionStats
-	nodeIDs                 map[string]string
-	closed                  bool
-	closeErr                error
-	terminalErr             error
-	pendingChildErr         error
-	skipChildCloseOnce bool
-	closedResultErr         error
-	pendingRow              Value
-	hasPendingRow           bool
-	pendingSourceRowOwned   bool
-	pendingProjected        Value
-	hasProjected            bool
-	pendingProjectionFields []RecordField
-	projectionCursor        int
-	pendingProjectCounted   bool
+	inner                        TableRowIterator
+	predicates                   []Value
+	indexes                      []int
+	names                        []string
+	outputNames                  []string
+	distinct                     distinctTableIterator
+	stats                        *TableExecutionStats
+	nodeIDs                      map[string]string
+	closed                       bool
+	closeErr                     error
+	terminalErr                  error
+	pendingChildErr              error
+	skipChildCloseOnce           bool
+	closedResultErr              error
+	pendingRow                   Value
+	hasPendingRow                bool
+	pendingSourceRowOwned        bool
+	pendingProjected             Value
+	hasProjected                 bool
+	pendingProjectionFields      []RecordField
+	projectionCursor             int
+	pendingProjectCounted        bool
 	predicateCursor              int
 	pendingKeep                  bool
 	hasPendingKeep               bool
