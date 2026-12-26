@@ -5586,3 +5586,13 @@
 - [x] After successful retry, assert the pending reservation diagnostic is cleared and closed `Next` does not replay `ErrTableRetainedResourceCleanup`.
 - [ ] Run the focused LocalGroup tests and the three original regressions, then adjacent iterator-family reservation retry tests and full `go test ./... -json -timeout=300s`; run gofmt. Ignore CI.
 - Status: regression alignment committed as `31ae889445ec9e65c2e156581ca46cd44b1f7187`; stale-diagnostic assertion committed as `b8f8b56538112ff2226a2c37838b7c01cea6d7d5`. Static source review completed; Go execution and gofmt remain unverified in this GitHub-only session.
+
+
+
+### P10-3608 follow-up 114 — Verify nested Group refund recovery clears closed-Next diagnostics (2026-12-26)
+
+- [x] Review the existing three-level LocalGroup reservation transfer and Close-retry coverage in `runtime/table_group_nested_close_lifecycle_test.go`; retain the existing ownership and accounting assertions.
+- [x] Extend `TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure` to call closed `Next` after all three Group reservations and validator schema reservations have been refunded, asserting that a recovered `ErrTableRetainedResourceCleanup` is not replayed.
+- [x] Keep the regression in the existing nested lifecycle test file; no new test file.
+- [ ] Run this three-level regression, the adjacent independent-owner and partial-transfer tests, the LocalGroup refund-retry tests, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: nested closed-Next regression committed as `9d1769eb824a2cef86660d0882200ee2c2bd7529`. Source-level review completed; Go execution and formatting remain unverified in this GitHub-only session.
