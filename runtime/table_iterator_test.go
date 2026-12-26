@@ -10421,19 +10421,27 @@ func TestValidatingIteratorTransfersSchemaReservationAcrossContexts(t *testing.T
 	if _, ok, err := iterator.Next(firstContext); err != nil || !ok {
 		t.Fatalf("first Next = (ok=%t, err=%v)", ok, err)
 	}
-	if got := firstContext.BytesConsumed(); got <= rowBytes {
+	rootValidator, ok := iterator.(*validatingTableIterator)
+	if !ok {
+		t.Fatalf("iterator type=%T, want validatingTableIterator", iterator)
+	}
+	if got := firstContext.BytesConsumed(); got != rowBytes+64 {
 		schemaBytes := int64(0)
 		schemaOwner := false
-		schemaIndexReady := false
-		if validating, ok := iterator.(*validatingTableIterator); ok {
-			schemaIndexReady = validating.columnIndexes != nil
-			if validating.indexReservation != nil {
-				schemaBytes = validating.indexReservation.Bytes()
-				schemaOwner = validating.indexReservation.Context() == firstContext
-			}
+		if rootValidator.indexReservation != nil {
+			schemaBytes = rootValidator.indexReservation.Bytes()
+			schemaOwner = rootValidator.indexReservation.Context() == firstContext
 		}
-		t.Fatalf("first context retained %d bytes, want row plus iterator schema reservation (> %d); schema reservation=%d ownerIsFirst=%t indexReady=%t",
-			got, rowBytes, schemaBytes, schemaOwner, schemaIndexReady)
+		t.Fatalf("first context bytes=%d, want published row %d + schema reservation 64; schema reservation=%d ownerIsFirst=%t indexReady=%t",
+			got, rowBytes, schemaBytes, schemaOwner, rootValidator.columnIndexes != nil)
+	}
+	schemaReservation := rootValidator.indexReservation
+	if schemaReservation == nil || schemaReservation.Bytes() != 64 || schemaReservation.Context() != firstContext {
+		t.Fatalf("initial schema reservation=%p bytes=%d owner=%p, want 64 bytes owned by first context",
+			schemaReservation, reservationBytes(schemaReservation), func() *EvaluationContext {
+				if schemaReservation == nil { return nil }
+				return schemaReservation.Context()
+			}())
 	}
 
 	secondContext := NewEvaluationContext()
@@ -10441,12 +10449,20 @@ func TestValidatingIteratorTransfersSchemaReservationAcrossContexts(t *testing.T
 		t.Fatalf("second Next = (ok=%t, err=%v)", ok, err)
 	}
 	// Transferring the iterator-owned schema token must refund the old
-	// context before the second normalized row is published.
-	if got := firstContext.BytesConsumed(); got != rowBytes {
-		t.Fatalf("first context retained %d bytes after transfer, want only its published row (%d)", got, rowBytes)
+	// context before the second normalized row is published, preserving the
+	// same token identity rather than silently rebuilding a new schema cache.
+	if schemaReservation.Context() != secondContext || schemaReservation.Bytes() != 64 ||
+		rootValidator.indexReservation != schemaReservation {
+		t.Fatalf("schema reservation after handoff: token=%p current=%p owner=%p bytes=%d; want same 64-byte token owned by second context",
+			schemaReservation, rootValidator.indexReservation, schemaReservation.Context(), schemaReservation.Bytes())
 	}
-	if got := secondContext.BytesConsumed(); got <= rowBytes {
-		t.Fatalf("second context retained %d bytes, want row plus transferred schema reservation (> %d)", got, rowBytes)
+	if got := firstContext.BytesConsumed(); got != rowBytes {
+		t.Fatalf("first context retained %d bytes after transfer, want only its published row (%d); schema owner=%p token=%p",
+			got, rowBytes, schemaReservation.Context(), schemaReservation)
+	}
+	if got := secondContext.BytesConsumed(); got != rowBytes+64 {
+		t.Fatalf("second context retained %d bytes after transfer, want published row %d + schema reservation 64; schema owner=%p token=%p",
+			got, rowBytes, schemaReservation.Context(), schemaReservation)
 	}
 
 	if _, ok, err := iterator.Next(secondContext); err != nil || ok {
