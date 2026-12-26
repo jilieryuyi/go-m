@@ -203,3 +203,13 @@
 - Added `TestRetryTableIteratorEOFCleanupPreservesConcreteFinalErrorAfterDeferredHandoff` in the existing `runtime/table_iterator_test.go`. It verifies one distinct retry boundary, completed cleanup state, and preservation of the final concrete Close error. No new test file.
 - Commits: `db28bc671158d5ee271445b075628637aed266ac` (implementation), `4d16b420700f032c23fce39496992cb70e793793` (regression), `d9d8ebf79adf97f0843054514c8a4cb818412ad7` (test fixture formatting).
 - P10-3729 remains 5/6 (83%). No gofmt or local Go tests were run in this GitHub-only session; the new regression and existing suite remain unverified. CI results are ignored.
+
+
+## 2026-12-27 — P10-3729 follow-up: transitive child ownership and cleanup-only waiter classification
+
+- Latest user-reported local failures: `TestAllCleanupStateOwnersClearTransitiveOwnershipOnClose/fused-filter` (fused Filter did not report its still-attached child); `TestClosedValidatingNextPreservesCleanupOnlyForPendingDeferredChild` (retry surfaced the wrapped cleanup-only marker); and `TestTransformRowsSerializesConcurrentTerminalCleanupRetries` (the waiter-specific error still contained the first source Close failure).
+- Fused Filter's cleanup-state probe now reports pending while `inner != nil`, regardless of whether the child's own probe reports internal work. The wrapper still owns that child reference until its Close boundary detaches it; after successful Close the probe becomes false.
+- `isOnlyTableIteratorDeferredCleanupError` now unwraps the `joinCleanupOnlyError` classification layer and compares its underlying cleanup payload. This lets the EOF retry helper discard the attempt-local deferred marker after the nested owner settles, without discarding unrelated concrete Close failures.
+- `tableIteratorStableTerminalError` now removes both `closeErr` and `pendingChildErr` from a validating iterator's terminal aggregate. The first Close failure may remain in `pendingChildErr` while cleanup is retryable, so excluding only `closeErr` was insufficient for concurrent TransformRows waiters.
+- Reused the existing regressions in `runtime/table_iterator_test.go` and `runtime/table_transform_rows_terminal_followup_test.go`; no new test file and no weakened assertions. Implementation commit: `dfe3e7a270407f01a16178a1dd4f356198149787`.
+- P10-3729 remains 5/6 (83%). This GitHub-only session did not run gofmt or local Go tests; the three reported regressions are not yet verified. CI results remain ignored.
