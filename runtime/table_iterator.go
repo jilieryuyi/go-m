@@ -1218,6 +1218,12 @@ func (it *validatingTableIterator) finish(err error) error {
 			// nested owner now, using the bounded retry helper, so the leaf gets
 			// its initial Close plus any required retries before clean EOF is
 			// published. A non-validator leaf's marker remains caller-visible.
+			// This parent is advancing a distinct nested cleanup boundary.
+			// Consume the nested validator's own one-shot skip marker as well
+			// as descendant Next-close provenance; otherwise Close merely
+			// clears skipChildCloseOnce and never reaches the leaf.
+			nested.skipChildCloseOnce = false
+			nested.closeAttemptedFromNext = false
 			if cleanupErr := retryTableIteratorEOFCleanup(nested, err); cleanupErr != nil {
 				return joinCleanupOnlyError{err: cleanupErr}
 			}
