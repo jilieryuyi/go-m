@@ -327,7 +327,7 @@ func (it *lastNTableIterator) Close() error {
 	it.releaseRows()
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
-	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
 	return joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr)
 }
 
