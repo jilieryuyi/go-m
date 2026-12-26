@@ -163,8 +163,8 @@ func TestJoinDistinctGroupFilterProjectPipelineSharesBudgetAndProjectsOutput(t *
 	if err != nil { t.Fatalf("SelectColumnsLazy: %v", err) }
 
 	plan := projected.Plan()
-	if plan.Operation != "Project" || len(plan.Children) != 1 || plan.Children[0].Operation != "Filter" {
-		t.Fatalf("unexpected Project -> Filter plan: %#v", plan)
+	if plan.Operation != "SelectColumns" || len(plan.Children) != 1 || plan.Children[0].Operation != "Filter" {
+		t.Fatalf("unexpected SelectColumns -> Filter plan: %#v", plan)
 	}
 	if len(plan.Children[0].Children) != 1 || plan.Children[0].Children[0].Operation != "Group" {
 		t.Fatalf("expected Filter -> Group: %#v", plan)
