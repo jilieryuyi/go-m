@@ -11,6 +11,7 @@
 - [x] Preserve the distinction between concrete cleanup failures and synthetic deferred-cleanup markers: the latter must remain visible at EOF and wait for the caller's explicit `Close`, rather than being consumed by an eager retry in fused or validating `Next`.
 - [x] Handle the complementary clean-EOF shape `(ok=false, err=nil)` when a descendant already advertises Next-close provenance and pending resources; fused iterators now surface a cleanup-only handoff instead of eagerly draining it.
 - [x] Extend the randomized deferred-EOF regression across both fused iterator orders and assert child ownership remains attached until explicit Close succeeds.
-- [x] Align the regression comment with its two-order coverage; source review confirms the clean-EOF handoff is applied symmetrically in both fused Next paths.
+- [x] Preserve child cleanup-only diagnostics in both fused Next error paths without spending another Close attempt inside the same Next call.
+- [x] Treat an authoritative pending-cleanup probe as sufficient to defer plain EOF in both fused iterator orders, even when a Close-attempt marker is absent.
 - [ ] Run the focused Window/Filter/Project/Distinct tests and the local full suite; ignore all CI results.
 - Status: 4/5 checkpoints complete (80%); production cleanup retry and both deferred-EOF entry shapes updated, focused/local executable validation pending. No test pass claimed.
