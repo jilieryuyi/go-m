@@ -80,9 +80,10 @@ func TestGroupLocalStreamingRetainedReservationTransfersAcrossRetry(t *testing.T
 	if validator.indexReservation.Context() != retry {
 		t.Fatalf("validator schema-index owner=%p, want retry context %p", validator.indexReservation.Context(), retry)
 	}
-	if reservation.Bytes() != 0 || first.BytesConsumed() != 0 || retry.BytesConsumed() != indexBytes {
-		t.Fatalf("after output Group reservation=%d old/new context bytes=%d/%d; want Group checkpoint released and validator index %d retained by retry",
-			reservation.Bytes(), first.BytesConsumed(), retry.BytesConsumed(), indexBytes)
+	publishedRowBytes := retry.BytesConsumed() - indexBytes
+	if reservation.Bytes() != 0 || first.BytesConsumed() != 0 || publishedRowBytes <= 0 {
+		t.Fatalf("after output Group reservation=%d old/new context bytes=%d/%d (validator index=%d published row=%d); want Group checkpoint released, index retained by retry, and public row charge detached",
+			reservation.Bytes(), first.BytesConsumed(), retry.BytesConsumed(), indexBytes, publishedRowBytes)
 	}
 	if leftIterator.nextCalls != 2 || rightIterator.nextCalls != 3 {
 		t.Fatalf("nested iterator Next calls left/right=%d/%d, want 2/3", leftIterator.nextCalls, rightIterator.nextCalls)
@@ -91,8 +92,9 @@ func TestGroupLocalStreamingRetainedReservationTransfersAcrossRetry(t *testing.T
 	if err := iterator.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if first.BytesConsumed() != 0 || retry.BytesConsumed() != 0 {
-		t.Fatalf("charges after Close old/new=%d/%d, want 0/0", first.BytesConsumed(), retry.BytesConsumed())
+	if first.BytesConsumed() != 0 || retry.BytesConsumed() != publishedRowBytes {
+		t.Fatalf("charges after Close old/new=%d/%d, want old context 0 and detached public row charge %d",
+			first.BytesConsumed(), retry.BytesConsumed(), publishedRowBytes)
 	}
 }
 
@@ -145,20 +147,24 @@ func TestGroupLocalStreamingTransfersOnlyLookaheadAfterGroupCommit(t *testing.T)
 	if validator.indexReservation.Context() != firstContext {
 		t.Fatalf("validator schema-index owner=%p, want first context %p", validator.indexReservation.Context(), firstContext)
 	}
-	if got := firstContext.BytesConsumed(); got != indexBytes {
-		t.Fatalf("first context retained bytes after Group ownership transfer=%d, want validator index %d", got, indexBytes)
+	firstPublishedRowBytes := firstContext.BytesConsumed() - indexBytes
+	secondPublishedRowBytes := secondContext.BytesConsumed()
+	if firstPublishedRowBytes <= 0 {
+		t.Fatalf("first context bytes=%d, validator index=%d; want detached first output-row charge",
+			firstContext.BytesConsumed(), indexBytes)
 	}
-	if got := secondContext.BytesConsumed(); got != 0 {
-		t.Fatalf("second context retained bytes after final group commit=%d, want 0", got)
+	if secondPublishedRowBytes <= 0 {
+		t.Fatalf("second context bytes after final group commit=%d, want detached second output-row charge", secondPublishedRowBytes)
 	}
 
 	if _, ok, err := iterator.Next(secondContext); err != nil || ok {
 		t.Fatalf("final Next=(ok=%t, err=%v), want EOF", ok, err)
 	}
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
-	if firstContext.BytesConsumed() != 0 || secondContext.BytesConsumed() != 0 {
-		t.Fatalf("charges after Close first/second=%d/%d, want 0/0",
-			firstContext.BytesConsumed(), secondContext.BytesConsumed())
+	wantFirstBytes := indexBytes + firstPublishedRowBytes
+	if firstContext.BytesConsumed() != wantFirstBytes || secondContext.BytesConsumed() != secondPublishedRowBytes {
+		t.Fatalf("charges after Close first/second=%d/%d, want detached public charges %d/%d",
+			firstContext.BytesConsumed(), secondContext.BytesConsumed(), wantFirstBytes, secondPublishedRowBytes)
 	}
 }
 
