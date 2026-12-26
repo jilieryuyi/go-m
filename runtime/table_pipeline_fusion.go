@@ -446,7 +446,26 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		if it.pendingChildErr != nil {
 			clearTableIteratorCloseAttemptedFromNext(it.inner)
 		}
-		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+		var cleanupOnlyPending joinCleanupOnlyError
+		if it.inner != nil && errors.As(it.pendingChildErr, &cleanupOnlyPending) {
+			// The EOF handoff has already been consumed by the previous
+			// explicit Close. Drain the retained child's cleanup boundary now:
+			// wrappers may each need to pass their own one-shot marker before
+			// the leaf's retry is reached.
+			retryErr := retryTableIteratorEOFCleanup(it.inner, it.pendingChildErr)
+			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+			if !pending && stateErr == nil {
+				it.inner = nil
+				it.pendingChildErr = nil
+				if retryErr != nil {
+					it.closeErr = appendTableIteratorCloseError(it.closeErr, retryErr)
+				}
+			} else {
+				it.pendingChildErr = errors.Join(retryErr, stateErr)
+			}
+		} else {
+			it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+		}
 	}
 
 	// The operation failure is returned by fail and replayed by closed Next;
@@ -824,7 +843,26 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		if it.pendingChildErr != nil {
 			clearTableIteratorCloseAttemptedFromNext(it.inner)
 		}
-		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+		var cleanupOnlyPending joinCleanupOnlyError
+		if it.inner != nil && errors.As(it.pendingChildErr, &cleanupOnlyPending) {
+			// The EOF handoff has already been consumed by the previous
+			// explicit Close. Drain the retained child's cleanup boundary now:
+			// wrappers may each need to pass their own one-shot marker before
+			// the leaf's retry is reached.
+			retryErr := retryTableIteratorEOFCleanup(it.inner, it.pendingChildErr)
+			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+			if !pending && stateErr == nil {
+				it.inner = nil
+				it.pendingChildErr = nil
+				if retryErr != nil {
+					it.closeErr = appendTableIteratorCloseError(it.closeErr, retryErr)
+				}
+			} else {
+				it.pendingChildErr = errors.Join(retryErr, stateErr)
+			}
+		} else {
+			it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+		}
 	}
 
 	// The operation failure is returned by fail and replayed by closed Next;
