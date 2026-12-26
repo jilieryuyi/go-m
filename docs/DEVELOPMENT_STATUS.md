@@ -546,3 +546,15 @@ Refreshed current main at `539dd7a3461076d1c748d44f1ce2dd2c2aef4323`. Re-read th
 The early return for an already-populated `pendingChildErr` is confirmed in source, but it is not independently a proven defect: it prevents the same Validator from re-arming its one-shot skip marker during a distinct retry. The existing `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF` already specifies the critical nested case precisely: two transient leaf Close failures followed by success, exactly three leaf Close calls, clean EOF, and complete detachment. `TestValidatingEOFRetryReachesNestedRetainedSource` separately covers nil-but-pending cleanup and must preserve its caller-visible retained-resource diagnostic. The fused regression separately covers both fusion orders and the first/second public Close handoff sequence.
 
 No production code or test files were changed in this audit; existing test organization is sufficient. Next step is to compare the user's local HEAD/worktree with the exact main SHA, then run the three focused regressions and capture owner state at each retry boundary if a failure reproduces. This GitHub interface cannot run gofmt or Go tests. CI is ignored; no test pass is claimed.
+
+
+
+## 2026-12-27 — P10-3788: Preserve retained-resource EOF diagnostics and fused-owner handoffs
+
+Recorded the user's latest local result (286 failures; two fused Distinct fusion orders and nested retained-source EOF diagnostic). CI results are excluded.
+
+Root cause 1: fused Distinct had published its own one-shot EOF handoff, but the enclosing Validator deliberately did not mirror semantic-owner markers. The regression contract requires an independent outer marker so the first public Close consumes only the Validator boundary while preserving the fused boundary. Root cause 2: a nested retained-resource sentinel was returned before the parent Validator published its boundary; in the non-nested cleanup-only branch the same sentinel could also be drained inside the current Next stack.
+
+Committed a targeted correction in `runtime/table_iterator.go` (commit `c03704e796245001667312e6ac3167a767d42502`): mirror an already-published fused Distinct handoff into the outer Validator; publish the parent boundary before propagating nested retained-resource diagnostics; and preserve retained-resource sentinels for the caller's distinct retry instead of draining them during the same EOF Next. The two existing regression tests in `runtime/table_iterator_test.go` already cover both fusion orders and nested retained-source retry, so no test file was added.
+
+The GitHub editing interface cannot execute Go commands or gofmt. Focused tests, adjacent cleanup tests, and the full local suite remain unrun; no test pass is claimed. Next action is to run the three reported subtests on the exact updated main checkout, then adjacent regressions and the full local suite. CI remains ignored.
