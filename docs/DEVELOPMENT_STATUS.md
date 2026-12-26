@@ -5967,3 +5967,10 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Extended the colocated regression in runtime/table_stats_test.go: a single SelectColumns logical node maps exactly to the Project physical adapter; a nested plan with two SelectColumns nodes must report ambiguous, preserve both candidate IDs, and summarize Project as ambiguous rather than choosing by traversal order.
 - No production behavior changed and no test file was added. Commit: ef717a87e715142917056f7407a8702ec2662bb9.
 - Updated DEVELOPMENT_PLAN.md as P10-3548 (3/4 checkpoints, 75%). Local gofmt and Go tests have not been executed in this GitHub-only workspace; CI is ignored.
+
+
+## 2026-12-26 continuation — Reconcile SelectColumns/Project failures
+
+- Compared the three reported failures with current main source. The current `runtime/table_plan_test.go` expects the public plan operation `SelectColumns`; `runtime/table_stats.go` aliases the physical `Project` instrumentation to that logical node, and passes the alias node IDs into both ordinary and fused Project/Filter iterators.
+- Current `runtime/table_stats_test.go` includes direct unique/ambiguous alias tests plus integration assertions for Project aggregate/node equality in ordinary and fused execution. These corrections are already present in main; the supplied failure output is therefore consistent with a test run against an older or different checkout, but cannot be conclusively classified without its exact HEAD and source blob.
+- No speculative runtime edit. Added P10-3549 to DEVELOPMENT_PLAN.md (3/4 static reconciliation checkpoints, 75%). Local Go tests/gofmt unavailable here; CI ignored.
