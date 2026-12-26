@@ -5855,3 +5855,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - User reran the instrumented test: after restoring the exact 1026-byte owner ledger, retry now fails specifically at `Distinct retained resource release`. This narrows the first unresolved refund to the Distinct 298-byte reservation, but the supplied excerpt omits the per-token observer lines.
 - Moved the observer to before the first Close and added phase labels for the deliberately empty-ledger attempt and restored-ledger retry. The next run will expose the complete release order, including any unexpected successful refund before the Distinct token.
 - No production release ordering was changed without that evidence. CI ignored; local Go tests not run in this session.
+
+
+## 2026-12-26 continuation — Distinct reservation retry trace still incomplete
+
+- 用户最新全仓结果为 254 个失败用例；`TestJoinDistinctGroupCloseRetriesAllReservationRefunds` 仍在恢复 1026-byte owner ledger 后失败，错误聚焦 `Distinct retained resource release`。
+- 当前日志确认首次 Close 后 1026 bytes 的 token 全部保留，owner ledger 为 0；恢复 ledger 后 token 快照仍完整。但用户消息在 `reservation Release phase=` 逐 token observer 输出处截断，无法核对 retry 阶段的实际释放顺序与余额变化。
+- 静态复核 `runtime/table_iterator.go`：`distinctTableIterator.Close` 每次显式调用都会重新执行 `releaseState`；成功退款会清空 `resourceReservation` 并将 `resourceReleaseErr` 置空，`cacheTableIteratorResult` 在新 attempt 无错误时也会清除旧快照。因此当前失败不能简单归因于 Distinct 不重试；需要 observer 证明 retry 时该 token 的真实 `before/after/err`，或确认错误来自上层缓存的旧诊断。
+- 未改生产退款顺序、token 所有权或测试断言。需要用户贴出从首次 `reservation Release phase=` 到 retry 结束的完整日志（不要只贴最后的 Close 错误）。
+- 本会话仅远程回读与静态审查；未运行 gofmt 或 Go 测试，CI 忽略。
