@@ -158,23 +158,29 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 						}
 						if pending {
 							const maxNestedEOFCleanupRetries = 64
-						for attempt := 0; attempt < maxNestedEOFCleanupRetries && pending; attempt++ {
-							clearTableIteratorCloseAttemptedFromNext(it.nested)
-							closeErr = it.closeNested()
-							pending, stateErr = tableIteratorCleanupPendingSafely(it.nested)
-							if stateErr != nil {
-								return Value{}, false, errors.Join(closeErr, stateErr)
+							for attempt := 0; attempt < maxNestedEOFCleanupRetries && pending; attempt++ {
+								clearTableIteratorCloseAttemptedFromNext(it.nested)
+								closeErr = it.closeNested()
+								pending, stateErr = tableIteratorCleanupPendingSafely(it.nested)
+								if stateErr != nil {
+									return Value{}, false, errors.Join(closeErr, stateErr)
+								}
+								if attempt == maxNestedEOFCleanupRetries-1 && pending {
+									return Value{}, false, errors.Join(closeErr, fmt.Errorf("nested EOF cleanup remains pending after %d retries", maxNestedEOFCleanupRetries))
+								}
 							}
-							if attempt == maxNestedEOFCleanupRetries-1 && pending {
-								return Value{}, false, errors.Join(closeErr, fmt.Errorf("nested EOF cleanup remains pending after %d retries", maxNestedEOFCleanupRetries))
+							if it.nested != nil {
+								return Value{}, false, fmt.Errorf("nested iterator close: %w", closeErr)
 							}
-						}
-						if it.nested != nil {
-							return Value{}, false, fmt.Errorf("nested iterator close: %w", closeErr)
 						}
 					}
+					// EOF means this outer row has no nested output. This must
+					// advance the outer cursor whether Close succeeded immediately
+					// or completed after a diagnostic/retry.
 					if it.pendingOuterOwner != nil {
-						if releaseErr := releaseOwnedTableIteratorRow(it.pendingOuterOwner); releaseErr != nil { return Value{}, false, releaseErr }
+						if releaseErr := releaseOwnedTableIteratorRow(it.pendingOuterOwner); releaseErr != nil {
+							return Value{}, false, releaseErr
+						}
 						it.pendingOuterOwner = nil
 					}
 					it.pendingOuter = NullValue()
@@ -185,6 +191,8 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 						it.pendingSourceOwner = nil
 					}
 					continue
+				}
+
 				}
 			}
 			nestedRow := it.pendingNestedRow
