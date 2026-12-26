@@ -469,9 +469,11 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		// EOF handoff. The next caller Close is a new retry boundary: clear
 		// descendant one-shot markers so the retained child can advance its
 		// own Close retry in this call.
-		if it.pendingChildErr != nil {
-			clearTableIteratorCloseAttemptedFromNext(it.inner)
-		}
+		// Every caller-issued Close is a new cleanup boundary. Clear
+		// descendant Next-close provenance even when this wrapper has no
+		// cached pendingChildErr: a child may still own retryable cleanup
+		// after an intermediate wrapper normalized or omitted its diagnostic.
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
 		if it.inner != nil && it.pendingChildErr != nil {
 			// A retained child diagnostic is attempt-local until its cleanup
 			// owner is retried. Do not require a joinCleanupOnlyError wrapper:
@@ -900,9 +902,11 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		// EOF handoff. The next caller Close is a new retry boundary: clear
 		// descendant one-shot markers so the retained child can advance its
 		// own Close retry in this call.
-		if it.pendingChildErr != nil {
-			clearTableIteratorCloseAttemptedFromNext(it.inner)
-		}
+		// Every caller-issued Close is a new cleanup boundary. Clear
+		// descendant Next-close provenance even when this wrapper has no
+		// cached pendingChildErr: a child may still own retryable cleanup
+		// after an intermediate wrapper normalized or omitted its diagnostic.
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
 		if it.inner != nil && it.pendingChildErr != nil {
 			// A retained child diagnostic is attempt-local until its cleanup
 			// owner is retried. Do not require a joinCleanupOnlyError wrapper:
