@@ -242,7 +242,12 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 					if stateErr != nil {
 						diagnostic = errors.Join(diagnostic, stateErr)
 					}
-					it.skipChildCloseOnce = true
+					// Pending state alone does not prove a prior Close attempt.
+					// Preserve a one-shot skip only when the child chain exposes
+					// that provenance; otherwise the first caller Close must run.
+					if hasTableIteratorCloseAttempted(it.inner) {
+						it.skipChildCloseOnce = true
+					}
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
 					return Value{}, false, joinCleanupOnlyError{err: diagnostic}
 				}
@@ -615,9 +620,12 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					if stateErr != nil {
 						diagnostic = errors.Join(diagnostic, stateErr)
 					}
-					// Keep the caller-owned Close boundary visible while this
-					// cleanup-only EOF result unwinds through validators.
-					it.skipChildCloseOnce = true
+					// Keep an already-attempted child boundary visible while this
+					// cleanup-only EOF result unwinds through validators. A pending
+					// probe alone is not evidence that Close has run.
+					if hasTableIteratorCloseAttempted(it.inner) {
+						it.skipChildCloseOnce = true
+					}
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
 					return Value{}, false, joinCleanupOnlyError{err: diagnostic}
 				}
