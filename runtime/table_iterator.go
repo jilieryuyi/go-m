@@ -1391,7 +1391,7 @@ func (it *validatingTableIterator) Close() error {
 	}
 	if it.pendingRowReservation != nil {
 		if err := it.pendingRowReservation.Release(); err != nil {
-			it.pendingRowReleaseErr = fmt.Errorf("Table iterator pending row release: %w", err)
+			it.pendingRowReleaseErr = errors.Join(it.pendingRowReleaseErr, fmt.Errorf("Table iterator pending row release: %w", err))
 		} else {
 			it.pendingRowReservation = nil
 		}
