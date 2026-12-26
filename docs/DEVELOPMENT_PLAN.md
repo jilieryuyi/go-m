@@ -6,7 +6,7 @@
 - [x] Strengthened the existing assertions to include the current source Close count and iterator ownership state at the first EOF failure, and to expose the validator/source Close state when the concrete EOF Close cause is missing.
 - [ ] Run the three reported focused tests on the exact updated main; retain the complete failure output and git rev-parse HEAD.
 - [ ] Based on the resulting owner chain, fix only the boundary that consumes the nested retry or drops the concrete diagnostic; run adjacent LocalGroup/Validator/fused-Distinct retry tests, then go test ./.... Ignore CI.
-- Progress: 3/5 checkpoints (60%). This checkpoint adds diagnostics only; no new production behavior or passing-test claim.
+- Progress: 4/6 checkpoints (67%). This checkpoint adds diagnostics only; no new production behavior or passing-test claim.
 
 ### P10-3803 — Do not spend nested EOF Close retries inside LocalGroup (2026-12-27)
 
