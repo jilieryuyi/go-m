@@ -1,3 +1,13 @@
+## 2026-12-26 — P10-3686: Verify nested Close retry boundaries against regression fixtures
+
+- [x] Traced P10-2326 through the public validating iterator: its Next-triggered EOF Close marker is cleared down to (but not through) LocalGroup; LocalGroup has no terminal operation error, so the first explicit Close reaches the child source instead of consuming the terminal-Next deferral.
+- [x] Traced P10-2327: the terminal source-read error is retained by LocalGroup, its descendant Next-close marker remains owned by LocalGroup, and the first explicit Close consumes exactly one deferral before the next explicit Close invokes the child retry.
+- [x] Re-read `TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries`: first Close retains both Equality and source owners plus the failed reservation token; retry releases both owners, preserves the completed Equality diagnostic, and exposes the stable recovered-reservation category without replaying attempt-local errors.
+- [x] Audited `skipChildCloseOnce` lifecycle: it is armed only when a validator observes a descendant Next-close with pending cleanup, is not re-armed after a pending diagnostic exists, and is cleared when a distinct ancestor retry begins. No additional code change was justified by this trace.
+- [ ] Execute these regressions and adjacent nested-validator retry cases on a Go runner; assert exact source Close counts and `errors.Is` identities.
+- [ ] Run the full `go test ./... -json -timeout=300s` and record the observed result. Ignore CI.
+- Status: 4/6 checkpoints complete (67%). This entry records source/test-fixture tracing only; no Go test execution or passing result is claimed.
+
 ## 2026-12-26 — P10-3685: Audit LocalGroup terminal-error provenance and cleanup diagnostics
 
 - [x] Audited every assignment to `localGroupStreamingIterator.terminalErr`: terminal operation failures are recorded by the Next error defer; EOF cleanup-only failures return through the cleanup path without being promoted to terminal operation state.
