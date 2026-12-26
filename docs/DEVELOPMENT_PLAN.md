@@ -205,5 +205,6 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 
 - [x] In `validatingTableIterator.finish`, advance a nested Validator whenever its cleanup state or retained child diagnostic shows an outstanding cleanup boundary, rather than requiring one exact synthetic-marker shape.
 - [x] In fused Filter/Project/Distinct Close, retry any retained child cleanup diagnostic from a fresh boundary; resolved prior-attempt errors are not replayed as completed Close failures.
+- [x] Treat any `joinCleanupOnlyError` as an attempt-local EOF cleanup result once a fresh retry settles ownership, even when its wrapped cause is not the internal synthetic marker type.
 - [ ] Run the reported EOF and LocalGroup regression tests, adjacent runtime cleanup tests, gofmt, and the full Go suite.
-- Progress: 2/3 checkpoints (67%); code committed, local verification pending.
+- Progress: 3/4 checkpoints (75%); code committed, local verification pending.
