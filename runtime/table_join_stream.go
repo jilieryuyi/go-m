@@ -212,8 +212,10 @@ type streamJoinIterator struct {
 	leftIndex          int
 	leftDone           bool
 	leftRowOwned       bool
-	// leftCloseComplete records a completed child Close while left remains attached
-	// solely as the retry handle for an owned probe-row refund.
+	// leftCloseComplete records that the probe child Close has completed.
+	// A non-nil left may remain attached solely as the retry handle for an
+	// owned probe-row refund; nil means the child is detached and any completed
+	// Close diagnostic must be replayed before publishing the right-side tail.
 	leftCloseComplete  bool
 	rightTailIndex     int
 	currentLeft        Value
