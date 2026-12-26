@@ -6444,3 +6444,10 @@ User-provided failures were traced to current-main source and existing regressio
 - Fixed the compile-time regression in `TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies`: adding `closeExcludesTerminal` to the positional builder struct required an explicit trailing boolean in the eight non-fused iterator literals. They now pass `false`; the two fused Distinct literals continue to pass `true`.
 - Source commit: `e3c1c8f91a7d6c25afdaf69dcdea3e2c13b1fc6e`. Readback confirms eight explicit `false` entries and two `true` entries in the builder table.
 - Go tests and gofmt were not run in this GitHub-only session. This resolves the reported compile diagnostic structurally, but does not establish a passing build. CI ignored.
+
+
+## 2026-12-26 continuation — robust iterator builder literal fix
+
+- Replaced all ten positional entries in `TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies` with keyed struct literals. The previous positional edit visibly contained trailing booleans, but the user's compiler continued to report the original arity error; keyed fields remove positional arity as a failure mode and make the two fused Distinct `closeExcludesTerminal: true` settings explicit. The other eight safely retain the zero-value `false`.
+- Source commit: `9ef50f9a98f886a72a81e442b995065a68301c94`. GitHub readback confirms the keyed builder table and both explicit fused settings.
+- Go tests and gofmt were not run in this GitHub-only session. This is a structural compile fix only; no build pass claimed. CI ignored.
