@@ -5459,3 +5459,10 @@
 - [x] Added a narrow child-to-parent signal: once the LocalGroup has detached its reservation after successful retry, the parent close helper removes only that recovered reservation diagnostic instead of caching it as a permanent pipeline failure.
 - [ ] Run `TestJoinDistinctGroupCloseRetriesAllReservationRefunds`, the focused LocalGroup reservation-history tests, adjacent Join/Distinct/Group retry tests, gofmt, and full `go test ./... -json -timeout=300s` against the exact main SHA. This GitHub-only session cannot execute Go tests; no pass is claimed. Ignore CI.
 - Status: source change committed; regression confirmation remains pending.
+
+### P10-3608 follow-up 100 — Improve Join/Distinct/Group retry failure observability (2026-12-26)
+
+- [x] Extended the existing `TestJoinDistinctGroupCloseRetriesAllReservationRefunds` diagnostic walker to print `reservationReleaseHistoryErr` separately from the current-attempt `reservationReleaseErr`. This distinguishes a still-pending refund from a recovered historical diagnostic when inspecting the exact parent/child Close chain.
+- [x] Kept the change in the existing Join/Distinct/Group retry test file; no new test file or relaxed assertion.
+- [ ] Re-run the focused pipeline retry test and LocalGroup historical-diagnostic regressions on the current main SHA, then adjacent cleanup tests, gofmt, and full Go tests. No local Go workspace is available in this session, so execution is unverified. Ignore CI.
+- Status: diagnostic instrumentation committed; runtime behavior remains unverified pending the test output.
