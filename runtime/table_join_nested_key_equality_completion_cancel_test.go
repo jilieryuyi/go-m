@@ -90,8 +90,8 @@ func TestStreamJoinRetryTransfersPendingEqualityReservation(t *testing.T) {
 		t.Fatalf("Join in-flight retry handoff: %v", err)
 	}
 	for name, token := range map[string]*retainedByteReservation{
-		"probe index": index,
-		"fallback probe cache": fallback,
+		"probe index":            index,
+		"fallback probe cache":   fallback,
 		"pending nested equality": equality,
 	} {
 		if token.Context() != destination {
