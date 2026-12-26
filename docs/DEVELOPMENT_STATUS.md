@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3667: Preserve LocalGroup deferral ownership and refund history
+
+- Root cause for repeated Source.Close: an outer `validatingTableIterator.Close` recursively cleared descendant Next-close markers, including LocalGroup's marker, before LocalGroup could apply its staged deferral protocol. The generic clear helper now stops at LocalGroup; LocalGroup owns clearing its descendants at its retry boundary.
+- Root cause for closed-Next refund history: LocalGroup Close invalidated `closedResultErr` before deriving `reservationRecoveryDiagnosticRequired`, losing the publication signal. The flag is now set at the point closed Next publishes the outstanding refund history.
+- Commits: `04a8dba61d83223d4020c7944543074104b976cc` (preserve LocalGroup marker), `5ec85700add8b68859fedcea64a58f72d3c88e19` (publish refund-history requirement before retry).
+- Reused existing regression tests in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go` and `runtime/table_group_lazy_lifecycle_followup_test.go`; no new test file.
+- Validation pending: GitHub-only environment cannot run gofmt or Go tests. No test pass claimed; CI ignored.
+- P10-3667: 5/6 (83%).
+
 ## 2026-12-26 — P10-3666: Correct LocalGroup retry boundary and refund diagnostics
 
 - The previous P10-3665 fix still allowed the first explicit Close after Next-triggered deferral to consume the child's retry. Updated the LocalGroup Close state transition: that first explicit Close now clears stale descendant markers but defers the child again, clears the one-shot deferral state, and leaves the next explicit Close to perform the retry.
