@@ -533,6 +533,10 @@ type localGroupStreamingIterator struct {
 	terminalErr error
 	pendingChildErr error
 	reservationReleaseErr error
+	// A failed context handoff remains attempt-local while Next can retry it.
+	// If the caller closes before a successful retry, preserve that abandoned
+	// handoff as a stable cleanup diagnostic.
+	pendingTransferErr error
 	closedResultErr error
 	stats *TableExecutionStats
 	nodeID string
@@ -729,12 +733,13 @@ func (it *localGroupStreamingIterator) rechargeRetainedRows(context *EvaluationC
 		it.retainedReservation = newRetainedByteReservation(context)
 		if err := it.retainedReservation.Reserve(bytes); err != nil { return err }
 	} else if err := it.retainedReservation.Transfer(context); err != nil {
-		// A failed handoff is attempt-local, not a completed cleanup failure.
-		// The exact token and old owner remain reachable for retry; if the
-		// source ledger is repaired, a later transfer can succeed and clean EOF
-		// must not replay this superseded attempt as historical Close state.
-		return fmt.Errorf("%w: group retained reservation transfer: %w", ErrTableRetainedResourceCleanup, err)
+		// A failed handoff is attempt-local while Next can retry it. If the
+		// source ledger is repaired, a later successful transfer supersedes this
+		// attempt and clean EOF must not replay it as historical Close state.
+		it.pendingTransferErr = fmt.Errorf("%w: group retained reservation transfer: %w", ErrTableRetainedResourceCleanup, err)
+		return it.pendingTransferErr
 	}
+	it.pendingTransferErr = nil
 	it.resourceContext = context
 	return nil
 }
@@ -995,6 +1000,13 @@ func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
 func (it *localGroupStreamingIterator) Close() error {
 	firstAttempt := !it.closed
 	it.closed = true
+	// If the caller abandons a failed handoff by closing before Next can retry
+	// it, retain that diagnostic as completed cleanup history. A later
+	// successful Next handoff clears pendingTransferErr before reaching here.
+	if it.pendingTransferErr != nil {
+		it.closeErr = appendTableIteratorCloseError(it.closeErr, it.pendingTransferErr)
+		it.pendingTransferErr = nil
+	}
 	// A prior local refund or nested Close may have failed. Keep both
 	// ownership handles reachable so repeated Close can retry the complete
 	// cleanup chain without invoking an already-closed source twice. A child
