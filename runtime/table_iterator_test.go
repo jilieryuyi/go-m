@@ -9376,6 +9376,32 @@ func (it *recoveredReservationDiagnosticIterator) tableIteratorRecoveredReservat
 	return it.diagnostic
 }
 
+func TestTableIteratorHasIndependentCloseCauseThroughContext(t *testing.T) {
+	history := fmt.Errorf("%w: Distinct retained resource release: %w",
+		ErrTableRetainedResourceCleanup, errors.New("reservation refund failed"))
+	independent := errors.New("completed child close diagnostic")
+
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "nil", err: nil, want: false},
+		{name: "exact history", err: history, want: false},
+		{name: "contextual history only", err: fmt.Errorf("outer cleanup context: %w", history), want: false},
+		{name: "joined history and independent diagnostic", err: errors.Join(history, independent), want: true},
+		{name: "contextual join with independent diagnostic", err: fmt.Errorf("child cleanup: %w", errors.Join(history, independent)), want: true},
+		{name: "nested contextual independent diagnostic", err: fmt.Errorf("outer: %w", fmt.Errorf("inner: %w", independent)), want: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := tableIteratorHasIndependentCloseCause(test.err, history); got != test.want {
+				t.Fatalf("tableIteratorHasIndependentCloseCause(%v)=%t, want %t", test.err, got, test.want)
+			}
+		})
+	}
+}
+
 func TestNestedCloseSuppressesRecoveredReservationDiagnostic(t *testing.T) {
 	// Match LocalGroup's contextual multi-error exactly. The parent may drop
 	// this complete recovered diagnostic, but must not split it when it is
