@@ -7635,11 +7635,12 @@ func TestDistinctFallbackPendingComparerDecisionSurvivesContextTransfer(t *testi
 	if comparisons != 2 {
 		t.Fatalf("comparer calls after retry=%d, want 2 (cancelled decision must not repeat)", comparisons)
 	}
-	if oldReservation.Bytes() != 0 {
-		t.Fatalf("old reservation after context transfer=%d, want 0", oldReservation.Bytes())
-	}
-	if iterator.resourceReservation == nil || iterator.resourceReservation.Context() != retryContext {
-		t.Fatal("retained fallback reservation was not transferred to retry context")
+	// Reservation handoff preserves the token itself and changes its owner;
+	// the old pointer therefore reports the live balance under retryContext.
+	if iterator.resourceReservation != oldReservation ||
+		oldReservation.Context() != retryContext || oldReservation.Bytes() <= 0 {
+		t.Fatalf("fallback reservation handoff: token=%p current=%p owner=%p bytes=%d",
+			oldReservation, iterator.resourceReservation, oldReservation.Context(), oldReservation.Bytes())
 	}
 	if len(iterator.fallback) != 2 || source.index != 3 {
 		t.Fatalf("after retry: fallback=%d source=%d, want 2 and 3", len(iterator.fallback), source.index)
@@ -7852,11 +7853,12 @@ func TestFilterProjectDistinctPipelineRecoversAcrossCancellationAndContextTransf
 	if comparisons != 2 || filterCalls != 4 || source.index != 4 {
 		t.Fatalf("after retry: comparisons=%d filter calls=%d source=%d, want 2, 4, 4", comparisons, filterCalls, source.index)
 	}
-	if oldReservation.Bytes() != 0 {
-		t.Fatalf("old Distinct reservation after retry=%d, want 0", oldReservation.Bytes())
-	}
-	if pipeline.distinct.resourceReservation == nil || pipeline.distinct.resourceReservation.Context() != retryContext {
-		t.Fatal("pipeline Distinct reservation did not migrate to retry context")
+	// Fused handoff is identity-preserving: the old token pointer is the
+	// live token after transfer, now charged to retryContext.
+	if pipeline.distinct.resourceReservation != oldReservation ||
+		oldReservation.Context() != retryContext || oldReservation.Bytes() <= 0 {
+		t.Fatalf("pipeline Distinct reservation handoff: token=%p current=%p owner=%p bytes=%d",
+			oldReservation, pipeline.distinct.resourceReservation, oldReservation.Context(), oldReservation.Bytes())
 	}
 	if len(pipeline.distinct.fallback) != 2 {
 		t.Fatalf("Distinct fallback entries=%d, want 2", len(pipeline.distinct.fallback))

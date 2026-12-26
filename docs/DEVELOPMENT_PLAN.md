@@ -4055,3 +4055,13 @@
 - [x] Extend the existing transfer-failure regression to assert callback-token owners remain unchanged on rejection and all migrate on successful retry. No new test file.
 - [ ] Run the focused regression, related Distinct/fusion tests, `gofmt`, and `go test ./...` locally against the resulting main SHA. The connected GitHub workspace cannot execute Go commands; no test pass is claimed. Ignore CI.
 - Status: 4/5 checkpoints complete (80%); source and colocated regression committed as `b43d2b3247b335053a292dc01e22af0817957420`, local verification pending.
+
+
+### P10-3570 — Align standalone and fused Distinct retry assertions with token-preserving transfer (2026-12-26)
+
+- [x] Reconcile the two reported `old reservation ... want 0` failures with `retainedByteReservation.Transfer` and `distinctTableIterator.reserveResource`: a zero-delta handoff preserves the token and its positive byte balance while changing its owner; the old pointer is not a refunded/replaced token.
+- [x] Update both regressions in the existing `runtime/table_iterator_test.go` to assert token identity, positive bytes, and retry-context ownership. No new test file.
+- [x] Recheck the reported SelectRows budget failure against current main: its colocated test currently has one schema column and retries with exactly one Value slot, whereas the report describes a 384-byte context already fully occupied by multiple schema reservations before another 64-byte lookup. The reported setup does not match current main; do not weaken limits or alter runtime behavior without the exact failing test/source SHA.
+- [ ] Obtain the failing worktree's exact `git rev-parse HEAD`, relevant test body, and `git status --short`; reproduce the SelectRows 384-byte case against that source, then decide whether it is a schema-cache lifetime defect or an intentionally insufficient budget.
+- [ ] Run the two focused Distinct tests, the SelectRows budget test, related reservation tests, and `go test ./...` locally; run gofmt. Not executable in this GitHub-only session; no pass claimed. CI ignored.
+- Status: 3/5 checkpoints complete (60%); two stale assertions corrected in the existing test file; SelectRows report reconciliation and local verification pending.

@@ -6127,3 +6127,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Extended the existing regression to check callback-token owners on rejected transfer and successful retry. No test file was added.
 - Source/test commit: `b43d2b3247b335053a292dc01e22af0817957420`.
 - Local Go tests and gofmt are unavailable in this GitHub-only session. No pass is claimed; CI ignored.
+
+
+## 2026-12-26 continuation — Distinct reservation handoff assertions and SelectRows budget mismatch
+
+- Corrected two stale assertions in the existing `runtime/table_iterator_test.go`. The tests previously expected the old token pointer's byte count to become zero after transfer, but the established `Transfer` contract preserves token identity and positive balance while changing its context owner.
+- Both tests now assert that the current Distinct token is the captured token, has a positive balance, and is owned by the retry context.
+- Reconciled `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback`: current main uses a one-column source and a retry context limited to one Value slot; the reported failure describes 384 bytes already consumed and a further 64-byte schema lookup. Those conditions do not match the checked-in test. No runtime change was made based on the mismatched report.
+- Requested evidence for exact reproduction is the failing worktree's HEAD, test body, and dirty-worktree status; without those, changing schema-cache policy or raising limits would be speculative.
+- Commit: pending.
+- Local Go tests/gofmt unavailable in this GitHub-only session; no pass claimed. CI ignored.
