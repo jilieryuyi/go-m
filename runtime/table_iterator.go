@@ -2009,7 +2009,7 @@ func (it *validatingTableIterator) Close() error {
 	// validator's own skip boundary below without entering the child. Keep
 	// descendant provenance intact so a semantic owner such as fused Distinct
 	// retains its one-shot boundary for the following caller Close.
-	if !wasNextClose && (it.terminalErr != nil || it.pendingChildErr != nil) {
+	if !wasNextClose && !it.skipChildCloseOnce && (it.terminalErr != nil || it.pendingChildErr != nil) {
 		// A later explicit Close is a fresh retry boundary. Clear descendant
 		// Next-close provenance so the retained cleanup owner is reached now.
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
