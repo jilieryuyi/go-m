@@ -43,8 +43,13 @@ func TestClaimReadyTasksWithLeasePrioritizesExpiredAndSortsEachClass(t *testing.
 		if lease.PlanNodeID != want[i] {
 			t.Fatalf("lease[%d]=%q, want %q", i, lease.PlanNodeID, want[i])
 		}
-		if lease.WorkerID != "batch-worker" || lease.Token != 2 {
-			t.Fatalf("lease[%d] has incorrect ownership/token: %#v", i, lease)
+		wantToken := uint64(1)
+		if i < 2 {
+			// Expired leases are reclaimed: their previous attempt used token 1.
+			wantToken = 2
+		}
+		if lease.WorkerID != "batch-worker" || lease.Token != wantToken {
+			t.Fatalf("lease[%d] has incorrect ownership/token: %#v, want worker batch-worker token %d", i, lease, wantToken)
 		}
 	}
 	if got := run.Snapshot().Tasks[run.taskIndex["ready-z"]].State; got != TableIncrementalTaskReady {
