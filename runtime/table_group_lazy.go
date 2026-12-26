@@ -583,7 +583,9 @@ func (it *localGroupStreamingIterator) releaseCandidateKeyReservation() error {
 	it.candidateKeyIndex = 0
 	it.candidateKeyValueReady = false
 	it.candidateKeysReady = false
-	it.candidateCompareIndex = 0
+	// Preserve the completed comparison count until pullCandidate installs the
+	// next row and resets its cursor. This keeps the committed comparison
+	// visible across the remainder of the current group checkpoint.
 	it.candidateEquality = nil
 	return nil
 }
