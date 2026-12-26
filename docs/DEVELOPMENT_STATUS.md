@@ -5873,3 +5873,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - 修改仅作用于该目标回归用例的诊断输出，不改生产逻辑、token 生命周期或断言；其他相邻测试的 budget trace 保留。
 - 提交：`294591ff`（初始输出精简）、`bd7ef84b` 与 `66ce8053`（收窄到目标测试并恢复相邻测试原有诊断）。
 - 下一步：用户同步最新 main，运行定向测试并提供所有 `reservation Release phase=` 行；本轮未运行 gofmt/Go tests，CI 忽略。
+
+
+## 2026-12-26 continuation — buffer refund observations until retry completes
+
+- 用户提供的 254-failure 日志终于包含首次 Close 的逐 token 观察：所有非零 token 都在余额 0 时退款失败，token/owner 地址一致；首轮顺序及大小为 112、128、48、176、264、0、298 bytes。该序列与 1026-byte 完整账本吻合。
+- 但用户输出在首次 Close 后的大型 iterator 字段树中被截断，仍未包含恢复账本后的 Release 事件，因此无法判断 retry 时是否重新调用所有 token，或其中哪个 token 消耗了余额。
+- 修改目标测试：observer 改为将两个 phase 的事件缓存在内存，retry 完成后统一打印；删除 retry 后冗长的整棵 Close 诊断树输出。保留 token/owner 地址、bytes、before/after、err、owner-now 及现有断言。
+- 新提交：`4f5d0cdc37a1b4c58efe6902b60e053e94a312cc`。本轮未改生产退款代码，未运行 gofmt/Go tests，CI 忽略。
+- 下一步根据缓冲后的完整事件判断：若 retry 没有 token 事件，检查父子 Close 重试链是否提前 detach；若有事件，按余额变化定位具体重复退款或账本不一致。
