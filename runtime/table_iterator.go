@@ -682,6 +682,8 @@ func retryTableIteratorEOFCleanup(iterator TableRowIterator, initialErr error) e
 	if initialStateErr != nil {
 		return errors.Join(initialErr, fmt.Errorf("table iterator EOF cleanup state before retry: %w", initialStateErr))
 	}
+	var initialCleanupOnly joinCleanupOnlyError
+	initialWasCleanupOnly := errors.As(initialErr, &initialCleanupOnly)
 	// This helper is called only after an EOF cleanup boundary has been
 	// published to an owner that can advance cleanup. Consume stale
 	// Next-triggered deferrals throughout the owned chain before issuing the
@@ -700,6 +702,16 @@ func retryTableIteratorEOFCleanup(iterator TableRowIterator, initialErr error) e
 			)
 		}
 		if !pending {
+			// A cleanup-only Next result is an attempt-local cleanup outcome,
+			// even when its payload is a wrapped retained-resource sentinel
+			// rather than the internal synthetic marker type. Once a fresh
+			// Close boundary settles ownership, do not replay that old result.
+			if initialWasCleanupOnly {
+				if retryErr != nil && !isOnlyTableIteratorDeferredCleanupError(retryErr) {
+					return fmt.Errorf("table iterator EOF cleanup retry: %w", retryErr)
+				}
+				return nil
+			}
 			// A pure synthetic handoff is not a durable failure. If this owner
 			// boundary has now detached the deferred child, the handoff has
 			// completed even when the initial recursive probe could not see the
