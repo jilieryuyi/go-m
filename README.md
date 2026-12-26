@@ -1,6 +1,7 @@
 > [!WARNING]
 > **Experimental Project:** This project is currently under active development and testing. It is experimental, may be unstable, and its APIs and behavior may change without notice. It is not recommended for production use.
 
+- [P10-3554 — Reconcile Join/Filter/Projection plan order and terminal iterator causes](docs/P10-3554.md)
 - [P10-2364 — Keep nested Close diagnostics retry-safe in composed Join-Distinct-Group iterators](docs/P10-2364.md)
 - [P10-3189 — Repair Table schema nullability and lazy transform cleanup](docs/P10-3189.md)
 
