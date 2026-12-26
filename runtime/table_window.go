@@ -233,8 +233,7 @@ func (it *lastNTableIterator) releaseRows() {
 func (it *lastNTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	it.retryableNextErr = false
 	if it.closed {
-		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
-		return Value{}, false, errors.Join(it.closeErr, it.pendingChildErr)
+		return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.pendingChildErr)
 	}
 	if err := it.load(context); err != nil {
 		if isTransientEvaluationError(err) || it.retryableNextErr { return Value{}, false, err }
