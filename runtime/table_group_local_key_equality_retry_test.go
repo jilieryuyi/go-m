@@ -129,7 +129,8 @@ func TestGroupLocalStreamingClosePropagatesPendingKeyEqualityErrors(t *testing.T
 	if err != nil { t.Fatal(err) }
 	first := mustRecord(t, RecordField{Name: "key", Value: TableValue(leftKey)})
 	second := mustRecord(t, RecordField{Name: "key", Value: TableValue(rightKey)})
-	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{first, second})
+	third := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)})
+	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{first, second, third})
 	if err != nil { t.Fatal(err) }
 	grouped, err := source.GroupLocalStreaming([]string{"key"}, nil)
 	if err != nil { t.Fatal(err) }
@@ -312,7 +313,7 @@ func TestGroupLocalStreamingRetriesPartialTransferAcrossNestedEqualityReservatio
 // P10-2310 verifies that Close releases both independently owned reservations
 // after the Group checkpoint transferred but the nested Equality frame did not.
 func TestGroupCloseReleasesReservationsAfterPartialEqualityHandoff(t *testing.T) {
-	origin := NewEvaluationContextWithLimits(nil, 100, 256)
+	origin := NewEvaluationContextWithLimits(nil, 100, 1024)
 	outerReservation := newRetainedByteReservation(origin)
 	const outerBytes int64 = 96
 	if err := outerReservation.Reserve(outerBytes); err != nil {
