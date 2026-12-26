@@ -1139,7 +1139,8 @@ func (it *validatingTableIterator) finish(err error) error {
 	// unwind. Children without the optional state contract still receive their
 	// ordinary first Close below.
 	if err == nil && it.inner != nil && !hasTableIteratorCloseAttempted(it.inner) {
-		if _, hasCleanupState := it.inner.(tableIteratorCleanupState); hasCleanupState {
+		_, closeAttemptKnown := tableIteratorCloseAttemptState(it.inner)
+		if _, hasCleanupState := it.inner.(tableIteratorCleanupState); hasCleanupState && !closeAttemptKnown {
 			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 			if pending || stateErr != nil {
 				diagnostic := error(tableIteratorDeferredCleanupError{})
@@ -1147,10 +1148,11 @@ func (it *validatingTableIterator) finish(err error) error {
 					diagnostic = errors.Join(diagnostic, stateErr)
 				}
 				it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
-				// Publish this as a deferred Next-triggered boundary. A parent
-				// validating owner can then distinguish this handoff from an
-				// untouched child and advance the nested retry; a direct explicit
-				// Close consumes the marker and reaches the child on that boundary.
+				// Legacy children without close-attempt provenance may already
+				// have deferred their EOF Close; preserve that handoff. A child
+				// with an authoritative negative marker has explicitly said no
+				// Close was attempted, so this validator must perform the first
+				// EOF Close even when cleanup state is pending.
 				it.skipChildCloseOnce = true
 				it.closeAttemptedFromNext = true
 				return joinCleanupOnlyError{err: it.pendingChildErr}
