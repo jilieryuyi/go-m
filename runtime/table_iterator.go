@@ -1059,7 +1059,8 @@ func (it *validatingTableIterator) finish(err error) error {
 	// later Close replay the first transient diagnostic even after the child
 	// has completed cleanup, preventing an EOF retry from reaching clean EOF.
 	var cleanupOnlyErr joinCleanupOnlyError
-	if !errors.As(err, &cleanupOnlyErr) {
+	cleanupOnly := errors.As(err, &cleanupOnlyErr)
+	if !cleanupOnly {
 		// The child may have already combined its terminal read failure with
 		// an independent Close failure. Snapshot the innermost stable read
 		// cause before this validator closes/detaches the child; otherwise
