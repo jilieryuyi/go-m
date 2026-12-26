@@ -3985,3 +3985,14 @@
 - [x] Add `TestTablePlanExplicitOperationOverridesLazyProjection` to the existing `runtime/table_plan_test.go`. It asserts both the plain projection identity and an explicit `ExpandTableColumn` wrapper with its detached source child. No new test file.
 - [ ] Run the focused plan tests and full `go test ./...` locally against the exact main SHA. Go execution is unavailable in this GitHub-only session; no pass is claimed. CI ignored.
 - Status: 3/4 checkpoints complete (75%). Production fix and colocated regression committed; runtime execution pending.
+
+
+### P10-3563 — Preserve Distinct reservation identity during zero-delta context handoff (2026-12-26)
+
+- [x] Trace both fused iterator variants (`project-filter-distinct` and `filter-project-distinct`) and confirm they invoke `distinct.reserveResource(context, tableResourceDistinctHashIndex, 0)` before checking cancellation or resuming a pending decision.
+- [x] Identify the ownership bug: the zero-byte-delta branch allocated a replacement reservation, released the original, and updated only the iterator's pointer. External holders of the original token (including tests and ownership observers) therefore continued to see the old owner even though the accounting balance had moved.
+- [x] Use the existing atomic `retainedByteReservation.Transfer(context)` operation for zero-delta handoffs. This updates the same token's owner and preserves its identity; a failed destination admission leaves its original owner and balance intact.
+- [x] Keep the nonzero-delta context-switch path unchanged: it reserves the combined old-plus-new balance before releasing the old token, preserving failure atomicity.
+- [x] Reuse the reported retry and canceled-context regressions in the existing `runtime/table_pipeline_fusion_distinct_budget_transfer_retry_test.go` and `runtime/table_pipeline_fusion_distinct_cancel_transfer_test.go`; both exercise both fused operator orders and assert token ownership, balances, retry, and cleanup. No new test file.
+- [ ] Run the two reported focused tests and `go test ./...` locally against the exact main SHA. This session has no Go execution environment; no pass is claimed. CI ignored.
+- Status: 5/6 checkpoints complete (83%). Production fix commit `d5bd9d94b89f2c8e59573e99bc7f1317ed0ef26e`; runtime execution remains pending.
