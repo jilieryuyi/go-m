@@ -5756,3 +5756,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 
 - Updated the P10-3526 checkpoint count to 4/6 (66.7%): three existing completed implementation/diagnostic checkpoints plus the new source-level budget/ownership trace. The two remaining functional checkpoints and local Go validation remain open.
 - No production or test source changed; no local Go execution or CI evidence was used.
+
+
+## 2026-12-26 continuation — three reported runtime failures
+
+- P10-3526: the failure snapshot showed a raw source-validator pending row (hasPendingRow=true) with no pending/published row reservation, while its 128-byte schema index remained charged. The validator had deliberately preserved its index for every pending row. Changed the rule: preserve the index only for a normalized pending row; a raw pending row can rebuild its index when normalization resumes in the retry context. This is intended to refund the 128 bytes stranded in the first context while keeping the raw row checkpoint.
+- P10-3524: LastN's closeErr and pendingChildErr were different contextual wrappers of the same source Close cause. Stats aggregation used plain join and displayed all wrappers. Changed the LastN stats branch to appendTableIteratorCloseError, which deduplicates equivalent underlying causes.
+- P10-3525: corrected the lifecycle test's expected budget. Its source is a countingTransformRowsIterator, not a second validating iterator; the retry context therefore owns one 128-byte outer schema index and one 233-byte normalized two-column output row, totaling 361 bytes. The prior 368-byte expectation incorrectly assumed two indexes and a 112-byte row. EOF leaves only the 233-byte caller-owned output row in the retry context.
+- Production changes: 504aa667 (raw pending index refund), 169c650 (LastN stats cause deduplication). Test correction: e180b39.
+- Local Go tests/gofmt have not been executed in this GitHub-only session. These are source/test corrections, not claimed passing results. CI ignored.
