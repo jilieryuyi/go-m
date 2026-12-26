@@ -5444,3 +5444,10 @@
 - [x] Rechecked the EOF source test's fake: its Close returns the original cause and its cleanup-state method remains true after the first attempt. `retainTableIteratorAfterCloseFailure` therefore keeps `inner` attached; `tableIteratorCleanupPending()` observes the attached owner. The terminal defer does not invoke a second Close.
 - [ ] Run the three named LocalGroup regressions, adjacent LocalGroup/Group cleanup and reservation retry tests, then gofmt and full `go test ./... -json -timeout=300s` against the exact tested SHA. GitHub-only session has no executable Go worktree; no test pass is claimed. Ignore CI.
 - Status: one confirmed final-row diagnostic aggregation defect fixed in source; EOF path source-level ownership trace remains consistent with expected assertion. Runtime verification remains open.
+
+### P10-3608 follow-up 98 — Classify pending Local Group Close failures by ownership state (2026-12-26)
+
+- [x] Refined the closed-iterator terminal defer: a failed Close is retryable whenever `tableIteratorCleanupPending()` still reports owned cleanup, even when the child returned an ordinary error rather than a `joinCleanupOnlyError` wrapper.
+- [x] Keep such attempt-local errors out of `terminalErr`; a later explicit Close can retry the still-attached child. Completed cleanup failures and non-cleanup terminal operation failures retain their historical/terminal handling.
+- [ ] Re-run `TestLocalGroupEOFPreservesRetryableSourceCleanup` and the two final-row reservation regressions against the exact main SHA, followed by adjacent cleanup tests, gofmt, and full Go tests. No executable Go workspace is available in this session; no runtime validation is claimed. Ignore CI.
+- Status: ownership-state classification tightened; the reported EOF assertion still requires executable confirmation. Final-row `Close()` aggregation fix remains in place.
