@@ -775,6 +775,18 @@ func retainTableIteratorAfterCloseFailure(iterator TableRowIterator, closeErr er
 	if errors.Is(closeErr, errTableIteratorCleanupStateProbePanicked) {
 		return true, nil
 	}
+	// A successful Close completes an owner that does not expose an explicit
+	// cleanup-state probe. The conservative unknown-state rule is needed after
+	// a failed/ambiguous attempt, but must not turn a nil Close into an
+	// indefinitely pending synthetic handoff.
+	if closeErr == nil {
+		if iterator == nil {
+			return false, nil
+		}
+		if cleanup, ok := iterator.(tableIteratorCleanupState); !ok || cleanup == nil {
+			return false, nil
+		}
+	}
 	return tableIteratorCleanupPendingSafely(iterator)
 }
 
@@ -1273,12 +1285,23 @@ func (it *validatingTableIterator) finish(err error) error {
 	if err == nil && tableIteratorHasPendingOutput(it.inner) {
 		return joinCleanupOnlyError{err: ErrTableRetainedResourceCleanup}
 	}
-	// Pending cleanup state alone does not prove that this EOF boundary has
-	// already attempted Close. Some children report retained ownership before
-	// their first Close (including children that explicitly report no prior
-	// attempt); the ordinary Close path below must make that first attempt.
-	// Existing Next-triggered attempts are handled by deferChildCloseAfterAttempt
-	// and the wrapper's one-shot handoff markers instead of this preflight.
+	// If cleanup is pending but the child exposes no authoritative
+	// Close-attempt provenance, preserve it for the caller's explicit Close.
+	// Unknown provenance is not proof that this EOF unwind may safely issue
+	// another Close: a child can already have attempted cleanup without
+	// implementing the optional marker. An explicit negative marker, in
+	// contrast, lets the normal path perform the first Close below.
+	if err == nil {
+		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+		_, knownAttempt := tableIteratorCloseAttemptState(it.inner)
+		if (pending || stateErr != nil) && !knownAttempt {
+			it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, stateErr)
+			if it.pendingChildErr == nil {
+				it.pendingChildErr = tableIteratorDeferredCleanupError{}
+			}
+			return joinCleanupOnlyError{err: it.pendingChildErr}
+		}
+	}
 	// A fused Distinct child can already own the Next-triggered retry
 	// boundary. Do not call its Close again from this validator's finish:
 	// that would consume the fused handoff inside the same Next stack and
