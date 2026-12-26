@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3646: Audit Join + Group independent Close/refund failures
+
+- Reviewed current-main `runtime/table_join_stream.go` Join Close ownership and the Group/Join retry regressions in `runtime/table_join_group_reservation_handoff_test.go`, `runtime/table_join_distinct_group_cancel_retry_test.go`, and `runtime/table_join_cancel_close_retry_test.go`.
+- Join Close attempts probe-row release, child Close, nested equality cleanup, build snapshot, fallback key values, output/published/returned output, hash index, and match-tracking reservations independently. Failed reservation tokens remain attached for retry; a completed child diagnostic is retained separately from attempt-local refund errors; the right-tail committed cursor is preserved.
+- Existing focused coverage exercises: Join retaining a LocalGroup until its reservation refund succeeds; preserving a permanent Group child Close diagnostic while removing a repaired Group refund classification; the complete Join -> Distinct -> LocalGroup chain retrying every retained reservation; a leaf Close error coexisting with multiple refund failures and surviving retry; and Join probe child Close retry independently from probe-row refund.
+- No uncovered ownership transition or deterministic defect was found in this audit, so no speculative runtime/test edit was made and no new test file was added.
+- P10-3646 audit 5/5 evidence groups reviewed. Go tests and gofmt not run in this GitHub-only session; CI ignored.
+- Latest verified remote main at audit start: `6ba589fff93b5ba711a02c500da29e41bd17e9d5`. The prior local compiler report still cannot be matched to this remote snapshot: current `runtime/table_pipeline_fusion.go` no longer calls the missing method at either reported line, while current `runtime/table_iterator.go` does define the method for standalone Distinct/ProjectDistinct. Runner `git rev-parse HEAD`, `git status --short`, and local copies of both files are still required before treating that compiler error as current-main evidence.
+
 ## 2026-12-26 — P10-3645: Remove fused Close compile-time method dependency
 
 - The reported compiler error identifies two fused Distinct Close callsites in `runtime/table_pipeline_fusion.go` that could not resolve `distinctTableIterator.recoveredReservationReleaseCloseMarker` in the user's checkout.
