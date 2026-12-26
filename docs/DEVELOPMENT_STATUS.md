@@ -6844,3 +6844,8 @@ The user-reported undefined identifier persisted despite a prior source recheck 
 ## 2026-12-26 — Follow-up 76: no-new-variables compile error
 
 Changed the second type assertion in TestLocalGroupOutputRetryKeepsCheckpointWhenNewContextCannotAdmitRetainedState from `_, ok :=` to `_, ok =`, reusing `ok` declared by the earlier assertion. Re-fetched main and confirmed the exact target function uses assignment. Go tests not run; no pass claimed; CI ignored. Base HEAD: 0f7e472a7e026ebb2f68ae360ef9c99990c1fd33.
+
+
+## 2026-12-26 — Follow-up 77: isolate inner type assertion variable
+
+The latest remote source at the reported line contained `_, ok = ...` (assignment), not `:=`, despite the new local compiler report. To eliminate dependence on the outer flag and make the assertion unambiguous, changed it to `if _, valid := ...; !valid { ... }`. Re-fetched main and verified the scoped form. Go tests not run; no pass claimed; CI ignored. Base HEAD: e661f844340ac9b3de7cfca28717865504f2a023.

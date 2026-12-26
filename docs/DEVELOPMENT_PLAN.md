@@ -5228,3 +5228,11 @@
 - [x] Re-fetch exact main source and verify the target assertion is an assignment, not a short declaration.
 - [ ] Run Go compilation and focused/full tests; unavailable in this session. No pass claimed; ignore CI.
 - Status: source-level correction verified; executable validation pending. Base HEAD: 0f7e472a7e026ebb2f68ae360ef9c99990c1fd33.
+
+
+### P10-3608 follow-up 77 — Scope inner iterator assertion (2026-12-26)
+
+- [x] Replace reuse of the outer `ok` flag with `if _, valid := ...; !valid` in TestLocalGroupOutputRetryKeepsCheckpointWhenNewContextCannotAdmitRetainedState, giving the assertion its own block-scoped variable.
+- [x] Re-fetch exact main source and confirm the assertion no longer assigns to or redeclares `ok`.
+- [ ] Execute Go compilation and focused/full tests; unavailable in this session. No pass claimed; ignore CI.
+- Status: source correction verified; executable validation pending. Base HEAD: e661f844340ac9b3de7cfca28717865504f2a023.

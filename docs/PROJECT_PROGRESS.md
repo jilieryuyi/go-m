@@ -4177,3 +4177,8 @@ Removed the local `iterator` variable from the completed-result output-budget te
 ## 2026-12-26 — Follow-up 76
 
 Corrected the Local Group retry test's second type assertion to reuse the existing `ok` variable (`_, ok = ...`). Remote source verification complete; Go compilation and tests remain pending.
+
+
+## 2026-12-26 — Follow-up 77
+
+The Local Group retry test now uses a block-scoped `valid` variable for the inner iterator type check, avoiding any interaction with the existing `ok` declaration. Remote source verification complete; Go tests pending.
