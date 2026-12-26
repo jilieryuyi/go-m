@@ -1160,13 +1160,11 @@ func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
 
 func (it *localGroupStreamingIterator) Close() error {
 	wasCloseCallFromNext := it.closeCallFromNext
-	wasNextCloseAttempt := it.closeAttemptedFromNext
 	it.closeCallFromNext = false
 	it.closeAttemptedFromNext = false
-	// A Next-triggered terminal child Close keeps one reporting boundary:
-	// the first explicit Close returns its pending diagnostic without retrying
-	// the source. On the following explicit Close, clear descendant markers
-	// so nested wrappers reach the retained cleanup owner in this same call.
+	// A Next-triggered child Close is already the first cleanup attempt.
+	// The first caller-issued Close is the retry boundary, so clear descendant
+	// provenance before traversing the retained source owner below.
 	if !wasCloseCallFromNext && it.inner != nil && hasTableIteratorCloseAttempted(it.inner) {
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	}
