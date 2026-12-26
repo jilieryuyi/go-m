@@ -1312,7 +1312,7 @@ func (it *localGroupStreamingIterator) Close() error {
 				it.inner = nil
 				it.candidateSourceRowPendingRelease = false
 			}
-		} else if !wasDeferredChildClose && hasTableIteratorCloseAttempted(it.inner) && !it.deferredChildCloseOnce {
+		} else if !wasDeferredChildClose && hasTableIteratorCloseAttempted(it.inner) && !it.deferredChildCloseOnce && it.pendingChildErr == nil {
 			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 			if pending {
 				// Consume exactly one explicit LocalGroup Close call as the
