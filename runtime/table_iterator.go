@@ -1210,10 +1210,24 @@ func (it *validatingTableIterator) finish(err error) error {
 		}
 		if nested, nestedValidator := it.inner.(*validatingTableIterator); nestedValidator &&
 			nested.pendingChildErr != nil && isOnlyTableIteratorDeferredCleanupError(nested.pendingChildErr) {
-			// Do not route a synthetic nested handoff through this validator's
-			// own Close: that would invoke the leaf a second time before Next
-			// returns and consume the diagnostic intended for the caller.
-			return err
+			// A synthetic marker from a nested validator is a handoff to this
+			// parent owner, not a terminal diagnostic for the public iterator.
+			// The nested validator has not necessarily attempted leaf Close:
+			// its cleanup-state probe can publish this marker while the leaf is
+			// still pending and Close-attempt provenance is unknown. Advance the
+			// nested owner now, using the bounded retry helper, so the leaf gets
+			// its initial Close plus any required retries before clean EOF is
+			// published. A non-validator leaf's marker remains caller-visible.
+			if cleanupErr := retryTableIteratorEOFCleanup(nested, err); cleanupErr != nil {
+				return joinCleanupOnlyError{err: cleanupErr}
+			}
+			if pending, stateErr := tableIteratorCleanupPendingSafely(nested); stateErr != nil || pending {
+				return joinCleanupOnlyError{err: errors.Join(err, stateErr)}
+			}
+			it.inner = nil
+			it.pendingChildErr = nil
+			it.skipChildCloseOnce = false
+			return nil
 		}
 		// A synthetic deferred marker is an intentional ownership handoff,
 		// not an instruction for this Next/finish stack to retry immediately.
