@@ -1,3 +1,14 @@
+P10-3740 — Preserve the first explicit Close boundary after nested EOF cleanup (2026-12-27)
+
+- [x] Trace the fused Filter/Project/Distinct EOF regression through the outer validator, fused wrapper, nested validator, and retained leaf.
+- [x] Preserve the outer validator's one-shot skip marker on the first explicit Close after Next-triggered EOF cleanup; do not clear descendant provenance at that boundary.
+- [x] Clear descendant provenance only on the subsequent explicit retry, allowing the actual retained leaf Close to run once.
+- [ ] Run the fused Distinct and nested validating EOF regressions locally, including the two-stage Close call-count assertions.
+- [ ] Run runtime package and full go test ./... -json -timeout=300s; ignore CI.
+- Status: 3/5 checkpoints (60%). Code committed; local verification pending.
+
+---
+
 P10-3739 — Preserve concrete EOF Close failures and refresh fused retry results (2026-12-27)
 
 - [x] Distinguish a synthetic pending-only deferral from a concrete child Close failure, even when the concrete error wraps ErrTableRetainedResourceCleanup.
