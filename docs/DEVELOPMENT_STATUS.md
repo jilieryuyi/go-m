@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3698: Drain multi-layer deferred cleanup at Materialize EOF
+
+- The supplied run changed from 1,449 to 1,448 failing cases, but the three reported temporal serial conversions still failed with `child cleanup remains pending`. The remaining issue was not conversion output: a single explicit root Close can advance only one layer of a nested validator/Transform cleanup chain.
+- Updated `Table.materializeWithReservationAndStats` to keep issuing distinct explicit Close attempts while `tableIteratorCleanupPendingSafely` reports retained ownership. It stops as soon as the root is settled, preserves state/Close errors, and has a 64-attempt guard against a non-progressing owner.
+- Added `TestMaterializeRetriesNestedEOFCleanupUntilOwnershipSettles` to the existing `runtime/table_iterator_test.go`. It models two failed nested EOF cleanup attempts followed by a successful third Close and asserts that Materialize publishes the complete empty snapshot only after ownership is released. No new test file.
+- Commits: `ac516366a75c44482b61ee367339fb17740110ef` (retry loop), `25a3aacee902e61915aa154452ef2931c69c3dc2` (successful-loop exit), `799693dda249fcf5ece732e8932ee0329f62c610` (regression).
+- Go tests/gofmt cannot be run in this GitHub-only workspace. The current 1,448-failure report is not claimed fixed; focused temporal and full local tests remain required. CI ignored.
+- Status: 3/4 checkpoints (75%); source and regression committed, executable verification pending.
+
 ## 2026-12-26 — P10-3697: Preserve retryable EOF cleanup through Transform adapters
 
 - Follow-up analysis showed P10-3696's Materialize retry could still be poisoned by the transform wrapper below the outer validator: `transformTableIterator.finish` stored the cleanup-only marker in `terminalErr`. The parallel `transformColumnsTableIterator` had the same behavior.
