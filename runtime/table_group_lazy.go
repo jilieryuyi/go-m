@@ -571,10 +571,14 @@ func (it *localGroupStreamingIterator) prepareCandidateKeys(context *EvaluationC
 		name := it.keys[it.candidateKeyIndex]
 		value, found, err := it.candidate.FieldWithContext(name, context)
 		if err != nil { return err }
-		if err := context.HostContext().Err(); err != nil { return err }
 		if !found { return fmt.Errorf("group row missing key %q", name) }
+		// FieldWithContext may finish the lazy thunk and cancel the host
+		// context before returning. Commit that completed value to the
+		// candidate checkpoint before observing cancellation, otherwise a
+		// healthy retry invokes a one-shot lazy key producer a second time.
 		it.candidateKeys[it.candidateKeyIndex] = value
 		it.candidateKeyIndex++
+		if err := context.HostContext().Err(); err != nil { return err }
 	}
 	it.candidateKeysReady = true
 	return nil
@@ -589,7 +593,13 @@ func (it *localGroupStreamingIterator) pullCandidate(context *EvaluationContext)
 		// already accumulated from preceding rows.
 		var cleanupOnly joinCleanupOnlyError
 		if errors.As(err, &cleanupOnly) {
+			// EOF is complete, but the child has already supplied its stable
+			// cleanup diagnostic. Cache it on Group and detach the exhausted
+			// child so final-group publication does not call Close a second time
+			// and turn a cleanup-only EOF into a failed Next result.
 			it.sourceDone = true
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
+			it.inner = nil
 			return nil
 		}
 		return err
