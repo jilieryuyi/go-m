@@ -10725,6 +10725,56 @@ func TestValidatingIteratorRetriesChildAndBothLocalReservationsIndependently(t *
 	}
 }
 
+type transientCacheReleaseRetryTableIterator struct {
+	cacheReleaseCalls int
+	rowReleaseCalls   int
+	closeCalls        int
+}
+
+func (it *transientCacheReleaseRetryTableIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *transientCacheReleaseRetryTableIterator) releasePublishedRowReservation() error {
+	it.rowReleaseCalls++
+	return nil
+}
+
+func (it *transientCacheReleaseRetryTableIterator) releaseTransientCaches() error {
+	it.cacheReleaseCalls++
+	if it.cacheReleaseCalls == 1 {
+		return errors.New("transient source cache release failure")
+	}
+	return nil
+}
+
+func (it *transientCacheReleaseRetryTableIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func TestTransformIteratorCloseClearsResolvedSourceCacheReleaseError(t *testing.T) {
+	inner := &transientCacheReleaseRetryTableIterator{}
+	iterator := &transformTableIterator{
+		inner: inner, label: "Table.TransformColumns", pendingSourceRowOwned: true,
+	}
+	if err := iterator.Close(); err == nil || !strings.Contains(err.Error(), "transient source cache release failure") {
+		t.Fatalf("first Close=%v, want transient source cache release failure", err)
+	}
+	if iterator.inner != nil || iterator.pendingSourceRowOwned {
+		t.Fatal("successful child Close did not complete source-row cleanup")
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("second Close=%v, want resolved cleanup error cleared", err)
+	}
+	if iterator.pendingSourceRowReleaseErr != nil {
+		t.Fatalf("stale source-row release error retained: %v", iterator.pendingSourceRowReleaseErr)
+	}
+	if inner.rowReleaseCalls != 1 || inner.cacheReleaseCalls != 1 || inner.closeCalls != 1 {
+		t.Fatalf("child cleanup calls: row=%d cache=%d close=%d, want 1 each", inner.rowReleaseCalls, inner.cacheReleaseCalls, inner.closeCalls)
+	}
+}
+
 type ownedRowTrackingTableIterator struct {
 	row      Value
 	calls    int
