@@ -6418,3 +6418,12 @@ User-provided failures were traced to current-main source and existing regressio
 - Updated `TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies` to explicitly mark the two fused Distinct iterator families as cleanup-only on `Close` retry. This matches P10-3600 and the focused fused Distinct regression tests; production fused iterator behavior was not changed.
 - Commits: checkpoint source `141b290d670beb6ba4e6b158181367a4dcbb21c2`; iterator test contract `4346e45c375c901a460411fb4a2298aff69d975f`.
 - Current main before documentation commits: `4346e45c375c901a460411fb4a2298aff69d975f`. Tests and gofmt not run in this GitHub-only session. No pass claimed. CI ignored.
+
+
+## 2026-12-26 continuation — post-materialization snapshot cleanup ownership
+
+- A second audit of the five synchronous materialization operators found that their rollback-on-materialization-failure paths retained tokens, but their successful-materialization/deferred-snapshot-release failure paths only joined a cleanup error and dropped the still-live token.
+- Updated Group, AggregateTableColumn, Sort, RemoveColumns, and Distinct to pass the failed snapshot reservation into `retainTableReservationCleanup`. The returned `RetryableTableCleanupError` now owns the exact token and supports repeated refund attempts while preserving the original operation/cleanup causes.
+- Source commit: `1c84eb3dee5e5fd8ddcd827c6580cfb9251acd4f`.
+- Added no new test file; existing `runtime/table_materialize_reservation_rollback_test.go` already covers the retryable error's repeated-failure, later-success, idempotence, and `errors.Is/As` contract. Dedicated per-operator post-materialization injection coverage remains open.
+- Tests and gofmt not run in this GitHub-only session. No pass claimed. CI ignored.
