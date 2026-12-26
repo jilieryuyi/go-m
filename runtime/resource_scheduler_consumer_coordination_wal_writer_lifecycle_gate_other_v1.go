@@ -22,7 +22,7 @@ func acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1(directory strin
 	// Windows paths are case-insensitive. Normalizing the key keeps separate
 	// repository instances pointed at the same directory on one gate.
 	key := filepath.Clean(absolute)
-	if filepath.Separator == '\\\\' {
+	if filepath.Separator == '\\' {
 		key = strings.ToLower(key)
 	}
 	value, _ := resourceRecoveryTaskConsumerWALWriterLifecycleGatesV1.LoadOrStore(key, &sync.Mutex{})
