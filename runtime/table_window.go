@@ -201,6 +201,14 @@ func (it *windowTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
+	if it.inner == nil && it.pendingChildErr == nil {
+		// A successful retry completes the synthetic nil-but-pending
+		// handoff. It must not remain cached as a permanent Close failure.
+		var deferred tableIteratorDeferredCleanupError
+		if errors.As(it.closeErr, &deferred) {
+			it.closeErr = removeTableIteratorCloseCause(it.closeErr, deferred)
+		}
+	}
 	result := joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr)
 	// Preserve the original error object when exactly one close cause is
 	// retained. cacheTableIteratorResult is only needed for a multi-cause
