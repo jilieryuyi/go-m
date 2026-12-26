@@ -2,9 +2,48 @@ package runtime
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
+
+type p3699NestedEOFCleanupIterator struct {
+	closeCalls int
+	closeFailures int
+}
+
+func (it *p3699NestedEOFCleanupIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p3699NestedEOFCleanupIterator) Close() error {
+	it.closeCalls++
+	if it.closeCalls <= it.closeFailures {
+		return fmt.Errorf("nested EOF close attempt %d remains pending", it.closeCalls)
+	}
+	return nil
+}
+
+func (it *p3699NestedEOFCleanupIterator) tableIteratorCleanupPending() bool {
+	return it.closeCalls <= it.closeFailures
+}
+
+func TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals(t *testing.T) {
+	leaf := &p3699NestedEOFCleanupIterator{closeFailures: 2}
+	child := &validatingTableIterator{inner: leaf}
+	iterator := &expandTableColumnIterator{nested: child}
+
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if ok || err != nil {
+		t.Fatalf("ExpandTableColumn EOF=(ok=%t, err=%v), want clean EOF after draining deferred cleanup", ok, err)
+	}
+	if leaf.closeCalls != 3 {
+		t.Fatalf("nested leaf Close calls=%d, want 3 (Next EOF attempt plus two explicit cleanup boundaries)", leaf.closeCalls)
+	}
+	if iterator.tableIteratorCleanupPending() {
+		t.Fatal("ExpandTableColumn retained nested cleanup ownership after EOF drain")
+	}
+}
 
 func TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError(t *testing.T) {
 	nestedFailure := errors.New("nested EOF cleanup failure")
