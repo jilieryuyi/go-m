@@ -41,6 +41,7 @@ type removeRowsTableIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
+	pendingChildErr error
 	pendingRow Value
 	hasPendingRow bool
 }
@@ -56,8 +57,7 @@ func (it *removeRowsTableIterator) finish(err error) error {
 func (it *removeRowsTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
 	if it.closed {
-		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
-		return Value{}, false, it.closeErr
+		return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.pendingChildErr)
 	}
 	// A row may be consumed by the source immediately before the host context
 	// is cancelled. Keep prefix rows pending until they can be published.
@@ -136,16 +136,16 @@ func (it *removeRowsTableIterator) Next(context *EvaluationContext) (Value, bool
 	return row, true, nil
 }
 
+func (it *removeRowsTableIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil
+}
+
 func (it *removeRowsTableIterator) Close() error {
-	if it.closed { return it.closeErr }
 	it.closed = true
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
-	if it.inner != nil {
-		it.closeErr = it.inner.Close()
-		it.inner = nil
-	}
-	return it.closeErr
+	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	return joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr)
 }
 
 // RemoveRowsLazy returns a repeatable pipeline that preserves the prefix
