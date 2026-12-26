@@ -1047,35 +1047,19 @@ func (it *validatingTableIterator) finish(err error) error {
 	}
 	if err == nil && it.skipChildCloseOnce && it.inner != nil {
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-		if pending && stateErr == nil {
-			// This validator has reached its own durable EOF boundary. If the
-			// child previously deferred a Next-triggered Close, there may be no
-			// higher owner left to issue the distinct retry (notably for a
-			// public nested-table consumer). Advance the retained child chain
-			// here, before publishing a cleanup-only EOF marker.
-			deferredCleanupErr = fmt.Errorf("%w: child cleanup remains pending", ErrTableRetainedResourceCleanup)
-			if retryErr := retryTableIteratorEOFCleanup(it.inner, deferredCleanupErr); retryErr == nil {
-				// The initial retained-cleanup marker is attempt-local. Once
-				// the retry drains the child ownership chain, do not publish
-				// that superseded marker as a cleanup-only EOF error.
-				deferredCleanupErr = nil
-				it.skipChildCloseOnce = false
-				it.pendingChildErr = nil
-				clearTableIteratorCloseAttemptedFromNext(it.inner)
-				pending = false
-			} else {
-				deferredCleanupErr = retryErr
-			}
-		} else if stateErr != nil {
+		if pending || stateErr != nil {
+			// The child already attempted Close during its own Next/EOF path.
+			// This finish call is still part of that same demand, not a distinct
+			// retry boundary. Keep the child attached and surface the pending
+			// cleanup marker; only a later explicit Close/Next may retry it.
 			deferredCleanupErr = stateErr
-		}
-		if pending || deferredCleanupErr != nil {
 			if deferredCleanupErr == nil {
 				deferredCleanupErr = fmt.Errorf("%w: child cleanup remains pending", ErrTableRetainedResourceCleanup)
 			}
 			it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, deferredCleanupErr)
 		}
 	}
+
 	closeErr := it.Close()
 	it.closeAttemptedFromNext = true
 	if err == nil {
@@ -3215,7 +3199,12 @@ func (it *transformTableIterator) Close() error {
 		it.pendingSourceRowReleaseErr = releaseErr
 	}
 	it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
-	if it.inner == nil && it.closeErr == nil {
+	// Once the child has been detached, its Close completed the source
+	// subtree cleanup even if an earlier row/cache release attempt produced
+	// an independent diagnostic. Do not keep the source-row ownership bit
+	// armed after that ownership chain is gone; the diagnostic remains
+	// available to this Close caller and is cleared on the next explicit retry.
+	if it.inner == nil {
 		it.pendingSourceRowOwned = false
 	}
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, errors.Join(it.pendingChildErr, it.pendingSourceRowReleaseErr), it.workingSetReleaseErr)
