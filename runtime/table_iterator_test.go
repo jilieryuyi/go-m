@@ -9336,6 +9336,7 @@ func (it *wrapperRetryCloseIterator) tableIteratorCleanupPending() bool {
 
 type recoveredReservationDiagnosticIterator struct {
 	diagnostic error
+	recovered  error
 	calls      int
 }
 
@@ -9353,6 +9354,9 @@ func (it *recoveredReservationDiagnosticIterator) tableIteratorCleanupPending() 
 }
 
 func (it *recoveredReservationDiagnosticIterator) tableIteratorRecoveredCloseDiagnostic() error {
+	if it.recovered != nil {
+		return it.recovered
+	}
 	return it.diagnostic
 }
 
@@ -11125,7 +11129,10 @@ func TestNestedCloseSuppressesOnlyRecoveredReservationDiagnostic(t *testing.T) {
 	history := fmt.Errorf("%w: group retained reservation release: %w",
 		ErrTableRetainedResourceCleanup, errors.New("evaluation context byte balance is smaller than retained reservation release"))
 	permanent := errors.New("independent completed child cleanup diagnostic")
-	child := &recoveredReservationDiagnosticIterator{diagnostic: errors.Join(history, permanent)}
+	child := &recoveredReservationDiagnosticIterator{
+		diagnostic: errors.Join(history, permanent),
+		recovered:  history,
+	}
 	// The child marks only the refund history as recovered. Its independent
 	// completed diagnostic must remain visible to the parent.
 	var inner TableRowIterator = child
