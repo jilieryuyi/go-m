@@ -181,8 +181,27 @@ func TestCollectTableJoinStatisticsKeepsEmptyDistributionExact(t *testing.T) {
 }
 
 
+type statisticsEOFDeferredCleanupIterator struct {
+	closeCalls int
+	pending    bool
+}
+
+func (*statisticsEOFDeferredCleanupIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *statisticsEOFDeferredCleanupIterator) Close() error {
+	it.closeCalls++
+	it.pending = it.closeCalls == 1
+	return nil
+}
+
+func (it *statisticsEOFDeferredCleanupIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
 func TestCollectTableJoinStatisticsRetriesEOFChildCleanup(t *testing.T) {
-	source := &p1976RetryCloseIterator{}
+	source := &statisticsEOFDeferredCleanupIterator{}
 	table := &Table{
 		columns: []TableColumn{{Name: "key"}},
 		iteratorFactory: func() (TableRowIterator, error) {
