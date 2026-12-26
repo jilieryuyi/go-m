@@ -4266,3 +4266,9 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 
 - LocalGroup now exposes the same stable recovered-reservation diagnostic to direct Close callers and parent iterator cleanup filtering. This prevents the parent from attempting to suppress a different low-level cause than the one present in the child's returned error.
 - Added an assertion to the existing lifecycle test. Runtime test execution and gofmt remain pending; no pass claimed. CI ignored.
+
+
+## 2026-12-26 — LocalGroup refund recovery correction
+
+- Fixed the recovered reservation diagnostic predicate: successful retry clears the current attempt error, so that field cannot be part of the predicate for preserving historical recovery status.
+- Expanded the existing GroupLazy lifecycle failure message to identify the exact retained reference and cleanup state. Runtime verification is pending; no test pass claimed. CI ignored.
