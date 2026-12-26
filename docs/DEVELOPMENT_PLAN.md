@@ -1,3 +1,14 @@
+# P10-3752 — Drain cleanup-only EOF retries in CountRows (2026-12-27)
+
+- [x] Trace the repeatability failure through `Table.CountRows`: unlike `Materialize`, its iterator loop returned cleanup-only EOF diagnostics directly and deferred only one ordinary Close attempt.
+- [x] Route `joinCleanupOnlyError` from Next through the shared `retryTableIteratorEOFCleanup` owner-chain drain; preserve the counted row total and return success only when cleanup ownership settles.
+- [x] Keep ordinary Next/read failures unchanged; do not reinterpret arbitrary Close errors as EOF cleanup.
+- [ ] Run `TestFilterProjectDistinctIsRepeatable`, the fused deferred-child Close boundary tests, adjacent CountRows/Materialize EOF tests, runtime package, and full `go test ./... -json -timeout=300s` locally. Ignore CI.
+- Status: 3/4 checkpoints (75%). CountRows production path is updated on main; no test execution or pass is claimed.
+- Constraints: main only; preserve test expectations and existing test files; ignore CI.
+
+---
+
 # P10-3751 — Do not let stale fused Close deferrals consume a fresh retry (2026-12-27)
 
 - [x] Trace both reported failures to the shared `skipChildCloseOnce` branch in the two fused Filter/Project/Distinct Close methods.
