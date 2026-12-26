@@ -5922,12 +5922,13 @@
 
 ### P10-3613 — Prevent recovered LocalGroup refund history from leaking through Join (2026-12-26)
 
-- [x] Reproduce the new regression signature from the supplied tests: Join's second/final Close returns LocalGroup's stable `prior group retained reservation release recovered` marker after the reservation token has already been released.
-- [x] Confirm the LocalGroup direct-Close contract is intentional: direct callers must still observe the historical `ErrTableRetainedResourceCleanup` marker, while parent Join callers must suppress that recovered-only cause and preserve independent permanent child diagnostics.
-- [ ] Trace and update the concrete `streamJoinIterator.Close` child-close path so it applies the recovered-child diagnostic filter before composing its public result; do not weaken the direct LocalGroup Close contract.
-- [ ] Add/extend assertions in the existing Join reservation handoff tests for both recovered-only and recovered-plus-permanent-child cases.
-- [ ] Run the three supplied Join tests, related Join close retry tests, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
-- Status: regression classified; production Join call path still needs targeted source inspection and correction. No test pass claimed.
+- [x] Reproduce the regression signature: a parent Join Close can retain a LocalGroup refund failure after the reservation token has been released.
+- [x] Trace `streamJoinIterator.Close` to the shared `closeTableIteratorOnceAttempt` helper; the parent path already invokes recovered-child filtering, so a Join-specific cleanup rewrite is unnecessary.
+- [x] Identify the actual mismatch: LocalGroup exposed a newly synthesized recovered marker, while the parent's cached first-attempt error contained the original contextual refund error. Exact-cause filtering therefore could not remove the cached entry.
+- [x] Resolve through P10-3614: return the original historical cause from `tableIteratorRecoveredCloseDiagnostic` and suppress it from a successful direct Close result after refund completion.
+- [x] Preserve independent parent diagnostics; no Join-specific test file or new test file was added.
+- [ ] Run the parent/child close-retry regressions and full Go suite on the exact updated main HEAD. Ignore CI.
+- Status: source-level root cause and shared-helper correction complete; executable verification remains pending. See P10-3614. No test pass claimed.
 
 
 ### P10-3614 — Separate recovered LocalGroup refund history from successful Close results (2026-12-26)
