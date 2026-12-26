@@ -636,6 +636,7 @@ func (it *localGroupStreamingIterator) pullCandidate(context *EvaluationContext)
 	it.candidateKeys = nil
 	it.candidateKeyBytes = 0
 	it.candidateKeyIndex = 0
+	it.candidateKeyValueReady = false
 	it.candidateKeysReady = false
 	it.candidateCompareIndex = 0
 	if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{RowsIn: 1}) }
@@ -730,6 +731,7 @@ func (it *localGroupStreamingIterator) activateCandidate(context *EvaluationCont
 	it.candidateSourceRowPendingRelease = false
 	it.candidateKeys = nil
 	it.candidateKeyIndex = 0
+	it.candidateKeyValueReady = false
 	it.candidateKeysReady = false
 	it.candidateCompareIndex = 0
 	it.candidateEquality = nil
