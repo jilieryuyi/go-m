@@ -3956,3 +3956,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Added the ambiguity branch to the existing Runtime statistics test: one SelectColumns node maps exactly to Project; multiple SelectColumns candidates remain visible and force an ambiguous physical mapping summary.
 - Reused runtime/table_stats_test.go; no production change and no new test file. Commit: ef717a87e715142917056f7407a8702ec2662bb9.
 - This is observability/regression hardening, not a new end-user capability; whole-project completion estimate is unchanged. Local gofmt and Go tests are not available in this GitHub-only workspace; CI ignored.
+
+
+## 2026-12-26 — SelectColumns/Project regression report triage
+
+- Reconciled the reported plan/statistics failures with current main. The plan regression now asserts the public `SelectColumns` node name; statistics preserve `Project` as the physical instrumentation key and attribute it to the unique SelectColumns logical node, including fused Project/Filter execution.
+- Existing same-file tests cover unique/ambiguous aliases and aggregate-versus-node counters. No runtime code change was justified from the report because these fixes are already present on main; exact local HEAD is required to distinguish stale checkout from a remaining regression.
+- Plan P10-3549: 3/4 static reconciliation checkpoints (75%), pending a local rerun on exact main. CI ignored.
