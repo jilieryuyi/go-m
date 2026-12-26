@@ -1,3 +1,12 @@
+### P10-3683 — Reconcile fused Close retry provenance and LocalGroup refund history (2026-12-26)
+
+- [x] Reproduce the reported expectations against the existing fused Project/Filter/Distinct and LocalGroup lifecycle paths; keep all regression coverage in the existing runtime test files.
+- [x] In both fused pipeline orders, defer child cleanup from terminal Next propagation whenever the child still owns retryable cleanup, including when a validating wrapper hides descendant close provenance.
+- [x] At EOF, preserve a child's already-attempted cleanup for the caller's explicit Close boundary rather than consuming a second attempt in the same Next propagation.
+- [x] Record the recovered-refund relationship at the first explicit LocalGroup Close that publishes both a reservation-release failure and a pending child cleanup; do not wait for the later retry, when the original pending-child snapshot may already have changed.
+- [ ] Re-run the two Filter-Project-Distinct close-count regressions and the LocalGroup closed-Next refund-diagnostic regression; then run adjacent Distinct/Group lifecycle tests and the full Go suite on the exact main SHA. Ignore CI.
+- Status: 4/5 checkpoints (80%). Source changes committed; local Go/gofmt execution unavailable in this GitHub-only session. No test pass claimed.
+
 ### P10-3682 — Separate Next-triggered cleanup deferrals from explicit Close retries (2026-12-26)
 
 - [x] In Distinct terminal-error handling, detect a descendant Close attempt during Next and defer a second child Close until the caller's explicit retry; retain only the independent cleanup diagnostic apart from the stable terminal read cause.
