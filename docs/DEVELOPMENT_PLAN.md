@@ -1,3 +1,14 @@
+### P10-3768 — Align EOF provenance regressions with the explicit ownership contract (2026-12-27)
+
+- [x] Reconciled the reported `TestHasTableIteratorCloseAttemptedTraversesJoinPipelineWrappers` failure with the fixture: it constructed a Join with `leftDone` and `pendingChildErr` but omitted `leftCloseAttemptedFromNext`. The production hook intentionally reports an actual Next-owned Close attempt, not merely a pending diagnostic. Set the explicit provenance bit in this synthetic fixture so wrapper traversal tests the intended state.
+- [x] Reconciled the reported Fused Distinct assertion failure: this test child returns a cleanup-only diagnostic without having attempted Close. In that case `skipChildCloseOnce` must remain false; otherwise the first explicit Close would be phantom-skipped. Corrected both fusion-order subtests to require the pending diagnostic and explicitly reject a phantom Close boundary. The existing assertions still require the first Close to reach the child, fail while retaining it, and the second Close to complete cleanup.
+- [x] Kept both regressions in their existing runtime test files. No production state-machine change and no new test file.
+- [x] Re-fetched both modified test files from `main` and verified the expected fixture bit and symmetric no-phantom-handoff assertions.
+- [ ] Run `TestHasTableIteratorCloseAttemptedTraversesJoinPipelineWrappers` and `TestFusedDistinctIteratorsDoNotPromoteCleanupOnlyEOFToTerminalFailure` locally against current `main`.
+- [ ] Run adjacent Join/LocalGroup provenance and fused Distinct EOF/Close retry regressions, then the full `go test ./... -json -timeout=300s` suite. Ignore CI; record only local execution.
+- Commits: fused test correction `cb1dec7e3dd977d6719afc1ee6fa25f9bd97d699`; Join provenance fixture correction `49c732f5236656187efb85c163a907227344137f`.
+- Progress: 4/6 checkpoints (67%); the two reported failures have been traced to mismatched test fixtures/expectations and corrected without altering production behavior. Local execution remains pending; no test pass is claimed.
+
 ### P10-3767 — Assert cleanup-only EOF handoff symmetrically across fused Distinct orders (2026-12-27)
 
 - [x] Audited the existing `TestFusedDistinctIteratorsDoNotPromoteCleanupOnlyEOFToTerminalFailure` in `runtime/table_pipeline_fusion_test.go`. The `filter-project-distinct` subtest asserted both `skipChildCloseOnce` and `pendingChildErr` after cleanup-only EOF, but the `filter-then-project-distinct` subtest only asserted the absence of a terminal error before exercising Close retries.
