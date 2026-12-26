@@ -7,6 +7,7 @@
 - [x] Updated `runtime/table_iterator.go`: pending output now produces a cleanup-only EOF handoff while keeping the validator open; unmarked pending cleanup is retained as a caller-owned Close retry and surfaced with its concrete pending diagnostic or `ErrTableRetainedResourceCleanup` fallback. Source commit: `56c85c8bf10c7211be05c2de35560a9fd0e3fe17`.
 - [ ] Run the three reported tests plus adjacent nested Validator EOF, fused Distinct EOF, and LocalGroup Close-retry regressions on the updated local checkout. Verify that pending output is published before any child Close, and that an unmarked pending child receives exactly one caller-owned retry.
 - [ ] Run gofmt on changed Go files and the full local `go test ./... -json -timeout=300s`. Ignore CI entirely; record only locally executed results. This GitHub editing path cannot execute Go tests, so no test pass is claimed.
+- [!] Validation blocker recorded: attempted to clone the updated `main` checkout for local Go execution, but the execution environment could not resolve `github.com` (DNS/network unavailable). No Go test or gofmt result is inferred from that failure; retry validation when a local checkout is available.
 - Progress: 4/6 checkpoints (67%). The targeted production correction is committed to `main`; existing test placement is preserved. Focused and full local validation remain open.
 
 ### P10-3787 — Reconcile the 284-failure cleanup regression set (2026-12-27)
