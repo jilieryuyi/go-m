@@ -318,7 +318,13 @@ func (it *transformColumnsTableIterator) fail(context *EvaluationContext, err er
 }
 
 func (it *transformColumnsTableIterator) finish(err error) error {
-	it.terminalErr = err
+	// Keep the source's stable read cause separate from the child Close
+	// aggregate. Close may detach the child immediately, so capture the
+	// innermost terminal cause before that ownership edge disappears.
+	it.terminalErr = tableIteratorStableTerminalError(it.inner)
+	if it.terminalErr == nil {
+		it.terminalErr = err
+	}
 	return it.Close()
 }
 
