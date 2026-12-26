@@ -155,3 +155,10 @@
 - Extended the existing `TestFusedDistinctIteratorsExposeRetryablePendingRows` in `runtime/table_iterator_test.go` to assert that cleanup state is clear after successful Close. No new test file was created.
 - Commits: `90ecba17002aa2088b876446752f086609867f5b` (Validator EOF handoff), `70bf2e3248704cfa3592743292eeb6d5705fde80` (fused source-row release), `22612ca9a72936c6c8942e1ac9959e84a32b7b36` (regression assertion).
 - P10-3729 remains 5/6 (83%); local gofmt, focused tests, and the full Go suite are still required. This session cannot execute Go tests; no test pass is claimed. CI results are ignored.
+
+
+## 2026-12-27 — P10-3729 correction: remove redundant EOF probe fallback
+
+- Source review showed the previously added `tableIteratorCleanupPendingForEOF` fallback was logically redundant: its fallback interface is identical to the interface already queried by `tableIteratorCleanupPendingSafely`. Removed the helper and restored direct safe-probe calls. The actual no-attempt-marker regression is addressed at the correct boundary in `validatingTableIterator.finish`: an explicit pending cleanup-state contract now returns a cleanup-only handoff before any duplicate Close is issued.
+- Commit: `5cef9f9a1bd00db30f10fcaef9b58c26502e765f`.
+- No tests were run in this GitHub-only session; local gofmt, focused regressions, and the full Go suite remain pending. CI remains ignored.
