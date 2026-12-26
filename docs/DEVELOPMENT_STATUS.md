@@ -6669,3 +6669,12 @@ User-provided failures were traced to current-main source and existing regressio
 - Reviewed existing tests covering owned-source-row propagation/release idempotence, reservation transfer success/failure, independent published-row and schema-index Close retries, and nested child cleanup retry. Static review found no specific production defect to patch.
 - No runtime code changed in this follow-up. Go tests and gofmt were not run in this GitHub-only session; no pass claimed. CI ignored.
 - P10-3608 follow-up 43: 4/5 checkpoints (80%); static ownership review complete, synchronized local validation/reproduction pending.
+
+
+## 2026-12-26 continuation — Group nested Equality cleanup retry failures (P10-3608 follow-up 44)
+
+- Matched all three reported test names and assertions to the current `main` version of `runtime/table_group_local_key_equality_retry_test.go`; these are not stale line-number reports.
+- Traced `localGroupStreamingIterator.Close` in `runtime/table_group_lazy.go` and the Equality pair close helper/state in `runtime/evaluator.go`. Group retains `candidateEquality` while nested cursor or reservation ownership remains; completed cleanup diagnostics are promoted to the Group's stable Close result, while pending failures are intended to remain attempt-local.
+- Two unresolved behaviors remain: (1) cancellation triggered by the left nested cursor's EOF cleanup leaves the right cursor unclosed at the first Next boundary; (2) transient nested Close failures are replayed by Group Close retry instead of clearing after successful child cleanup. The test fixture's `tableIteratorCleanupPending` currently always reports false even when its Close error is configured as one-shot; reconcile that contract before changing runtime classification.
+- No production code or tests changed in this follow-up; the precise fix requires completing the wrapper/Equality lifecycle trace. Go tests and gofmt were not run in this GitHub-only session; no pass claimed. CI ignored.
+- P10-3608 follow-up 44: 2/5 checkpoints (40%); failures mapped and ownership traced, fix and synchronized validation pending.
