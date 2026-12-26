@@ -6889,3 +6889,13 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Runtime commit: `315b0d306bbe5440542c91c929c7a1e7366e351c`; test commit: `3d218062382f4e81629128e252838820afd0e2e8`.
 
 - Follow-up correction to the resource assertion: this test source is `NewTable` (materialized rows), so its source validating wrapper sets `normalizeRows=false`, skips schema-index allocation, and remains open while holding the lookahead row. The test now checks that contract; it does not expect a source schema reservation. Test commit: `5702e64d4d4e78bfd28bfcd168e6db4687f929a8`.
+
+
+## 2026-12-26 — P10-3608 follow-up 138: reconcile LocalGroup closed-Next diagnostics
+
+- Synced the review baseline to current `main` HEAD `d1bb67533f4e0bf7b66bcaceea891aba2d8a1c71`.
+- Re-read the existing `TestLocalGroupClosedNextPreservesReservationAndPendingChildDiagnostics`: it checks both cleanup causes, stable error identity on repeated closed Next, no implicit cleanup retry from Next, and explicit Close recovery after repairing the reservation ledger.
+- Re-read LocalGroup closed-Next and Close paths. The cached snapshot is replay-only; explicit Close invalidates it and retries owned cleanup. No safe production change is supported without the exact tested HEAD and complete failing assertion.
+- Tests remain grouped in `runtime/table_group_lazy_lifecycle_followup_test.go`; no new test file.
+- Validation: Go tests and gofmt not run (no local checkout/executable in this session). CI ignored; no pass claimed.
+- Workstream P10-3608 follow-up 138: 4/6 checkpoints (66.7%). Whole-project estimate unchanged; no new conformance evidence warrants revising it.
