@@ -1,3 +1,11 @@
+### P10-3670 — Set Next-close provenance before cleanup invocation (2026-12-26)
+
+- [x] Trace LocalGroup Next call sites and confirm the provenance marker was set only after Close returned, too late for Close to capture it.
+- [x] Set `closeAttemptedFromNext` before every Next-triggered Close invocation, including cancellation, terminal-error cleanup, EOF, and final-row publication.
+- [x] Preserve post-Close marker behavior used by wrapper deferral/retry logic.
+- [ ] Verify targeted LocalGroup closed-Next, final-row, Equality, and reservation retry tests; then full Go suite. Reuse existing tests; ignore CI.
+- Status: 3/4 (75%). Source change committed; validation pending.
+
 ### P10-3669 — Distinguish explicit-close and Next-triggered refund snapshots (2026-12-26)
 
 - [x] Inspect the remaining closed-Next promotion condition and identify the missing provenance bit: whether the preceding Close was invoked by Next.
