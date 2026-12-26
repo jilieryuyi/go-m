@@ -712,7 +712,10 @@ func retryTableIteratorEOFCleanup(iterator TableRowIterator, initialErr error) e
 				return fmt.Errorf("table iterator EOF cleanup retry: %w", retryErr)
 			}
 			if retryErr != nil {
-				return errors.Join(initialErr, fmt.Errorf("table iterator EOF cleanup retry: %w", retryErr))
+				if sameTableIteratorCloseCauses(initialErr, retryErr) {
+					return initialErr
+				}
+				return appendTableIteratorCloseError(initialErr, fmt.Errorf("table iterator EOF cleanup retry: %w", retryErr))
 			}
 			return initialErr
 		}
@@ -1348,7 +1351,7 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 				if nested, ok := it.inner.(*validatingTableIterator); ok &&
 					hasTableIteratorCloseAttempted(nested) &&
 					nested.pendingChildErr != nil &&
-					!isTableIteratorDeferredCleanupError(nested.pendingChildErr) {
+					!isOnlyTableIteratorDeferredCleanupError(nested.pendingChildErr) {
 					if retryErr := retryTableIteratorEOFCleanup(nested, err); retryErr == nil {
 						it.pendingChildErr = nil
 						it.skipChildCloseOnce = false
