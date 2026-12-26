@@ -32,5 +32,8 @@
 - [x] Deduplicate an EOF Close cause when the retry returns the same underlying failure, so CountRows reports the original single Close diagnostic.
 - [x] Treat a nested validator's pure synthetic EOF marker as a retryable parent-owned boundary when the child published its Next deferral; expose that boundary through Close-attempt provenance and drain the nested chain at the parent owner.
 - [x] Do not mistake an unmarked pending cleanup probe during a terminal Next error for a prior Close attempt; let the validator perform the first Close and snapshot that failure before TransformRows can retry.
+- [x] Treat a settled pure retained-resource EOF handoff as successful when the retry detaches the owner, even if the initial cleanup-state probe could not see through the closed wrapper.
+- [x] Include the validating iterator's published first-Close snapshot when TransformRows captures terminal cleanup diagnostics.
+- [x] Separate TransformRows' first caller diagnostic (source read plus first Close attempt) from the source-only stable error returned to callers that waited for concurrent terminal publication.
 - [ ] Run gofmt, the focused validator EOF regressions, adjacent Window/fused cleanup tests, and the local full suite; ignore all CI results.
 - Status: 5/6 checkpoints complete (83%); fused cleanup-state probes now distinguish ownership references from real child cleanup, focused/local executable validation remains pending. No test pass claimed.
