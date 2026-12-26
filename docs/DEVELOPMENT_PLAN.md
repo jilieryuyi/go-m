@@ -3,7 +3,7 @@
 - [x] Reconcile the repeated EOF and source-Next cleanup failures against the exact current-main LocalGroup implementation and the existing regressions in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`.
 - [x] Make a Next-triggered child Close and the subsequent caller-issued explicit Close distinct attempts: clear stale descendant Next-close provenance at the explicit retry boundary and retry retained child cleanup immediately instead of consuming another deferral call; remove the now-unreachable one-shot deferral state.
 - [x] Clear an already-reported terminal read error from the direct Close result only after an explicit Close has completed all cleanup ownership; the original Next call remains the place where the read error is reported.
-- [x] Prevent a same-attempt nested Equality cleanup failure from promoting an independently repaired Group reservation refund into durable recovered-refund history. Preserve the narrower previously-published pending-child diagnostic path.
+- [x] Prevent a pending nested Equality owner from promoting an independently repaired Group reservation refund into durable recovered-refund history on either the first attempt or its retry. Preserve the narrower diagnostic path for a separately pending child when no Equality owner remains.
 - [ ] Run the two reported Filter-Project-Distinct cleanup regressions and `TestGroupCloseRetriesNestedEqualityAndReservationAfterPartialHandoff`, then adjacent LocalGroup/Distinct retry tests and the full Go suite on the exact updated main SHA. Keep tests in existing files; ignore CI.
 - Status: 4/5 checkpoints (80%). Source correction committed; Go execution/gofmt unavailable in this GitHub-only session. No test pass claimed.
 
