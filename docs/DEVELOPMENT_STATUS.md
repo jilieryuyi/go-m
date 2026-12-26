@@ -110,3 +110,12 @@
 - Window ordinary clean EOF again performs exactly one Close attempt, preserving `TestWindowCleanEOFRetainsPendingChildAsCleanupOnly` and its explicit second-Close retry contract. Bounded draining remains limited to synthetic deferred-cleanup markers.
 - Commits: `45862cae1510069ab9d44ab1e404750c6fd2ee4c` (validating retry/classification), `8f3218f41ff85c531a204fb7172cb9ae5c4abb07` (Window clean-EOF boundary).
 - P10-3729 remains 5/6 (83%); local gofmt and Go tests are not available in this GitHub-only editing session. No test pass is claimed; CI remains ignored.
+
+
+## 2026-12-27 — P10-3729 follow-up: Window deferred diagnostic lifetime
+
+- Continued source review found the Window clean-EOF retry failure was caused by persisting a synthetic nil-but-incomplete Close marker into durable `window.closeErr`. Although the child remained attached for retry, the next successful `Close` cleared `pendingChildErr` but the stale durable marker was still returned. Window now removes the synthetic deferred marker from the durable Close history while retaining it as the current attempt's cleanup-only result. Concrete completed Close failures remain durable.
+- The validating retry branch was re-reviewed against the in-flight Next/finish boundary. The one-shot `skipChildCloseOnce` must still be consumed by the Close invoked from `finish`; only the subsequent caller-driven Close advances the child. The previous change that cleared the marker too early was reverted.
+- Existing regressions cover `TestWindowCleanEOFRetainsPendingChildAsCleanupOnly` and `TestValidatingIteratorDefersNextTriggeredChildCloseWithoutDetaching`; no test expectation was changed and no new test file was added.
+- Commits: `92175347fb2525a67b2c197025f8656799b9cfb1` (Window attempt-local diagnostic), `b18a54777893966e4b67a0d1716c0daedc37ec9f` (preserve validator in-flight deferral).
+- P10-3729 remains 5/6 (83%). This session cannot run local gofmt or Go tests; no test pass is claimed. CI remains ignored.
