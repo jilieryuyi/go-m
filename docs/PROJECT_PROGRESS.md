@@ -1,3 +1,11 @@
+## 2026-12-26 — P10-3675: Pinpoint stale LocalGroup test checkout
+
+- [x] Compared the nine reported compiler-error locations with current `main`: each current location is exactly four lines later, matching the four-line field/comment addition in commit `36b18c6f41f3cb8d75a0b7c447302ed5e446c0be`.
+- [x] Inspected that commit's diff: it adds only the two provenance comments and the `closeCallFromNext` / `lastCloseWasNext` fields to `localGroupStreamingIterator`. The commit is in current main's history.
+- [x] Re-read the current struct; both fields are present. No duplicate source edit is warranted.
+- [ ] Confirm the test runner's HEAD is at or beyond `36b18c6f41f3cb8d75a0b7c447302ed5e446c0be` and the working tree does not contain a stale version of `runtime/table_group_lazy.go`; then run compile-only and resume focused/full tests.
+- Status: 3/4 checkpoints complete (75%). GitHub state verified; this session cannot inspect the user's local checkout or execute Go. No test pass claimed. CI ignored.
+
 ## 2026-12-26 — P10-3674: Restore LocalGroup close provenance fields
 
 - [x] Identified that the compile failure was a struct-field placement mismatch: `closeCallFromNext` and `lastCloseWasNext` were present on another iterator type but absent from `localGroupStreamingIterator`.
