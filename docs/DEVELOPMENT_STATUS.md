@@ -44,3 +44,12 @@
 - Commits: `eef91b14997253a8142a6c65ecb311ccac9de9fb` (fused owners), `7a3ee73382e2ede2d180313cd605c08a0f9eb7db` (validator).
 - Existing regressions in `runtime/table_pipeline_fusion_test.go` and `runtime/table_pipeline_randomized_differential_test.go` cover the reported behavior; no new test file added.
 - Local Go tests, compiler, and gofmt are unavailable in this GitHub-only execution environment. This patch is source-reviewed only; no pass is claimed. Ignore CI as requested. P10-3729 remains 4/5 (80%), pending local focused and full-suite validation.
+
+
+## 2026-12-27 — P10-3729: clean EOF with pending descendant cleanup
+
+- Follow-up review identified the second EOF shape behind the remaining randomized regression: a child may return `(ok=false, err=nil)` while `tableIteratorCloseAttempted()` is already true and its cleanup-state probe still reports pending. The fused plain-EOF branch previously called `retryTableIteratorEOFCleanup` unconditionally, consuming that deferred boundary and returning nil.
+- Both fused Filter/Project/Distinct Next implementations now detect that combination before retrying. They return a cleanup-only deferred marker (including a cleanup-state probe error, if any) and leave the child attached for the caller's explicit Close. Ordinary EOF with no outstanding deferred cleanup still uses bounded retry.
+- Commit: `66bb53b1c4a14dda5a5a8e3b241d9300cf51b868`.
+- The existing randomized regression `TestRandomizedFilterThenProjectDistinctPreservesDeferredEOFCleanupOnly` exercises this path; the existing two subtests in `TestFusedDistinctIteratorsDoNotPromoteCleanupOnlyEOFToTerminalFailure` continue to cover concrete cleanup-only errors.
+- Source-reviewed only. This environment cannot run Go compiler, gofmt, or local tests; no pass is claimed. CI remains ignored. P10-3729 stays at 4/5 (80%) pending local validation.
