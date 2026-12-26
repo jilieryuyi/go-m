@@ -1864,3 +1864,12 @@
 - [x] Confirm current main contains direct unique/ambiguous alias tests and integration assertions for both unfused and fused Project statistics in runtime/table_stats_test.go.
 - [ ] Obtain a rerun against the exact current main HEAD and inspect git rev-parse HEAD plus the local test source before changing runtime semantics; do not mask stale-checkout failures with production changes.
 - Status: 3/4 checkpoints complete (75%). Current-main source contains the reported corrections; local reproduction is unavailable in this GitHub-only workspace. CI ignored.
+
+
+### P10-3550 — Pin SelectColumns logical identity in Project stats integration (2026-12-26)
+
+- [x] Reconcile the reported `TestTablePlanDescribesProjectionAndFusedFilters` failure against current `runtime/table_plan_test.go`: current main explicitly expects the public logical operation `SelectColumns`, matching the reported actual child value.
+- [x] Reconcile ordinary and fused Project statistics against current `newTableExecutionStats`, `instrumentTableIterator`, and Project/Filter iterators; current main maps the Project physical counter to the unique SelectColumns node.
+- [x] Strengthen the existing `TestTableIterateWithStatsCapturesOperatorCounters` in `runtime/table_stats_test.go` to assert `NodeOperations[n0.0.0] == SelectColumns` and exact equality between Project aggregate and SelectColumns node counters. No new test file.
+- [ ] Run the three reported tests and full `go test ./...` against exact current main; record the tested HEAD. Do not classify the supplied failure as resolved based on remote source inspection alone; CI ignored.
+- Status: 3/4 checkpoints complete (75%). Regression assertion committed; local Go execution remains pending.
