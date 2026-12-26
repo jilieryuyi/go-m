@@ -1023,3 +1023,51 @@ func TestTransferRetainedReservationsAcrossContextsIsAtomic(t *testing.T) {
 		t.Fatalf("destination retained %d bytes after releases, want 0", destination.BytesConsumed())
 	}
 }
+
+
+func TestCallbackReservationTransferAcrossOwnersIsAtomic(t *testing.T) {
+	firstOwner := NewEvaluationContextWithLimits(nil, 100, 256)
+	secondOwner := NewEvaluationContextWithLimits(nil, 100, 256)
+	tooSmall := NewEvaluationContextWithLimits(nil, 100, 95)
+	first := newRetainedByteReservation(firstOwner)
+	second := newRetainedByteReservation(secondOwner)
+	if err := first.Reserve(64); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Reserve(32); err != nil {
+		t.Fatal(err)
+	}
+	reservations := []*retainedByteReservation{first, second, first}
+
+	if err := transferTableIteratorCallbackReservations(reservations, tooSmall); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("callback transfer to undersized destination error=%v, want ErrEvaluationByteLimit", err)
+	}
+	if first.Context() != firstOwner || second.Context() != secondOwner {
+		t.Fatal("failed callback transfer changed a reservation owner")
+	}
+	if firstOwner.BytesConsumed() != 64 || secondOwner.BytesConsumed() != 32 || tooSmall.BytesConsumed() != 0 {
+		t.Fatalf("balances after failed callback transfer: first=%d second=%d destination=%d, want 64/32/0",
+			firstOwner.BytesConsumed(), secondOwner.BytesConsumed(), tooSmall.BytesConsumed())
+	}
+
+	destination := NewEvaluationContextWithLimits(nil, 100, 128)
+	if err := transferTableIteratorCallbackReservations(reservations, destination); err != nil {
+		t.Fatalf("retry callback transfer: %v", err)
+	}
+	if first.Context() != destination || second.Context() != destination {
+		t.Fatal("successful callback transfer did not update every unique token owner")
+	}
+	if firstOwner.BytesConsumed() != 0 || secondOwner.BytesConsumed() != 0 || destination.BytesConsumed() != 96 {
+		t.Fatalf("balances after successful callback transfer: first=%d second=%d destination=%d, want 0/0/96",
+			firstOwner.BytesConsumed(), secondOwner.BytesConsumed(), destination.BytesConsumed())
+	}
+	if err := first.Release(); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Release(); err != nil {
+		t.Fatal(err)
+	}
+	if destination.BytesConsumed() != 0 {
+		t.Fatalf("destination retained %d bytes after callback releases, want 0", destination.BytesConsumed())
+	}
+}
