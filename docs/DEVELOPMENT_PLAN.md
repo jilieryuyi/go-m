@@ -1,3 +1,15 @@
+# P10-3746 — Fix stale Close result replay in deferred lazy pipeline source (2026-12-27)
+
+- [x] Trace the actual ownership chain: Materialize → validating root → Filter/Project/Distinct fused iterator → deferredTableIterator → Window → nested validating source.
+- [x] Identify the retry defect: deferredTableIterator.Close cached its first Close result and did not clear closedResultErr before a later explicit retry; a successful child cleanup could therefore replay the stale pending-cleanup error.
+- [x] Clear the deferred iterator's cached Close result at every explicit Close boundary, matching the retry semantics of adjacent fused owners.
+- [x] Add TestDeferredTableIteratorRefreshesCloseResultAfterCleanupRetry to the existing runtime/table_pipeline_randomized_differential_test.go; reuse the existing Window cleanup fixture and avoid creating another test file.
+- [ ] Run the focused regression, randomized seeds 137–139, related EOF cleanup tests, runtime package, and full go test ./... -json -timeout=300s locally; ignore CI.
+- Status: 4/5 checkpoints (80%). Source fix and deterministic regression are committed to main. Local Go execution is unavailable in this session (GitHub clone cannot resolve github.com), so compilation and test success are not claimed.
+- Follow-up: if the focused regression passes on a synchronized local checkout, rerun the supplied randomized differential range and then the broader suite. If it fails, inspect whether the reused fixture's cleanup-state behavior differs from the fused path.
+
+---
+
 P10-3745 — Preserve cleanup-only semantics for Window EOF close (2026-12-27)
 
 - [x] Trace randomized Window → Filter → Project → Distinct materialization failure to Window's clean-EOF finalization path.
