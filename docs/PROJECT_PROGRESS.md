@@ -4172,3 +4172,8 @@ Corrected the two function-local binding mistakes in `runtime/table_group_local_
 ## 2026-12-26 — Follow-up 75
 
 Removed the local `iterator` variable from the completed-result output-budget test and replaced its two later uses with direct access through the already-validated `validating.inner` concrete type. Remote source recheck complete; Go tests pending.
+
+
+## 2026-12-26 — Follow-up 76
+
+Corrected the Local Group retry test's second type assertion to reuse the existing `ok` variable (`_, ok = ...`). Remote source verification complete; Go compilation and tests remain pending.

@@ -5220,3 +5220,11 @@
 - [x] Re-fetch exact main source and verify the function contains no standalone `iterator` variable reference; the active-state assertion now accesses the concrete inner iterator directly.
 - [ ] Run focused and full Go tests. Not executable in this session; no test pass claimed. Ignore CI.
 - Status: remote source verification complete; executable validation pending. Base HEAD: b09e3b1bbb6cda681abeb0a68d75e121e96201a9.
+
+
+### P10-3608 follow-up 76 — Reuse the existing type-assertion flag (2026-12-26)
+
+- [x] In TestLocalGroupOutputRetryKeepsCheckpointWhenNewContextCannotAdmitRetainedState, change `_, ok :=` to `_, ok =` because `ok` was already declared by the preceding validating iterator assertion.
+- [x] Re-fetch exact main source and verify the target assertion is an assignment, not a short declaration.
+- [ ] Run Go compilation and focused/full tests; unavailable in this session. No pass claimed; ignore CI.
+- Status: source-level correction verified; executable validation pending. Base HEAD: 0f7e472a7e026ebb2f68ae360ef9c99990c1fd33.

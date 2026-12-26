@@ -6839,3 +6839,8 @@ The previous edit changed the wrong declaration in the neighboring test. Restore
 ## 2026-12-26 — Follow-up 75: remove Local Group test binding entirely
 
 The user-reported undefined identifier persisted despite a prior source recheck showing a declaration. To eliminate this fragile binding rather than continue renaming it, the completed-result test now checks the concrete inner type inline and reads its `active` field through `validating.inner.(*localGroupStreamingIterator)` at the final assertion. The exact function was re-fetched from main after commit. Go tests have not been run; no pass claimed. CI ignored. Base HEAD: b09e3b1bbb6cda681abeb0a68d75e121e96201a9.
+
+
+## 2026-12-26 — Follow-up 76: no-new-variables compile error
+
+Changed the second type assertion in TestLocalGroupOutputRetryKeepsCheckpointWhenNewContextCannotAdmitRetainedState from `_, ok :=` to `_, ok =`, reusing `ok` declared by the earlier assertion. Re-fetched main and confirmed the exact target function uses assignment. Go tests not run; no pass claimed; CI ignored. Base HEAD: 0f7e472a7e026ebb2f68ae360ef9c99990c1fd33.
