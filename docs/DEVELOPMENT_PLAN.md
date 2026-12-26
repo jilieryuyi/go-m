@@ -5499,3 +5499,11 @@
 - [x] Add `TestGroupLocalClosedNextPreservesBothReservationDiagnostics` to the existing `runtime/table_group_close_reservation_retry_test.go`, asserting that repeated closed `Next` calls preserve both independent causes. No new test file.
 - [ ] Run the new focused regression, `TestJoinDistinctGroupCloseRetriesAllReservationRefunds`, existing LocalGroup reservation-history/final-row retry tests, adjacent nested-close tests, gofmt, and full `go test ./... -json -timeout=300s` against the exact current `main` SHA. Ignore CI.
 - Status: source-level aggregation audit and focused regression committed; Go execution and formatting remain unverified because this GitHub-only session has no executable local worktree. No test pass claimed.
+
+
+### P10-3608 follow-up 105 — Preserve independent causes beside recovered refund history (2026-12-26)
+
+- [x] Extend the nested-close regression in the existing `runtime/table_iterator_test.go`: when a child reports a recovered LocalGroup reservation diagnostic together with an independent completed cleanup cause, the parent must suppress only the recovered cause and retain the independent one.
+- [x] Keep the regression beside `TestNestedCloseSuppressesRecoveredReservationDiagnostic`; no additional test file and no production behavior change.
+- [ ] Run both nested-close regressions, `TestJoinDistinctGroupCloseRetriesAllReservationRefunds`, LocalGroup reservation-history/final-row retry tests, adjacent Join/Distinct/Group cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` against exact main SHA. Ignore CI.
+- Status: regression test committed; Go execution and formatting remain unverified in this GitHub-only session, which has no executable local worktree. No test pass claimed.
