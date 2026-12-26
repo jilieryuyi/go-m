@@ -5718,3 +5718,14 @@
 - [x] Reconfirm that the three supplied failure messages do not match the current checked-in assertions: both final-row tests expect nil after successful refund retry, and nested Close expects nil attempt-local error while retaining the independent cached diagnostic.
 - [ ] Run the three focused tests, adjacent LocalGroup/Window/Join/Distinct cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` against runtime/test baseline `7ed0a681295fc5298f0010b35d1f69e7e954d65e`; current `main` is `38612b2c736e2e218a8931a94d3f060bf68be2d6` and differs only in this plan file. Ignore CI.
 - Status: plan target corrected; source and test contracts rechecked. Go test execution and gofmt remain unavailable in this GitHub-only session; no pass is claimed.
+
+
+### P10-3608 follow-up 127 — Recheck LocalGroup Close retry ownership and diagnostic lifetimes (2026-12-26)
+
+- [x] Re-read `localGroupStreamingIterator.Next` closed-result aggregation and confirm reservation history/terminal reservation markers are included only while a retained reservation or current refund attempt remains pending.
+- [x] Re-read `localGroupStreamingIterator.Close`: a failed refund retains the reservation token, stores the attempt in `reservationReleaseErr`, and records historical evidence; a successful retry clears current ownership and filters recovered reservation history from the Close return.
+- [x] Confirm recovered history remains directly inspectable through `tableIteratorRecoveredCloseDiagnostic` after ownership ends, while pending ownership reports no recovered diagnostic.
+- [x] Recheck nested equality and child cleanup handling: retryable child cleanup remains attached and attempt-local; completed child diagnostics move into durable `closeErr`; candidate source-row ownership is cleared only after child cleanup completes.
+- [x] Reconcile the three reported tests with the checked-in post-retry assertions and prior contract corrections; no additional production/test edit is justified by source evidence alone.
+- [ ] Run the three focused regressions, related LocalGroup refund/nested Close/Window/Join/Distinct cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` on current `main`. Ignore CI.
+- Status: source-level lifecycle audit complete (5/6 checkpoints, 83.3%). No code change this round; Go execution and formatting remain unverified in this GitHub-only session.
