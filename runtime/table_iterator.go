@@ -3166,6 +3166,10 @@ func (it *transformTableIterator) tableIteratorCleanupPending() bool {
 }
 
 func (it *transformTableIterator) Close() error {
+	// An explicit Close call is a fresh cleanup attempt. Do not replay a
+	// cached result from the preceding attempt after the child Close has
+	// detached the source subtree and resolved its transient cache release.
+	it.closedResultErr = nil
 	// A previous source-row/cache release may have failed before the child
 	// Close completed that cleanup. Once the child is detached and no owned
 	// source row remains, discard that attempt-local diagnostic on retry.
