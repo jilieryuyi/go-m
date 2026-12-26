@@ -859,3 +859,49 @@ func TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures
 		t.Fatalf("terminal Next=(ok=%t, err=%v), want stable historical diagnostics", ok, finalErr)
 	}
 }
+
+func TestGroupLazySourceCloseRetryDiagnosticSurvivesClosedNextAndRefreshes(t *testing.T) {
+	cleanupErr := errors.New("GroupLazy source iterator cleanup pending")
+	source := &groupSiblingRetryCloseIterator{cause: cleanupErr}
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	closedContext := NewEvaluationContextWithContext(host)
+	iterator := &groupLazyIterator{
+		source:         &Table{columns: []TableColumn{{Name: "key"}}},
+		sourceIterator: source,
+		keys:           []string{"key"},
+		aggregations:   []TableAggregation{{Name: "count"}},
+	}
+
+	if err := iterator.Close(); !errors.Is(err, cleanupErr) {
+		t.Fatalf("first Close() = %v, want source cleanup diagnostic", err)
+	}
+	if iterator.sourceIterator != source || !iterator.tableIteratorCleanupPending() {
+		t.Fatal("GroupLazy lost source iterator ownership after failed Close")
+	}
+	_, ok, firstNextErr := iterator.Next(closedContext)
+	if ok || !errors.Is(firstNextErr, cleanupErr) || errors.Is(firstNextErr, context.Canceled) {
+		t.Fatalf("closed Next() = (ok=%v, err=%v), want source cleanup diagnostic before cancellation", ok, firstNextErr)
+	}
+	_, ok, repeatedNextErr := iterator.Next(closedContext)
+	if ok || repeatedNextErr != firstNextErr {
+		t.Fatalf("repeated closed Next() = (ok=%v, err=%v), want stable cached error %v", ok, repeatedNextErr, firstNextErr)
+	}
+	if source.calls != 1 {
+		t.Fatalf("source Close calls from closed Next = %d, want 1", source.calls)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry() = %v, want successful cleanup", err)
+	}
+	if iterator.sourceIterator != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatal("GroupLazy retained source iterator after successful Close retry")
+	}
+	if source.calls != 2 {
+		t.Fatalf("source Close calls after retry = %d, want 2", source.calls)
+	}
+	_, ok, finalNextErr := iterator.Next(closedContext)
+	if ok || !errors.Is(finalNextErr, context.Canceled) || errors.Is(finalNextErr, cleanupErr) {
+		t.Fatalf("closed Next after successful retry = (ok=%v, err=%v), want caller cancellation without stale cleanup error", ok, finalNextErr)
+	}
+}
