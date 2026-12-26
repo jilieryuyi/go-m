@@ -141,7 +141,31 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 						return Value{}, false, err
 					}
 				} else {
-					if err := it.closeNested(); err != nil { return Value{}, false, it.finishCleanup(fmt.Errorf("nested iterator close: %w", err)) }
+					if closeErr := it.closeNested(); closeErr != nil {
+						// Close can report a retryable nested EOF cleanup failure
+						// even when Next returned a clean EOF. Keep this boundary
+						// local to the nested row; do not close the outer expansion.
+						pending, stateErr := tableIteratorCleanupPendingSafely(it.nested)
+						if stateErr != nil {
+							return Value{}, false, errors.Join(fmt.Errorf("nested iterator close: %w", closeErr), stateErr)
+						}
+						if pending {
+							const maxNestedEOFCleanupRetries = 64
+						for attempt := 0; attempt < maxNestedEOFCleanupRetries && pending; attempt++ {
+							clearTableIteratorCloseAttemptedFromNext(it.nested)
+							closeErr = it.closeNested()
+							pending, stateErr = tableIteratorCleanupPendingSafely(it.nested)
+							if stateErr != nil {
+								return Value{}, false, errors.Join(closeErr, stateErr)
+							}
+							if attempt == maxNestedEOFCleanupRetries-1 && pending {
+								return Value{}, false, errors.Join(closeErr, fmt.Errorf("nested EOF cleanup remains pending after %d retries", maxNestedEOFCleanupRetries))
+							}
+						}
+						if it.nested != nil {
+							return Value{}, false, fmt.Errorf("nested iterator close: %w", closeErr)
+						}
+					}
 					if it.pendingOuterOwner != nil {
 						if releaseErr := releaseOwnedTableIteratorRow(it.pendingOuterOwner); releaseErr != nil { return Value{}, false, releaseErr }
 						it.pendingOuterOwner = nil
