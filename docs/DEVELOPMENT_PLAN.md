@@ -4,7 +4,7 @@
 
 - [x] Confirm current `main` HEAD and inspect the Window iterator implementation plus the existing Filter → Project → Distinct repeated-cancellation regression group.
 - [x] Confirm the existing regression coverage is grouped in `runtime/table_filter_project_distinct_repeated_cancel_test.go`; do not create a separate test file for this module.
-- [ ] Reconcile the reported `TestWindowFilterProjectDistinctRecoversAcrossRepeatedCancellations` with the exact current-main fixture and identify which iterator boundary loses retry state. The reported test name is not present in the current-main test tree, so the local failure cannot yet be mapped to a committed test body.
-- [ ] Add the regression beside the existing repeated-cancellation tests, then make the smallest production fix at the owning iterator boundary.
+- [x] Reconcile the reported tests with `runtime/table_pipeline_composition_acceptance_test.go`; the repeated-cancellation and order/demand regressions are already grouped in that module's acceptance test file. The independent fusion EOF regression is in the existing `runtime/table_pipeline_fusion_test.go`.
+- [x] Fix both fused Filter/Project/Distinct iterator variants in `runtime/table_pipeline_fusion.go`: on cleanup-only or plain child EOF, call the bounded `retryTableIteratorEOFCleanup` on the complete fused ownership subtree. This clears nested Next-triggered Close deferrals and retries child cleanup plus Distinct/callback reservations before publishing EOF.
 - [ ] Run the focused Window/Filter/Project/Distinct tests and the local full suite; ignore all CI results.
-- Status: 2/5 investigation checkpoints complete (40%); implementation and executable validation pending. No test pass claimed.
+- Status: 4/5 checkpoints complete (80%); production fix committed, focused/local executable validation pending. No test pass claimed.
