@@ -3405,6 +3405,9 @@ func TestEOFChildCloseErrorIsNotDuplicatedByClosedNext(t *testing.T) {
 			if !errors.Is(firstErr, closeErr) {
 				t.Fatalf("first Next error=%v, want child close cause (source Close calls=%d iterator=%#v)", firstErr, source.closeCalls, iterator)
 			}
+			if source.closeCalls != 1 {
+				t.Fatalf("source Close calls after first EOF Next=%d, want exactly 1 (iterator=%#v)", source.closeCalls, iterator)
+			}
 			if got := strings.Count(firstErr.Error(), closeErr.Error()); got != 1 {
 				t.Fatalf("first Next contains child close cause %d times, want 1: %v", got, firstErr)
 			}
@@ -3415,6 +3418,9 @@ func TestEOFChildCloseErrorIsNotDuplicatedByClosedNext(t *testing.T) {
 			}
 			if !errors.Is(secondErr, closeErr) {
 				t.Fatalf("closed Next error=%v, want child close cause", secondErr)
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("closed Next repeated source Close: calls=%d, want 1", source.closeCalls)
 			}
 			if got := strings.Count(secondErr.Error(), closeErr.Error()); got != 1 {
 				t.Fatalf("closed Next contains child close cause %d times, want 1: %v", got, secondErr)
