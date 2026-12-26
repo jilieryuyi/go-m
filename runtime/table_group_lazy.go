@@ -672,7 +672,9 @@ func (it *localGroupStreamingIterator) pullCandidate(context *EvaluationContext)
 		// call. Its cleanup diagnostic must not discard the final group
 		// already accumulated from preceding rows.
 		var cleanupOnly joinCleanupOnlyError
-		if errors.As(err, &cleanupOnly) {
+		completedEOFSignal := hasTableIteratorCloseAttempted(it.inner) &&
+			tableIteratorStableTerminalError(it.inner) == nil
+		if errors.As(err, &cleanupOnly) || completedEOFSignal {
 			// EOF is durable, but cleanup-only can describe either a completed
 			// Close with a stable diagnostic or a still-pending retry. Preserve
 			// child ownership in the latter case; detaching a pending validator
