@@ -1224,7 +1224,14 @@ func (it *localGroupStreamingIterator) Close() error {
 	historyErr := it.reservationReleaseHistoryErr
 	terminalReservationErr := it.terminalReservationErr
 	if it.retainedReservation == nil && it.reservationReleaseErr == nil {
-		historyErr = nil
+		// A successful refund retry resolves the byte-balance cause, but the
+		// explicit Close history must still report that cleanup previously
+		// failed. Keep only the stable cleanup category: replaying the original
+		// accounting mismatch would falsely imply that the reservation is
+		// still pending.
+		if historyErr != nil {
+			historyErr = fmt.Errorf("%w: prior group retained reservation release recovered", ErrTableRetainedResourceCleanup)
+		}
 		terminalReservationErr = nil
 	}
 	return joinTableIteratorCloseErrors(terminalReservationErr, it.closeErr, historyErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
