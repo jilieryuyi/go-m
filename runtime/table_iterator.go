@@ -1203,7 +1203,14 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 		if err != nil && it.terminalErr == nil {
 			pending, stateErr := tableIteratorCleanupPendingSafely(it)
 			cleanupCause := errors.Join(it.closeErr, it.pendingChildErr, it.indexReleaseErr, it.pendingRowReleaseErr)
-			if (pending && errors.Is(cleanupCause, ErrTableRetainedResourceCleanup)) || stateErr != nil {
+			// A closed wrapper can retain an owned child solely to advance its
+			// deferred Close boundary. The child's cleanup probe may already be
+			// false (its leaf is closed), while pendingChildErr is still the
+			// authoritative handoff diagnostic. Retained ownership plus that
+			// diagnostic must remain cleanup-only; a detached child with only
+			// historical CloseError must not be reclassified.
+			retainedCleanupHandoff := it.inner != nil && errors.Is(cleanupCause, ErrTableRetainedResourceCleanup)
+			if (pending && errors.Is(cleanupCause, ErrTableRetainedResourceCleanup)) || retainedCleanupHandoff || stateErr != nil {
 				return Value{}, false, joinCleanupOnlyError{err: errors.Join(err, stateErr)}
 			}
 		}
@@ -1883,21 +1890,11 @@ func (it *validatingTableIterator) Close() error {
 	wasNextClose := it.closeAttemptedFromNext
 	it.closeAttemptedFromNext = false
 	if wasNextClose {
-		// Next has already crossed an EOF cleanup boundary. If ownership is
-		// still retained, the first caller-driven Close must publish that
-		// diagnostic rather than immediately advancing a nested child's retry.
-		// The following explicit Close is a distinct retry boundary.
-		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-		if pending || stateErr != nil {
-			it.skipChildCloseOnce = true
-			if it.pendingChildErr == nil {
-				diagnostic := stateErr
-				if diagnostic == nil {
-					diagnostic = tableIteratorDeferredCleanupError{}
-				}
-				it.pendingChildErr = diagnostic
-			}
-		}
+		// The Close performed while unwinding Next already consumed this
+		// validator's one-shot skip marker. This caller-driven Close is the
+		// next distinct cleanup boundary, so clear descendant provenance and
+		// let the retained owner receive its retry now.
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	} else if it.terminalErr != nil || it.pendingChildErr != nil {
 		// A later explicit Close is a fresh retry boundary. Clear descendant
 		// Next-close provenance so the retained cleanup owner is reached now.
