@@ -5395,3 +5395,16 @@
 - [x] Verify both fix commits are ancestors of current main: `0c1f02cee01c680122820dbf5b163ef409b50975` (final-row transfer guard) and `c8446aaac8a2df0cfa115f56f472e0c64792638b` (Close diagnostic assertion); GitHub compare reports current main ahead of each and not behind.
 - [ ] Update the failing checkout to `3f4197356c9e9c46263d3278a870cc737355eb17` and rerun the two final-row tests plus Close idempotency test. The reported output cannot be from this exact source snapshot because it contradicts both checked-in test code and the executed branch condition. Then inspect the omitted 264 failures from the refreshed run; do not infer their status from this excerpt. Full Go execution remains unavailable in this GitHub-only session. Ignore CI.
 - Status: current-main/source reconciliation complete (4/5, 80%); exact-checkout execution and the 264 omitted failures remain open. No duplicate code/test changes made.
+
+
+
+### P10-3608 follow-up 94 — Audit composed Join/Filter/Group cancellation and reservation ownership (2026-12-26)
+
+- [x] Re-fetch current main and inspect the existing composed-pipeline regressions in `runtime/table_join_filter_group_cancel_handoff_test.go`, `runtime/table_join_filter_group_repeated_cancel_test.go`, and `runtime/table_join_distinct_group_budget_transfer_test.go`; keep coverage colocated in these existing files.
+- [x] Trace accepted-row cancellation through Join → Filter → Local Group: the existing regression asserts the predicate is not re-run, the probe source is advanced only once for the row, and EOF/Close is observed exactly once.
+- [x] Trace repeated cancellation through Join → Filter → Local Group with aggregation: the regression asserts both cancellation checkpoints resume, each accepted joined row is filtered once, each group aggregation runs once, and both source iterators close once.
+- [x] Audit Join reservation ownership boundaries: public output publication detaches the charge from Join cleanup; parent-owned output remains in `publishedOutputReservation` for explicit parent release; owned probe-row release is separate and retains the child handle when refund fails.
+- [x] Audit probe EOF cleanup: `releaseProbeIndexState` clears no-longer-needed index/cache structures while reservation tokens remain reachable on refund failure; child Close diagnostics are separated into retryable `pendingChildErr` versus completed `closeErr`, preventing a second cleanup attempt in the same Next demand.
+- [x] Verify the existing Join/Distinct/Group budget-transfer test records unique reservation tokens by identity and compares reachable token bytes with each context's actual balance, avoiding false conclusions from equal-sized tokens at different layers.
+- [ ] Execute the composed cancellation, budget-transfer, EOF cleanup, and Close retry tests against exact current main; run gofmt and full `go test ./... -json -timeout=300s`. This session has GitHub source access but no mounted repository worktree and no GitHub network from the execution container, so executable validation remains unavailable. Ignore CI.
+- Status: composed-pipeline source/test audit complete (6/7, 85.7%); no concrete production defect established, so no speculative runtime edit or redundant test file. Exact-main executable validation remains the acceptance gate.
