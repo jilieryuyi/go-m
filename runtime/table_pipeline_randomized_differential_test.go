@@ -209,7 +209,7 @@ func traceRandomizedCleanupRetries(iterator TableRowIterator, rows int, initialE
 		closeErr := invokeTableIteratorClose(iterator)
 		pending, probeErr := tableIteratorCleanupPendingSafely(iterator)
 		stateAfter := describeRandomizedCleanupOwner(iterator)
-		fmt.Fprintf(&trace, "\\n retry[%d] pending=%t probeErr=%v Close=%v before={%s} after={%s}",
+		fmt.Fprintf(&trace, "\n retry[%d] pending=%t probeErr=%v Close=%v before={%s} after={%s}",
 			attempt, pending, probeErr, closeErr, stateBefore, stateAfter)
 		if probeErr != nil || !pending {
 			break
