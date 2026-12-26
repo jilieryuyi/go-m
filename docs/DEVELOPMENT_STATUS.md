@@ -1,3 +1,13 @@
+## 2026-12-27 — P10-3744: Fused Distinct Close provenance
+
+- Static review of the repeated fused Distinct failure found that the two fused owners maintain their own `skipChildCloseOnce` state, but the shared provenance readers only inferred attempts by walking into descendants. That loses the semantic boundary if a descendant validator has already consumed or cleared its marker while the fused owner still owns a deferred Close.
+- Updated `tableIteratorCloseAttemptState` and `hasTableIteratorCloseAttempted` to treat the fused owner's own skip marker as authoritative. The existing clear helper already consumes this marker at the next explicit retry boundary.
+- Added `TestFusedDistinctCloseAttemptStateIncludesDeferredChildBoundary` in the existing `runtime/table_iterator_test.go`, covering both fused operator orders, authoritative state, and marker clearing.
+- Commits: `0f15288e3e8b497f0ab6e5373449538bbd6b1c26` (runtime provenance fix), `2f71cb45ba7e27046f42c3a02939cfc7e88c136f` (regression test).
+- No local Go tests executed; CI ignored. P10-3744 regression execution remains pending.
+
+---
+
 ## 2026-12-27 — P10-3743: First explicit Close after EOF at validating boundary
 
 - The reported fused Distinct assertion targets a separate boundary from unknown provenance: the public validating iterator had already returned from a Next-triggered EOF cleanup attempt, but its first caller-driven Close still advanced the nested retry and could return nil. The `closeAttemptedFromNext` marker was observed but did not itself arm the validator's one-shot skip.
