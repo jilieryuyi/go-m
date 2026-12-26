@@ -426,6 +426,7 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 
 - [x] Compare the two reported Fused Distinct failures with the current main implementation. Both fusion orders already publish an unconditional one-shot owner handoff when clean EOF leaves descendant cleanup pending; the reported `skip=false` state is inconsistent with that current branch and indicates the test must be rerun against the exact latest main revision.
 - [x] Fix the independently reachable cleanup-only error path: classify `joinCleanupOnlyError` before `isTransientEvaluationError` in both fused Next implementations. The broad transient retained-resource check must not bypass publication of `skipChildCloseOnce` and `pendingChildErr` for a cleanup-only EOF diagnostic.
+- [x] Remove stale comments that implied the cleanup-only error path depended on descendant Close-attempt provenance; document that only errors remaining after the explicit cleanup-only branch are terminal operation failures.
 - [ ] Re-run `TestFusedDistinctIteratorsDoNotPromoteCleanupOnlyEOFToTerminalFailure` and `TestRandomizedFilterThenProjectDistinctPreservesDeferredEOFCleanupOnly` against the latest main HEAD. Confirm both fusion orders preserve the handoff with and without child Close-attempt provenance.
 - [ ] Run adjacent fused Close retry / EOF tests, then `gofmt` and full `go test ./... -json -timeout=300s` locally. No local test execution or pass is claimed in this commit.
 - Progress: 2/4 checkpoints (50%); classification-order fix committed, regression verification outstanding.
