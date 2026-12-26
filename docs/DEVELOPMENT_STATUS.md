@@ -590,3 +590,9 @@ A final control-flow review found that the post-Close fused handoff was being re
 The latest local failures exposed two distinct issues. First, cleanup-only errors propagated through the fused Distinct branch did not reliably leave an outer Validator handoff; the propagation path now explicitly mirrors the fused owner's active marker and retains the diagnostic. Second, nested EOF finalization used `errors.Is(ErrTableRetainedResourceCleanup)` to classify both concrete retained-resource failures and the synthetic deferred marker (which also unwraps to that sentinel). That caused the nested retry loop to return early without reaching the leaf. The code now preserves only concrete retained-resource failures for caller retry and lets a pure synthetic marker advance through the nested EOF retry helper.
 
 Commit: `c97f96c4e4eff2a4141e9a9d9b1ae9b075beb682`. No Go test or gofmt execution is available through the GitHub editing interface; CI remains ignored.
+
+
+
+### P10-3791 follow-up
+
+Further path review showed the synthetic/concrete classification must use the nested Validator's own `pendingChildErr`, not the propagated aggregate from `Next()`. The latter can include wrapper-level cleanup history and obscure the nested owner's actual handoff type. Updated `runtime/table_iterator.go` accordingly (commit `8f40a5480efa8339a2f96dc69e8325738999512e`). Tests and gofmt remain unexecuted; CI remains ignored.
