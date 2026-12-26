@@ -175,6 +175,7 @@ type tableViewIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
+	pendingChildErr error
 }
 
 func (it *tableViewIterator) initialize(context *EvaluationContext) error {
@@ -228,7 +229,7 @@ func (it *tableViewIterator) initialize(context *EvaluationContext) error {
 }
 
 func (it *tableViewIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
+	if it.closed { return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.pendingChildErr) }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if err := it.initialize(context); err != nil {
@@ -254,15 +255,17 @@ func (it *tableViewIterator) fail(err error) error {
 	return err
 }
 
+func (it *tableViewIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil
+}
+
 func (it *tableViewIterator) Close() error {
-	if it.closed { return it.closeErr }
 	it.closed = true
-	if it.inner != nil { it.closeErr = invokeTableIteratorClose(it.inner) }
-	it.inner = nil
 	it.source = nil
 	it.rows = nil
 	it.handlers = tableViewHandlers{}
-	return it.closeErr
+	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	return joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr)
 }
 
 // tableViewApplyOperation gives a view handler the opportunity to replace a
