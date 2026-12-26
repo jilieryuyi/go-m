@@ -1,3 +1,10 @@
+## 2026-12-26 — Exact-main Group retry validation gate
+
+- Current remote `main` was confirmed at `62252ed364c7a886804d9444aa61fc7a52988a00`; plan/status reconciliation commits are `91f4e6be59080abd8553bc002a769daf4763ba92` and the immediately following status commit.
+- The latest Group retry report still needs the failing checkout SHA: the reported plan assertion conflicts with the current checked-in `SelectColumns` expectation. No speculative runtime edit was made.
+- No new capability acceptance evidence was produced, so whole-project estimate remains 43–53% (central estimate 48%, low confidence). This is source/test snapshot reconciliation, not a completed user-facing capability.
+- Exact-HEAD focused Group/LocalGroup tests, gofmt, and full Go suite remain unrun in this GitHub-only session. CI ignored.
+
 ## 2026-12-26 — Follow-up review of Join materialization ownership
 
 - Confirmed the materialization change uses owned child-row acquisition and releases the source-row reservation after the snapshot has its own row-slot charge.
