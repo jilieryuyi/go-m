@@ -4384,11 +4384,13 @@ func (it *distinctTableIterator) releaseState() error {
 }
 
 func (it *distinctTableIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
-	if it == nil || it.resourceReservation != nil || it.resourceReleaseHistoryErr == nil {
+	if it == nil || it.resourceReservation != nil {
 		return nil
 	}
-	recovered := fmt.Errorf("%w: prior Distinct retained resource release recovered", ErrTableRetainedResourceCleanup)
-	return joinTableIteratorCloseErrors(it.resourceReleaseHistoryErr, recovered)
+	// Parent owners cached the original failed attempt, not the later
+	// recovery marker. Return exactly that original diagnostic so filtering
+	// can remove it without trying to match a synthetic joined aggregate.
+	return it.resourceReleaseHistoryErr
 }
 
 func (it *distinctTableIterator) tableIteratorCleanupPending() bool {
