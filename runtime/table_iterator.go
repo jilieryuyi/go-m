@@ -4276,7 +4276,7 @@ func (it *projectDistinctTableIterator) tableIteratorRecoveredReservationCloseDi
 	if it == nil {
 		return nil
 	}
-	return it.distinct.tableIteratorRecoveredReservationCloseDiagnostic()
+	return it.distinct.recoveredReservationCloseDiagnostic(it.closeErr)
 }
 
 // reserveResource charges memory retained by this iterator and keeps an exact
@@ -4395,15 +4395,21 @@ func (it *distinctTableIterator) releaseState() error {
 	return it.resourceReleaseErr
 }
 
-func (it *distinctTableIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
+func (it *distinctTableIterator) recoveredReservationCloseDiagnostic(completedChildErr error) error {
 	if it == nil || it.resourceReservation != nil || it.resourceReleaseHistoryErr == nil {
 		return nil
 	}
-	// Expose only the original reservation failure to parent owners. The
-	// recovery marker is added to a direct Close result only when an unrelated
-	// completed child diagnostic must remain visible; parents can then remove
-	// that marker without discarding the independent child cause.
+	if completedChildErr != nil {
+		return errors.Join(it.resourceReleaseHistoryErr, errDistinctReservationReleaseRecovered)
+	}
 	return it.resourceReleaseHistoryErr
+}
+
+func (it *distinctTableIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
+	if it == nil {
+		return nil
+	}
+	return it.recoveredReservationCloseDiagnostic(it.closeErr)
 }
 
 func (it *distinctTableIterator) recoveredReservationReleaseCloseMarker(completedChildErr error) error {
