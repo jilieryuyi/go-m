@@ -4728,3 +4728,14 @@
 - [ ] Run the three focused Group tests, related retained-row and lazy-key cancellation/retry tests, gofmt, and full `go test ./... -json -timeout=300s` against exact main. Go execution is unavailable in this GitHub-only session; no runtime or formatting pass is claimed. Ignore CI.
 - Status: three reported assertion mismatches corrected to match detached public-row and completed-key checkpoint semantics; runtime verification pending (3/4 checkpoints complete, 75%).
 - Commits: cf900a8df878509ebd66d41dca3c3c5c2badddf2 (published output-row charges), d84052f6084957eb8541d933a5104ad90f4339e5 (completed lazy-key checkpoint), a29be39b321e350cffe0ecda7d502ee022fa466e (Close releases schema-index accounting).
+
+
+### P10-3608 follow-up 26 — reconcile reported Group failures against current main (2026-12-26)
+
+- [x] Re-read the current `main` implementations in `runtime/table_group_lazy.go` and `runtime/table_iterator.go`, plus the existing Group regression files.
+- [x] Confirm the current `runtime/table_group_retained_reservation_transfer_test.go` distinguishes Group retained checkpoint ownership from validator schema-index ownership and detached public output-row charges. Its assertions no longer require the aggregate context balance to equal the validator index alone.
+- [x] Confirm the current `runtime/table_group_source_cancel_retry_test.go` expects the completed Lazy Key vector and committed cursor after the retry reaches candidate-row admission; it does not expect the cursor to rewind or the completed thunk to run twice.
+- [x] Keep tests colocated in the two existing Group test files; no new test files created.
+- [ ] Obtain a fresh local checkout of exact main HEAD `4280d36ccd498b12a914bb5813f90a8b2bbf2e86` and run gofmt, the three focused Group tests, related Group retry/ownership tests, and `go test ./... -json -timeout=300s`. The reported failure messages correspond to older assertions and cannot validate the current remote test sources. Go execution is unavailable in this GitHub-only session; no runtime or formatting pass is claimed. Ignore CI.
+- Status: source/test discrepancy reconciled; no production-code change justified from stale failure output. Exact-main runtime verification remains pending (3/4 checkpoints complete, 75%).
+- Current main: `4280d36ccd498b12a914bb5813f90a8b2bbf2e86`.
