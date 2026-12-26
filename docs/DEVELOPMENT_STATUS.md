@@ -5840,3 +5840,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` still returns the first leaf Close failure and cleanup-state probe panic on the second Close, alongside the second-attempt completed retry diagnostic. This proves the earlier sentinel-only fix did not fully isolate attempt-local diagnostics from persistent nested Close state. Added P10-3531 for field-by-field tracing; no assertion weakened.
 - `TestJoinDistinctGroupCloseRetriesAllReservationRefunds` shows 1026 bytes of live tokens exactly matching the owner ledger before injection. Setting the ledger to zero leaves all tokens intact; restoring 1026 bytes still fails specifically when Join releases its 176-byte build and 264-byte index reservations. The exact intermediate balance/release sequence is not yet logged, so P10-3532 adds an explicit per-token retry-order investigation rather than guessing at a production fix.
 - Audited current `retainedByteReservation.Release` and Join/validator/LocalGroup Close paths remotely. No local Go environment is available in this session; no gofmt, tests, race, or vet executed. CI ignored.
+
+
+## 2026-12-26 continuation — instrument nested Close retry ownership
+
+- The current `main` includes P10-3529 changes excluding `pendingChildErr` from nested stats snapshots, but the reported second-Close failure still includes the first leaf Close error and cleanup-state probe panic. Added recursive Close-field logging to the existing Join/Distinct/Group retry test to distinguish permanent `closeErr` from attempt-local `pendingChildErr` and cached `closedResultErr` at every wrapper.
+- The reservation failure remains unexplained by final aggregate diagnostics alone. Added an optional thread-safe observer to `retainedByteReservation.Release` and wired it into the existing all-reservation retry test. It records each token identity, owner identity, byte count, balance before/after, and result during the restored-ledger retry. Normal production behavior is unchanged when no observer is installed.
+- Both probes reuse `runtime/table_join_distinct_group_cancel_retry_test.go`; no new test file. No production refund semantics or test expectations were weakened.
+- No local Go runtime is available in this session; gofmt/tests/race/vet have not been run. CI ignored.
