@@ -4825,3 +4825,13 @@
 - [x] Update `runtime/table_group_nested_close_lifecycle_test.go` to assert live cache/token consistency, distinguish transferable from intentionally retained schema tokens, and account for cache refunds on Close. Preserve positive checks for every live cache and owner checks for every retained token.
 - [ ] Run the three focused tests and full `go test ./... -json -timeout=300s`; run gofmt. Go execution is unavailable in this session, so no pass is claimed. Ignore CI.
 - Status: test expectations aligned to the current resource ownership contract; runtime code unchanged; local verification pending (5/6 checkpoints complete, 83%).
+
+
+### P10-3608 follow-up 35 — repeated nested Group failure report vs current checkout (2026-12-26)
+
+- [x] Recheck the three reported failure strings against the current main test file after follow-up 34.
+- [x] Confirm the old all-schema-token transfer accounting assertion is no longer present: current test excludes LocalGroup-root and otherwise protected schema tokens from transferable bytes, and checks their original-context ownership separately.
+- [x] Confirm the old `schema reservations=(64,0,0)` all-layers-positive assertion is absent; current test validates live cache/token pairs.
+- [x] Confirm the old unconditional `normalizing validation layer ... has no schema reservation` assertion is absent; current test only requires a token for a live cache.
+- [ ] Obtain local `git rev-parse HEAD` and `git status --short`; synchronize to `b28094e571fe8761b92b9bc80f05b58b70b069fa`, rerun the three focused tests, then the full Go suite.
+- Status: current-main source mismatch confirmed again; no runtime/test edits warranted from this stale report. Go tests/gofmt unavailable here; no pass claimed. Ignore CI (4/5 checkpoints, 80%).
