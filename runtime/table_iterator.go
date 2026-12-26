@@ -153,18 +153,10 @@ func invokeTableIteratorCallbackWithEntryOwned(function, argument Value, context
 // owned by a fused iterator. Failed tokens remain attached so a later Close
 // can retry without losing the originating EvaluationContext.
 func transferTableIteratorCallbackReservations(reservations []*retainedByteReservation, context *EvaluationContext) error {
-	if context == nil {
-		return ErrEvaluationByteLimit
-	}
-	for _, reservation := range reservations {
-		if reservation == nil {
-			continue
-		}
-		if err := reservation.Transfer(context); err != nil {
-			return err
-		}
-	}
-	return nil
+	// Callback tuples can be retained from different invocation contexts.
+	// Transfer the complete set atomically so a later admission failure does
+	// not leave only a prefix of the callback arguments rebound.
+	return transferRetainedReservations(reservations, context)
 }
 
 // transferTableIteratorRetainedReservations moves every live reservation
