@@ -6579,3 +6579,12 @@
 - [x] Reuse the existing TestValidatingIteratorRetriesDeferredChildCleanupAtEOF regression, which forces two failed Close attempts followed by a successful third attempt and requires clean EOF.
 - [ ] Run the focused validator regression, all three reported NestedJoin/Expand tests, adjacent cleanup tests, and full go test ./... -json -timeout=300s. Ignore CI.
 - Status: 3/4 checkpoints (75%). Source fix committed; Go execution remains pending in a local Go environment.
+
+
+### P10-3706 — Preserve Expand child ownership when nil Close still reports pending (2026-12-26)
+
+- [x] Revisited the supplied NestedJoin → multi-Expand failure chain. The Expand-specific close helper detached a child immediately whenever Close returned nil, without consulting the child's cleanup-state contract. A wrapper can intentionally return nil while retaining a deferred child or reservation; detaching it loses the retry owner and causes upper validators to report "child cleanup remains pending".
+- [x] Make closeExpandOwnedIterator probe cleanup state after nil Close. If still pending (or the probe fails), retain the child and return a retryable ErrTableRetainedResourceCleanup diagnostic; detach only after the probe confirms completion.
+- [x] Add a regression to the existing runtime/table_expand_table_column_nested_eof_cleanup_test.go for nil Close + pending=true followed by pending=false and a successful second Close. No new test file.
+- [ ] Run the three supplied M-source NestedJoin/Expand tests, all focused Expand nested EOF/Close retry tests, and full go test ./... -json -timeout=300s. Ignore CI.
+- Status: 3/4 checkpoints (75%); implementation and regression committed, executable Go validation pending.

@@ -7254,3 +7254,12 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Cleared the temporary marker on successful retry. The existing TestValidatingIteratorRetriesDeferredChildCleanupAtEOF already exercises two failed attempts followed by success and asserts clean EOF; reused it rather than adding another test file.
 - Validation: static source review only; gofmt and Go tests unavailable in this GitHub-only session. CI ignored.
 - P10-3705: 3/4 checkpoints (75%); exact-HEAD Go verification pending.
+
+
+## 2026-12-26 — P10-3706: Expand retains nil-Close children that still own resources
+
+- The supplied NestedJoin/Expand failures exposed an ownership gap in closeExpandOwnedIterator: it detached a child solely because Close returned nil, even if the optional cleanup-state probe still reported pending.
+- Updated the helper to consult cleanup state after nil Close and preserve the child for a later retry until the probe confirms completion. Probe errors are retained conservatively.
+- Added a focused fixture/test in the existing runtime/table_expand_table_column_nested_eof_cleanup_test.go; no new test file.
+- Validation: static review only; Go execution and gofmt unavailable in this session. The user-provided 108-failure report remains unresolved pending exact-HEAD local tests. CI ignored.
+- P10-3706: 3/4 checkpoints (75%); exact-HEAD Go validation pending.

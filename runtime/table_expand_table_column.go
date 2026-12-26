@@ -349,6 +349,22 @@ func closeExpandOwnedIterator(owner *TableRowIterator, pending *bool, diagnostic
 		return nil
 	}
 	err := invokeTableIteratorClose(*owner)
+	// A nil Close result is not sufficient to prove that an owned iterator
+	// released its resources. Some wrappers deliberately return nil while
+	// retaining a deferred child/reservation for the next cleanup boundary.
+	// Match the common iterator close helper: consult the ownership probe
+	// before detaching, and keep the child attached while it remains pending.
+	if err == nil {
+		stillPending, stateErr := tableIteratorCleanupPendingSafely(*owner)
+		if stillPending || stateErr != nil {
+			*pending = true
+			diagnosticErr := stateErr
+			if diagnosticErr == nil {
+				diagnosticErr = fmt.Errorf("%w: child cleanup remains pending", ErrTableRetainedResourceCleanup)
+			}
+			return errors.Join(diagnosticErr, err)
+		}
+	}
 	if err != nil {
 		stillPending, stateErr := retainTableIteratorAfterCloseFailure(*owner, err)
 		if stillPending {

@@ -4831,3 +4831,10 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Corrected validating EOF finalization so a successful retry clears the temporary retained-cleanup marker as well as the pending owner state. Without this, the iterator could release all resources and still return a cleanup-only EOF error.
 - Reused the existing nested-validator retry regression (two failed Close attempts, then success); no new test file.
 - Workstream progress: 3/4 checkpoints (75%); local Go execution and gofmt remain pending. Whole-project estimate unchanged; CI ignored.
+
+
+## 2026-12-26 — P10-3706: Retain Expand children until cleanup probe confirms completion
+
+- Corrected Expand's child close boundary to respect tableIteratorCleanupPending even after a nil Close result. This preserves deferred child/reservation ownership instead of detaching based on the callback return alone.
+- Added a retry regression to the existing Expand nested EOF cleanup test module: first Close returns nil while pending remains true; second Close after completion detaches the child.
+- No new test file. Validation pending in a local Go environment; CI ignored. Overall project estimate unchanged.

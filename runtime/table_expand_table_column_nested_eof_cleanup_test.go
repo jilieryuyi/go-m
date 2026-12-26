@@ -352,3 +352,45 @@ func TestExpandTableColumnCloseDetachesMaterializedNestedTableIterator(t *testin
 		t.Fatal("validating iterator retained sliceTableIterator after successful Close")
 	}
 }
+
+
+type p3706NilClosePendingIterator struct {
+	closeCalls int
+	pending bool
+}
+
+func (it *p3706NilClosePendingIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p3706NilClosePendingIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func (it *p3706NilClosePendingIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestExpandTableColumnRetainsChildWhenNilCloseStillReportsPending(t *testing.T) {
+	child := &p3706NilClosePendingIterator{pending: true}
+	iterator := &expandTableColumnIterator{nested: child}
+
+	if err := iterator.Close(); !errors.Is(err, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first Close() = %v, want retained-child cleanup diagnostic", err)
+	}
+	if iterator.nested != child || !iterator.nestedClosePending || !iterator.tableIteratorCleanupPending() {
+		t.Fatal("ExpandTableColumn detached child after nil Close while cleanup was still pending")
+	}
+
+	child.pending = false
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("second Close() = %v, want successful retry after child cleanup completed", err)
+	}
+	if iterator.nested != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatal("ExpandTableColumn retained child after cleanup probe reported complete")
+	}
+	if child.closeCalls != 2 {
+		t.Fatalf("child Close calls=%d, want 2", child.closeCalls)
+	}
+}
