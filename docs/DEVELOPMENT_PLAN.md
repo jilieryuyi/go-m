@@ -5834,3 +5834,12 @@
 - [ ] Reconcile the supplied failing run with its exact `git rev-parse HEAD` and test-file blob. Run the named test on that exact revision; if it is current HEAD, capture the complete first failing assertion and inspect the first mutation of `closedResultErr`, `pendingChildErr`, and `reservationReleaseErr`.
 - [ ] Run adjacent LocalGroup/GroupLazy cleanup-retry regressions, gofmt, and full `go test ./... -json -timeout=300s` on the exact tested source. Ignore CI.
 - Status: current-main source/test contract audit complete (4/6 checkpoints, 66.7%); no production edit is justified until the reported failure is tied to the exact source revision. This GitHub-only session cannot execute Go or gofmt; no test pass is claimed.
+
+
+### P10-3608 follow-up 139 — Suppress repaired LocalGroup reservation refund history (2026-12-26)
+
+- [x] Reconcile the three reported failures to one shared cause in `localGroupStreamingIterator.Close`: repaired reservation history was suppressed only when `sourceDone` was true, incorrectly leaking historical refund errors for explicit Close before EOF.
+- [x] Change the recovered-refund condition to depend on the actual ownership state: the retained reservation is detached and the current reservation-release attempt has no error. This preserves failures while the token remains owned and still allows completed child diagnostics to remain visible.
+- [x] Reuse existing regressions in `runtime/table_group_local_key_equality_retry_test.go`, `runtime/table_group_streaming_refund_retry_test.go`, and `runtime/table_iterator_test.go`; no new test file.
+- [ ] Run the three supplied focused tests, adjacent Group/Equality/LocalGroup retry tests, gofmt, and full `go test ./... -json -timeout=300s` against the exact updated main HEAD. Ignore CI.
+- Status: production fix committed; static trace complete (4/5 checkpoints). Executable Go validation remains pending in this GitHub-only session; no pass claimed.
