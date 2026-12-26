@@ -4628,3 +4628,12 @@
 - [ ] Run the Group schema-budget and retained-reservation retry tests, adjacent Group/Distinct/Join cleanup-chain tests, gofmt, and full `go test ./... -json -timeout=300s` on exact main. Go execution is unavailable in this GitHub-only session; CI ignored.
 - Status: 3/4 checkpoints complete (75%). Test coverage is committed; runtime verification remains pending and no pass is claimed.
 - Test commits: `1a7384225e3eb24a720bd959dc10f3ec9664cefc` (schema rollback); `8f27434305b066d2511eff4e9418707cbde39c5c` (stale diagnostic assertion).
+
+### P10-3608 follow-up 15 — correct Local Group input slot accounting and retained-ledger repair (2026-12-26)
+
+- [x] Account the retained Local Group input `TableColumn` slots separately from the nested semantic schema snapshot before cloning. The measured shortfall was exactly one 64-byte column-slot charge (112 observed versus 176 expected); output schema remains independently charged at 48 bytes.
+- [x] Repair the transfer regression using `consumeResources(0, bytes)`, the same combined resource-accounting primitive used by retained reservation admission. `consumeBytes` restored the aggregate usage reading but did not reconstruct the retained transfer ledger used by `transferBytesTo`.
+- [x] Keep the changes in the existing Group implementation and retained-reservation test file. The 127-byte rejection, 175-byte output-rejection rollback, and 176-byte retained-budget expectations remain unchanged.
+- [ ] Run the three reported Group tests, the new 175-byte rollback test, explicit-Close handoff retry, adjacent Group/Distinct/Join ownership tests, gofmt, and full `go test ./... -json -timeout=300s` on exact main. Go execution unavailable here; CI ignored.
+- Status: 3/4 checkpoints complete (75%). Code and regression setup committed; runtime verification remains pending.
+- Commits: `6b16da932b7f56d3454307f665be7b16493b78eb` (input slots); `3e8ac7a930e5b8ed85bd1c089d901d7a91bb7660` (ledger repair).
