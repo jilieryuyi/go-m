@@ -6427,3 +6427,13 @@ User-provided failures were traced to current-main source and existing regressio
 - Source commit: `1c84eb3dee5e5fd8ddcd827c6580cfb9251acd4f`.
 - Added no new test file; existing `runtime/table_materialize_reservation_rollback_test.go` already covers the retryable error's repeated-failure, later-success, idempotence, and `errors.Is/As` contract. Dedicated per-operator post-materialization injection coverage remains open.
 - Tests and gofmt not run in this GitHub-only session. No pass claimed. CI ignored.
+
+
+## 2026-12-26 continuation — repeated checkpoint and fused Distinct failures are inconsistent with current main
+
+- Rechecked current `main` at `69da258c68ce86d417fdca251f7f6f42f2347bac` against the exact three reported assertions.
+- Checkpoint path: `runtime/table_incremental_execution_revision.go` now fences an existing RunID's identity, revision transition, and terminal-state reopen before validating the proposed run snapshot. Thus the attempted terminal-to-Pending reopen returns `ErrTableIncrementalExecutionCheckpointConflict` before the invalid all-terminal task snapshot can produce `pending run contains no nonterminal tasks`.
+- Iterator test: `runtime/table_iterator_test.go` sets `closeExcludesTerminal=true` for both fused Distinct families and explicitly expects nil from `Close()` after cleanup retry. `runtime/table_pipeline_fusion.go` likewise calls `aggregateTableIteratorClosedResult(nil, ...)`, removes the terminal operation cause from child-close diagnostics, and leaves that cause on the `fail`/closed-`Next` path.
+- The user's reported line 632 expectation (`Close retry=<nil>, want only the persistent operation error`) is the opposite of the current checked-in test contract. Together with the checkpoint result, this indicates the failing run is likely using a checkout older than the fixes or a different source tree; the excerpt does not include its tested SHA, so this cannot be proven yet.
+- No duplicate production patch was made: restoring the terminal cause to fused `Close` would reintroduce duplicate-cause behavior and contradict P10-3600. Next required input is the failing checkout's `git rev-parse HEAD` and, ideally, `git status --short` to identify local divergence.
+- Go tests and gofmt were not run in this GitHub-only session. No test pass claimed. CI ignored.
