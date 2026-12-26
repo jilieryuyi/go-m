@@ -1,3 +1,14 @@
+## 2026-12-26 — P10-3681: Trace source-Next cleanup through nested validators
+
+- [x] Revalidated current `main` HEAD `696ad5e7f06b9cefb21b913854c2b6d981fc6b28`; no intervening runtime source change since the P10-3679 implementation. The P10-3680 entry remains intact.
+- [x] Re-read the existing P10-2327 source-Next regression and P10-2326 repeated-EOF regression in the same consolidated test file. Their assertions already distinguish the first Next-triggered Close from the first explicit Close and later retry; no new test file is needed.
+- [x] Confirmed the intended ownership contract in source: `validatingTableIterator.finish` marks a Next-originated close only after its Close attempt; `localGroupStreamingIterator.Close` must preserve a descendant's Next-close marker and leave pending child ownership attached; the first explicit Close is the deferral boundary, and the next explicit Close retries.
+- [x] Confirmed cleanup-state probes conservatively treat iterators without an explicit cleanup-state interface as pending. Therefore a raw source Close error must not cause the validator to detach that source.
+- [ ] Reproduce the supplied count=2 path against the exact runner checkout and capture the full nested iterator types/marker values at each Close boundary. The GitHub connector can inspect and commit source but cannot execute the repository's Go tests; do not infer a runtime pass from static inspection.
+- [ ] After the duplicate call boundary is proven, patch the smallest owning wrapper and extend the existing consolidated regression with boundary-specific call assertions. Then re-check the EOF diagnostic and Equality/refund retry tests.
+- [ ] Run focused regressions, adjacent Group/Distinct cleanup tests, and full `go test ./... -json -timeout=300s` against the exact updated main SHA. Ignore CI.
+- Status: 4/7 checkpoints complete (57%). This increment is a source-level ownership audit only; no runtime change or test pass is claimed.
+
 ## 2026-12-26 — P10-3680: Reconcile composed Group cleanup retries with latest regression report
 
 - [x] Re-read the latest `main` source and confirmed P10-3679 is already present: LocalGroup distinguishes Next-triggered Close from the first explicit-Close deferral, and completed Equality alone no longer promotes a repaired reservation refund into a durable recovery diagnostic.
