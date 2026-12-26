@@ -4390,3 +4390,9 @@
 - [ ] Obtain the exact `git rev-parse HEAD` from the user's failing checkout. The reported assertion says the fused cases still expect the operation error from `Close`, which contradicts the current test source and P10-3600 contract. Do not reintroduce the terminal cause into `Close` or weaken the current regression based on a mismatched checkout.
 - [ ] On the exact current-main SHA, run the two named tests, then the full suite. GitHub-only session cannot execute Go or gofmt; no pass claimed. CI ignored.
 - Checked main at this audit: `69da258c68ce86d417fdca251f7f6f42f2347bac`.
+
+
+### 2026-12-26 — iterator test positional literal compile repair
+
+- [x] Add explicit `false` values to the eight non-fused iterator builder literals after extending the anonymous struct with `closeExcludesTerminal`; preserve `true` for the two fused Distinct cases.
+- [ ] Run `gofmt`, the focused iterator test, and full `go test ./... -json -timeout=300s` on the resulting main SHA. GitHub-only session cannot execute Go; no pass claimed. CI ignored.
