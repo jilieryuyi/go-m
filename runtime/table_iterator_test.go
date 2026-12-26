@@ -401,28 +401,33 @@ func TestFusedDistinctEOFRetryReachesNestedValidatingSource(t *testing.T) {
 			if child.calls != 1 || !child.pending {
 				t.Fatalf("after first explicit Close: child Close calls=%d pending=%t, want 1/true", child.calls, child.pending)
 			}
-			// The outer validator consumes its own first Close boundary but
-			// must clear the fused owner's stale handoff for the next explicit
-			// retry. Otherwise the second Close is silently consumed again.
+			// The first caller Close must preserve the fused owner's own
+			// one-shot handoff. The second caller Close advances that nested
+			// boundary and clears the marker before reaching the leaf.
 			outer, ok := root.(*validatingTableIterator)
 			if !ok {
 				t.Fatalf("root type=%T, want validating iterator", root)
 			}
-			switch fused := outer.inner.(type) {
-			case *filterThenProjectDistinctTableIterator:
-				if fused.skipChildCloseOnce {
-					t.Fatal("fused filter-project-distinct retained stale child-close handoff after ancestor boundary")
+			assertFusedHandoff := func(want bool) {
+				t.Helper()
+				switch fused := outer.inner.(type) {
+				case *filterThenProjectDistinctTableIterator:
+					if fused.skipChildCloseOnce != want {
+						t.Fatalf("fused filter-project-distinct skipChildCloseOnce=%t, want %t", fused.skipChildCloseOnce, want)
+					}
+				case *filterProjectDistinctTableIterator:
+					if fused.skipChildCloseOnce != want {
+						t.Fatalf("fused project-filter-distinct skipChildCloseOnce=%t, want %t", fused.skipChildCloseOnce, want)
+					}
+				default:
+					t.Fatalf("outer child type=%T, want fused distinct iterator", outer.inner)
 				}
-			case *filterProjectDistinctTableIterator:
-				if fused.skipChildCloseOnce {
-					t.Fatal("fused project-filter-distinct retained stale child-close handoff after ancestor boundary")
-				}
-			default:
-				t.Fatalf("outer child type=%T, want fused distinct iterator", outer.inner)
 			}
+			assertFusedHandoff(true)
 			if err := root.Close(); err != nil {
 				t.Fatalf("second explicit Close=%v, want nil after cleanup completes", err)
 			}
+			assertFusedHandoff(false)
 			if child.calls != 2 || child.pending {
 				t.Fatalf("after second explicit Close: child Close calls=%d pending=%t, want 2/false", child.calls, child.pending)
 			}
