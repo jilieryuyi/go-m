@@ -1,4 +1,11 @@
 
+### P10-3717 — Exercise Validator pending-output EOF through public Next (2026-12-26)
+
+- [x] Extend the existing pending-output iterator fixture in `table_join_cancel_close_retry_test.go` so it models source EOF followed by one committed tail row.
+- [x] Add an end-to-end regression: first Next returns a cleanup-only EOF boundary without closing the child; the next Next publishes the retained tail; only the subsequent clean EOF closes the child.
+- [ ] Run the focused Validator test and P10-3716 fused Distinct/Combine regressions from a synchronized main checkout, then adjacent runtime cleanup tests and the full local suite. Ignore CI.
+- Status: 2/3 checkpoints (67%). Regression test committed; Go execution/gofmt remains unavailable in this session. No test pass claimed.
+
 ### P10-3716 — Preserve pending validator output and consume fused EOF retry (2026-12-26)
 
 - [x] Preserve a child's committed pending output before any validator Close, even when the child has not yet published a Next-triggered Close-attempt marker. Return a cleanup-only boundary while leaving the validator open so the next Next can deliver the tail.
