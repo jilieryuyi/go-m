@@ -1154,7 +1154,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// child that already closed itself from Next. On the following explicit
 	// retry, clear stale descendant markers so nested wrappers do not each
 	// defer the same retry again.
-	if wasNextClose || wasDeferredChildClose {
+	if wasDeferredChildClose {
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	}
 	firstAttempt := !it.closed
