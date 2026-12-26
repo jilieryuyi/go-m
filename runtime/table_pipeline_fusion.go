@@ -76,6 +76,10 @@ func (it *deferredTableIterator) tableIteratorNextErrorIsRetryable() bool {
 }
 
 func (it *deferredTableIterator) Close() error {
+	// A repeated explicit Close is a fresh cleanup attempt. Do not replay
+	// the cached result from an earlier pending-child diagnostic after the
+	// child has successfully released its retained resources.
+	it.closedResultErr = nil
 	if !it.closed {
 		it.closed = true
 		it.table = nil
