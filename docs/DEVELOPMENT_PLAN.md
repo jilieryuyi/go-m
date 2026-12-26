@@ -5624,3 +5624,13 @@
 - [x] Confirm the helper declaration accepts exactly four error parameters and inspect the updated call site on `main`.
 - [ ] Run `go test ./runtime -run 'TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics|TestCloseHelperDoesNotCacheDetachedChildTerminalCause|TestWindowIteratorCloseIsIdempotentAndDetachesSource' -count=1`, then full `go test ./... -json -timeout=300s` and gofmt. Ignore CI.
 - Status: explicit-argument correction committed as `5f0e84ba05e8d136658555590575244446fbf238`. Source inspection completed; Go compilation and tests remain unverified in this GitHub-only session.
+
+
+
+### P10-3608 follow-up 118 — Audit nested Close helper callers (2026-12-26)
+
+- [x] Recheck the LocalGroup closed-`Next` call against the four-argument `aggregateTableIteratorClosedResult(terminalErr, closeErr, pendingErr, localErr)` signature; the current `main` call passes four arguments, with reservation diagnostics grouped in a named `localErr`.
+- [x] Audit every `closeTableIteratorOnceAttemptWithNestedStats` call in `runtime/table_iterator.go`: validating, Filter, fused Filter, Project/Filter, Filter/Project, and Transform Close paths store the returned attempt error separately from the durable `closeErr`; none requires completed child diagnostics to be returned as attempt-local errors.
+- [x] Inspect existing regressions in `table_iterator_test.go`, `table_stats_test.go`, and `table_window_test.go`; the LocalGroup retry matrix already covers Distinct variants and LocalGroup, and the Close-helper/Window tests assert non-duplicated stable diagnostics.
+- [ ] Run the targeted runtime regressions and full `go test ./... -json -timeout=300s`, plus gofmt, against the exact latest `main` SHA. Ignore CI.
+- Status: source-level call-site audit completed. No additional runtime change was justified by the current source; Go compilation and tests remain unverified in this GitHub-only session.
