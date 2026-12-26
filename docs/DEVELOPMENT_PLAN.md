@@ -1815,3 +1815,13 @@
 - [x] Recheck stats traversal: `tableIteratorStableTerminalError` descends through Window, Filter, fused Filter, Transform, TransformColumns, and validating wrappers; `tableIteratorNestedStatsCloseError` separately collects cleanup causes. The existing pipeline regression exercises the Window -> Filter -> Project chain.
 - [ ] Execute the focused four-test suite against the exact latest `main` checkout and capture the tested commit SHA plus complete failure output if any case remains red.
 - Status: source and test definitions are reconciled against remote `main`; no Go test execution is available in this environment. CI remains out of scope.
+
+
+#### P10-3545 — Separate detached child CloseError from terminal aggregate (2026-12-26)
+
+- [x] Reconcile the repeated three failures against the current remote `main`. The SelectColumns plan assignment is present in `SelectColumnsLazy`; the fused Filter normalized-row marker is present and `Table.Iterate` consumes it to disable duplicate outer normalization. The current test source uses a 383-byte rejecting context followed by a 384-byte retry context. The reported 384-byte-used/64-byte-requested schema lookup is consistent with running before the fused marker/plan fix, not with the current source snapshot.
+- [x] Trace the remaining CloseError loss through `validatingTableIterator`: after its child is detached, `pendingChildErr` can retain a joined terminal-read + child-Close result. The stats walker previously promoted that aggregate verbatim into `CloseError`, despite already retaining the stable terminal read cause separately.
+- [x] Filter the stable terminal cause from detached `pendingChildErr` before publishing it as a stats cleanup diagnostic. Keep independent cleanup causes and leave `LastError` unchanged. Commit: `a0b9a036`.
+- [x] Add `TestTableIteratorStatsCloseErrorStripsDetachedTerminalAggregate` in the existing `runtime/table_stats_test.go`; no new test file. Commit: `48af7553`.
+- [ ] Run the focused CloseError regression and the three supplied regressions on a local checkout fast-forwarded to the latest `main`; capture `git rev-parse HEAD` with the output. The two plan/Predicate failures should first be checked against the updated tree before any further source changes.
+- Status: detached-child stats extraction has a targeted fix and regression committed; all Go tests remain unexecuted in this GitHub-only environment. CI remains out of scope.
