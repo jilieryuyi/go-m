@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3653: Defer duplicate LocalGroup child Close and preserve refund recovery
+
+- [x] Re-examined the unchanged three regressions against the exact current tests. The duplicate source Close originates one layer lower than the fused wrapper: a validating source iterator may already close itself while returning its terminal Next error, then LocalGroup immediately invokes Close on that same child during its own terminal cleanup.
+- [x] Added a one-shot LocalGroup child-close deferral. It recognizes an already-attempted child close, retains the child while cleanup is pending, and permits the next explicit parent Close to perform the retry. The deferral is consumed once so it cannot suppress all future retries.
+- [x] Made recovered reservation reporting depend on an explicit sticky `reservationReleaseEverFailed` state rather than inferring recovery solely from the accumulated error value. Direct LocalGroup Close now continues to expose the stable `ErrTableRetainedResourceCleanup` recovery marker after the token is successfully released, alongside completed Equality diagnostics. Parent filtering remains reservation-specific.
+- [x] Kept the fixes in the existing LocalGroup implementation; no new test file was added.
+- [ ] Run the three supplied regressions, adjacent LocalGroup/fused Close retry tests, and `go test ./... -json -timeout=300s` against this exact main revision.
+- Status: 4/5 checkpoints complete (80%). Source changes committed; Go tests and gofmt are unavailable in this GitHub-only workspace. CI ignored; no test pass claimed.
+
 ## 2026-12-26 — P10-3652: Detect Group-owned Close attempts during fused error propagation
 
 - [x] Re-traced `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`: LocalGroup's terminal Next path already invokes its own Close and retains the source when that Close fails. Fused Filter/Project/Distinct then needs to recognize the LocalGroup's own close-attempt state, not just a leaf iterator's optional attempt interface.
