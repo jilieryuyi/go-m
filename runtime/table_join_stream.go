@@ -915,7 +915,14 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 			clearTableIteratorCloseAttemptedFromNext(it.left)
 			attemptErr := closeTableIteratorOnceAttempt(&it.left, &it.closeErr)
 			if attemptErr != nil {
-				it.pendingChildErr = attemptErr
+				if it.left == nil {
+					// A detached child has completed cleanup even when Close
+					// returned a diagnostic. Do not retain it as pending work.
+					it.leftCloseComplete = true
+					it.pendingChildErr = nil
+				} else {
+					it.pendingChildErr = attemptErr
+				}
 				return false, joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", attemptErr)}
 			}
 			it.pendingChildErr = nil
@@ -1188,7 +1195,15 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 		clearTableIteratorCloseAttemptedFromNext(it.left)
 		attemptErr := closeTableIteratorOnceAttempt(&it.left, &it.closeErr)
 		if attemptErr != nil {
-			it.pendingChildErr = attemptErr
+			if it.left == nil {
+				// This attempt completed cleanup but reported a stable
+				// diagnostic. It is no longer pending child work; let the
+				// terminal path close the Join and cache the diagnostic.
+				it.leftCloseComplete = true
+				it.pendingChildErr = nil
+			} else {
+				it.pendingChildErr = attemptErr
+			}
 			return Value{}, false, joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", attemptErr)}
 		}
 		it.pendingChildErr = nil
