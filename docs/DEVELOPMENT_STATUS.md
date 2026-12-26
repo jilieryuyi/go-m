@@ -5890,3 +5890,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - retry 完成后逐事件输出，并新增测试断言：首次 Close 退款失败的每个 token 必须在 retry 中出现；retry 不得重复释放同一 token；每次余额变化必须与该 token bytes 精确一致；retry 累计退款必须等于首次 retained ledger，最终余额为 0。
 - 这些断言可区分“父子链未重试某 token”“token 重复退款/余额顺序错误”与“token 全部成功但 Close 诊断仍残留”三类问题。未改生产逻辑或放宽原有断言。
 - 提交：`6d6ee53a6bbebd14e95ec1f4fee5f20ec8629215`。本轮未运行 gofmt/Go tests，CI 忽略。
+
+
+## 2026-12-26 continuation — fix stale nested Distinct cleanup diagnostic
+
+- 最新测试 trace 证明所有 reservation token 均已在恢复账本后成功退款：112 → 914、128 → 786、48 → 738、176 → 562、264 → 298、298 → 0；每个 token 只出现一次，最终余额为零。失败不再是资源泄漏或退款重试遗漏。
+- root validating Close 仍返回首次 `Distinct retained resource release`，根因是 `closeTableIteratorOnceAttemptWithNestedStats` 在 child 仍 attached、仍有 retryable cleanup 时，把 child 的 attempt-local nested CloseError snapshot 提升进 parent 永久 `closeErr`。
+- 修改 `runtime/table_iterator.go`：只有 child 已 detach 后才缓存 nested CloseError snapshot；仍 attached 的 child 错误保持 attempt-local，允许后续成功 Close 清除。
+- 提交：`4688a56d52a9667b89a0efa8e9fef80aee8de8ec`。本轮未运行 gofmt/Go tests，CI 忽略。
+- 下一步运行目标退款 retry 用例及相邻 nested Close lifecycle 测试，再跑用户提供的全仓命令；重点确认 retry Close 返回 nil，且历史永久诊断仍按原契约保留。
