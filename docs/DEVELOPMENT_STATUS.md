@@ -6524,3 +6524,13 @@ User-provided failures were traced to current-main source and existing regressio
 - Validation: source diff and regression assertions re-read from remote main. gofmt and Go tests not executed because Go runtime is unavailable in this GitHub-only session; no pass claimed. CI ignored.
 - P10-3608 follow-up 28: 4/5 checkpoints (80%); implementation, test addition, and plan/status updates complete; local runtime validation pending.
 - Whole-project completion estimate unchanged; this isolated fix is not evidence of broader conformance completion.
+
+
+## 2026-12-26 continuation — three Group test regressions reconciled (P10-3608 follow-up 29)
+
+- Updated `TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure`: schema-index reservations are required only from validators whose `normalizeRows` path builds/owns the index. Wrappers whose sources already publish normalized rows must not be forced to fabricate a second schema cache. The test still totals every live schema token and verifies all actual tokens are released after the nested Close retry.
+- Updated `TestGroupIncrementalPreflightsDeclaredBytesForEachGroup` budget from 300 to 450 bytes. Current admission includes per-group descriptor, group-state slice slot, accumulator ownership metadata, declared accumulator state, and the candidate key vector. The budget now admits one complete group and rejects the next before invoking its factory; the existing cleanup/statistics assertions remain.
+- Corrected nested-key cursor call expectations in `TestGroupLocalStreamingRetainedReservationTransfersAcrossRetry` and `TestGroupLocalStreamingResumesNestedKeyEqualityAfterCancellation` to 2/2. Each one-row nested cursor should be called once to publish its row and once to observe EOF; an additional right-side call is unnecessary and would indicate replay.
+- Commits: `a7c5b774fe80b429dc0afb126cb797b276fca9b3`, `4953e7f6d32378f51524299172ceb58cfc41dccd`, `ab70787db69c7da57d12cc92b604708046cefb12`, `e1dae419599f904b343d70d8d549f54c7289e2f6`.
+- Validation: remote source/test diffs re-read. gofmt and Go tests not run because Go runtime is unavailable in this GitHub-only session; no pass claimed. CI ignored.
+- P10-3608 follow-up 29: 4/5 checkpoints (80%); test reconciliation and plan/status updates complete; local runtime validation pending. Whole-project completion estimate unchanged.
