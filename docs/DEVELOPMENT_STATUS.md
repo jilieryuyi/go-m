@@ -389,3 +389,12 @@
 - Commit: `55ad12e5638210b4ea82d7801ccdcc5de76efd7c`.
 - The two nested EOF failures are not yet fixed. The current evidence shows one path does not invoke the leaf Close at all, and the explicit retry path does not settle a deferred ownership chain. No test pass is claimed; local gofmt and Go tests are unavailable in the GitHub editing environment. CI ignored.
 - Progress: P10-3746 1/4 (25%).
+
+
+## 2026-12-27 — P10-3747: nested and fused EOF cleanup retry boundaries
+
+- Updated `runtime/table_iterator.go`: a parent Validator now advances a nested Validator's separate cleanup boundary whenever the nested owner still reports pending cleanup or retains a child cleanup diagnostic. This covers both typed deferred markers and cleanup-only errors forwarded by closed descendants.
+- Updated `runtime/table_pipeline_fusion.go`: both fused Filter/Project/Distinct Close implementations retry a retained child cleanup diagnostic from a fresh boundary, without requiring the diagnostic to be wrapped in `joinCleanupOnlyError`. A resolved prior-attempt diagnostic is cleared; a concrete failure from the new retry remains reportable.
+- Commits: `c3856238f5b5a27f175cb86b564033f10b0d0d7d`, `8a14da6c3e0a3f5855e2cad6e09dcf5eb49e43d8`.
+- These changes directly target `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF` and `TestClosedValidatingNextPreservesCleanupOnlyForPendingDeferredChild`; tests have not yet been run locally, so no pass is claimed. CI ignored.
+- Progress: P10-3747 2/3 (67%).
