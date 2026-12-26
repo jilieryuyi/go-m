@@ -6994,3 +6994,9 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Reconfirmed remote main HEAD before validation: 8267d1a5276d33cc7de5aaf9326e5d1ef875d453.
 - Checked the available execution environment: Go is installed, but no go-m checkout is mounted; attempting to clone the repository fails because github.com cannot be resolved from this runtime.
 - Therefore the focused tests, gofmt, and full suite still cannot be executed here. This is an environment limitation, not a passing test result. No additional production/test edits were made without new runtime evidence; CI remains ignored.
+## 2026-12-26 — P10-3625: repeated failure output does not match current main
+
+- Current main before this note was 1fb1911dbea21f07c2a2c1822cbbc8d81338568e. Direct source inspection confirms LocalGroup Close returns the stable recovered marker after refund success, not the old low-level byte-balance cause.
+- The existing test fake implements the reservation-specific recovered-diagnostic hook. The shared close helper removes that marker from parent cached errors after child detachment/retry.
+- The newly supplied failure still prints the old contextual byte-balance error. It therefore appears to come from a stale/different checkout or test binary. No runtime/test edits were made based on this mismatched report.
+- P10-3625 added. Need failing runner HEAD and source status plus a rerun against current main. This GitHub-only workspace cannot execute Go tests; no pass claimed. CI ignored.
