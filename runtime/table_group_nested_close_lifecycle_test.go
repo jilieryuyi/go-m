@@ -279,6 +279,17 @@ func TestThreeNestedLocalGroupsTransferRetainedBudgetAcrossRetries(t *testing.T)
 			t.Fatalf("reservation %d owner after successful transfer=%p, want retry context %p", i, reservation.Context(), retryContext)
 		}
 	}
+	for i, validator := range validators {
+		if validator.indexReservation == nil {
+			continue
+		}
+		_, isLocalGroupRoot := validator.inner.(*localGroupStreamingIterator)
+		transferable := !isLocalGroupRoot && !validator.schemaReservationTransferRejected &&
+			!(validator.hasPendingRow && validator.pendingRowNormalized)
+		if !transferable && validator.indexReservation.Context() != firstContext {
+			t.Fatalf("non-transferable validation layer %d schema owner=%p, want original context %p", i, validator.indexReservation.Context(), firstContext)
+		}
+	}
 	if got := retryContext.BytesConsumed(); got <= 0 {
 		t.Fatalf("retry context retained bytes=%d, want next lookahead checkpoint", got)
 	}
