@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3666: Correct LocalGroup retry boundary and refund diagnostics
+
+- The previous P10-3665 fix still allowed the first explicit Close after Next-triggered deferral to consume the child's retry. Updated the LocalGroup Close state transition: that first explicit Close now clears stale descendant markers but defers the child again, clears the one-shot deferral state, and leaves the next explicit Close to perform the retry.
+- Fixed durable recovered-refund reporting: when a published closed-Next snapshot or completed Equality diagnostic requires preserving refund history, direct Close now joins the original `reservationReleaseHistoryErr` with the stable recovery marker. This retains `ErrTableRetainedResourceCleanup` classification after the reservation token has been released.
+- Existing regressions remain in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go` and `runtime/table_group_lazy_lifecycle_followup_test.go`; no new test file added.
+- Commit: `0619cd64a91717927b080d727250122329d87fac`.
+- Validation pending: this GitHub-only session cannot run gofmt or Go tests. No test pass claimed; CI ignored.
+- P10-3666: 5/6 (83%).
+
 ## 2026-12-26 — P10-3665: Fix duplicate Source.Close on first explicit LocalGroup retry
 
 - Re-traced `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` through `filterProjectDistinctTableIterator.fail`, LocalGroup Close, and `hasTableIteratorCloseAttempted`.
