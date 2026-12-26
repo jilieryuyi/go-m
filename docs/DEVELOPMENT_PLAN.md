@@ -1945,3 +1945,15 @@
 - [x] Fix `runtime/table_reservation.go`: byte-only retained reservations now use `consumeResources(0, bytes)`, so a rejected callback tuple leaves the context byte balance unchanged. The existing SelectRows regression already asserts zero bytes and zero callback calls; no duplicate test file was added.
 - [ ] Run the three reported focused regressions plus related projection/lineage tests, then run `go test ./...` locally and record the exact HEAD and output.
 - Status: 5/6 checkpoints complete (83.3%). Three production fixes committed across projection lineage, plan semantics, and atomic retained-byte admission. The focused and full Go test checkpoints remain open because this GitHub-only session cannot execute Go commands; no test pass is claimed. CI is intentionally ignored.
+
+
+### P10-3558 — Repair fused Distinct handoff and re-audit lazy projection lineage (2026-12-26)
+
+- [x] Reconcile the repeated-cancellation regression in `TestFilterProjectDistinctRecoversAcrossRepeatedCancellationAndTransfers`: `projectDistinctTableIterator.next` previously rebound the Distinct index but did not move comparer callback-argument reservations retained after a comparer had committed its decision and cancellation was observed.
+- [x] Transfer the fused Distinct comparer callback reservations before retrying its pending decision. This prevents a completed comparer tuple from remaining owned by the canceled context while the fused iterator resumes elsewhere.
+- [x] Change the zero-byte Distinct rebind to acquire a destination-owned reservation token first, then release the previous token. A successful handoff now leaves the captured old token empty; a failed destination admission leaves the old token and pending decision unchanged.
+- [x] Strengthen `SelectColumnsWithContext` lineage reconciliation at the API boundary: explicitly map source lineage by output name, fall back to the stable schema-position contract for blank/stale output names, and only synthesize a direct physical edge when no source lineage exists.
+- [ ] Re-run `TestFilterProjectDistinctRecoversAcrossRepeatedCancellationAndTransfers` and `TestSelectColumnsWithContextKeepsLazyInputLazy` locally; no local Go runner is available in this session.
+- [ ] Resolve the remaining `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback` retry failure. Static inspection shows the filter pre-admits its callback tuple before entering the source, while the nested lazy-source validator separately reserves a 64-byte-per-column schema index. Trace why the reported retry context is already full (384 bytes) before another 64-byte schema lookup; do not suppress schema accounting or increase test budgets without establishing the intended ownership boundary.
+- [ ] Run the focused SelectRows regression and full `go test ./...` locally against the resulting main SHA.
+- Status: 4/7 checkpoints complete (57.1%). Two production-path changes and one API-boundary metadata hardening are committed; the SelectRows retry and all execution checkpoints remain open. CI is intentionally ignored.
