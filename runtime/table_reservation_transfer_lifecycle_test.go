@@ -998,3 +998,67 @@ func TestTransferRetainedReservationsTraversesJoinGroupDistinctChain(t *testing.
 			source.BytesConsumed(), destination.BytesConsumed())
 	}
 }
+
+
+// Equality frames own nested table iterators as well as their own frame token.
+// A parent subtree handoff must include both sides in one atomic admission.
+func TestTransferRetainedReservationsTraversesNestedEqualityIteratorsAtomically(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		root func(*valueEqualityState) TableRowIterator
+	}{
+		{name: "local Group", root: func(state *valueEqualityState) TableRowIterator {
+			return &localGroupStreamingIterator{candidateEquality: state}
+		}},
+		{name: "Distinct", root: func(state *valueEqualityState) TableRowIterator {
+			return &distinctTableIterator{pendingEquality: state}
+		}},
+		{name: "Join", root: func(state *valueEqualityState) TableRowIterator {
+			return &streamJoinIterator{pendingEquality: state}
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			source := NewEvaluationContextWithLimits(nil, 100, 256)
+			tooSmall := NewEvaluationContextWithLimits(nil, 100, 64)
+			destination := NewEvaluationContextWithLimits(nil, 100, 80)
+
+			frame := newRetainedByteReservation(source)
+			if err := frame.Reserve(32); err != nil { t.Fatalf("frame Reserve: %v", err) }
+			child := newRetainedByteReservation(source)
+			if err := child.Reserve(48); err != nil { t.Fatalf("child Reserve: %v", err) }
+			nested := &validatingTableIterator{
+				inner: &filterTableIterator{
+					callbackArgumentReservations: []*retainedByteReservation{child},
+				},
+			}
+			state := &valueEqualityState{
+				pendingReservation: frame,
+				pending: []valueEqualityPair{{leftTableIterator: nested}},
+			}
+			root := test.root(state)
+
+			if err := transferTableIteratorRetainedReservations(root, tooSmall); !errors.Is(err, ErrEvaluationByteLimit) {
+				t.Fatalf("undersized nested equality handoff = %v, want byte-limit failure", err)
+			}
+			if frame.Context() != source || child.Context() != source ||
+				frame.Bytes() != 32 || child.Bytes() != 48 ||
+				source.BytesConsumed() != 80 || tooSmall.BytesConsumed() != 0 {
+				t.Fatalf("rejected handoff partially moved equality resources: frame=%p/%d child=%p/%d balances=%d/%d",
+					frame.Context(), frame.Bytes(), child.Context(), child.Bytes(),
+					source.BytesConsumed(), tooSmall.BytesConsumed())
+			}
+
+			if err := transferTableIteratorRetainedReservations(root, destination); err != nil {
+				t.Fatalf("nested equality handoff retry: %v", err)
+			}
+			if frame.Context() != destination || child.Context() != destination ||
+				source.BytesConsumed() != 0 || destination.BytesConsumed() != 80 {
+				t.Fatalf("successful handoff did not move complete equality subtree: frame=%p child=%p balances=%d/%d",
+					frame.Context(), child.Context(), source.BytesConsumed(), destination.BytesConsumed())
+			}
+			if err := frame.Release(); err != nil { t.Fatalf("release equality frame: %v", err) }
+			if err := child.Release(); err != nil { t.Fatalf("release nested child: %v", err) }
+			if destination.BytesConsumed() != 0 { t.Fatalf("destination retains %d bytes after cleanup", destination.BytesConsumed()) }
+		})
+	}
+}
