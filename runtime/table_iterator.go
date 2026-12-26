@@ -1169,6 +1169,27 @@ func (it *validatingTableIterator) finish(err error) error {
 					diagnostic = errors.Join(diagnostic, stateErr)
 				}
 				it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
+				// A nested validator can itself be the retained cleanup owner.
+				// In that case the marker belongs to its leaf handoff, and this
+				// parent is the next distinct owner boundary. Drain the nested
+				// validator here rather than returning early: the cleanupOnly
+				// branch below is not reached when this finish was entered with
+				// clean source EOF (err == nil).
+				if nested, ok := it.inner.(*validatingTableIterator); ok &&
+					nested.pendingChildErr != nil && isOnlyTableIteratorDeferredCleanupError(nested.pendingChildErr) {
+					nested.skipChildCloseOnce = false
+					nested.closeAttemptedFromNext = false
+					if cleanupErr := retryTableIteratorEOFCleanup(nested, diagnostic); cleanupErr != nil {
+						return joinCleanupOnlyError{err: cleanupErr}
+					}
+					if pending, nestedStateErr := tableIteratorCleanupPendingSafely(nested); nestedStateErr != nil || pending {
+						return joinCleanupOnlyError{err: errors.Join(diagnostic, nestedStateErr)}
+					}
+					it.inner = nil
+					it.pendingChildErr = nil
+					it.skipChildCloseOnce = false
+					return nil
+				}
 				// Unknown legacy provenance is enough to publish the
 				// cleanup boundary to ancestors, but it is not proof that this
 				// validator's child Close was actually attempted. Keep the
