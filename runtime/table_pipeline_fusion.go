@@ -205,6 +205,16 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 		if !it.hasPendingRow {
 			row, ok, err := invokeTableIteratorNextOwned(it.inner, context)
 			if err != nil {
+				// Cleanup-only EOF is a lifecycle handoff, not a transient
+				// evaluation failure. Classify it before the broad retained-resource
+				// transient check so the fused owner publishes its one-shot Close
+				// boundary instead of returning with no handoff state.
+				var cleanupOnlyErr joinCleanupOnlyError
+				if errors.As(err, &cleanupOnlyErr) {
+					it.skipChildCloseOnce = true
+					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
+					return Value{}, false, err
+				}
 				if isTransientEvaluationError(err) {
 					return Value{}, false, err
 				}
@@ -212,16 +222,6 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				// that already attempted Close. It is not an operation failure:
 				// preserve the retry boundary and let the validating owner retry
 				// cleanup explicitly instead of making this diagnostic terminal.
-				var cleanupOnlyErr joinCleanupOnlyError
-				if errors.As(err, &cleanupOnlyErr) {
-					// Defer the first caller Close only when the child chain
-					// actually crossed a Close boundary during Next. A cleanup-only
-					// diagnostic alone does not prove that Close ran; in that case
-					// the caller's first Close must reach the retained child.
-					it.skipChildCloseOnce = true
-					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
-					return Value{}, false, err
-				}
 				return Value{}, false, it.fail(err)
 			}
 			if !ok {
@@ -600,22 +600,21 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 		if !it.hasPendingRow {
 			row, ok, err := invokeTableIteratorNextOwned(it.inner, context)
 			if err != nil {
+				// Cleanup-only EOF takes precedence over the broad transient
+				// retained-resource classification, just as in the opposite fusion
+				// order. It must publish this owner's one-shot Close handoff.
+				var cleanupOnlyErr joinCleanupOnlyError
+				if errors.As(err, &cleanupOnlyErr) {
+					it.skipChildCloseOnce = true
+					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
+					return Value{}, false, err
+				}
 				if isTransientEvaluationError(err) {
 					return Value{}, false, err
 				}
 				// Cleanup-only EOF is not a terminal operation failure. Keep
 				// an already-attempted child attached for the next explicit
 				// cleanup boundary instead of passing this through fail().
-				var cleanupOnlyErr joinCleanupOnlyError
-				if errors.As(err, &cleanupOnlyErr) {
-					// Defer the first caller Close only when the child chain
-					// actually crossed a Close boundary during Next. A cleanup-only
-					// diagnostic alone does not prove that Close ran; in that case
-					// the caller's first Close must reach the retained child.
-					it.skipChildCloseOnce = true
-					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
-					return Value{}, false, err
-				}
 				return Value{}, false, it.fail(err)
 			}
 			if !ok {
