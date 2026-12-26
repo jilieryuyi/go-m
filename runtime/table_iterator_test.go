@@ -11991,6 +11991,28 @@ func TestFusedDistinctCloseAttemptStateIncludesDeferredChildBoundary(t *testing.
 }
 
 
+func TestValidatingCloseAttemptStateIncludesDeferredChildBoundary(t *testing.T) {
+	validator := &validatingTableIterator{
+		inner:            &p103704NilClosePendingIterator{pending: true},
+		skipChildCloseOnce: true,
+	}
+	if attempted, known := tableIteratorCloseAttemptState(validator); !attempted || !known {
+		t.Fatalf("close attempt state=(%t,%t), want authoritative attempted state", attempted, known)
+	}
+	if !hasTableIteratorCloseAttempted(validator) {
+		t.Fatal("validating owner hid its deferred child-close boundary")
+	}
+
+	clearTableIteratorCloseAttemptedFromNext(validator)
+	if attempted, known := tableIteratorCloseAttemptState(validator); attempted || !known {
+		t.Fatalf("cleared close attempt state=(%t,%t), want explicit no-attempt state", attempted, known)
+	}
+	if hasTableIteratorCloseAttempted(validator) {
+		t.Fatal("validating owner still reports a close attempt after clearing its deferred boundary")
+	}
+}
+
+
 func TestWindowCleanEOFRetainsPendingChildAsCleanupOnly(t *testing.T) {
 	child := &p103704NilClosePendingIterator{pending: true}
 	window := &windowTableIterator{inner: child}
