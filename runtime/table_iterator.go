@@ -2917,6 +2917,14 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 		var err error
 		row, ok, err = invokeTableIteratorNextOwned(it.inner, context)
 		if err != nil {
+			// A child can reach durable EOF while deferring its Next-triggered
+			// Close to the next explicit cleanup boundary. Keep that marker
+			// retryable here; finish() would incorrectly promote it to a
+			// permanent terminal read error and poison every later Close.
+			var cleanupOnlyErr joinCleanupOnlyError
+			if errors.As(err, &cleanupOnlyErr) {
+				return Value{}, false, err
+			}
 			if isTransientEvaluationError(err) {
 				if cacheErr := releaseTableIteratorTransientCaches(it.inner); cacheErr != nil {
 					return Value{}, false, errors.Join(err, cacheErr)
