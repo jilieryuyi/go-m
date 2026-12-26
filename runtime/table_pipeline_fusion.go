@@ -200,6 +200,14 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				return Value{}, false, it.fail(err)
 			}
 			if !ok {
+				// The child may have closed itself while observing EOF. Keep its
+				// cleanup ownership for the caller's explicit Close retry instead
+				// of issuing a second Close from this same Next propagation.
+				if hasTableIteratorCloseAttempted(it.inner) {
+					if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
+						it.skipChildCloseOnce = true
+					}
+				}
 				return Value{}, false, it.Close()
 			}
 			it.pendingRow = row
@@ -314,11 +322,12 @@ func (it *filterProjectDistinctTableIterator) fail(err error) error {
 	// A descendant may already have attempted Close while producing this
 	// terminal Next error. Defer that child's retry until the caller's next
 	// explicit Close so one Next propagation cannot consume two attempts.
-	if hasTableIteratorCloseAttempted(it.inner) {
-		if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
-			it.skipChildCloseOnce = true
-			it.pendingChildErr = err
-		}
+	if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
+		// Next has already entered the child's terminal path. Defer cleanup
+		// to the caller's explicit Close boundary even when a validating
+		// wrapper hides the descendant's one-shot close provenance marker.
+		it.skipChildCloseOnce = true
+		it.pendingChildErr = err
 	}
 	return joinTableIteratorCloseErrors(err, it.Close())
 }
@@ -510,6 +519,14 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 				return Value{}, false, it.fail(err)
 			}
 			if !ok {
+				// The child may have closed itself while observing EOF. Keep its
+				// cleanup ownership for the caller's explicit Close retry instead
+				// of issuing a second Close from this same Next propagation.
+				if hasTableIteratorCloseAttempted(it.inner) {
+					if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
+						it.skipChildCloseOnce = true
+					}
+				}
 				return Value{}, false, it.Close()
 			}
 			it.pendingRow = row
@@ -627,11 +644,12 @@ func (it *filterThenProjectDistinctTableIterator) fail(err error) error {
 	// A descendant may already have attempted Close while producing this
 	// terminal Next error. Defer that child's retry until the caller's next
 	// explicit Close so one Next propagation cannot consume two attempts.
-	if hasTableIteratorCloseAttempted(it.inner) {
-		if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
-			it.skipChildCloseOnce = true
-			it.pendingChildErr = err
-		}
+	if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
+		// Next has already entered the child's terminal path. Defer cleanup
+		// to the caller's explicit Close boundary even when a validating
+		// wrapper hides the descendant's one-shot close provenance marker.
+		it.skipChildCloseOnce = true
+		it.pendingChildErr = err
 	}
 	return joinTableIteratorCloseErrors(err, it.Close())
 }
