@@ -792,3 +792,14 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run this focused regression and both fused Distinct subtests on the exact updated main checkout.
 - [ ] Run adjacent EOF cleanup regressions and full local suite; run gofmt. CI remains ignored.
 - Progress: 2/4 checkpoints (50%). Test coverage now directly exercises public Close semantics, but no Go tests or gofmt have been executed through the GitHub editing interface.
+
+
+
+### P10-3790 — Preserve fused Distinct handoff across Validator's own EOF Close (2026-12-27)
+
+- [x] Re-reviewed the P10-3788 fused regression against the complete `validatingTableIterator.finish` path. The earlier fix armed the outer Validator before its internal Next-triggered `Close()`, but that same Close consumed the newly armed outer one-shot marker before control returned to the caller.
+- [x] Updated `runtime/table_iterator.go`: after the internal Next-triggered Close, if a fused Distinct child still owns its independent `skipChildCloseOnce` boundary, republish the outer Validator boundary and retain a synthetic cleanup diagnostic. Also ensure a pending cleanup state cannot produce an empty cleanup-only wrapper.
+- [x] Confirmed the existing `TestFusedDistinctEOFRetryReachesNestedValidatingSource` already asserts the outer marker after EOF, retained-resource diagnostic, first Close non-advancement, and second Close leaf retry for both fusion orders; no additional test file or duplicate test was added.
+- [ ] Run the two fused subtests and nested retained-source public-Close regression against the exact updated checkout.
+- [ ] Run adjacent EOF cleanup tests, gofmt, and full local `go test ./... -json -timeout=300s`. CI remains ignored.
+- Progress: 3/5 checkpoints (60%). A second-order handoff consumption defect was found and corrected by static call-path tracing; runtime validation remains outstanding.
