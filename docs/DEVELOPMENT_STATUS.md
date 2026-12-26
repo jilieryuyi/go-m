@@ -1,3 +1,13 @@
+## 2026-12-26 — P10-3671: Separate active Next-close provenance from persistent retry markers
+
+- The previous marker was overloaded: `closeAttemptedFromNext` is intentionally left set after Next returns so parent wrappers can defer child cleanup. Reading it in a later explicit Close therefore misclassified an explicit retry as Next-triggered (or vice versa).
+- Added transient `closeCallFromNext` for the active Next-to-Close invocation and `lastCloseWasNext` for the provenance of the Close whose diagnostic snapshot is being replayed.
+- Refund recovery is now promoted only when the prior closed-Next snapshot followed an explicit Close and still had a pending child cleanup. This excludes Next-triggered final-row snapshots and completed child/Equality diagnostics, while retaining the pending-child diagnostic contract.
+- Source commits: `9991f397f98dcc2c18cf32d9090ce74410f71798`, `b2716025f4af8615024ea939f23aff929f4a64a5`, `6060aa03e5762c2c114127d1395a478aec8c8fb7`.
+- Existing tests reused; no new test file.
+- Validation pending: GitHub-only environment cannot run gofmt or Go tests. No pass claimed; CI ignored.
+- P10-3671: 3/4 (75%).
+
 ## 2026-12-26 — P10-3670: Set Next-close provenance before cleanup invocation
 
 - Follow-up inspection found P10-3669's source test was ineffective: LocalGroup Next call sites set `closeAttemptedFromNext` only after invoking Close, while Close captures and clears the marker on entry.
