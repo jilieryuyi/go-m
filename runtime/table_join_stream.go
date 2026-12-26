@@ -1107,6 +1107,9 @@ func (it *streamJoinIterator) transferRetainedReservations(context *EvaluationCo
 		it.fallbackLeftKeyValuesReservation,
 		it.outputReservation,
 	}
+	if it.pendingEquality != nil {
+		reservations = append(reservations, it.pendingEquality.pendingReservation)
+	}
 	return transferRetainedReservations(reservations, context)
 }
 
