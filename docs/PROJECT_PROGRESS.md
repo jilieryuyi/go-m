@@ -1,3 +1,11 @@
+## 2026-12-26 — P10-3690: Preserve stable terminal causes through fused Distinct
+
+- [x] Audited `tableIteratorStableTerminalError` against the iterator types handled by `clearTableIteratorCloseAttemptedFromNext`.
+- [x] Found both fused Filter/Project/Distinct owners were missing from the stable-terminal traversal and did not implement the optional fallback method.
+- [x] Added explicit traversal cases for `filterThenProjectDistinctTableIterator` and `filterProjectDistinctTableIterator`: prefer the innermost stable source cause, otherwise subtract the wrapper's separately retained Close diagnostic from its terminal aggregate.
+- [ ] Add/execute focused terminal-error provenance regression coverage and run `go test ./... -json -timeout=300s` on a Go runner. Ignore CI.
+- Status: 3/4 checkpoints complete (75%). The source change is committed, but no Go tests were executed and no passing result is claimed.
+
 ## 2026-12-26 — P10-3689: Remove obsolete Close snapshot provenance state
 
 - [x] Repository-wide code search and local source inspection found `lastCloseWasNext` had no read sites: it was declared on both lazy-group and LocalGroup iterator state, and LocalGroup only assigned it.
