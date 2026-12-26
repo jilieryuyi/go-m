@@ -53,3 +53,6 @@
 - Commit: `66bb53b1c4a14dda5a5a8e3b241d9300cf51b868`.
 - The existing randomized regression `TestRandomizedFilterThenProjectDistinctPreservesDeferredEOFCleanupOnly` exercises this path; the existing two subtests in `TestFusedDistinctIteratorsDoNotPromoteCleanupOnlyEOFToTerminalFailure` continue to cover concrete cleanup-only errors.
 - Source-reviewed only. This environment cannot run Go compiler, gofmt, or local tests; no pass is claimed. CI remains ignored. P10-3729 stays at 4/5 (80%) pending local validation.
+
+
+- Expanded `TestRandomizedFilterThenProjectDistinctPreservesDeferredEOFCleanupOnly` into subtests for both Project -> Filter -> Distinct and Filter -> Project -> Distinct. Each asserts that Next does not call child Close, the child remains attached while pending, and explicit Close releases/detaches it exactly once. Commits: `adfd147c22bf65d023ffa591ac2e6188164b5f60` (coverage expansion), `70a63a514510e6fefdc45faccd82804a12f53492` (ownership assertions).
