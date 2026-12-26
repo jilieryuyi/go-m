@@ -671,7 +671,7 @@ func closeTableIteratorOnceAttemptWithNestedStats(inner *TableRowIterator, close
 	attemptErr := closeTableIteratorOnceAttempt(inner, closeErr)
 	if *inner == nil {
 		if nestedErr := tableIteratorNestedStatsCloseError(child); nestedErr != nil {
-			*closeErr = appendTableIteratorCloseError(nil, nestedErr)
+			*closeErr = appendTableIteratorCloseError(*closeErr, nestedErr)
 		}
 	}
 	return attemptErr
