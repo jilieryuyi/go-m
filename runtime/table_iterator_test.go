@@ -11468,6 +11468,47 @@ func (*p103660DeferredCloseChild) tableIteratorCloseAttempted() bool {
 	return true
 }
 
+type p103660UnmarkedDeferredCloseChild struct {
+	calls   int
+	pending bool
+}
+
+func (it *p103660UnmarkedDeferredCloseChild) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p103660UnmarkedDeferredCloseChild) Close() error {
+	it.calls++
+	it.pending = false
+	return nil
+}
+
+func (it *p103660UnmarkedDeferredCloseChild) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestValidatingIteratorRetainsEOFChildWithoutCloseAttemptMarker(t *testing.T) {
+	child := &p103660UnmarkedDeferredCloseChild{calls: 1, pending: true}
+	iterator := &validatingTableIterator{inner: child}
+
+	firstErr := iterator.finish(nil)
+	if !errors.Is(firstErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("EOF finish=%v, want retained-cleanup diagnostic", firstErr)
+	}
+	if child.calls != 1 || iterator.inner != child || !iterator.tableIteratorCleanupPending() {
+		t.Fatalf("deferred child state: calls=%d inner=%T pending=%t, want retained without another Close",
+			child.calls, iterator.inner, iterator.tableIteratorCleanupPending())
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("explicit retry Close=%v, want successful cleanup", err)
+	}
+	if child.calls != 2 || child.pending || iterator.inner != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatalf("retried child state: calls=%d pending=%t inner=%T cleanupPending=%t, want closed/detached",
+			child.calls, child.pending, iterator.inner, iterator.tableIteratorCleanupPending())
+	}
+}
+
 func TestValidatingIteratorDefersNextTriggeredChildCloseWithoutDetaching(t *testing.T) {
 	child := &p103660DeferredCloseChild{calls: 1, pending: true}
 	iterator := &validatingTableIterator{inner: child}
