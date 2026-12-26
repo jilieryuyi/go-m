@@ -5544,3 +5544,12 @@
 - [x] Assert the source Close is invoked once, Group detaches after successful retry, and evaluation-context bytes return to zero. Keep the regression in existing `runtime/table_join_group_reservation_handoff_test.go`.
 - [ ] Run this regression together with `TestJoinRetainsGroupUntilRetainedReservationRefundCompletes`, `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics`, both nested-close regressions, multi-reservation Join/Distinct/Group retries, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: integration regression committed; Go execution and formatting remain unverified in this GitHub-only session. No test pass claimed.
+
+
+### P10-3608 follow-up 110 — Filter recovered diagnostics on successful retry and preserve nested completion result (2026-12-26)
+
+- [x] Fix the shared child-close helper's `Close()==nil` retry path: detach the child and remove its explicitly recovered diagnostic from any parent Close cache before returning.
+- [x] Keep completed independent diagnostics visible at the nested-stats boundary: return the newly completed diagnostic delta while retaining the stable parent Close cache; do not return the recovered reservation history.
+- [x] Update the existing `TestNestedCloseSuppressesOnlyRecoveredReservationDiagnostic` to exercise the nested-stats boundary and assert both returned and cached diagnostics contain only the independent cause.
+- [ ] Re-run the reported Join→Group and Join→Distinct→Group refund-retry tests, the nested-close regressions, adjacent reservation retry tests, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: production fix and focused regression committed; Go execution and formatting remain unverified in this GitHub-only session. No test pass claimed.
