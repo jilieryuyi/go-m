@@ -286,6 +286,14 @@ func TestRetryTableIteratorEOFCleanupAdvancesFusedCloseDeferral(t *testing.T) {
 		{"project-filter-distinct", func(child TableRowIterator) TableRowIterator {
 			return &filterProjectDistinctTableIterator{inner: child, skipChildCloseOnce: true}
 		}},
+		{"validating-filter-project-distinct", func(child TableRowIterator) TableRowIterator {
+			fused := &filterThenProjectDistinctTableIterator{inner: child, skipChildCloseOnce: true}
+			return &validatingTableIterator{inner: fused}
+		}},
+		{"validating-project-filter-distinct", func(child TableRowIterator) TableRowIterator {
+			fused := &filterProjectDistinctTableIterator{inner: child, skipChildCloseOnce: true}
+			return &validatingTableIterator{inner: fused}
+		}},
 	}
 
 	for _, builder := range builders {
@@ -295,8 +303,8 @@ func TestRetryTableIteratorEOFCleanupAdvancesFusedCloseDeferral(t *testing.T) {
 			if err := retryTableIteratorEOFCleanup(iterator, nil); err != nil {
 				t.Fatalf("EOF cleanup retry=%v, want nil", err)
 			}
-			if child.calls != 1 || child.pending {
-				t.Fatalf("child Close calls=%d pending=%t, want 1/false", child.calls, child.pending)
+			if child.calls != 2 || child.pending {
+				t.Fatalf("child Close calls=%d pending=%t, want 2/false after retry", child.calls, child.pending)
 			}
 			if state := iterator.(tableIteratorCleanupState); state.tableIteratorCleanupPending() {
 				t.Fatal("fused iterator retained ownership after EOF cleanup completed")
