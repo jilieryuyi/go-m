@@ -18,7 +18,7 @@ func TestGroupIncrementalPreflightsDeclaredBytesForEachGroup(t *testing.T) {
 	}
 
 	factoryCalls := 0
-	ctx := NewEvaluationContextWithLimits(nil, 100, 300)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 450)
 	_, stats, err := source.GroupIncrementalWithStats(ctx, []string{"key"}, []IncrementalTableAggregation{{
 		Name: "custom",
 		InitialRetainedBytes: 40,
