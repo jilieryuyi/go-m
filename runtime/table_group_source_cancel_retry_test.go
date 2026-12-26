@@ -138,12 +138,13 @@ func TestLocalGroupTransfersPartialLazyKeyCheckpointAcrossRetryContexts(t *testi
 	if _, ok, err := iterator.Next(first); ok || !errors.Is(err, context.Canceled) {
 		t.Fatalf("first Next = (ok=%t, err=%v), want cancellation during lazy key extraction", ok, err)
 	}
-	if iterator.retainedReservation == nil || iterator.candidateKeyBytes == 0 ||
-		iterator.retainedReservation.Context() != first ||
+	if iterator.retainedReservation == nil {
+		t.Fatal("first checkpoint has no retained reservation")
+	}
+	if iterator.candidateKeyBytes == 0 || iterator.retainedReservation.Context() != first ||
 		first.BytesConsumed() != iterator.candidateKeyBytes {
-		t.Fatalf("first checkpoint: token=%v key bytes=%d owner=%p context bytes=%d",
-			iterator.retainedReservation, iterator.candidateKeyBytes,
-			iterator.retainedReservation.Context(), first.BytesConsumed())
+		t.Fatalf("first checkpoint: key bytes=%d owner=%p context bytes=%d",
+			iterator.candidateKeyBytes, iterator.retainedReservation.Context(), first.BytesConsumed())
 	}
 
 	// The key checkpoint transfers before candidate-row admission. Leave just
@@ -152,6 +153,9 @@ func TestLocalGroupTransfersPartialLazyKeyCheckpointAcrossRetryContexts(t *testi
 	second := NewEvaluationContextWithLimits(nil, 10, iterator.candidateKeyBytes)
 	if _, ok, err := iterator.Next(second); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("undersized second-context retry = (ok=%t, err=%v), want byte-limit error", ok, err)
+	}
+	if iterator.retainedReservation == nil {
+		t.Fatal("second-context rejection lost the retained key reservation")
 	}
 	if iterator.retainedReservation.Context() != second ||
 		iterator.retainedReservation.Bytes() != iterator.candidateKeyBytes ||
