@@ -398,3 +398,7 @@
 - Commits: `c3856238f5b5a27f175cb86b564033f10b0d0d7d`, `8a14da6c3e0a3f5855e2cad6e09dcf5eb49e43d8`.
 - These changes directly target `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF` and `TestClosedValidatingNextPreservesCleanupOnlyForPendingDeferredChild`; tests have not yet been run locally, so no pass is claimed. CI ignored.
 - Progress: P10-3747 2/3 (67%).
+
+
+- Follow-up commit `b8f8b02ca4a5fe6ba39944acd0ac71b8c2472989`: `retryTableIteratorEOFCleanup` now treats the public `joinCleanupOnlyError` classification as attempt-local after a fresh retry settles ownership. This covers wrapped retained-resource diagnostics that are not the private typed deferred marker. The ordinary-close-failure regression remains un-reclassified because it does not carry the cleanup-only wrapper.
+- P10-3747 progress: 3/4 (75%); local test and formatting verification pending.
