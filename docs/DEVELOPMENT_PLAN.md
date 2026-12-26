@@ -3,10 +3,10 @@
 - [x] Recheck the reported seeds against current main source; P10-3746's deferred Close cache fix is present but does not resolve the end-to-end failure.
 - [x] Re-read Materialize's EOF cleanup retry loop, validating Close/finish behavior, fused Filter→Project→Distinct Close, deferred source Close, and Window Close.
 - [x] Extend the existing randomized differential test's failure output with a second deterministic traversal that reports each retained owner, cleanup-pending probe, Next-close/skip markers, pending child diagnostic, reservations, and nested ownership chain.
-- [x] Fix the newly reported Window EOF error-identity regression: deduplicate the nested CloseError snapshot and the immediate child Close result so one source error remains the original error object.
+- [x] Correct the Window EOF branch: return a completed child Close error directly when the child has detached; use cleanup-only wrapping only while the child remains attached for retry.
 - [ ] Obtain the complete seed-138/139 cleanup trace from a local Go run and identify the exact owner that remains pending after retryTableIteratorEOFCleanup.
 - [ ] Fix that owner and add a narrow regression in the existing runtime test file; run focused seeds, adjacent EOF cleanup tests, runtime package, and full suite locally (ignore CI).
-- Status: 4/6 checkpoints (67%). The Window error-identity regression is fixed in source; the randomized retained-owner defect is still unresolved. Local Go execution is unavailable in this session, so no test pass is claimed.
+- Status: 4/6 checkpoints (67%). The Window completed-close error identity regression is corrected in source; the randomized retained-owner defect is still unresolved. Local Go execution is unavailable in this session, so no test pass is claimed.
 - Constraints: continue on main; keep tests grouped in runtime/table_pipeline_randomized_differential_test.go and existing window test file; do not add a separate test file; ignore CI.
 
 ---
