@@ -3998,6 +3998,6 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 ## 2026-12-26 — Detached child Close result ownership
 
 - Fixed the shared close helper so a completed child's joined Next+Close result is not cached as a parent's CloseError: strip the child's stable terminal read cause before retaining the close result, then append the nested cleanup-only snapshot.
-- Added a focused regression in runtime/table_stats_test.go and corrected two tests that still expected the old Project plan label instead of SelectColumns.
+- Added a focused regression in runtime/table_stats_test.go and corrected the Join and Window composition assertions to match their actual logical plan order and the SelectColumns operation name.
 - Commits: f87cb0d5c5963b1a36e0a0bd6a57dc64e692d329, 4d6ec7b96200a91f8ab37cc9dda5c615a23e5510, e982eba5d0f5d881b4235e377d37c3ad002a1818, 542e6d0168ce2bae31a83c9b49339cf83901420d.
 - Tests/gofmt remain pending because this workspace cannot run Go; CI ignored.
