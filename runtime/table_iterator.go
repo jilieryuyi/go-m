@@ -2430,7 +2430,15 @@ func (it *validatingTableIterator) Close() error {
 			it.indexReservation = nil
 		}
 	}
-	if it.skipChildCloseOnce {
+	if it.skipChildCloseOnce && hasLocalGroupNextCloseHandoff(it.inner) {
+		// A nested LocalGroup has its own already-spent Next-close attempt.
+		// Do not let this validator's generic one-shot deferral hide that
+		// semantic owner's diagnostic from the caller's first explicit Close.
+		// Delegate once: fused Distinct consumes only the LocalGroup handoff
+		// and returns its retained cleanup error without retrying the source.
+		it.skipChildCloseOnce = false
+		it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
+	} else if it.skipChildCloseOnce {
 		it.skipChildCloseOnce = false
 		// This validator consumes only its own published handoff. Preserve
 		// descendant provenance: a semantic owner such as fused Distinct may
