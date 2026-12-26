@@ -1836,3 +1836,13 @@
 - Commits: `450b53db`, `3d255aab`, `e8d94dff`, `8f440c75`, `4b523ba4`.
 - [ ] Run `TestTablePlanDescribesProjectionAndFusedFilters`, `TestTableIterateWithStatsCapturesOperatorCounters`, and `TestFusedProjectFilterAttributesCountersToEachLogicalNode` plus the prior SelectColumns regression on the exact latest `main` checkout.
 - Status: code and regression expectations committed; Go tests remain unexecuted in this environment. CI remains out of scope.
+
+
+#### P10-3547 — Lock down SelectColumns/Project alias ambiguity (2026-12-26)
+
+- [x] Add focused coverage proving a unique `SelectColumns` logical node receives counters emitted by the physical `Project` adapter without changing the public operation name.
+- [x] Add ambiguity coverage: when multiple `SelectColumns` nodes exist, aggregate Project counters remain available but are not assigned to an arbitrary logical node.
+- [x] Add physical-plan coverage proving a `Table.SelectColumns` transform maps to its `SelectColumns` logical node through the `Project` adapter key.
+- Commit: `f391d5a4`.
+- [ ] Run the two new regressions together with the three previously reported plan/statistics regressions, then run the full suite on the exact latest `main` HEAD.
+- Status: static code-path review and regression additions committed; tests have not been executed in this environment. CI remains out of scope.
