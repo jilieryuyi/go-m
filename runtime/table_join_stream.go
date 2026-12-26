@@ -1124,7 +1124,13 @@ func (it *streamJoinIterator) transferRetainedReservations(context *EvaluationCo
 }
 
 func (it *streamJoinIterator) tableIteratorHasPendingOutput() bool {
-	return !it.closed && it.leftDone && it.trackRight && it.rightRows != nil &&
+	if it == nil || it.closed || it.closeErr != nil && it.leftCloseComplete {
+		// A completed probe Close diagnostic is replayed before any build-side
+		// tail. It is a stable cleanup result, not a pending output checkpoint
+		// that Materialize may skip over by issuing another Next demand.
+		return false
+	}
+	return it.leftDone && it.trackRight && it.rightRows != nil &&
 		it.rightTailIndex < len(it.rightRows.rows)
 }
 
