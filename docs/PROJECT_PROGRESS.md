@@ -1,3 +1,13 @@
+## 2026-12-26 — P10-3683: Collapse nested Close deferrals and preserve recovered refund history
+
+- [x] Reproduced the reported behavior from the supplied assertions and traced the marker lifecycle through nested `validatingTableIterator` wrappers and `localGroupStreamingIterator`.
+- [x] Updated `clearTableIteratorCloseAttemptedFromNext` so an explicit retry clears stale `skipChildCloseOnce` flags on descendant validators. The active validator still consumes its own one-shot skip; LocalGroup remains the semantic owner of its distinct deferral state.
+- [x] Refined LocalGroup's explicit-close deferral: when `pendingChildErr` already records a cleanup-only EOF failure, the first explicit Close retries that child immediately. A source-Next failure without that checkpoint retains the P10-2327 first-explicit-close deferral boundary.
+- [x] Relaxed the recovered reservation diagnostic gate: when a prior refund failed alongside a still-pending child cleanup, a direct subsequent Close retry preserves the recovery diagnostic even if no closed-Next snapshot was requested between attempts.
+- [ ] Execute the P10-2326, P10-2327, and LocalGroup Equality/refund regressions on an executable Go runner; inspect exact attempt counts and error causes.
+- [ ] Run adjacent Group/Distinct cleanup tests and full `go test ./... -json -timeout=300s`; update this entry with verified outcomes. Ignore CI.
+- Status: 4/6 checkpoints complete (67%). Three targeted runtime changes are committed, but no Go test execution is available through the connected GitHub source-editing interface; passing status is not claimed.
+
 ## 2026-12-26 — P10-3682: Correct ownership-path hypothesis and isolate LocalGroup source chain
 
 - [x] Rechecked the exact current main source and traced `GroupLocalStreamingWithContext`: its factory opens exactly one source iterator and stores it as `localGroupStreamingIterator.inner`. The separate `sourceIterator` field belongs to `groupLazyIterator`, not LocalGroup. The prior P10-3681 suspicion that LocalGroup.Close closes both aliases was incorrect; no production change was made on that basis.
