@@ -1247,5 +1247,5 @@ func (it *localGroupStreamingIterator) Close() error {
 	// after a successful refund retry. Parent owners suppress only the
 	// recovered reservation cause through the dedicated hook when detaching
 	// this child; independent completed Equality diagnostics remain visible.
-	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, it.recoveredReservationReleaseDiagnostic(), equalityCleanupErr, childCleanupErr, reservationCleanupErr)
+	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
 }
