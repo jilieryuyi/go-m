@@ -24,16 +24,21 @@ type windowTableIterator struct {
 }
 
 func (it *windowTableIterator) finish(err error) error {
-	// Close the child before classifying the terminal diagnostic. A validating
-	// source may return Next's read error joined with its Close failure; taking
-	// its stable terminal snapshot before Close can therefore mistake that
-	// aggregate for a read-only cause and erase the independent Close failure.
+	// Snapshot the child's independent cleanup and read diagnostics before
+	// Close detaches completed wrappers. A validating source can return a
+	// joined Next+Close error while still retaining the two causes separately.
+	terminalErr := tableIteratorStableTerminalError(it.inner)
+	childCloseErr := tableIteratorNestedStatsCloseError(it.inner)
 	_ = it.Close()
-	closeErr := joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr)
+	closeErr := joinTableIteratorCloseErrors(childCloseErr, it.pendingChildErr)
+	if closeErr == nil {
+		closeErr = removeTableIteratorCloseCause(it.closeErr, terminalErr)
+	}
+	it.closeErr = closeErr
 	if err != nil {
-		it.terminalErr = removeTableIteratorCloseCause(err, closeErr)
+		it.terminalErr = terminalErr
 		if it.terminalErr == nil {
-			it.terminalErr = tableIteratorStableTerminalError(it.inner)
+			it.terminalErr = removeTableIteratorCloseCause(err, closeErr)
 		}
 		if it.terminalErr == nil {
 			it.terminalErr = err
