@@ -692,13 +692,16 @@ func closeTableIteratorOnceAttemptWithNestedStats(inner *TableRowIterator, close
 	}
 	child := *inner
 	attemptErr := closeTableIteratorOnceAttempt(inner, closeErr)
-	// A child can return a completed cleanup diagnostic while still retaining
-	// a different retryable cleanup owner. Snapshot its completed nested
-	// diagnostics even in that state: waiting for the entire child tree to
-	// detach loses already-final Close causes when the parent keeps the child
-	// reachable for a later retry.
-	if nestedErr := tableIteratorNestedStatsCloseError(child); nestedErr != nil {
-		*closeErr = appendTableIteratorCloseError(*closeErr, nestedErr)
+	// Nested CloseError snapshots are permanent diagnostics. Do not promote
+	// a child's attempt-local cleanup failure while the child remains attached
+	// for retry: its cached Close result may still contain that transient
+	// failure even after the underlying reservation has been refunded.
+	// Once the child is detached, its cleanup attempt is complete and any
+	// nested diagnostic can safely be retained by the parent.
+	if *inner == nil {
+		if nestedErr := tableIteratorNestedStatsCloseError(child); nestedErr != nil {
+			*closeErr = appendTableIteratorCloseError(*closeErr, nestedErr)
+		}
 	}
 	return attemptErr
 }
