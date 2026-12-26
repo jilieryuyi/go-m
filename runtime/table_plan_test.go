@@ -41,7 +41,7 @@ func TestTablePlanDescribesProjectionAndFusedFilters(t *testing.T) {
 	if plan.Operation != "Filter" || plan.Details != "predicates=2" {
 		t.Fatalf("filter plan = %#v", plan)
 	}
-	if len(plan.Children) != 1 || plan.Children[0].Operation != "Project" {
+	if len(plan.Children) != 1 || plan.Children[0].Operation != "SelectColumns" {
 		t.Fatalf("filter child = %#v", plan.Children)
 	}
 	projectNode := plan.Children[0]
