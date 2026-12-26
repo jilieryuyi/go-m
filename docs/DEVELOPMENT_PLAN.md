@@ -5974,3 +5974,14 @@
 - [ ] Run focused structural Equality nested iterator cleanup tests and the three reported Group/LocalGroup retry tests against the resulting main SHA; include `git rev-parse HEAD` in the report.
 - [ ] Run adjacent Equality/Group/Join cleanup retries, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: source fix committed (3/5 checkpoints, 60%). Executable Go verification remains pending; no test pass claimed. The repeated diagnostic text in the supplied report is still absent from current `main` source, so exact checkout SHA remains necessary to reconcile the report.
+
+
+### P10-3618 — Filter recovered diagnostics on successful Equality child retry (2026-12-26)
+
+- [x] Re-audit the P10-3617 change against the actual successful retry branch in `closeValueEqualityPairTableIterators`.
+- [x] Found and fixed a missed branch: when a nested iterator's retrying `Close()` returned nil, Equality detached it immediately and skipped `tableIteratorRecoveredCloseDiagnostic`; the previous P10-3617 filtering covered only failed-but-completed child closes.
+- [x] Apply recovered-cause removal from both the current Equality Close result and `state.cleanupErr` before continuing after successful child close. Preserve unrelated sibling diagnostics and leave failed/pending children attached.
+- [x] Keep changes in the existing `runtime/evaluator.go`; no new test file.
+- [ ] Run the three reported retry tests and adjacent Equality/Group/Join cleanup tests against this exact main SHA; inspect `git rev-parse HEAD` alongside output.
+- [ ] Run gofmt and full `go test ./... -json -timeout=300s`; ignore CI.
+- Status: source correction committed (4/6 checkpoints, 66.7%). Go execution is not available from the GitHub-only workspace; no test pass claimed. The reported synthetic text `prior group retained reservation release recovered` does not occur in the current LocalGroup Close implementation, so a test run against this SHA is required to distinguish stale-checkout output from a remaining code path.
