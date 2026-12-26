@@ -1268,6 +1268,10 @@ func (it *validatingTableIterator) finish(err error) error {
 		}
 		return nil
 	}
+	// Non-cleanup terminal errors and ordinary EOF still need the validator's
+	// normal Close path. Cleanup-only EOF is handled above so its retry
+	// boundary remains distinct from this Next/finish stack.
+	return it.Close()
 }
 
 // Restored missing table iterator declarations from complete historical source.
