@@ -3978,3 +3978,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Updated execution-lineage assertions so the root lineage operation and immutable plan snapshot both retain `SelectColumns`, while preserving the `n0` plan-node mapping.
 - Commits: `77721011769fd25493bf962c9d65038ceee1526e`, `0419490c7d29f9b97a9ade1718ab57a324e1b803`, `094cf19cc02f017140fea18742590ea8899a7cdf`.
 - Window→Filter→Project `CloseError` still needs a targeted wrapper-level fix; existing stats code intends to exclude terminal read causes, but this report shows that separation is not yet demonstrated. Go execution pending; CI ignored.
+
+
+## 2026-12-26 — Filter terminal/CloseError separation
+
+- Fixed the Window → Filter → SelectColumns error path at its ownership boundary: Filter now snapshots the child's stable terminal read cause before Close can detach the child, rather than storing a joined Next+Close aggregate as its own terminal error.
+- Existing regression coverage in runtime/table_pipeline_composition_acceptance_test.go verifies repeated Next error causes and the independent public stats contract (LastError contains read+close; CloseError contains close only). No additional test file.
+- Commit: 03802c0a6180b108b08263eb4911824b868958c7. Go tests/gofmt not run in this GitHub-only workspace; CI ignored.
