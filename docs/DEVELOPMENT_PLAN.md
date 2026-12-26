@@ -1,3 +1,14 @@
+### P10-3796 — Reconcile 284 local cleanup failures against retry ownership (2026-12-27)
+
+- [x] Recorded the latest user-provided local result: 284 failures; retained cases are `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF`, `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`, and `TestValidatingIteratorRetainsEOFChildWithoutCloseAttemptMarker`. CI results are ignored.
+- [x] Confirmed the three tests are already colocated in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go` and `runtime/table_iterator_test.go`; no new test file added.
+- [x] Corrected `retainTableIteratorAfterCloseFailure`: a nil Close now completes an iterator that lacks an explicit cleanup-state probe; when a probe exists, its pending result remains authoritative. Non-nil Close failures remain retryable/conservative. This prevents a successful final source Close from being converted into an endless synthetic pending marker. Commit: `bded44114f403017a3c86b860e6ae7210a6c9f4a`.
+- [x] Refined clean-EOF handling to distinguish unknown Close-attempt provenance from an explicit negative report. Pending cleanup with unknown provenance is retained as a caller-visible handoff; an explicit `tableIteratorCloseAttempted() == false` still allows the first Close path. This addresses the unmarked retained-child assertion without changing the known-negative provenance path. Same production commit: `bded44114f403017a3c86b860e6ae7210a6c9f4a`.
+- [x] Added source-call counts and `%#v` iterator-state output to the two existing Group retry assertions, so a remaining synthetic-only diagnostic identifies the nested owner state and exact source Close count. Same existing test file; commit: `bb04b62ab25b5d57fc18d5493e9d2aaf66726c56`.
+- [ ] Trace the two Group failures on the exact current-main ownership chain. Confirm where the concrete `P10-2326`/`P10-2327` Close error is lost and whether a nested skip marker is consuming the public retry boundary. Use the new test failure dump; do not add another generic marker-clearing rule without that state.
+- [ ] Run the three reported tests plus existing known-negative provenance, nested EOF retry, fused Distinct handoff, and LocalGroup Close retry tests; then run gofmt and the full local suite. Ignore CI. No Go tests or gofmt have been executed in this GitHub editing environment.
+- Progress: 4/6 checkpoints (67%). Two production changes and one same-file diagnostic enhancement are committed to `main`; the Group failure-state trace and local validation remain open.
+
 ### P10-3793 — Preserve Validator EOF ownership and pending output (2026-12-27)
 
 - [x] Recorded the latest user-provided local result: 295 failures. The current retained regressions are `TestRandomizedFilterThenProjectDistinctPreservesDeferredEOFCleanupOnly` (both fusion orders and Close-attempt variants); the earlier Validator EOF regressions remain relevant. CI results are explicitly ignored.
