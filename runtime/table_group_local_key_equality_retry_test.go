@@ -223,7 +223,7 @@ func TestGroupClosePreservesCompletedEqualityDiagnosticAlongsideReservationRetry
 	}
 	retryErr := iterator.Close()
 	if !errors.Is(retryErr, equalityCloseErr) || errors.Is(retryErr, ErrTableRetainedResourceCleanup) {
-		t.Fatalf("recovered Close=%v, want only the completed Equality diagnostic (the repaired refund error is attempt-local)", retryErr)
+		t.Fatalf("recovered Close=%v, want only the completed Equality diagnostic (the repaired refund error is attempt-local); terminalReservationErr=%v closeErr=%v reservationReleaseErr=%v reservationReleaseHistoryErr=%v candidateEquality=%p retainedReservation=%p owner=%p bytes=%d contextBytes=%d", retryErr, iterator.terminalReservationErr, iterator.closeErr, iterator.reservationReleaseErr, iterator.reservationReleaseHistoryErr, iterator.candidateEquality, iterator.retainedReservation, reservation.Context(), reservation.Bytes(), ctx.BytesConsumed())
 	}
 	if iterator.retainedReservation != nil || reservation.Context() != nil ||
 		reservation.Bytes() != 0 || ctx.BytesConsumed() != 0 {
