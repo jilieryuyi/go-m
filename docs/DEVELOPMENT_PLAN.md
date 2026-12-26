@@ -362,4 +362,6 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Verify `TestFusedDistinctEOFConsumesDeferredChildCloseAtDistinctBoundary` for both fusion orders (second Close reports the first child failure; third Close succeeds).
 - [ ] Run adjacent fused iterator cleanup tests and the full local Go suite; ignore CI results.
 - [x] Inspect the resulting source and plan blobs on `main`; confirm the production and plan commits are the latest commits.
-- Progress: 4/7 checkpoints (57%); production fix committed and remote source/plan cross-checked, focused/local validation pending. No test pass is claimed.
+- [x] Cross-check the two reported regression tests against the existing grouped tests in `runtime/table_pipeline_fusion_test.go`: the wrapped-error test asserts one original cause per failed explicit Close and exact child call counts; the deferred-EOF test asserts handoff consumption, the next single failing child attempt, and the following successful retry for both fusion orders.
+- [ ] Execute the focused and adjacent tests in a local checkout; this GitHub editing session has no repository checkout or Go test runner, so static inspection is not a substitute.
+- Progress: 5/8 checkpoints (63%); production fix committed and both reported regression contracts mapped to existing tests, executable validation pending. No test pass is claimed.
