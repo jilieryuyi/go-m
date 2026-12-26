@@ -207,10 +207,15 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				// cleanup explicitly instead of making this diagnostic terminal.
 				var cleanupOnlyErr joinCleanupOnlyError
 				if errors.As(err, &cleanupOnlyErr) {
-					// EOF is durable. Retry the complete fused ownership chain,
-					// not just the immediate child: nested wrappers may each have
-					// consumed a Next-triggered Close deferral while propagating
-					// this cleanup-only result.
+					// A synthetic deferred-cleanup marker means the child
+					// deliberately yielded this EOF boundary to its owner. Do not
+					// consume that boundary from Next; the caller's explicit Close
+					// is the retry. Concrete cleanup failures, in contrast, may be
+					// drained here because they already represent an attempted
+					// cleanup operation.
+					if isTableIteratorDeferredCleanupError(err) {
+						return Value{}, false, err
+					}
 					if cleanupErr := retryTableIteratorEOFCleanup(it, err); cleanupErr != nil {
 						return Value{}, false, joinCleanupOnlyError{err: cleanupErr}
 					}
@@ -547,10 +552,15 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 				// cleanup boundary instead of passing this through fail().
 				var cleanupOnlyErr joinCleanupOnlyError
 				if errors.As(err, &cleanupOnlyErr) {
-					// EOF is durable. Retry the complete fused ownership chain,
-					// not just the immediate child: nested wrappers may each have
-					// consumed a Next-triggered Close deferral while propagating
-					// this cleanup-only result.
+					// A synthetic deferred-cleanup marker means the child
+					// deliberately yielded this EOF boundary to its owner. Do not
+					// consume that boundary from Next; the caller's explicit Close
+					// is the retry. Concrete cleanup failures, in contrast, may be
+					// drained here because they already represent an attempted
+					// cleanup operation.
+					if isTableIteratorDeferredCleanupError(err) {
+						return Value{}, false, err
+					}
 					if cleanupErr := retryTableIteratorEOFCleanup(it, err); cleanupErr != nil {
 						return Value{}, false, joinCleanupOnlyError{err: cleanupErr}
 					}
