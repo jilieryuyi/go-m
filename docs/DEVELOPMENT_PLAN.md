@@ -4924,16 +4924,6 @@
 - Status: paired EOF cancellation fix committed (`9415e7061ab375157b1d1114745e4d938e421a21`); source-level path addressed, runtime verification pending (5/6 checkpoints, 83%).
 
 
-### P10-3608 follow-up 46 — deferred nested Equality EOF cleanup and retryable Close fixture (2026-12-26)
-
-- [x] Reproduce the reported left/right cleanup asymmetry from the call path: the first validating iterator automatically closed at EOF, and its user-owned Close canceled the shared host context before the sibling's Next.
-- [x] Add `validatingTableIterator.nextDeferredEOF` and route structural Equality table reads through it. EOF remains owned by the validator until Equality has probed both siblings, after which the existing paired cleanup helper closes them.
-- [x] Correct `groupRetryKeyIterator`'s one-shot Close fixture: after returning its configured transient error, it now reports cleanup pending until the next successful Close. Previously it cleared the error and immediately reported no pending cleanup, causing production code to correctly detach it as completed.
-- [x] Keep the existing regressions in `runtime/table_group_local_key_equality_retry_test.go`; no extra test file was created.
-- [ ] Run the three reported Group nested Equality tests, adjacent cleanup/retry tests, `gofmt`, and full `go test ./... -json -timeout=300s` on synchronized main. This session has no local Go execution; no test pass claimed. Ignore CI.
-- Status: source and fixture changes committed in `818c09f`, `33e4152`, and `10335dd`; runtime verification pending (4/5 checkpoints, 80%).
-
-
 ### P10-3608 follow-up 45 — preserve completed Equality result across retryable Close (2026-12-26)
 
 - [x] Re-read the existing `TestGroupLocalStreamingResumesCompletedEqualityAfterCleanupCancellation` regression in `runtime/table_group_local_key_equality_retry_test.go`; keep coverage in the existing Group/Equality module file.
@@ -4944,3 +4934,13 @@
 - [x] Add a narrow `nextDeferredEOF` entry point for Equality-owned validating table cursors. Both EOF states are now established before either child Close callback runs; the completed comparison then returns to Group, whose existing post-comparison checkpoint observes cancellation.
 - [ ] Verify the existing Group EOF-cancellation and nested Close retry regressions, `gofmt`, and full Go suite on synchronized `main`. No local Go execution in this session; no test pass claimed. Ignore CI.
 - Status: follow-up behavior addressed by commit `9415e7061ab375157b1d1114745e4d938e421a21`; verification pending (3/4 checkpoints, 75%). Commit: `f8c7a2ca08979eb8ade955dbdd82c39a1805b007`.
+
+
+### P10-3608 follow-up 46 — deferred nested Equality EOF cleanup and retryable Close fixture (2026-12-26)
+
+- [x] Reproduce the reported left/right cleanup asymmetry from the call path: the first validating iterator automatically closed at EOF, and its user-owned Close canceled the shared host context before the sibling's Next.
+- [x] Add `validatingTableIterator.nextDeferredEOF` and route structural Equality table reads through it. EOF remains owned by the validator until Equality has probed both siblings, after which the existing paired cleanup helper closes them.
+- [x] Correct `groupRetryKeyIterator`'s one-shot Close fixture: after returning its configured transient error, it now reports cleanup pending until the next successful Close. Previously it cleared the error and immediately reported no pending cleanup, causing production code to correctly detach it as completed.
+- [x] Keep the existing regressions in `runtime/table_group_local_key_equality_retry_test.go`; no extra test file was created.
+- [ ] Run the three reported Group nested Equality tests, adjacent cleanup/retry tests, `gofmt`, and full `go test ./... -json -timeout=300s` on synchronized main. This session has no local Go execution; no test pass claimed. Ignore CI.
+- Status: source and fixture changes committed in `818c09f`, `33e4152`, and `10335dd`; runtime verification pending (4/5 checkpoints, 80%).
