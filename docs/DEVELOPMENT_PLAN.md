@@ -1,3 +1,14 @@
+P10-3738 — Do not infer a prior Close attempt from pending ownership alone (2026-12-27)
+
+- [x] Re-evaluate the three persistent EOF regressions against the pending-state/provenance distinction.
+- [x] Remove the conservative pre-Close pending probe from clean EOF finalization; pending ownership is not proof that Close was already attempted.
+- [x] Preserve same-boundary deferral only when the owned chain positively reports a prior Next-triggered Close through hasTableIteratorCloseAttempted.
+- [ ] Run the three supplied regressions and adjacent nested/fused EOF cleanup tests locally.
+- [ ] Run runtime package and full go test ./... -json -timeout=300s; ignore CI.
+- Status: 3/5 checkpoints (60%). Source committed; local execution remains unavailable through GitHub connector.
+
+---
+
 P10-3737 — Preserve provenance certainty for multi-child Expand ownership (2026-12-27)
 
 - [x] Review the multi-child ExpandTableColumn ownership chain separately from unary wrappers.
