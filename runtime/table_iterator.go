@@ -4292,11 +4292,6 @@ func (it *projectDistinctTableIterator) Close() error {
 	}
 	resourceErr := it.distinct.releaseState()
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
-	if it.inner == nil {
-		resourceErr = appendTableIteratorCloseError(resourceErr, it.distinct.recoveredReservationReleaseCloseMarker(aggregate))
-		aggregate = aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
-	}
-
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
@@ -4501,11 +4496,6 @@ func (it *distinctTableIterator) Close() error {
 	// Retry a failed resource refund without invoking upstream Close twice.
 	resourceErr := it.releaseState()
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
-	if it.inner == nil {
-		resourceErr = appendTableIteratorCloseError(resourceErr, it.recoveredReservationReleaseCloseMarker(aggregate))
-		aggregate = aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
-	}
-
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
