@@ -1769,14 +1769,13 @@ func (it *validatingTableIterator) Close() error {
 	it.closeAttemptedFromNext = false
 	if wasNextClose {
 		// The terminal Next already performed the first child Close attempt.
-		// This caller-issued Close is the distinct retry boundary: clear the
-		// descendant provenance and reach the retained cleanup owner now.
-		it.skipChildCloseOnce = false
-		clearTableIteratorCloseAttemptedFromNext(it.inner)
-	} else if it.terminalErr != nil {
-		// The first explicit retry after a terminal read failure has now
-		// consumed the deferral. Clear descendant markers so this second
-		// explicit Close reaches the retained source cleanup owner.
+		// Preserve this validator's one-shot deferral for the first explicit
+		// Close. If a nested owner also deferred, its marker remains intact;
+		// this boundary must report the retained diagnostic without consuming
+		// another descendant Close attempt.
+	} else if it.terminalErr != nil || it.pendingChildErr != nil {
+		// A later explicit Close is a fresh retry boundary. Clear descendant
+		// Next-close provenance so the retained cleanup owner is reached now.
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	}
 	// Explicit Close is a fresh cleanup attempt. A previous snapshot may contain
