@@ -3986,6 +3986,37 @@ func TestTableMaterializeLimitJoinsIteratorCloseError(t *testing.T) {
 	}
 }
 
+func TestTableMaterializeJoinsNextAndCloseErrorsAndRollsBack(t *testing.T) {
+	nextErr := errors.New("source read failed")
+	closeErr := errors.New("source close failed")
+	var source *lifecycleTestIterator
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		source = &lifecycleTestIterator{nextErr: nextErr, closeErr: closeErr}
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
+	partial, err := table.Materialize(ctx, 0)
+	if partial != nil {
+		t.Fatalf("Materialize returned partial snapshot %v after source failure", partial)
+	}
+	if !errors.Is(err, nextErr) {
+		t.Fatalf("Materialize error = %v, want source read error", err)
+	}
+	if !errors.Is(err, closeErr) {
+		t.Fatalf("Materialize error = %v, want joined source close error", err)
+	}
+	if source == nil || source.closeCalls != 1 {
+		t.Fatalf("source close calls = %v, want exactly one close", source)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("retained bytes after source read and close errors = %d, want complete rollback", got)
+	}
+}
+
 func TestLazyTableIteratorIsRepeatableAndCountsOnDemand(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),

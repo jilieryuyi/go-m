@@ -4079,3 +4079,9 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 
 - Added zero-retained-byte assertions to maxRows early exit and maxRows-plus-Close-error coverage.
 - P10-3584: 2/3 checkpoints (67%); exact-SHA gofmt, focused tests, and full suite pending. CI ignored.
+
+
+## 2026-12-26 — Materialize source-read failure rollback
+
+- Added coverage for source Next failure combined with iterator Close failure, including error preservation and zero-byte rollback.
+- P10-3585: 2/3 checkpoints (67%); exact-SHA gofmt, focused tests, and full suite pending. CI ignored.

@@ -6269,3 +6269,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Both paths now assert that the partially materialized result reservation is completely refunded to zero, including when iterator Close returns an error.
 - No production code changed. Local gofmt/focused tests/full suite/race detector not run; no pass claimed. CI ignored.
 - Tracking: P10-3584 is 2/3 (67%), pending exact-SHA local verification.
+
+
+## 2026-12-26 continuation — Materialize source-read failure
+
+- Added an existing-file regression for simultaneous source Next and Close errors during Materialize.
+- The test checks both error causes, no partial publication, exactly-once Close, and zero retained bytes after rollback.
+- No production code changed. Local gofmt/focused tests/full suite/race detector not run; no pass claimed. CI ignored.
+- Tracking: P10-3585 is 2/3 (67%), pending exact-SHA local verification.

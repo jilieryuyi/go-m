@@ -4201,3 +4201,11 @@
 - [x] Strengthen the limit-plus-Close-error test to assert the joined errors do not prevent reservation rollback.
 - [ ] Run gofmt, focused Materialize limit/close/budget tests, iterator lifecycle tests, and `go test ./...` on exact main SHA. Not run in this GitHub-only session; no pass claimed. CI ignored.
 - Status: 2/3 checkpoints complete (67%); local verification pending.
+
+
+### P10-3585 — Materialize source-read and close-error rollback (2026-12-26)
+
+- [x] Add regression coverage where the first source Next fails and iterator Close also returns an error.
+- [x] Assert both causes remain discoverable, no partial snapshot is returned, Close is invoked once, and all materialization reservations roll back.
+- [ ] Run gofmt, focused Materialize error/limit/budget tests, iterator lifecycle tests, and `go test ./...` on exact main SHA. Not run in this GitHub-only session; no pass claimed. CI ignored.
+- Status: 2/3 checkpoints complete (67%); local verification pending.
