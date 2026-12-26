@@ -6361,3 +6361,11 @@ User-provided failures were traced to current-main source and existing regressio
 - Current source blob SHAs: `runtime/table_group_lazy.go` = `4fe3849f850678a88a97ba47e7e0666d4ab10205`; `runtime/table_pipeline_fusion.go` = `b3741a8c8301f6dc1a37270df2d11b9cf87885a4`; existing test file = `8f9c7de58b016758258fbb1f33510af28f50c198`.
 - Latest main commit at this check: `0cc3f5e31da8f47b11f79c15fcf1af3130418560`. The reported behavior is inconsistent with the checked-in source at that revision; no speculative duplicate production patch was made. The local test run's HEAD/revision was not included, so it cannot yet be established whether it exercised these fixes.
 - Next verification must first confirm the tested checkout contains at least `07c2fc743814ee0b7041494b41085006de064746`, `eb1f2d8a7e0057f27790c96cadb197bed161e69f`, and the follow-up `f8213f3336c8746f4ee5196ba471670de44ad85d`; then rerun the two focused tests. Go tests and gofmt are not executable in this GitHub session; CI ignored.
+
+
+## 2026-12-26 continuation — Materialize rollback-token handoff lifecycle audit
+
+- Continued P10-3597 by inspecting `EvaluationContext` in `runtime/thunk.go` and `retainedByteReservation` in `runtime/table_reservation.go`. The context owns evaluation budgets and thunk-chain state, but exposes no cleanup registry, Close/finalize operation, or deterministic pending-cleanup drain boundary.
+- This confirms that simply storing failed Materialize rollback tokens on the context would not establish durable ownership: the context may be reused and has no guaranteed finalization hook. A one-shot retry can fail again; Detach retains the accounting charge rather than proving refund.
+- No speculative registry or one-shot cleanup retry was added. P10-3597 now records the required design gate: define and audit top-level evaluation finalization (including reuse, repeated finalization, cancellation, and aggregation of independent cleanup errors) before migrating Group, AggregateTableColumn, Sort, RemoveColumns, and Distinct.
+- P10-3597 design checkpoint: 3/6 (50%). No production/test files changed. Go formatting and tests not run in this GitHub session; no pass claimed. CI ignored.
