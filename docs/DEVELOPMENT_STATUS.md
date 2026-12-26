@@ -5916,3 +5916,10 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Window stats 仍可能从外层 validating/window/filter wrapper 的 cached `closeErr` 读到 joined read+close aggregate，而该 wrapper 自身 `terminalErr` 并不一定是最深层 read cause。nested stats 各 wrapper 改用 `tableIteratorStableTerminalError(it)` 过滤其 local close snapshot，保留独立 source close failure。提交 `523b2a80`。
 - Join→LocalGroup 失败尚未获得新的根因证据：当前 main 的 walker 对 `validatingTableIterator` 直接包裹 `localGroupStreamingIterator` 的情况跳过 outer schema index 转移。需要用户本地 HEAD 与 token owner/identity 诊断确认是否同步到包含 `b70afd59` 的提交，以及是否存在另一条 handoff 路径；本轮不重复猜测修改。
 - 本轮仅远程读取和修改 GitHub 文件；未运行 gofmt、Go 测试、race 或 vet，测试状态未验证。CI 忽略。
+
+## 2026-12-26 continuation — instrument LocalGroup schema token identity
+
+- 在现有 `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts` 中增加首次 Next 后的 root schema token 存在性、字节数与 owner 断言；保存 token 指针，第二次 Next 后断言 token identity 不变，并在异常时输出 owner、bytes、first/second context balances。提交 `1bf14778`、`02c8575c`。
+- 再次静态检查当前 `main`：`validatingTableIterator.next` 在非取消 context 下调用 reservation subtree walker；walker 仅在 outer validator 的直接 child 是 `localGroupStreamingIterator` 时跳过 outer index，LocalGroup 分支迁移自己的 retained reservation 并递归其 Join child。未发现可证明的另一条路径会更改该 outer token owner，因此不增加推测性生产改动。
+- 当前已知 sparse-row 与 Window stats 失败日志均早于 `bdc403b0`、`523b2a80` 的生产修复提交；本轮没有新的用户测试结果，不能判断它们是否仍复现。
+- 最新 main HEAD：`02c8575c4f87528f87adc93cc1742b2f1ae5afb5`。本轮仅远程 GitHub 读取/编辑；未运行 gofmt、Go tests、race 或 vet。CI 忽略。
