@@ -5741,3 +5741,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Commits: `a9b08bc0076c1dddd1ca6c68fffdf57a927b6425`（runtime fix），`a06deb9ec3b30c31a6ad27a1531562a7e5c82212`（test fixture correction），`4975c844205b531ff15ea3c5d46f36e93e02a674`（development plan）。
 - 验证：已远程回读变更并做静态路径核对；当前执行环境没有本地 Go checkout，未运行 gofmt、定向测试、Runtime 或全仓测试。CI 忽略，不声称通过。
 - P10-3519：4/6（66.7%），等待本地定向与全量验证。
+
+
+## 2026-12-26 continuation — P10-3526 budget-path static accounting
+
+- Re-read the exact `TestLazyRenameColumnsRetriesPendingRowAfterByteBudgetFailure` and the current `transformTableIterator.Next` / `releasePendingSourceRow` / `validatingTableIterator.next` paths on `main`.
+- Static budget decomposition: the published RenameColumns output schema accounts for 96 bytes. During the first Next, the source validator's 96-byte schema index plus the transform's 64-byte working set cannot fit in the 231-byte context once the output schema is retained. The working-set admission fails before the transform callback; `releasePendingSourceRow` releases the owned source-row/index chain while retaining the already-read pending row in the transform iterator. The outer validator then drops its attempt-local index on the transient error. Expected first-context balance is therefore the 96-byte output schema only.
+- Retry reuses the retained transform pending row rather than calling the source iterator again; the retry context can admit the source/outer working state and publish the renamed record.
+- This is a source-level ownership/accounting trace, **not** a test result. No production edit was justified by this review; the exact local failure diagnostic and Go test execution remain required before marking P10-3526 complete.
+- P10-3526 remains 3/5 (60%); no CI result used.
