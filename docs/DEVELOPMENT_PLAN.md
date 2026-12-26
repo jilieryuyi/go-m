@@ -1,3 +1,10 @@
+### P10-3718 — Empty-side outer Join stream exhaustion check (2026-12-26)
+
+- [x] Strengthen the existing empty-side Join regression to consume the complete lazy iterator through EOF and compare its emitted row count with the expected count, before separately checking Materialize.
+- [ ] Run the focused Join/NestedJoin regressions on the latest main checkout; investigate any stream-vs-materialized discrepancy.
+- [ ] Run adjacent runtime tests and the full local suite after a production fix. Ignore CI.
+- Status: 4/6 checkpoints (67%). Test coverage is strengthened; production behavior is not yet verified.
+
 ### P10-3718 — Empty-side outer Join row preservation (2026-12-26) — NestedJoin contract correction
 
 - [x] Inspect the eager NestedJoin unmatched-left and unmatched-right branches.
