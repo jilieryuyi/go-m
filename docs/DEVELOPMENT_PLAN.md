@@ -5747,3 +5747,13 @@
 - [x] Preserve ordinary initialized EOF, initialization-failure terminal causes, and LocalGroup's shared cached closed-Next helper behavior.
 - [ ] Run `TestGroupLazyExplicitCloseBeforeInitializationReleasesPlanReferences`, `TestLocalGroupClosedNextPreservesReservationAndPendingChildDiagnostics`, `TestLocalGroupClosedNextPreservesNestedEqualityAndSourceDiagnostics`, adjacent GroupLazy/LocalGroup cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` on exact main. Ignore CI.
 - Status: correction committed as `90a70fdbffa731bd0a7a716a9394051ebcf08992`. Source-level consistency check only; Go compilation/tests and gofmt remain unverified.
+
+
+### P10-3608 follow-up 130 — Re-audit Group closed-result cache and retry boundaries (2026-12-26)
+
+- [x] Re-read the three existing lifecycle regressions on current main. The pre-initialization GroupLazy test requires first and repeated Close to return nil and a later Next to return a non-nil closed error; LocalGroup tests require repeated closed Next to return the same error object before cleanup retry.
+- [x] Verify the dedicated `closedBeforeInitialization` marker does not enter GroupLazy's durable `terminalErr`, so explicit Close remains successful while closed Next composes and caches the sentinel.
+- [x] Verify LocalGroup's closed Next is diagnostic replay only; explicit Close retries cleanup, clears `closedResultErr`, updates `pendingChildErr` and current reservation failure state, and preserves completed child diagnostics in `closeErr`.
+- [x] Verify the shared `tableIteratorClosedNextResult` returns an existing cached diagnostic before consulting caller cancellation, while cleanly closed iterators still observe cancellation.
+- [ ] Run the three focused regressions, adjacent GroupLazy/LocalGroup cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` against exact current main. Ignore CI.
+- Status: source/test-contract audit complete; no further code edit justified without fresh runtime failure evidence. Go compilation, test execution, and gofmt remain unverified in this GitHub-only session.
