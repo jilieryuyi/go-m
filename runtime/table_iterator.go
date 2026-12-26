@@ -1466,6 +1466,16 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 			return childErr
 		}
 		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+	case *filterThenProjectDistinctTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+	case *filterProjectDistinctTableIterator:
+		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+			return childErr
+		}
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
 	case *distinctTableIterator:
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
