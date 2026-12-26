@@ -4444,3 +4444,13 @@
 - [ ] Run the three focused tests, adjacent Group hash/fallback tests, batch lease reclaim/atomicity tests, audit snapshot validation/idempotency tests, and full `go test ./... -json -timeout=300s` on the exact current main SHA. Go execution and gofmt unavailable in this GitHub-only session; no test pass claimed. Ignore CI.
 - Status: source-level diagnosis and regression corrections committed; runtime verification pending.
 - Commits: `f75e70200bea496cc7be0d65b8440c00f59f7848`, `d95f70658966576fa7b5187eb9a1f92116fa5a96`, `7218459f7f418fc85790e681a827bb7fb4b8e2df`, `89ce7a7927c0e34850d34044346a8c2e25f3c280`.
+
+
+### P10-3603 — Verify partial retry across multiple retained cleanup tokens (2026-12-26)
+
+- [x] Extend the existing `runtime/table_materialize_reservation_rollback_test.go` with a multi-token partial-refund scenario; no new test file.
+- [x] Exercise reverse-order cleanup where the later token refunds successfully but the earlier token fails because the aggregate balance is insufficient. Assert the successful token is dropped, the failed token retains its exact 32-byte balance, and the original operation cause remains discoverable with `errors.Is`.
+- [x] Repair the aggregate balance, retry the same `RetryableTableCleanupError`, and assert the remaining token is released exactly once and subsequent retries are idempotent.
+- [ ] Run the focused retryable-cleanup tests, materialization rollback/NestedJoin tests, adjacent reservation transfer/Close retry tests, gofmt, and full `go test ./... -json -timeout=300s` on the exact current main SHA. Go execution unavailable in this GitHub-only session; no test pass claimed. Ignore CI.
+- Status: regression added and committed; runtime verification pending.
+- Commit: `8c6baf15f2117f2f96544c38cb0ee761385d64d4`.
