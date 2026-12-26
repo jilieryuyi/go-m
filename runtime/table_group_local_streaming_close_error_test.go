@@ -92,3 +92,27 @@ func TestLocalStreamingGroupReplaysExplicitCloseFailureFromNext(t *testing.T) {
 		t.Fatalf("source Close calls=%d, want exactly one", source.closeCalls)
 	}
 }
+
+func TestLocalGroupRecoveredRefundFilteringPreservesIndependentCleanupCause(t *testing.T) {
+	historyErr := errors.New("original retained reservation refund failure")
+	group := &localGroupStreamingIterator{reservationReleaseHistoryErr: historyErr}
+	recoveredErr := group.recoveredReservationReleaseDiagnostic()
+	if recoveredErr == nil || !errors.Is(recoveredErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("recovered diagnostic=%v, want retained-resource cleanup classification", recoveredErr)
+	}
+
+	independentErr := fmt.Errorf("%w: independent completed child cleanup", ErrTableRetainedResourceCleanup)
+	parentErr := errors.Join(recoveredErr, independentErr)
+	excludedErr := errors.Join(historyErr, recoveredErr)
+	filtered := removeTableIteratorCloseCause(parentErr, excludedErr)
+	if filtered == nil {
+		t.Fatal("filter removed independent cleanup cause together with recovered refund marker")
+	}
+	if got, want := filtered.Error(), independentErr.Error(); got != want {
+		t.Fatalf("filtered diagnostic=%q, want independent cause %q", got, want)
+	}
+	if !errors.Is(filtered, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("filtered diagnostic=%v lost independent retained-resource cleanup classification", filtered)
+	}
+}
+
