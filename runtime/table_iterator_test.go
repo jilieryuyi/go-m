@@ -11316,7 +11316,6 @@ func TestFusedProjectionFilterPropagatesOwnedSourceRow(t *testing.T) {
 	assertFusedProjectionFilterOwnedSourceRow(t, filterThenProject, filterThenProjectChild)
 }
 
-// TestFusedDistinctIteratorsExposeRetryablePendingRows verifies that both
 type cleanCleanupStateIterator struct{}
 
 func (*cleanCleanupStateIterator) Next(*EvaluationContext) (Value, bool, error) {
@@ -11327,6 +11326,7 @@ func (*cleanCleanupStateIterator) Close() error { return nil }
 
 func (*cleanCleanupStateIterator) tableIteratorCleanupPending() bool { return false }
 
+// TestFusedDistinctIteratorsExposeRetryablePendingRows verifies that both
 // Project/Filter/Distinct fusion orders advertise their saved row checkpoint
 // through an outer validating iterator.
 func TestFusedDistinctIteratorsExposeRetryablePendingRows(t *testing.T) {
