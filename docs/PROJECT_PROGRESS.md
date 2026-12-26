@@ -4240,3 +4240,9 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Rechecked current-main LocalGroup Close and closed-Next diagnostic filtering against the three existing retry regressions. The recovered-token predicate is consistent in both paths, pending refunds remain visible, and completed child-close diagnostics remain stable.
 - Reused existing Group/Equality/LocalGroup test files; no additional test file and no speculative production edit.
 - Static audit complete; exact-HEAD focused/full Go tests and gofmt remain pending. CI ignored; no test pass claimed.
+
+
+## 2026-12-26 — LocalGroup repeated refund failure instrumentation
+
+- The repeated test output shows the actual retry refund still fails, so the prior diagnostic-history filter is not a complete fix. Instrumented the existing active-group and partial-handoff regressions with pre-retry aggregate-balance assertions and the retained-reservation release observer to expose token owner/context balances.
+- No speculative production edit and no new test file. Awaiting focused execution against the latest `main`; Go tests/gofmt remain pending and CI is ignored.
