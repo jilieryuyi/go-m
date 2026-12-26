@@ -41,6 +41,6 @@
 - [x] Apply the same separation of Close ownership from pending-cleanup state to Project→Filter, Filter→Project, Transform, Project→Distinct, and Distinct wrappers.
 - [x] Preserve child detachment responsibility in deferred EOF wrappers and both Filter/Project/Distinct fusion orders without treating a completed retained child as pending cleanup.
 - [x] Reconcile cleanup probes with the regression contract: retained child pointers must not imply pending cleanup; nested validating children must forward their actual cleanup state while preserving local reservations.
-- [x] Preserve detached child Close causes independently from terminal read causes in both fused Distinct stats branches.
+- [x] Preserve detached child Close causes independently from terminal read causes in both fused Distinct stats branches, including nested terminal Join causes; add the regression to the existing stats test file.
 - [ ] Run gofmt, the focused validator EOF regressions, adjacent Window/fused cleanup tests, and the local full suite; ignore all CI results.
 - Status: 7/8 checkpoints complete (88%); both reported failure mechanisms have targeted source fixes committed on main. The remaining checkpoint is gofmt plus focused and full local test validation; no test pass claimed. Validation attempt: local checkout/test execution was blocked because the environment could not resolve github.com (DNS/network unavailable). CI results remain intentionally ignored.
