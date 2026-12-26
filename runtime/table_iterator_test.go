@@ -746,7 +746,8 @@ func TestDistinctIteratorCloseJoinsAndRetriesIndependentCleanup(t *testing.T) {
 			if !errors.Is(retryErr, closeErr) {
 				t.Fatalf("retry Close error = %v, want persistent upstream close error", retryErr)
 			}
-			if retryErr != nil && strings.Contains(retryErr.Error(), "retained resource release") {
+			if errors.Is(retryErr, ErrTableRetainedResourceCleanup) ||
+				(retryErr != nil && strings.Contains(retryErr.Error(), "retained resource release")) {
 				t.Fatalf("retry Close still reports a reservation refund failure: %v", retryErr)
 			}
 			if reservation.Bytes() != 0 || reservation.Context() != nil {
