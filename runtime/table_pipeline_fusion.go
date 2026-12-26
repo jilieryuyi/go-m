@@ -486,7 +486,9 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		// descendant Next-close provenance even when this wrapper has no
 		// cached pendingChildErr: a child may still own retryable cleanup
 		// after an intermediate wrapper normalized or omitted its diagnostic.
-		clearTableIteratorCloseAttemptedFromNext(it.inner)
+		if !hasLocalGroupNextCloseHandoff(it.inner) {
+			clearTableIteratorCloseAttemptedFromNext(it.inner)
+		}
 		if it.inner != nil && it.pendingChildErr != nil {
 			// A retained child diagnostic is attempt-local until its cleanup
 			// owner is retried. Do not require a joinCleanupOnlyError wrapper:
@@ -932,7 +934,9 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		// descendant Next-close provenance even when this wrapper has no
 		// cached pendingChildErr: a child may still own retryable cleanup
 		// after an intermediate wrapper normalized or omitted its diagnostic.
-		clearTableIteratorCloseAttemptedFromNext(it.inner)
+		if !hasLocalGroupNextCloseHandoff(it.inner) {
+			clearTableIteratorCloseAttemptedFromNext(it.inner)
+		}
 		if it.inner != nil && it.pendingChildErr != nil {
 			// A retained child diagnostic is attempt-local until its cleanup
 			// owner is retried. Do not require a joinCleanupOnlyError wrapper:
