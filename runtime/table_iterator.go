@@ -1925,11 +1925,11 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 }
 
 func (it *validatingTableIterator) tableIteratorCleanupPending() bool {
-	// The validator owns its child reference until Close detaches it, even
-	// when the child's own probe reports no internal cleanup work. Local
-	// reservations remain independently retryable after the child is closed.
+	// A retained child reference is an ownership relationship, not proof of
+	// outstanding cleanup. Forward the child's actual state and include only
+	// reservations/checkpoints that this validator must still release.
 	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
-	return it.inner != nil || childPending || childStateErr != nil || it.indexReservation != nil || it.pendingRowReservation != nil || it.publishedRowReservation != nil || it.returnedRowReservation != nil
+	return childPending || childStateErr != nil || it.indexReservation != nil || it.pendingRowReservation != nil || it.publishedRowReservation != nil || it.returnedRowReservation != nil
 }
 
 func (it *validatingTableIterator) releasePublishedRowReservation() error {
