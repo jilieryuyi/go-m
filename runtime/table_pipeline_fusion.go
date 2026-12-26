@@ -534,6 +534,18 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 				if isTransientEvaluationError(err) {
 					return Value{}, false, err
 				}
+				// Cleanup-only EOF is not a terminal operation failure. Keep
+				// an already-attempted child attached for the next explicit
+				// cleanup boundary instead of passing this through fail().
+				var cleanupOnlyErr joinCleanupOnlyError
+				if errors.As(err, &cleanupOnlyErr) {
+					if hasTableIteratorCloseAttempted(it.inner) {
+						if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
+							it.skipChildCloseOnce = true
+						}
+					}
+					return Value{}, false, err
+				}
 				return Value{}, false, it.fail(err)
 			}
 			if !ok {
