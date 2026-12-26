@@ -1363,7 +1363,11 @@ func (it *validatingTableIterator) finish(err error) error {
 	// cleanup-only handoff so the owner can advance a distinct retry boundary.
 	pending, stateErr := tableIteratorCleanupPendingSafely(it)
 	if err == nil && (pending || stateErr != nil) {
-		diagnostic := errors.Join(closeErr, stateErr, it.pendingChildErr)
+		// Close may report the same attempt-local cause through both its
+		// returned error and pendingChildErr. Merge by cause identity rather
+		// than errors.Join so EOF publication does not duplicate that cause.
+		diagnostic := appendTableIteratorCloseError(closeErr, stateErr)
+		diagnostic = appendTableIteratorCloseError(diagnostic, it.pendingChildErr)
 		if diagnostic == nil && pending {
 			diagnostic = tableIteratorDeferredCleanupError{}
 		}
