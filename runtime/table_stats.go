@@ -714,8 +714,12 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 	var child TableRowIterator
 	switch it := iterator.(type) {
 	case *validatingTableIterator:
+		// A validating iterator may cache the aggregate returned by a
+		// terminal Next, which can include both the source read error and
+		// the subsequent child Close error. Stats.CloseError must expose
+		// only the cleanup portion; LastError retains the full Next result.
 		local = joinTableIteratorCloseErrors(
-			it.closeErr,
+			removeTableIteratorCloseCause(it.closeErr, it.terminalErr),
 			it.indexReleaseErr,
 			it.pendingRowReleaseErr,
 		)
