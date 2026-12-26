@@ -1,3 +1,9 @@
+## 2026-12-26 — P10-3718: Assert unmatched-left NestedJoin payloads
+
+- Strengthened the existing `runtime/table_nested_join_expand_nullable_schema_test.go` regression: LeftOuter and LeftAnti must retain the unmatched left outer row with an empty `matches` table; FullOuter must contain that row plus a right-only row whose nested table contains one right record.
+- The reported local failure text (`nested join row count`) does not match the current main test assertion (`nested join outer row count`), and its expected counts conflict with the documented/implemented NestedJoin contract. This is consistent with running a checkout predating the test correction; it is not evidence for changing production semantics.
+- No production code was changed. Go test execution remains pending on a local checkout; CI is ignored.
+
 ## 2026-12-26 — P10-3718: Isolate lazy Expand from eager materialization
 
 - Extended `runtime/table_nested_join_expand_nullable_schema_test.go` to call the internal lazy `tableExpandTableColumn` path, fully consume its iterator through EOF, and assert the expected row count before invoking the public eager `ExpandTableColumn` wrapper.
