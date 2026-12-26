@@ -1079,6 +1079,13 @@ func (it *validatingTableIterator) finish(err error) error {
 	// pending" marker stranded at the public iterator boundary.
 	it.deferChildCloseAfterAttempt(err)
 	if cleanupOnly {
+		// A synthetic deferred marker is an intentional ownership handoff,
+		// not an instruction for this Next/finish stack to retry immediately.
+		// Preserve it for the caller's explicit Close boundary. Only a
+		// concrete cleanup failure is eligible for bounded EOF draining here.
+		if isTableIteratorDeferredCleanupError(err) {
+			return err
+		}
 		if cleanupErr := retryTableIteratorEOFCleanup(it, err); cleanupErr != nil {
 			return joinCleanupOnlyError{err: cleanupErr}
 		}
