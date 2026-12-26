@@ -1255,12 +1255,6 @@ func (it *localGroupStreamingIterator) Close() error {
 			it.reservationReleaseHistoryErr = appendTableIteratorCloseError(it.reservationReleaseHistoryErr, reservationCleanupErr)
 		}
 	}
-	if it.reservationReleaseEverFailed && it.hasCompletedEqualityDiagnostic {
-		// Preserve the recovered refund classification alongside a durable
-		// nested Equality diagnostic, but do not make a repaired refund alone
-		// turn a successful Close into an error.
-		it.reservationRecoveryDiagnosticRequired = true
-	}
 	// A child that still owns cleanup keeps its failure attempt-local so a
 	// later retry can succeed; a completed cleanup diagnostic is permanent.
 	if it.inner != nil {
