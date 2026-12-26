@@ -19,6 +19,7 @@ type windowTableIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
+	pendingChildErr error
 }
 
 func (it *windowTableIterator) finish(err error) error {
@@ -38,14 +39,14 @@ func (it *windowTableIterator) finish(err error) error {
 	// validating source iterator that terminalized and failed to close).
 	it.closeErr = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
 	if err != nil {
-		return appendTableIteratorCloseError(err, it.closeErr)
+		return appendTableIteratorCloseError(err, errors.Join(it.closeErr, it.pendingChildErr))
 	}
-	return it.closeErr
+	return errors.Join(it.closeErr, it.pendingChildErr)
 }
 
 func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if it.closed {
-		return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr)
+		return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.pendingChildErr)
 	}
 	if it.inner == nil { return Value{}, false, nil }
 	if context == nil { context = NewEvaluationContext() }
@@ -109,8 +110,8 @@ func (it *windowTableIterator) Close() error {
 	it.closed = true
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
-	attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	return joinTableIteratorCloseErrors(it.closeErr, attemptErr)
+	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	return joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr)
 }
 
 
@@ -124,6 +125,7 @@ type lastNTableIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
+	pendingChildErr error
 	context *EvaluationContext
 	retainedBytes int64
 	retryableNextErr bool
@@ -235,7 +237,7 @@ func (it *lastNTableIterator) Next(context *EvaluationContext) (Value, bool, err
 	it.retryableNextErr = false
 	if it.closed {
 		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
-		return Value{}, false, it.closeErr
+		return Value{}, false, errors.Join(it.closeErr, it.pendingChildErr)
 	}
 	if err := it.load(context); err != nil {
 		if isTransientEvaluationError(err) || it.retryableNextErr { return Value{}, false, err }
@@ -260,9 +262,9 @@ func (it *lastNTableIterator) Next(context *EvaluationContext) (Value, bool, err
 
 func (it *lastNTableIterator) finish(err error) error {
 	if err != nil { it.terminalErr = err }
-	it.closeErr = it.Close()
-	if err != nil && it.closeErr != nil {
-		return errors.Join(err, fmt.Errorf("Table.LastN iterator close: %w", it.closeErr))
+	closeErr := it.Close()
+	if err != nil && closeErr != nil {
+		return errors.Join(err, fmt.Errorf("Table.LastN iterator close: %w", closeErr))
 	}
 	if err != nil { return err }
 	return it.closeErr
@@ -277,8 +279,8 @@ func (it *lastNTableIterator) Close() error {
 	it.releaseRows()
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
-	attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	return joinTableIteratorCloseErrors(it.closeErr, attemptErr)
+	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	return joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr)
 }
 
 // Rows retained by LastN have already crossed the source table's validating
@@ -390,6 +392,7 @@ type conditionTableIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
+	pendingChildErr error
 }
 
 func (it *conditionTableIterator) finish(err error) error {
@@ -403,7 +406,7 @@ func (it *conditionTableIterator) finish(err error) error {
 func (it *conditionTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if it.closed {
 		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
-		return Value{}, false, it.closeErr
+		return Value{}, false, errors.Join(it.closeErr, it.pendingChildErr)
 	}
 	if context == nil { context = NewEvaluationContext() }
 	for {
@@ -510,8 +513,8 @@ func (it *conditionTableIterator) Close() error {
 	it.pendingPredicateResult = Value{}
 	it.hasPendingPredicateResult = false
 	it.predicate = Value{}
-	attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	return joinTableIteratorCloseErrors(it.closeErr, attemptErr)
+	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	return joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr)
 }
 
 // FirstNRowsByCondition is the eager Go API counterpart to FirstNRowsByConditionLazy.
