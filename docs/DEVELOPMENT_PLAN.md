@@ -1968,3 +1968,12 @@
 - [x] Reuse the existing colocated regressions in `runtime/table_plan_test.go`, `runtime/table_plan_execution_test.go`, and `runtime/table_stats_test.go`; no new test file or duplicate test was added.
 - [ ] Run the three reported focused tests and `go test ./...` locally against the resulting main SHA; record exact HEAD and output. This GitHub-only workspace has no Go command runner, so execution remains pending. Ignore CI.
 - Status: 4/5 checkpoints complete (80%). Production fix committed as `2b15e9351294f01fcc5c104b51b0bf346a75f976`; existing regression coverage is already present. Local gofmt/Go execution remains unverified; no test pass is claimed. CI is intentionally ignored.
+
+
+### P10-3560 — Separate logical projection output schema from physical source fields (2026-12-26)
+
+- [x] Audit lazy projection plan metadata after P10-3559. `SelectColumnsLazy` intentionally retains physical source field names in `projectionNames` so row access can bypass Rename adapters, while the public output schema remains in `Table.columns`.
+- [x] Correct `tablePlanNodeHeader` to render `Details=columns=...` from the logical output schema rather than the physical source-field mapping. This preserves truthful plans for Rename→SelectColumns pipelines without changing row execution or lineage.
+- [x] Add `TestTablePlanProjectionDetailsUseLogicalOutputNames` to the existing `runtime/table_plan_test.go`; it asserts that Rename(name→label) followed by SelectColumns(label) reports `columns=label` while the physical source field remains `name`. No new test file added.
+- [ ] Run the focused table-plan tests and full `go test ./...` locally against the resulting main SHA; record exact output. This GitHub-only session cannot execute Go commands. Ignore CI.
+- Status: 3/4 checkpoints complete (75%). Production commit `433e1296e8c013915b899f95989894b47e4403f4`; regression commit `297d2e1b90f1d81ed95fe9daccb17035359e1986`. Tests/gofmt remain unverified; no test pass is claimed.
