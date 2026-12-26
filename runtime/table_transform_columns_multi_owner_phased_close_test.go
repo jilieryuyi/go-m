@@ -31,6 +31,18 @@ func (it *p2010PhasedCloseChild) tableIteratorCleanupPending() bool {
 	return it.pending
 }
 
+func TestTransformColumnsCleanupPendingReflectsChildStateNotOwnership(t *testing.T) {
+	child := &p2010PhasedCloseChild{}
+	iterator := &transformColumnsTableIterator{inner: child}
+	pending, stateErr := tableIteratorCleanupPendingSafely(iterator)
+	if stateErr != nil || pending {
+		t.Fatalf("completed child cleanup state = (pending=%t, err=%v), want false/nil", pending, stateErr)
+	}
+	if iterator.inner != child {
+		t.Fatal("cleanup-state probe detached the retained child")
+	}
+}
+
 // P10-2010 verifies that TransformColumns can recover its local working-set
 // refund independently from a still-pending child cleanup.
 func TestTransformColumnsCloseRecoversIndependentOwnersInPhases(t *testing.T) {
