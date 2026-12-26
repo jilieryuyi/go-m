@@ -6554,3 +6554,13 @@ User-provided failures were traced to current-main source and existing regressio
 - Existing tests already cover Join → Group → Distinct multi-owner Close retries, independent Group/Distinct/Join refund phases, atomic aggregate transfer failure, and healthy-context retry. This audit did not substantiate a new runtime defect; no code changes were made merely to create a commit.
 - Go tests and gofmt were not run in this environment. A synchronized local run against current main is still required; no pass claimed and CI ignored.
 - P10-3608 follow-up 31: 5/6 checkpoints (83%); source audit and documentation complete, local runtime verification pending. Whole-project completion estimate unchanged.
+
+
+## 2026-12-26 continuation — repeated Group failure report still targets stale tests (P10-3608 follow-up 32)
+
+- Re-fetched remote `main` at `c0238943fda710f8d76af77e4ff5cc181a80aed9` and re-read all three reported test files.
+- Exact source checks: `table_group_nested_close_lifecycle_test.go:492` is `if !validator.normalizeRows`; `table_group_preflight_per_group_test.go` uses `NewEvaluationContextWithLimits(nil, 100, 450)` and asserts exactly one factory call; `table_group_retained_reservation_transfer_test.go:89` expects 2/2. The supplied report still shows the earlier mandatory-reservation and 2/3 expectations and a pre-adjustment preflight behavior.
+- This is the same stale/different-checkout symptom as the prior report, not a newly reproduced failure on current main. No runtime or test edits were made; changing correct current-main assertions again would obscure the checkout problem.
+- Required next evidence: local `git rev-parse HEAD` and a fresh focused/full test run from a checkout at or beyond `c0238943fda710f8d76af77e4ff5cc181a80aed9`.
+- Go tests/gofmt not run here; no pass claimed and CI ignored.
+- P10-3608 follow-up 32: 4/6 checkpoints (67%); source comparison and documentation complete, synchronized local verification pending. Whole-project completion estimate unchanged.
