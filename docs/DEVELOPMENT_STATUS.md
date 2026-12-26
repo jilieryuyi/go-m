@@ -7008,3 +7008,11 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Updated LocalGroup's narrow hook to expose both its original failed refund diagnostic and its stable recovery marker. Its direct Close behavior remains unchanged.
 - Commits: `594c7891664cf9546f03c70b983fb85a58f9f648` (LocalGroup hook), `d34f616dc93512ff09e29af7b314f21cee4fa8a8` (Distinct recovery history).
 - The GitHub-only workspace cannot execute Go tests or gofmt. No tests are claimed passing; CI ignored. Next: run the supplied three tests and adjacent cleanup tests against the new main SHA.
+
+## 2026-12-26 — P10-3627: Exact recovered-refund exclusion keys
+
+- The prior hook returned a join of the original refund error and a synthetic recovery marker. Parent caches retain the original failed attempt, and matching a synthetic joined exclusion against a contextual/multi-error cache is unnecessarily broad and can fail to remove the original cause.
+- Narrowed LocalGroup and Distinct reservation-specific hooks to return only the original refund-history error. The direct Close result still reports its stable recovered marker independently.
+- Added forwarding hooks to Project-Distinct, Filter-Project-Distinct, and Filter-Then-Project-Distinct so parent cleanup can see the nested Distinct refund history.
+- Commits: `0539e2e3925153f6a0549605916219628956d2d1`, `0b9670b867ca2bf73391d730db979f146d7303d3`, `73c264921f357f16a9217513002b46d2ff42582a`, `4663e04dd7e4d48c71cc27a7ccfc5c4c88bd1206`.
+- Go tests and gofmt remain unrun in this GitHub-only workspace. Awaiting test results against the latest main SHA; CI ignored.
