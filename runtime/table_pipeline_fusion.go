@@ -207,29 +207,24 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				// cleanup explicitly instead of making this diagnostic terminal.
 				var cleanupOnlyErr joinCleanupOnlyError
 				if errors.As(err, &cleanupOnlyErr) {
-					if hasTableIteratorCloseAttempted(it.inner) {
-						if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
-							it.skipChildCloseOnce = true
-						}
+					// EOF is durable. Retry the complete fused ownership chain,
+					// not just the immediate child: nested wrappers may each have
+					// consumed a Next-triggered Close deferral while propagating
+					// this cleanup-only result.
+					if cleanupErr := retryTableIteratorEOFCleanup(it, err); cleanupErr != nil {
+						return Value{}, false, joinCleanupOnlyError{err: cleanupErr}
 					}
-					return Value{}, false, err
+					return Value{}, false, nil
 				}
 				return Value{}, false, it.fail(err)
 			}
 			if !ok {
-				// The child may have closed itself while observing EOF. Keep its
-				// cleanup ownership for the caller's explicit Close retry instead
-				// of issuing a second Close from this same Next propagation.
-				if hasTableIteratorCloseAttempted(it.inner) {
-					if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
-						it.skipChildCloseOnce = true
-						// Close consumes only this deferral boundary. Its synthetic
-						// pending-child diagnostic is cleanup-only, not a terminal
-						// execution failure for the parent validator.
-						return Value{}, false, joinCleanupOnlyError{err: it.Close()}
-					}
+				// The child returned durable EOF. Advance all deferred Close
+				// boundaries in this fused subtree before publishing clean EOF.
+				if cleanupErr := retryTableIteratorEOFCleanup(it, nil); cleanupErr != nil {
+					return Value{}, false, joinCleanupOnlyError{err: cleanupErr}
 				}
-				return Value{}, false, it.Close()
+				return Value{}, false, nil
 			}
 			it.pendingRow = row
 			it.hasPendingRow = true
@@ -552,29 +547,24 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 				// cleanup boundary instead of passing this through fail().
 				var cleanupOnlyErr joinCleanupOnlyError
 				if errors.As(err, &cleanupOnlyErr) {
-					if hasTableIteratorCloseAttempted(it.inner) {
-						if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
-							it.skipChildCloseOnce = true
-						}
+					// EOF is durable. Retry the complete fused ownership chain,
+					// not just the immediate child: nested wrappers may each have
+					// consumed a Next-triggered Close deferral while propagating
+					// this cleanup-only result.
+					if cleanupErr := retryTableIteratorEOFCleanup(it, err); cleanupErr != nil {
+						return Value{}, false, joinCleanupOnlyError{err: cleanupErr}
 					}
-					return Value{}, false, err
+					return Value{}, false, nil
 				}
 				return Value{}, false, it.fail(err)
 			}
 			if !ok {
-				// The child may have closed itself while observing EOF. Keep its
-				// cleanup ownership for the caller's explicit Close retry instead
-				// of issuing a second Close from this same Next propagation.
-				if hasTableIteratorCloseAttempted(it.inner) {
-					if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
-						it.skipChildCloseOnce = true
-						// Close consumes only the deferral boundary. Its synthetic
-						// pending-child diagnostic is cleanup-only, not a terminal
-						// execution failure for the parent validator.
-						return Value{}, false, joinCleanupOnlyError{err: it.Close()}
-					}
+				// The child returned durable EOF. Advance all deferred Close
+				// boundaries in this fused subtree before publishing clean EOF.
+				if cleanupErr := retryTableIteratorEOFCleanup(it, nil); cleanupErr != nil {
+					return Value{}, false, joinCleanupOnlyError{err: cleanupErr}
 				}
-				return Value{}, false, it.Close()
+				return Value{}, false, nil
 			}
 			it.pendingRow = row
 			it.hasPendingRow = true
