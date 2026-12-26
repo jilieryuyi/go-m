@@ -11,7 +11,6 @@
 - [x] Use the conservative cleanup-state probe in Expand so wrappers without an explicit cleanup-state interface are retained and retried rather than treated as terminal.
 - [x] Broaden the Join regression's cleanup-only retry classification to include the retained-resource-cleanup sentinel when an intermediate wrapper preserves the cause but not the private marker type.
 - [ ] Run focused tests on a local checkout and fix any remaining production iterator/Expand defects exposed by execution.
-- [ ] Run focused tests on a local checkout and fix any remaining production iterator/Expand defects exposed by execution.
 - Status: 10/11 checkpoints (91%). Join tail preservation and conservative nested cleanup detection are patched; execution remains unverified in this GitHub-only environment.
 
 ### P10-3719 — Expand optional missing nested-column continuation (2026-12-26)
