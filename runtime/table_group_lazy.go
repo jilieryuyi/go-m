@@ -481,6 +481,10 @@ type localGroupStreamingIterator struct {
 	candidateKeys []Value
 	candidateKeyBytes int64
 	candidateKeyIndex int
+	// candidateKeyValueReady separates a successfully forced key value from
+	// the cursor commit. Cancellation can leave the cursor on this key while
+	// retaining the value so retry never invokes its lazy producer again.
+	candidateKeyValueReady bool
 	candidateKeysReady bool
 	candidateCompareIndex int
 	candidateEquality *valueEqualityState
@@ -545,6 +549,7 @@ func (it *localGroupStreamingIterator) releaseCandidateKeyReservation() error {
 	it.candidateKeys = nil
 	it.candidateKeyBytes = 0
 	it.candidateKeyIndex = 0
+	it.candidateKeyValueReady = false
 	it.candidateKeysReady = false
 	it.candidateCompareIndex = 0
 	it.candidateEquality = nil
@@ -569,11 +574,15 @@ func (it *localGroupStreamingIterator) prepareCandidateKeys(context *EvaluationC
 		// returning its value, the thunk must memoize that value so retry does
 		// not repeat user work, while this Group checkpoint must remain on the
 		// same key until the cancellation boundary has passed.
-		value, found, err := it.candidate.fieldWithContextCommitCallbackResult(name, context)
-		if err != nil { return err }
-		if !found { return fmt.Errorf("group row missing key %q", name) }
+		if !it.candidateKeyValueReady {
+			value, found, err := it.candidate.fieldWithContextCommitCallbackResult(name, context)
+			if err != nil { return err }
+			if !found { return fmt.Errorf("group row missing key %q", name) }
+			it.candidateKeys[it.candidateKeyIndex] = value
+			it.candidateKeyValueReady = true
+		}
 		if err := context.HostContext().Err(); err != nil { return err }
-		it.candidateKeys[it.candidateKeyIndex] = value
+		it.candidateKeyValueReady = false
 		it.candidateKeyIndex++
 	}
 	it.candidateKeysReady = true
@@ -978,6 +987,7 @@ func (it *localGroupStreamingIterator) Close() error {
 		it.candidateKeys = nil
 		it.candidateKeyBytes = 0
 		it.candidateKeyIndex = 0
+		it.candidateKeyValueReady = false
 		it.candidateKeysReady = false
 		it.candidateCompareIndex = 0
 		it.active = false
