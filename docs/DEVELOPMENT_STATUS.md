@@ -6798,3 +6798,11 @@ User-provided failures were traced to current-main source and existing regressio
 - The latest user-provided Equality failure still shows the old generic assertion text. Current remote `main` contains the expanded diagnostic from follow-up 68, so that report is not evidence from the exact current test-source revision. Do not change production reservation transfer without a fresh failure from the current test.
 - Exact focused/full Go tests and gofmt remain pending because this session has no local checkout. CI ignored; no test pass claimed.
 - P10-3608 follow-up 69: 2/3 checkpoints (67%); exact-main execution and Equality diagnosis pending. Base HEAD: `e77e9ec772953486843acdaa38df786615c7ea73`. Whole-project estimate unchanged.
+
+
+## 2026-12-26 continuation — Preserve exact Group checkpoint identities (P10-3608 follow-up 70)
+
+- Nested Equality handoff regression now asserts pointer identity for both the completed `candidateEquality` checkpoint and Group `retainedReservation`, in addition to the reservation owner/bytes and source/destination accounting invariants.
+- Rechecked the two output-budget tests: both build a real Group plan and obtain the public iterator via `grouped.Iterate()`; no hand-authored output-schema validator remains.
+- Exact-head focused/full Go tests remain pending; this session cannot execute Go locally. No pass claimed; CI ignored.
+- P10-3608 follow-up 70: 2/3 checkpoints (67%); executable validation and Equality root-cause confirmation pending. Base HEAD: `07e68e47fa569da3a2757f426369df5344f32674`. Whole-project estimate unchanged.

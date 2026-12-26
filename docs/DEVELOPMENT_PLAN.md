@@ -5171,3 +5171,11 @@
 - [x] Reconcile the latest supplied failure report with the remote `main` snapshot: the report still prints the old generic Equality assertion, while current `main` already contains the expanded checkpoint/reservation diagnostic committed in follow-up 68. This indicates the supplied test run did not include that exact test-source revision; do not infer Equality runtime state from the stale message.
 - [ ] Re-run both Local Group output-budget regressions and `TestGroupLocalStreamingRetainsCompletedNestedEqualityAtCancellationBoundary` from the exact current main commit; use the expanded Equality diagnostic if it fails. Only then alter production transfer code. Run adjacent Group/Equality tests and full `go test ./... -json -timeout=300s`. Local checkout/Go execution unavailable here; no gofmt or test pass claimed. Ignore CI.
 - Status: API-level schema fixture correction and test provenance reconciliation complete (2/3, 67%); exact-HEAD execution and Equality root-cause confirmation pending. Base HEAD: `e77e9ec772953486843acdaa38df786615c7ea73`. Whole-project estimate unchanged.
+
+
+### P10-3608 follow-up 70 — Assert failed Group handoff preserves exact checkpoint identities (2026-12-26)
+
+- [x] Strengthen the nested Equality cancellation-boundary regression to retain the original `candidateEquality` and Group `retainedReservation` pointers and assert both identities remain unchanged after a destination byte-budget rejection. Continue asserting the original owner, 72-byte reservation, source balance, and zero destination charge.
+- [x] Reconfirm the output-budget regressions use the real `GroupLocalStreaming(...).Iterate()` path and derive the output schema from the published Group table.
+- [ ] Run the three focused regressions and adjacent Group/Equality tests from the exact main HEAD, then run `go test ./... -json -timeout=300s`. Exact-head Go execution remains unavailable in this session; do not claim test success. Ignore CI.
+- Status: stronger checkpoint/ownership identity assertions and API-path inspection complete (2/3, 67%); executable validation and Equality root-cause confirmation pending. Base HEAD: `07e68e47fa569da3a2757f426369df5344f32674`. Whole-project estimate unchanged.

@@ -4135,3 +4135,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Reconciled the Equality diagnostic: latest supplied output has the old generic assertion, whereas current main has expanded reservation/checkpoint diagnostics; exact test-source provenance must be established before production changes.
 - P10-3608 follow-up 69: 2/3 checkpoints (67%); exact-main focused/full Go validation and Equality root-cause confirmation pending. CI ignored.
 - Whole-project completion estimate unchanged.
+
+
+## 2026-12-26 — Exact checkpoint identity assertions
+
+- Strengthened the Group nested-equality failed-transfer test to require the same equality-state pointer and same Group reservation pointer after rejected handoff, while retaining byte/owner accounting assertions.
+- Confirmed output-budget regressions exercise the public Group iterator/schema path.
+- P10-3608 follow-up 70: 2/3 checkpoints (67%); focused/full Go execution and Equality root-cause confirmation pending. CI ignored; whole-project estimate unchanged.
