@@ -10,6 +10,22 @@ import (
 )
 
 
+func TestTableIteratorStatsCloseErrorStripsDetachedTerminalAggregate(t *testing.T) {
+	readErr := errors.New("detached child read failure")
+	closeErr := errors.New("detached child close failure")
+	iterator := &validatingTableIterator{
+		terminalErr:     readErr,
+		pendingChildErr: errors.Join(readErr, closeErr),
+	}
+	got := tableIteratorNestedStatsCloseError(iterator)
+	if !errors.Is(got, closeErr) {
+		t.Fatalf("nested CloseError = %v, want detached child close error", got)
+	}
+	if errors.Is(got, readErr) {
+		t.Fatalf("nested CloseError = %v, unexpectedly includes terminal read error", got)
+	}
+}
+
 func TestTableExecutionStatsFinishCapturesDeferredCloseError(t *testing.T) {
 	stats := newTableExecutionStats()
 	readErr := errors.New("deferred stats read failure")
