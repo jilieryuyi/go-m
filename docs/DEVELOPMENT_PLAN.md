@@ -4374,3 +4374,10 @@
 - [ ] Obtain the exact commit SHA used by the reported `go test` run and compare it with current main before changing this code again. The supplied failure excerpt does not include the tested SHA; the current source cannot be reconciled with the reported duplicate from this excerpt alone.
 - [ ] Once the tested revision is aligned, rerun the two existing fused Distinct tests and then full `go test ./... -json -timeout=300s`; keep CI ignored.
 - Current checked main: `3a19721a384074d74b0bdc1144b9e23884b77f0f`. GitHub-only session cannot run Go tests or gofmt; no pass claimed.
+
+
+### 2026-12-26 — checkpoint terminal-fence ordering and fused Distinct Close contract
+
+- [x] Move existing RunID identity, revision-transition, and terminal-run reopen fences ahead of incoming run snapshot validation in `MemoryTableIncrementalExecutionCheckpointStore.saveCheckpointLocked`. This ensures attempts to reopen a terminal checkpoint return `ErrTableIncrementalExecutionCheckpointConflict` even when the forged Pending snapshot is independently invalid because all tasks remain terminal.
+- [x] Align `TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies` with the later P10-3600 fused Distinct contract: fused Distinct `Close` retries cleanup only and returns nil once cleanup completes; the terminal operation error remains available through `Next`. Other iterator families retain their existing expectation.
+- [ ] Run focused checkpoint and iterator tests, then full `go test ./... -json -timeout=300s` and gofmt on the resulting main revision. This GitHub-only session cannot execute Go commands; no pass claimed. CI ignored.
