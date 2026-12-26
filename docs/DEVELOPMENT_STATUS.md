@@ -27,3 +27,11 @@
 - The previous fused-owner retry in `runtime/table_pipeline_fusion.go` remains in place so Distinct and callback reservations are still released at the fused owner boundary after child EOF is settled.
 - Commit: `0270c69e0c724a80edb1b41de10681a765d555cd` (validator cleanup retry); plan update recorded separately.
 - P10-3729 remains 4/5 (80%); the final checkpoint is local execution of the three reported regressions, adjacent cleanup tests, and full `go test ./... -json -timeout=300s`. This GitHub-only session cannot run Go tests or gofmt. No test pass is claimed; CI remains ignored.
+
+
+## 2026-12-27 — P10-3729: cleanup-only classification correction
+
+- Follow-up source review found the validator EOF retry branch referenced `cleanupOnly` without binding the result of `errors.As`. This would fail compilation and means the preceding validator-retry commit must not be treated as locally validated.
+- Fixed `runtime/table_iterator.go` by assigning `cleanupOnly := errors.As(err, &cleanupOnlyErr)` and using that classification for the terminal-error branch and cleanup retry branch.
+- Commit: `12b33ac563ff984a92eaef2d52491bb5fa5c9cf3`.
+- This is a source-level correction only. No Go compiler, gofmt, focused tests, or full tests were run in this environment; do not infer success. CI remains ignored.
