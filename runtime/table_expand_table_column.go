@@ -83,11 +83,17 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 						// same nested cursor; surface its own sentinel unwrapped.
 						return Value{}, false, err
 					}
-					if state, ok := it.nested.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
+					pendingNestedCleanup, nestedStateErr := tableIteratorCleanupPendingSafely(it.nested)
+					if nestedStateErr != nil {
+						return Value{}, false, errors.Join(fmt.Errorf("nested iterator: %w", err), nestedStateErr)
+					}
+					if pendingNestedCleanup {
 						// Nested EOF is local to this outer row, not EOF of the
-						// expansion itself. Retry the nested child's deferred Close
-						// here, then release this outer row and continue with the next
-						// source row (which may contain a right-only FullOuter row).
+						// expansion itself. The conservative cleanup probe also
+						// treats wrappers without an explicit state interface as
+						// pending, so their retryable EOF is not made terminal.
+						// Retry the nested child's deferred Close here, then release
+						// this outer row and continue with the next source row.
 						const maxNestedEOFCleanupRetries = 64
 						for attempt := 0; attempt < maxNestedEOFCleanupRetries; attempt++ {
 							clearTableIteratorCloseAttemptedFromNext(it.nested)
