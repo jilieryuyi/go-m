@@ -432,10 +432,11 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 			result = nil
 		}
 	}()
-	// The captured input schema remains live for the lifetime of the streaming
-	// plan, including its semantic type descriptors. Charge the complete
-	// deterministic schema snapshot before cloning/publishing it, just like
-	// other operators that retain an independent TableColumn schema.
+	// The streaming plan retains both the outer TableColumn slots and the
+	// nested semantic type graph. The shared schema helper accounts for the
+	// detached column metadata; reserve the retained column slots separately
+	// before cloning the input slice.
+	if err := inputSchemaReservation.ReserveSchema(int64(len(t.columns)), "Table.GroupLocalStreaming input schema column slots"); err != nil { return nil, err }
 	if err := reserveTableColumnsSchema(inputSchemaReservation, t.columns, "Table.GroupLocalStreaming input schema snapshot"); err != nil { return nil, err }
 	inputColumns := cloneTableColumns(t.columns)
 	if err := context.HostContext().Err(); err != nil { return nil, err }
