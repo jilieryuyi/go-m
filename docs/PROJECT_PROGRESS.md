@@ -4196,3 +4196,10 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Confirmed the designed two-token transfer order and the retry boundary: Group checkpoint reservation may move before nested Equality frame reservation; failed second transfer preserves Equality's original owner and is retried later.
 - Reviewed existing same-file coverage for successful retry, Close after partial transfer, nested child cleanup retry, dual cleanup failures, and pre-transfer cancellation. No new test file or unsupported runtime edit.
 - Local clone remains blocked by DNS resolution for `github.com`; focused/full Go execution and gofmt remain pending. CI ignored.
+
+
+## 2026-12-26 — Follow-up 80: Local Group retry failure corrections
+
+- Fixed the row-budget setup so the input row can be read and aggregation can complete before the public output row is rejected.
+- Separated the 48-byte Group lookahead checkpoint reservation from aggregate destination-context accounting, which also includes the source schema cache and detached published output row.
+- Existing runtime test files updated; production logic unchanged. Exact-HEAD execution remains blocked by GitHub DNS failure; focused/full Go tests pending and CI ignored.
