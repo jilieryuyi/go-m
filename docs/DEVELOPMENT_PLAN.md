@@ -1,3 +1,13 @@
+### P10-3804 — Reproduce the remaining nested cleanup-boundary failures (2026-12-27)
+
+- [x] Recorded the latest local result supplied by the user: 278 failures. The retained failures are Group EOF Close count (expected one initial Close), Group source-Next-failure retry (first explicit Close unexpectedly succeeds after two source Close calls), and validating EOF child Close diagnostic (synthetic pending marker replaces the concrete cause). CI results are ignored.
+- [x] Confirmed the three regressions remain in the existing Group explicit-close test file and runtime/table_iterator_test.go; no new test file is needed.
+- [x] Re-read current main after P10-3803 (ce39cfeab372aa8fdcf04e283e1c5f4cfab15315). The LocalGroup EOF branch already avoids a second Close after a Next-owned final-group cleanup; LocalGroup and fused Distinct now preserve descendant Next-close provenance. The remaining result therefore needs post-change ownership diagnostics before another broad marker-clearing or retry rule is changed.
+- [x] Strengthened the existing assertions to include the current source Close count and iterator ownership state at the first EOF failure, and to expose the validator/source Close state when the concrete EOF Close cause is missing.
+- [ ] Run the three reported focused tests on the exact updated main; retain the complete failure output and git rev-parse HEAD.
+- [ ] Based on the resulting owner chain, fix only the boundary that consumes the nested retry or drops the concrete diagnostic; run adjacent LocalGroup/Validator/fused-Distinct retry tests, then go test ./.... Ignore CI.
+- Progress: 3/5 checkpoints (60%). This checkpoint adds diagnostics only; no new production behavior or passing-test claim.
+
 ### P10-3803 — Do not spend nested EOF Close retries inside LocalGroup (2026-12-27)
 
 - [x] Traced the reported EOF count regression to LocalGroup's final-group lifecycle: after the final group had already triggered a Next-owned Close, the following `Next` entered the `done` branch and called `Close` again. Changed that branch to publish the existing cleanup diagnostic and cleanup-only classification without issuing a second Close; the caller's explicit Close remains the retry boundary.
