@@ -24,25 +24,23 @@ type windowTableIterator struct {
 }
 
 func (it *windowTableIterator) finish(err error) error {
+	// Close the child before classifying the terminal diagnostic. A validating
+	// source may return Next's read error joined with its Close failure; taking
+	// its stable terminal snapshot before Close can therefore mistake that
+	// aggregate for a read-only cause and erase the independent Close failure.
+	_ = it.Close()
+	closeErr := joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr)
 	if err != nil {
-		// A child validating iterator may already have combined its terminal
-		// Next error with a failed Close. Retain the innermost stable terminal
-		// cause separately so this wrapper does not later mistake that aggregate
-		// for a cleanup-only Close result.
-		it.terminalErr = tableIteratorStableTerminalError(it.inner)
+		it.terminalErr = removeTableIteratorCloseCause(err, closeErr)
+		if it.terminalErr == nil {
+			it.terminalErr = tableIteratorStableTerminalError(it.inner)
+		}
 		if it.terminalErr == nil {
 			it.terminalErr = err
 		}
+		return appendTableIteratorCloseError(err, closeErr)
 	}
-	_ = it.Close()
-	// Keep CloseError independent from the terminal Next cause. This matters
-	// when the child Close result itself contains both (for example, a
-	// validating source iterator that terminalized and failed to close).
-	it.closeErr = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
-	if err != nil {
-		return appendTableIteratorCloseError(err, joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr))
-	}
-	return appendTableIteratorCloseError(it.closeErr, it.pendingChildErr)
+	return closeErr
 }
 
 func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
