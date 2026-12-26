@@ -2567,6 +2567,39 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 		if err := reserveLazyProjectionSchema(context, len(names), "Table.SelectColumns"); err != nil {
 			return nil, err
 		}
+		// Reconcile lineage at the context-aware API boundary as well as in
+		// SelectColumnsLazy. Some legacy lazy producers have blank/stale
+		// OutputName fields; use the stable schema-position contract before
+		// falling back to a direct physical edge.
+		lineageByOutput := make(map[string]ColumnLineage, len(t.columnLineage))
+		for _, item := range t.columnLineage {
+			lineageByOutput[item.OutputName] = item
+		}
+		schemaIndexes := make(map[string]int, len(t.columns))
+		for index, column := range t.columns {
+			schemaIndexes[column.Name] = index
+		}
+		projected.columnLineage = make([]ColumnLineage, len(names))
+		for index, name := range names {
+			item, exists := lineageByOutput[name]
+			if !exists {
+				if sourceIndex, found := schemaIndexes[name]; found &&
+					sourceIndex < len(t.columnLineage) && len(t.columnLineage) == len(t.columns) {
+					item, exists = t.columnLineage[sourceIndex], true
+				}
+			}
+			if exists {
+				item.OutputName = name
+				projected.columnLineage[index] = item
+			} else {
+				physicalName := name
+				if index < len(projected.projectionNames) {
+					physicalName = projected.projectionNames[index]
+				}
+				projected.columnLineage[index] = directColumnLineage(name, physicalName, t.planNode().Operation)
+			}
+		}
+		projected.columnLineage = cloneColumnLineage(projected.columnLineage)
 		// Preserve the context-aware API's public operation name without
 		// changing the first-class Project node used by SelectColumnsLazy.
 		projected.planOperation = "SelectColumns"
