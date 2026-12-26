@@ -7348,3 +7348,11 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Added `TestValidatingIteratorNextPreservesPendingOutputAcrossEOF`: verifies the first Next exposes a cleanup-only EOF boundary without closing the child, the next Next publishes the retained tail, and child Close occurs only after the following clean EOF.
 - Test commits: e87fbb946fff3c5785f4981f71721bb9d1184cdd (fixture/test addition), 9f7b1ce14a6d8035295e1ea3bdf32ec22e337bf6 (scope correction).
 - No runtime source changed in P10-3717. Local Go tests/gofmt not executed in this GitHub-only session; CI ignored. P10-3717: 2/3 checkpoints (67%); no test pass claimed.
+
+## 2026-12-26 — P10-3718: Reconcile runtime test report with main checkout
+
+- Audited `runtime/table_pipeline_fusion.go` (`filterThenProjectDistinctTableIterator.Close`, blob `c7ecf02939de94e09e709930dd675b2d95df3905`): on EOF (`terminalErr == nil`) it clears `skipChildCloseOnce`, calls `closeTableIteratorOnceAttempt`, and returns the resulting child cleanup error through `pendingChildErr`.
+- Audited `runtime/table_unpivot.go` (blob `4326de8f2bb992bb8b9370c1c2582ec56d807da5`): `Close` includes `rowReleaseErr` and `pendingRowReleaseErr` in its returned cleanup aggregate, while retaining the row owner for a later explicit retry.
+- Audited current Combine regression: it checks `Value.Text()` and its failure message includes `text=%t`; supplied local output omits that field and therefore reflects an older test file.
+- Current main HEAD at audit time: `13f8ad8e20d46884105e695f693b9a9617d0f440`.
+- No runtime source changed in this reconciliation pass because all three observed outputs are inconsistent with the current main test/source state; editing source without a synchronized reproduction would risk introducing a false fix. Local Go tests/gofmt were not run here. P10-3718: source audit complete; checkout reconciliation and post-sync tests pending. No test pass claimed; CI ignored.
