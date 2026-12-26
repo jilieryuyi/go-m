@@ -1,8 +1,9 @@
 ### P10-3681 — Finalize recovered Group refund and child terminal-error lifecycle (2026-12-26)
 
 - [x] Reconcile the latest three reported regressions against current-main LocalGroup and fused Project/Filter/Distinct cleanup paths.
-- [x] When a retained Group reservation release succeeds, clear its attempt-local error, historical refund cause, and recovered-refund classification; retain diagnostics only while the token remains owned.
+- [x] When a retained Group reservation release succeeds, clear attempt-local errors; discard recovered-refund history only when a sibling child/Equality cleanup was pending in the same recovery sequence, while preserving the established historical diagnostic for an isolated reservation failure.
 - [x] During LocalGroup child Close retry, remove the terminal operation error already returned by Next from both pending and completed child-close diagnostics, without suppressing independent cleanup failures.
+- [x] Treat a pending nested Equality as a sibling cleanup owner when classifying a refund recovery; a successful retry of both owners must not replay the refund failure.
 - [ ] Run the three reported regressions plus adjacent Group/Distinct retry tests and the full Go suite on the exact updated main SHA. Keep tests in existing module files; ignore CI.
 - Status: 3/4 checkpoints (75%). Source correction committed; Go execution/gofmt unavailable in this GitHub-only session. No test pass claimed.
 
