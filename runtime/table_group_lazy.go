@@ -564,16 +564,17 @@ func (it *localGroupStreamingIterator) prepareCandidateKeys(context *EvaluationC
 	}
 	for it.candidateKeyIndex < len(it.keys) {
 		name := it.keys[it.candidateKeyIndex]
-		value, found, err := it.candidate.FieldWithContext(name, context)
+		// Commit a successful lazy thunk result independently from the
+		// candidate cursor. If the producer cancels the host context after
+		// returning its value, the thunk must memoize that value so retry does
+		// not repeat user work, while this Group checkpoint must remain on the
+		// same key until the cancellation boundary has passed.
+		value, found, err := it.candidate.fieldWithContextCommitCallbackResult(name, context)
 		if err != nil { return err }
 		if !found { return fmt.Errorf("group row missing key %q", name) }
-		// FieldWithContext may finish the lazy thunk and cancel the host
-		// context before returning. Commit that completed value to the
-		// candidate checkpoint before observing cancellation, otherwise a
-		// healthy retry invokes a one-shot lazy key producer a second time.
+		if err := context.HostContext().Err(); err != nil { return err }
 		it.candidateKeys[it.candidateKeyIndex] = value
 		it.candidateKeyIndex++
-		if err := context.HostContext().Err(); err != nil { return err }
 	}
 	it.candidateKeysReady = true
 	return nil
