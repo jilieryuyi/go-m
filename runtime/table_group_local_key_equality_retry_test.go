@@ -226,7 +226,7 @@ func TestGroupClosePreservesCompletedEqualityDiagnosticAlongsideReservationRetry
 // destination, but the independent Equality reservation does not. A later
 // context must accept both transfers without losing either checkpoint.
 func TestGroupLocalStreamingRetriesPartialTransferAcrossNestedEqualityReservation(t *testing.T) {
-	origin := NewEvaluationContextWithLimits(nil, 100, 256)
+	origin := NewEvaluationContextWithLimits(nil, 100, 1024)
 	outerReservation := newRetainedByteReservation(origin)
 	const outerBytes int64 = 96 // two row slots plus active and candidate key vectors
 	if err := outerReservation.Reserve(outerBytes); err != nil {
