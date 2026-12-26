@@ -761,6 +761,10 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 		// its source so a nested validator can separate a cached terminal read
 		// cause from the independent source Close failure.
 		child = it.inner
+	case *conditionTableIterator:
+		// Condition is another transparent adapter in the terminal-error
+		// walker. Preserve source cleanup diagnostics through it as well.
+		child = it.inner
 	case *distinctTableIterator:
 		local = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
 		// A detached child has finished its Close attempt, so its diagnostic
