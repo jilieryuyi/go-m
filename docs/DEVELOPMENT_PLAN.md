@@ -1515,10 +1515,12 @@
 - [x] 修正 LastN EOF close 路径：不再把 source Close error 错记为 terminalErr；保留 closeErr/pendingChildErr 并在 loaded 状态下继续重试尚未完成的 cleanup。
 - [x] 修正 LastN stats 提取：专用 closeErr/pendingChildErr 不再因与 terminalErr 同因而被剥离，避免 EOF-time Close error 从 CloseError 消失。
 - [x] 调整 LastN 回归测试：使用 count=1 并实际推进至 source EOF/Close，避免 count=0 的空表快速路径根本不打开 source，却错误期待 source Close 被调用。
-- [x] LastN EOF source Close 失败不再作为 Next 的 terminal read error 返回；closeErr/pendingChildErr 独立保留，交由最终 Close 和 stats 提取。
+- [x] LastN 成功 EOF 时 source Close 失败不再作为 Next 的 terminal read error 返回；closeErr/pendingChildErr 独立保留。
+- [x] LastN 识别 validating source 的 joinCleanupOnlyError：将 EOF+child Close 失败视为 cleanup-only，保留 source 供 Close retry，不再误标 terminalErr。
+- [x] LastN 真正 read failure 分支不再把 Close failure 合并进 terminalErr，读错误与清理错误分开保存。
 - [ ] 本地运行 Window 组合管线与 LastN pending-child 测试，确认 CloseError 精确等于 source close cause，LastError 保持原错误链，且 retryable cleanup 所有权不丢失。
 - [ ] 运行 Window Close/EOF 两个定向测试与相关 stats close-error 测试，再执行 Runtime 和全仓测试；忽略 CI。
-- 状态：5/7（71.4%）。Window 与 LastN 的 pendingChildErr 均已纳入统计提取；LastN EOF Close error 与 Next terminal error 已拆分，尚待本地验证。
+- 状态：6/8（75%）。Window 与 LastN 的 pendingChildErr 均已纳入统计提取；LastN EOF cleanup-only 与真实 read error 已分离，尚待本地验证。
 
 
 #### P10-3526 — Lazy RenameColumns 失败退款与跨层 reservation 归属（2026-12-26）
