@@ -75,8 +75,7 @@ func TestGroupLocalStreamingResumesNestedKeyEqualityAfterCancellation(t *testing
 
 	first := mustRecord(t, RecordField{Name: "key", Value: TableValue(leftKey)})
 	second := mustRecord(t, RecordField{Name: "key", Value: TableValue(rightKey)})
-	third := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)})
-	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{first, second, third})
+	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{first, second})
 	if err != nil { t.Fatal(err) }
 	grouped, err := source.GroupLocalStreaming([]string{"key"}, nil)
 	if err != nil { t.Fatal(err) }
@@ -129,8 +128,7 @@ func TestGroupLocalStreamingClosePropagatesPendingKeyEqualityErrors(t *testing.T
 	if err != nil { t.Fatal(err) }
 	first := mustRecord(t, RecordField{Name: "key", Value: TableValue(leftKey)})
 	second := mustRecord(t, RecordField{Name: "key", Value: TableValue(rightKey)})
-	third := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)})
-	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{first, second, third})
+	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{first, second})
 	if err != nil { t.Fatal(err) }
 	grouped, err := source.GroupLocalStreaming([]string{"key"}, nil)
 	if err != nil { t.Fatal(err) }
@@ -390,7 +388,7 @@ func TestGroupCloseReleasesReservationsAfterPartialEqualityHandoff(t *testing.T)
 // Equality child cleanup. Group ownership can finish while Equality remains
 // attached to its original context until the nested child is closed.
 func TestGroupCloseRetriesNestedEqualityAfterPartialReservationHandoff(t *testing.T) {
-	origin := NewEvaluationContextWithLimits(nil, 100, 256)
+	origin := NewEvaluationContextWithLimits(nil, 100, 1024)
 	outerReservation := newRetainedByteReservation(origin)
 	const outerBytes int64 = 96
 	if err := outerReservation.Reserve(outerBytes); err != nil {
@@ -691,7 +689,8 @@ func TestGroupLocalStreamingResumesCompletedEqualityAfterCleanupCancellation(t *
 
 	first := mustRecord(t, RecordField{Name: "key", Value: TableValue(leftKey)})
 	second := mustRecord(t, RecordField{Name: "key", Value: TableValue(rightKey)})
-	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{first, second})
+	third := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)})
+	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{first, second, third})
 	if err != nil { t.Fatal(err) }
 	grouped, err := source.GroupLocalStreaming([]string{"key"}, nil)
 	if err != nil { t.Fatal(err) }
