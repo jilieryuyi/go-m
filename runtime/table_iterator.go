@@ -196,7 +196,13 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			// Its schema index is iterator-owned state just like nested schema
 			// indexes, so transfer every validator's token with the retained
 			// subtree. Published row reservations remain owned by their caller.
-			add(it.indexReservation)
+			// LocalGroup's public output validator owns a schema cache
+			// tied to the context that first opened that cache. Group moves
+			// only its retained checkpoint; moving this outer cache would
+			// incorrectly charge a later consumer for an earlier schema lookup.
+			if _, isLocalGroupRoot := it.inner.(*localGroupStreamingIterator); !isLocalGroupRoot {
+				add(it.indexReservation)
+			}
 			add(it.pendingRowReservation)
 			add(it.publishedRowReservation)
 			add(it.returnedRowReservation)
