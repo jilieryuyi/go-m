@@ -103,8 +103,8 @@ func TestStreamJoinRetryTransfersPendingEqualityReservation(t *testing.T) {
 			source.BytesConsumed(), destination.BytesConsumed())
 	}
 	for name, token := range map[string]*retainedByteReservation{
-		"probe index": index,
-		"fallback probe cache": fallback,
+		"probe index":             index,
+		"fallback probe cache":    fallback,
 		"pending nested equality": equality,
 	} {
 		if err := token.Release(); err != nil {
