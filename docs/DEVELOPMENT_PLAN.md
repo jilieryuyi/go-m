@@ -4362,7 +4362,7 @@
 - [x] Implement exported `RetryableTableCleanupError` with `RetryCleanup()`, preserving the original cause through `Unwrap`; repeated failures retain the same reservation token and successful retries clear only completed tokens.
 - [x] Apply durable error ownership to Group, AggregateTableColumn, Sort, RemoveColumns, and Distinct materialization failures; apply the same retained-token handoff to public `Table.Materialize` when its outer retry also fails.
 - [x] Change NestedJoin's deferred reservation-stack cleanup to retain every token whose outer refund attempt fails, while still attempting all tokens in reverse acquisition order.
-- [x] Add a colocated regression in `runtime/table_materialize_reservation_rollback_test.go` for repeated retry failure, later successful refund, idempotent retry, and `errors.Is/As` preservation.
+- [x] Add colocated regressions in `runtime/table_materialize_reservation_rollback_test.go` for repeated retry failure, later successful refund, idempotent retry, `errors.Is/As` preservation, and NestedJoin retaining its exact token after its deferred retry also fails.
 - [ ] Run gofmt, focused tests, adjacent operator lifecycle tests, and full `go test ./... -json -timeout=300s` on exact main SHA. GitHub-only session cannot execute Go; no pass claimed. Ignore CI.
 - Status: implementation and regression committed; runtime verification pending.
 
