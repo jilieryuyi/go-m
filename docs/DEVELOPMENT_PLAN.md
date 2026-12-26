@@ -5707,7 +5707,7 @@
 - [x] Confirm both LocalGroup final-row tests currently require successful `Close` after reservation refund repair; commit `9da37ca14a1d20952105b1017fa1c5d3a641f056` changed the earlier expectation of replaying the historical refund diagnostic to nil.
 - [x] Confirm `TestNestedCloseSuppressesOnlyRecoveredReservationDiagnostic` currently requires nil attempt-local error and keeps only the independent completed diagnostic in parent `closeErr`; commit `431088cbf45d66a83a9f46c7c914ff3c4856fece` changed the earlier expectation.
 - [x] Confirm the post-retry closed-`Next` assertions were also changed to clean EOF by `cdf16abd80db282eabb1c82a80662697c3e68a3a`.
-- [ ] Re-run the three focused tests and full `go test ./... -json -timeout=300s` from the exact current `main` HEAD `7ed0a681295fc5298f0010b35d1f69e7e954d65e` (the plan-only reconciliation commit); run gofmt. Ignore CI.
+- [ ] Re-run the three focused tests and full `go test ./... -json -timeout=300s` from runtime/test baseline `7ed0a681295fc5298f0010b35d1f69e7e954d65e` (the subsequent commits change only this plan file); run gofmt. Ignore CI.
 - Status: the supplied failure text matches the pre-correction test expectations, not the tests currently on `main`. No production or test code was changed because reverting these expectations would undo the explicitly committed recovered-cleanup contract. Runtime verification on exact HEAD remains outstanding; no test pass is claimed.
 
 
@@ -5716,5 +5716,5 @@
 - [x] Re-fetch `docs/DEVELOPMENT_PLAN.md` from `main` and compare the recorded follow-up 125 verification SHA with the repository's latest commit.
 - [x] Correct the verification target to `7ed0a681295fc5298f0010b35d1f69e7e954d65e`, which adds only the follow-up 125 plan entry and does not alter runtime or test code.
 - [x] Reconfirm that the three supplied failure messages do not match the current checked-in assertions: both final-row tests expect nil after successful refund retry, and nested Close expects nil attempt-local error while retaining the independent cached diagnostic.
-- [ ] Run the three focused tests, adjacent LocalGroup/Window/Join/Distinct cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` against this exact HEAD. Ignore CI.
+- [ ] Run the three focused tests, adjacent LocalGroup/Window/Join/Distinct cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` against runtime/test baseline `7ed0a681295fc5298f0010b35d1f69e7e954d65e`; current `main` is `38612b2c736e2e218a8931a94d3f060bf68be2d6` and differs only in this plan file. Ignore CI.
 - Status: plan target corrected; source and test contracts rechecked. Go test execution and gofmt remain unavailable in this GitHub-only session; no pass is claimed.
