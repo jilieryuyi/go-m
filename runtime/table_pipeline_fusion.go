@@ -216,10 +216,9 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 			}
 			if !ok {
 				// EOF can be clean at the Next boundary while a descendant
-				// has already attempted Close and still owns resources. That
-				// attempt is an explicit handoff: preserve a cleanup-only
-				// diagnostic and wait for the caller's Close rather than
-				// consuming the descendant's retry from this Next stack.
+				// still reports owned cleanup state. That state is authoritative
+				// even when the iterator does not expose Close-attempt provenance:
+				// preserve the handoff for the caller's explicit Close.
 				pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 				if pending || stateErr != nil {
 					diagnostic := error(tableIteratorDeferredCleanupError{})
@@ -565,10 +564,9 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 			}
 			if !ok {
 				// EOF can be clean at the Next boundary while a descendant
-				// has already attempted Close and still owns resources. That
-				// attempt is an explicit handoff: preserve a cleanup-only
-				// diagnostic and wait for the caller's Close rather than
-				// consuming the descendant's retry from this Next stack.
+				// still reports owned cleanup state. That state is authoritative
+				// even when the iterator does not expose Close-attempt provenance:
+				// preserve the handoff for the caller's explicit Close.
 				pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 				if pending || stateErr != nil {
 					diagnostic := error(tableIteratorDeferredCleanupError{})
