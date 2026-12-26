@@ -4007,3 +4007,13 @@
 - [x] Add `TestRetainedByteReservationTransferAndReservePreservesTokenAtomically` to the existing `runtime/table_reservation_test.go`, covering successful identity-preserving growth, failed admission, and a smaller successful retry. No new test file.
 - [ ] Run focused reservation and fused Distinct tests plus `go test ./...` locally against the exact main SHA. Go execution is unavailable in this GitHub-only session; no pass is claimed. CI ignored.
 - Status: 5/6 checkpoints complete (83%). Production commits `174002f590eff847a6019fea5bd2434909598b04`, `6a252c2b8344082bf4073050eaf9fa136516874c`, and `b1665d56e9d2e7a07f6f7c136668ab36824062a0`; regression commit `eeb4cf5fb5405d8152f7a90e3f4d514a9bfda64f`. Runtime execution remains pending.
+
+
+### P10-3565 — Make iterator-subtree reservation handoff atomic across multiple source contexts (2026-12-26)
+
+- [x] Audit retained-reservation traversal: a subtree can contain tokens owned by more than one prior EvaluationContext.
+- [x] Replace per-owner sequential commits with one multi-source transfer transaction that validates every source balance and the destination aggregate limit before changing any context balance.
+- [x] Keep all reservation token locks until the aggregate transfer commits, then update every live token owner together; deduplicate repeated token references.
+- [x] Add a regression in the existing `runtime/table_reservation_test.go` proving a destination admission failure leaves all source owners and balances unchanged, and a later sufficient destination transfers all tokens.
+- [ ] Run focused reservation/iterator handoff tests and `go test ./...` locally against the exact main SHA. Go execution is unavailable in this GitHub-only session; no pass is claimed. CI ignored.
+- Status: 5/6 checkpoints complete (83%). Runtime execution remains pending.
