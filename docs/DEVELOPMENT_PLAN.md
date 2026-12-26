@@ -190,3 +190,12 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Tighten LocalGroup refund-history promotion to `it.inner != nil` only. `pendingChildErr` can represent an independently retryable Equality failure, so it must not promote an unrelated reservation refund into generic recovery history.
 - [ ] Run focused nested EOF, LocalGroup refund retry, Equality-only retry, and completed Equality/source retry tests locally; then run gofmt and full suite.
 - Progress: 3/5 checkpoints (60%); reachability and classification corrections committed, test verification outstanding.
+
+
+### P10-3746 — Separate completed source diagnostics from refund recovery history (2026-12-27)
+
+- [x] Classify a LocalGroup refund as part of source-recovery history only when the retained source still reports pending cleanup, or its cleanup-state probe fails. A retained child reference with completed cleanup and a durable Close diagnostic is not sufficient.
+- [ ] Reproduce and repair the nested Validating EOF handoff that leaves the leaf Close call count at zero.
+- [ ] Repair explicit EOF retry through a closed Validating → fused → deferred ownership chain.
+- [ ] Run the three reported focused tests, adjacent cleanup suites, gofmt, and full `go test ./... -json -timeout=300s`.
+- Progress: 1/4 checkpoints (25%); LocalGroup classification committed, EOF retry paths remain under investigation.
