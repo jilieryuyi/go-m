@@ -1154,7 +1154,7 @@ func TestGroupLocalStreamingRetainsCompletedNestedEqualityAtCancellationBoundary
 		t.Fatalf("retained reservation=%#v, want 24 bytes owned by canceled context", reservation)
 	}
 	tooSmall := NewEvaluationContextWithLimits(nil, 100, 23)
-	if _, ok, retryErr := iterator.Next(tooSmall); ok || !errors.Is(retryErr, ErrEvaluationByteLimit) {
+	if _, ok, retryErr := groupIterator.Next(tooSmall); ok || !errors.Is(retryErr, ErrEvaluationByteLimit) {
 		t.Fatalf("undersized transfer retry=(ok=%t, err=%v), want byte-limit error", ok, retryErr)
 	}
 	if iterator.candidateEquality == nil || !iterator.candidateEquality.done || reservation.Context() != firstContext ||
@@ -1162,7 +1162,7 @@ func TestGroupLocalStreamingRetainsCompletedNestedEqualityAtCancellationBoundary
 		t.Fatal("failed transfer changed completed equality checkpoint or reservation ownership")
 	}
 
-	result, ok, err := iterator.Next(NewEvaluationContext())
+	result, ok, err := groupIterator.Next(NewEvaluationContext())
 	if err != nil || !ok {
 		t.Fatalf("retry Next=(ok=%t, err=%v), want one grouped row", ok, err)
 	}
@@ -1176,7 +1176,7 @@ func TestGroupLocalStreamingRetainsCompletedNestedEqualityAtCancellationBoundary
 	if leftIterator.closeCalls != 1 || rightIterator.closeCalls != 1 {
 		t.Fatalf("nested iterator Close calls left=%d right=%d, want exactly one each", leftIterator.closeCalls, rightIterator.closeCalls)
 	}
-	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+	if _, ok, err := groupIterator.Next(NewEvaluationContext()); err != nil || ok {
 		t.Fatalf("final Next=(ok=%t, err=%v), want EOF", ok, err)
 	}
 }
