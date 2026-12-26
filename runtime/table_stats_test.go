@@ -551,6 +551,48 @@ func TestFusedProjectFilterAttributesCountersToEachLogicalNode(t *testing.T) {
 }
 
 
+func TestSelectColumnsProjectStatsAliasPreservesNodeIdentityAndAmbiguity(t *testing.T) {
+	plan := TablePlanNode{ID: "n0", Operation: "SelectColumns"}
+	stats := newTableExecutionStats(plan)
+	delta := TableOperatorStats{RowsIn: 3, RowsOut: 3}
+	stats.addOperator("Project", delta)
+	got := stats.Snapshot()
+	if got.Operators["Project"] != delta {
+		t.Fatalf("Project aggregate = %#v, want %#v", got.Operators["Project"], delta)
+	}
+	if got.Nodes["n0"] != delta {
+		t.Fatalf("SelectColumns node stats = %#v, want %#v", got.Nodes["n0"], delta)
+	}
+
+	ambiguousPlan := TablePlanNode{
+		ID: "n0", Operation: "SelectColumns",
+		Children: []TablePlanNode{{ID: "n0.0", Operation: "SelectColumns"}},
+	}
+	ambiguous := newTableExecutionStats(ambiguousPlan)
+	ambiguous.addOperator("Project", delta)
+	ambiguousSnapshot := ambiguous.Snapshot()
+	if ambiguousSnapshot.Operators["Project"] != delta {
+		t.Fatalf("ambiguous Project aggregate = %#v, want %#v", ambiguousSnapshot.Operators["Project"], delta)
+	}
+	if len(ambiguousSnapshot.Nodes) != 0 {
+		t.Fatalf("ambiguous SelectColumns nodes received arbitrary attribution: %#v", ambiguousSnapshot.Nodes)
+	}
+}
+
+func TestTablePhysicalIteratorMapsSelectColumnsToProjectCandidate(t *testing.T) {
+	plan := TablePlanNode{ID: "n0", Operation: "SelectColumns"}
+	iterator := &transformTableIterator{label: "Table.SelectColumns", inner: &sliceTableIterator{}}
+	nodes := describePhysicalTableIterators(iterator, plan, nil)
+	if len(nodes) != 1 {
+		t.Fatalf("physical nodes = %#v", nodes)
+	}
+	node := nodes[0]
+	if node.MappingStatus != "exact" || len(node.LogicalNodeIDsByOperation["Project"]) != 1 ||
+		node.LogicalNodeIDsByOperation["Project"][0] != "n0" {
+		t.Fatalf("SelectColumns physical mapping = %#v", node)
+	}
+}
+
 func TestTablePhysicalIteratorUsesExactOnlyForOneToOneMapping(t *testing.T) {
 	plan := TablePlanNode{ID: "n0", Operation: "Filter"}
 	nodes := describePhysicalTableIterators(&filterTableIterator{inner: &sliceTableIterator{}}, plan, nil)
