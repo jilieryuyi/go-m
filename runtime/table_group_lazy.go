@@ -564,11 +564,6 @@ type localGroupStreamingIterator struct {
 	// closeCallFromNext is scoped to one Next-triggered Close call. It is
 	// consumed by Close and must not be confused with the persistent retry marker.
 	closeCallFromNext bool
-	// A terminal source-read failure retains one explicit-Close deferral:
-	// the first caller retry reports the pending child cleanup, and the next
-	// explicit Close performs the retry. EOF cleanup (terminalErr == nil)
-	// remains immediately retryable on the first explicit Close.
-	deferredChildCloseOnce bool
 	closeErr error
 	terminalErr error
 	// Reservation cleanup failures are retryable and must not become permanent
@@ -1167,18 +1162,12 @@ func (it *localGroupStreamingIterator) Close() error {
 	wasCloseCallFromNext := it.closeCallFromNext
 	it.closeCallFromNext = false
 	it.closeAttemptedFromNext = false
-	deferChildCloseThisCall := false
+	// A Next-triggered child Close is already a completed attempt when
+	// control returns to the caller. The next explicit Close is a distinct
+	// retry, not another deferral boundary. Clear descendant provenance so
+	// nested wrappers retry their retained cleanup in this same call.
 	if !wasCloseCallFromNext && it.inner != nil && hasTableIteratorCloseAttempted(it.inner) {
-		if it.terminalErr != nil && !it.deferredChildCloseOnce {
-			// A source-read failure already triggered cleanup inside Next. Keep
-			// the first explicit Close as a separate deferral boundary; only the
-			// following explicit Close may consume the child's retry.
-			it.deferredChildCloseOnce = true
-			deferChildCloseThisCall = true
-		} else {
-			it.deferredChildCloseOnce = false
-			clearTableIteratorCloseAttemptedFromNext(it.inner)
-		}
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	}
 	firstAttempt := !it.closed
 	// A completed nested Equality diagnostic is durable independently of
@@ -1297,17 +1286,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// A child that still owns cleanup keeps its failure attempt-local so a
 	// later retry can succeed; a completed cleanup diagnostic is permanent.
 	if it.inner != nil {
-		if deferChildCloseThisCall {
-			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-			if pending {
-				childCleanupErr = errors.Join(childCleanupErr, it.pendingChildErr, stateErr)
-			} else if stateErr != nil {
-				childCleanupErr = errors.Join(childCleanupErr, stateErr)
-			} else {
-				it.deferredChildCloseOnce = false
-				clearTableIteratorCloseAttemptedFromNext(it.inner)
-			}
-		} else if wasCloseCallFromNext && hasTableIteratorCloseAttempted(it.inner) {
+		if wasCloseCallFromNext && hasTableIteratorCloseAttempted(it.inner) {
 			// A descendant may have closed itself while this Next was reaching
 			// EOF or propagating a source error. Do not consume the caller's
 			// first explicit-Close deferral boundary from inside that same Next.
