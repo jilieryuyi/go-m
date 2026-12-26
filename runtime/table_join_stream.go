@@ -902,30 +902,47 @@ func (it *streamJoinIterator) releaseProbeIndexState() error {
 	return errors.Join(cacheErr, indexErr)
 }
 
+// retryPendingProbeClose gives a wrapper one more EOF observation before
+// calling Close again. A validating wrapper may have deferred its child's
+// Close retry after the first cleanup-only error; calling only wrapper.Close
+// would hit skipChildCloseOnce and replay the stale diagnostic forever.
+func (it *streamJoinIterator) retryPendingProbeClose(ctx *EvaluationContext) error {
+	if it.left == nil {
+		it.pendingChildErr = nil
+		return nil
+	}
+	_, ok, nextErr := invokeTableIteratorNext(it.left, ctx)
+	if nextErr != nil {
+		it.pendingChildErr = nextErr
+		var cleanupOnlyErr joinCleanupOnlyError
+		if errors.As(nextErr, &cleanupOnlyErr) {
+			return joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", nextErr)}
+		}
+		return fmt.Errorf("join probe iterator close retry: %w", nextErr)
+	}
+	if ok {
+		return fmt.Errorf("join probe iterator produced a row after durable EOF")
+	}
+	attemptErr := closeTableIteratorOnceAttempt(&it.left, &it.closeErr)
+	if attemptErr != nil {
+		it.pendingChildErr = attemptErr
+		return joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", attemptErr)}
+	}
+	it.pendingChildErr = nil
+	if it.closeErr != nil {
+		return fmt.Errorf("join probe iterator close: %w", it.closeErr)
+	}
+	return nil
+}
+
 func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 	if it.leftDone {
 		// EOF is durable, but a failed child Close still belongs to this
 		// iterator. Retry pending cleanup before advancing into a right-side tail.
 		if it.left != nil {
-			attemptErr := closeTableIteratorOnceAttempt(&it.left, &it.closeErr)
-			if attemptErr != nil {
-				it.pendingChildErr = attemptErr
-				return false, joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", attemptErr)}
+			if err := it.retryPendingProbeClose(ctx); err != nil {
+				return false, err
 			}
-			it.pendingChildErr = nil
-		}
-		// closeTableIteratorOnceAttempt detaches a child when it reports that
-		// cleanup completed despite returning an error. Its diagnostic remains
-		// cached in closeErr and must still be replayed on later Next calls.
-		if it.closeErr != nil {
-			// The child has detached, so this is no longer retryable cleanup.
-			// A completed EOF Close diagnostic is terminal even when this Join
-			// would otherwise continue with an unmatched build-side tail.
-			closeErr := fmt.Errorf("join probe iterator close: %w", it.closeErr)
-			// Return the completed diagnostic as an ordinary terminal error.
-			// next's terminal-error path performs the single Join Close attempt
-			// and records the terminal state without retrying cleanup here.
-			return false, closeErr
 		}
 		return false, nil
 	}
@@ -1176,15 +1193,8 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 	// Keep this retry ahead of the ordinary output loop so right-tail and
 	// zero-tail joins share the same one-attempt-per-demand behavior.
 	if it.leftDone && it.left != nil && it.pendingChildErr != nil {
-		attemptErr := closeTableIteratorOnceAttempt(&it.left, &it.closeErr)
-		if attemptErr != nil {
-			it.pendingChildErr = attemptErr
-			return Value{}, false, joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", attemptErr)}
-		}
-		it.pendingChildErr = nil
-		if it.closeErr != nil {
-			closeErr := fmt.Errorf("join probe iterator close: %w", it.closeErr)
-			return Value{}, false, closeErr
+		if err := it.retryPendingProbeClose(ctx); err != nil {
+			return Value{}, false, err
 		}
 	}
 	if it.initialized && !it.leftDone && it.hasPendingProbeWork() {
