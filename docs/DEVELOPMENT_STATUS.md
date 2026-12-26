@@ -265,3 +265,10 @@
 - Existing regression tests remain authoritative and unchanged: `TestFusedDistinctCleanupPendingReflectsChildStateNotOwnership` and `TestTableIteratorStatsCloseErrorStripsDetachedTerminalAggregate`. No new test files, no weakened assertions.
 - Commits: `0787499dba240058c509ae639a3e57e9fb72fc77` (deferred cleanup-state probe), `db011145d95b92f4ff640f3b3b2e42f460e7fd17` (detached stats terminal-cause filtering).
 - Both changed source files were fetched again from main and reviewed. This environment cannot run gofmt or Go tests; the two reported regressions and full suite remain unverified locally. Keep P10-3729 at 5/6 pending local verification; ignore CI results.
+
+## 2026-12-27 — P10-3729 follow-up: LastN synthetic EOF cleanup coverage
+
+- Reviewed `lastNTableIterator.load/Next/finish/Close` against the synthetic nested EOF deferral path. LastN retains the source after the initial cleanup attempt, then its EOF finish path performs the next Close attempt; the existing implementation appears to drain this handoff without promoting it to `terminalErr`.
+- Added `TestLastNDrainsSyntheticNestedEOFDeferral` to the existing `runtime/table_window_test.go`, reusing the established deferred-EOF fixture. It asserts clean EOF, exactly two child Close attempts, detached ownership, and empty terminal/cleanup diagnostics. No new test file and no weakened assertions.
+- Commit: `e794cdecfa3e8cc1f72fd1b03b243781a1c04856`.
+- This is regression coverage from source-level audit, not a test result: this GitHub-only environment cannot execute gofmt or Go tests. P10-3729 remains 5/6 pending local verification; ignore CI results.
