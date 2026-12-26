@@ -4246,3 +4246,10 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 
 - The repeated test output shows the actual retry refund still fails, so the prior diagnostic-history filter is not a complete fix. Instrumented the existing active-group and partial-handoff regressions with pre-retry aggregate-balance assertions and the retained-reservation release observer to expose token owner/context balances.
 - No speculative production edit and no new test file. Awaiting focused execution against the latest `main`; Go tests/gofmt remain pending and CI is ignored.
+
+
+## 2026-12-26 — Complete LocalGroup reservation retry instrumentation
+
+- Verified the existing reservation-release observer reports the token identity, owner context, token byte count, and aggregate balances around the actual refund operation.
+- Extended that observer to the third reported regression (historical child-close diagnostics / local-group). All three failing paths now have comparable failure-only diagnostics in existing test files.
+- Normalized imports; no runtime behavior change and no extra test file. Focused execution, root-cause confirmation, production fix, gofmt, and full suite remain pending. CI ignored.
