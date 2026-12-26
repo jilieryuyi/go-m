@@ -1191,5 +1191,13 @@ func (it *localGroupStreamingIterator) Close() error {
 	// the final group (clearActiveGroup runs before Close). Include it in every
 	// explicit Close result so a later successful refund does not make the
 	// recovered cleanup look as though the first attempt was clean.
-	return joinTableIteratorCloseErrors(it.terminalErr, it.closeErr, it.reservationReleaseHistoryErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
+	// A historical refund failure is observable while the reservation is
+	// still owned and cleanup remains retryable. Once a later Close has
+	// successfully returned that reservation, do not replay the recovered
+	// attempt as a fresh Close failure; permanent child diagnostics remain.
+	historyErr := it.reservationReleaseHistoryErr
+	if it.retainedReservation == nil && it.reservationReleaseErr == nil {
+		historyErr = nil
+	}
+	return joinTableIteratorCloseErrors(it.terminalErr, it.closeErr, historyErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
 }
