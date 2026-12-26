@@ -4225,3 +4225,10 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Reviewed current `main` HEAD `d1bb67533f4e0bf7b66bcaceea891aba2d8a1c71` and the consolidated Group lifecycle regression. The current test already checks reservation + pending-child diagnostics, repeated error identity, and explicit cleanup retry.
 - No production change made: the supplied failure must first be pinned to the exact tested HEAD and full assertion output; otherwise it may describe an older test/source snapshot.
 - No new test file. Go tests/gofmt not run in the GitHub-only workspace; CI ignored.
+
+
+## 2026-12-26 — LocalGroup recovered reservation diagnostic fix
+
+- The three latest failures shared one Close condition: reservation refund history was hidden only after source EOF, so explicit Close before EOF replayed a repaired byte-balance error.
+- Updated the condition to suppress the recovered reservation history whenever the retained token is detached and the current refund attempt succeeded. Active ownership failures and permanent child-close diagnostics are unaffected.
+- Runtime commit: `6f6ab15d4864a6fe1481897cb4803544dd5d1d2b`. Existing regression files reused; no new test file. Go tests/gofmt pending; CI ignored.
