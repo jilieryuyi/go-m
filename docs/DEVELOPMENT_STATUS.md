@@ -7333,3 +7333,11 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Corrected the Combine cleanup-only EOF regression to inspect Value.Text() instead of comparing the quoted Value.String() representation. No new test file.
 - Source commit: 2dbb36768a51038f56d7e2b6b8257a0e5ce2ed69; test commit: 84517db76d8afcb0c87880b53f81a581f358eb84.
 - Local Go tests/gofmt remain unexecuted in this GitHub-only session; CI ignored. P10-3715: 3/4 checkpoints (75%); no test pass claimed.
+
+## 2026-12-26 — P10-3716: Preserve pending validator output and consume fused EOF retry
+
+- Validator EOF finalization now checks the child's pending-output contract before closing the child or marking the validator closed. A cleanup-only boundary retains the open validator so the next Next can publish the committed tail.
+- Filter→Project→Distinct now treats an EOF `skipChildCloseOnce` marker as a retry due on the current explicit Close; it clears the marker and actually attempts child Close, preserving the first failure for the caller.
+- Current main's Combine cleanup-only EOF test uses Value.Text() and emits a diagnostic with the text-type flag. The supplied failing output is from the older Value.String() assertion, so that result cannot validate the current main test source; synchronize the local checkout before interpreting it.
+- Commits: validator 98b8337312aa97290e1c52681f8bcac3d8cc201e; fusion 931db615886afdd9f376ed08343db9ba744af927.
+- Local Go tests/gofmt not executed in this GitHub-only session; CI ignored. P10-3716: 3/4 checkpoints (75%); no test pass claimed.
