@@ -1519,6 +1519,7 @@
 - [x] 根据 TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches 的 361 vs 240 bytes，定位回调成功后取消的边界：source normalized row 已交给 TransformColumns，但其 validating iterator 的 transient schema index 仍留在 canceled context。
 - [x] 在 TransformColumns 成功提交字段回调结果后、返回取消前，释放 source iterator 的 transient caches；保留已归一化 source row 作为 retry checkpoint，不重复执行回调。
 - [x] 根据 Window 两个失败断言核对 Close 与 Next：错误文本一致但对象身份丢失；为 Window 增加 closedResultErr，并在 Close/closed Next 使用 cacheTableIteratorResult 复用同一诊断对象。
+- [x] 扩展既有 runtime/table_transform_columns_multicontext_lifecycle_test.go：分别断言 outer/source validating iterator 的 schema index reservation 与 columnIndexes 均在取消后释放，避免只靠总字节数无法定位缓存归属。
 - [ ] 本地验证 canceled context 仅保留 240-byte normalized source row；retry context 正常完成两列回调，EOF 后各 context 退款符合断言。
 - [ ] 本地验证 Window first/second Close 与 Next-after-Close 返回同一错误对象，EOF finish 返回原始 Close error；运行相邻 Window/TransformColumns 测试、Runtime 和全仓测试，忽略 CI。
-- 状态：3/5（60%）。两个根因均已做代码修改；尚未执行 Go 测试，需以本地断言确认 accounting 与 error identity。
+- 状态：4/6（66.7%）。两个根因均已做代码修改，并补充既有多 context 测试对两层 schema cache 所有权的精确断言；尚未执行 Go 测试，需以本地断言确认 accounting 与 error identity。
