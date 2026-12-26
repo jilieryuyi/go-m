@@ -4309,7 +4309,7 @@
 - [x] Confirm the existing `TestMaterializePreservesReservationWhenRollbackRefundFails` covers the token-retention contract and retry after the aggregate balance is repaired.
 - [x] Fix both NestedJoin materialization entry points: append each returned reservation token to the existing deferred cleanup stack before checking the materialization error, covering left-side failure and right-side failure after left-side acquisition.
 - [x] Audit all five remaining `runtime/table.go` call sites (Group, AggregateTableColumn, Sort, RemoveColumns, Distinct): each currently returns immediately on Materialize error before registering or releasing a possibly-live rollback token. The success path has a later snapshot release; the error path has no owner.
-- [ ] Design a durable failure-token handoff for synchronous APIs that return only `(*Table, error)`. A local one-shot `Release` retry is insufficient if it fails again; do not discard a live token or silently `Detach` it as if cleanup succeeded. Prefer a context-owned retryable cleanup registry if its lifecycle and terminal retry boundary can be defined safely.
+- [x] Define the durable handoff boundary for synchronous APIs returning only `(*Table, error)`: the returned error must own any still-live rollback token and expose an explicit retry operation (via a small exported retryable-cleanup error interface). This avoids relying on `EvaluationContext` finalization, which does not exist and cannot be guaranteed for caller-supplied or internally-created contexts. Repeated retry failure keeps the token attached to the same error object; successful retry clears its ownership. Do not use a one-shot retry or `Detach` as a substitute.
 - [x] Extend the existing `runtime/table_materialize_reservation_rollback_test.go` with a NestedJoin regression that observes the same failed rollback token being retried by the outer cleanup stack; no new test file.
 - [ ] Add regressions for all five remaining call-site shapes after the durable handoff is designed; keep them in existing table reservation/operator test files.
 - [ ] Run gofmt, focused tests, adjacent blocking-operator lifecycle tests, and full `go test ./... -json -timeout=300s` on exact main SHA. Go execution unavailable in this GitHub session; do not claim a pass. Ignore CI.
@@ -4340,9 +4340,9 @@
 - [x] Confirm `retainedByteReservation` is deliberately tied to one `EvaluationContext`; failed `Release` preserves the token and its owner context. A context field alone is therefore not a durable handoff unless a deterministic retry boundary also exists.
 - [x] Reject a superficial one-shot second `Release` and `Detach`: persistent refund failure would still lose retry ownership, while detaching keeps the charge without proving cleanup.
 - [ ] Define the top-level evaluation finalization contract (including repeated finalization, independent cleanup errors, cancellation, and context reuse) before adding a context-owned pending-token registry. Audit every public evaluation boundary that must drain it.
-- [ ] Only after the lifecycle contract is explicit, implement the registry and migrate the five remaining synchronous materialization call sites (Group, AggregateTableColumn, Sort, RemoveColumns, Distinct), with colocated tests in existing reservation/operator test files.
+- [ ] Implement the retryable-cleanup error owner and migrate the five remaining synchronous materialization call sites (Group, AggregateTableColumn, Sort, RemoveColumns, Distinct). Also ensure NestedJoin's deferred cleanup preserves any token whose second Release attempt fails. Keep tests colocated in existing reservation/operator test files.
 - [ ] Run gofmt, focused failure-injection tests, adjacent operator lifecycle tests, and full `go test ./... -json -timeout=300s` on exact main SHA. Go execution is unavailable in this GitHub session; no pass claimed. Ignore CI.
-- Status: 3/6 checkpoints complete (50%); ownership/lifecycle audit complete, but the finalization boundary is intentionally unresolved. No production behavior changed in this checkpoint.
+- Status: 4/6 checkpoints complete (67%); the ownership boundary is now defined as error-owned retryable cleanup, while implementation, call-site regressions, and local verification remain. No production behavior changed in this checkpoint.
 
 
 ### P10-3600 — Deduplicate fused Distinct terminal errors across fail/Close (2026-12-26)
@@ -4353,3 +4353,13 @@
 - [ ] Run gofmt, the two focused tests, adjacent fused iterator lifecycle tests, and full `go test ./... -json -timeout=300s` on exact main SHA. Go execution unavailable in this GitHub session; do not claim a pass. Ignore CI.
 - Status: 3/4 checkpoints complete (75%); production fix committed, exact-main local verification pending.
 - Production commit: 734d43bacd5a13973d554a981c009f57d5304b11.
+
+
+### P10-3597 design resolution — error-owned rollback token (2026-12-26)
+
+- [x] Reject a context-owned cleanup registry as the primary handoff: `EvaluationContext` has no Close/finalize contract, and internal methods that create a context when passed nil cannot expose a deterministic caller-driven drain boundary.
+- [x] Choose the returned error as the durable owner for a failed rollback token. The synchronous API already returns an error on this path; an exported retry interface can preserve ordinary `errors.Is/As` behavior while allowing repeated cleanup attempts. A failed retry keeps the same token attached; a successful retry releases and clears it.
+- [ ] Implement the retryable error type and apply it to Group, AggregateTableColumn, Sort, RemoveColumns, and Distinct; preserve outstanding tokens when NestedJoin's deferred cleanup itself fails.
+- [ ] Add failure-injection coverage in existing `runtime/table_materialize_reservation_rollback_test.go` and adjacent reservation tests, including repeated retry failure followed by success and `errors.Is/As` preservation.
+- [ ] Run gofmt, focused tests, adjacent operator lifecycle tests, and full `go test ./... -json -timeout=300s` on exact main SHA. GitHub-only session cannot execute Go; no pass claimed. Ignore CI.
+- Status: design resolved; implementation and verification pending.
