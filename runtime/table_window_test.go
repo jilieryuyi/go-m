@@ -539,6 +539,39 @@ func TestWindowRetriesCleanupOnlyEOFWithoutPromotingItToTerminalError(t *testing
 }
 
 
+type windowDeferredCleanupEOFIterator struct {
+	closeCalls int
+	pending bool
+}
+
+func (it *windowDeferredCleanupEOFIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, joinCleanupOnlyError{err: tableIteratorDeferredCleanupError{}}
+}
+func (it *windowDeferredCleanupEOFIterator) Close() error {
+	it.closeCalls++
+	if it.closeCalls > 1 {
+		it.pending = false
+	}
+	return nil
+}
+func (it *windowDeferredCleanupEOFIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestWindowDrainsSyntheticNestedEOFDeferral(t *testing.T) {
+	child := &windowDeferredCleanupEOFIterator{pending: true}
+	iterator := &windowTableIterator{inner: child}
+
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || ok {
+		t.Fatalf("Window EOF = (ok:%t, err:%v), want clean EOF after draining synthetic deferral", ok, err)
+	}
+	if child.closeCalls != 2 || child.pending || iterator.inner != nil {
+		t.Fatalf("child cleanup: Close calls=%d pending=%t attached=%t; want 2/false/false",
+			child.closeCalls, child.pending, iterator.inner != nil)
+	}
+}
+
 func TestWindowRetainsCleanupOnlyEOFUntilExplicitCloseRetrySucceeds(t *testing.T) {
 	child := &windowCleanupOnlyEOFIterator{pending: true, failFirstClose: true}
 	iterator := &windowTableIterator{inner: child}
