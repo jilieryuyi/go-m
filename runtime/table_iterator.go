@@ -3253,6 +3253,18 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 		}
 		row, ok, err := invokeTableIteratorNextOwned(iterator, context)
 		if err != nil {
+			// EOF remains authoritative when a nested validator reports only
+			// that its Next-triggered child cleanup was deferred. Materialize
+			// owns the cursor and can advance that cleanup boundary immediately;
+			// do not fail a completed snapshot for a retryable EOF-only marker.
+			var cleanupOnlyErr joinCleanupOnlyError
+			if errors.As(err, &cleanupOnlyErr) {
+				if retryErr := invokeTableIteratorClose(iterator); retryErr == nil {
+					break
+				} else {
+					return nil, reservation, statsSnapshot, errors.Join(err, fmt.Errorf("table iterator EOF cleanup retry: %w", retryErr))
+				}
+			}
 			return nil, reservation, statsSnapshot, err
 		}
 		if !ok {
