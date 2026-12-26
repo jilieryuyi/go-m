@@ -181,7 +181,6 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 	// the first attempt; the canceled owner retains only the detached,
 	// normalized source row. EOF closes the public validator under retryOwner,
 	// so its schema index is refunded there, not retroactively from canceledOwner.
-	const sourceSchemaIndexBytes int64 = 2 * 64
 	for name, tc := range map[string]struct {
 		ctx  *EvaluationContext
 		want int64
