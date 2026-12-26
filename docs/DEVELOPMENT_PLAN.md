@@ -4600,3 +4600,12 @@
 - [x] Correct the constructor comment to state that only the outer input-column slice is independently cloned and semantic Type descriptors remain immutable shared references; this matches the 128-byte input-slot reservation plus 48-byte output-slot reservation.
 - [ ] Runtime compilation and regression execution remain pending; this GitHub-only session cannot run Go or gofmt. No pass is claimed.
 - Commit: 391c34e8351170b53cb448dd6aed5fc7ecc8f9e3.
+
+### P10-3608 follow-up 12 — diagnose Local Group lookahead ownership accounting (2026-12-26)
+
+- [x] Re-read the current Local Group state machine: a candidate is charged before the upstream published-row reservation is refunded; the candidate that crosses a group boundary remains charged as lookahead while the completed group's rows/key vector are released.
+- [x] Re-read the final-group path: when EOF is known and no lookahead candidate remains, the retained Group reservation is released as a whole; a cross-context retry transfers only the still-live retained row/key checkpoint.
+- [x] Extend the existing `runtime/table_group_retained_reservation_transfer_test.go` regression failure message to split the observed context balance into the Group retained token and the validating iterator's schema-index token, including each token's owner and relevant Group checkpoint flags. No new test file and no assertion relaxation.
+- [ ] Run `TestGroupLocalStreamingTransfersOnlyLookaheadAfterGroupCommit`, adjacent Group reservation-transfer/schema-budget tests, `go test ./runtime`, gofmt, and full `go test ./... -json -timeout=300s` on the exact main checkout. This GitHub-only session cannot execute Go; CI ignored.
+- Status: 3/4 checkpoints complete (75%). The failure now has actionable ownership diagnostics, but no actual test output with the split byte values has been supplied; no production behavior is changed or claimed fixed.
+- Diagnostic test commit: 997f6b5affd3de444c3e7922dff77d599351f715.
