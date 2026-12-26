@@ -1,3 +1,13 @@
+### P10-3806 — Make fused Distinct consume LocalGroup handoff without retrying child (2026-12-27)
+
+- [x] Re-recorded user result: 264 failures; the three visible LocalGroup/Filter-Project-Distinct tests remain unchanged after P10-3805.
+- [x] Follow-up trace found P10-3805 preserved the LocalGroup marker in the fused Close path but still fell through to closeTableIteratorOnceAttempt, so it invoked the child Close anyway. The marker probe alone was insufficient.
+- [x] Both fused Distinct Close implementations now recognize a LocalGroup-owned Next-close handoff, surface the retained cleanup diagnostic, and skip the child Close on that first explicit boundary.
+- [x] Added a helper that consumes only LocalGroup's one-shot handoff marker; descendant close provenance remains until the following explicit Close clears the chain and performs exactly one retry.
+- [ ] Run the three reported tests and nearby LocalGroup/fused Distinct lifecycle tests.
+- [ ] Run go test ./... and update progress from actual local results. Ignore CI.
+- Progress: 4/6 checkpoints (67%). Code and plan committed; tests not run in this environment.
+
 ### P10-3805 — Preserve LocalGroup EOF Close handoff through fused/public wrappers (2026-12-27)
 
 - [x] Recorded the latest user-supplied local result: 264 failures, down from 278. The three retained failures are transient source Close returning nil from the first explicit Close, duplicate source Close during repeated-failure Close attempt 1, and the same double-close after source Next failure. CI results are ignored.
