@@ -1271,7 +1271,22 @@ func (it *validatingTableIterator) finish(err error) error {
 	// Non-cleanup terminal errors and ordinary EOF still need the validator's
 	// normal Close path. Cleanup-only EOF is handled above so its retry
 	// boundary remains distinct from this Next/finish stack.
-	return it.Close()
+	closeErr := it.Close()
+	// Close consumes the marker at its entry, but this call is still part of
+	// Next's terminalization. Publish the attempt provenance after Close returns
+	// so an owning adapter does not issue a duplicate Close in the same demand.
+	it.closeAttemptedFromNext = true
+	if closeErr == nil {
+		return nil
+	}
+	// A failed Close that explicitly retains cleanup ownership is not a
+	// terminal read failure. Preserve EOF and classify the result as a
+	// cleanup-only handoff so the owner can advance a distinct retry boundary.
+	pending, stateErr := tableIteratorCleanupPendingSafely(it)
+	if pending || stateErr != nil {
+		return joinCleanupOnlyError{err: errors.Join(closeErr, stateErr)}
+	}
+	return closeErr
 }
 
 // Restored missing table iterator declarations from complete historical source.
