@@ -336,7 +336,8 @@ func (it *transformColumnsTableIterator) finish(err error) error {
 }
 
 func (it *transformColumnsTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.workingSet != nil || it.pendingResultReservation != nil
+	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
+	return childPending || childStateErr != nil || it.workingSet != nil || it.pendingResultReservation != nil
 }
 
 func (it *transformColumnsTableIterator) Close() error {
