@@ -1587,6 +1587,25 @@
 
 
 
+
+
+#### P10-3531 — Nested Close retry must discard attempt-local leaf diagnostics（2026-12-26）
+
+- [x] 根据最新 `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` 日志确认：第二次 Close 同时包含首次 leaf Close failure、首次 cleanup-state probe panic 和第二次 Close 的 completed retry diagnostic；因此 P10-3530 的 sentinel 传播修复不足以满足错误生命周期断言。
+- [x] 复核 `localGroupStreamingIterator.Close`、`validatingTableIterator.Close`、`streamJoinIterator.Close` 及 nested stats snapshot：attempt-local `pendingChildErr`、永久 `closeErr` 与 `closedResultErr` 在多层包装中存在交叉传播风险。
+- [ ] 沿每层 Close 返回值和字段写入点继续定位首次错误被提升为永久诊断的具体 wrapper；修复仅清理 attempt-local 诊断，不丢失已完成的 retryDiagnostic。
+- [ ] 复用现有 `runtime/table_join_distinct_group_budget_transfer_test.go` 用例，验证第一次 Close 包含首次 failure/probe panic，第二次只含 retryDiagnostic，第三次稳定重放 retryDiagnostic。
+- 状态：2/4（50%）。已确认错误分类/传播仍不正确，具体缓存字段来源待定位；未修改测试预期。
+
+#### P10-3532 — Join build/index reservation refund after nested retry（2026-12-26）
+
+- [x] 根据 `TestJoinDistinctGroupCloseRetriesAllReservationRefunds` 日志确认首次 Close 前 owner ledger 与 tracked tokens 均为 1026 bytes，且无 untracked charge；注入 ledger deficit 后所有 token 保持原 owner 与原 bytes，余额为 0；恢复余额后仍在 Join build（176 bytes）与 index（264 bytes）退款处失败。
+- [x] 复核 `retainedByteReservation.Release`、`releaseJoinReservation`、`streamJoinIterator.Close`、`validatingTableIterator.Close`、`localGroupStreamingIterator.Close`；失败的 Release 保留 token，Join 在 child Close 后释放自身 build/index。
+- [ ] 在每次 Close retry 的 reservation release 边界记录 owner 当前余额、token bytes、token identity 及释放结果，确认是否有同一 token 被不同 wrapper 重复拥有/释放，或 parent/child 释放顺序遗漏/重复扣账。
+- [ ] 修正具体 ownership/release 路径；保留 ledger 恢复后的完整退款断言，不跳过 Join build/index，不重置 reservation token。
+- [ ] 复用 `runtime/table_join_distinct_group_cancel_retry_test.go` 中现有回归测试，验证 retry 后 owner bytes 为 0、leaf Close 次数仍为 1。
+- 状态：2/5（40%）。证据已将问题缩小到 retry 时 Join build/index 释放前的余额变化，但还没有足够的逐 token retry 顺序日志确定唯一根因；不做推测性生产修改。
+
 #### P10-3530 — Cleanup-state probe panic must propagate as pending through wrapper Close retries（2026-12-26）
 
 - [x] 对照 `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` 与当前 `main` 的 Close 调用链，确认子 wrapper 的 cleanup-state probe 已 panic 并返回 pending 诊断后，父 wrapper 会再次递归调用 cleanup-state probe，导致同一次 Close 重入用户探针，破坏 exactly-once 诊断边界。
