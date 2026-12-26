@@ -547,3 +547,10 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Correlate the reported nested Validator failure with the early cleanup-only return path in `validatingTableIterator.next`.
 - [x] When a non-deferred parent receives cleanup-only EOF from an already-closed nested Validator, advance that nested owner's bounded EOF cleanup retries before propagating the result.
 - [ ] Re-run the three reported regressions and the full local test suite; local execution remains outstanding.
+
+
+### P10-3773 follow-up: fused Distinct cleanup-state contract
+
+- [x] Trace the repeated synthetic `child cleanup remains pending` result to fused Filter/Project/Distinct wrappers lacking `tableIteratorCleanupState` despite retaining no resources after successful Close.
+- [x] Implement cleanup-state reporting for both fused Distinct shapes, covering child ownership, pending source-row checkpoints, callback reservations, and embedded Distinct state.
+- [ ] Re-run the reported retry regression and the targeted Validator/LocalGroup tests, then the full local suite.
