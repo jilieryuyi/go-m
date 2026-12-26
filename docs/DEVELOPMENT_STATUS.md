@@ -1,3 +1,13 @@
+## 2026-12-26 — P10-3720: complete the remaining EOF control-flow paths
+
+- Latest local run still reported the same two empty-left Join failures and the NestedJoin FullOuter lazy Expand failure.
+- Join: found a second cleanup-only EOF branch in loadLeft where the child Next itself returned joinCleanupOnlyError and cleanup state was already complete. It still called Join.Close(), discarding right-tail snapshot/match tracking. It now detaches only the completed probe child, returns the diagnostic once, and leaves Join open for right-tail output.
+- Commit: 62854f6dfcc055e2f2ac3ffa5ca2ddf763d91b7f.
+- Expand: found that the clean nested EOF branch only released the current outer row and continued when nested Close returned a diagnostic. When Close succeeded normally, execution fell through into the nested-row materialization path despite having no pending nested row. The EOF branch now releases row ownership and continues unconditionally after any required cleanup retry.
+- Commit: 90007c44c05cc8d93e23355177e04027ae0087e1.
+- The existing regression tests directly cover empty-left FullOuter/RightAnti and a FullOuter NestedJoin with an empty nested table followed by a right-only nested row. No test expectation was weakened.
+- Tests have not been run in this GitHub-only environment. Re-run the exact reported cases and inspect any new failures.
+
 ## 2026-12-26 — P10-3720 final classification guard
 
 - Tightened Expand's nested Next error branch once more: the retry/local-EOF path is now selected when the conservative cleanup-state probe reports pending, OR when the returned error itself carries joinCleanupOnlyError or ErrTableRetainedResourceCleanup. This prevents a wrapper's inconsistent/optimistic state probe from overriding an explicit cleanup-only result.
