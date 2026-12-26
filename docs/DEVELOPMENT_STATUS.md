@@ -5798,3 +5798,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Corrected the TransformColumns multi-context EOF accounting assertion. The callback-canceled context already refunded both schema indexes and retains the detached 233-byte normalized source row; EOF closes the public validator under `retryOwner`, so its schema-index refund belongs to retryOwner, not canceledOwner. Updated existing test only. Commits `73a927f`, `97fdb81`.
 - Hardened `statsTableIterator.Next`: at clean EOF, inspect nested iterator cleanup state and surface a retained LastN/source Close failure as the EOF Next error instead of returning clean EOF while a child cleanup owner still reports failure. Commit `1500542`.
 - These changes are based on static source/test tracing. No local Go tests or gofmt were run; CI ignored. Need rerun the three reported tests on the synchronized main branch.
+
+
+## 2026-12-26 continuation — stats EOF close ordering
+
+- Static tracing of `TestTableIterateWithStatsCapturesLastNPendingChildCloseError` found an ordering hole in the previous stats fix: `statsTableIterator.Next` inspected nested cleanup state before its final `inner.Close()` attempt. A pending source Close failure first exposed by that final attempt could therefore be captured as `CloseError` while the same EOF `Next` still returned nil.
+- Reordered the terminal path: transient errors still return without closing; terminal/EOF paths now attempt `inner.Close()` first, then inspect nested cleanup state, record the resulting `Next` error, and finish stats. Read errors remain primary and are not overwritten by cleanup diagnostics.
+- Commit: `158746d850615bd295da02e4eca5275c5e6d4b63`.
+- The prior root/child transfer fix and TransformColumns EOF-accounting test correction remain in `main` (`3bb443d`, `73a927f`, `97fdb81`).
+- No local Go tests or gofmt were run; CI ignored. The three reported tests still require a fresh run against the updated main HEAD.
