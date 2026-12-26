@@ -5790,3 +5790,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Strengthened the existing `TestLazyRenameColumnsRetriesPendingRowAfterByteBudgetFailure` to require the expected outer validating wrapper and assert that a raw pending row has no row reservation, schema-index token, or cached column index. No new test file.
 - Commits: `7163feb` (runtime fix), `242667d` (regression assertions).
 - Local Go tests and gofmt have not been run in this GitHub-only session; the 96-byte balance and cross-context retry remain unverified. CI ignored.
+
+
+## 2026-12-26 continuation — root/child transfer and EOF cleanup accounting
+
+- Fixed `transferTableIteratorRetainedReservations`: the root public validating cursor's schema index now remains in its creating EvaluationContext for both pending and ordinary handoffs; nested validators under ExpandList/ExpandTable still transfer with the retained child subtree. This matches `TestTransferRetainedReservationsTraversesExpandAdapters`. Commit `3bb443d`.
+- Corrected the TransformColumns multi-context EOF accounting assertion. The callback-canceled context already refunded both schema indexes and retains the detached 233-byte normalized source row; EOF closes the public validator under `retryOwner`, so its schema-index refund belongs to retryOwner, not canceledOwner. Updated existing test only. Commits `73a927f`, `97fdb81`.
+- Hardened `statsTableIterator.Next`: at clean EOF, inspect nested iterator cleanup state and surface a retained LastN/source Close failure as the EOF Next error instead of returning clean EOF while a child cleanup owner still reports failure. Commit `1500542`.
+- These changes are based on static source/test tracing. No local Go tests or gofmt were run; CI ignored. Need rerun the three reported tests on the synchronized main branch.
