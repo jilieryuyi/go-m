@@ -550,3 +550,54 @@ func TestStreamJoinIndexAdmissionFailureRetriesAcrossMultipleContexts(t *testing
 		t.Fatalf("third context bytes after Close=%d, want escaped output charge 72", got)
 	}
 }
+
+
+func TestStreamJoinReservationTransferAcrossOwnersIsAtomic(t *testing.T) {
+	firstOwner := NewEvaluationContextWithLimits(nil, 100, 256)
+	secondOwner := NewEvaluationContextWithLimits(nil, 100, 256)
+	tooSmall := NewEvaluationContextWithLimits(nil, 100, 95)
+	first := newRetainedByteReservation(firstOwner)
+	second := newRetainedByteReservation(secondOwner)
+	if err := first.Reserve(64); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Reserve(32); err != nil {
+		t.Fatal(err)
+	}
+	join := &streamJoinIterator{
+		materializedRightReservation: first,
+		indexReservation: second,
+	}
+
+	if err := join.transferRetainedReservations(tooSmall); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Join transfer to undersized destination error=%v, want ErrEvaluationByteLimit", err)
+	}
+	if first.Context() != firstOwner || second.Context() != secondOwner {
+		t.Fatal("failed Join transfer changed a reservation owner")
+	}
+	if firstOwner.BytesConsumed() != 64 || secondOwner.BytesConsumed() != 32 || tooSmall.BytesConsumed() != 0 {
+		t.Fatalf("balances after failed Join transfer: first=%d second=%d destination=%d, want 64/32/0",
+			firstOwner.BytesConsumed(), secondOwner.BytesConsumed(), tooSmall.BytesConsumed())
+	}
+
+	destination := NewEvaluationContextWithLimits(nil, 100, 128)
+	if err := join.transferRetainedReservations(destination); err != nil {
+		t.Fatalf("retry Join transfer: %v", err)
+	}
+	if first.Context() != destination || second.Context() != destination {
+		t.Fatal("successful Join transfer did not update every reservation owner")
+	}
+	if firstOwner.BytesConsumed() != 0 || secondOwner.BytesConsumed() != 0 || destination.BytesConsumed() != 96 {
+		t.Fatalf("balances after successful Join transfer: first=%d second=%d destination=%d, want 0/0/96",
+			firstOwner.BytesConsumed(), secondOwner.BytesConsumed(), destination.BytesConsumed())
+	}
+	if err := first.Release(); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Release(); err != nil {
+		t.Fatal(err)
+	}
+	if destination.BytesConsumed() != 0 {
+		t.Fatalf("destination retained %d bytes after Join releases, want 0", destination.BytesConsumed())
+	}
+}
