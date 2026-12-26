@@ -433,22 +433,39 @@ func TestLazyRenameColumnsRetriesPendingRowAfterByteBudgetFailure(t *testing.T) 
 		}
 		outer, outerOK := iterator.(*validatingTableIterator)
 		var outerIndex, outerPending, transformWorking, sourceIndex, sourcePublished int64
+		var nestedIndex, nestedPending, nestedPublished int64
 		var transformOwned, sourcePending bool
+		var inspect func(TableRowIterator)
+		inspect = func(current TableRowIterator) {
+			switch nested := current.(type) {
+			case *validatingTableIterator:
+				nestedIndex += reservationSize(nested.indexReservation)
+				nestedPending += reservationSize(nested.pendingRowReservation)
+				nestedPublished += reservationSize(nested.publishedRowReservation)
+				inspect(nested.inner)
+			case *transformTableIterator:
+				transformOwned = transformOwned || nested.pendingSourceRowOwned
+				if nested.workingSet != nil { transformWorking += reservationSize(nested.workingSet.reservation) }
+				inspect(nested.inner)
+			case *deferredTableIterator:
+				inspect(nested.inner)
+			}
+		}
 		if outerOK {
 			outerIndex = reservationSize(outer.indexReservation)
-			if outer.pendingRowReservation != nil { outerPending = outer.pendingRowReservation.Bytes() }
+			outerPending = reservationSize(outer.pendingRowReservation)
 			if transform, ok := outer.inner.(*transformTableIterator); ok {
-				transformOwned = transform.pendingSourceRowOwned
-				if transform.workingSet != nil && transform.workingSet.reservation != nil { transformWorking = transform.workingSet.reservation.Bytes() }
 				if source, ok := transform.inner.(*validatingTableIterator); ok {
 					sourceIndex = reservationSize(source.indexReservation)
 					sourcePublished = reservationSize(source.publishedRowReservation)
 					sourcePending = source.hasPendingRow
 				}
 			}
+			inspect(outer)
 		}
-		t.Fatalf("first context retained %d bytes after failed rename row; want schema-only 96 (outer=%t outerIndex=%d outerPending=%d transformWorking=%d transformOwnsSource=%t sourceIndex=%d sourcePublished=%d sourcePending=%t)",
-			got, outerOK, outerIndex, outerPending, transformWorking, transformOwned, sourceIndex, sourcePublished, sourcePending)
+		t.Fatalf("first context retained %d bytes after failed rename row; want schema-only 96 (outer=%t outerIndex=%d outerPending=%d transformWorking=%d transformOwnsSource=%t sourceIndex=%d sourcePublished=%d sourcePending=%t subtree-index=%d subtree-pending=%d subtree-published=%d)",
+			got, outerOK, outerIndex, outerPending, transformWorking, transformOwned, sourceIndex, sourcePublished, sourcePending,
+			nestedIndex, nestedPending, nestedPublished)
 	}
 
 	retry := NewEvaluationContextWithLimits(nil, 10, 4096)
