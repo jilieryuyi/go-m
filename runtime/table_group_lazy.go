@@ -199,6 +199,7 @@ func (it *groupLazyIterator) Close() error {
 	// released its materialized-plan references. Keep that ownership handle
 	// until cleanup completes, and allow repeated Close to retry it.
 	var childCleanupErr error
+	var reservationCleanupErr error
 	if it.inner != nil {
 		if err := invokeTableIteratorClose(it.inner); err != nil {
 			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
@@ -232,14 +233,17 @@ func (it *groupLazyIterator) Close() error {
 			it.sourceIterator = nil
 		}
 	}
+	// Reservation refunds are attempt-local, unlike completed child-close
+	// diagnostics. Keep failed tokens attached so a later Close can retry, but
+	// do not turn a repaired accounting mismatch into permanent close history.
 	if it.sourceReservation != nil {
 		if err := it.sourceReservation.Release(); err != nil {
-			it.closeErr = appendTableIteratorCloseError(it.closeErr, fmt.Errorf("Table.Group source reservation release: %w", err))
+			reservationCleanupErr = errors.Join(reservationCleanupErr, fmt.Errorf("%w: Table.Group source reservation release: %w", ErrTableRetainedResourceCleanup, err))
 		} else { it.sourceReservation = nil }
 	}
 	if it.materializedReservation != nil {
 		if err := it.materializedReservation.Release(); err != nil {
-			it.closeErr = appendTableIteratorCloseError(it.closeErr, fmt.Errorf("Table.Group materialized reservation release: %w", err))
+			reservationCleanupErr = errors.Join(reservationCleanupErr, fmt.Errorf("%w: Table.Group materialized reservation release: %w", ErrTableRetainedResourceCleanup, err))
 		} else { it.materializedReservation = nil }
 	}
 	it.materialized = nil
@@ -262,7 +266,7 @@ func (it *groupLazyIterator) Close() error {
 	// behind caller cancellation. A later successful Close refreshes the
 	// cached result and clears the resolved pending diagnostic.
 	it.pendingChildErr = childCleanupErr
-	return cacheTableIteratorResult(&it.closedResultErr, errors.Join(it.closeErr, childCleanupErr))
+	return cacheTableIteratorResult(&it.closedResultErr, errors.Join(it.closeErr, childCleanupErr, reservationCleanupErr))
 }
 
 func (it *groupLazyIterator) tableIteratorCleanupPending() bool {
