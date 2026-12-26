@@ -1,3 +1,13 @@
+## 2026-12-26 — P10-3663: Reconcile recovered-refund diagnostic failures
+
+- User supplied three failures: completed Equality diagnostic polluted by recovered LocalGroup refund marker; direct recovered-diagnostic hook unexpectedly nil; LocalGroup retry Close unexpectedly retained recovered marker.
+- Fetched remote main at `8b15671ff1c7a4410bd0c8d23e5d73320a8b39a1` and inspected `runtime/table_group_lazy.go`, `runtime/table_group_local_key_equality_retry_test.go`, `runtime/table_group_local_streaming_close_error_test.go`, and `runtime/table_iterator_test.go`.
+- The current direct `localGroupStreamingIterator.Close` return is a join of `terminalReservationErr`, `closeErr`, current Equality/child errors, and current `reservationCleanupErr`; it does not call or append the recovered reservation marker. The parent-only hook is separate.
+- The current `recoveredReservationReleaseDiagnostic` returns the stable marker for a detached token when refund history exists. That is exactly the state created by `TestLocalGroupRecoveredRefundFilteringPreservesIndependentCleanupCause`, so the reported nil result cannot be produced by the fetched implementation.
+- Therefore the three reported results indicate the test runner is not executing the same source snapshot as remote main, or has local modifications. A speculative runtime patch could regress the explicit contract that repaired refund history is parent-filterable but not a direct Close failure.
+- No source or test changes made. Next required evidence: runner `git rev-parse HEAD`, `git status --short`, and exact current source for LocalGroup Close/recovered diagnostic hooks and their callers.
+- P10-3663: 5/7 (71.4%). CI ignored; GitHub-only workspace cannot execute gofmt or Go tests; no test pass claimed.
+
 ## 2026-12-26 — P10-3662: Advance nested Group cleanup after deferred Close
 
 - Reconciled the persistent retry failures: the first LocalGroup Close may be consumed by its one-shot deferral because an owned descendant still carries a Next-triggered Close marker. The next explicit Close then reaches nested wrappers with stale markers and can defer again, so leaf reservation tokens (including the 176/264/298-byte tokens in the 1026-byte regression) are not retried.
