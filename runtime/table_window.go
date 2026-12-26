@@ -113,7 +113,7 @@ func (it *windowTableIterator) finish(err error) error {
 		// A clean source EOF followed by a nil-but-incomplete child Close is
 		// durable EOF with a retryable cleanup diagnostic. Preserve that
 		// distinction for every parent pipeline wrapper.
-		return joinCleanupOnlyError{err: closeErr}
+		return joinCleanupOnlyError{err: errors.Join(closeErr, closeAttemptErr)}
 	}
 	return nil
 }
