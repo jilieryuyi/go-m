@@ -64,7 +64,7 @@ func TestGroupLocalStreamingRollsBackInputSchemaWhenOutputBudgetFails(t *testing
 	source := newExtendedSchemaSnapshotTable(t, nil)
 	ctx := NewEvaluationContextWithLimits(nil, 100, 363)
 	if _, err := source.GroupLocalStreamingWithContext(ctx, []string{"payload"}, nil); !errors.Is(err, ErrEvaluationByteLimit) {
-		t.Fatalf("GroupLocalStreaming with 175-byte budget error = %v, want byte limit", err)
+		t.Fatalf("GroupLocalStreaming with 363-byte budget error = %v, want byte limit", err)
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("GroupLocalStreaming retained %d bytes after output-schema rejection, want complete input-schema rollback", got)
