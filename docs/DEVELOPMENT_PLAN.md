@@ -5027,3 +5027,15 @@
 - [x] No additional impossible nested-Equality origin budget or source-level runtime defect was established in this static pass; make no speculative runtime or assertion changes.
 - [ ] Executable acceptance remains required: run focused Group/Equality retry tests, `gofmt`, and full `go test ./... -json -timeout=300s` from a clean checkout at current `main`. This container has Go 1.23.2 but no checkout at `/tmp/go-m`; earlier clone attempts failed DNS resolution for `github.com`. No local test or formatting result is available. Ignore CI.
 - Status: adjacent static audit complete; test acceptance blocked on a synchronized local checkout (3/4 checkpoints, 75%).
+
+
+
+### P10-3608 follow-up 55 — cross-operator retained-reservation handoff audit (2026-12-26)
+
+- [x] Re-fetch current `main` and inspect Group's retained-row handoff implementation: `rechargeRetainedRows` leaves token ownership unchanged on failed transfer, records the attempt-local diagnostic, and clears it only after a successful transfer.
+- [x] Inspect the shared retained-reservation implementation: multi-token handoff deduplicates tokens, acquires token locks in a stable pointer order, aggregates charges by source context, and delegates to the all-or-nothing context transfer before changing token owners.
+- [x] Cross-check Group→Distinct and Group→Join cleanup ownership tests. Their independently damaged 64/96-byte ledgers intentionally exercise separate retry phases; nested child ownership remains attached until cleanup completes, and already-completed source Close is not replayed.
+- [x] Cross-check Join nested-key Equality cancellation and pending Equality reservation transfer tests. The completed-comparison cancellation checkpoint and 144-byte three-token handoff fixture agree with the current ownership protocol.
+- [x] No additional source-level defect was established in these adjacent paths; do not change runtime behavior or weaken tests without a reproducible counterexample.
+- [ ] Executable acceptance is still outstanding: focused tests, `gofmt`, and full `go test ./... -json -timeout=300s` must run locally against synchronized current `main`. This environment still lacks a checkout and cannot resolve `github.com` for cloning; no test or formatting pass is claimed. Ignore CI.
+- Status: cross-operator static audit complete; executable acceptance blocked on local checkout (5/6 checkpoints, 83%).
