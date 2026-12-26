@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -700,10 +701,11 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 		t.Fatal("failed to inject owner ledger deficit")
 	}
 	releasePhase := "first-close-with-empty-ledger"
+	var releaseTrace []string
 	restoreReleaseObserver := setRetainedByteReservationReleaseObserver(func(observation retainedByteReservationReleaseObservation) {
-		t.Logf("reservation Release phase=%s token=%p owner=%p bytes=%d balance=%d->%d err=%v owner-now=%d",
+		releaseTrace = append(releaseTrace, fmt.Sprintf("reservation Release phase=%s token=%p owner=%p bytes=%d balance=%d->%d err=%v owner-now=%d",
 			releasePhase, observation.reservation, observation.context, observation.bytes,
-			observation.before, observation.after, observation.err, owner.BytesConsumed())
+			observation.before, observation.after, observation.err, owner.BytesConsumed()))
 	})
 	defer restoreReleaseObserver()
 	firstCloseErr := iterator.Close()
@@ -724,7 +726,7 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 	releasePhase = "restored-ledger-retry"
 	t.Logf("begin retry token ledger=%d", owner.BytesConsumed())
 	retryCloseErr := iterator.Close()
-	logJoinDistinctGroupCloseDiagnostics(t, "after-ledger-restoration-retry", iterator)
+	t.Logf("reservation Release trace:\n%s", strings.Join(releaseTrace, "\n"))
 	if retryCloseErr != nil {
 		t.Fatalf("Close after ledger restoration: %v", retryCloseErr)
 	}
