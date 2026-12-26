@@ -840,8 +840,8 @@ func logJoinDistinctGroupCloseDiagnostics(t *testing.T, label string, iterator T
 				label, path, it.closeErr, it.pendingChildErr, it.closedResultErr, it.terminalErr, it.indexReleaseErr, it.pendingRowReleaseErr)
 			visit(path+".inner", it.inner)
 		case *localGroupStreamingIterator:
-			t.Logf("%s %s group: close=%v pending-child=%v closed-result=%v terminal=%v reservation-release=%v",
-				label, path, it.closeErr, it.pendingChildErr, it.closedResultErr, it.terminalErr, it.reservationReleaseErr)
+			t.Logf("%s %s group: close=%v pending-child=%v closed-result=%v terminal=%v reservation-release=%v reservation-history=%v",
+				label, path, it.closeErr, it.pendingChildErr, it.closedResultErr, it.terminalErr, it.reservationReleaseErr, it.reservationReleaseHistoryErr)
 			visit(path+".inner", it.inner)
 		case *distinctTableIterator:
 			t.Logf("%s %s distinct: close=%v pending-child=%v closed-result=%v terminal=%v resource-release=%v",
