@@ -647,8 +647,8 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 
 	}
 	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	// A child may replay the same terminal Next error from its own Close.
-	// That is not a cleanup failure at this layer: Next already delivered it.
+	// Keep the operation failure separate from cleanup-attempt failures.
+	// It remains visible on Close and closed Next after cleanup is repaired.
 	if it.terminalErr != nil {
 		it.closeErr = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
 		it.pendingChildErr = removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr)
