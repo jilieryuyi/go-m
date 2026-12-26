@@ -1,12 +1,12 @@
 ### P10-3683 — Reconcile fused Close retry provenance and LocalGroup refund history (2026-12-26)
 
 - [x] Reproduce the reported expectations against the existing fused Project/Filter/Distinct and LocalGroup lifecycle paths; keep all regression coverage in the existing runtime test files.
-- [x] In both fused pipeline orders, defer child cleanup from terminal Next propagation whenever the child still owns retryable cleanup, including when a validating wrapper hides descendant close provenance.
+- [x] In both fused pipeline orders, retain the child-close deferral across terminal Next propagation and the first explicit Close; the second explicit Close clears descendant provenance and reaches the source retry.
 - [x] At EOF, preserve a child's already-attempted cleanup for the caller's explicit Close boundary rather than consuming a second attempt in the same Next propagation.
-- [x] Keep descendant Next-close provenance intact when the outer validating iterator begins an explicit retry; consume only the validator's own deferral so the semantic LocalGroup/fused owner can distinguish EOF cleanup from terminal source-read failure.
+- [x] Make the validating iterator distinguish EOF from terminal source-read failure: EOF retries on the first explicit Close, while terminal read cleanup preserves one additional explicit-Close deferral before the second retry.
 - [x] Record the recovered-refund relationship at the first explicit LocalGroup Close that publishes both a reservation-release failure and a pending child cleanup; do not wait for the later retry, when the original pending-child snapshot may already have changed.
 - [ ] Re-run the two Filter-Project-Distinct close-count regressions and the LocalGroup closed-Next refund-diagnostic regression; then run adjacent Distinct/Group lifecycle tests and the full Go suite on the exact main SHA. Ignore CI.
-- Status: 4/5 checkpoints (80%). Source changes committed; local Go/gofmt execution unavailable in this GitHub-only session. No test pass claimed.
+- Status: 5/6 checkpoints (83%). Source changes committed; local Go/gofmt execution unavailable in this GitHub-only session. No test pass claimed.
 
 ### P10-3682 — Separate Next-triggered cleanup deferrals from explicit Close retries (2026-12-26)
 
