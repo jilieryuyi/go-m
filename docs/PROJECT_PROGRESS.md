@@ -4092,3 +4092,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Made failed cross-context Group handoff attempt-local while retry remains possible; a successful retry no longer leaks the old transfer error into EOF. Explicit Close before retry still retains the abandoned handoff diagnostic.
 - Updated the existing reservation-transfer test to verify the repaired source ledger before retry. No new test file.
 - P10-3608 follow-up 13: 4/5 checkpoints (80%); exact-main gofmt, focused tests, and full suite remain pending. CI ignored.
+
+## 2026-12-26 — Local Group partial schema rollback regression
+
+- Added a 175-byte boundary case proving an admitted 128-byte input schema is fully refunded when the 48-byte output schema cannot be reserved.
+- Asserted that a repaired retained-reservation handoff clears stale attempt and Close diagnostics before clean EOF.
+- Tests remain colocated in the existing Group schema-budget and retained-reservation test files.
+- P10-3608 follow-up 14: 3/4 checkpoints (75%); exact-main gofmt, focused tests, and full suite pending. CI ignored.
