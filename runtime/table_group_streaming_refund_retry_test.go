@@ -39,6 +39,12 @@ func TestLocalGroupStreamingCloseRetriesActiveGroupRefund(t *testing.T) {
 		t.Fatal("completed group references were not cleared after the result boundary")
 	}
 
+	if err := iterator.Close(); err == nil || !errors.Is(err, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("Close while refund is still pending: %v, want retained-resource cleanup error", err)
+	}
+	if iterator.retainedReservation != reservation {
+		t.Fatal("failed Close retry lost the retained reservation owner")
+	}
 	if err := ctx.consumeBytes(retainedBytes); err != nil {
 		t.Fatalf("repair byte accounting: %v", err)
 	}
