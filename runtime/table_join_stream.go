@@ -1274,7 +1274,19 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 		}
 		var cleanupErr joinCleanupOnlyError
 		if errors.As(resultErr, &cleanupErr) {
-			return
+			// A cleanup-only error is retryable only while the probe child
+			// still owns unfinished cleanup. If EOF detached the child and
+			// recorded leftCloseComplete, the diagnostic is completed and
+			// terminal: close the Join now so build snapshots and index
+			// reservations are released, then replay the stable diagnostic
+			// from the closed iterator. Keeping the cleanup-only wrapper in
+			// resultErr must not accidentally turn a completed child Close
+			// into an indefinitely open Join.
+			completedProbeClose := it.leftDone && it.left == nil &&
+				it.leftCloseComplete && it.pendingChildErr == nil
+			if !completedProbeClose {
+				return
+			}
 		}
 		// Context-scoped failures are retryable throughout the join, not just
 		// while building the right-side index. Probe-key evaluation and
