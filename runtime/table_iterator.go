@@ -4386,7 +4386,7 @@ func (it *projectDistinctTableIterator) Close() error {
 		it.distinct.nodeID = ""
 		it.stats = nil
 	}
-	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
 	if it.inner == nil {
 		// Child Close has completed its reservation cleanup, including a
 		// pending or published source row retained by this fused iterator.
