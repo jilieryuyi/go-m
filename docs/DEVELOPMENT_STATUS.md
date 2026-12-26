@@ -7000,3 +7000,11 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - The existing test fake implements the reservation-specific recovered-diagnostic hook. The shared close helper removes that marker from parent cached errors after child detachment/retry.
 - The newly supplied failure still prints the old contextual byte-balance error. It therefore appears to come from a stale/different checkout or test binary. No runtime/test edits were made based on this mismatched report.
 - P10-3625 added. Need failing runner HEAD and source status plus a rerun against current main. This GitHub-only workspace cannot execute Go tests; no pass claimed. CI ignored.
+
+## 2026-12-26 — P10-3626: Distinct and LocalGroup recovered refund diagnostics
+
+- New failures isolate two concrete defects. First, Distinct cleared its current refund error after a successful retry but retained no completed-history marker, so fused Filter/Project/Distinct Close returned only the unrelated child diagnostic. Second, LocalGroup's parent hook exposed only its stable post-retry marker, while parent caches contained the original contextual refund error from the failed attempt; the two values could not match for filtering.
+- Updated `distinctTableIterator.releaseState()` to preserve the original refund history and emit a stable `ErrTableRetainedResourceCleanup` recovery marker after the token is released. Added a narrow recovered-reservation hook that exposes both representations for parent filtering.
+- Updated LocalGroup's narrow hook to expose both its original failed refund diagnostic and its stable recovery marker. Its direct Close behavior remains unchanged.
+- Commits: `594c7891664cf9546f03c70b983fb85a58f9f648` (LocalGroup hook), `d34f616dc93512ff09e29af7b314f21cee4fa8a8` (Distinct recovery history).
+- The GitHub-only workspace cannot execute Go tests or gofmt. No tests are claimed passing; CI ignored. Next: run the supplied three tests and adjacent cleanup tests against the new main SHA.
