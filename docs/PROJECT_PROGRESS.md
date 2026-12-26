@@ -4894,3 +4894,10 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Unpivot now closes its child before refunding a parent-held source row, matching the ownership contract exercised by the existing post-child-close release regression.
 - A failed refund remains attached for the next explicit Close; a successful refund can advance a child cleanup boundary that was pending only because the row remained published.
 - Local Go tests/gofmt not executable in this GitHub-only session; CI ignored. P10-3714: 3/4 checkpoints (75%).
+
+## 2026-12-26 — P10-3715: Restore Unpivot row-refund boundary; correct Combine assertion
+
+- Unpivot now attempts source-row refund before child Close. Failed refunds retain the independent row owner for a later explicit Close; child Close still runs during the first attempt. This avoids treating the parent's outstanding row token as a child cleanup failure and preserves the existing post-child-close retry semantics.
+- The Combine cleanup-only EOF regression now checks the unquoted text payload through Value.Text(), avoiding a false negative caused by Value.String() formatting.
+- Source commit: 2dbb36768a51038f56d7e2b6b8257a0e5ce2ed69; test commit: 84517db76d8afcb0c87880b53f81a581f358eb84. No new test file.
+- Go execution/gofmt not available in this session; CI ignored. P10-3715: 3/4 checkpoints (75%); no test pass claimed.
