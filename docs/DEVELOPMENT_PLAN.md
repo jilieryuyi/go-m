@@ -4396,3 +4396,9 @@
 
 - [x] Add explicit `false` values to the eight non-fused iterator builder literals after extending the anonymous struct with `closeExcludesTerminal`; preserve `true` for the two fused Distinct cases.
 - [ ] Run `gofmt`, the focused iterator test, and full `go test ./... -json -timeout=300s` on the resulting main SHA. GitHub-only session cannot execute Go; no pass claimed. CI ignored.
+
+
+### 2026-12-26 — keyed iterator test builder literals
+
+- [x] Replace positional builder entries with keyed fields so optional `closeExcludesTerminal` no longer depends on positional arity; preserve the fused Distinct cleanup-only contract explicitly.
+- [ ] Run gofmt, focused iterator tests, and full `go test ./... -json -timeout=300s` on this main revision. GitHub-only session cannot execute Go; no pass claimed. CI ignored.
