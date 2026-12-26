@@ -7497,3 +7497,14 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Commits: `fdbc244f5261a2aaa104265e560f4d9ea5f94b63` (statistics retry loop), `6e49367a341b9188abc5fc17c72d0a6e38b35948` (statistics error import), `2b10b88a57384eedfb1f8c84420f0897c02c042e` (probe-close diagnostic ordering), `c5571b585edba25f9c6250494da4dba7e092e817` (completed-close state marker).
 - No new test file was added; the three reported tests already exercise the affected paths. Static source review only: this environment cannot run Go tests or gofmt. Run the two statistics regressions, `TestStreamJoinEOFCompletedProbeCloseFailureRemainsObservable`, the broader Join statistics/stream tests, then the full suite locally. CI remains ignored; no test pass is claimed.
 - Status: implementation committed and statically reviewed; executable verification pending.
+
+
+## 2026-12-26 — P10-3727: Retry statistics EOF cleanup at the owner boundary and preserve discovered-EOF diagnostics
+
+- Follow-up inspection of P10-3726 found a distinct StreamJoin path: when leftDone was first established inside loadLeft, a completed child Close diagnostic was returned once but leftCloseComplete was not set. The next demand could therefore publish a right-tail row before replaying that diagnostic. Set the completion marker immediately when the close helper detaches the child.
+- Added TestStreamJoinDiscoveredEOFCompletedProbeCloseDiagnosticPrecedesRightTail beside the existing StreamJoin EOF diagnostic test. It covers EOF discovered during the same Next call, not only an iterator constructed with leftDone=true.
+- Statistics collection now also checks retained cleanup state after its explicit EOF Close. If EOF is durable and cleanup is still pending (including adapters that expose only the cleanup-state contract with a plain Close error), it advances the shared bounded EOF cleanup retry. Completed diagnostics with no pending ownership remain visible.
+- Added TestCollectTableJoinStatisticsRetriesEOFChildCleanup in the existing statistics test file with a child whose first Close returns nil but explicitly retains cleanup, then completes on the retry.
+- Commits: 82e418dd57c46b5f07aee14dc856c24b797f6550 (StreamJoin state marker), 4ed2be61c822bd533ab6f9609c2db37a3e174841 (discovered-EOF regression), 8630712790c56362daf14aa0a201e476f02b393a and d8d4866b7e4f12a327db85f1638ffb9c60033066 (statistics EOF cleanup retry), a6538317ffa6fc956709dd18fe271190b8bbb868 and 29ea572926048a2a8c23a9aecefe54baac78c2a7 (statistics regression).
+- Static review only; no local Go test/gofmt execution is available. Run the three reported tests plus the two new regressions on the exact latest main checkout, then the Join statistics and StreamJoin test groups. CI remains ignored; no test pass is claimed.
+- Status: implementation and focused regression coverage committed; executable verification pending.
