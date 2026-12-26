@@ -4867,3 +4867,9 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Retry Combine input cleanup before moving to the next input; preserve the child owner if cleanup remains pending.
 - Make FillUp Close diagnostics attempt-local and add regressions in existing runtime modules.
 - Go tests/gofmt unavailable; CI ignored. P10-3710: 3/4 checkpoints (75%).
+
+
+## 2026-12-26 — P10-3711: Verify Combine advances after cleanup-only EOF
+
+- Added a deterministic cleanup-only EOF source and asserted Combine resumes with the next input row after cleanup retry.
+- Go tests/gofmt unavailable; CI ignored. P10-3711: 3/4 checkpoints (75%).

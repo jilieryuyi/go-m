@@ -530,8 +530,26 @@ func TestExpandListAndUnpivotRetryOwnedRowRefundAfterChildClose(t *testing.T) {
 }
 
 
+type p3710CleanupOnlyEOFIterator struct {
+	pending bool
+	closeCalls int
+}
+func (it *p3710CleanupOnlyEOFIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, joinCleanupOnlyError{err: errors.New("injected EOF cleanup boundary")}
+}
+func (it *p3710CleanupOnlyEOFIterator) Close() error {
+	it.closeCalls++
+	it.pending = false
+	return nil
+}
+func (it *p3710CleanupOnlyEOFIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
 func TestCombineCleanupOnlyEOFAdvancesToNextInput(t *testing.T) {
-	first, err := TableFromRecords([]Value{mustRecord(t, RecordField{Name: "value", Value: TextValue("first")})})
+	first, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		return &p3710CleanupOnlyEOFIterator{pending: true}, nil
+	})
 	if err != nil { t.Fatal(err) }
 	second, err := TableFromRecords([]Value{mustRecord(t, RecordField{Name: "value", Value: TextValue("second")})})
 	if err != nil { t.Fatal(err) }
@@ -542,17 +560,11 @@ func TestCombineCleanupOnlyEOFAdvancesToNextInput(t *testing.T) {
 	iterator, err := combined.Iterate()
 	if err != nil { t.Fatal(err) }
 	defer iterator.Close()
-	rows := 0
-	for {
-		row, hasRow, nextErr := iterator.Next(NewEvaluationContext())
-		if nextErr != nil { t.Fatalf("Next row %d: %v", rows, nextErr) }
-		if !hasRow { break }
-		value, found, fieldErr := row.Field("value")
-		if fieldErr != nil || !found { t.Fatalf("row %d value found=%t err=%v", rows, found, fieldErr) }
-		want := "first"
-		if rows == 1 { want = "second" }
-		if value.String() != want { t.Fatalf("row %d value=%v, want %q", rows, value, want) }
-		rows++
+	row, hasRow, nextErr := iterator.Next(NewEvaluationContext())
+	if nextErr != nil || !hasRow { t.Fatalf("Next = (ok=%t, err=%v), want second input row", hasRow, nextErr) }
+	value, found := row.Field("value")
+	if !found || value.String() != "second" { t.Fatalf("row value=(%v, found=%t), want second", value, found) }
+	if _, hasRow, nextErr = iterator.Next(NewEvaluationContext()); nextErr != nil || hasRow {
+		t.Fatalf("terminal Next = (ok=%t, err=%v), want clean EOF", hasRow, nextErr)
 	}
-	if rows != 2 { t.Fatalf("Combine rows=%d, want 2", rows) }
 }

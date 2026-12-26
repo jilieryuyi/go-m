@@ -6629,3 +6629,11 @@
 - [x] Add focused regressions in existing Join retry and pipeline composition test modules.
 - [ ] Run focused FullOuter Join, Combine composition, standard transformation pipeline, FillUp cleanup retry, and full Go suite. Ignore CI.
 - Status: 3/4 checkpoints (75%); source and regression committed, Go validation pending.
+
+
+### P10-3711 — Strengthen cleanup-only Combine regression (2026-12-26)
+
+- [x] Replace the ordinary-input smoke test with a deterministic lazy input whose first Next returns cleanup-only EOF and whose Close clears its pending state.
+- [x] Assert Combine retries that input's cleanup, advances to the next input, publishes its row, and reaches clean EOF.
+- [ ] Run focused Go tests and the full runtime suite. Go execution unavailable here; ignore CI.
+- Status: 3/4 checkpoints (75%); regression strengthened, local Go validation pending.

@@ -7299,3 +7299,9 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Table.Combine retries a cleanup-only EOF for its current input before advancing to the next input. FillUp's close retry diagnostic is reset per attempt.
 - Added focused regressions to existing runtime test modules. Go execution/gofmt unavailable; CI ignored.
 - P10-3710: 3/4 checkpoints (75%).
+
+
+## 2026-12-26 — P10-3711: Strengthen Combine EOF regression
+
+- Replaced the ordinary Combine smoke test with an injected cleanup-only EOF source. The test now verifies successful cleanup retry, advancement to the next input, and clean terminal EOF.
+- Go tests/gofmt unavailable; CI ignored. P10-3711: 3/4 checkpoints (75%).
