@@ -4085,3 +4085,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 
 - Added coverage for source Next failure combined with iterator Close failure, including error preservation and zero-byte rollback.
 - P10-3585: 2/3 checkpoints (67%); exact-SHA gofmt, focused tests, and full suite pending. CI ignored.
+
+## 2026-12-26 — Local Group schema budget and retained handoff retry
+
+- Corrected Local Group input schema accounting to reserve the full retained schema snapshot, restoring the 128-byte input plus 48-byte output total (176 bytes) and the 127-byte rejection boundary.
+- Made failed cross-context Group handoff attempt-local while retry remains possible; a successful retry no longer leaks the old transfer error into EOF. Explicit Close before retry still retains the abandoned handoff diagnostic.
+- Updated the existing reservation-transfer test to verify the repaired source ledger before retry. No new test file.
+- P10-3608 follow-up 13: 4/5 checkpoints (80%); exact-main gofmt, focused tests, and full suite remain pending. CI ignored.
