@@ -1,3 +1,10 @@
+### P10-3672 — Normalize LocalGroup Next close-error statements after reported parser failures (2026-12-26)
+
+- [x] Verify the current `main` HEAD and inspect all three reported LocalGroup Next close sites in `runtime/table_group_lazy.go`.
+- [x] Rewrite the three short `if closeErr := it.Close(); closeErr != nil` initializers as explicit `closeErr := it.Close()` statements followed by `if closeErr != nil`, preserving control flow and cleanup provenance.
+- [ ] Verify compilation with `gofmt` and `go test ./runtime`, then run the full `go test ./... -json -timeout=300s` on the exact updated main SHA. Reconcile any remaining source/runner SHA mismatch before further runtime edits.
+- Status: 2/3 checkpoints (66.7%). Source normalization committed; this GitHub-only session cannot execute Go or gofmt. No compile/test pass claimed. CI ignored.
+
 ### P10-3671 — Separate active Next-close provenance from persistent retry markers (2026-12-26)
 
 - [x] Reproduce the provenance ambiguity: `closeAttemptedFromNext` remains set after Next returns and therefore cannot identify the source of a later explicit Close retry.
