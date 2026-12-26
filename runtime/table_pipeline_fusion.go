@@ -374,7 +374,10 @@ func (it *filterProjectDistinctTableIterator) tableIteratorRecoveredReservationC
 	if it == nil {
 		return nil
 	}
-	return it.distinct.recoveredReservationCloseDiagnostic(it.closeErr)
+	if it.inner == nil {
+		return it.distinct.recoveredReservationCloseDiagnostic(it.closeErr)
+	}
+	return it.distinct.recoveredReservationCloseDiagnostic(nil)
 }
 
 // filterThenProjectDistinctTableIterator fuses Filter -> Project -> Distinct.
@@ -677,5 +680,8 @@ func (it *filterThenProjectDistinctTableIterator) tableIteratorRecoveredReservat
 	if it == nil {
 		return nil
 	}
-	return it.distinct.recoveredReservationCloseDiagnostic(it.closeErr)
+	if it.inner == nil {
+		return it.distinct.recoveredReservationCloseDiagnostic(it.closeErr)
+	}
+	return it.distinct.recoveredReservationCloseDiagnostic(nil)
 }
