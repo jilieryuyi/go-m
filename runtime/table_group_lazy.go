@@ -1183,7 +1183,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// Preserve refund history only when an explicit Close left a child cleanup
 	// pending; completed child diagnostics alone do not make refunds durable.
 	if it.reservationReleaseEverFailed && !closedSnapshotWasNextClose &&
-		it.closedResultErr != nil && it.pendingChildErr != nil &&
+		it.pendingChildErr != nil &&
 		(it.inner != nil || (it.candidateEquality != nil && it.candidateEquality.hasPendingCleanup())) {
 		// An explicit Close followed by closed Next publishes a durable
 		// refund diagnostic. A Next-triggered Close is different: its caller
