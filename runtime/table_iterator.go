@@ -1325,6 +1325,66 @@ func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
 	return ok && owner.tableIteratorCloseAttempted()
 }
 
+// clearTableIteratorCloseAttemptedFromNext starts a new explicit cleanup
+// attempt throughout an owned iterator chain. A Next-triggered Close has
+// already consumed its one-shot child deferral before publishing this marker;
+// leaving descendant markers set makes each ancestor defer the same explicit
+// retry again, so retained reservations are never reached.
+func clearTableIteratorCloseAttemptedFromNext(iterator TableRowIterator) {
+	if iterator == nil { return }
+	switch it := iterator.(type) {
+	case *validatingTableIterator:
+		it.closeAttemptedFromNext = false
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *conditionTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *windowTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *filterTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *transformTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *projectFilterTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *filterProjectTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *fusedFilterTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *lastNTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *deferredTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *transformColumnsTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *expandListColumnIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *expandTableColumnIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.outer)
+		clearTableIteratorCloseAttemptedFromNext(it.nested)
+	case *groupLazyIterator:
+		it.closeAttemptedFromNext = false
+		clearTableIteratorCloseAttemptedFromNext(it.sourceIterator)
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *localGroupStreamingIterator:
+		it.closeAttemptedFromNext = false
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *filterThenProjectDistinctTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *filterProjectDistinctTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *projectDistinctTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *distinctTableIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *streamJoinIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.left)
+	default:
+		if owner, ok := iterator.(interface{ tableIteratorClearCloseAttemptedFromNext() }); ok {
+			owner.tableIteratorClearCloseAttemptedFromNext()
+		}
+	}
+}
+
 // tableIteratorStableTerminalError returns the original terminal Next error,
 // preferring the innermost validating wrapper so attempt-local Close failures
 // do not become part of the stable source-read diagnostic.
@@ -1474,7 +1534,9 @@ func (it *validatingTableIterator) releaseTransientCaches() error {
 }
 
 func (it *validatingTableIterator) Close() error {
+	wasNextClose := it.closeAttemptedFromNext
 	it.closeAttemptedFromNext = false
+	if wasNextClose { clearTableIteratorCloseAttemptedFromNext(it.inner) }
 	// Explicit Close is a fresh cleanup attempt. A previous snapshot may contain
 	// an attempt-local child failure that this call is about to repair.
 	it.closedResultErr = nil
