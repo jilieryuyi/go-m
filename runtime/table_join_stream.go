@@ -1236,8 +1236,10 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 			// The probe Close diagnostic is complete. Finalize Join-owned build
 			// and index reservations before publishing the stable EOF result.
 			_ = it.Close()
-			closeErr := joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", it.closeErr)}
-			it.closedResultErr = cacheTableIteratorResult(&it.closedResultErr, closeErr)
+			aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, it.closeCleanupErr)
+			if aggregate != nil {
+				it.closedResultErr = joinCleanupOnlyError{err: aggregate}
+			}
 			return Value{}, false, it.closedResultErr
 		}
 	}
@@ -1246,8 +1248,9 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 		// The previous attempt may have detached the child but returned before
 		// Join-owned reservations were finalized; close them before replay.
 		_ = it.Close()
-		if it.closedResultErr == nil {
-			it.closedResultErr = joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", it.closeErr)}
+		aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, it.closeCleanupErr)
+		if aggregate != nil {
+			it.closedResultErr = joinCleanupOnlyError{err: aggregate}
 		}
 		return Value{}, false, it.closedResultErr
 	}
