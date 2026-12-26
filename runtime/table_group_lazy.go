@@ -1084,10 +1084,13 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 // iterator should not turn that recovered, now-complete child cleanup into a
 // permanent failure of the whole pipeline Close.
 func (it *localGroupStreamingIterator) recoveredReservationReleaseDiagnostic() error {
-	if it.retainedReservation != nil || it.reservationReleaseHistoryErr == nil {
+	if it.retainedReservation != nil {
 		return nil
 	}
-	return fmt.Errorf("%w: prior group retained reservation release recovered", ErrTableRetainedResourceCleanup)
+	// Return the original completed refund failure so a parent that cached
+	// that exact Close attempt can remove it after this child is detached.
+	// Direct Close callers do not replay recovered history as a new failure.
+	return it.reservationReleaseHistoryErr
 }
 
 func (it *localGroupStreamingIterator) tableIteratorRecoveredCloseDiagnostic() error {
@@ -1228,12 +1231,11 @@ func (it *localGroupStreamingIterator) Close() error {
 	historyErr := it.reservationReleaseHistoryErr
 	terminalReservationErr := it.terminalReservationErr
 	if it.retainedReservation == nil && it.reservationReleaseErr == nil {
-		// A successful refund retry resolves the byte-balance cause, but the
-		// explicit Close history must still report that cleanup previously
-		// failed. Keep only the stable cleanup category: replaying the original
-		// accounting mismatch would falsely imply that the reservation is
-		// still pending.
-		historyErr = it.recoveredReservationReleaseDiagnostic()
+		// A successful refund retry completes cleanup. Keep the original
+		// failure available through tableIteratorRecoveredCloseDiagnostic so
+		// a parent can remove its cached copy, but do not replay it as a new
+		// failure from this now-clean Close call.
+		historyErr = nil
 		terminalReservationErr = nil
 	}
 	return joinTableIteratorCloseErrors(terminalReservationErr, it.closeErr, historyErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
