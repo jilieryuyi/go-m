@@ -346,7 +346,6 @@ func (t *Table) GroupLazyWithComparerAndContext(context *EvaluationContext, keys
 	grouped.planDetails = fmt.Sprintf("kind=%s, keys=[%s], aggregations=%d", groupKindName(kind), strings.Join(keyCopy, ","), len(aggregationCopy))
 	grouped.planSources = []*Table{t}
 	grouped.columnLineage = buildGroupColumnLineage(keyCopy, aggregationCopy)
-	schemaReservation.Detach()
 	return grouped, nil
 }
 
@@ -467,6 +466,7 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 	grouped.planDetails = fmt.Sprintf("local-streaming, keys=%s, aggregations=%d", strings.Join(keyCopy, ","), len(aggregationCopy))
 	grouped.planSources = []*Table{t}
 	grouped.columnLineage = buildGroupColumnLineage(keyCopy, aggregationCopy)
+	schemaReservation.Detach()
 	return grouped, nil
 }
 
