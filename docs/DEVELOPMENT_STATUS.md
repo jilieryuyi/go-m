@@ -1,3 +1,14 @@
+## 2026-12-26 — P10-3665: Fix duplicate Source.Close on first explicit LocalGroup retry
+
+- Re-traced `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` through `filterProjectDistinctTableIterator.fail`, LocalGroup Close, and `hasTableIteratorCloseAttempted`.
+- Root cause: LocalGroup Close cleared descendant Next-close markers whenever `wasNextClose` was true, before checking whether the child needed its one-shot deferral. Thus the first explicit Close after Next-triggered cleanup erased the evidence and called the child/source Close a second time.
+- Corrected LocalGroup so descendant markers are cleared only when `deferredChildCloseOnce` indicates the caller is retrying after LocalGroup itself already consumed the deferral boundary. The first explicit Close now preserves the child marker and defers; the next explicit Close clears stale markers and proceeds with cleanup.
+- Commits: `c5462a869a82f3d6a2c2cc0b60c5fd9534f1e85b` (behavior change), `8b8e3f8c7225c4ac4a8108dac0246a704330c4f2` (remove obsolete variable).
+- Prior related LocalGroup recovered-refund diagnostic correction: `fb293f42272340a4ec834da2ec7bcca46cea91aa`.
+- Reused existing regression `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; no new test file added.
+- Validation remains pending: no local Go toolchain/checkout in this GitHub-only session; no gofmt or tests executed; CI ignored.
+- P10-3665: 4/5 (80%).
+
 ## 2026-12-26 — P10-3664: Preserve published refund diagnostics and investigate duplicate source Close
 
 - User reported: Group→Filter→Project→Distinct source Close called twice on first explicit Close after source Next failure; LocalGroup lost the retained-refund category alongside a completed Equality diagnostic; and a closed-Next snapshot lost its historical refund category after retry.
