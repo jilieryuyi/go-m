@@ -4305,3 +4305,8 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Rechecked main at 8267d1a5276d33cc7de5aaf9326e5d1ef875d453 before attempting validation.
 - The runtime has a Go toolchain but no repository checkout; outbound DNS prevents cloning github.com. No focused/full Go test or gofmt result can be produced in this environment.
 - P10-3624 remains source/test complete with executable validation pending. No speculative source edits; CI ignored.
+## 2026-12-26 — P10-3625: repeated LocalGroup failure source reconciliation
+
+- Checked current main HEAD 1fb1911dbea21f07c2a2c1822cbbc8d81338568e: LocalGroup's post-refund Close diagnostic is now a stable recovered marker; the prior raw byte-balance error is not replayed.
+- The recovered-reservation fake and shared close filtering hook are aligned in the current test/source blobs. The supplied report still shows the obsolete raw byte-balance message, so it does not match these blobs.
+- P10-3625 added; request failing runner SHA and source status before further runtime edits. Go tests unavailable in this GitHub-only environment; no pass claimed. CI ignored.
