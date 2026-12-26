@@ -4054,4 +4054,4 @@
 - [x] Add `distinctTableIterator.transferRetainedResources` to submit callback tuple tokens and the index token to the existing deduplicating multi-owner transaction together. Keep the subsequent zero-delta resource call for its existing statistics/resource path.
 - [x] Extend the existing transfer-failure regression to assert callback-token owners remain unchanged on rejection and all migrate on successful retry. No new test file.
 - [ ] Run the focused regression, related Distinct/fusion tests, `gofmt`, and `go test ./...` locally against the resulting main SHA. The connected GitHub workspace cannot execute Go commands; no test pass is claimed. Ignore CI.
-- Status: 4/5 checkpoints complete (80%); source and colocated regression committed, local verification pending.
+- Status: 4/5 checkpoints complete (80%); source and colocated regression committed as `b43d2b3247b335053a292dc01e22af0817957420`, local verification pending.
