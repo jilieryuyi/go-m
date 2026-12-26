@@ -561,3 +561,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Allow a parent Validator to retry a nested Validator that has published a cleanup-only EOF handoff before setting `closed`.
 - [x] Make the first caller-issued `Close` after a Next-triggered deferred cleanup advance the retained child when the prior attempt left a pending diagnostic; preserve the one-shot skip only during the originating Next unwind.
 - [ ] Verify repeated EOF Close failures, source-Next-failure cleanup retry, and nested Validator EOF retry on the user's local checkout; then rerun the full local suite.
+
+
+### P10-3774 — Remove duplicate fused Distinct cleanup-state methods (2026-12-27)
+
+- [x] Reproduce the reported compile failure from the current main source: both `filterProjectDistinctTableIterator` and `filterThenProjectDistinctTableIterator` declared `tableIteratorCleanupPending` twice in `runtime/table_pipeline_fusion.go`.
+- [x] Compare both implementations and retain the later, more complete implementation, which checks child cleanup state, pending row/projection checkpoints, Distinct reservations/equality state, and callback reservations.
+- [x] Remove only the earlier simplified duplicate declarations; preserve the existing tests in their current runtime test files and do not add test files.
+- [ ] Run `gofmt` on the changed Go file and compile/test the runtime package from a local checkout at the resulting main commit.
+- [ ] Run the focused fused Distinct cleanup/Close retry tests, adjacent Validator and LocalGroup cleanup retry tests, then `go test ./... -json -timeout=300s` locally. Ignore CI; record only locally executed results.
+- Progress: 3/5 checkpoints (60%); compile-blocking duplicate declarations removed and committed, but no Go execution is available through this GitHub editing interface. No test pass is claimed.
