@@ -755,3 +755,18 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] If the local checkout matches this HEAD, trace the first deterministic failure through its concrete iterator chain and add/extend the regression in the existing runtime test file before changing lifecycle logic.
 - [ ] Run gofmt, the focused EOF/Validator/LocalGroup cleanup tests, and the full local `go test ./... -json -timeout=300s`; ignore CI and record only locally executed results.
 - Progress: 4/7 checkpoints (57%). Remote source reconciliation is complete; local failure reproduction and runtime verification remain outstanding because this GitHub editing interface cannot execute Go commands. No test pass is claimed.
+
+
+
+### P10-3787 — Audit nested Validator deferred-EOF retry ownership (2026-12-27)
+
+- [x] Refresh current main and confirm HEAD `539dd7a3461076d1c748d44f1ce2dd2c2aef4323`; no production changes were made in this audit.
+- [x] Re-read `validatingTableIterator.deferChildCloseAfterAttempt`, `finish`, and `Close`. The helper's early return when `pendingChildErr != nil` is real, but it is not sufficient evidence of a defect: it intentionally prevents re-arming the same wrapper's one-shot skip marker during a distinct retry.
+- [x] Trace the direct nested-Validator regression contract in `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF`: parent and child validators wrap a leaf configured for two transient Close failures; clean EOF requires exactly three leaf Close attempts, no retained ownership, and both validator child pointers detached.
+- [x] Re-read `TestValidatingEOFRetryReachesNestedRetainedSource`: a nil-but-pending leaf must surface `ErrTableRetainedResourceCleanup` after the first Close and only be retried by the distinct EOF cleanup boundary. Do not conflate this with concrete Close errors, which follow the bounded nested retry path.
+- [x] Re-read `TestFusedDistinctEOFRetryReachesNestedValidatingSource`: both fusion orders assert outer and fused handoffs before public Close, preserve the fused marker after the first explicit Close, and reach the leaf on the second explicit Close.
+- [x] Confirm the existing tests already provide discriminating assertions for leaf call counts, owner markers, pending state, and detachment. Keep additions in `runtime/table_iterator_test.go` and the existing fused-pipeline test file; no new test file is justified.
+- [ ] Obtain the exact local checkout SHA/worktree diff and the full current failing output. Compare local HEAD with the main SHA above before attributing any supplied failure to current code.
+- [ ] On an exact matching checkout, run only the three nested/fused EOF regressions first. If the three-close nested case fails, capture parent/child marker and pending-error state at each internal retry boundary; if only the fused public-Close case fails, capture fused marker state before/after each Close. Do not change the early-return rule without this trace.
+- [ ] Run adjacent LocalGroup/Validator cleanup tests, gofmt on any changed files, then the full local `go test ./... -json -timeout=300s`. Ignore CI and record only commands actually run.
+- Progress: 6/9 checkpoints (67%). Static ownership/test-contract audit complete; local checkout reconciliation, runtime reproduction, and validation remain outstanding. No production fix or test pass is claimed.
