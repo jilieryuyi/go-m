@@ -136,3 +136,13 @@
 - Window EOF now removes a synthetic deferred marker from a nested stats snapshot when the same marker is still represented by the current pending-child attempt. This prevents an attempt-local marker from being promoted into durable `closeErr`, allowing a later successful explicit Close to return nil.
 - Commits: `87096e0019d8629e289d6a79a5e356ddc81602f5` (Validating pending-state evidence), `8d4b09e279bdadee4151ecb7de786f2df0ad254a` (Window marker lifetime).
 - P10-3729 remains 5/6 (83%). No local gofmt or Go tests were run; no test pass is claimed. CI remains ignored.
+
+
+## 2026-12-27 — P10-3729 follow-up: legacy cleanup-state fallback at EOF
+
+- Latest local failure: `runtime/table_iterator_test.go:11537`, `TestValidatingIteratorRetainsEOFChildWithoutCloseAttemptMarker`; `finish(nil)` returned nil instead of a retained-cleanup diagnostic. The fixture represents a child with an explicit boolean `tableIteratorCleanupPending()` contract, an already-pending cleanup state, and no Close-attempt marker.
+- Root cause: the EOF handoff path depended on the recursive safe-probe result to recognize pending state. That path could fail to preserve the immediate child's legacy boolean cleanup contract, so the validator proceeded as though EOF cleanup had completed and detached the child.
+- Added `tableIteratorCleanupPendingForEOF` in `runtime/table_iterator.go`: it first uses the recursive safe probe (preserving probe errors and conservative pending results), then falls back to the immediate child's explicit legacy boolean state when the recursive probe reports no pending state. EOF handoff and post-Close pending checks now share this compatibility helper. Children with no cleanup-state contract retain first-Close behavior.
+- The regression already exists in the shared `runtime/table_iterator_test.go`; no new test file or duplicated fixture was added.
+- Commit: `b4bf324c866081c99335aa75c2938bc450747c14` (runtime compatibility fix).
+- P10-3729 remains 5/6 (83%): the final checkpoint is local gofmt, the focused validator EOF regressions, adjacent Window/fused cleanup tests, and `go test ./... -json -timeout=300s`. This GitHub-only editing session cannot execute Go tests or gofmt; the fix is not locally verified and no test pass is claimed. CI remains ignored.
