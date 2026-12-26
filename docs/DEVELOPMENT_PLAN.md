@@ -5127,3 +5127,12 @@
 - [x] Add `TestTransferRetainedReservationsTraversesNestedEqualityIteratorsAtomically` covering Local Group, Distinct, and Join. Each case rejects an 80-byte aggregate in a 64-byte destination without moving either 32-byte frame or 48-byte child token, then retries successfully into an 80-byte destination and releases both.
 - [ ] Run gofmt, the new three-operator atomicity regression, Group/Distinct/Join nested-equality retry suites, adjacent reservation handoff tests, and full `go test ./... -json -timeout=300s` against exact HEAD. No local checkout is available; formatting and executable tests were not run. Ignore CI.
 - Status: implementation and regression coverage committed (3/4, 75%); exact-HEAD executable validation pending. Latest main HEAD before this documentation update: `93ebc49c4684c1ece5737fe29d939e379c630884`. Whole-project completion estimate unchanged.
+
+
+### P10-3608 follow-up 65 — Align Local Group output-budget tests and preserve terminal error identity (2026-12-26)
+
+- [x] Fix GroupLazy closed-result construction: combine terminal and cleanup causes with `tableIteratorClosedError` rather than unconditional `errors.Join`, preserving the original terminal error object when it is the only cause while retaining joined diagnostics when cleanup also failed.
+- [x] Correct both Local Group output-row budget regressions to exercise the public `validatingTableIterator` boundary. The Group operator computes and returns its completed row; the validator owns row-budget admission and retains the normalized pending row when admission fails. Tests now assert that wrapper checkpoint and retry it across undersized/sufficient contexts without repeating aggregation.
+- [x] Reconcile the reported failures: direct calls to `localGroupStreamingIterator.Next` bypass the public row-budget owner and therefore correctly do not produce `ErrEvaluationRowLimit`; repeated GroupLazy Next now replays the exact terminal error when no independent cleanup cause exists.
+- [ ] Run gofmt, both Local Group output-budget tests, GroupLazy permanent initialization failure and source/cleanup replay tests, nested Equality handoff regressions, and full `go test ./... -json -timeout=300s` against exact HEAD. No local checkout is available; formatting and executable tests were not run. Ignore CI.
+- Status: code and focused test corrections committed (3/4, 75%); exact-HEAD executable validation pending. Latest main HEAD before this documentation update: `ef08aa82adf1dff71cc863c1160e325bdbaddbf6`. Whole-project completion estimate unchanged.
