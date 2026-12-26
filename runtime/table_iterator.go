@@ -881,14 +881,13 @@ func (it *validatingTableIterator) finish(err error) error {
 	it.deferChildCloseAfterAttempt(err)
 	closeErr := it.Close()
 	if err == nil && closeErr != nil {
-		// EOF is durable even when closing the exhausted child fails. Mark the
-		// cleanup diagnostic explicitly so a parent operator can retain this
-		// validator and retry Close on a later demand instead of treating the
-		// failure as a terminal read error and closing the same child twice.
-		pending, stateErr := tableIteratorCleanupPendingSafely(it)
-		if pending || stateErr != nil {
-			return joinCleanupOnlyError{err: errors.Join(closeErr, stateErr)}
-		}
+		// EOF is durable whenever the child returned no row. A Close error is
+		// therefore a cleanup diagnostic even when cleanup has completed and
+		// only a stable historical cause remains. Preserve the marker through
+		// every validator layer so parent streaming operators can publish an
+		// already-completed row before reporting the diagnostic.
+		_, stateErr := tableIteratorCleanupPendingSafely(it)
+		return joinCleanupOnlyError{err: errors.Join(closeErr, stateErr)}
 	}
 	return closeErr
 }
