@@ -58,7 +58,16 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 	// been memoized and after releasing its own mutex. Multiple failed readers
 	// may arrive concurrently, so closeIterator serializes attempts and retains
 	// the source until its cleanup state reports completion.
-	generator.retryCleanup = closeIterator
+	generator.retryCleanup = func() error {
+		closeMu.Lock()
+		defer closeMu.Unlock()
+		// The first Close may have been initiated while propagating Next's
+		// terminal error. A generator retry is a new cleanup attempt, not the
+		// caller-facing first Close boundary: clear the stale Next provenance
+		// throughout the owned chain so validators reach the retained source.
+		clearTableIteratorCloseAttemptedFromNext(iterator)
+		return closeTableIteratorOnceAttempt(&iterator, &closeErr)
+	}
 
 	generator.next = func(callCtx *EvaluationContext, index int64) (Value, bool, error) {
 		if callCtx == nil {
