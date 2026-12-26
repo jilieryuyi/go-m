@@ -355,11 +355,21 @@ func TestFusedDistinctEOFRetryReachesNestedValidatingSource(t *testing.T) {
 				t.Fatalf("after EOF Next: child Close calls=%d pending=%t, want 1/true", child.calls, child.pending)
 			}
 
-			if err := retryTableIteratorEOFCleanup(root, nextErr); err != nil {
-				t.Fatalf("EOF cleanup retry=%v, want nil", err)
+			// Exercise the public Close retry contract rather than relying on
+			// the materializer's bounded retry helper. The fused wrapper may
+			// consume one deferred boundary before the next Close reaches source.
+			firstCloseErr := root.Close()
+			if firstCloseErr == nil || !errors.Is(firstCloseErr, ErrTableRetainedResourceCleanup) {
+				t.Fatalf("first explicit Close=%v, want retained cleanup diagnostic", firstCloseErr)
+			}
+			if child.calls != 1 || !child.pending {
+				t.Fatalf("after first explicit Close: child Close calls=%d pending=%t, want 1/true", child.calls, child.pending)
+			}
+			if err := root.Close(); err != nil {
+				t.Fatalf("second explicit Close=%v, want nil after cleanup completes", err)
 			}
 			if child.calls != 2 || child.pending {
-				t.Fatalf("after EOF retry: child Close calls=%d pending=%t, want 2/false", child.calls, child.pending)
+				t.Fatalf("after second explicit Close: child Close calls=%d pending=%t, want 2/false", child.calls, child.pending)
 			}
 			if state := root.(tableIteratorCleanupState); state.tableIteratorCleanupPending() {
 				t.Fatal("fused root retained ownership after EOF cleanup completed")
