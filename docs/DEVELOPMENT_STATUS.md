@@ -1,3 +1,11 @@
+## 2026-12-27 — P10-3734 follow-up 2: retry at the actual nested cleanup boundary
+
+- Latest user run: 296 failures; the three visible failures remain the nested validating EOF cases.
+- Source tracing identified a control-flow gap: when a nested validator's Next returns `joinCleanupOnlyError`, the parent Next error branch returns immediately, so the parent's `finish` retry logic cannot run. The previous retry logic was therefore unreachable for the concrete nested failure path.
+- Move bounded retry to that cleanup-only propagation boundary, and only for a nested validating iterator with a Next-triggered Close marker plus a concrete child Close diagnostic. Synthetic pending-only diagnostics remain deferred to the caller's next explicit cleanup boundary.
+- Remove the unconditional pre-Close cleanup-state probe in `finish`; for iterators without a cleanup-state interface it reports pending conservatively and could manufacture a synthetic error before the first real Close. The post-Close probe remains responsible for detecting retained ownership.
+- Validation: source review only; no Go runtime/gofmt available via GitHub. CI ignored. Re-run the three exact tests and full suite locally.
+
 ## 2026-12-27 — P10-3734 follow-up: preserve deferred EOF Close boundaries
 
 - Latest user run: 297 failures. The remaining visible iterator failures exposed an over-eager retry in the P10-3734 bounded nested EOF drain.

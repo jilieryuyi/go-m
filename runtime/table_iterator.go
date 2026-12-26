@@ -1069,75 +1069,6 @@ func (it *validatingTableIterator) finish(err error) error {
 			return joinCleanupOnlyError{err: deferredCleanupErr}
 		}
 	}
-	if err == nil && it.inner != nil {
-		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-		if pending || stateErr != nil {
-			deferredCleanupErr = stateErr
-			if deferredCleanupErr == nil {
-				deferredCleanupErr = fmt.Errorf("%w: child cleanup remains pending", ErrTableRetainedResourceCleanup)
-			}
-
-			// A nested validating child may already have attempted EOF Close
-			// during its own Next. Drain that explicit cleanup owner here, just
-			// as Expand does for a nested cursor: each Close is a distinct retry
-			// boundary, and the parent must not mistake a child's one deferred
-			// attempt for permanent EOF cleanup failure. Unknown wrappers remain
-			// conservative: without an explicit ownership probe, make only the
-			// normal single Close attempt below and preserve its original cause.
-			// Only drain a nested validator when its own Next-triggered EOF
-			// Close already failed with a concrete child diagnostic. A child
-			// that merely reports pending after a nil Close (the deferred-close
-			// contract) must remain pending for the caller's next explicit
-			// cleanup boundary; retrying it here would consume that boundary.
-			nestedCloseFailed := false
-			if nested, ok := it.inner.(*validatingTableIterator); ok &&
-				hasTableIteratorCloseAttempted(nested) &&
-				nested.pendingChildErr != nil &&
-				!errors.Is(nested.pendingChildErr, ErrTableRetainedResourceCleanup) {
-				nestedCloseFailed = true
-			}
-			if nestedCloseFailed && stateErr == nil {
-				const maxNestedEOFCleanupRetries = 64
-				var retryErr error
-				for attempt := 0; attempt < maxNestedEOFCleanupRetries; attempt++ {
-					pending, stateErr = tableIteratorCleanupPendingSafely(it.inner)
-					if stateErr != nil {
-						deferredCleanupErr = errors.Join(retryErr, stateErr)
-						break
-					}
-					if !pending {
-						deferredCleanupErr = nil
-						break
-					}
-					it.skipChildCloseOnce = false
-					clearTableIteratorCloseAttemptedFromNext(it.inner)
-					retryErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
-					if it.inner == nil {
-						// A completed Close diagnostic is durable history, not
-						// pending cleanup. closeErr owns that diagnostic now.
-						deferredCleanupErr = nil
-						break
-					}
-					if attempt == maxNestedEOFCleanupRetries-1 {
-						deferredCleanupErr = errors.Join(
-							retryErr,
-							fmt.Errorf("%w: child cleanup remains pending after %d retries", ErrTableRetainedResourceCleanup, maxNestedEOFCleanupRetries),
-						)
-					}
-				}
-				if deferredCleanupErr == nil {
-					it.pendingChildErr = nil
-					it.skipChildCloseOnce = false
-				}
-			}
-			if deferredCleanupErr != nil {
-				// Do not issue another child Close in this same Next after the
-				// bounded retry loop has left ownership pending.
-				it.skipChildCloseOnce = true
-				it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, deferredCleanupErr)
-			}
-		}
-	}
 
 	closeErr := it.Close()
 	it.closeAttemptedFromNext = true
@@ -1282,6 +1213,28 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 					// or explicit Close is the distinct retry attempt.
 					it.closeAttemptedFromNext = true
 				}
+			}
+			if errors.As(err, &cleanupOnlyErr) {
+				// A nested validator can report a concrete failed EOF Close
+				// from its Next call. The parent is now the owner of the next
+				// cleanup boundary: advance that nested chain until it settles.
+				// Do not do this for a synthetic pending-only diagnostic; a nil
+				// Close that intentionally deferred cleanup belongs to the
+				// caller's next explicit retry.
+				if nested, ok := it.inner.(*validatingTableIterator); ok &&
+					hasTableIteratorCloseAttempted(nested) &&
+					nested.pendingChildErr != nil &&
+					!errors.Is(nested.pendingChildErr, ErrTableRetainedResourceCleanup) {
+					if retryErr := retryTableIteratorEOFCleanup(nested, err); retryErr == nil {
+						it.pendingChildErr = nil
+						it.skipChildCloseOnce = false
+						clearTableIteratorCloseAttemptedFromNext(nested)
+						return Value{}, false, it.finish(nil)
+					} else {
+						err = retryErr
+					}
+				}
+				it.deferChildCloseAfterAttempt(err)
 			}
 			if errors.As(err, &cleanupOnlyErr) || isTransientEvaluationError(err) || tableIteratorHasRetryableNextError(it.inner) {
 				// A retry may use a different evaluation context. Drop this
