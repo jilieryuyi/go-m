@@ -231,10 +231,10 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				// preserve the handoff for the caller's explicit Close.
 				pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 				if pending || stateErr != nil {
-					// Retain the child and publish a cleanup-only handoff, but
-					// consume the first caller Close only when the descendant chain
-					// actually attempted Close during Next. Pending state alone is
-					// not proof that a Close boundary has already been crossed.
+					// Publish this fused owner's distinct cleanup boundary
+					// independently of descendant Close provenance. The first
+					// explicit caller Close consumes this handoff; the following
+					// Close advances the retained child cleanup attempt.
 					diagnostic := error(tableIteratorDeferredCleanupError{})
 					if stateErr != nil {
 						diagnostic = errors.Join(diagnostic, stateErr)
@@ -629,9 +629,10 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					if stateErr != nil {
 						diagnostic = errors.Join(diagnostic, stateErr)
 					}
-					// Retained state publishes the handoff, while only actual
-					// descendant Close-attempt provenance may defer caller Close.
-					// Otherwise the first explicit Close must reach the child.
+					// Publish this fused owner's distinct cleanup boundary
+					// independently of descendant Close provenance. The first
+					// explicit caller Close consumes this handoff; the following
+					// Close advances the retained child cleanup attempt.
 					it.skipChildCloseOnce = true
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
 					return Value{}, false, joinCleanupOnlyError{err: diagnostic}
