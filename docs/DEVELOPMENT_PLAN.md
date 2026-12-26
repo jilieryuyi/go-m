@@ -40,6 +40,7 @@
 - [x] Preserve transitive child Close ownership in validating and unfused Filter wrappers while keeping cleanup-pending probes tied to real child work and local reservations; a retained pointer alone is not pending cleanup.
 - [x] Apply the same separation of Close ownership from pending-cleanup state to Project→Filter, Filter→Project, Transform, Project→Distinct, and Distinct wrappers.
 - [x] Preserve child detachment responsibility in deferred EOF wrappers and both Filter/Project/Distinct fusion orders without treating a completed retained child as pending cleanup.
+- [x] When a pure synthetic EOF handoff reaches an ancestor with a recorded Next-triggered child Close boundary, drain that nested boundary through the bounded retry helper instead of returning the marker at the public EOF boundary.
 - [x] Reconcile cleanup probes with the regression contract: retained child pointers must not imply pending cleanup; nested validating children must forward their actual cleanup state while preserving local reservations.
 - [x] Preserve detached child Close causes independently from terminal read causes in both fused Distinct stats branches, including nested terminal Join causes; add the regression to the existing stats test file.
 - [ ] Run gofmt, the focused validator EOF regressions, adjacent Window/fused cleanup tests, and the local full suite; ignore all CI results.
