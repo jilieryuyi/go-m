@@ -306,3 +306,11 @@
 - The two reported fused Distinct probes were already changed on main in commit `75a9b8b7752f3dd2b2f301f6f689d352f47f964b`: their pending-state methods no longer count a retained child pointer as pending. The current main source still has that logic. If those two failures persist after syncing this commit, capture the exact local HEAD and rerun the focused test; the reported result may be from a checkout predating that change.
 - Commit: `391c0ea373d4052e481ddabe7880a82aa0a25505`.
 - No local gofmt or Go tests were run in this environment. P10-3729 remains 5/6 pending local focused and full-suite verification; CI results are ignored.
+
+## 2026-12-27 — P10-3729 follow-up: semantic adapter cleanup probes
+
+- Continued the ownership-versus-pending audit beyond fused Distinct. Found two semantic adapters whose cleanup probes still treated a retained child pointer as pending even when the child explicitly reported completed cleanup: `expandListColumnIterator` and `transformColumnsTableIterator`.
+- Updated both probes to use `tableIteratorCleanupPendingSafely(inner)`, preserving conservative behavior for children without a cleanup-state contract and propagating probe failures, while continuing to account for each adapter's own working sets, list cursor, pending-row owner, and output reservation.
+- Added focused zero-state child regressions to the existing ExpandList lifecycle and TransformColumns phased-close test files. Both assert that probing does not detach the child pointer. Existing retry/ownership tests remain unchanged.
+- Commits: `a97147243648a5d86236ece515c465003db5e07c` (ExpandList probe), `b277bc30a0426f04336e4edb9e6af06c77aa9104` (ExpandList test), `7dd679f779b6a4201ada17e5daf8522370b01c4c` (TransformColumns probe), `30f7076524f918703e62b27236686042f2011c7b` (TransformColumns test).
+- Source-level review only; no local gofmt or Go tests were run. P10-3729 remains 5/6 pending local focused and full-suite verification. Ignore CI results.
