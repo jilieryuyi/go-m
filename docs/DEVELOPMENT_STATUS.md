@@ -6829,3 +6829,8 @@ User-provided failures were traced to current-main source and existing regressio
 - The previous edit matched a duplicate assertion in another test function and did not change the reported line. Corrected the exact failing function; its assertion now uses `_, ok = ...` with the existing `ok` variable.
 - Re-fetched main and confirmed the target function no longer declares `iterator`. Go compilation/tests remain unrun; no pass claimed. CI ignored.
 - P10-3608 follow-up 73: remote source verification complete; executable validation pending. Base HEAD: 18cfdb279192e7b0df0532172c25c5a9513a42f9.
+
+
+## 2026-12-26 — Follow-up 74: both Local Group test bindings corrected
+
+The previous edit changed the wrong declaration in the neighboring test. Restored `iterator, ok :=` in TestLocalGroupRetainsCompletedResultWhenOutputRowBudgetIsExhausted (its later assertions require `iterator.active`) and changed only the target output-retry test to `_, ok :=`. Re-fetched main and verified each function independently. Go tests remain unrun; no pass claimed; CI ignored. Base HEAD: ab78a19b0b6ebae0d79e4ee594acd8960f169a0f.

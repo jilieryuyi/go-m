@@ -5203,3 +5203,12 @@
 - [x] Re-fetch the exact main file and verify the target function no longer contains `iterator, ok := validating.inner.(*localGroupStreamingIterator)`.
 - [ ] Execute Go compilation and focused/full tests; this session has no Go execution environment, so no test pass is claimed. Ignore CI.
 - Status: exact source correction verified remotely (2/3); executable validation pending. Base HEAD: 18cfdb279192e7b0df0532172c25c5a9513a42f9.
+
+
+### P10-3608 follow-up 74 — Repair both function-scoped bindings (2026-12-26)
+
+- [x] Restore the `iterator` binding in TestLocalGroupRetainsCompletedResultWhenOutputRowBudgetIsExhausted because subsequent checkpoint assertions read `iterator.active`.
+- [x] Use a short declaration with blank identifier in TestLocalGroupOutputRetryKeepsCheckpointWhenNewContextCannotAdmitRetainedState because that test only validates the concrete inner type.
+- [x] Re-fetch exact main source and verify both functions' bindings and iterator references independently.
+- [ ] Run Go compilation, focused tests, and full suite; not executable in this session. No pass claimed; ignore CI.
+- Status: remote source checks complete (3/4); executable validation pending. Base HEAD: ab78a19b0b6ebae0d79e4ee594acd8960f169a0f.

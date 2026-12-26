@@ -4162,3 +4162,8 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 
 - Corrected the target Local Group output retry function (not the duplicate assertion elsewhere in the file); remote verification confirms the unused iterator declaration is absent at the reported location.
 - Go tests not run. P10-3608 follow-up 73 remains pending executable validation.
+
+
+## 2026-12-26 — Follow-up 74
+
+Corrected the two function-local binding mistakes in `runtime/table_group_local_streaming_output_budget_retry_test.go`: retained the iterator variable where later assertions use it, and discarded it only in the function that does not use it. Exact source recheck complete; executable tests pending.
