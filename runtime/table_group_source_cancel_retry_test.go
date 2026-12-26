@@ -89,7 +89,7 @@ func TestLocalGroupDoesNotCommitLazyCandidateKeyWhenEvaluationCancels(t *testing
 	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
 		t.Fatalf("first Next = (ok=%t, err=%v), want cancellation during lazy key extraction", ok, err)
 	}
-	if !iterator.hasCandidate || iterator.active || iterator.candidateKeyIndex != 0 {
+	if !iterator.hasCandidate || iterator.active || iterator.candidateKeyIndex != 0 || !iterator.candidateKeyValueReady {
 		t.Fatalf("candidate key checkpoint committed on cancellation: hasCandidate=%t active=%t keyIndex=%d",
 			iterator.hasCandidate, iterator.active, iterator.candidateKeyIndex)
 	}
