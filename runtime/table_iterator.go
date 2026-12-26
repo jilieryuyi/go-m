@@ -705,6 +705,12 @@ func retryTableIteratorEOFCleanup(iterator TableRowIterator, initialErr error) e
 			// completed even when the initial recursive probe could not see the
 			// wrapper's retained ownership.
 			if isOnlyTableIteratorDeferredCleanupError(initialErr) {
+				// The original marker is attempt-local once ownership settles,
+				// but a concrete failure from this final Close is still a
+				// completed cleanup diagnostic and must remain observable.
+				if retryErr != nil && !isOnlyTableIteratorDeferredCleanupError(retryErr) {
+					return fmt.Errorf("table iterator EOF cleanup retry: %w", retryErr)
+				}
 				return nil
 			}
 			// An initial concrete Close failure is attempt-local when the child
