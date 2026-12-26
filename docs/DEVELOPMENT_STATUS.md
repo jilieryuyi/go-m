@@ -6088,3 +6088,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Commits: multi-source context transfer `63e5e58729a99c9c5756db9313714dd852f2871f`; reservation aggregation `c52e610b90e35f0902a53b87abd72f04e3e46bf5`; iterator integration `aacef2f0b3d1feef256f894eaaf9324156c7f5cb`; regression `1943e328a860001a14cb706f134eda346c62c92f`.
 - P10-3565 is 5/6 checkpoints (83%). Go tests were not run in this session; no pass is claimed. CI ignored.
 - The previously reported fused Distinct failures are still not confirmed against this exact main SHA because the test runner's local `git rev-parse HEAD` has not been provided. Their current main-branch handoff paths remain present; do not mark them resolved without a matching local run.
+
+
+## 2026-12-26 continuation — Fused Distinct retry assertion alignment
+
+- The two reported fused Project/Filter/Distinct failures correspond to stale assertions in the current main test source: they required the previous reservation pointer to reach zero after a successful handoff. The production path intentionally preserves reservation identity; a successful transfer changes the owner context while retaining the same positive token balance.
+- Updated both checks in the existing `runtime/table_iterator_test.go` to require that the iterator still holds the same token, that it retains positive bytes, and that its Context is the retry context.
+- Commit: `6bdc7ef1916d614b3d3f2ef3625dd60fe5e3bf06`.
+- The third reported failure cannot yet be reconciled with current main: current `runtime/table_iterator_test.go` line 8312 constructs the retry context with a byte limit of `unsafe.Sizeof(Value{})`, whereas the report says the limit is 384 and a 64-byte schema lookup was requested. This strongly indicates the test runner is not executing this exact main source revision (or the report is from a different checkout). The local SHA is required before changing schema-transfer logic.
+- P10-3566: 2/4 checkpoints (50%). Go tests were not run in this session; no pass is claimed. CI ignored.
