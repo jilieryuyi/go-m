@@ -5,6 +5,8 @@
 - [ ] Verify randomized Window→Filter→Project→Distinct seeds 137–139, adjacent cleanup retry tests, and the full local Go suite. Ignore CI.
 - Status: 2/3 checkpoints (67%). Source and regression test committed; tests not executed in this session. No test pass claimed.
 
+- Verification note (2026-12-26): the latest Windows run reported zero failing test cases; all reported failures were package build/link/vet errors caused by missing temporary files under `E:\\go-build`. This does not establish a source regression or a passing test run. Retry after checking `go env GOCACHE GOTMPDIR`, running `go clean -cache`, and executing `go test -p 1 ./... -json -timeout=300s` to reduce concurrent cache pressure.
+
 ### P10-3693 — Traverse Group terminal causes independently from cleanup history (2026-12-26)
 
 - [x] Add stable terminal-error traversal for GroupLazy and LocalGroup owners, preferring an attached child's stable operation cause and excluding the owner's separately tracked Close diagnostic.
