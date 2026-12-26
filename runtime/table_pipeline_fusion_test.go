@@ -597,10 +597,24 @@ func TestFusedDistinctEOFConsumesDeferredChildCloseAtDistinctBoundary(t *testing
 			cause := errors.New("P10-3708 deferred EOF child cleanup")
 			child := &p1988FusionRetryCloseIterator{failures: 1, cause: cause}
 			iterator := builder.build(child)
-			if err := iterator.Close(); !errors.Is(err, cause) { t.Fatalf("EOF cleanup retry=%v, want first child close failure", err) }
-			if child.calls != 1 { t.Fatalf("first child Close calls=%d, want 1", child.calls) }
-			if err := iterator.Close(); err != nil { t.Fatalf("second Close=%v, want successful child cleanup retry", err) }
-			if child.calls != 2 { t.Fatalf("child Close calls=%d, want 2", child.calls) }
+			if err := iterator.Close(); !errors.Is(err, ErrTableRetainedResourceCleanup) || errors.Is(err, cause) {
+				t.Fatalf("first Close=%v, want only the deferred cleanup handoff", err)
+			}
+			if child.calls != 0 {
+				t.Fatalf("first Close invoked child %d times, want 0 while consuming the handoff", child.calls)
+			}
+			if err := iterator.Close(); !errors.Is(err, cause) {
+				t.Fatalf("second Close=%v, want first child cleanup failure", err)
+			}
+			if child.calls != 1 {
+				t.Fatalf("second Close child calls=%d, want 1", child.calls)
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("third Close=%v, want successful cleanup retry", err)
+			}
+			if child.calls != 2 {
+				t.Fatalf("third Close child calls=%d, want 2", child.calls)
+			}
 		})
 	}
 }
