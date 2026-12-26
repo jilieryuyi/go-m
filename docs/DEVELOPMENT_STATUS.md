@@ -6717,3 +6717,12 @@ User-provided failures were traced to current-main source and existing regressio
 - No new production or test behavior defect was established by this static pass, so no speculative runtime edit was made. The consolidated retry file remains the sole Group/Equality-specific retry file; the one-purpose completion-cancel file remains deleted.
 - Environment check: `go version` is `go1.23.2` and `gofmt` is installed, but `/tmp/go-m` does not exist and `github.com` cannot be resolved. Consequently, this pass did not execute gofmt or any Go tests. No test pass claimed; CI ignored.
 - P10-3608 follow-up 60: static Next/Close audit complete (3/4, 75%); synchronized checkout, gofmt, focused tests, and full suite remain pending. Latest main HEAD before this documentation update: `72cdada391261b9535c9c118c1b4506fb846a55d`. Whole-project completion estimate unchanged.
+
+
+## 2026-12-26 continuation — Group diagnostic replay and LocalStreaming row-budget retry (P10-3608 follow-up 61)
+
+- Fixed `groupLazyIterator.Close` to include `terminalErr` in its cached closed-result snapshot. Previously the first `Next` returned `errors.Join(sourceErr, closeErr)`, but `Close` cached only cleanup diagnostics; subsequent closed `Next` preferred that cache and lost the source cause.
+- Fixed duplicate LocalStreaming output-row charging. `localGroupStreamingIterator.Next` charged one output row and the `validatingTableIterator` returned by `Table.Iterate` charged it again. Removed the inner charge; the validating wrapper remains responsible for public output publication and its retry checkpoint. This allows a completed aggregate to be published under a fresh row-budget context without invoking the aggregation callback again.
+- The reported `table_group_local_key_equality_completion_cancel_test.go:102` is stale: that file is absent on current main; the test has been consolidated into `table_group_local_key_equality_retry_test.go` and unwraps the validating wrapper before inspecting the inner iterator.
+- No local gofmt or Go tests executed: there is no checkout and GitHub DNS resolution remains unavailable. Do not infer test success; CI ignored.
+- Code commit: `e232faf3d5faa8a41bda283759289bab138ee204`. P10-3608 follow-up 61: source fixes and stale-log reconciliation complete (3/4, 75%); synchronized executable validation pending. Whole-project completion estimate unchanged.
