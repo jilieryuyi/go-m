@@ -748,7 +748,7 @@ func TestDistinctIteratorCloseJoinsAndRetriesIndependentCleanup(t *testing.T) {
 			}
 			if errors.Is(retryErr, ErrTableRetainedResourceCleanup) ||
 				(retryErr != nil && strings.Contains(retryErr.Error(), "retained resource release")) {
-				t.Fatalf("retry Close still reports a reservation refund failure: %v", retryErr)
+				t.Fatalf("retry Close still reports a reservation refund failure: %v (iterator=%T state=%+v sourceCloseCalls=%d reservation=%p/%d owner=%p contextBytes=%d)", retryErr, iterator, iterator, source.closeCalls, reservation, reservation.Bytes(), reservation.Context(), ctx.BytesConsumed())
 			}
 			if reservation.Bytes() != 0 || reservation.Context() != nil {
 				t.Fatal("successful retry did not release the reservation")
