@@ -211,6 +211,16 @@ func newTableExecutionStats(plans ...TablePlanNode) *TableExecutionStats {
 				s.nodeByOperator[node.Operation] = node.ID
 				s.nodeOperations[node.ID] = node.Operation
 			}
+			// SelectColumns is the public logical-plan name for the physical
+			// Project operator. Keep its logical identity while allowing the
+			// existing Project iterator instrumentation to attribute counters
+			// to the corresponding SelectColumns node.
+			if node.Operation == "SelectColumns" {
+				counts["Project"]++
+				if node.ID != "" {
+					s.nodeByOperator["Project"] = node.ID
+				}
+			}
 			for _, child := range node.Children {
 				visit(child)
 			}
