@@ -708,8 +708,8 @@ func TestTransferRetainedReservationsTraversesExpandAdapters(t *testing.T) {
 	if err := transferTableIteratorRetainedReservations(listRoot, destination); err != nil {
 		t.Fatalf("ExpandList subtree transfer: %v", err)
 	}
-	if rootListIndex.Context() != source || listChildIndex.Context() != destination {
-		t.Fatal("ExpandList transfer did not preserve the root index and move its child index")
+	if rootListIndex.Context() != destination || listChildIndex.Context() != destination {
+		t.Fatal("ExpandList transfer did not move both root and child schema indexes")
 	}
 
 	rootTableIndex := newIndex(64)
@@ -725,8 +725,8 @@ func TestTransferRetainedReservationsTraversesExpandAdapters(t *testing.T) {
 	if err := transferTableIteratorRetainedReservations(tableRoot, destination); err != nil {
 		t.Fatalf("ExpandTable subtree transfer: %v", err)
 	}
-	if rootTableIndex.Context() != source || outerIndex.Context() != destination || nestedIndex.Context() != destination {
-		t.Fatal("ExpandTable transfer did not preserve the root index and move both child indexes")
+	if rootTableIndex.Context() != destination || outerIndex.Context() != destination || nestedIndex.Context() != destination {
+		t.Fatal("ExpandTable transfer did not move the root and both child schema indexes")
 	}
 
 	for _, token := range []*retainedByteReservation{rootListIndex, listChildIndex, rootTableIndex, outerIndex, nestedIndex} {
