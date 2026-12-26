@@ -6588,3 +6588,14 @@
 - [x] Add a regression to the existing runtime/table_expand_table_column_nested_eof_cleanup_test.go for nil Close + pending=true followed by pending=false and a successful second Close. No new test file.
 - [ ] Run the three supplied M-source NestedJoin/Expand tests, all focused Expand nested EOF/Close retry tests, and full go test ./... -json -timeout=300s. Ignore CI.
 - Status: 3/4 checkpoints (75%); implementation and regression committed, executable Go validation pending.
+
+
+### P10-3707 — Honor deferred child cleanup in ExpandList, Unpivot, and FillUp (2026-12-26)
+
+- [x] Trace the latest failures through the common nil-Close ownership contract. ExpandList and Unpivot detached children after nil Close without checking cleanup state; Unpivot also lacked a cleanup-state probe, causing parents to conservatively treat it as permanently pending.
+- [x] Route ExpandList and Unpivot child closure through closeTableIteratorOnceAttempt, which retains nil-Close children while their cleanup probe remains pending.
+- [x] Add Unpivot's cleanup-state probe for child, source-row owner, and working-set ownership.
+- [x] Repair FillUp's EOF/Close ownership: do not clear sourceIterator before its EOF Close succeeds; retry EOF cleanup, preserve a child that returns nil while still pending, make repeated Close release retained reservations, and expose pending ownership.
+- [x] Add nil-Close/pending-child regressions for ExpandList, Unpivot, and FillUp to the existing runtime/table_pipeline_resource_composition_test.go.
+- [ ] Run the reported repeatable fused-distinct, standard transformation pipeline, Expand-Unpivot-Combine composition tests, adjacent cleanup tests, and full local Go suite. Ignore CI.
+- Status: 3/4 checkpoints (75%); source and regression committed, Go validation pending.

@@ -74,6 +74,11 @@ func (it *unpivotTableIterator) releaseSourceRow() error {
 	return nil
 }
 
+func (it *unpivotTableIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil || it.pendingRowOwner != nil || it.workingSet != nil ||
+		it.outputWorkingSet != nil
+}
+
 func (it *unpivotTableIterator) Close() error {
 	it.closed = true
 	it.current = nil
@@ -87,19 +92,7 @@ func (it *unpivotTableIterator) Close() error {
 	}
 	_ = it.releaseWorkingSet("close cleanup")
 	it.closeRetryErr = nil
-	if it.inner != nil {
-		if err := invokeTableIteratorClose(it.inner); err != nil {
-			stillPending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
-			if stillPending {
-				it.closeRetryErr = joinTableIteratorCloseErrors(err, stateErr)
-			} else {
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, joinTableIteratorCloseErrors(err, stateErr))
-				it.inner = nil
-			}
-		} else {
-			it.inner = nil
-		}
-	}
+	it.closeRetryErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	return joinTableIteratorCloseErrors(it.closeErr, it.closeRetryErr, it.workingSetReleaseErr, it.outputWorkingSetReleaseErr, it.pendingRowReleaseErr)
 }
 

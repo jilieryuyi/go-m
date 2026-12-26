@@ -418,3 +418,58 @@ func TestUnpivotCloseRetriesSourceRowRelease(t *testing.T) {
 		t.Fatalf("temporary bytes after retry Close=%d, want 0", got)
 	}
 }
+
+
+func TestComposedTableIteratorsRetainNilClosePendingChildren(t *testing.T) {
+	t.Run("expand-list", func(t *testing.T) {
+		child := &p3706NilClosePendingIterator{pending: true}
+		iterator := &expandListColumnIterator{inner: child}
+		if err := iterator.Close(); !errors.Is(err, ErrTableRetainedResourceCleanup) {
+			t.Fatalf("first Close=%v, want retained cleanup diagnostic", err)
+		}
+		if iterator.inner != child || !iterator.tableIteratorCleanupPending() {
+			t.Fatal("ExpandListColumn detached child while cleanup remained pending")
+		}
+		child.pending = false
+		if err := iterator.Close(); err != nil {
+			t.Fatalf("retry Close=%v", err)
+		}
+		if iterator.inner != nil || iterator.tableIteratorCleanupPending() {
+			t.Fatal("ExpandListColumn retained child after cleanup completed")
+		}
+	})
+	t.Run("unpivot", func(t *testing.T) {
+		child := &p3706NilClosePendingIterator{pending: true}
+		iterator := &unpivotTableIterator{inner: child}
+		if err := iterator.Close(); !errors.Is(err, ErrTableRetainedResourceCleanup) {
+			t.Fatalf("first Close=%v, want retained cleanup diagnostic", err)
+		}
+		if iterator.inner != child || !iterator.tableIteratorCleanupPending() {
+			t.Fatal("Unpivot detached child while cleanup remained pending")
+		}
+		child.pending = false
+		if err := iterator.Close(); err != nil {
+			t.Fatalf("retry Close=%v", err)
+		}
+		if iterator.inner != nil || iterator.tableIteratorCleanupPending() {
+			t.Fatal("Unpivot retained child after cleanup completed")
+		}
+	})
+	t.Run("fill-up", func(t *testing.T) {
+		child := &p3706NilClosePendingIterator{pending: true}
+		iterator := &fillUpTableIterator{sourceIterator: child}
+		if err := iterator.Close(); !errors.Is(err, ErrTableRetainedResourceCleanup) {
+			t.Fatalf("first Close=%v, want retained cleanup diagnostic", err)
+		}
+		if iterator.sourceIterator != child || !iterator.tableIteratorCleanupPending() {
+			t.Fatal("FillUp detached source while cleanup remained pending")
+		}
+		child.pending = false
+		if err := iterator.Close(); err != nil {
+			t.Fatalf("retry Close=%v", err)
+		}
+		if iterator.sourceIterator != nil || iterator.tableIteratorCleanupPending() {
+			t.Fatal("FillUp retained source after cleanup completed")
+		}
+	})
+}

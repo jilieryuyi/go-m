@@ -4838,3 +4838,11 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Corrected Expand's child close boundary to respect tableIteratorCleanupPending even after a nil Close result. This preserves deferred child/reservation ownership instead of detaching based on the callback return alone.
 - Added a retry regression to the existing Expand nested EOF cleanup test module: first Close returns nil while pending remains true; second Close after completion detaches the child.
 - No new test file. Validation pending in a local Go environment; CI ignored. Overall project estimate unchanged.
+
+
+## 2026-12-26 — P10-3707: Composed iterator cleanup ownership
+
+- Corrected ExpandList and Unpivot to retain children across nil-Close results while cleanup remains pending; added Unpivot's explicit cleanup-state contract.
+- Corrected FillUp EOF/Close to retain and retry its source iterator and retained-byte reservation instead of discarding ownership on the first Close attempt.
+- Added focused regressions in the existing table pipeline resource composition test file. No new test file.
+- Go execution/gofmt unavailable; CI ignored. Validation remains pending.

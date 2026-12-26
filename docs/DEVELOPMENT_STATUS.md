@@ -7263,3 +7263,14 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Added a focused fixture/test in the existing runtime/table_expand_table_column_nested_eof_cleanup_test.go; no new test file.
 - Validation: static review only; Go execution and gofmt unavailable in this session. The user-provided 108-failure report remains unresolved pending exact-HEAD local tests. CI ignored.
 - P10-3706: 3/4 checkpoints (75%); exact-HEAD Go validation pending.
+
+
+## 2026-12-26 — P10-3707: Preserve deferred cleanup ownership across composed table iterators
+
+- Latest report: 322 failures, including fused Distinct repeatability, FillDown/FillUp/ExpandList composition, and ExpandList→Unpivot→Combine resource accounting.
+- Found that ExpandList and Unpivot bypassed the shared child-close helper and detached a child whenever Close returned nil, even if its cleanup-state probe still reported pending. Unpivot also had no cleanup-state implementation, so parent wrappers conservatively considered its ownership permanently pending.
+- Both now use closeTableIteratorOnceAttempt; Unpivot reports child, row-owner, and working-set cleanup ownership.
+- FillUp also dropped its source iterator before EOF Close and made Close idempotent too early, preventing retry of pending source/reservation cleanup. It now retains the source through EOF retry, retries reservation release on repeated Close, and reports pending ownership.
+- Added focused nil-Close/pending-child regressions in the existing composition test module; no new test file.
+- Validation: static source review only; Go tests/gofmt unavailable in this session. CI ignored. User's 322-failure run is not claimed fixed.
+- P10-3707: 3/4 checkpoints (75%); exact-HEAD Go validation pending.

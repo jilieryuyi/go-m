@@ -26,6 +26,7 @@ type fillUpTableIterator struct {
 	outputIndex int
 	closed bool
 	closeErr error
+	closeRetryErr error
 	terminalErr error
 	reservation *retainedByteReservation
 	rowsCapacityBytes int64
@@ -35,6 +36,13 @@ type fillUpTableIterator struct {
 
 func (it *fillUpTableIterator) initialize(ctx *EvaluationContext) error {
 	if it.initialized { return nil }
+	// EOF is durable, but the source iterator remains owned until its Close
+	// boundary confirms that all deferred child cleanup has completed.
+	if it.sourceDone && it.sourceIterator != nil {
+		if closeErr := closeTableIteratorOnceAttempt(&it.sourceIterator, &it.closeErr); closeErr != nil {
+			return closeErr
+		}
+	}
 	if !it.buffered {
 		if it.sourceIterator == nil && !it.sourceDone {
 			iterator, err := it.source.Iterate()
@@ -48,9 +56,9 @@ func (it *fillUpTableIterator) initialize(ctx *EvaluationContext) error {
 				if err != nil { return err }
 				if !ok {
 					it.sourceDone = true
-					sourceIterator := it.sourceIterator
-					it.sourceIterator = nil
-					if closeErr := invokeTableIteratorClose(sourceIterator); closeErr != nil { return closeErr }
+					if closeErr := closeTableIteratorOnceAttempt(&it.sourceIterator, &it.closeErr); closeErr != nil {
+						return closeErr
+					}
 					break
 				}
 				it.pendingRow = row
@@ -193,26 +201,35 @@ func (it *fillUpTableIterator) finish(err error) error {
 	return err
 }
 
+func (it *fillUpTableIterator) tableIteratorCleanupPending() bool {
+	return it.sourceIterator != nil || it.reservation != nil
+}
+
 func (it *fillUpTableIterator) Close() error {
-	if it.closed { return it.closeErr }
 	it.closed = true
 	it.rows = nil
 	it.output = nil
-	if it.reservation != nil { it.reservation.Release(); it.reservation = nil }
-	it.rowsCapacityBytes = 0
-	it.previousStateReserved = false
+	if it.reservation != nil {
+		if err := it.reservation.Release(); err != nil {
+			it.closeRetryErr = joinTableIteratorCloseErrors(it.closeRetryErr, err)
+		} else {
+			it.reservation = nil
+			it.closeRetryErr = nil
+		}
+	}
+	if it.reservation == nil {
+		it.rowsCapacityBytes = 0
+		it.previousStateReserved = false
+	}
 	it.previous = nil
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.pendingRowReserved = false
-	if it.sourceIterator != nil {
-		err := invokeTableIteratorClose(it.sourceIterator)
-		it.sourceIterator = nil
-		it.closeErr = err
-	}
+	it.closeRetryErr = joinTableIteratorCloseErrors(it.closeRetryErr,
+		closeTableIteratorOnceAttempt(&it.sourceIterator, &it.closeErr))
 	it.source = nil
 	it.selected = nil
-	return it.closeErr
+	return joinTableIteratorCloseErrors(it.closeErr, it.closeRetryErr)
 }
 
 func tableFillUp(args []Value, ctx *EvaluationContext) (Value, error) {
