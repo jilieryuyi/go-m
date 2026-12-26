@@ -883,7 +883,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// from the current ownership/error fields on every Next rather than
 		// replaying a cached snapshot that may predate terminal-error publication
 		// or a successful cleanup retry.
-		err := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.reservationReleaseErr, it.reservationReleaseHistoryErr)
+		err := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, errors.Join(it.reservationReleaseErr, it.reservationReleaseHistoryErr))
 		if err == nil {
 			err = context.HostContext().Err()
 		}
