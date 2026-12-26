@@ -1,3 +1,11 @@
+## 2026-12-26 — P10-3652: Detect Group-owned Close attempts during fused error propagation
+
+- [x] Re-traced `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`: LocalGroup's terminal Next path already invokes its own Close and retains the source when that Close fails. Fused Filter/Project/Distinct then needs to recognize the LocalGroup's own close-attempt state, not just a leaf iterator's optional attempt interface.
+- [x] Corrected `hasTableIteratorCloseAttempted` traversal for `localGroupStreamingIterator` and `groupLazyIterator` to include each wrapper's `closed` state as well as descendant state. This lets fused wrappers and outer validators defer the already-attempted child cleanup until the next explicit Close.
+- [x] Rechecked LocalGroup's direct Close and closed-Next contracts: after refund recovery, explicit Close exposes the stable retained-resource category alongside completed Equality diagnostics; closed Next replays only the snapshot for its own attempt and does not trigger cleanup.
+- [ ] Run the three supplied regressions on this exact main revision, then adjacent fused-pipeline and LocalGroup lifecycle retry tests and the full suite.
+- Status: 3/4 checkpoints complete (75%). Runtime fix committed; Go tests/gofmt remain unavailable in this GitHub-only workspace. CI ignored; no test pass claimed.
+
 ## 2026-12-26 — P10-3651: Preserve LocalGroup recovery history and defer duplicate fused child Close
 
 - [x] Reproduced the intent of `TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries` and `TestLocalGroupClosedNextPreservesReservationAndPendingChildDiagnostics`: after a successful reservation refund retry, direct LocalGroup.Close must retain a stable recovered-refund diagnostic alongside independent completed Equality diagnostics.
