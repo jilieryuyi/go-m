@@ -6282,4 +6282,4 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 ## 2026-12-26 continuation — Materialize budget test compile fix
 
 - Fixed the undefined `normalizationStageBytes` reference in the existing `TestTableMaterializeBudgetsOwnedSchemaAndRowSlots` multi-row peak expression. The expression now matches the documented lifecycle: per-row normalization staging is refunded before the materialized result slot is reserved.
-- No production code changed and no test file was added. Updated P10-3586 to 3/4 (75%), with local formatting and Go test execution pending. CI ignored.
+- No production code changed and no test file was added. Tracked as P10-3595 at 3/4 (75%), with local formatting and Go test execution pending. CI ignored.
