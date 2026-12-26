@@ -483,3 +483,10 @@ The reported compiler errors came from duplicate `tableIteratorCleanupPending` m
 Commit: `a74fc7be7a68a0572903634f2c8c16c66522d8c6`.
 
 Plan: P10-3774 is 3/5 (60%). The source edit is committed directly to `main`. This GitHub editing interface cannot execute `gofmt` or Go tests, so the compile fix is not yet runtime-verified. Next local steps: gofmt, compile/runtime focused cleanup retry tests, adjacent Validator/LocalGroup tests, then full `go test ./... -json -timeout=300s`. Ignore CI; no test pass claimed.
+
+
+## 2026-12-27 — P10-3774 repeated duplicate-method report reconciliation
+
+The repeated compiler output still points to the pre-fix layout (duplicate declarations at lines 131/403 and 540/815). Re-fetched the current `main` source at blob SHA `8c8fcc787f183f11c5013800db31b61db4014141`: exact receiver-qualified scans find only one `filterProjectDistinctTableIterator.tableIteratorCleanupPending` at line 392 and one `filterThenProjectDistinctTableIterator.tableIteratorCleanupPending` at line 791. The former first-declaration locations now contain no such methods. Current main HEAD is `8b4f48d98ed8624b7442910948819f425cca29ba`; it includes the source fix commit `a74fc7be7a68a0572903634f2c8c16c66522d8c6`.
+
+No further source edit is justified: reapplying the same deletion would be incorrect because the duplicate declarations are already absent from main. The supplied diagnostics therefore appear to come from a checkout not containing the current main source, or another local workspace/build input. Next action: update local checkout to current main and compare `git rev-parse HEAD` with `git rev-parse origin/main`; if still failing at that exact revision, inspect the actual compiled file and generated/build-tagged copies. Go tests and gofmt remain unexecuted here; CI ignored and no pass claimed.
