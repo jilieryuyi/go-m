@@ -1342,6 +1342,15 @@ func (it *validatingTableIterator) finish(err error) error {
 			pending, stateErr := tableIteratorCleanupPendingSafely(nested)
 			if pending || stateErr != nil {
 				diagnostic := nested.pendingChildErr
+				// The nested validator has already attempted Close while its
+				// own Next was unwinding. That attempt is the current EOF
+				// boundary; retrying it here would spend the caller's first
+				// explicit Close inside the parent Next stack. Preserve the
+				// concrete diagnostic and leave the nested owner attached so
+				// the next caller-driven Close can advance exactly one retry.
+				if hasTableIteratorCloseAttempted(nested) {
+					return joinCleanupOnlyError{err: errors.Join(diagnostic, stateErr)}
+				}
 				nested.skipChildCloseOnce = false
 				nested.closeAttemptedFromNext = false
 				if cleanupErr := retryTableIteratorEOFCleanup(nested, diagnostic); cleanupErr != nil {
