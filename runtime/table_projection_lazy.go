@@ -1,6 +1,9 @@
 package runtime
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // resolveLazyTableFieldLineage follows only schema-preserving Project and
 // Rename nodes. Filter, Window, Distinct, and other operators are barriers:
@@ -136,7 +139,7 @@ func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
 	// Preserve the API-level operation name in the logical plan while the
 	// iterator continues to execute through its physical Project adapter.
 	result.planOperation = "SelectColumns"
-	result.planDetails = fmt.Sprintf("columns=%d", len(names))
+	result.planDetails = "columns=" + strings.Join(names, ",")
 	result.planSources = []*Table{t}
 	sourceOperation := source.planNode().Operation
 	lineageByOutput := make(map[string]ColumnLineage, len(t.columnLineage))
