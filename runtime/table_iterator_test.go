@@ -11162,8 +11162,8 @@ func TestNestedCloseSuppressesOnlyRecoveredReservationDiagnostic(t *testing.T) {
 	var closeErr error
 
 	attemptErr := closeTableIteratorOnceAttemptWithNestedStats(&inner, &closeErr)
-	if !errors.Is(attemptErr, permanent) || errors.Is(attemptErr, history) {
-		t.Fatalf("nested close attempt=%v, want only independent diagnostic %v", attemptErr, permanent)
+	if attemptErr != nil {
+		t.Fatalf("nested close attempt=%v, want nil because completed diagnostics are cached, not attempt-local", attemptErr)
 	}
 	if !errors.Is(closeErr, permanent) || errors.Is(closeErr, history) {
 		t.Fatalf("cached close=%v, want only independent completed diagnostic %v", closeErr, permanent)
