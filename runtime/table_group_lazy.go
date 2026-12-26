@@ -1173,7 +1173,11 @@ func (it *localGroupStreamingIterator) Close() error {
 	// A Next-triggered child Close is already the first cleanup attempt.
 	// The first caller-issued Close is the retry boundary, so clear descendant
 	// provenance before traversing the retained source owner below.
-	if !wasCloseCallFromNext && !wasNextClose && it.inner != nil && hasTableIteratorCloseAttempted(it.inner) {
+	if !wasCloseCallFromNext && it.inner != nil &&
+		((!wasNextClose && hasTableIteratorCloseAttempted(it.inner)) || (wasNextClose && it.pendingChildErr != nil)) {
+		// A pending diagnostic means the Next-triggered Close actually left
+		// source cleanup outstanding. The caller's first explicit Close is a
+		// real retry boundary, so clear descendant deferrals before invoking it.
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	}
 	firstAttempt := !it.closed
