@@ -1,3 +1,13 @@
+### P10-3662 — Advance nested Group cleanup after a deferred child Close (2026-12-26)
+
+- [x] Reconcile the post-P10-3661 failures in `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` and `TestJoinDistinctGroupCloseRetriesAllReservationRefunds` with the existing nested Join → Distinct → Group ownership chain.
+- [x] Identify the retry starvation: LocalGroup's first explicit Close can be consumed by its one-shot deferral because a descendant validator still advertises a Next-triggered Close. On the next explicit Close, stale descendant markers can cause nested wrappers to defer the same retry again, leaving retained leaf reservations unreachable.
+- [x] Add a focused owned-child traversal that clears only stale Next-close markers when an explicit retry crosses the already-consumed LocalGroup deferral boundary; preserve markers during the original Next error propagation.
+- [x] Apply the same explicit-retry boundary handling to validating and lazy Group wrappers; keep all tests in existing runtime module files.
+- [x] Reuse the existing 1026-byte all-reservation retry and cleanup-state-probe-panic regressions; no new test file and no weakened byte/count assertions.
+- [ ] Run gofmt, the two focused Join → Distinct → Group regressions, adjacent LocalGroup/Distinct/Join close-retry tests, and full `go test ./... -json -timeout=300s` on the exact latest main SHA. Ignore CI.
+- Status: source-level root cause and correction committed; executable validation remains unavailable in this GitHub-only workspace. No compile or test pass is claimed.
+
 ### P10-3395 — Trace partial Distinct reservation transfer in fused retries (2026-12-26)
 
 - [x] Re-read the current `main` implementation and existing Distinct comparer/fallback budget regressions; preserve tests in their existing module files.
