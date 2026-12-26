@@ -908,3 +908,67 @@ func TestRetainedByteReservationDetachBytesOfEntireBalanceClosesToken(t *testing
 		t.Fatal("fully detached token unexpectedly transferred")
 	}
 }
+
+
+func TestRetainedByteReservationTransferAndReservePreservesTokenAtomically(t *testing.T) {
+	t.Run("success preserves token identity", func(t *testing.T) {
+		origin := NewEvaluationContextWithLimits(nil, 100, 256)
+		destination := NewEvaluationContextWithLimits(nil, 100, 128)
+		reservation := newRetainedByteReservation(origin)
+		if err := reservation.Reserve(64); err != nil {
+			t.Fatal(err)
+		}
+		if err := reservation.TransferAndReserve(destination, 32); err != nil {
+			t.Fatalf("TransferAndReserve: %v", err)
+		}
+		if reservation.Context() != destination {
+			t.Fatal("reservation token did not retain its identity while changing owner")
+		}
+		if got := reservation.Bytes(); got != 96 {
+			t.Fatalf("reservation bytes = %d, want 96", got)
+		}
+		if got := origin.BytesConsumed(); got != 0 {
+			t.Fatalf("origin retained %d bytes after handoff, want 0", got)
+		}
+		if got := destination.BytesConsumed(); got != 96 {
+			t.Fatalf("destination charged %d bytes, want 96", got)
+		}
+		if err := reservation.Release(); err != nil {
+			t.Fatal(err)
+		}
+		if got := destination.BytesConsumed(); got != 0 {
+			t.Fatalf("destination retained %d bytes after release, want 0", got)
+		}
+	})
+
+	t.Run("failed admission preserves original owner and balance", func(t *testing.T) {
+		origin := NewEvaluationContextWithLimits(nil, 100, 256)
+		destination := NewEvaluationContextWithLimits(nil, 100, 95)
+		reservation := newRetainedByteReservation(origin)
+		if err := reservation.Reserve(64); err != nil {
+			t.Fatal(err)
+		}
+		if err := reservation.TransferAndReserve(destination, 32); err == nil {
+			t.Fatal("TransferAndReserve unexpectedly exceeded destination byte limit")
+		}
+		if reservation.Context() != origin {
+			t.Fatal("failed handoff changed the original token owner")
+		}
+		if got := reservation.Bytes(); got != 64 {
+			t.Fatalf("failed handoff changed token balance to %d, want 64", got)
+		}
+		if got := origin.BytesConsumed(); got != 64 {
+			t.Fatalf("failed handoff changed origin balance to %d, want 64", got)
+		}
+		if got := destination.BytesConsumed(); got != 0 {
+			t.Fatalf("failed handoff charged destination %d bytes, want 0", got)
+		}
+		if err := reservation.TransferAndReserve(destination, 16); err != nil {
+			t.Fatalf("retry with smaller incremental charge: %v", err)
+		}
+		if reservation.Context() != destination || reservation.Bytes() != 80 {
+			t.Fatalf("successful retry owner=%p bytes=%d, want destination=%p bytes=80",
+				reservation.Context(), reservation.Bytes(), destination)
+		}
+	})
+}
