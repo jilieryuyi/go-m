@@ -75,7 +75,8 @@ func TestGroupLocalStreamingResumesNestedKeyEqualityAfterCancellation(t *testing
 
 	first := mustRecord(t, RecordField{Name: "key", Value: TableValue(leftKey)})
 	second := mustRecord(t, RecordField{Name: "key", Value: TableValue(rightKey)})
-	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{first, second})
+	third := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)})
+	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{first, second, third})
 	if err != nil { t.Fatal(err) }
 	grouped, err := source.GroupLocalStreaming([]string{"key"}, nil)
 	if err != nil { t.Fatal(err) }
@@ -717,9 +718,10 @@ func TestGroupLocalStreamingResumesCompletedEqualityAfterCleanupCancellation(t *
 	if key, found := row.Field("key"); !found || key.Kind() != KindTable {
 		t.Fatalf("group key=%v found=%t, want nested table", key, found)
 	}
-	if inner.candidateEquality != nil || inner.candidateCompareIndex != 1 {
-		t.Fatalf("completed comparison was not committed exactly once: equality=%p compareIndex=%d",
-			inner.candidateEquality, inner.candidateCompareIndex)
+	if inner.candidateEquality != nil || inner.candidateCompareIndex != 1 ||
+		!inner.hasCandidate || !inner.groupBoundary {
+		t.Fatalf("completed comparison was not committed exactly once before terminal cleanup: equality=%p compareIndex=%d hasCandidate=%t boundary=%t",
+			inner.candidateEquality, inner.candidateCompareIndex, inner.hasCandidate, inner.groupBoundary)
 	}
 	if leftFactoryCalls != 1 || rightFactoryCalls != 1 ||
 		leftIterator.nextCalls != 2 || rightIterator.nextCalls != 2 ||
@@ -727,6 +729,13 @@ func TestGroupLocalStreamingResumesCompletedEqualityAfterCleanupCancellation(t *
 		t.Fatalf("nested comparison replayed: factories=%d/%d Next=%d/%d Close=%d/%d",
 			leftFactoryCalls, rightFactoryCalls, leftIterator.nextCalls, rightIterator.nextCalls,
 			leftIterator.closeCalls, rightIterator.closeCalls)
+	}
+	secondGroup, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("second group Next=(ok=%t, err=%v), want lookahead group", ok, err)
+	}
+	if key, found := secondGroup.Field("key"); !found || key.Kind() != KindNumber {
+		t.Fatalf("second group key=%v found=%t, want scalar lookahead key", key, found)
 	}
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
 		t.Fatalf("final Next=(ok=%t, err=%v), want EOF", ok, err)
