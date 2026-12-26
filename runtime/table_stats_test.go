@@ -1000,3 +1000,59 @@ func TestTableIterateWithStatsCapturesLastNPendingChildCloseError(t *testing.T) 
 		t.Fatalf("source close calls = %d, want at least 1", inner.closeCalls)
 	}
 }
+
+
+// P10-3553: operators must retain the child's stable read cause separately
+// when a child Next result already includes its independent Close failure.
+func TestTableIteratorFinishPreservesNestedTerminalCause(t *testing.T) {
+	readErr := errors.New("nested terminal read failure")
+	closeErr := errors.New("nested terminal close failure")
+	builders := []struct {
+		name string
+		finish func(TableRowIterator, error) TableRowIterator
+	}{
+		{"filter", func(inner TableRowIterator, err error) TableRowIterator {
+			it := &filterTableIterator{inner: inner}
+			_ = it.finish(err)
+			return it
+		}},
+		{"fused-filter", func(inner TableRowIterator, err error) TableRowIterator {
+			it := &fusedFilterTableIterator{inner: inner}
+			_ = it.finish(err)
+			return it
+		}},
+		{"filter-project", func(inner TableRowIterator, err error) TableRowIterator {
+			it := &filterProjectTableIterator{inner: inner}
+			_ = it.finish(err)
+			return it
+		}},
+		{"transform", func(inner TableRowIterator, err error) TableRowIterator {
+			it := &transformTableIterator{inner: inner}
+			_ = it.finish(err)
+			return it
+		}},
+		{"distinct", func(inner TableRowIterator, err error) TableRowIterator {
+			it := &distinctTableIterator{inner: inner}
+			_ = it.finish(err)
+			return it
+		}},
+		{"last-n", func(inner TableRowIterator, err error) TableRowIterator {
+			it := &lastNTableIterator{inner: inner}
+			_ = it.finish(err)
+			return it
+		}},
+	}
+
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			child := &validatingTableIterator{terminalErr: readErr, closeErr: closeErr}
+			iterator := builder.finish(child, errors.Join(readErr, closeErr))
+			if got := tableIteratorStableTerminalError(iterator); got != readErr {
+				t.Fatalf("stable terminal error = %v, want original read error %v", got, readErr)
+			}
+			if got := tableIteratorNestedStatsCloseError(iterator); !errors.Is(got, closeErr) || errors.Is(got, readErr) {
+				t.Fatalf("nested CloseError = %v, want only independent close error", got)
+			}
+		})
+	}
+}
