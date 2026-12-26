@@ -352,3 +352,14 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run adjacent iterator lifecycle regressions and `go test ./... -json -timeout=300s`; record only local results and ignore CI.
 - [ ] Confirm the local checkout contains the current `main` commits before interpreting another test report; preserve uncommitted local work.
 - Progress: 4/7 checkpoints (57%); production fix and focused regression are committed to `main`, executable validation remains pending. No test pass is claimed.
+
+### P10-3759 — Preserve one-attempt Close diagnostics in fused EOF retries (2026-12-27)
+
+- [x] Trace the reported failures to the two fused iterator Close implementations and the shared EOF cleanup retry helper.
+- [x] Confirm the regression mechanism: `retryTableIteratorEOFCleanup` drains repeated Close attempts until cleanup settles, so a first failed child Close followed by an internal successful retry is returned as nil to the caller of one explicit fused Close.
+- [x] Update both `filterProjectDistinctTableIterator.Close` and `filterThenProjectDistinctTableIterator.Close` to advance exactly one child boundary through `closeTableIteratorOnceAttempt`; preserve the attempt-local error while retaining the child if cleanup remains pending. Existing coverage is kept in `runtime/table_pipeline_fusion_test.go`; no new test file.
+- [ ] Verify `TestFilterThenProjectDistinctCloseDeduplicatesWrappedSourceErrors` (all three failing attempts must expose the original cause exactly once).
+- [ ] Verify `TestFusedDistinctEOFConsumesDeferredChildCloseAtDistinctBoundary` for both fusion orders (second Close reports the first child failure; third Close succeeds).
+- [ ] Run adjacent fused iterator cleanup tests and the full local Go suite; ignore CI results.
+- [ ] Inspect the resulting diff and confirm the commits are on `main`.
+- Progress: 3/7 checkpoints (43%); production fix committed, focused/local validation pending. No test pass is claimed.
