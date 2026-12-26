@@ -1,3 +1,13 @@
+## 2026-12-26 — P10-3703: Retry deferred cleanup inside validator EOF finalization
+
+- The user's latest rerun still reports 106 failures and the same three NestedJoin/Expand failures. P10-3702's retry in the `Next` cleanup-only error branch did not resolve them.
+- Further inspection identified a second entry path: `validatingTableIterator.finish(nil)` itself can observe `skipChildCloseOnce` and pending child ownership while finalizing durable EOF. In this path the child may already have crossed its Next-triggered Close boundary, so returning the pending marker before issuing the distinct cleanup retry leaves the public EOF consumer stuck.
+- Updated `validatingTableIterator.finish`: at this durable EOF ownership boundary, when the child cleanup probe reports pending, it now invokes the bounded `retryTableIteratorEOFCleanup` helper before publishing the cleanup-only diagnostic. On success it clears stale Next-close provenance and pending-child diagnostics; on failure it retains the cleanup error and ownership.
+- Existing regression `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF` remains the targeted nested-validator retry coverage. No additional test file was introduced.
+- Commit: implementation pending documentation commit.
+- Go tests/gofmt are unavailable in this GitHub-only workspace. This is not yet verified against the three user-reported cases; local focused and full-suite runs remain required. CI ignored.
+- Status: 3/4 checkpoints (75%); implementation committed, executable verification pending.
+
 ## 2026-12-26 — P10-3702: Retry deferred child cleanup at the validating EOF boundary
 
 - The latest user rerun again reports 106 failures and the same three NestedJoin/Expand EOF cleanup failures. P10-3701 did not resolve them.
