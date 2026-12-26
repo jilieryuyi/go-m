@@ -1825,10 +1825,11 @@ func clearTableIteratorCloseAttemptedFromNext(iterator TableRowIterator) {
 	case *localGroupStreamingIterator:
 		// An ancestor invoking this helper is advancing a fresh explicit
 		// cleanup boundary. Clear LocalGroup's own one-shot Next-close marker
-		// and every descendant marker together; otherwise the retry can be
-		// consumed by a nested owner without reaching the retained leaf.
+		// and every retained cleanup owner together; otherwise the retry can
+		// be consumed by a nested owner without reaching the retained leaf.
 		it.closeAttemptedFromNext = false
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
+		clearValueEqualityStateCloseAttemptedFromNext(it.candidateEquality)
 	case *filterThenProjectDistinctTableIterator:
 		// An ancestor has advanced to a new explicit Close boundary. Clear
 		// this fused owner's stale one-shot handoff as well as descendant
