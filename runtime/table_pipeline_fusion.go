@@ -595,9 +595,13 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 				// cleanup boundary instead of passing this through fail().
 				var cleanupOnlyErr joinCleanupOnlyError
 				if errors.As(err, &cleanupOnlyErr) {
-					// The child has already surfaced a cleanup-only EOF. Do not spend
-					// another Close attempt from this Next stack: retain ownership
-					// until the caller's explicit Close advances the retry boundary.
+					// Preserve the fused owner's one-shot boundary too. The
+					// ancestor's first explicit Close consumes this handoff; only
+					// the following Close may retry the leaf.
+					if hasTableIteratorCloseAttempted(it.inner) {
+						it.skipChildCloseOnce = true
+						it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
+					}
 					return Value{}, false, err
 				}
 				return Value{}, false, it.fail(err)
@@ -799,7 +803,7 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		// its iterator; retry the row release before child Close next time.
 		it.skipChildCloseOnce = false
 		it.pendingChildErr = sourceRowErr
-	} else if it.skipChildCloseOnce && hasTableIteratorCloseAttempted(it.inner) {
+	} else if it.skipChildCloseOnce {
 		// Skip only while the child still carries the Next-triggered Close
 		// provenance that caused this deferral. An ancestor may already have
 		// cleared that provenance to begin a fresh retry; in that case the
