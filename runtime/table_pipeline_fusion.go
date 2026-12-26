@@ -364,13 +364,6 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
 	resourceErr := errors.Join(it.distinct.releaseState(), callbackErr)
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
-	if it.inner == nil {
-		if it.distinct.resourceReservation == nil && it.distinct.resourceReleaseHistoryErr != nil &&
-			tableIteratorHasIndependentCloseCause(aggregate, it.distinct.resourceReleaseHistoryErr) {
-			resourceErr = appendTableIteratorCloseError(resourceErr, errDistinctReservationReleaseRecovered)
-		}
-		aggregate = aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
-	}
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
@@ -672,13 +665,6 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
 	resourceErr := errors.Join(it.distinct.releaseState(), callbackErr)
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
-	if it.inner == nil {
-		if it.distinct.resourceReservation == nil && it.distinct.resourceReleaseHistoryErr != nil &&
-			tableIteratorHasIndependentCloseCause(aggregate, it.distinct.resourceReleaseHistoryErr) {
-			resourceErr = appendTableIteratorCloseError(resourceErr, errDistinctReservationReleaseRecovered)
-		}
-		aggregate = aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
-	}
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
