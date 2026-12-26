@@ -6068,3 +6068,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Replaced that zero-delta sequence with the existing atomic `retainedByteReservation.Transfer(context)`. The original token now changes owner in place. Destination admission failure remains atomic, and the canceled-context path still performs the handoff before observing cancellation. The nonzero-delta path remains unchanged so it can reserve the combined balance before releasing the source token.
 - Both reported regressions already cover both fused operator orders, failed admission/retry, canceled-context handoff, and cleanup; tests remain colocated in their existing files.
 - Production commit: `d5bd9d94b89f2c8e59573e99bc7f1317ed0ef26e`. P10-3563 is 5/6 checkpoints (83%); local focused/full Go execution remains unavailable here. No pass is claimed; CI ignored.
+
+
+## 2026-12-26 continuation — Atomic identity-preserving Distinct reservation growth
+
+- Follow-up audit found the nonzero-delta branch of `distinctTableIterator.reserveResource` still replaced the token after a cross-context positive reservation. This was the same stale-reference hazard as the zero-delta path, even though its aggregate budget admission was already failure-atomic.
+- Added `retainedByteReservation.TransferAndReserve`. It admits the full old balance plus incremental bytes in the destination, refunds only the old token balance from the source, and updates the original token in place. If destination admission fails, the source and token remain unchanged; if source refund fails, destination admission is rolled back before returning.
+- Distinct now uses this method for cross-context growth, while zero-delta handoffs use `Transfer`. Both paths preserve token identity; same-context growth still uses `Reserve`.
+- Added a colocated regression to `runtime/table_reservation_test.go` covering successful growth, failed destination admission with unchanged owner/balance, and retry with a smaller increment.
+- Commits: reservation API `174002f590eff847a6019fea5bd2434909598b04`; atomic rollback correction `6a252c2b8344082bf4073050eaf9fa136516874c`; Distinct integration `b1665d56e9d2e7a07f6f7c136668ab36824062a0`; regression `eeb4cf5fb5405d8152f7a90e3f4d514a9bfda64f`. P10-3564 is 5/6 checkpoints (83%); focused/full Go tests remain unexecuted. No pass is claimed; CI ignored.
