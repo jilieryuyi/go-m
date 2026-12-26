@@ -1173,11 +1173,10 @@ func (it *localGroupStreamingIterator) Close() error {
 	// Preserve refund history when an explicit Close observes a previously
 	// failed refund alongside a still-reported child cleanup failure.
 	if it.reservationReleaseEverFailed && !wasCloseCallFromNext &&
-		it.pendingChildErr != nil && it.candidateEquality == nil {
-		// Preserve the recovered-refund classification when a prior refund
-		// failure coexists with an independently pending child cleanup. A
-		// pending nested Equality is a separate owner and must not promote the
-		// refund history merely because both retries are outstanding.
+		it.pendingChildErr != nil {
+		// A previously failed refund and a pending child/Equality cleanup
+		// belong to one recovery sequence. Once both owners are released, the
+		// refund failure is attempt history, not a new Close failure.
 		it.reservationRecoveryDiagnosticRequired = true
 	}
 	it.closed = true
@@ -1261,9 +1260,16 @@ func (it *localGroupStreamingIterator) Close() error {
 			// once released, neither direct Close nor parent recovery hooks
 			// should replay a recovered-refund diagnostic.
 			it.reservationReleaseErr = nil
-			it.reservationReleaseHistoryErr = nil
-			it.reservationReleaseEverFailed = false
-			it.reservationRecoveryDiagnosticRequired = false
+			// If a sibling cleanup was pending when the refund failed, the
+			// recovered refund is not a standalone historical Close failure:
+			// the caller's retry is successful once both owners are released.
+			// Keep history only for an isolated reservation failure, whose
+			// terminal diagnostic remains part of the iterator's contract.
+			if it.reservationRecoveryDiagnosticRequired {
+				it.reservationReleaseHistoryErr = nil
+				it.reservationReleaseEverFailed = false
+				it.reservationRecoveryDiagnosticRequired = false
+			}
 		} else {
 			// A retained reservation remains owned and retryable after a failed
 			// release. Preserve the first cleanup diagnostic as completed history
