@@ -2,9 +2,12 @@
 
 - [x] Inspected `runtime/table_join_stream.go` directly from GitHub `main` at blob `46174f584ad3cb8abce45d272938b9434da01a35`. The method `(*streamJoinIterator).tableIteratorCloseAttempted` occurs exactly once, at line 286; there is no second declaration at or near the reported line 2096 in the current main file.
 - [x] Confirmed this is the intended provenance-backed implementation using `leftCloseAttemptedFromNext`, consistent with P10-3764. No production source edit is warranted on main: deleting or rewriting the sole correct implementation would regress EOF cleanup provenance.
+- [x] Statically traced the Join EOF path in `loadLeft`: durable EOF cleanup retries the retained probe child, clears stale Next-close deferrals before a new retry boundary, and retains the child diagnostic/ownership when cleanup remains pending. The normal EOF branch also records Next-owned Close provenance before invoking child Close.
+- [x] Audited existing regression placement: nested Validating/Fused EOF retry cases are already grouped in `runtime/table_iterator_test.go`; LocalGroup EOF/Close coverage is in `runtime/table_group_local_streaming_close_error_test.go`; composed Group→Filter→Project→Distinct cleanup retries are in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`. No new test file is needed for this module.
 - [ ] Reconcile the failing local checkout with remote main: run `git fetch origin main`, inspect `git rev-parse HEAD` and `git rev-parse origin/main`, then ensure the tested worktree contains the latest main version of `runtime/table_join_stream.go`. If local HEAD already equals origin/main, capture both declarations with `rg -n 'func \\(it \\*streamJoinIterator\\) tableIteratorCloseAttempted' runtime/table_join_stream.go` and inspect uncommitted changes; the supplied compiler output cannot be explained by the currently fetched main blob.
-- [ ] Once the checkout is synchronized, run `gofmt -w runtime/table_join_stream.go`, the focused Join/LocalGroup EOF provenance regression, and `go test ./... -json -timeout=300s` locally. Ignore CI results and record only actual local execution.
-- Progress: 2/4 checkpoints (50%); remote-main source inspection confirms the duplicate is already absent, but local checkout reconciliation and Go validation remain pending. No test pass is claimed.
+- [ ] Once the checkout is synchronized, run the focused Join/LocalGroup EOF provenance regression, nested Validator EOF retry regression, both Fused Distinct cleanup-only EOF cases, and `go test ./... -json -timeout=300s` locally. Ignore CI results and record only actual local execution.
+- Progress: 4/6 checkpoints (67%); remote source and existing regression placement have been audited, but local checkout reconciliation and executable Go validation remain pending. No test pass is claimed.
+
 
 ### P10-3731 — restore validating iterator function terminator (2026-12-27)
 
