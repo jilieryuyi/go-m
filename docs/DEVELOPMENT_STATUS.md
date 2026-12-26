@@ -6849,3 +6849,10 @@ Changed the second type assertion in TestLocalGroupOutputRetryKeepsCheckpointWhe
 ## 2026-12-26 — Follow-up 77: isolate inner type assertion variable
 
 The latest remote source at the reported line contained `_, ok = ...` (assignment), not `:=`, despite the new local compiler report. To eliminate dependence on the outer flag and make the assertion unambiguous, changed it to `if _, valid := ...; !valid { ... }`. Re-fetched main and verified the scoped form. Go tests not run; no pass claimed; CI ignored. Base HEAD: e661f844340ac9b3de7cfca28717865504f2a023.
+
+
+## 2026-12-26 continuation — Revalidate Local Group retry source (P10-3608 follow-up 78)
+
+- Re-fetched current `main` at `790d186a79434aa850a4a214728db0975603dca9` and reviewed the output-budget retry test source. The inner iterator guard uses a dedicated block-scoped `valid`; the later `ok` declarations are confined to their own `if` initializers.
+- Both output-budget regressions use the public Group `Iterate()` path. The successful retry verifies the aggregation callback is not repeated, the completed normalized row is published, Group checkpoint state is released, and the root schema-index reservation remains with its original context.
+- No production change is justified by this source review alone. Exact-HEAD gofmt, focused tests, adjacent Group/Equality tests, and full `go test ./... -json -timeout=300s` remain unexecuted because this session has no checkout/executable validation path. CI ignored; no pass claimed.
