@@ -172,7 +172,10 @@ func (it *lastNTableIterator) load(context *EvaluationContext) error {
 	if it.count == 0 {
 		it.loaded = true
 		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-		return joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr)
+		// Source Close is a cleanup diagnostic, not a read failure. Let Next
+		// reach its ordinary EOF/finish path so Close() and stats can report
+		// closeErr independently from LastN's terminal read result.
+		return it.terminalErr
 	}
 	for rowIndex := 0; ; rowIndex++ {
 		// Do not rely on every host-provided iterator to observe cancellation.
@@ -237,7 +240,9 @@ func (it *lastNTableIterator) load(context *EvaluationContext) error {
 	}
 	it.loaded = true
 	if it.terminalErr != nil { it.releaseRows() }
-	return joinTableIteratorCloseErrors(it.terminalErr, it.closeErr, it.pendingChildErr)
+	// A failed source Close must not turn a successfully exhausted read into
+	// a Next error. Keep it in closeErr/pendingChildErr for Close and stats.
+	return it.terminalErr
 }
 
 func (it *lastNTableIterator) releaseRows() {
