@@ -6100,3 +6100,12 @@
 - [x] Reuse existing regressions in `runtime/table_join_group_reservation_handoff_test.go` and `runtime/table_stats_test.go`; no new test file and no weakened assertion.
 - [ ] Run the two Join regressions, Equality retry regression, adjacent Group nested-close tests, gofmt, and full `go test ./... -json -timeout=300s` on the updated main SHA. Ignore CI.
 - Status: 4/5 checkpoints complete (80%). Runtime source fix committed; executable verification remains pending and no test pass is claimed.
+
+
+### P10-3631 — Keep recovered Group refund marker distinct from independent cleanup errors (2026-12-26)
+
+- [x] Audit the recovered-diagnostic filtering path and identify that the prior marker wrapped only the shared `ErrTableRetainedResourceCleanup` sentinel. Cause-set normalization therefore made it indistinguishable from unrelated cleanup failures using the same public classification.
+- [x] Give the recovery marker a private, stable cause while preserving `errors.Is(err, ErrTableRetainedResourceCleanup)` and the existing human-readable message.
+- [x] Add a regression to the existing `runtime/table_group_local_streaming_close_error_test.go`: filtering a recovered refund marker must retain an independent completed cleanup diagnostic that shares the public sentinel.
+- [ ] Run gofmt, the new focused regression, the Join and Equality refund-retry regressions, adjacent Group cleanup tests, and full `go test ./... -json -timeout=300s` on the latest main SHA. Ignore CI.
+- Status: 4/5 checkpoints complete (80%). Source and regression are committed; executable verification remains pending, and no test pass is claimed.
