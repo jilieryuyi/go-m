@@ -1,3 +1,11 @@
+### P10-3700 — Drain deferred nested EOF cleanup in ExpandTableColumn (2026-12-26)
+
+- [x] Trace the new NestedJoin/multi-Expand failures through the outer and nested iterator ownership chain.
+- [x] Make `expandTableColumnIterator.finishCleanup` recognize typed cleanup-only EOF markers and advance distinct Close boundaries until ownership settles, with a 64-attempt safety limit.
+- [x] Add a regression in the existing `runtime/table_expand_table_column_nested_eof_cleanup_test.go` for a validating child whose EOF Close defers cleanup across multiple boundaries.
+- [ ] Run the focused nested-join/multi-expand and interleaved-consumer tests, adjacent ExpandTableColumn cleanup tests, and the full local Go suite. Ignore CI.
+- Status: 3/4 checkpoints (75%). Source and regression committed; executable verification pending.
+
 ### P10-3699 — Centralize Materialize EOF cleanup draining (2026-12-26)
 
 - [x] Recheck the persistent temporal conversion cleanup diagnostic against both Materialize EOF exits: cleanup-only Next errors and a clean `ok=false` result after an adapter has already performed its own EOF transition.
