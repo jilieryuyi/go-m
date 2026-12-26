@@ -4307,10 +4307,11 @@
 
 - [x] Trace the failure contract of `materializeWithReservationAndStats`: a failed rollback returns its live reservation token with the error rather than discarding ownership.
 - [x] Confirm the existing `TestMaterializePreservesReservationWhenRollbackRefundFails` covers the token-retention contract and retry after the aggregate balance is repaired.
-- [ ] Audit all seven `runtime/table.go` internal call sites (including both NestedJoin inputs) so error paths do not silently drop a non-nil rollback token; preserve all independent cleanup errors.
-- [ ] Add/extend regressions in the existing Materialize/iterator reservation test files, without creating another test file; cover rollback-token ownership for each distinct call-site shape.
+- [x] Fix both NestedJoin materialization entry points: append each returned reservation token to the existing deferred cleanup stack before checking the materialization error, covering left-side failure and right-side failure after left-side acquisition.
+- [ ] Audit and preserve non-nil rollback tokens at the remaining five `runtime/table.go` call sites (Group, AggregateTableColumn, Sort, RemoveColumns, Distinct); do not treat a one-shot retry as durable ownership if the refund still fails.
+- [x] Extend the existing `runtime/table_materialize_reservation_rollback_test.go` with a NestedJoin regression that observes the same failed rollback token being retried by the outer cleanup stack; no new test file.
 - [ ] Run gofmt, focused tests, adjacent blocking-operator lifecycle tests, and full `go test ./... -json -timeout=300s` on exact main SHA. Go execution unavailable in this GitHub session; do not claim a pass. Ignore CI.
-- Status: 2/5 checkpoints complete (40%); ownership gap identified, implementation and verification pending.
+- Status: 4/6 checkpoints complete (67%); NestedJoin ownership path corrected, five other call sites and local verification remain.
 
 
 ### P10-3598 — 修正包装器 Close 重试回归测试的 child 状态检查（2026-12-26）
