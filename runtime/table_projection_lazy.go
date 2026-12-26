@@ -136,11 +136,8 @@ func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
 	if err != nil { return nil, err }
 	result.projectionSource = source
 	result.projectionNames = append([]string(nil), sourceNames...)
-	// Preserve the API-level operation name in the logical plan while the
-	// iterator continues to execute through its physical Project adapter.
-	result.planOperation = "SelectColumns"
-	result.planDetails = "columns=" + strings.Join(names, ",")
-	result.planSources = []*Table{t}
+	// Keep the projection as a first-class Project node. The context-aware
+	// eager-compatible API applies its own SelectColumns label at that boundary.
 	sourceOperation := source.planNode().Operation
 	lineageByOutput := make(map[string]ColumnLineage, len(t.columnLineage))
 	for _, item := range t.columnLineage {
@@ -160,8 +157,10 @@ func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
 			}
 		}
 		if exists {
+			// SourceName and SourcePath describe the original lineage edge.
+			// sourceNames is only the physical field used by the lazy reader;
+			// overwriting SourceName here loses aliases and nested source names.
 			item.OutputName = name
-			item.SourceName = sourceNames[i]
 			result.columnLineage[i] = item
 		} else {
 			result.columnLineage[i] = directColumnLineage(name, sourceNames[i], sourceOperation)
