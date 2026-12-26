@@ -231,3 +231,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Treat any `joinCleanupOnlyError` as an attempt-local EOF cleanup result once a fresh retry settles ownership, even when its wrapped cause is not the internal synthetic marker type.
 - [ ] Run the reported EOF and LocalGroup regression tests, adjacent runtime cleanup tests, gofmt, and the full Go suite.
 - Progress: 3/4 checkpoints (75%); code committed, local verification pending.
+
+### P10-3748 — Runtime package undefined-symbol build blocker (2026-12-27)
+
+- [x] Reconcile the latest user build output: compilation now passes the earlier `runtime/table_iterator.go` EOF parser stage and stops on unresolved runtime declarations/methods (`tableRecordsListState`, `distinctTableIterator`, `TableColumnTransform`, iterator invocation helpers, and `Table.Materialize`/`Table.Iterate`).
+- [x] Confirm the current remote `main` tip is `4008005b0e12c1295bba35a2ace3f77b354f021c`; the latest commits since the earlier syntax repair modify only `runtime/table_iterator.go` and `docs/DEVELOPMENT_PLAN.md`. The new errors therefore cannot be attributed to those two commits alone.
+- [x] Inspect the current tracked runtime tree and the files named in the diagnostics. The errors span unrelated runtime subsystems and indicate missing declarations or methods in the tested source set, not a single iterator syntax defect.
+- [ ] Establish the exact tested checkout and working-tree contents before changing source: capture `git rev-parse HEAD`, `git status --short`, and `git ls-files runtime` (or at minimum `git ls-files runtime | findstr /i "distinct records iterator table"` on Windows). Confirm no source files are deleted, sparse-checkout-excluded, or replaced by an incomplete branch/worktree.
+- [ ] Compare the local tracked runtime file list with `git ls-tree -r --name-only origin/main runtime`; restore missing tracked files from the intended branch rather than inventing replacement declarations.
+- [ ] Once the source set is reconciled, run `go test ./runtime -run '^$'` to establish package compilation, then resume the deferred-cleanup regressions and full suite. Do not change iterator ownership semantics while the package has unresolved baseline symbols.
+- Progress: 3/6 checkpoints (50%); remote source/commit audit complete, local checkout integrity is the blocking unknown. No Go test or compile success is claimed.
