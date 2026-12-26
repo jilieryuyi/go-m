@@ -6044,3 +6044,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Added `TestTablePlanProjectionDetailsUseLogicalOutputNames` to the existing `runtime/table_plan_test.go`, covering the Rename→SelectColumns case and checking both logical and physical names. No new test file.
 - Production commit: `433e1296e8c013915b899f95989894b47e4403f4`; test commit: `297d2e1b90f1d81ed95fe9daccb17035359e1986`. Plan tracking: P10-3560, 3/4 checkpoints (75%).
 - Go tests and gofmt remain unexecuted because this session has no local Go runner. No test pass is claimed; CI ignored.
+
+
+## 2026-12-26 continuation — Correct lazy projection plan branch precedence
+
+- The newly supplied failures repeat the original Project-vs-SelectColumns symptoms. Re-reading the current source exposed why the prior fix had not changed observed behavior: `tablePlanNodeHeader` checks `planOperation` before `projectionSource`. The lazy projection's physical `Project` label therefore wins, and the intended logical projection branch is never reached.
+- Moved `projectionSource` ahead of generic `planOperation`. This preserves `Project` for physical iterator/statistics telemetry while exposing `SelectColumns` in the public plan. The same plan snapshot feeds lineage tracing and logical stats-node attribution, so this corrects all three reported paths at their shared source.
+- Existing tests already cover all three failures; the Rename→SelectColumns plan metadata test from P10-3560 also remains in the same `runtime/table_plan_test.go`. No additional test file was created.
+- Production commit: `c2ba220de8aa98351e9d132e36a9696cc9c8a48d`. P10-3561 is 4/5 checkpoints (80%); focused/full Go execution remains pending because this GitHub-only environment cannot run Go commands. No pass is claimed; CI ignored.
