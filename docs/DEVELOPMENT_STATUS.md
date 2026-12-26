@@ -6378,3 +6378,15 @@ User-provided failures were traced to current-main source and existing regressio
 - Reused the existing test coverage in `runtime/table_pipeline_fusion_test.go`; no test file or new test case was added because the current tests already assert exactly-once causes, retained child ownership, successful cleanup retry, and stable terminal replay.
 - Production commit: `734d43bacd5a13973d554a981c009f57d5304b11`.
 - P10-3600: 3/4 (75%). GitHub-only session cannot run gofmt or Go tests; exact-main local verification remains pending. CI ignored; no test pass claimed.
+
+
+## 2026-12-26 continuation — P10-3597 rollback-token handoff design resolved
+
+- Audited all public evaluation boundaries: `Evaluator.EvaluateWithContext` has no finalization/defer-drain contract, and public table methods may receive a caller-owned context or create an internal context when nil. A context-owned registry therefore cannot guarantee a deterministic final retry boundary without introducing a breaking lifecycle obligation.
+- Chose the returned error as the durable owner for a failed Materialize rollback token. The API already returns an error for these failures; an exported retry interface can expose repeated cleanup attempts while preserving normal `errors.Is/As` traversal. If retry fails again, the same error object continues to own the token; on success it clears the token.
+- This design also identifies an adjacent NestedJoin gap: its existing deferred stack retries the token once, but must retain any token still live if that outer retry fails. The same retryable error owner should cover that path.
+- No production/test code changed in this design pass. P10-3597 design is resolved; implementation and colocated failure-injection tests remain. Go tests/gofmt unavailable in this GitHub session; CI ignored.
+
+## 2026-12-26 correction — P10-3599 fused Distinct Close contract superseded
+
+- Corrected the historical P10-3599 note: its statement that fused Distinct Close should include persistent `terminalErr` was superseded by P10-3600. Current source intentionally excludes `terminalErr` from Close because `fail()` already returns it; closed `Next` continues to replay it. This prevents duplicate rendering while preserving operation-cause identity.
