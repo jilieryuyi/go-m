@@ -6612,3 +6612,13 @@ User-provided failures were traced to current-main source and existing regressio
 - Nested Close retry test deliberately removes aggregate ledger bytes, confirms child ownership links and token owners survive failed cleanup, restores ledger capacity, then verifies a later Close releases every retained token and leaf source Close remains exactly once.
 - Re-read transfer traversal and validator retry path. LocalGroup root schema cache, rejected schema cache, and normalized pending-row schema cache are intentionally excluded from transfer; pending/published row ownership is handled separately. No evidence supports a speculative production edit.
 - Go tests and gofmt remain unavailable in this GitHub-only session; no pass claimed. CI ignored. P10-3608 follow-up 37: 4/5 checkpoints (80%), runtime validation pending.
+
+
+## 2026-12-26 continuation — reconcile three supplied Group retry failures (P10-3608 follow-up 38)
+
+- Updated `TestJoinFilterGroupRetainsLookaheadAcrossAggregationCancellation` to use `Value.Text()` for semantic text comparison. `Value.String()` deliberately formats text with diagnostic quotes, so comparing it to an unquoted string was a test defect.
+- Updated nested LocalGroup transfer/Close tests to distinguish iterator-owned reservations from detached public output charges. A successfully returned second group remains charged to the caller after iterator Close; Close refunds the remaining iterator-owned tokens, not the public result.
+- Updated the partial nested handoff test to match the current subtree transfer contract: same-owner retained tokens are admitted atomically. A destination that fits only the outer Group token rejects the entire transfer and leaves all token owners and source accounting unchanged; a fresh context then retries the complete handoff.
+- Corrected the source-schema baseline to account for its transfer on the successful full subtree retry. All tests remain in existing module files; no new test files and no runtime behavior change.
+- Commits: `798cfd1580708f3afec777353dba73a2dff557e0` and `82415ec04be6d12213c808b12329f42be60c0e68`.
+- Static source/diff review only. Go tests and gofmt are not executable in this GitHub-only session; no pass claimed. Ignore CI. P10-3608 follow-up 38: 5/6 checkpoints (83%); synchronized local execution pending.
