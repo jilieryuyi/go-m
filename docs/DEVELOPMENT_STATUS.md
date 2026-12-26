@@ -6408,3 +6408,5 @@ User-provided failures were traced to current-main source and existing regressio
 - Added `TestRetryableTableCleanupErrorRetainsTokenAcrossRepeatedFailures` to the existing `runtime/table_materialize_reservation_rollback_test.go`. It checks repeated failure, later repair and successful retry, idempotent completion, and `errors.Is/As` behavior.
 - Main HEAD after source/test commits: `8feb34eacac43c636884ecfbb2f35dbb11b59459`. Source readback confirms all five call sites, public Materialize, NestedJoin cleanup, and the regression are present.
 - P10-3597 implementation checkpoints are complete; gofmt, focused Go tests, adjacent lifecycle tests, and full `go test ./... -json -timeout=300s` remain unrun because this GitHub-only session cannot execute Go. No test pass claimed. CI ignored.
+
+- Follow-up regression extension: `TestNestedJoinRetainsFailedMaterializationRollbackToken` now asserts the returned NestedJoin error exposes `RetryableTableCleanupError`, retains the exact token after another failed retry, and completes the refund after the aggregate balance is restored.
