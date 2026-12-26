@@ -441,3 +441,36 @@ func TestLocalGroupCachesDiagnosticWhenChildCleanupRetryCompletes(t *testing.T) 
 		t.Fatalf("terminal cleanup replayed child Close(): calls=%d, want 2", child.closeCalls)
 	}
 }
+
+
+func TestLocalGroupCloseAttemptProvenanceIsIndependentOfPendingDiagnostic(t *testing.T) {
+	join := &streamJoinIterator{
+		leftDone:        true,
+		pendingChildErr: errors.New("probe cleanup pending without Close attempt"),
+	}
+	iterator := &localGroupStreamingIterator{
+		inner:           join,
+		pendingChildErr: errors.New("local group cleanup handoff pending"),
+	}
+	if attempted, known := tableIteratorCloseAttemptState(iterator); attempted || !known {
+		t.Fatalf("pending-only LocalGroup close state=(%t,%t), want (false,true)", attempted, known)
+	}
+	if hasTableIteratorCloseAttempted(iterator) {
+		t.Fatal("LocalGroup promoted a pending cleanup diagnostic to Close-attempt provenance")
+	}
+	if !tableIteratorHasRetryableNextError(iterator) {
+		t.Fatal("LocalGroup pending cleanup diagnostic was not exposed as retryable")
+	}
+
+	iterator.closeAttemptedFromNext = true
+	if attempted, known := tableIteratorCloseAttemptState(iterator); !attempted || !known {
+		t.Fatalf("Next-owned LocalGroup close state=(%t,%t), want (true,true)", attempted, known)
+	}
+	if !hasTableIteratorCloseAttempted(iterator) {
+		t.Fatal("LocalGroup hid its actual Next-owned Close attempt")
+	}
+	clearTableIteratorCloseAttemptedFromNext(iterator)
+	if attempted, known := tableIteratorCloseAttemptState(iterator); attempted || !known {
+		t.Fatalf("cleared LocalGroup close state=(%t,%t), want (false,true)", attempted, known)
+	}
+}
