@@ -3996,3 +3996,14 @@
 - [x] Reuse the reported retry and canceled-context regressions in the existing `runtime/table_pipeline_fusion_distinct_budget_transfer_retry_test.go` and `runtime/table_pipeline_fusion_distinct_cancel_transfer_test.go`; both exercise both fused operator orders and assert token ownership, balances, retry, and cleanup. No new test file.
 - [ ] Run the two reported focused tests and `go test ./...` locally against the exact main SHA. This session has no Go execution environment; no pass is claimed. CI ignored.
 - Status: 5/6 checkpoints complete (83%). Production fix commit `d5bd9d94b89f2c8e59573e99bc7f1317ed0ef26e`; runtime execution remains pending.
+
+
+### P10-3564 — Preserve Distinct token identity when context handoff also grows retained state (2026-12-26)
+
+- [x] Audit the nonzero-delta branch of `distinctTableIterator.reserveResource`; it had the same token-replacement defect as the zero-delta branch, because it allocated a replacement token after successfully reserving the combined balance.
+- [x] Add `retainedByteReservation.TransferAndReserve` to atomically admit the complete destination balance plus incremental bytes, refund the original owner's existing balance, and update the same token's owner and byte count.
+- [x] Preserve failure atomicity: destination admission occurs before source refund; if source refund cannot commit, roll back the destination admission and leave the token unchanged.
+- [x] Route Distinct's cross-context positive-delta reservation through the new operation; same-context growth and zero-delta transfer retain their existing paths.
+- [x] Add `TestRetainedByteReservationTransferAndReservePreservesTokenAtomically` to the existing `runtime/table_reservation_test.go`, covering successful identity-preserving growth, failed admission, and a smaller successful retry. No new test file.
+- [ ] Run focused reservation and fused Distinct tests plus `go test ./...` locally against the exact main SHA. Go execution is unavailable in this GitHub-only session; no pass is claimed. CI ignored.
+- Status: 5/6 checkpoints complete (83%). Production commits `174002f590eff847a6019fea5bd2434909598b04`, `6a252c2b8344082bf4073050eaf9fa136516874c`, and `b1665d56e9d2e7a07f6f7c136668ab36824062a0`; regression commit `eeb4cf5fb5405d8152f7a90e3f4d514a9bfda64f`. Runtime execution remains pending.
