@@ -1088,23 +1088,12 @@ func (it *validatingTableIterator) finish(err error) error {
 		}
 	}
 
-	// A pending child with no authoritative Close-attempt marker is
-	// ambiguous: legacy iterators may have performed a Next-triggered Close
-	// without exposing provenance. Preserve ownership for the first explicit
-	// Close rather than risking a duplicate child Close. An explicit false
-	// marker, in contrast, proves this is the first attempt and must be called.
-	if err == nil && it.inner != nil {
-		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-		_, known := tableIteratorCloseAttemptState(it.inner)
-		if pending && stateErr == nil && !known && it.pendingChildErr == nil {
-			// No prior Close attempt is observable, so do not arm
-			// skipChildCloseOnce: the next explicit Close must be the first
-			// real attempt against this child. Retain only the diagnostic
-			// needed to keep ownership visible until that retry.
-			it.pendingChildErr = tableIteratorDeferredCleanupError{}
-			return joinCleanupOnlyError{err: it.pendingChildErr}
-		}
-	}
+	// A child with no Close-attempt provenance has not exposed evidence that
+	// EOF cleanup already ran. In particular, legacy iterators commonly do
+	// not implement the optional cleanup-state/attempt interfaces; retaining
+	// them here without issuing Close strands ordinary EOF forever. Let this
+	// validator perform the first Close. A child that already crossed a
+	// Next-triggered Close boundary is handled above by deferChildCloseAfterAttempt.
 	// A clean EOF is a cleanup boundary when no prior attempt is known or
 	// conservatively deferred above. Explicit no-attempt provenance permits
 	// the first Close; known prior attempts are handled by deferChildCloseAfterAttempt.
