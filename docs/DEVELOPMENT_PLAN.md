@@ -5716,7 +5716,7 @@
 - [x] Re-fetch `docs/DEVELOPMENT_PLAN.md` from `main` and compare the recorded follow-up 125 verification SHA with the repository's latest commit.
 - [x] Correct the verification target to `7ed0a681295fc5298f0010b35d1f69e7e954d65e`, which adds only the follow-up 125 plan entry and does not alter runtime or test code.
 - [x] Reconfirm that the three supplied failure messages do not match the current checked-in assertions: both final-row tests expect nil after successful refund retry, and nested Close expects nil attempt-local error while retaining the independent cached diagnostic.
-- [ ] Run the three focused tests, adjacent LocalGroup/Window/Join/Distinct cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` against runtime/test baseline `7ed0a681295fc5298f0010b35d1f69e7e954d65e`; current `main` is `38612b2c736e2e218a8931a94d3f060bf68be2d6` and differs only in this plan file. Ignore CI.
+- [ ] Run the three focused tests, adjacent LocalGroup/Window/Join/Distinct cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` against runtime/test baseline `7ed0a681295fc5298f0010b35d1f69e7e954d65e`; at that follow-up's review point, `main` was `38612b2c736e2e218a8931a94d3f060bf68be2d6`; later commits advanced the branch. Ignore CI.
 - Status: plan target corrected; source and test contracts rechecked. Go test execution and gofmt remain unavailable in this GitHub-only session; no pass is claimed.
 
 
@@ -5729,3 +5729,12 @@
 - [x] Reconcile the three reported tests with the checked-in post-retry assertions and prior contract corrections; no additional production/test edit is justified by source evidence alone.
 - [ ] Run the three focused regressions, related LocalGroup refund/nested Close/Window/Join/Distinct cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` on current `main`. Ignore CI.
 - Status: source-level lifecycle audit complete (5/6 checkpoints, 83.3%). No code change this round; Go execution and formatting remain unverified in this GitHub-only session.
+
+
+### P10-3608 follow-up 128 — Fix closed Group Next semantics and LocalGroup diagnostic identity (2026-12-26)
+
+- [x] Reproduce the reported GroupLazy contract from the checked-in regression: explicit Close before initialization must not make a later Next look like clean EOF. Publish a stable terminal error only for this pre-initialization explicit-close path; initialized EOF behavior remains unchanged.
+- [x] Reuse `tableIteratorClosedNextResult` in LocalGroup's closed-Next path. Keep the existing ownership-sensitive reservation filtering, cache the composed cleanup diagnostic across repeated Next calls, and rely on explicit Close to invalidate/refresh the snapshot after cleanup retry.
+- [x] Keep both fixes in the existing `runtime/table_group_lazy.go`; no new test file.
+- [ ] Run the three reported focused tests, adjacent GroupLazy/LocalGroup Close retry regressions, gofmt, and full `go test ./... -json -timeout=300s` on the updated `main`. The report says 262 failures, but only three latest failures were supplied; do not infer the other 259 are covered by these changes. Ignore CI.
+- Status: targeted source fixes committed as `9149919682f45c2ebd6a9911158d761924ea3f71`. Go compilation, focused tests, full suite, and gofmt remain unverified in this GitHub-only session; no pass is claimed.
