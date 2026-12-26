@@ -777,8 +777,8 @@ func TestLocalGroupFinalRowSurvivesReservationReleaseRetry(t *testing.T) {
 	if err := owner.consumeBytes(128); err != nil {
 		t.Fatalf("restore reservation accounting: %v", err)
 	}
-	if err := iterator.Close(); !errors.Is(err, ErrTableRetainedResourceCleanup) {
-		t.Fatalf("Close retry=%v, want historical cleanup diagnostic", err)
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry=%v, want successful cleanup without replaying recovered refund", err)
 	}
 	if iterator.retainedReservation != nil || reservation.Bytes() != 0 || owner.BytesConsumed() != 0 {
 		t.Fatal("Close retry did not release final group reservation")
@@ -844,8 +844,8 @@ func TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures
 	if err := owner.consumeBytes(96); err != nil {
 		t.Fatalf("repair reservation ledger: %v", err)
 	}
-	if err := iterator.Close(); !errors.Is(err, ErrTableRetainedResourceCleanup) {
-		t.Fatalf("Close retry=%v, want historical reservation cleanup diagnostic", err)
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry=%v, want successful cleanup without replaying recovered refund", err)
 	}
 	if iterator.retainedReservation != nil || reservation.Bytes() != 0 || owner.BytesConsumed() != 0 {
 		t.Fatal("Close retry did not release the recovered retained reservation")
