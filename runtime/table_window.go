@@ -554,7 +554,10 @@ func (it *conditionTableIterator) finish(err error) error {
 		closeErr = it.Close()
 	}
 	if cleanupOnly {
-		return closeErr
+		if closeErr != nil {
+			return errors.Join(err, fmt.Errorf("table condition iterator close: %w", closeErr))
+		}
+		return err
 	}
 	if err != nil && closeErr != nil {
 		return errors.Join(err, fmt.Errorf("table condition iterator close: %w", closeErr))
