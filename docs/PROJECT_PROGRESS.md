@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3651: Preserve LocalGroup recovery history and defer duplicate fused child Close
+
+- [x] Reproduced the intent of `TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries` and `TestLocalGroupClosedNextPreservesReservationAndPendingChildDiagnostics`: after a successful reservation refund retry, direct LocalGroup.Close must retain a stable recovered-refund diagnostic alongside independent completed Equality diagnostics.
+- [x] Updated `localGroupStreamingIterator.Close` to return its stable recovered reservation marker when the token has been released and refund history exists. The existing parent-facing reservation hook still identifies the marker/history so parent wrappers can remove only this reservation-only cause after detaching the child.
+- [x] Traced the extra source Close to fused Filter/Project/Distinct failure propagation: a descendant LocalGroup had already attempted Close during Next, but the fused wrapper immediately retried it while propagating the same terminal error. Added a one-shot child-close deferral to both fused Filter→Project→Distinct iterator variants; the next explicit Close performs the retry.
+- [x] Kept changes in existing production files and reused existing regression tests; no new test file added.
+- [ ] Run the three reported focused regressions, adjacent LocalGroup/fusion Close retry tests, and the full suite against the resulting main SHA; adjust only from reproduced output.
+- Status: 4/5 checkpoints complete (80%). Runtime changes committed; Go tests and gofmt cannot be executed in this GitHub-only workspace. CI results ignored.
+
 ## 2026-12-26 — P10-3650: Capture recovered-marker provenance in existing regressions
 
 - [x] Confirmed the reported Distinct test uses direct `distinctTableIterator` / `projectDistinctTableIterator` builders and the retry assertion rejects both `ErrTableRetainedResourceCleanup` and the stale release text.
