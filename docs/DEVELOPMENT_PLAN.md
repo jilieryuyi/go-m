@@ -4893,3 +4893,12 @@
 - [x] Re-inspect nested Group regression coverage for atomic subtree handoff, detached public output accounting, failed Close recovery, and independent-owner refund failure. These cases remain in the existing lifecycle test file.
 - [ ] Await a local checkout synchronized to current origin/main, then run focused Group/Join retry and lifecycle tests, gofmt, and the full Go suite. This session cannot execute Go; no test pass is claimed. Ignore CI.
 - Status: static traversal/lifecycle audit complete; synchronized local runtime verification remains the only uncompleted checkpoint (4/5, 80%). No speculative runtime change justified by this review.
+
+
+### P10-3608 follow-up 42 — clarify public versus parent-owned row handoff (2026-12-26)
+
+- [x] Trace validatingTableIterator.next publication: nextOwned retains the publishedRowReservation for its parent; public Next detaches the reservation and leaves the returned value charged to the caller context.
+- [x] Trace releaseOwnedTableIteratorRow/releasePublishedRowReservation: the parent releases the child-owned row reservation when consuming/replacing the checkpoint. During a cross-context parent retry, that still-live child token must move with the subtree.
+- [x] Clarify the transfer-walker comment so “published row” does not conflate parent-owned internal rows with detached public Next results. No runtime behavior changed.
+- [ ] Validate the comment-only change with gofmt and focused owned-row handoff tests on a synchronized local checkout; run the full suite after focused tests. This session cannot execute Go; no pass claimed. Ignore CI.
+- Status: ownership distinction traced and documented; synchronized runtime verification pending (4/5, 80%).
