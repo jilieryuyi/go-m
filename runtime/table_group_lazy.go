@@ -1032,5 +1032,9 @@ func (it *localGroupStreamingIterator) Close() error {
 		it.candidateSourceRowPendingRelease = false
 	}
 	it.pendingChildErr = childCleanupErr
+	// Keep only the current refund attempt here. A successful retry must
+	// clear the pending diagnostic while preserving completed child-close
+	// diagnostics in closeErr.
+	it.reservationReleaseErr = reservationCleanupErr
 	return errors.Join(it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
 }
