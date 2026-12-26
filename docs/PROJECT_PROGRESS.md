@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3647: Verify fused Distinct recovery classification parity
+
+- Compared both fused Close implementations in `runtime/table_pipeline_fusion.go` with `distinctTableIterator.recoveredReservationReleaseCloseMarker` in `runtime/table_iterator.go`. Both fused paths require: reservation token released, refund history present, and an independent completed Close cause remaining; they append only `errDistinctReservationReleaseRecovered`, not the historical byte-balance error.
+- Inspected `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics` in `runtime/table_iterator_test.go`. Its table-driven builders cover standalone Distinct, ProjectDistinct, FilterProjectDistinct, FilterThenProjectDistinct, and LocalGroup. It asserts the repaired retry still carries the independent child diagnostic and `ErrTableRetainedResourceCleanup`, while excluding the historical byte-balance text.
+- Confirmed the fused wrappers are included in this regression. No additional test or runtime change is warranted from this comparison.
+- Corrected the P10-3644 progress note: fused wrappers now implement equivalent logic inline (P10-3645), rather than calling the shared helper.
+- P10-3647 parity review 3/3 evidence checks completed. Go tests and gofmt not run in this GitHub-only session; CI ignored.
+- Verified main before this documentation update at `5ca5fdb85258169c871d88da88c36a4bd8959e2f`.
+
 ## 2026-12-26 — P10-3646: Audit Join + Group independent Close/refund failures
 
 - Reviewed current-main `runtime/table_join_stream.go` Join Close ownership and the Group/Join retry regressions in `runtime/table_join_group_reservation_handoff_test.go`, `runtime/table_join_distinct_group_cancel_retry_test.go`, and `runtime/table_join_cancel_close_retry_test.go`.
@@ -20,7 +29,7 @@
 
 - The supplied retry observations prove the 64-byte reservation refunds succeeded (nil release error, token owner cleared, bytes zero). The remaining failure was diagnostic composition: after a successful refund retry, standalone Distinct, ProjectDistinct, and LocalGroup returned the independent completed-child diagnostic but omitted the public `ErrTableRetainedResourceCleanup` recovery classification required by the existing regression.
 - Restored `distinctTableIterator.recoveredReservationReleaseCloseMarker` as a marker-only helper. It publishes the stable Distinct recovery sentinel only when the reservation is fully released, prior refund history exists, and the completed Close aggregate contains an independent cause. It deliberately does not replay the old byte-balance error.
-- Wired the marker into standalone Distinct and ProjectDistinct Close. Fused Distinct wrappers already use this shared helper and are now aligned with the restored method.
+- Wired the marker into standalone Distinct and ProjectDistinct Close. The fused wrappers' equivalent recovery classification is implemented inline in P10-3645 to avoid a compile-time dependency on the Distinct helper; both fused paths use the same released-token/history/independent-cause conditions.
 - Wired LocalGroup Close to append its stable recovered marker under the same three conditions: token released, refund history exists, and an independent completed diagnostic survives. Parent-facing hooks remain unchanged so parents can filter only the child's recovered reservation cause.
 - Reused `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics` in `runtime/table_iterator_test.go`; no new test file. The test already covers Distinct, ProjectDistinct, both fused Distinct wrappers, and LocalGroup.
 - Runtime commits: `e5910d7e8b654284470d9a1c68ee0233af0b0dfd` (`runtime/table_iterator.go`), `e18c08fcea257c80a704b493cba59e0bb7004333` (`runtime/table_group_lazy.go`).
