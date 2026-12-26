@@ -1167,14 +1167,15 @@ func (it *localGroupStreamingIterator) Close() error {
 	if wasDeferredChildClose {
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	}
-	// Remember the provenance of the close whose diagnostics a later closed
-	// Next may publish. The next explicit Close must not inherit this bit.
-	it.lastCloseWasNext = wasCloseCallFromNext
+	// Check the provenance of the already-published closed-Next snapshot
+	// before recording the source of this new Close attempt.
+	closedSnapshotWasNextClose := it.lastCloseWasNext
 	firstAttempt := !it.closed
 	// A closed-Next snapshot is an externally published cleanup diagnostic.
-	// Preserve its historical refund classification across an explicit retry.
+	// Preserve refund history only when an explicit Close left a child cleanup
+	// pending; completed child diagnostics alone do not make refunds durable.
 	if it.closedResultErr != nil && it.reservationReleaseEverFailed &&
-		it.pendingChildErr != nil && !it.lastCloseWasNext {
+		it.pendingChildErr != nil && !closedSnapshotWasNextClose {
 		// An explicit Close followed by closed Next publishes a durable
 		// refund diagnostic. A Next-triggered Close is different: its caller
 		// receives the completed row first, and the later closed-Next snapshot
@@ -1185,6 +1186,9 @@ func (it *localGroupStreamingIterator) Close() error {
 	// If the caller abandons a failed handoff by closing before Next can retry
 	// it, retain that diagnostic as completed cleanup history. A later
 	// successful Next handoff clears pendingTransferErr before reaching here.
+	// Record this Close's provenance for any closed-Next snapshot published
+	// after the attempt. An explicit retry clears the prior Next provenance.
+	it.lastCloseWasNext = wasCloseCallFromNext
 	if it.pendingTransferErr != nil {
 		it.closeErr = appendTableIteratorCloseError(it.closeErr, it.pendingTransferErr)
 		it.pendingTransferErr = nil
