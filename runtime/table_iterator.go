@@ -1290,14 +1290,22 @@ func (it *validatingTableIterator) finish(err error) error {
 	// implementing the optional marker. An explicit negative marker, in
 	// contrast, lets the normal path perform the first Close below.
 	if err == nil {
-		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-		_, knownAttempt := tableIteratorCloseAttemptState(it.inner)
-		if (pending || stateErr != nil) && !knownAttempt {
-			it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, stateErr)
-			if it.pendingChildErr == nil {
-				it.pendingChildErr = tableIteratorDeferredCleanupError{}
+		// Only an explicit cleanup-state implementation can prove that the
+		// child still owns resources here. The conservative fallback for an
+		// iterator without that optional contract is "unknown", not evidence
+		// that EOF cleanup has already been attempted; let the normal Close
+		// path perform its first attempt in that case.
+		cleanup, hasCleanupState := it.inner.(tableIteratorCleanupState)
+		if hasCleanupState && cleanup != nil {
+			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+			_, knownAttempt := tableIteratorCloseAttemptState(it.inner)
+			if (pending || stateErr != nil) && !knownAttempt {
+				it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, stateErr)
+				if it.pendingChildErr == nil {
+					it.pendingChildErr = tableIteratorDeferredCleanupError{}
+				}
+				return joinCleanupOnlyError{err: it.pendingChildErr}
 			}
-			return joinCleanupOnlyError{err: it.pendingChildErr}
 		}
 	}
 	// A fused Distinct child can already own the Next-triggered retry
@@ -1942,6 +1950,8 @@ func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
 	switch it := iterator.(type) {
 	case *validatingTableIterator:
 		return it.closeAttemptedFromNext || it.skipChildCloseOnce || hasTableIteratorCloseAttempted(it.inner)
+	case *localGroupStreamingIterator:
+		return it.closeAttemptedFromNext || hasTableIteratorCloseAttempted(it.inner)
 	case *conditionTableIterator:
 		return hasTableIteratorCloseAttempted(it.inner)
 	case *tableViewIterator:
