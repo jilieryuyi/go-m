@@ -602,6 +602,11 @@ func iteratorPendingChildErr(iterator TableRowIterator) error {
 	}
 }
 
+func iteratorCleanupPending(iterator TableRowIterator) bool {
+	pending, err := tableIteratorCleanupPendingSafely(iterator)
+	return pending || err != nil
+}
+
 func iteratorSkipChildCloseOnce(iterator TableRowIterator) bool {
 	switch it := iterator.(type) {
 	case *filterProjectDistinctTableIterator:
@@ -639,15 +644,15 @@ func TestFusedDistinctEOFConsumesDeferredChildCloseAtDistinctBoundary(t *testing
 			if iteratorSkipChildCloseOnce(iterator) {
 				t.Fatal("first Close did not consume the fused owner's one-shot handoff")
 			}
-			if !tableIteratorCleanupPending(iterator) {
+			if !iteratorCleanupPending(iterator) {
 				t.Fatal("first Close detached the child before a retry attempt")
 			}
 			if err := iterator.Close(); !errors.Is(err, cause) {
 				t.Fatalf("second Close=%v, want first child cleanup failure", err)
 			}
-			if child.calls != 1 || !tableIteratorCleanupPending(iterator) {
+			if child.calls != 1 || !iteratorCleanupPending(iterator) {
 				t.Fatalf("after second Close: child calls=%d cleanup pending=%t, want 1/true",
-					child.calls, tableIteratorCleanupPending(iterator))
+					child.calls, iteratorCleanupPending(iterator))
 			}
 			if err := iterator.Close(); err != nil {
 				t.Fatalf("third Close=%v, want successful cleanup retry", err)
