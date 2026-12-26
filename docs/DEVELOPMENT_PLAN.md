@@ -4772,3 +4772,13 @@
 - [ ] Run gofmt, the three reported focused tests, related nested Group lifecycle/equality/preflight tests, and full `go test ./... -json -timeout=300s`. Go execution unavailable in this session; no test pass claimed. Ignore CI.
 - Status: test expectations/budget reconciled with current ownership and checkpoint contracts; local runtime verification pending (4/5 checkpoints complete, 80%).
 - Commits: `a7c5b774fe80b429dc0afb126cb797b276fca9b3`, `4953e7f6d32378f51524299172ceb58cfc41dccd`, `ab70787db69c7da57d12cc92b604708046cefb12`, `e1dae419599f904b343d70d8d549f54c7289e2f6`.
+
+
+### P10-3608 follow-up 30 — diagnose stale Group test report versus main (2026-12-26)
+
+- [x] Re-fetch the three reported test files from current `main` and compare the exact failing assertions/messages with the supplied test output.
+- [x] Confirm the supplied run is not testing the current `main` test sources: current nested-close test line 492 is the `normalizeRows` branch (its failure messages distinguish a non-normalizing layer with an unexpected token from a normalizing layer missing a token); current preflight test uses a 450-byte budget rather than the reported run's pre-change budget; current retained-reservation test expects 2/2 rather than the reported 2/3.
+- [x] Verify current remote `main` contains commits `a7c5b774`, `4953e7f6`, and `ab70787d` (plus the sibling equality assertion update), and no later remote commit has reverted these test changes.
+- [ ] Obtain a test run from a checkout whose `HEAD` is `7b58c076e028eedb78d14dbf7784f68bc1c4a784` or later; then investigate any failures that remain in that exact source state. Do not change runtime behavior or further weaken assertions based on a stale test binary/tree.
+- [ ] Run gofmt and focused/full Go tests in a Go-enabled environment. Go execution unavailable in this session; no test pass claimed. Ignore CI.
+- Status: source/report mismatch diagnosed; local verification pending (3/5 checkpoints complete, 60%).
