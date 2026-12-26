@@ -1326,26 +1326,11 @@ func (it *localGroupStreamingIterator) Close() error {
 	// A child that still owns cleanup keeps its failure attempt-local so a
 	// later retry can succeed; a completed cleanup diagnostic is permanent.
 	if it.inner != nil {
-		preserveNextCloseHandoff := wasNextClose && !wasCloseCallFromNext
-		if preserveNextCloseHandoff {
-			// LocalGroup may have attempted EOF cleanup while publishing the
-			// final group row. The first caller Close reports that attempt; it
-			// must not immediately retry the same source from this boundary.
-			// Consume the LocalGroup handoff here and leave the retained child
-			// attached. The next explicit Close is the retry boundary.
-			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-			if pending || stateErr != nil {
-				childCleanupErr = errors.Join(
-					childCleanupErr,
-					it.pendingChildErr,
-					tableIteratorPendingCloseDiagnostic(it.inner),
-					stateErr,
-					tableIteratorDeferredCleanupError{},
-				)
-			} else {
-				childCleanupErr = errors.Join(childCleanupErr, it.pendingChildErr)
-			}
-		} else if (wasCloseCallFromNext || preserveDescendantNextClose) && hasTableIteratorCloseAttempted(it.inner) {
+		// LocalGroup owns the retained source directly. Its first caller-issued
+		// Close after a Next-owned failure is the retry attempt itself; do not
+		// spend that boundary merely publishing a second synthetic handoff.
+		// Outer wrappers preserve their own handoff state independently.
+else if (wasCloseCallFromNext || preserveDescendantNextClose) && hasTableIteratorCloseAttempted(it.inner) {
 			// A descendant may have closed itself while this Next was reaching
 			// EOF or propagating a source error. Do not consume the caller's
 			// first explicit-Close deferral boundary from inside that same Next
