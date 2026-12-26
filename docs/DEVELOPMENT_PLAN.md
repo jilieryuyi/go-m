@@ -5994,3 +5994,13 @@
 - [x] Verify the recovered LocalGroup refund diagnostic is removed from Equality's completed-cleanup history while an independent Equality cleanup error remains, and verify the reservation is fully refunded.
 - [ ] Run the focused Equality/LocalGroup/parent-close retry tests and full `go test ./... -json -timeout=300s` on the resulting main SHA.
 - Status: regression coverage committed; source/test verification pending. No Go test pass claimed because this workspace cannot execute Go tests.
+
+
+### P10-3620 — Correct recovered LocalGroup diagnostics and projection-plan expectation (2026-12-26)
+
+- [x] Preserve `reservationReleaseHistoryErr` in direct LocalGroup `Close()` results after a successful refund retry; closed `Next()` continues to suppress refund history once ownership is released.
+- [x] Narrow parent-side recovered-diagnostic filtering to the dedicated `tableIteratorRecoveredReservationCloseDiagnostic` hook. This prevents a completed Equality diagnostic from being mistaken for a recovered LocalGroup reservation refund and removed from Equality history.
+- [x] Apply the dedicated hook consistently in shared iterator close handling and Equality child cleanup; retain independent completed Equality errors and reservation diagnostics for direct Close callers.
+- [x] Correct `TestGroupFilterProjectResumesCanceledPredicateDecision` to assert the documented logical plan operation `SelectColumns` (the physical iterator adapter remains `Project`).
+- [ ] Run the three reported regressions plus adjacent LocalGroup/Equality retry tests, then full `go test ./... -json -timeout=300s` against this exact main SHA.
+- Status: source and focused expectation corrections committed; Go test verification pending because Go execution is unavailable in this GitHub-only workspace. The supplied run reports 258 failures; only the three latest cases were analyzed in this increment.
