@@ -2,7 +2,7 @@
 
 - [x] Reproduce the reported ownership shape from the trace: root validating and fused operator are closed, while a deferred wrapper still owns an already-closed/detached nested validator.
 - [x] Identify the classification loss in `validatingTableIterator.next`'s `it.closed` branch: it replayed the cached diagnostic without reattaching cleanup-only classification when transitive cleanup ownership remained.
-- [x] Restore `joinCleanupOnlyError` on closed Next only when there is still pending cleanup (or the cleanup-state probe fails) and no stable terminal read error exists. Preserve ordinary cached terminal errors unchanged.
+- [x] Restore `joinCleanupOnlyError` on closed Next only when a retained-resource cleanup cause is still pending (or the cleanup-state probe fails) and no stable terminal read error exists. Do not reclassify an ordinary child Close failure merely because an owner remains attached.
 - [x] Add `TestClosedValidatingNextPreservesCleanupOnlyForPendingDeferredChild` to the existing `runtime/table_iterator_test.go`; assert the closed Next marker and that the standard EOF cleanup retry detaches the deferred owner.
 - [ ] Run the new regression, `TestMaterializeRetriesNestedEOFCleanupUntilOwnershipSettles`, seeds 137–139, adjacent fused/validating EOF cleanup tests, runtime package, and full `go test ./... -json -timeout=300s` locally. Ignore CI.
 - Status: 4/5 checkpoints (80%). Runtime change and grouped regression are committed to main; Go execution/gofmt unavailable through the current GitHub connection. No test pass claimed.
@@ -14,7 +14,7 @@
 
 - [x] Re-read the exact failing randomized ownership trace: root validating → Filter/Project/Distinct fusion → deferred source → already-detached validating child.
 - [x] Verify that the materializer already routes cleanup-only Next results through `retryTableIteratorEOFCleanup`, which clears Next-close provenance and retries Close with a bounded limit.
-- [x] Verify that the latest P10-3748 change only covers the Filter → Project → Distinct EOF `!ok` branch; the reported trace names the Project → Filter → Distinct fusion, whose Next-error branch already preserves cleanup-only classification.
+- [x] Verify the reported `filter-project-distinct` trace belongs to the Filter → Project → Distinct fusion. P10-3748 covered its EOF `!ok` branch, but this trace reaches the closed validating replay path after the fusion and deferred child have already closed.
 - [ ] Add a grouped regression that builds the complete validating → fused distinct → deferred → nested validating chain and asserts Materialize drains every cleanup boundary before returning the snapshot.
 - [ ] Use that regression to locate the exact owner whose Close remains deferred after the materializer's cleanup drain; change only that owner/boundary, not the randomized expected result.
 - [ ] Run the regression, seeds 137–139, adjacent EOF cleanup tests, runtime package, and full `go test ./... -json -timeout=300s` locally; ignore CI.
