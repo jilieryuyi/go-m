@@ -386,13 +386,12 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 
 	}
 	if it.skipChildCloseOnce {
-		// A terminal read failure defers cleanup to a later explicit Close.
-		// At EOF, however, the child's Next already made its first Close
-		// attempt: this Close is the distinct retry boundary and must reach
-		// the retained child rather than merely clearing the provenance bit.
-		if it.terminalErr == nil {
-			it.skipChildCloseOnce = false
-			it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+		// The first explicit Close after a Next-triggered EOF consumes only
+		// this deferral boundary. Preserve the child and its diagnostic; the
+		// next explicit Close is the actual cleanup retry.
+		it.skipChildCloseOnce = false
+		if it.pendingChildErr == nil {
+			it.pendingChildErr = tableIteratorDeferredCleanupError{}
 		}
 	} else {
 		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
@@ -729,13 +728,12 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 
 	}
 	if it.skipChildCloseOnce {
-		// A terminal read failure defers child cleanup to the next explicit
-		// Close. At EOF there is no terminal operation error: this Close is
-		// already the distinct retry boundary, so consume the deferral and
-		// attempt the retained child now.
-		if it.terminalErr == nil {
-			it.skipChildCloseOnce = false
-			it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+		// The first explicit Close after a Next-triggered EOF consumes only
+		// this deferral boundary. Preserve the child and its diagnostic; the
+		// next explicit Close is the actual cleanup retry.
+		it.skipChildCloseOnce = false
+		if it.pendingChildErr == nil {
+			it.pendingChildErr = tableIteratorDeferredCleanupError{}
 		}
 	} else {
 		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
