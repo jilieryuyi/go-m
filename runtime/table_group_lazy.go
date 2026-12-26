@@ -1241,15 +1241,9 @@ func (it *localGroupStreamingIterator) Close() error {
 	// snapshot produced by the previous attempt so Next observes the current
 	// pending-refund state (or the stable historical diagnostics after repair).
 	it.closedResultErr = nil
-	// terminalErr can contain a cleanup failure discovered while publishing
-	// the final group (clearActiveGroup runs before Close). Preserve terminal
-	// and completed refund diagnostics in direct Close results, including
-	// after a successful refund retry. Parent owners suppress only the
-	// recovered reservation cause through the dedicated hook when detaching
-	// this child; independent completed Equality diagnostics remain visible.
-	// Direct Close reports only completed independent diagnostics and the
-	// current cleanup attempt. Recovered reservation history remains available
-	// through the parent-facing hook, which can suppress it when detaching this
-	// child without hiding completed Equality diagnostics.
+	// Direct Close reports a terminal failure, completed independent child
+	// diagnostics, and only the current refund attempt. Recovered reservation
+	// history is exposed separately through the parent-facing hook so an owner
+	// can filter that history without hiding completed Equality diagnostics.
 	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
 }
