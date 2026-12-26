@@ -233,27 +233,15 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				// preserve the handoff for the caller's explicit Close.
 				pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 				if pending || stateErr != nil {
-					// A known negative marker proves that the source has not
-					// crossed its first Close boundary. Perform exactly that
-					// attempt here, then publish a one-shot handoff so the
-					// validating parent cannot retry it in the same Next stack.
-					attempted, attemptKnown := tableIteratorCloseAttemptState(it.inner)
-					if attemptKnown && !attempted {
-						attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-						if attemptErr != nil && it.inner != nil {
-							it.pendingChildErr = attemptErr
-							it.skipChildCloseOnce = true
-							return Value{}, false, joinCleanupOnlyError{err: attemptErr}
-						}
-						pending, stateErr = tableIteratorCleanupPendingSafely(it.inner)
+					// EOF has not yet crossed this fused owner's explicit cleanup
+					// boundary. Even an authoritative negative Close marker does
+					// not authorize Next to consume that boundary: retain the child
+					// and publish a cleanup-only handoff for the caller's Close.
+					diagnostic := error(tableIteratorDeferredCleanupError{})
+					if stateErr != nil {
+						diagnostic = errors.Join(diagnostic, stateErr)
 					}
-					if pending || stateErr != nil {
-						diagnostic := error(tableIteratorDeferredCleanupError{})
-						if stateErr != nil {
-							diagnostic = errors.Join(diagnostic, stateErr)
-						}
-						return Value{}, false, joinCleanupOnlyError{err: diagnostic}
-					}
+					return Value{}, false, joinCleanupOnlyError{err: diagnostic}
 				}
 				// No descendant cleanup handoff is outstanding. Drain ordinary
 				// EOF cleanup before publishing clean EOF.
@@ -435,15 +423,9 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		// its iterator; retry the row release before child Close next time.
 		it.skipChildCloseOnce = false
 		it.pendingChildErr = sourceRowErr
-	} else if it.skipChildCloseOnce {
-		// This fused owner holds the one-shot handoff independently of the
-		// descendant's attempt marker. Consume it here; a later Close is the
-		// distinct boundary that retries the retained child.
-		it.skipChildCloseOnce = false
-		if it.pendingChildErr == nil {
-			it.pendingChildErr = tableIteratorDeferredCleanupError{}
-		}
 	} else {
+		// Close is a distinct caller-owned cleanup boundary. Consume any
+		// Next-published handoff marker, then retry the retained child now.
 		it.skipChildCloseOnce = false
 		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	}
