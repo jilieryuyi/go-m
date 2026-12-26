@@ -197,6 +197,12 @@ func (it *lastNTableIterator) load(context *EvaluationContext) error {
 				// A transient failure must not discard the rows already retained
 				// in the ring or close the upstream iterator.
 				if isTransientEvaluationError(err) { return err }
+				// A validating source can report EOF together with a retryable
+				// child-Close diagnostic. That is cleanup-only, not a failed
+				// read: keep the source attached and let the Close attempt below
+				// either complete it or preserve its pending cleanup owner.
+				var cleanupOnly joinCleanupOnlyError
+				if errors.As(err, &cleanupOnly) { break }
 				it.terminalErr = err
 				break
 			}
@@ -227,10 +233,9 @@ func (it *lastNTableIterator) load(context *EvaluationContext) error {
 		if it.cursor == it.count { it.cursor = 0 }
 	}
 	if it.terminalErr != nil {
-		closeErr := it.Close()
-		if closeErr != nil {
-			it.terminalErr = errors.Join(it.terminalErr, fmt.Errorf("Table.LastN source close: %w", closeErr))
-		}
+		// Preserve the read failure as terminalErr while keeping any source
+		// cleanup failure in LastN's dedicated close/pending-child fields.
+		_ = it.Close()
 		it.loaded = true
 		it.releaseRows()
 		return it.terminalErr
