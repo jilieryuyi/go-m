@@ -4739,3 +4739,13 @@
 - [ ] Obtain a fresh local checkout of exact main HEAD `4280d36ccd498b12a914bb5813f90a8b2bbf2e86` and run gofmt, the three focused Group tests, related Group retry/ownership tests, and `go test ./... -json -timeout=300s`. The reported failure messages correspond to older assertions and cannot validate the current remote test sources. Go execution is unavailable in this GitHub-only session; no runtime or formatting pass is claimed. Ignore CI.
 - Status: source/test discrepancy reconciled; no production-code change justified from stale failure output. Exact-main runtime verification remains pending (3/4 checkpoints complete, 75%).
 - Current main: `4280d36ccd498b12a914bb5813f90a8b2bbf2e86`.
+
+
+### P10-3608 follow-up 27 — validator schema-index lifetime across LocalGroup retry (2026-12-26)
+
+- [x] Trace `validatingTableIterator.next` transient-error handling and `releaseTransientCaches` alongside the LocalGroup root exclusion in the subtree reservation walker.
+- [x] Confirm the two retained-reservation tests intentionally cover distinct lifecycle states: (a) cancellation before row normalization releases the raw-attempt schema index, so successful retry rebuilds it in the retry context; (b) after a successful public output, the reusable schema index remains owned by the first context while only the Group lookahead checkpoint transfers.
+- [x] Confirm the source behavior matches those assertions; do not unify the two expected owners or weaken either regression.
+- [ ] Run the two existing Group transfer tests and the full Runtime suite on exact main HEAD after local Go execution becomes available. No test execution is possible in this GitHub-only session; CI ignored.
+- Status: lifecycle audit complete; no production change justified. Runtime verification pending (2/3 checkpoints complete, 67%).
+- Current main at audit: `39efe22ccdac08f9e58aaea38f81cc4fa34c11de`.
