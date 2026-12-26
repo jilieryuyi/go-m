@@ -930,8 +930,8 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// a later call with a live context.
 		if !it.active && !it.hasCandidate && it.retainedReservation == nil &&
 			it.candidateEquality == nil && !tableIteratorHasRetryableNextError(it.inner) {
-			if it.closeAttemptedFromNext = true
-		closeErr := it.Close(); closeErr != nil {
+			it.closeAttemptedFromNext = true
+		if closeErr := it.Close(); closeErr != nil {
 				it.closeAttemptedFromNext = true
 				return Value{}, false, errors.Join(err, closeErr)
 			}
@@ -1014,8 +1014,8 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		if err := it.releaseCandidateKeyReservation(); err != nil { return Value{}, false, err }
 	}
 	if it.done {
-		if it.closeAttemptedFromNext = true
-		closeErr := it.Close(); closeErr != nil {
+		it.closeAttemptedFromNext = true
+		if closeErr := it.Close(); closeErr != nil {
 			it.closeAttemptedFromNext = true
 			return Value{}, false, closeErr
 		}
@@ -1027,8 +1027,8 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		if err := it.pullCandidate(context); err != nil { return Value{}, false, err }
 		if !it.hasCandidate {
 			it.done = true
-			if it.closeAttemptedFromNext = true
-		closeErr := it.Close(); closeErr != nil {
+			it.closeAttemptedFromNext = true
+		if closeErr := it.Close(); closeErr != nil {
 				it.closeAttemptedFromNext = true
 				return Value{}, false, closeErr
 			}
