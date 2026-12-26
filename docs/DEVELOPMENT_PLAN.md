@@ -4917,10 +4917,11 @@
 
 - [x] Match the three reported failures to current `main` tests in `runtime/table_group_local_key_equality_retry_test.go` (lines 663, 804, 874); the assertions are present on the fetched branch.
 - [x] Trace Group Close ownership in `runtime/table_group_lazy.go` and Equality child cleanup in `runtime/evaluator.go` (`closeValueEqualityPairTableIterators`, `hasPendingCleanup`, `valueEqualityState.Close`). Group retains `candidateEquality` while Equality still exposes child or reservation ownership; completed diagnostics are promoted to Group's stable close error.
-- [ ] Resolve why cleanup cancellation during left child EOF leaves the right nested cursor unclosed at the first Next boundary, while preserving the completed Equality checkpoint.
-- [ ] Resolve retry classification for wrapped nested cursors: transient source Close errors must remain attempt-local when cleanup is genuinely pending, and successful retry must clear them without replay. Reconcile the `groupRetryKeyIterator.tableIteratorCleanupPending` test fixture with the cleanup-state contract before changing production code.
-- [ ] Add/adjust regression coverage in the existing test file, then run focused tests, `gofmt`, and full `go test ./... -json -timeout=300s` on synchronized main. This session cannot execute Go; no pass claimed. Ignore CI.
-- Status: failure cluster reproduced by source-level mapping and ownership paths traced; production fix and executable validation pending (2/5, 40%).
+- [x] Reconcile the `groupRetryKeyIterator.tableIteratorCleanupPending` fixture with its one-shot Close failure behavior: it now reports pending while the configured one-shot error remains, allowing retry without weakening the production cleanup-state contract. Committed in `4d8bd921fd9cbc58132e2760bcc8bea62debd691`.
+- [ ] Resolve why cancellation caused by the left nested iterator's successful EOF Close prevents the right nested cursor from reaching its EOF/Close boundary on the first Next, while preserving the comparison checkpoint and not discarding an unread right-side row.
+- [ ] Confirm the completed-comparison cleanup retry patch (`f8c7a2c`) handles only the intended transient terminal state and does not mask a right-side read/cancellation boundary.
+- [ ] Run the three reported focused regressions, adjacent Group nested Equality cleanup tests, `gofmt`, and full `go test ./... -json -timeout=300s` on synchronized main. This session cannot execute Go; no test pass claimed. Ignore CI.
+- Status: fixture contract corrected; two production/lifecycle questions and executable validation remain (3/6 checkpoints, 50%).
 
 
 ### P10-3608 follow-up 45 — preserve completed Equality result across retryable Close (2026-12-26)
