@@ -1015,6 +1015,22 @@ func (it *validatingTableIterator) tableIteratorNextErrorIsRetryable() bool {
 }
 
 
+// tableIteratorCleanupPendingForEOF supplements the recursive cleanup probe
+// with the legacy boolean state contract at the immediate child boundary.
+// Some older iterator implementations expose only tableIteratorCleanupPending;
+// preserve that explicit pending signal even when they do not expose Close
+// attempt provenance or participate in the newer recursive probe.
+func tableIteratorCleanupPendingForEOF(iterator TableRowIterator) (bool, error) {
+	pending, stateErr := tableIteratorCleanupPendingSafely(iterator)
+	if pending || stateErr != nil || iterator == nil {
+		return pending, stateErr
+	}
+	if state, ok := iterator.(interface{ tableIteratorCleanupPending() bool }); ok && state.tableIteratorCleanupPending() {
+		return true, nil
+	}
+	return false, nil
+}
+
 func (it *validatingTableIterator) deferChildCloseAfterAttempt(err error) {
 	// Once this wrapper has retained a pending child-close diagnostic, a later
 	// failed retry must not arm skipChildCloseOnce again. The parent is already
@@ -1035,7 +1051,7 @@ func (it *validatingTableIterator) deferChildCloseAfterAttempt(err error) {
 			return
 		}
 	}
-	pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+	pending, stateErr := tableIteratorCleanupPendingForEOF(it.inner)
 	if !pending && stateErr == nil {
 		return
 	}
@@ -1129,7 +1145,7 @@ func (it *validatingTableIterator) finish(err error) error {
 		// its own EOF cleanup boundary. When Close itself reports a failure,
 		// however, that concrete diagnostic is already the cleanup result;
 		// probing pending state again must not replace or obscure its cause.
-		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+		pending, stateErr := tableIteratorCleanupPendingForEOF(it.inner)
 		if pending || stateErr != nil {
 			diagnostic := stateErr
 			if diagnostic == nil {
@@ -1340,7 +1356,7 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 		// before EOF finalization (or publishing a resumed row); otherwise the
 		// old diagnostic is replayed even though the cleanup owner is gone.
 		if it.skipChildCloseOnce && !deferEOF {
-			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+			pending, stateErr := tableIteratorCleanupPendingForEOF(it.inner)
 			if stateErr != nil {
 				return Value{}, false, joinCleanupOnlyError{err: errors.Join(it.pendingChildErr, stateErr)}
 			}
