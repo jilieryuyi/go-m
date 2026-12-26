@@ -1,3 +1,13 @@
+## 2026-12-26 — P10-3664: Preserve published refund diagnostics and investigate duplicate source Close
+
+- User reported: Group→Filter→Project→Distinct source Close called twice on first explicit Close after source Next failure; LocalGroup lost the retained-refund category alongside a completed Equality diagnostic; and a closed-Next snapshot lost its historical refund category after retry.
+- Current code already set `reservationRecoveryDiagnosticRequired` for a closed-Next snapshot and for a completed Equality diagnostic, but `localGroupStreamingIterator.Close` never included the corresponding stable marker in its direct return.
+- Updated direct Close to append `recoveredReservationReleaseDiagnostic()` only when `reservationRecoveryDiagnosticRequired` is true. This preserves the marker for the two published-history cases while keeping a plain successful refund retry attempt-local (so the prior no-pollution regression remains the intended contract).
+- Runtime commit: `fb293f42272340a4ec834da2ec7bcca46cea91aa`.
+- The source Close count failure remains unresolved. Static review confirms validating wrappers mark Next-triggered Close attempts and the owned-child marker traversal reaches LocalGroup/Group/Distinct wrappers, but this is insufficient to identify which wrapper issues the duplicate source Close. No speculative change made.
+- Next: trace the precise Group→Filter→Project→Distinct close propagation and correct only the duplicate owner invocation; then run all three regressions and full suite on exact main. CI ignored.
+- GitHub-only environment: no local gofmt/compiler/test execution; no pass claimed.
+
 ## 2026-12-26 — P10-3663: Reconcile recovered-refund diagnostic failures
 
 - User supplied three failures: completed Equality diagnostic polluted by recovered LocalGroup refund marker; direct recovered-diagnostic hook unexpectedly nil; LocalGroup retry Close unexpectedly retained recovered marker.
