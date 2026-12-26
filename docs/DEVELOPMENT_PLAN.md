@@ -1,3 +1,14 @@
+P10-3745 — Preserve cleanup-only semantics for Window EOF close (2026-12-27)
+
+- [x] Trace randomized Window → Filter → Project → Distinct materialization failure to Window's clean-EOF finalization path.
+- [x] When Window reaches clean EOF but its child Close remains pending, return a `joinCleanupOnlyError` instead of exposing the cleanup diagnostic as a terminal Next error.
+- [x] Add a focused regression in the existing `runtime/table_iterator_test.go` for pending child Close, cleanup-only classification, and successful explicit retry.
+- [ ] Run the Window regression and randomized differential seeds 137–139 locally.
+- [ ] Run related EOF cleanup tests, runtime package tests, and full `go test ./... -json -timeout=300s`; ignore CI.
+- Status: 3/5 checkpoints (60%). Source and regression test committed; local verification pending.
+
+---
+
 P10-3744 — Preserve fused Distinct deferral as authoritative Close provenance (2026-12-27)
 
 - [x] Extend tri-state Close provenance to recognize each fused Distinct wrapper's own `skipChildCloseOnce` boundary.
