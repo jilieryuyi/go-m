@@ -1,3 +1,15 @@
+P10-3735 — Distinguish known-unattempted EOF cleanup from unknown legacy ownership (2026-12-27)
+
+- [x] Reproduce the reported nested validating / fused Distinct EOF paths from the three supplied failures.
+- [x] Identify the ambiguity: pending cleanup alone cannot distinguish a child that has not received Close from a legacy child that already performed an unreported Next-triggered Close.
+- [x] Add an explicit close-attempt-state-known probe through iterator ownership wrappers; known-false children now receive their first Close at EOF, while unknown legacy children retain conservative deferral.
+- [x] Extend the existing p103704 fixture in runtime/table_iterator_test.go to report that Close has not yet been attempted; tests remain grouped in the existing file.
+- [ ] Run the three supplied regressions, adjacent nested validator/fused Distinct cleanup tests, and runtime package on the synchronized local checkout.
+- [ ] Run local go test ./... -json -timeout=300s and go test -race ./...; ignore CI.
+- Status: 4/6 checkpoints (67%). Source edits committed to main; executable Go verification unavailable through the GitHub connector, so no pass is claimed.
+
+---
+
 P10-3734 — Fix nested validating EOF cleanup and Join Close diagnostic retention (2026-12-27)
 
 - [x] Reproduce the reported paths by tracing `TestEOFChildCloseErrorIsNotDuplicatedByClosedNext/validating`, `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF`, and `TestStreamJoinCloseErrorStillReleasesAllRetainedBuildState`.
