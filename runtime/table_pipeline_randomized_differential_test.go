@@ -284,3 +284,53 @@ func describeRandomizedCleanupOwner(iterator TableRowIterator) string {
 		return fmt.Sprintf("%T{%s}", iterator, probe)
 	}
 }
+
+// randomizedDeferredEOFIterator models a child whose Next already crossed
+// an EOF Close boundary but whose retained cleanup must be retried explicitly.
+type randomizedDeferredEOFIterator struct {
+	pending bool
+	closeCalls int
+}
+
+func (it *randomizedDeferredEOFIterator) Next(_ *EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *randomizedDeferredEOFIterator) Close() error {
+	it.closeCalls++
+	it.pending = false
+	return nil
+}
+
+func (it *randomizedDeferredEOFIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func (it *randomizedDeferredEOFIterator) tableIteratorCloseAttempted() bool {
+	return true
+}
+
+// The Filter -> Project -> Distinct fusion must preserve cleanup-only
+// classification when its EOF Close consumes a child's deferral boundary.
+func TestRandomizedFilterThenProjectDistinctPreservesDeferredEOFCleanupOnly(t *testing.T) {
+	child := &randomizedDeferredEOFIterator{pending: true}
+	iterator := &filterThenProjectDistinctTableIterator{inner: child}
+
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	var cleanupOnly joinCleanupOnlyError
+	if ok || !errors.As(err, &cleanupOnly) || !errors.Is(err, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("Next() = (ok=%t, err=%v), want cleanup-only retained-resource diagnostic", ok, err)
+	}
+	if child.closeCalls != 0 || !child.pending || iterator.inner != child {
+		t.Fatalf("after EOF deferral: closeCalls=%d pending=%t childAttached=%t; want 0/true/true",
+			child.closeCalls, child.pending, iterator.inner == child)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("explicit Close retry = %v, want success", err)
+	}
+	if child.closeCalls != 1 || child.pending || iterator.inner != nil {
+		t.Fatalf("after explicit retry: closeCalls=%d pending=%t childAttached=%t; want 1/false/false",
+			child.closeCalls, child.pending, iterator.inner != nil)
+	}
+}
