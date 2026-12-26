@@ -5236,3 +5236,12 @@
 - [x] Re-fetch exact main source and confirm the assertion no longer assigns to or redeclares `ok`.
 - [ ] Execute Go compilation and focused/full tests; unavailable in this session. No pass claimed; ignore CI.
 - Status: source correction verified; executable validation pending. Base HEAD: e661f844340ac9b3de7cfca28717865504f2a023.
+
+
+### P10-3608 follow-up 78 — Revalidate current-main retry-test source and hold production changes (2026-12-26)
+
+- [x] Re-fetch the current `main` versions of `runtime/table_group_local_streaming_output_budget_retry_test.go` and the three progress documents; confirm the retry test now uses a scoped `valid` assertion and that later `ok` declarations remain independently scoped.
+- [x] Reconfirm both output-budget regressions use the public `GroupLocalStreaming(...).Iterate()` path and that the successful retry checks callback count, normalized output, checkpoint release, and schema-cache ownership.
+- [x] Confirm the latest `main` HEAD is `790d186a79434aa850a4a214728db0975603dca9` and the test file blob is `1baa98b2511d6c7d37764008065e5e5e9b869398`.
+- [ ] Obtain an executable checkout at this exact HEAD; run `gofmt -d` on changed Go files, focused Local Group output-budget tests, adjacent Group/Equality retry tests, then `go test ./... -json -timeout=300s`. No executable Go validation is available in this session; do not infer success from source inspection. Ignore CI.
+- Status: remote source and assertion-scope review complete (3/4); executable validation remains the sole exit gate. Do not churn production ownership code or add duplicate test files without a fresh exact-HEAD failure. Whole-project estimate unchanged.
