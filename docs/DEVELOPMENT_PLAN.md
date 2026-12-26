@@ -1,3 +1,12 @@
+### P10-3814 — Preserve descendant Close diagnostics in generic fused Distinct retries (2026-12-27)
+
+- [x] Re-read the latest P10-3813 implementation and both fused Distinct Close paths on `main`.
+- [x] Found the remaining asymmetry: the LocalGroup handoff branch retained `tableIteratorPendingCloseDiagnostic`, but the ordinary pending-child retry branch overwrote its diagnostic with only the latest attempt and state-probe errors.
+- [x] Updated both Filter → Project → Distinct and Project → Filter → Distinct Close implementations to capture the descendant diagnostic before retry and retain it while cleanup remains pending. A fully successful retry still clears the attempt-local diagnostic.
+- [ ] Run the existing Group → Filter → Project → Distinct repeated-Close/EOF retry tests and adjacent fused Distinct + nested Validator cleanup tests. Keep regressions in the existing Runtime test files.
+- [ ] Run the Runtime package tests, then `go test ./... -json -timeout=300s`; record only local results and ignore CI.
+- Progress: 3/5 checkpoints (60%). Code and plan update committed; execution verification remains pending because no local Go test runner is available through the repository connection.
+
 ### P10-3813 — Preserve concrete source Close causes across fused retry probes (2026-12-27)
 
 - [x] Re-read the three Group → Filter → Project → Distinct failures and the P10-3812 retry branch.

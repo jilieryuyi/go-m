@@ -535,12 +535,16 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 			// boundary. The EOF drain helper intentionally retries until
 			// ownership settles, which would hide an attempt-local failure
 			// from this caller when a later retry succeeds.
+			// Capture the concrete diagnostic before retry: an intermediate
+			// adapter may return nil while its descendant still owns the failed
+			// Close, so the post-retry state probe cannot reconstruct that cause.
+			diagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
 			attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 			if !pending && stateErr == nil {
 				it.pendingChildErr = nil
 			} else {
-				it.pendingChildErr = errors.Join(attemptErr, stateErr)
+				it.pendingChildErr = errors.Join(diagnostic, attemptErr, stateErr)
 			}
 		} else {
 			it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
@@ -1018,12 +1022,16 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 			// boundary. The EOF drain helper intentionally retries until
 			// ownership settles, which would hide an attempt-local failure
 			// from this caller when a later retry succeeds.
+			// Capture the concrete diagnostic before retry: an intermediate
+			// adapter may return nil while its descendant still owns the failed
+			// Close, so the post-retry state probe cannot reconstruct that cause.
+			diagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
 			attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 			if !pending && stateErr == nil {
 				it.pendingChildErr = nil
 			} else {
-				it.pendingChildErr = errors.Join(attemptErr, stateErr)
+				it.pendingChildErr = errors.Join(diagnostic, attemptErr, stateErr)
 			}
 		} else {
 			it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
