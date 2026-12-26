@@ -218,10 +218,13 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 					// the fused owner's one-shot boundary as well: an ancestor's
 					// first explicit Close must consume this handoff, not retry the
 					// leaf immediately.
-					if hasTableIteratorCloseAttempted(it.inner) {
-						it.skipChildCloseOnce = true
-						it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
-					}
+					// A cleanup-only error proves that a descendant has
+					// already crossed a cleanup boundary, even when an inner
+					// validator consumed the concrete provenance marker while
+					// retrying its own child. Preserve this fused owner's
+					// caller-visible one-shot handoff unconditionally.
+					it.skipChildCloseOnce = true
+					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
 				return Value{}, false, it.fail(err)
@@ -586,10 +589,13 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					// Preserve the fused owner's one-shot boundary too. The
 					// ancestor's first explicit Close consumes this handoff; only
 					// the following Close may retry the leaf.
-					if hasTableIteratorCloseAttempted(it.inner) {
-						it.skipChildCloseOnce = true
-						it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
-					}
+					// A cleanup-only error proves that a descendant has
+					// already crossed a cleanup boundary, even when an inner
+					// validator consumed the concrete provenance marker while
+					// retrying its own child. Preserve this fused owner's
+					// caller-visible one-shot handoff unconditionally.
+					it.skipChildCloseOnce = true
+					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
 				return Value{}, false, it.fail(err)
