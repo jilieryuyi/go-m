@@ -1195,22 +1195,11 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 			if errors.As(err, &cleanupOnlyErr) {
 				it.deferChildCloseAfterAttempt(err)
 				if it.skipChildCloseOnce {
-					// Some owners (notably FullOuter Join) can reach probe EOF
-					// while retaining a right-side output tail. Do not retry Close
-					// through that owner yet: Close would discard committed tail
-					// rows. Let the parent consume the cleanup-only boundary, then
-					// resume the owner's remaining output on its next demand.
-					if tail, ok := it.inner.(interface{ tableIteratorHasPendingOutput() bool }); ok && tail.tableIteratorHasPendingOutput() {
-						// Keep skipChildCloseOnce armed until the retained tail drains.
-					} else if retryErr := retryTableIteratorEOFCleanup(it.inner, err); retryErr == nil {
-						it.skipChildCloseOnce = false
-						it.pendingChildErr = nil
-						clearTableIteratorCloseAttemptedFromNext(it.inner)
-						return Value{}, false, it.finish(nil)
-					} else {
-						it.closeAttemptedFromNext = true
-						err = joinCleanupOnlyError{err: retryErr}
-					}
+					// The child already attempted Close during this Next demand.
+					// Do not retry it while propagating the same cleanup-only
+					// result through another validating boundary. A later Next
+					// or explicit Close is the distinct retry attempt.
+					it.closeAttemptedFromNext = true
 				}
 			}
 			if errors.As(err, &cleanupOnlyErr) || isTransientEvaluationError(err) || tableIteratorHasRetryableNextError(it.inner) {
