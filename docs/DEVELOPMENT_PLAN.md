@@ -5918,3 +5918,13 @@
 - [ ] Re-run the three reported tests against HEAD `5cbbfd9` (or newer) and capture the expanded GroupLazy failure message if any field remains.
 - [ ] Run adjacent lifecycle tests, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: static audit complete; runtime confirmation pending. No test pass claimed.
+
+
+### P10-3613 — Prevent recovered LocalGroup refund history from leaking through Join (2026-12-26)
+
+- [x] Reproduce the new regression signature from the supplied tests: Join's second/final Close returns LocalGroup's stable `prior group retained reservation release recovered` marker after the reservation token has already been released.
+- [x] Confirm the LocalGroup direct-Close contract is intentional: direct callers must still observe the historical `ErrTableRetainedResourceCleanup` marker, while parent Join callers must suppress that recovered-only cause and preserve independent permanent child diagnostics.
+- [ ] Trace and update the concrete `streamJoinIterator.Close` child-close path so it applies the recovered-child diagnostic filter before composing its public result; do not weaken the direct LocalGroup Close contract.
+- [ ] Add/extend assertions in the existing Join reservation handoff tests for both recovered-only and recovered-plus-permanent-child cases.
+- [ ] Run the three supplied Join tests, related Join close retry tests, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: regression classified; production Join call path still needs targeted source inspection and correction. No test pass claimed.
