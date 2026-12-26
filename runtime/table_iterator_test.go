@@ -294,6 +294,11 @@ func TestRetryTableIteratorEOFCleanupAdvancesFusedCloseDeferral(t *testing.T) {
 			fused := &filterProjectDistinctTableIterator{inner: child, skipChildCloseOnce: true}
 			return &validatingTableIterator{inner: fused}
 		}},
+		{"nested-validating-fused-validating", func(child TableRowIterator) TableRowIterator {
+			inner := &validatingTableIterator{inner: child}
+			fused := &filterThenProjectDistinctTableIterator{inner: inner, skipChildCloseOnce: true}
+			return &validatingTableIterator{inner: fused}
+		}},
 	}
 
 	for _, builder := range builders {
@@ -308,6 +313,11 @@ func TestRetryTableIteratorEOFCleanupAdvancesFusedCloseDeferral(t *testing.T) {
 			}
 			if state := iterator.(tableIteratorCleanupState); state.tableIteratorCleanupPending() {
 				t.Fatal("fused iterator retained ownership after EOF cleanup completed")
+			}
+			if nested, ok := iterator.(*validatingTableIterator); ok {
+				if nested.inner != nil {
+					t.Fatal("validating root retained fused ownership after EOF cleanup completed")
+				}
 			}
 		})
 	}
