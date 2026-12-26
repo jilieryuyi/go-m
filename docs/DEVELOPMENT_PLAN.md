@@ -398,3 +398,15 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run both subtests in `TestFusedDistinctIteratorsDoNotPromoteCleanupOnlyEOFToTerminalFailure`, plus fused Distinct EOF/Close retry regressions, from the latest main checkout.
 - [ ] Run the nested Validator EOF regression after P10-3761, then run `gofmt` and the full local Go suite. Ignore CI and do not claim unexecuted tests.
 - Progress: 2/4 checkpoints (50%); both production branches are fixed on main, with focused and full local execution outstanding.
+
+
+### P10-3763 — Preserve completed Join EOF cleanup diagnostics and nested retry handoffs (2026-12-27)
+
+- [x] Reconcile the LocalGroup regression: a streaming Join probe can reach durable EOF and have its validating source Close complete with a stable diagnostic. That diagnostic can arrive at Join as a plain error rather than `joinCleanupOnlyError`, causing LocalGroup to treat EOF cleanup as a read failure and lose the already-computed final group.
+- [x] In the Join probe-read error path, recognize a plain error as completed EOF cleanup when the child exposes Next-triggered Close provenance and no stable terminal read cause. Route it through the existing cleanup-only EOF branch so Group can retain the Join diagnostic for the following lifecycle boundary.
+- [x] Reconcile the latest fused regression against its explicit assertion: cleanup-only EOF must publish the fused owner's one-shot handoff even when the child does not expose recursive Close-attempt provenance. Restore unconditional handoff publication in both fused Distinct clean-EOF pending-state branches; do not conflate publication of the fused boundary with proof that the descendant Close itself ran.
+- [x] Broaden validating Next cleanup-only classification to raw errors wrapping `ErrTableRetainedResourceCleanup`. This preserves the retryable cleanup classification when a closed nested Validator replays the sentinel without the internal `joinCleanupOnlyError` wrapper, allowing the parent to advance the nested EOF retry instead of terminalizing the diagnostic.
+- [ ] Run `TestLocalStreamingGroupPublishesFinalGroupBeforeJoinEOFCloseFailure`, `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF`, and both subtests of `TestFusedDistinctIteratorsDoNotPromoteCleanupOnlyEOFToTerminalFailure` from a checkout containing the latest main commits.
+- [ ] Run adjacent Join/LocalGroup EOF-close tests, nested Validator EOF retry tests, and fused Distinct handoff/Close retry tests; inspect exact Close counts and diagnostic multiplicity.
+- [ ] Run `gofmt` and `go test ./... -json -timeout=300s` locally. Ignore CI; record only tests actually executed.
+- Progress: 4/7 checkpoints (57%); three production-path corrections committed to main, focused/full local execution outstanding. No test pass is claimed.
