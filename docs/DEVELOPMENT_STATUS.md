@@ -89,3 +89,12 @@
 
 
 - Follow-up audit of all cleanup-state methods in the four affected runtime source files found two additional missed wrappers (`transformTableIterator` and `distinctTableIterator`). Updated both to recurse into the child's authoritative cleanup probe while preserving local working-set, row, and Distinct reservations. Expanded the existing fused regression's completed-owner matrix to include Filter, FusedFilter, ProjectFilter, FilterProject, Transform, and Distinct in addition to Window, Condition, LastN, and Unpivot. Commits: `a188f67815965baff1239abc48e791829f01e205` (implementation), `43dac179f850c235bf32a9789b0e9f1604e9694d` (tests).
+
+
+## 2026-12-27 — P10-3729 follow-up: Window EOF cleanup handoff
+
+- The latest failures share the `Window -> Filter -> Project -> Distinct` path. Tracing `windowTableIterator.finish` showed it called `Close` only once even though the child is a validating iterator that may already have attempted EOF Close from `Next`. That first owner Close can only consume the child's `skipChildCloseOnce` deferral; Window then propagated the synthetic `child cleanup remains pending` marker as if ordinary EOF had unfinished cleanup.
+- Changed Window's successful-EOF and cleanup-only finish paths to use the existing bounded `retryTableIteratorEOFCleanup` owner-boundary helper. It clears stale Next-close provenance and advances distinct Close attempts until the nested ownership chain settles or a real cleanup failure remains. Terminal read failures retain the one-attempt close path. The retry diagnostic is now preserved in the cleanup-only return when the chain genuinely remains pending.
+- Existing acceptance coverage in `runtime/table_pipeline_composition_acceptance_test.go` exercises the exact Window/Filter/Project/Distinct composition and repeated-cancellation recovery; no new test file was added.
+- Commits: `087b05ae03b2974c04b44705efde410711c44076` (Window EOF drain), `8f12c19566e09a8303cf012edb93f0d6ee3be9c1` (preserve remaining retry diagnostics).
+- P10-3729 remains 5/6 (83%); local gofmt and Go tests are not available in this GitHub-only editing session. The user-provided `go test ./...` failures remain unverified after this patch; CI remains ignored.
