@@ -1197,7 +1197,8 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 		// only once and its retry owner is stranded.
 		if err != nil && it.terminalErr == nil {
 			pending, stateErr := tableIteratorCleanupPendingSafely(it)
-			if pending || stateErr != nil {
+			cleanupCause := errors.Join(it.closeErr, it.pendingChildErr, it.indexReleaseErr, it.pendingRowReleaseErr)
+			if (pending && errors.Is(cleanupCause, ErrTableRetainedResourceCleanup)) || stateErr != nil {
 				return Value{}, false, joinCleanupOnlyError{err: errors.Join(err, stateErr)}
 			}
 		}
