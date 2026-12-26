@@ -733,7 +733,14 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 		// still attached, pendingChildErr remains attempt-local and is retried
 		// by the next Close rather than published as a stable CloseError.
 		if it.inner == nil {
-			local = appendTableIteratorCloseError(local, it.pendingChildErr)
+			// The detached child's completed Close result may replay the
+			// terminal Next+Close aggregate. Keep only its cleanup portion in
+			// CloseError; LastError already owns the stable terminal read cause.
+			pendingCloseErr := removeTableIteratorCloseCause(
+				it.pendingChildErr,
+				tableIteratorStableTerminalError(it),
+			)
+			local = appendTableIteratorCloseError(local, pendingCloseErr)
 		}
 		child = it.inner
 	case *windowTableIterator:
