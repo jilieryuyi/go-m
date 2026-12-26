@@ -1,3 +1,11 @@
+## 2026-12-26 — P10-3654: Scope LocalGroup recovered-refund diagnostics
+
+- [x] Reconciled the latest failures against the exact existing contracts. A repaired LocalGroup refund alone must not make a later Close fail; this is required by active-group refund retry, partial Group/Equality handoff, and the generic historical-child-diagnostic regression.
+- [x] Restored the narrower recovery rule: retain the stable recovered-refund classification only when a durable completed Equality diagnostic is also being returned, or when a closed-Next cleanup snapshot already published the refund classification. Independent completed non-Equality child diagnostics remain visible without replaying the repaired refund error.
+- [x] Kept parent reservation-history filtering aligned with the diagnostics actually published by direct LocalGroup Close. Reused existing tests; no new test file.
+- [ ] Run the three newly reported regressions plus the existing Equality/closed-Next recovery cases and full `go test ./... -json -timeout=300s` on this exact revision.
+- Status: 4/5 checkpoints complete (80%). Runtime source committed; Go tests and gofmt are unavailable in this GitHub-only workspace. CI ignored; no test pass claimed.
+
 ## 2026-12-26 — P10-3653: Defer duplicate LocalGroup child Close and preserve refund recovery
 
 - [x] Re-examined the unchanged three regressions against the exact current tests. The duplicate source Close originates one layer lower than the fused wrapper: a validating source iterator may already close itself while returning its terminal Next error, then LocalGroup immediately invokes Close on that same child during its own terminal cleanup.
