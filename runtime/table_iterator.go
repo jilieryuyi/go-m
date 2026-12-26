@@ -2286,7 +2286,10 @@ func (it *filterTableIterator) tableIteratorCleanupPending() bool {
 	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
 	// Keep the child owner visible until Close has detached it; a leaf may
 	// report no internal cleanup state while still requiring its owner Close.
-	return childPending || childStateErr != nil || it.pendingCallbackArgumentCharged || len(it.callbackArgumentReservations) > 0
+	return childPending || childStateErr != nil ||
+		it.pendingSourceRowOwned || it.publishedRowOwned ||
+		it.pendingCallbackArgumentCharged || it.pendingCallbackArgumentReservation != nil ||
+		len(it.callbackArgumentReservations) > 0
 }
 
 func (it *filterTableIterator) Close() error {
