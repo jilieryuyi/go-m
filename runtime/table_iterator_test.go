@@ -315,6 +315,18 @@ func TestRetryTableIteratorEOFCleanupPreservesConcreteFinalErrorAfterDeferredHan
 	if isOnlyTableIteratorDeferredCleanupError(mixedMarker) {
 		t.Fatalf("mixed cleanup diagnostic %v was incorrectly classified as synthetic-only", mixedMarker)
 	}
+	wrappedMarker := joinCleanupOnlyError{err: fmt.Errorf("nested handoff: %w", tableIteratorDeferredCleanupError{})}
+	if !isOnlyTableIteratorDeferredCleanupError(wrappedMarker) {
+		t.Fatalf("wrapped synthetic marker %v was not recognized", wrappedMarker)
+	}
+	refundFailure := fmt.Errorf("reservation refund failed: %w", ErrTableRetainedResourceCleanup)
+	if isOnlyTableIteratorDeferredCleanupError(refundFailure) {
+		t.Fatalf("real retained-resource failure %v was incorrectly classified as synthetic-only", refundFailure)
+	}
+	markerAndRefund := joinCleanupOnlyError{err: errors.Join(tableIteratorDeferredCleanupError{}, refundFailure)}
+	if isOnlyTableIteratorDeferredCleanupError(markerAndRefund) {
+		t.Fatalf("synthetic marker plus real refund failure %v was incorrectly classified as synthetic-only", markerAndRefund)
+	}
 
 	err := retryTableIteratorEOFCleanup(child, initialErr)
 	if !errors.Is(err, closeErr) {
