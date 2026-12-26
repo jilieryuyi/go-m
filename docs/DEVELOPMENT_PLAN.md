@@ -5583,5 +5583,6 @@
 - [x] Re-audit the existing LocalGroup refund-retry regression after introducing `terminalReservationErr`.
 - [x] Correct the regression to assert that retryable reservation cleanup failures do not populate `terminalErr`, and that the cleanup checkpoint is recorded in `terminalReservationErr`.
 - [x] Preserve the existing assertions for failed Close, retained reservation ownership, successful ledger repair, successful retry, zero final byte balance, and idempotent repeated Close. Keep the test in the existing refund-retry test file.
+- [x] After successful retry, assert the pending reservation diagnostic is cleared and closed `Next` does not replay `ErrTableRetainedResourceCleanup`.
 - [ ] Run the focused LocalGroup tests and the three original regressions, then adjacent iterator-family reservation retry tests and full `go test ./... -json -timeout=300s`; run gofmt. Ignore CI.
-- Status: regression correction committed as `31ae889445ec9e65c2e156581ca46cd44b1f7187`. Static source review completed; Go execution and gofmt remain unverified in this GitHub-only session.
+- Status: regression alignment committed as `31ae889445ec9e65c2e156581ca46cd44b1f7187`; stale-diagnostic assertion committed as `b8f8b56538112ff2226a2c37838b7c01cea6d7d5`. Static source review completed; Go execution and gofmt remain unverified in this GitHub-only session.
