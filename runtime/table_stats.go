@@ -757,9 +757,14 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 		local = removeTableIteratorCloseCause(it.closeErr, tableIteratorStableTerminalError(it))
 		child = it.inner
 	case *transformColumnsTableIterator:
-		// SelectColumns is transparent for cleanup diagnostics. Continue to
-		// its source so a nested validator can separate a cached terminal read
-		// cause from the independent source Close failure.
+		// SelectColumns caches the completed child Close result in closeErr
+		// before dropping its child reference. Preserve that diagnostic while
+		// stripping only the stable source read cause.
+		local = joinTableIteratorCloseErrors(
+			removeTableIteratorCloseCause(it.closeErr, tableIteratorStableTerminalError(it)),
+			it.workingSetReleaseErr,
+			it.pendingResultReleaseErr,
+		)
 		child = it.inner
 	case *conditionTableIterator:
 		// Condition is another transparent adapter in the terminal-error
