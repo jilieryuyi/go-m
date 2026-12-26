@@ -4265,6 +4265,9 @@ func (it *projectDistinctTableIterator) Close() error {
 		it.publishedRowOwned = false
 	}
 	resourceErr := it.distinct.releaseState()
+	if it.inner == nil {
+		resourceErr = appendTableIteratorCloseError(resourceErr, it.distinct.recoveredReservationReleaseCloseMarker(it.closeErr))
+	}
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
@@ -4368,13 +4371,10 @@ func (it *distinctTableIterator) releaseState() error {
 			it.resourceReservation = nil
 		}
 	}
-	// Once a failed refund has been repaired, stop replaying its low-level
-	// accounting error but keep a stable recovery classification for direct
-	// Close callers. Parent owners can remove both the original attempt and
-	// this recovery marker after detaching the completed Distinct child.
-	if it.resourceReservation == nil && it.resourceReleaseHistoryErr != nil {
-		cleanupErr = appendTableIteratorCloseError(cleanupErr, errDistinctReservationReleaseRecovered)
-	}
+	// A repaired refund is no longer a cleanup failure. Its history remains
+	// available to parent owners through the recovery hook, while direct Close
+	// reports a recovery classification only when an independent completed
+	// child diagnostic must remain visible alongside it.
 	it.resourceReleaseErr = cleanupErr
 	// Drop ordinary transient references even if either retained-resource
 	// cleanup failed; the corresponding owner objects above remain reachable.
@@ -4399,10 +4399,18 @@ func (it *distinctTableIterator) tableIteratorRecoveredReservationCloseDiagnosti
 	if it == nil || it.resourceReservation != nil || it.resourceReleaseHistoryErr == nil {
 		return nil
 	}
-	// Parent owners may have cached either the original failed attempt or
-	// the stable recovery marker returned after a successful refund retry.
-	// Exclude both reservation-only diagnostics once the token is released.
-	return errors.Join(it.resourceReleaseHistoryErr, errDistinctReservationReleaseRecovered)
+	// Expose only the original reservation failure to parent owners. The
+	// recovery marker is added to a direct Close result only when an unrelated
+	// completed child diagnostic must remain visible; parents can then remove
+	// that marker without discarding the independent child cause.
+	return it.resourceReleaseHistoryErr
+}
+
+func (it *distinctTableIterator) recoveredReservationReleaseCloseMarker(completedChildErr error) error {
+	if it == nil || it.resourceReservation != nil || it.resourceReleaseHistoryErr == nil || completedChildErr == nil {
+		return nil
+	}
+	return errDistinctReservationReleaseRecovered
 }
 
 func (it *distinctTableIterator) tableIteratorCleanupPending() bool {
@@ -4445,6 +4453,9 @@ func (it *distinctTableIterator) Close() error {
 	}
 	// Retry a failed resource refund without invoking upstream Close twice.
 	resourceErr := it.releaseState()
+	if it.inner == nil {
+		resourceErr = appendTableIteratorCloseError(resourceErr, it.recoveredReservationReleaseCloseMarker(it.closeErr))
+	}
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
