@@ -230,6 +230,17 @@ func TestThreeNestedLocalGroupsTransferRetainedBudgetAcrossRetries(t *testing.T)
 		}
 	}
 	var transferableBytes int64
+	var retainedSchemaBytes int64
+	for _, validator := range validators {
+		if validator.indexReservation != nil {
+			_, isLocalGroupRoot := validator.inner.(*localGroupStreamingIterator)
+			transferable := !isLocalGroupRoot && !validator.schemaReservationTransferRejected &&
+				!(validator.hasPendingRow && validator.pendingRowNormalized)
+			if !transferable {
+				retainedSchemaBytes += validator.indexReservation.Bytes()
+			}
+		}
+	}
 	for i, reservation := range reservations {
 		if reservation == nil || reservation.Context() != firstContext {
 			t.Fatalf("transfer reservation %d is nil or not owned by first context", i)
@@ -275,8 +286,8 @@ func TestThreeNestedLocalGroupsTransferRetainedBudgetAcrossRetries(t *testing.T)
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close after budget transfer: %v", err)
 	}
-	if got := firstContext.BytesConsumed(); got != publishedBaseline {
-		t.Fatalf("first context after Close=%d, want published-value baseline %d", got, publishedBaseline)
+	if got := firstContext.BytesConsumed(); got != publishedBaseline-retainedSchemaBytes {
+		t.Fatalf("first context after Close=%d, want published-value baseline %d after refunding retained schema cache %d", got, publishedBaseline-retainedSchemaBytes, retainedSchemaBytes)
 	}
 	if got := retryContext.BytesConsumed(); got != 0 {
 		t.Fatalf("retry context after Close=%d, want 0", got)
@@ -368,7 +379,8 @@ func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 		sourceSchemaBytes = sourceValidator.indexReservation.Bytes()
 	}
 	schemaBytes := outerSchemaBytes + middleSchemaBytes + innerSchemaBytes + sourceSchemaBytes
-	originBaseline := origin.BytesConsumed() - total - schemaBytes
+	nonTransferableSchemaBytes := outerSchemaBytes + middleSchemaBytes + innerSchemaBytes
+	originBaseline := origin.BytesConsumed() - total - schemaBytes + sourceSchemaBytes
 	if originBaseline < 0 {
 		t.Fatalf("origin total charge=%d is smaller than retained group/schema reservations=%d", origin.BytesConsumed(), total+schemaBytes)
 	}
@@ -396,10 +408,9 @@ func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 		}
 	}
 
-	// The outer validation schema and Group reservations, followed by the
-	// middle validation schema reservation, fit. The middle Group transfer
-	// itself must fail, leaving its and the inner layer's ownership unchanged.
-	partialBytes := outerSchemaBytes + outerBytes + middleSchemaBytes
+	// LocalGroup-root schema caches remain with their original owner. Admit
+	// only the outer Group checkpoint; the middle Group transfer must fail.
+	partialBytes := outerBytes
 	partial := NewEvaluationContextWithLimits(nil, 100, partialBytes)
 	if _, ok, err := iterator.Next(partial); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("partial transfer Next=(%t,%v), want byte-limit error", ok, err)
@@ -413,7 +424,7 @@ func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 	if got := partial.BytesConsumed(); got != partialBytes {
 		t.Fatalf("partial context charge=%d, want committed outer schema/group and middle schema charge %d", got, partialBytes)
 	}
-	originAfterPartial := originBaseline + (total - outerBytes) + innerSchemaBytes + sourceSchemaBytes
+	originAfterPartial := originBaseline + nonTransferableSchemaBytes + (total - outerBytes) + sourceSchemaBytes
 	if got := origin.BytesConsumed(); got != originAfterPartial {
 		t.Fatalf("origin charge after partial transfer=%d, want baseline plus remaining inner group/schema charge %d", got, originAfterPartial)
 	}
@@ -432,8 +443,8 @@ func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 			t.Fatalf("layer %d owner after recovery=%p, want retry context %p", i, reservation.Context(), retry)
 		}
 	}
-	if got := origin.BytesConsumed(); got != originBaseline {
-		t.Fatalf("origin context after recovery=%d, want unrelated baseline %d", got, originBaseline)
+	if got := origin.BytesConsumed(); got != originBaseline+nonTransferableSchemaBytes {
+		t.Fatalf("origin context after recovery=%d, want unrelated baseline plus LocalGroup schema caches %d", got, originBaseline+nonTransferableSchemaBytes)
 	}
 	if got := partial.BytesConsumed(); got != 0 {
 		t.Fatalf("partial context after recovery=%d, want 0", got)
@@ -446,7 +457,7 @@ func TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer(t *testing.T) {
 		t.Fatalf("retry context after Close=%d, want 0", got)
 	}
 	if got := origin.BytesConsumed(); got != originBaseline {
-		t.Fatalf("origin context after Close=%d, want unrelated baseline %d", got, originBaseline)
+		t.Fatalf("origin context after Close=%d, want unrelated baseline after schema-cache cleanup %d", got, originBaseline)
 	}
 	if got := partial.BytesConsumed(); got != 0 {
 		t.Fatalf("partial context after Close=%d, want 0", got)
