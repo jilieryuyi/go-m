@@ -6194,3 +6194,14 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - The supplied fallback failure text is absent from current main; current main's fallback test already uses the identity-preserving assertion. The supplied SelectRows 384-byte setup is also absent: current main uses `unsafe.Sizeof(Value{}) + 64` after preserving the pre-callback rejection check.
 - No production changes and no new test files. Runtime tests/gofmt not run in this GitHub-only session; no pass claimed. CI ignored.
 - Tracking: P10-3576 is 4/5 (80%), pending local test execution.
+
+
+## 2026-12-26 continuation — Distinct retry-after-budget-failure token contract
+
+- The new report's `same=true ... bytes=256` output maps exactly to the stale assertion in `TestDistinctReservationTransferFailurePreservesOldOwner/retry after destination budget failure`: it expected a new token and the old token to be emptied after retry.
+- The implementation contract is identity-preserving. `retainedByteReservation.Transfer` changes the owner context on the same token; `TransferAndReserve` also preserves token identity while atomically admitting the added charge. The failure path must still preserve old token identity, owner, and balance.
+- Updated the retry assertion to require `current == old`, owner equal to `retryContext`, and the retained balance still equal to 256. Close continues to verify that the transferred token is refunded.
+- This complements P10-3576's hash-index test correction; no production runtime code or new test file added.
+- The reported 384-byte SelectRows failure remains inconsistent with exact current main, where the retry budget is `unsafe.Sizeof(Value{}) + 64`. It indicates the caller's tested worktree has not incorporated the current-main budget correction; it is not evidence to change runtime charging.
+- Local gofmt/tests not run in this GitHub-only session. No pass claimed. CI ignored.
+- Tracking: P10-3577 is 4/5 (80%), pending local verification.

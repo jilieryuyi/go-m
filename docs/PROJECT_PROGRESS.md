@@ -4023,3 +4023,10 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Aligned the hash-index retry regression with the established retained-reservation contract: transfer preserves the token pointer, moves its owner to the retry EvaluationContext, and keeps its positive byte balance.
 - The fallback-index regression already has this contract on current main. The user-reported fallback failure message and 384-byte SelectRows budget are from a different local source snapshot; current main's SelectRows test includes the additional 64-byte schema-index budget.
 - Workstream P10-3576: 4/5 checkpoints (80%); exact-SHA local gofmt and Go tests remain pending. No CI result used.
+
+
+## 2026-12-26 — Distinct retry-after-budget-failure assertion alignment
+
+- Fixed the second stale Distinct test that expected reservation-token replacement after a successful retry. The retry now asserts the same token pointer, destination context owner, and retained 256-byte balance; failed transfer continues to assert old ownership and balance.
+- The SelectRows 384-byte failure text still corresponds to a pre-correction test snapshot; current main's regression requires the extra 64-byte schema-index charge.
+- P10-3577: 4/5 checkpoints (80%); exact-SHA local gofmt and Go tests pending. CI ignored.

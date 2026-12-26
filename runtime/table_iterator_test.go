@@ -7358,11 +7358,13 @@ func TestDistinctReservationTransferFailurePreservesOldOwner(t *testing.T) {
 			t.Fatalf("retry transfer: %v", err)
 		}
 		current := iterator.resourceReservation
-		if current == old || current.Context() != retryContext || current.Bytes() != retainedBytes {
-			t.Fatalf("retry reservation: same=%t context=%p bytes=%d", current == old, current.Context(), current.Bytes())
+		// A successful retry transfers the existing token in place; unlike
+		// the failed attempt above, it changes only the owner context.
+		if current != old || current.Context() != retryContext || current.Bytes() != retainedBytes {
+			t.Fatalf("retry reservation handoff: same=%t context=%p bytes=%d", current == old, current.Context(), current.Bytes())
 		}
-		if old.Bytes() != 0 {
-			t.Fatalf("old reservation after successful retry=%d, want 0", old.Bytes())
+		if old.Bytes() != retainedBytes {
+			t.Fatalf("original token after successful retry=%d, want %d", old.Bytes(), retainedBytes)
 		}
 		if err := iterator.Close(); err != nil {
 			t.Fatalf("Close after successful retry: %v", err)

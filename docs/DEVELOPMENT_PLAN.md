@@ -4129,3 +4129,13 @@
 - [x] Reconcile the supplied SelectRows 384-byte failure against current main: current main retries with `unsafe.Sizeof(Value{}) + 64`; the supplied failing worktree is not this exact source snapshot.
 - [ ] Run gofmt, the two Distinct handoff tests, the SelectRows budget test, adjacent reservation-transfer tests, and `go test ./...` locally against the committed SHA. Execution remains unavailable in this GitHub-only session; no pass claimed. CI ignored.
 - Status: 4/5 checkpoints complete (80%); contradictory hash-index assertion corrected, local runtime verification pending.
+
+
+### P10-3577 — Align Distinct destination-budget retry token identity (2026-12-26)
+
+- [x] Trace the reported `same=true ... bytes=256` failure to the exact assertion in `TestDistinctReservationTransferFailurePreservesOldOwner/retry after destination budget failure`.
+- [x] Confirm failed destination admission leaves the original token, original owner, and full byte balance intact.
+- [x] Correct successful retry to require the same token pointer, retry-context ownership, and unchanged retained balance; this matches `Transfer`, `TransferAndReserve`, and the paired hash/fallback index tests.
+- [x] Keep Close verification against the transferred token and ensure its balance returns to zero.
+- [ ] Run gofmt, all three Distinct transfer regressions, SelectRows budget regression, adjacent transfer tests, and `go test ./...` locally against exact main SHA. No Go test execution in this GitHub-only session; no pass claimed. CI ignored.
+- Status: 4/5 checkpoints complete (80%); remaining work is local exact-SHA runtime verification.
