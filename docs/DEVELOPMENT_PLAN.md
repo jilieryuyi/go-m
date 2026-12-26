@@ -1,3 +1,11 @@
+### P10-3697 — Keep cleanup-only EOF retryable across Transform adapters (2026-12-26)
+
+- [x] Trace the remaining failure path: both `transformTableIterator` (used by `TransformColumnTypes`) and `transformColumnsTableIterator` promoted a child's cleanup-only EOF marker through `finish`, storing an attempt-local cleanup result as a permanent terminal read error.
+- [x] Propagate the typed cleanup-only EOF marker unchanged from both transform adapters, retaining the child owner for the caller's explicit Close retry.
+- [x] Add a consolidated regression to the existing `runtime/table_iterator_test.go` covering both adapters; no new test file.
+- [ ] Run the focused transform/temporal tests, adjacent iterator cleanup retry tests, and full local Go suite. Ignore CI.
+- Status: 3/4 checkpoints (75%). Source and regression committed; executable verification pending.
+
 ### P10-3696 — Retry deferred child cleanup when Materialize reaches EOF (2026-12-26)
 
 - [x] Trace the supplied temporal-conversion failures to the shared lazy-table materialization path: a nested validator can surface a cleanup-only EOF marker after a row stream has otherwise completed.
