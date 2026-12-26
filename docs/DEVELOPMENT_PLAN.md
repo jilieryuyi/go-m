@@ -4,9 +4,11 @@
 - [x] Confirmed the three regressions remain in the existing Group explicit-close test file and runtime/table_iterator_test.go; no new test file is needed.
 - [x] Re-read current main after P10-3803 (ce39cfeab372aa8fdcf04e283e1c5f4cfab15315). The LocalGroup EOF branch already avoids a second Close after a Next-owned final-group cleanup; LocalGroup and fused Distinct now preserve descendant Next-close provenance. The remaining result therefore needs post-change ownership diagnostics before another broad marker-clearing or retry rule is changed.
 - [x] Strengthened the existing assertions to include the current source Close count and iterator ownership state at the first EOF failure, and to expose the validator/source Close state when the concrete EOF Close cause is missing.
-- [ ] Run the three reported focused tests on the exact updated main; retain the complete failure output and git rev-parse HEAD.
-- [ ] Based on the resulting owner chain, fix only the boundary that consumes the nested retry or drops the concrete diagnostic; run adjacent LocalGroup/Validator/fused-Distinct retry tests, then go test ./.... Ignore CI.
-- Progress: 4/6 checkpoints (67%). This checkpoint adds diagnostics only; no new production behavior or passing-test claim.
+- [x] Added a narrow guard in `validatingTableIterator.finish`: when a nested validator already attempted EOF Close and still owns cleanup, the parent now preserves its attempt diagnostic instead of calling `retryTableIteratorEOFCleanup` inside the same Next stack.
+- [x] Strengthened `TestEOFChildCloseErrorIsNotDuplicatedByClosedNext` to assert one source Close across both initial EOF Next and repeated closed Next.
+- [ ] Run the three reported focused tests and adjacent nested Validator/LocalGroup/fused-Distinct retry tests on the exact updated main; retain full output and HEAD.
+- [ ] Fix any remaining failures from the diagnostics, then run `go test ./...`. Ignore CI.
+- Progress: 6/8 checkpoints (75%). Production change is committed but unverified locally; no passing-test claim.
 
 ### P10-3803 — Do not spend nested EOF Close retries inside LocalGroup (2026-12-27)
 
