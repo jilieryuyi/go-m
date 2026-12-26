@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3679: Preserve LocalGroup EOF cleanup and recovered-refund retry semantics
+
+- [x] Updated LocalGroup's Next-triggered Close path to retain a child's already-published EOF cleanup error rather than replacing it with `Group child cleanup deferred after Next-triggered close`.
+- [x] Kept the one-shot deferral boundary for the first explicit Close; a Next-triggered Close no longer consumes it. A later explicit Close performs the actual retry.
+- [x] Removed completed Equality as a trigger for durable recovered-reservation diagnostics. After the refund succeeds, direct Close now preserves the completed Equality error without reintroducing the repaired refund's `ErrTableRetainedResourceCleanup` classification.
+- [x] Removed the now-unused Equality recovery flag and clarified comments.
+- [ ] Run the three reported tests and adjacent cleanup/retry coverage, then `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 4/5 checkpoints complete (80%). Source committed on main; this session cannot execute Go. No test pass claimed.
+
 ## 2026-12-26 — P10-3678: Cover final LocalGroup row with simultaneous cleanup failures
 
 - [x] Audited the EOF final-row path: the row is published before the Next-triggered Close diagnostic is surfaced by a later closed-Next call.
