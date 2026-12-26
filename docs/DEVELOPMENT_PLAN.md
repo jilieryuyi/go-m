@@ -4677,3 +4677,13 @@
 - [ ] Run focused Group retry/lookahead/schema-budget tests, adjacent Group/Distinct/Join ownership and cleanup tests, `gofmt`, and full `go test ./... -json -timeout=300s` against exact main. Go execution is unavailable in this GitHub-only session; no runtime pass is claimed. Ignore CI.
 - Status: all three reported assertions have been reconciled with their distinct reservation owners and schema allocation sizes; runtime verification remains pending (3/4 checkpoints complete, 75%).
 - Commits: `e0c94715dc40fe4ef293a6bb3edcc296d5ce8c4f`, `3a5fc26a58395a9ba859ac730e2458dc88850f0b`.
+
+
+### P10-3608 follow-up 20 — cover partial lazy-key checkpoint transfer across retry contexts (2026-12-26)
+
+- [x] Extend the existing Local Group cancellation/retry test module with a cross-context handoff case: a lazy key thunk completes while canceling the first context, leaving the key vector retained but the Group candidate cursor uncommitted.
+- [x] Force the second context to admit the transferred key-vector reservation but reject the subsequent candidate-row slot. Assert ownership moved atomically, the first context is refunded, the second retains only the key checkpoint, and the completed thunk/cursor state is unchanged.
+- [x] Retry with a third context and assert the lazy key callback is not replayed and all Group retained bytes are released after successful publication. Keep coverage in `runtime/table_group_source_cancel_retry_test.go`; no new test file.
+- [ ] Run the focused new test, existing Local Group source-cancel/lazy-key retry tests, the retained-reservation transfer and schema-budget regressions, adjacent Group/Distinct/Join cleanup tests, `gofmt`, and full `go test ./... -json -timeout=300s`. This GitHub-only session cannot execute Go; no runtime pass is claimed. Ignore CI.
+- Status: regression scenario and ownership assertions committed; runtime verification pending (3/4 checkpoints complete, 75%).
+- Commits: `aa7d462902052ddbe29d2e90111712598cf51221`, `61d95fd6e7db7050fa454aba2ec9325c4f9c6632`.
