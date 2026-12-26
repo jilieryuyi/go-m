@@ -1,3 +1,15 @@
+P10-3741 — Model unknown Close provenance and preserve fused first-retry boundary (2026-12-27)
+
+- [x] Distinguish explicit no-attempt provenance from a missing/unknown marker on pending children.
+- [x] Preserve a pending child with unknown provenance at clean EOF and report a retryable cleanup diagnostic without issuing a duplicate Close.
+- [x] Make both fused Filter/Project/Distinct wrappers consume their first explicit EOF Close as a deferral boundary; the next explicit Close reaches the retained child.
+- [x] Preserve unknown provenance through nested validating wrappers rather than treating their computed false result as authoritative.
+- [ ] Run the supplied fused Distinct and unmarked-child EOF regressions locally.
+- [ ] Run runtime package and full go test ./... -json -timeout=300s; ignore CI.
+- Status: 4/6 checkpoints (67%). Source changes committed; local verification pending.
+
+---
+
 P10-3740 — Preserve the first explicit Close boundary after nested EOF cleanup (2026-12-27)
 
 - [x] Trace the fused Filter/Project/Distinct EOF regression through the outer validator, fused wrapper, nested validator, and retained leaf.
