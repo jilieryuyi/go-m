@@ -5938,3 +5938,10 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - 已在 `runtime/table_stats.go` 增加 `case *transformColumnsTableIterator`，只沿 `it.inner` 递归；由内层 validating iterator 负责从缓存 aggregate 中剥离 stable read cause，保留独立 source Close failure。提交 `0dfd2e3c82547333c8e43308fa714047280fbae1`。
 - Reservation handoff 最新实现 `df5ae5ee` 按 `pendingRowNormalized` 区分 raw 与 normalized pending row：raw row 的 schema index 随 checkpoint 转移；normalized row 的 schema index 留在创建它的 context，row reservation 独立转移。用户报告的失败尚未提供本地 HEAD，需同步并复测后再决定是否需进一步修改。
 - 最新生产修复：`0dfd2e3c`。未运行 Go tests、gofmt、race 或 vet；CI 忽略。
+
+## 2026-12-26 continuation — transparent Condition cleanup traversal
+
+- 对照 `tableIteratorStableTerminalError` 与 `tableIteratorNestedStatsCloseError`：前者已穿透 `conditionTableIterator`，后者此前没有对应分支。Condition 因而可能遮蔽其 validating source 的独立 CloseError snapshot。
+- 已在 `runtime/table_stats.go` 为 `conditionTableIterator` 增加透明递归，仅继续读取 `it.inner`，不改变 terminal error 或 Close 调用行为。提交 `1463a675567debcd17a8aa901f4d7d4d7b0c0167`。
+- 这是静态 wrapper-coverage 补齐，尚未有用户提供的 Condition 专项失败日志；必须通过本地回归验证，不能视为已证实的用户故障修复。
+- 未运行 Go tests、gofmt、race 或 vet；CI 忽略。
