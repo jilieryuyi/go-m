@@ -1961,6 +1961,14 @@ func (it *validatingTableIterator) Close() error {
 	// marker would replay a stale cleanup-only error after a successful retry.
 	if it.inner == nil {
 		it.pendingChildErr = nil
+		// A synthetic nil-but-pending marker belongs to the failed attempt,
+		// not to completed Close history. Once the child is detached by a
+		// successful retry, remove any copy that an earlier owner boundary
+		// may have cached alongside the child diagnostic.
+		var deferred tableIteratorDeferredCleanupError
+		if errors.As(it.closeErr, &deferred) {
+			it.closeErr = removeTableIteratorCloseCause(it.closeErr, deferred)
+		}
 	}
 	aggregate := aggregateTableIteratorClosedResult(
 		it.terminalErr,
