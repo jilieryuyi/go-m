@@ -161,10 +161,9 @@ func TestGroupLocalStreamingTransfersOnlyLookaheadAfterGroupCommit(t *testing.T)
 		t.Fatalf("final Next=(ok=%t, err=%v), want EOF", ok, err)
 	}
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
-	wantFirstBytes := indexBytes + firstPublishedRowBytes
-	if firstContext.BytesConsumed() != wantFirstBytes || secondContext.BytesConsumed() != secondPublishedRowBytes {
-		t.Fatalf("charges after Close first/second=%d/%d, want detached public charges %d/%d",
-			firstContext.BytesConsumed(), secondContext.BytesConsumed(), wantFirstBytes, secondPublishedRowBytes)
+	if firstContext.BytesConsumed() != firstPublishedRowBytes || secondContext.BytesConsumed() != secondPublishedRowBytes {
+		t.Fatalf("charges after Close first/second=%d/%d, want detached public charges %d/%d (schema index released)",
+			firstContext.BytesConsumed(), secondContext.BytesConsumed(), firstPublishedRowBytes, secondPublishedRowBytes)
 	}
 }
 
