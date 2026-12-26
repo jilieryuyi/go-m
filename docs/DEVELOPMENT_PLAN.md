@@ -611,3 +611,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run the two reported tests, both fused handoff/retry regressions, adjacent LocalGroup/Validator cleanup tests, and the full local suite.
 - [ ] Run `gofmt` locally. Ignore CI; record only local commands actually executed.
 - Progress: 3/5 checkpoints (60%). Source commits: `705b51143676691ddaa3c84569eccbcf3921ddfc`, `a2b2a598d31f62e609e49d37633a91e7f049533c`. Go tests and gofmt remain unverified in this environment.
+
+
+### P10-3777 — Preserve the validator's first explicit EOF handoff (2026-12-27)
+
+- [x] Trace the two fused-order failures where the first public `Close` returned nil instead of the retained cleanup diagnostic, plus the nested Validator EOF retry regression.
+- [x] Change `validatingTableIterator.Close` so consuming its own `skipChildCloseOnce` acknowledges the already-published Next cleanup handoff without entering the child a second time or overwriting `pendingChildErr`.
+- [x] Keep the next explicit Close as the fresh retry boundary: existing pre-Close provenance clearing then allows the semantic/fused child to advance its own retained cleanup boundary.
+- [ ] Run `TestFusedDistinctEOFRetryReachesNestedValidatingSource` (both orders), `TestValidatingEOFRetryReachesNestedRetainedSource`, the repeated-source-close regression, and adjacent cleanup tests locally.
+- [ ] Run gofmt and the complete local Go test suite. Ignore CI; do not record unexecuted commands as passing.
+- Progress: 3/5 checkpoints (60%). Source commit: `364c54607bf2db45970e4e1a11e985ce68d7f468`. Tests and gofmt remain unverified in this environment.
