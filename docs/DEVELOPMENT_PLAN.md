@@ -914,3 +914,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Re-fetched the updated test source and corrected the assertions to use the existing safe cleanup-state probe (`tableIteratorCleanupPendingSafely`) rather than an undefined helper. Static source verification only.
 - [ ] Run both fused Distinct subtests and `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF` on a local checkout; then run adjacent regressions, gofmt, and the full local suite. Ignore CI.
 - Progress: 3/4 checkpoints (75%). Regression assertions now inspect all three caller-visible boundaries, but tests and gofmt have not been executed through GitHub.
+
+
+### P10-3794 — Reconcile local EOF cleanup regressions with committed main (2026-12-27)
+
+- [x] Compared the reported fused Distinct failure location with the exact committed `main` test source. The user's report points to line 607, while the current `main` assertion is at line 635 and includes additional handoff-diagnostic, marker-consumption, and retained-ownership checks introduced by commits `7265631` through `c5770e1`.
+- [x] Re-fetched both fused Distinct Close implementations from `main`: each sets `tableIteratorDeferredCleanupError{}` when a caller Close consumes `skipChildCloseOnce` without an existing diagnostic, then clears the marker without invoking the child. Thus the reported `first Close=<nil>` cannot be attributed to the committed implementation unless the local checkout has synchronized that production file too.
+- [x] Re-reviewed the nested Validator path on `main`: the parent EOF cleanup branch advances a nested Validator through `retryTableIteratorEOFCleanup` when no descendant Close-attempt provenance exists. The supplied diagnostics are consistent with an older checkout, but the local commit cannot be identified from the test output alone.
+- [ ] Synchronize the local checkout with origin/main and record `git rev-parse HEAD`; rerun the two focused regressions before making another production change. Do not infer a new code defect from output produced against an unverified revision.
+- [ ] If failures persist on the current main SHA, use the new line-level diagnostics to isolate the remaining nested retry path, then run adjacent local regressions and the full local suite. Ignore CI.
+- Progress: 3/5 checkpoints (60%). Main source and test revision mismatch is confirmed from the fused test line drift; runtime tests have not been executed in this environment.
