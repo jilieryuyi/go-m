@@ -7,5 +7,6 @@
 - [x] Reconcile the reported tests with `runtime/table_pipeline_composition_acceptance_test.go`; the repeated-cancellation and order/demand regressions are already grouped in that module's acceptance test file. The independent fusion EOF regression is in the existing `runtime/table_pipeline_fusion_test.go`.
 - [x] Add fused Filter/Project/Distinct EOF cleanup retry in `runtime/table_pipeline_fusion.go` (first pass; user rerun showed this alone was insufficient).
 - [x] Fix the lower ownership boundary in `validatingTableIterator.finish`: cleanup-only EOF now drains that validator's complete child cleanup chain through bounded `retryTableIteratorEOFCleanup` before returning clean EOF. This prevents a validator's one-shot Close from consuming a nested deferral and leaking the synthetic pending marker to the public iterator.
+- [x] Correct the cleanup-only classification binding in `finish` (`cleanupOnly := errors.As(...)`) so the new branch is defined before it is tested; this was caught by source review before local compilation.
 - [ ] Run the focused Window/Filter/Project/Distinct tests and the local full suite; ignore all CI results.
 - Status: 4/5 checkpoints complete (80%); two-layer production fix committed, focused/local executable validation pending. No test pass claimed.
