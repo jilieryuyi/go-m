@@ -70,6 +70,34 @@ func TestTablePlanDescribesProjectionAndFusedFilters(t *testing.T) {
 	}
 }
 
+func TestTablePlanProjectionDetailsUseLogicalOutputNames(t *testing.T) {
+	row := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(1)},
+		RecordField{Name: "name", Value: TextValue("one")},
+	)
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "name"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: []Value{row}}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	renamed, err := source.RenameColumnsLazy([][2]string{{"name", "label"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err := renamed.SelectColumnsLazy([]string{"label"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := projected.Plan()
+	if plan.Operation != "SelectColumns" || plan.Details != "columns=label" {
+		t.Fatalf("logical projection plan = %#v, want SelectColumns columns=label", plan)
+	}
+	if len(projected.projectionNames) != 1 || projected.projectionNames[0] != "name" {
+		t.Fatalf("physical projection fields = %#v, want [name]", projected.projectionNames)
+	}
+}
+
 func TestTablePlanIsDetachedAndHandlesMaterializedTables(t *testing.T) {
 	table, err := NewTable([]TableColumn{{Name: "x"}}, []Value{mustRecord(t, RecordField{Name: "x", Value: NumberFromInt64(7)})})
 	if err != nil {
