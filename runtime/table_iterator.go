@@ -739,6 +739,24 @@ func retainTableIteratorAfterCloseFailure(iterator TableRowIterator, closeErr er
 // diagnostic a failed attempt produced. A child that still reports pending
 // cleanup stays owned so a later Close can retry it; a child that reports
 // cleanup complete despite failing is detached, keeping its diagnostic.
+// tableIteratorDeferredCleanupError marks a synthetic pending-only
+// diagnostic. It means Close returned nil while the child still advertised
+// ownership; unlike a concrete Close error, it must wait for a later explicit
+// cleanup boundary rather than being drained recursively during EOF unwind.
+type tableIteratorDeferredCleanupError struct{}
+
+func (tableIteratorDeferredCleanupError) Error() string {
+	return fmt.Sprintf("%v: child cleanup remains pending", ErrTableRetainedResourceCleanup)
+}
+func (tableIteratorDeferredCleanupError) Unwrap() error {
+	return ErrTableRetainedResourceCleanup
+}
+
+func isTableIteratorDeferredCleanupError(err error) bool {
+	var deferred tableIteratorDeferredCleanupError
+	return errors.As(err, &deferred)
+}
+
 func closeTableIteratorOnce(inner *TableRowIterator, closed *bool, closeErr *error) error {
 	*closed = true
 	return joinTableIteratorCloseErrors(*closeErr, closeTableIteratorOnceAttempt(inner, closeErr))
@@ -761,7 +779,7 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 		// cleanup-state contract is authoritative when it is available.
 		pending, stateErr := retainTableIteratorAfterCloseFailure(child, nil)
 		if pending || stateErr != nil {
-			diagnostic := fmt.Errorf("%w: child cleanup remains pending", ErrTableRetainedResourceCleanup)
+			diagnostic := tableIteratorDeferredCleanupError{}
 			return errors.Join(diagnostic, stateErr)
 		}
 		*inner = nil
@@ -1030,7 +1048,7 @@ func (it *validatingTableIterator) deferChildCloseAfterAttempt(err error) {
 		} else if pending {
 			// A clean EOF has no operation error to retain, but a child that
 			// still owns resources must remain visible as a cleanup failure.
-			it.pendingChildErr = fmt.Errorf("%w: child cleanup remains pending", ErrTableRetainedResourceCleanup)
+			it.pendingChildErr = tableIteratorDeferredCleanupError{}
 		}
 	}
 }
@@ -1230,7 +1248,7 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 				if nested, ok := it.inner.(*validatingTableIterator); ok &&
 					hasTableIteratorCloseAttempted(nested) &&
 					nested.pendingChildErr != nil &&
-					!errors.Is(nested.pendingChildErr, ErrTableRetainedResourceCleanup) {
+					!isTableIteratorDeferredCleanupError(nested.pendingChildErr) {
 					if retryErr := retryTableIteratorEOFCleanup(nested, err); retryErr == nil {
 						it.pendingChildErr = nil
 						it.skipChildCloseOnce = false
