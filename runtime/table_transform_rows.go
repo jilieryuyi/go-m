@@ -16,8 +16,11 @@ func tableTransformRowsIteratorCloseDiagnostic(iterator TableRowIterator) error 
 	if !ok || validator == nil {
 		return nil
 	}
+	// closedResultErr is the exact snapshot published by the first
+	// Close boundary. It can be the only surviving copy of an attempt-local
+	// child failure after nested wrappers have updated their own fields.
 	return aggregateTableIteratorClosedResult(
-		nil,
+		validator.closedResultErr,
 		validator.closeErr,
 		validator.pendingChildErr,
 		errors.Join(validator.indexReleaseErr, validator.pendingRowReleaseErr),
@@ -134,9 +137,14 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 				}
 				wrapped = fmt.Errorf("Table.TransformRows row %d: %w", index, nextErr)
 				terminalErr = wrapped
-				// The memoized terminal diagnostic includes the initial Close
-				// failure. Keep that exact snapshot stable across cleanup retries.
-				generator.retryCleanupStableError = wrapped
+				// Concurrent readers that were already waiting for terminal
+				// publication observe the stable source failure, not the
+				// attempt-local Close failure that a serialized retry may recover.
+				stableSourceErr := fmt.Errorf("Table.TransformRows row %d: %w", index, tableIteratorStableTerminalError(iterator))
+				if tableIteratorStableTerminalError(iterator) == nil {
+					stableSourceErr = fmt.Errorf("Table.TransformRows row %d: %w", index, nextErr)
+				}
+				generator.retryCleanupStableError = stableSourceErr
 				return Value{}, false, terminalErr
 			}
 			if !ok {
