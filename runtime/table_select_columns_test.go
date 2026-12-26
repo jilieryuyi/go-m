@@ -427,7 +427,24 @@ func TestLazyRenameColumnsRetriesPendingRowAfterByteBudgetFailure(t *testing.T) 
 		t.Fatalf("first Next = (ok=%t, err=%v), want transient byte-limit failure", ok, err)
 	}
 	if got := first.BytesConsumed(); got != 96 {
-		t.Fatalf("first context retained %d bytes after failed rename row; want schema-only 96", got)
+		outer, outerOK := iterator.(*validatingTableIterator)
+		var outerIndex, outerPending, transformWorking, sourceIndex, sourcePublished int64
+		var transformOwned, sourcePending bool
+		if outerOK {
+			outerIndex = reservationBytes(outer.indexReservation)
+			if outer.pendingRowReservation != nil { outerPending = outer.pendingRowReservation.Bytes() }
+			if transform, ok := outer.inner.(*transformTableIterator); ok {
+				transformOwned = transform.pendingSourceRowOwned
+				if transform.workingSet != nil && transform.workingSet.reservation != nil { transformWorking = transform.workingSet.reservation.Bytes() }
+				if source, ok := transform.inner.(*validatingTableIterator); ok {
+					sourceIndex = reservationBytes(source.indexReservation)
+					sourcePublished = reservationBytes(source.publishedRowReservation)
+					sourcePending = source.hasPendingRow
+				}
+			}
+		}
+		t.Fatalf("first context retained %d bytes after failed rename row; want schema-only 96 (outer=%t outerIndex=%d outerPending=%d transformWorking=%d transformOwnsSource=%t sourceIndex=%d sourcePublished=%d sourcePending=%t)",
+			got, outerOK, outerIndex, outerPending, transformWorking, transformOwned, sourceIndex, sourcePublished, sourcePending)
 	}
 
 	retry := NewEvaluationContextWithLimits(nil, 10, 4096)
