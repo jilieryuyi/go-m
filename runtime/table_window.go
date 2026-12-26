@@ -328,6 +328,12 @@ func (it *lastNTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
+	// CloseError is cleanup-only for LastN. A child may replay its joined
+	// terminal Next + Close result from Close(); strip the already-published
+	// stable read cause here as a final boundary, independently of the stats
+	// walker, while retaining any distinct cleanup failure.
+	it.closeErr = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
+	it.pendingChildErr = removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr)
 	return joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr)
 }
 
