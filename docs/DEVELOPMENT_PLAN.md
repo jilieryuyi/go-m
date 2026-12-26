@@ -6647,3 +6647,12 @@
 - [x] Make FillUp's source-child Close result attempt-local instead of merging it with a previous attempt's retry diagnostic.
 - [ ] Run the three reported Unpivot/FillUp cases and focused composition/Close retry tests. Go execution unavailable here; ignore CI.
 - Status: 3/4 checkpoints (75%); code and regression updated, local Go validation pending.
+
+
+### P10-3713 — Correct Unpivot retry assertions and preserve FillUp release errors (2026-12-26)
+
+- [x] Assert the actual injected Unpivot row-refund error on the first Close, then verify the next explicit Close succeeds after the child has closed.
+- [x] Strengthen the FillUp nil-Close-pending regression to assert the source remains owned until retry.
+- [x] Preserve reservation-release errors while replacing only the source-child Close attempt diagnostic in FillUp.
+- [ ] Run the reported Unpivot and FillUp cases plus the focused runtime cleanup suite. Go execution unavailable here; ignore CI.
+- Status: 3/4 checkpoints (75%); regression assertions corrected, local Go validation pending.

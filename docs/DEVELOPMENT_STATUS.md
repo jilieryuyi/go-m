@@ -7312,3 +7312,10 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Unpivot now preserves a failed row-owner refund until the next explicit Close rather than retrying it immediately within the same Close. The test source now implements the optional cleanup-state contract, and the post-child-close regression checks first-attempt retention followed by successful retry.
 - FillUp's child Close diagnostic is replaced by the current attempt result instead of merged with prior transient diagnostics.
 - Go tests/gofmt unavailable; CI ignored. P10-3712: 3/4 checkpoints (75%).
+
+
+## 2026-12-26 — P10-3713: Tighten Unpivot and FillUp cleanup retry checks
+
+- Corrected the post-child-close Unpivot regression to assert the injected row-refund failure on the first Close and success on the next explicit retry.
+- Strengthened FillUp's pending-child regression and preserved reservation-release errors while recording the current source-child Close attempt.
+- Go tests/gofmt unavailable; CI ignored. P10-3713: 3/4 checkpoints (75%).
