@@ -1,3 +1,11 @@
+## 2026-12-27 — P10-3733: audit completed-probe Close regression coverage
+
+- Re-read `AGENTS.md` and `docs/DEVELOPMENT_RULES.md` before proceeding. The repository requires a synchronized plan/status update and exact validation reporting for each batch.
+- Confirmed remote `main` at `71d93abf9b450379aca0746c957182392d6a174c`. The existing `TestStreamingJoinProbeCloseFailureAtEOFIsTerminalAndReplayed` is present in `runtime/table_join_eof_cancel_retry_test.go`; the two other P10-3733 test names are not present in the inspected Join test sources. A neighboring completed-EOF diagnostic/right-tail regression already exists in `runtime/table_join_stream_test.go`.
+- No speculative production change was made: the missing cancellation-retry and retained-build-state cases require purpose-built fixtures and execution to establish the exact owner transition.
+- Validation: GitHub source inspection only. `gofmt`, focused `go test`, `go test ./...`, `go test -race ./...`, and `go vet ./...` were not run because this session has no local Go checkout/runtime. CI was intentionally ignored per user instruction.
+- Next: add both missing assertions to existing Join test files, then run focused lifecycle tests and the local full suite on the synchronized `main` checkout.
+
 ## 2026-12-26 — P10-3720: fix Expand EOF block syntax
 
 - Latest local test run did not reach test execution: Go compilation failed at runtime/table_expand_table_column.go:388 with a parser error.
