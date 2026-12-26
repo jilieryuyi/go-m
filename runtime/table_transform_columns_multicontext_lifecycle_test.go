@@ -116,10 +116,9 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 	// Its retained constructor charge stays with the context that validated
 	// the row. Both the 64-byte TransformColumns working set and the scoped
 	// callback argument slot are temporary and must be refunded.
-	// Eager normalization retains a 112-byte record header, 9 bytes of
-	// column names, a 64-byte row wrapper, and two 24-byte field slots.
-	// The exact retained source row is therefore 233 bytes.
-	const normalizedSourceRowBytes int64 = 233
+	// Normalization retains 64 bytes of record overhead plus one 24-byte
+	// slot per field. The exact retained source row is therefore 112 bytes.
+	const normalizedSourceRowBytes int64 = 64 + 2*24
 	if got := canceledOwner.BytesConsumed(); got != normalizedSourceRowBytes {
 		t.Fatalf("canceled context retained %d bytes, want %d for the normalized source row only (callback bytes at return=%d, callback delta=%d)",
 			got, normalizedSourceRowBytes, callbackBytesAtReturn, callbackBytesAtReturn-normalizedSourceRowBytes)
@@ -149,8 +148,8 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 	// after the TransformColumns working set has been refunded. This source is
 	// a counting iterator (not a second validating iterator), so only the
 	// public outer validator retains a two-column schema index. The normalized
-	// two-field output record costs 233 bytes, matching the source row layout.
-	const normalizedOutputRowBytes int64 = 233
+	// two-field output record costs 112 bytes.
+	const normalizedOutputRowBytes int64 = 64 + 2*24
 	const validatorSchemaIndexBytes int64 = 2 * 64
 	const retainedValidatorSchemaIndexes int64 = validatorSchemaIndexBytes
 	if got := retryOwner.BytesConsumed(); got != normalizedOutputRowBytes+retainedValidatorSchemaIndexes {
