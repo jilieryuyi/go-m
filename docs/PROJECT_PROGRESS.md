@@ -4099,3 +4099,9 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Asserted that a repaired retained-reservation handoff clears stale attempt and Close diagnostics before clean EOF.
 - Tests remain colocated in the existing Group schema-budget and retained-reservation test files.
 - P10-3608 follow-up 14: 3/4 checkpoints (75%); exact-main gofmt, focused tests, and full suite pending. CI ignored.
+
+## 2026-12-26 — Local Group input slot and transfer-ledger correction
+
+- Added the missing 64-byte retained input-column-slot charge in addition to the nested schema snapshot, addressing the reported 112-byte versus 176-byte budget mismatch.
+- Changed the source-ledger recovery test to restore accounting through `consumeResources(0, bytes)`, the retained reservation admission path, rather than aggregate-only `consumeBytes`.
+- P10-3608 follow-up 15: 3/4 checkpoints (75%); focused tests, gofmt, and full Go suite remain pending. CI ignored.
