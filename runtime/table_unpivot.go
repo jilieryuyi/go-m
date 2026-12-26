@@ -75,7 +75,8 @@ func (it *unpivotTableIterator) releaseSourceRow() error {
 }
 
 func (it *unpivotTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.pendingRowOwner != nil || it.workingSet != nil ||
+	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
+	return childPending || childStateErr != nil || it.pendingRowOwner != nil || it.workingSet != nil ||
 		it.outputWorkingSet != nil
 }
 
