@@ -13,5 +13,6 @@
 - [x] Extend the randomized deferred-EOF regression across both fused iterator orders and assert child ownership remains attached until explicit Close succeeds.
 - [x] Preserve child cleanup-only diagnostics in both fused Next error paths without spending another Close attempt inside the same Next call.
 - [x] Treat an authoritative pending-cleanup probe as sufficient to defer plain EOF in both fused iterator orders, even when a Close-attempt marker is absent.
+- [x] Strengthen the existing randomized regression so both fused orders exercise pending EOF with and without Close-attempt provenance; keep the cases in the existing module test file.
 - [ ] Run the focused Window/Filter/Project/Distinct tests and the local full suite; ignore all CI results.
 - Status: 4/5 checkpoints complete (80%); production cleanup retry and both deferred-EOF entry shapes updated, focused/local executable validation pending. No test pass claimed.
