@@ -281,7 +281,7 @@ func (*p103704NilClosePendingIterator) tableIteratorCloseAttempted() bool { retu
 
 type p3729SettledEOFWithCloseErrorIterator struct {
 	closeErr error
-	calls int
+	calls    int
 }
 
 func (*p3729SettledEOFWithCloseErrorIterator) Next(*EvaluationContext) (Value, bool, error) {
