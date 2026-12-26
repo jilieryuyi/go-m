@@ -214,12 +214,11 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				// cleanup explicitly instead of making this diagnostic terminal.
 				var cleanupOnlyErr joinCleanupOnlyError
 				if errors.As(err, &cleanupOnlyErr) {
-					// Cleanup-only EOF is itself a published cleanup boundary.
-					// The first caller-driven Close consumes that handoff; the next
-					// explicit Close retries the retained child. Do not infer this
-					// boundary from optional child Close-attempt provenance: some
-					// cleanup-state owners publish the handoff without that marker.
-					it.skipChildCloseOnce = true
+					// Defer the first caller Close only when the child chain
+					// actually crossed a Close boundary during Next. A cleanup-only
+					// diagnostic alone does not prove that Close ran; in that case
+					// the caller's first Close must reach the retained child.
+					it.skipChildCloseOnce = hasTableIteratorCloseAttempted(it.inner)
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
@@ -613,12 +612,11 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 				// cleanup boundary instead of passing this through fail().
 				var cleanupOnlyErr joinCleanupOnlyError
 				if errors.As(err, &cleanupOnlyErr) {
-					// Cleanup-only EOF is itself a published cleanup boundary.
-					// The first caller-driven Close consumes that handoff; the next
-					// explicit Close retries the retained child. Do not infer this
-					// boundary from optional child Close-attempt provenance: some
-					// cleanup-state owners publish the handoff without that marker.
-					it.skipChildCloseOnce = true
+					// Defer the first caller Close only when the child chain
+					// actually crossed a Close boundary during Next. A cleanup-only
+					// diagnostic alone does not prove that Close ran; in that case
+					// the caller's first Close must reach the retained child.
+					it.skipChildCloseOnce = hasTableIteratorCloseAttempted(it.inner)
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
