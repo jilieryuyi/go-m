@@ -9345,7 +9345,7 @@ func (it *recoveredReservationDiagnosticIterator) Next(*EvaluationContext) (Valu
 
 func (it *recoveredReservationDiagnosticIterator) Close() error {
 	it.calls++
-	return fmt.Errorf("LocalGroup historical refund: %w", it.diagnostic)
+	return it.diagnostic
 }
 
 func (it *recoveredReservationDiagnosticIterator) tableIteratorCleanupPending() bool {
@@ -9357,7 +9357,11 @@ func (it *recoveredReservationDiagnosticIterator) tableIteratorRecoveredCloseDia
 }
 
 func TestNestedCloseSuppressesRecoveredReservationDiagnostic(t *testing.T) {
-	history := errors.New("group retained reservation release")
+	// Match LocalGroup's contextual multi-error exactly. The parent may drop
+	// this complete recovered diagnostic, but must not split it when it is
+	// only one component of a larger aggregate.
+	history := fmt.Errorf("%w: group retained reservation release: %w",
+		ErrTableRetainedResourceCleanup, errors.New("evaluation context byte balance is smaller than retained reservation release"))
 	child := &recoveredReservationDiagnosticIterator{diagnostic: history}
 	var inner TableRowIterator = child
 	var closeErr error
