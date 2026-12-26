@@ -5490,3 +5490,12 @@
 - [x] Keep the fix in the existing `runtime/table_group_lazy.go`; no additional test file.
 - [ ] Run `go test ./runtime -run 'TestJoinDistinctGroupCloseRetriesAllReservationRefunds|TestNestedCloseSuppressesRecoveredReservationDiagnostic'`, adjacent LocalGroup reservation retry tests, gofmt, then full `go test ./... -json -timeout=300s` on exact main SHA. Ignore CI.
 - Status: compile call-site correction committed; runtime verification pending. The GitHub-only editing session cannot execute Go tests, so no test pass is claimed.
+
+
+### P10-3608 follow-up 104 — Cover closed LocalGroup refund diagnostic aggregation (2026-12-26)
+
+- [x] Re-audit the current `localGroupStreamingIterator.Close` state transitions: current-attempt refund failure and historical refund diagnostics are stored separately, while a successful retry clears only the current-attempt error and detaches the reservation.
+- [x] Verify the closed `Next` branch rebuilds its aggregate from terminal, close, pending-child, current-refund, and historical-refund errors; combine the two refund diagnostics into the helper's single local-error argument.
+- [x] Add `TestGroupLocalClosedNextPreservesBothReservationDiagnostics` to the existing `runtime/table_group_close_reservation_retry_test.go`, asserting that repeated closed `Next` calls preserve both independent causes. No new test file.
+- [ ] Run the new focused regression, `TestJoinDistinctGroupCloseRetriesAllReservationRefunds`, existing LocalGroup reservation-history/final-row retry tests, adjacent nested-close tests, gofmt, and full `go test ./... -json -timeout=300s` against the exact current `main` SHA. Ignore CI.
+- Status: source-level aggregation audit and focused regression committed; Go execution and formatting remain unverified because this GitHub-only session has no executable local worktree. No test pass claimed.
