@@ -1,3 +1,11 @@
+## 2026-12-27 — P10-3737: Multi-child Expand provenance certainty
+
+- Follow-up review found the ExpandTableColumn provenance helper must not use OR: one known branch cannot make an independently owned unknown branch safe to ignore.
+- Changed the aggregate known-state test to require both live branches to be known; nil branches are treated as vacuously known because they own no cleanup resource.
+- Commit: f5b3b64e884c0c285edbe69bc72fc989b092e936. Focused mixed-branch test and local Go verification remain pending; CI ignored.
+
+---
+
 ## 2026-12-27 — P10-3736: Complete EOF Close provenance traversal
 
 - Review found tableIteratorCloseAttemptStateKnown covered fewer ownership wrappers than hasTableIteratorCloseAttempted.
