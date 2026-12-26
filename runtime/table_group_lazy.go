@@ -935,7 +935,8 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		if !it.active && !it.hasCandidate && it.retainedReservation == nil &&
 			it.candidateEquality == nil && !tableIteratorHasRetryableNextError(it.inner) {
 			it.closeCallFromNext = true
-			if closeErr := it.Close(); closeErr != nil {
+			closeErr := it.Close()
+		if closeErr != nil {
 				it.closeAttemptedFromNext = true
 				return Value{}, false, errors.Join(err, closeErr)
 			}
@@ -1019,7 +1020,8 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 	}
 	if it.done {
 		it.closeCallFromNext = true
-		if closeErr := it.Close(); closeErr != nil {
+		closeErr := it.Close()
+		if closeErr != nil {
 			it.closeAttemptedFromNext = true
 			return Value{}, false, closeErr
 		}
@@ -1032,7 +1034,8 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		if !it.hasCandidate {
 			it.done = true
 			it.closeCallFromNext = true
-			if closeErr := it.Close(); closeErr != nil {
+			closeErr := it.Close()
+		if closeErr != nil {
 				it.closeAttemptedFromNext = true
 				return Value{}, false, closeErr
 			}
