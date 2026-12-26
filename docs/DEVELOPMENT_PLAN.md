@@ -6037,3 +6037,12 @@
 - [ ] On that exact checkout, run the named Group/Filter/Project regression plus the three latest Group/LocalGroup cleanup-retry tests; preserve full errors and assertion text.
 - [ ] If a failure reproduces on the exact SHA, trace the actual failing owner/state transition and fix it in the existing runtime module/test files; then run adjacent Group/Equality/Join cleanup tests, gofmt, and `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: remote HEAD/source reconciliation complete (4/7 checkpoints, 57.1%); no speculative runtime or test edits. Executable verification remains blocked because this GitHub-only editing session cannot run Go commands. No test pass claimed.
+
+### P10-3624 — Separate recovered LocalGroup refund history from retryable causes (2026-12-26)
+
+- [x] Reconcile the latest TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics/local-group output with the release observer: the retry refund itself succeeds (err=nil, balance 64→0); the stale low-level byte-balance cause was being replayed from reservationReleaseHistoryErr.
+- [x] Keep a stable ErrTableRetainedResourceCleanup recovery marker after the token is detached, while omitting the resolved low-level byte-balance error. A still-owned token continues to report the actual current refund failure.
+- [x] Keep the recovered marker aligned between direct LocalGroup Close() and the reservation-specific parent hook, so parent cleanup can remove only that recovered marker and preserve independent completed child diagnostics.
+- [x] Correct the existing recoveredReservationDiagnosticIterator test double to implement tableIteratorRecoveredReservationCloseDiagnostic, the exact interface consumed by the shared close helpers; strengthen the LocalGroup retry assertion to require the stable cleanup category and reject the resolved byte-balance cause.
+- [ ] Run the three supplied focused tests, adjacent LocalGroup/nested-close tests, gofmt, and full go test ./... -json -timeout=300s against the exact resulting main SHA. Ignore CI.
+- Status: production and colocated regression-test changes committed; source-level contract reconciled. Executable validation is still pending because this GitHub-only editing session cannot run Go commands. No test pass claimed.
