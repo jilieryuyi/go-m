@@ -3651,25 +3651,33 @@ func (t *Table) CountRows(context *EvaluationContext) (count int64, resultErr er
 		if err := context.HostContext().Err(); err != nil {
 			return 0, err
 		}
-		_, ok, err := invokeTableIteratorNext(iterator, context)
+		_, ok, err := invokeTableIteratorNextOwned(iterator, context)
 		if err != nil {
 			// EOF cleanup diagnostics are retryable ownership signals, not
-			// row-read failures. Materialize already drains these boundaries;
-			// CountRows must do the same or a reusable lazy table can fail its
-			// first count despite having reached EOF successfully.
+			// row-read failures. Match Materialize's EOF handling, including
+			// committed output tails that must be drained before closing.
 			var cleanupOnlyErr joinCleanupOnlyError
 			if errors.As(err, &cleanupOnlyErr) {
+				if tail, ok := iterator.(interface{ tableIteratorHasPendingOutput() bool }); ok && tail.tableIteratorHasPendingOutput() {
+					continue
+				}
 				if cleanupErr := retryTableIteratorEOFCleanup(iterator, err); cleanupErr != nil {
-					return count, cleanupErr
+					return 0, cleanupErr
 				}
 				return count, nil
 			}
-			return count, err
+			return 0, err
 		}
 		if !ok {
 			return count, nil
 		}
 		count++
+		// CountRows is a terminal consumer, not the recipient of a public row.
+		// Keep the row's retained-byte reservation owned until the count has
+		// committed, then refund it rather than detaching it into the context.
+		if releaseErr := releaseOwnedTableIteratorRow(iterator); releaseErr != nil {
+			return 0, fmt.Errorf("Table.CountRows row %d source reservation release: %w", count-1, releaseErr)
+		}
 	}
 }
 
