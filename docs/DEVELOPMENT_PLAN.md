@@ -5786,3 +5786,12 @@
 - [x] Keep the subsequent repeated `Close` idempotence assertion, ensuring the new identity check does not replace the existing lifecycle contract.
 - [ ] Run the focused GroupLazy/LocalGroup lifecycle regressions and full `go test ./... -json -timeout=300s` on exact current `main`; run gofmt and inspect the complete test output. Ignore CI.
 - Status: regression assertion committed as `0303e4506fb794af123a785331591e27a6e2d8d0`. Test source review complete (3/4 checkpoints, 75%); execution, formatting, and full-suite verification remain pending. No test pass is claimed.
+
+### P10-3608 follow-up 134 — Preserve completed cleanup history without poisoning recovered GroupLazy Close (2026-12-26)
+
+- [x] Fix GroupLazy's pre-initialization marker boundary: set `closedBeforeInitialization` only after a clean first Close. A failed source/child/reservation cleanup attempt no longer leaves a stale marker that survives a successful retry.
+- [x] Preserve completed nested Equality diagnostics when sibling cleanup remains retryable: when the equality state finally releases all ownership, transfer its accumulated `cleanupErr` and `terminalErr` into LocalGroup's durable `closeErr`, not only the current Close-attempt error.
+- [x] Preserve the LocalGroup reservation refund history for an early-close path while the stream has not reached source EOF; retain the existing recovered-refund suppression for completed final-group/EOF cleanup.
+- [x] Keep all changes in `runtime/table_group_lazy.go`; reuse the existing consolidated lifecycle regression tests.
+- [ ] Run the three reported focused tests, the LocalGroup final-row/concurrent source-refund retry tests, adjacent GroupLazy lifecycle tests, gofmt, and full `go test ./... -json -timeout=300s` against exact current `main`. Ignore CI.
+- Status: production fix committed as `3568e617668c879b274d06a1e253f51c5298e11f`. Source-level diff review complete (5/6 checkpoints, 83.3%); Go execution, gofmt, and full-suite verification remain pending. No test pass is claimed.
