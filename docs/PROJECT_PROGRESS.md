@@ -1,3 +1,11 @@
+## 2026-12-26 — P10-3661: Separate recovered Group refund history from direct Close errors
+
+- [x] Analyzed the three latest failures: direct LocalGroup Close leaked the stable recovered-refund marker into successful retry results, while the parent-facing recovery hook must still expose that marker to filter cached reservation history.
+- [x] Changed `recoveredReservationReleaseDiagnostic` to derive its stable marker from retained refund history, allowing the diagnostic contract to work for history-only states and focused lifecycle assertions.
+- [x] Removed the recovered-history marker from `localGroupStreamingIterator.Close()` return composition. Direct Close now reports only terminal/completed independent diagnostics and the current refund attempt; parent owners retain the reservation-specific recovery hook.
+- [ ] Run the three reported regressions, related Group/LocalGroup nested equality and reservation retry tests, and `go test ./...` on the exact revision.
+- Status: 3/4 checkpoints complete (75%). Source-level correction committed; local Go compiler/test runner and gofmt remain unavailable, so no compile/test pass claimed. CI ignored.
+
 ## 2026-12-26 — P10-3660: Preserve pending cleanup when validating EOF Close is deferred
 
 - [x] Continued tracing the same Join → Distinct → Group failure one wrapper above LocalGroup. `validatingTableIterator.deferChildCloseAfterAttempt` could set `skipChildCloseOnce` when the child still owned cleanup, yet leave `pendingChildErr` nil when the Next result itself was clean EOF and the cleanup-state probe returned only `pending=true`.
