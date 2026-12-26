@@ -582,9 +582,6 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 				// cleanup boundary instead of passing this through fail().
 				var cleanupOnlyErr joinCleanupOnlyError
 				if errors.As(err, &cleanupOnlyErr) {
-					// Preserve the fused owner's one-shot boundary too. The
-					// ancestor's first explicit Close consumes this handoff; only
-					// the following Close may retry the leaf.
 					// A cleanup-only error proves that a descendant has
 					// already crossed a cleanup boundary, even when an inner
 					// validator consumed the concrete provenance marker while
