@@ -72,7 +72,7 @@ func TestTableExpandTableColumnSkipsMissingOptionalNestedColumnAndContinues(t *t
 		t.Fatalf("Next() = (ok=%v, err=%v), want the row after the missing optional nested column", ok, err)
 	}
 	id, found, err := row.FieldWithContext("id", NewEvaluationContext())
-	if err != nil || !found || id.number != 2 {
+	if err != nil || !found || id.String() != "2" {
 		t.Fatalf("expanded id = %v, found=%v, err=%v; want 2", id, found, err)
 	}
 	value, found, err := row.FieldWithContext("value", NewEvaluationContext())
