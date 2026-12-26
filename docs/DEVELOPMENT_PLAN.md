@@ -1518,13 +1518,14 @@
 - [x] LastN 成功 EOF 时 source Close 失败不再作为 Next 的 terminal read error 返回；closeErr/pendingChildErr 独立保留。
 - [x] LastN 识别 validating source 的 joinCleanupOnlyError：将 EOF+child Close 失败视为 cleanup-only，保留 source 供 Close retry，不再误标 terminalErr。
 - [x] LastN 真正 read failure 分支不再把 Close failure 合并进 terminalErr，读错误与清理错误分开保存。
-- [x] LastN EOF finish 不再把 source Close failure 返回为 Next 错误；显式 Close 与 stats 独立读取清理诊断。
+- [x] LastN EOF finish 将 source Close failure 返回为 Next 错误；EOF 只有在 source Close 成功时才报告 clean EOF，同时保留 closeErr/pendingChildErr 供显式 Close 与 stats 查询。
 - [x] LastN loaded retry 不再把历史 cleanup error 重复返回为 read result；Close 聚合使用 appendTableIteratorCloseError 按底层 cause 去重，避免同一 source Close failure 经多层包装重复计入。
 - [x] 修复 IterateWithStats 的 LastN CloseError 重复归因：LastN 的 closeErr 与 pendingChildErr 可能是同一 source cause 的不同上下文包装；统计层改用 appendTableIteratorCloseError 按底层 cause 去重，保留首个稳定诊断。
 
+- [x] 按当前回归契约修复 LastN EOF 传播：`finish(nil)` 返回 `Close()` 的 cleanup error，不再吞掉源迭代器 Close failure；真实 read error 仍优先返回，不被 cleanup error 覆盖。
 - [ ] 本地运行 Window 组合管线与 LastN pending-child 测试，确认 CloseError 精确等于 source close cause，LastError 保持原错误链，且 retryable cleanup 所有权不丢失。
 - [ ] 运行 Window Close/EOF 两个定向测试与相关 stats close-error 测试，再执行 Runtime 和全仓测试；忽略 CI。
-- 状态：8/10（80%）。Window 与 LastN 的 pendingChildErr 均已纳入统计提取；LastN EOF cleanup-only 与真实 read error 分离，并对多层重复 Close cause 去重，尚待本地验证。
+- 状态：9/11（81.8%）。Window 与 LastN 的 pendingChildErr 均已纳入统计提取；LastN EOF cleanup-only 与真实 read error 分离，并对多层重复 Close cause 去重，尚待本地验证。
 
 
 #### P10-3526 — Lazy RenameColumns 失败退款与跨层 reservation 归属（2026-12-26）
