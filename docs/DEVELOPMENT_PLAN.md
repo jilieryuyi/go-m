@@ -4875,3 +4875,12 @@
 - [x] Re-read `transferTableIteratorRetainedReservations`: it walks the complete live iterator subtree, collects validator/Group/Join and parent-held row reservations, and delegates same-owner-set atomic admission; rejected transfer returns before iterator resumes.
 - [ ] Validate all modified tests with Go on a synchronized main checkout; run gofmt and the full suite. This GitHub-only session cannot execute Go. Do not infer test success and ignore CI.
 - Status: source/comment consistency audit complete; runtime verification pending (3/4 checkpoints, 75%). Test commit: `2f4dd5a9595c5575d1a680cb5635ec476ca9bd1a`.
+
+
+### P10-3608 follow-up 40 — reconcile stale local Group test output (2026-12-26)
+
+- [x] Compare the newly supplied failure excerpts with current `main` at `c3cf07c46d19504e5f15c04661d652ec6fa0d029`.
+- [x] Confirm all three reported source locations are pre-fix versions: Join/Filter/Group still has the old direct failure at line 232; nested Close still asserts zero at the old line 304; partial transfer still expects independent outer-token success at the old line 430.
+- [x] Confirm current main has the semantic `Value.Text()` assertion, detached-publication baseline accounting, and atomic same-owner subtree transfer expectations.
+- [ ] Synchronize the local checkout to the exact main commit above, verify the three changed snippets locally, then rerun the three focused tests before interpreting any remaining failure. Run adjacent tests, gofmt, and the full suite after focused tests pass. Go execution is unavailable in this session; ignore CI.
+- Status: stale-output/source mismatch established; awaiting a genuinely synchronized local test run (3/4 checkpoints, 75%).
