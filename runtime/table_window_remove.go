@@ -17,6 +17,7 @@ type removeLastNTableIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
+	pendingChildErr error
 }
 
 func (it *removeLastNTableIterator) finish(err error) error {
@@ -32,7 +33,7 @@ func (it *removeLastNTableIterator) finish(err error) error {
 func (it *removeLastNTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if it.closed {
 		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
-		return Value{}, false, it.closeErr
+		return Value{}, false, errors.Join(it.closeErr, it.pendingChildErr)
 	}
 	for {
 		row, ok, err := it.inner.Next(context)
@@ -64,8 +65,8 @@ func (it *removeLastNTableIterator) tableIteratorCleanupPending() bool {
 func (it *removeLastNTableIterator) Close() error {
 	it.closed = true
 	it.rows = nil
-	attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	return joinTableIteratorCloseErrors(it.closeErr, attemptErr)
+	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	return joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr)
 }
 
 // RemoveLastNRows preserves the eager Go API style used by the other
