@@ -671,6 +671,14 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 	err := invokeTableIteratorClose(child)
 	if err == nil {
 		*inner = nil
+		// A child can complete successfully on a retry while still exposing
+		// a recovered diagnostic for direct callers. Remove that history from
+		// any parent diagnostic cached by an earlier cleanup attempt.
+		if recovered, ok := child.(interface{ tableIteratorRecoveredCloseDiagnostic() error }); ok {
+			if diagnostic := recovered.tableIteratorRecoveredCloseDiagnostic(); diagnostic != nil {
+				*closeErr = removeTableIteratorCloseCause(*closeErr, diagnostic)
+			}
+		}
 		return nil
 	}
 	pending, stateErr := retainTableIteratorAfterCloseFailure(*inner, err)
@@ -702,6 +710,10 @@ func closeTableIteratorOnceAttemptWithNestedStats(inner *TableRowIterator, close
 		return nil
 	}
 	child := *inner
+	previousCloseErr := error(nil)
+	if closeErr != nil {
+		previousCloseErr = *closeErr
+	}
 	attemptErr := closeTableIteratorOnceAttempt(inner, closeErr)
 	// Nested CloseError snapshots are permanent diagnostics. Do not promote
 	// a child's attempt-local cleanup failure while the child remains attached
@@ -730,6 +742,13 @@ func closeTableIteratorOnceAttemptWithNestedStats(inner *TableRowIterator, close
 		)
 		if nestedErr := tableIteratorNestedStatsCloseError(child); nestedErr != nil {
 			*closeErr = appendTableIteratorCloseError(*closeErr, nestedErr)
+		}
+		// Report newly completed, independent child diagnostics to callers of
+		// this nested-stats boundary. The shared primitive caches them in
+		// closeErr; returning the delta preserves the wrapper's attempt result
+		// without replaying diagnostics that were already cached by its parent.
+		if attemptErr == nil && closeErr != nil {
+			attemptErr = removeTableIteratorCloseCause(*closeErr, previousCloseErr)
 		}
 	}
 	return attemptErr
