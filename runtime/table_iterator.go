@@ -1420,10 +1420,25 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 				cleanupOnly = true
 			}
 
-			// Do not recursively spend a nested validator's EOF retry budget
-			// while propagating the same Next result through this wrapper.
-			// Preserve its published diagnostic and let the caller's explicit
-			// Close (or the EOF cleanup owner) advance the retained chain.
+			// A direct nested validator can return a cleanup-only error after
+			// reaching EOF and retaining its child. In that case this validator
+			// is the next distinct EOF owner boundary, and finish already knows
+			// how to advance the nested validator's bounded cleanup retry. Do
+			// not route that EOF handoff through the generic error propagation
+			// path, which would return before the parent finish boundary runs.
+			if cleanupOnly && !deferEOF {
+				if nested, ok := it.inner.(*validatingTableIterator); ok &&
+					nested.terminalErr == nil && nested.pendingChildErr != nil {
+					if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
+						return Value{}, false, errors.Join(err, cacheErr)
+					}
+					return Value{}, false, it.finish(err)
+				}
+			}
+
+			// Preserve cleanup-only diagnostics from non-EOF child failures.
+			// Those retain their original owner and must not be recursively
+			// retried while the same Next result propagates through wrappers.
 			if err != nil {
 				if cleanupOnly {
 					it.deferChildCloseAfterAttempt(err)
