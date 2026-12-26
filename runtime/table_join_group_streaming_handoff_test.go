@@ -45,6 +45,19 @@ func TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts(t *testing.T
 	if got := firstContext.BytesConsumed(); got <= 0 {
 		t.Fatal("first context should retain the emitted Join record allocations")
 	}
+	outerValidator, ok := iterator.(*validatingTableIterator)
+	if !ok {
+		t.Fatalf("group iterator type=%T, want validatingTableIterator", iterator)
+	}
+	rootSchemaReservation := outerValidator.indexReservation
+	if rootSchemaReservation == nil || rootSchemaReservation.Bytes() <= 0 {
+		t.Fatalf("first group Next did not retain the outer schema index: token=%p bytes=%d first=%d",
+			rootSchemaReservation, func() int64 { if rootSchemaReservation == nil { return 0 }; return rootSchemaReservation.Bytes() }(), firstContext.BytesConsumed())
+	}
+	if owner := rootSchemaReservation.Context(); owner != firstContext {
+		t.Fatalf("outer schema index owner after first Next=%p bytes=%d, want first context=%p (balance=%d)",
+			owner, rootSchemaReservation.Bytes(), firstContext, firstContext.BytesConsumed())
+	}
 
 	secondContext := NewEvaluationContext()
 	second, ok, err := iterator.Next(secondContext)
@@ -56,9 +69,10 @@ func TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts(t *testing.T
 	// input row must have been returned to its source. The public iterator
 	// publishes the B result to this caller, however, so its normalized output
 	// allocation remains charged to secondContext after Next returns.
-	outerValidator, ok := iterator.(*validatingTableIterator)
-	if !ok {
-		t.Fatalf("group iterator type=%T, want validatingTableIterator", iterator)
+	if outerValidator.indexReservation != rootSchemaReservation {
+		t.Fatalf("outer schema index token changed across Group handoff: before=%p after=%p owner=%p bytes=%d first=%d second=%d",
+			rootSchemaReservation, outerValidator.indexReservation, outerValidator.indexReservation.Context(),
+			func() int64 { if outerValidator.indexReservation == nil { return 0 }; return outerValidator.indexReservation.Bytes() }(), firstContext.BytesConsumed(), secondContext.BytesConsumed())
 	}
 	groupIterator, ok := outerValidator.inner.(*localGroupStreamingIterator)
 	if !ok {
