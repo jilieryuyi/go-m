@@ -301,6 +301,20 @@ func TestRetryTableIteratorEOFCleanupPreservesConcreteFinalErrorAfterDeferredHan
 	closeErr := errors.New("final EOF close failed after deferred handoff")
 	child := &p3729SettledEOFWithCloseErrorIterator{closeErr: closeErr}
 	initialErr := joinCleanupOnlyError{err: tableIteratorDeferredCleanupError{}}
+	// Nested validators may append the same synthetic handoff at multiple
+	// owner boundaries. Repetition alone must not turn it into a concrete
+	// cleanup failure and trigger an eager retry during Next.
+	repeatedMarker := joinCleanupOnlyError{err: errors.Join(
+		tableIteratorDeferredCleanupError{},
+		errors.Join(tableIteratorDeferredCleanupError{}, tableIteratorDeferredCleanupError{}),
+	)}
+	if !isOnlyTableIteratorDeferredCleanupError(repeatedMarker) {
+		t.Fatalf("repeated synthetic marker %v was not recognized as a deferred-only handoff", repeatedMarker)
+	}
+	mixedMarker := joinCleanupOnlyError{err: errors.Join(tableIteratorDeferredCleanupError{}, errors.New("concrete close failure"))}
+	if isOnlyTableIteratorDeferredCleanupError(mixedMarker) {
+		t.Fatalf("mixed cleanup diagnostic %v was incorrectly classified as synthetic-only", mixedMarker)
+	}
 
 	err := retryTableIteratorEOFCleanup(child, initialErr)
 	if !errors.Is(err, closeErr) {
