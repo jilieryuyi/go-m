@@ -1,3 +1,10 @@
+## 2026-12-26 — P10-3718: Correct NestedJoin FullOuter row-count expectation
+
+- Inspected the current eager `NestedJoin` implementation. A FullOuter nested join preserves an unmatched left row with an empty nested table, then appends an unmatched right row with a one-row nested table. Therefore the outer NestedJoin result has 2 rows in this fixture, while `ExpandTableColumn` emits only the 1 row from the right-only nested table.
+- Updated `runtime/table_nested_join_expand_nullable_schema_test.go` to distinguish `wantOuterRows` from `wantRows`, expect 2 outer rows for FullOuter, and assert that the final right-only row actually contains one nested row before expansion.
+- This is a correction to the test's semantic expectation, not a production-code change. The previous reported `expanded row count = 0` came from a checkout that did not surface the newer boundary assertions; current focused execution is still required.
+- CI remains ignored. Go tests were not executable through the available GitHub repository interface.
+
 ## 2026-12-26 — P10-3718: Supplied test output predates diagnostic assertions
 
 - The latest supplied output still fails at the original final assertions: `table_join_zero_row_schema_conformance_test.go:153` reports `rows=0`, and `table_nested_join_expand_nullable_schema_test.go:90` reports `expanded row count = 0`.
