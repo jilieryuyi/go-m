@@ -566,3 +566,13 @@ The GitHub editing interface cannot execute Go commands or gofmt. Focused tests,
 Reviewed P10-3788's nested retained-resource handoff and verified statically that the outer Validator's marker is consumed by the first explicit Close, while a later explicit Close clears descendant Next-close provenance and reaches the leaf retry. Strengthened the existing `TestValidatingEOFRetryReachesNestedRetainedSource` in `runtime/table_iterator_test.go` to assert this public caller contract and exact leaf Close counts. No new test file was created.
 
 Commit: `d0981f3aa10a92e51efdcce9a225125cc5fbb813`. The test has not been run; this GitHub interface cannot execute Go commands or gofmt. Next: run the focused nested regression and both fused Distinct subtests locally, then adjacent and full-suite tests. CI remains ignored.
+
+
+
+## 2026-12-27 — P10-3790: Preserve fused Distinct handoff across Validator's own EOF Close
+
+A second-order issue remained in the fused EOF path. P10-3788 armed the outer Validator's skip marker before its internal Next-triggered `Close()`, but `Close()` consumed that marker while unwinding the same `Next()`. This explains why the outer marker could still be false at the caller boundary even though the fused child retained its own marker.
+
+Committed a follow-up in `runtime/table_iterator.go` (commit `370b1da6a904e12c6ea2e4efd1c87873b2e2c3da`): after the internal Next-triggered Close, republish the outer marker when the fused Distinct owner still has its independent marker, and preserve a synthetic cleanup diagnostic. Also avoid returning an empty cleanup-only wrapper when cleanup remains pending. The existing fused regression already asserts both pipeline orders and the public Close retry sequence; no test file was added.
+
+Static review only. Go tests and gofmt remain unrun because the GitHub editing interface cannot execute them. CI remains ignored.
