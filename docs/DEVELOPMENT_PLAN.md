@@ -4804,3 +4804,14 @@
 - [ ] Obtain local `git rev-parse HEAD`, verify it is at least `c0238943fda710f8d76af77e4ff5cc181a80aed9`, then rerun the three focused tests and `go test ./... -json -timeout=300s` against that checkout.
 - [ ] Run gofmt and Go tests in a Go-enabled environment. Not available in this session; no test pass claimed. Ignore CI.
 - Status: repeated stale-report diagnosis confirmed; synchronized local verification pending (4/6 checkpoints complete, 67%).
+
+
+### P10-3608 follow-up 33 — reconcile fused iterator cleanup probes with owned resources (2026-12-26)
+
+- [x] Enumerate all runtime iterator implementations exposing `tableIteratorCleanupPending` across validating, Filter/fused Filter, Project+Filter, Filter+Project, Transform, Project+Distinct, Distinct, LocalGroupStreaming, GroupLazy, and StreamJoin.
+- [x] Compare each cleanup-pending predicate with its local working-set, callback/equality, retained-byte, source-row, child-iterator, and output-reservation owners.
+- [x] Trace close helpers: child detachment occurs only after successful Close or a failed Close whose cleanup probe says no work remains; panicking probes are treated conservatively as pending, and a completed child diagnostic is snapshotted once.
+- [x] Check the apparent Transform double-release path: the first owned-row/cache release preserves its ownership checkpoint on failure; the subsequent child Close remains the authoritative cleanup attempt, and the source-row marker is cleared only after the child is detached and cleanup is complete. No reproducible defect established from source inspection.
+- [x] Check fused ProjectDistinct: child Close releases its published source-row chain before the wrapper clears ownership markers; Distinct equality/callback/index owners are independently retained by `releaseState` and represented in cleanup-pending state.
+- [ ] Obtain and run focused tests on the exact current-main checkout, then run the full Go suite and gofmt. Go execution unavailable in this session; no pass claimed. Ignore CI.
+- Status: cleanup-probe/resource matrix audited; no speculative source change (5/6 checkpoints complete, 83%).
