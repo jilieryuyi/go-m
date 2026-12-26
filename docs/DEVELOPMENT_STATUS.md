@@ -6125,5 +6125,5 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Found that the fused Project→Distinct retry moved comparer callback-argument reservations separately from the retained Distinct index. A destination could admit the callback tuple(s) but reject the index, leaving one logical pending decision owned by multiple EvaluationContexts.
 - Added `distinctTableIterator.transferRetainedResources` to transfer the callback tuple set and index token in one multi-owner transaction before resuming the pending decision. The existing zero-delta `reserveResource` call remains for the established resource/statistics path.
 - Extended the existing regression to check callback-token owners on rejected transfer and successful retry. No test file was added.
-- Commit: pending at documentation update time.
+- Source/test commit: `b43d2b3247b335053a292dc01e22af0817957420`.
 - Local Go tests and gofmt are unavailable in this GitHub-only session. No pass is claimed; CI ignored.
