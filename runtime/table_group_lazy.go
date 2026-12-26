@@ -1184,9 +1184,8 @@ func (it *localGroupStreamingIterator) Close() error {
 	// Preserve refund history only when an explicit Close left a child cleanup
 	// pending; completed child diagnostics alone do not make refunds durable.
 	if it.reservationReleaseEverFailed && !closedSnapshotWasNextClose &&
-		(it.hasCompletedEqualityDiagnostic ||
-			(it.closedResultErr != nil && it.pendingChildErr != nil &&
-				(it.inner != nil || (it.candidateEquality != nil && it.candidateEquality.hasPendingCleanup())))) {
+		it.closedResultErr != nil && it.pendingChildErr != nil &&
+		(it.inner != nil || (it.candidateEquality != nil && it.candidateEquality.hasPendingCleanup())) {
 		// An explicit Close followed by closed Next publishes a durable
 		// refund diagnostic. A Next-triggered Close is different: its caller
 		// receives the completed row first, and the later closed-Next snapshot
@@ -1221,9 +1220,7 @@ func (it *localGroupStreamingIterator) Close() error {
 			completedEqualityErr := errors.Join(equalityCleanupErr, it.candidateEquality.cleanupErr, it.candidateEquality.terminalErr)
 			if completedEqualityErr != nil {
 				it.hasCompletedEqualityDiagnostic = true
-				if it.reservationReleaseEverFailed && !closedSnapshotWasNextClose {
-					it.reservationRecoveryDiagnosticRequired = true
-				}
+
 			}
 			it.candidateEquality = nil
 			it.closeErr = appendTableIteratorCloseError(it.closeErr, completedEqualityErr)
