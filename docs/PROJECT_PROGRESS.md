@@ -4817,3 +4817,10 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Added lifecycle regression cases to the existing table iterator test module; no new test file. Existing M-source multi-expand and independent-consumer cases cover the end-to-end behavior.
 - Workstream progress: 3/4 checkpoints (75%); exact-HEAD Go validation remains pending. Whole-project estimate unchanged; this is a correctness repair within existing runtime iterator ownership.
 - CI ignored.
+
+
+## 2026-12-26 — P10-3699: Materialized NestedJoin child ownership regression
+
+- Strengthened P10-3698 with an ownership-chain test: materialized Table → validating iterator → ExpandTableColumn. The regression checks that the parent releases and detaches the validating wrapper on its first Close after the slice leaf releases its rows.
+- Reused runtime/table_expand_table_column_nested_eof_cleanup_test.go; no new test file. Existing three reported M-source tests remain end-to-end coverage.
+- Workstream progress: 3/4 checkpoints (75%); Go execution pending in a local Go environment. Overall project estimate unchanged; CI ignored.

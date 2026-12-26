@@ -7238,3 +7238,11 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Added focused lifecycle tests to the existing runtime/table_iterator_test.go. No new test file. The reported NestedJoin/Expand M-source tests are retained as integration coverage.
 - Validation: source inspection only; gofmt and Go tests unavailable in this session. The supplied local test report is treated as user-provided evidence; CI ignored.
 - P10-3698: 3/4 checkpoints (75%); exact-HEAD Go validation pending.
+
+
+## 2026-12-26 — P10-3699: Exercise materialized leaf through Expand owner chain
+
+- Added a direct regression in the existing Expand nested EOF cleanup test module. It constructs a materialized table, opens its validating iterator, assigns it as the nested owner of ExpandTableColumn, and verifies that one successful parent Close detaches the entire chain.
+- This complements P10-3698's slice-leaf state test and the existing M-source NestedJoin/Expand integration cases. No new test file.
+- Validation remains static only; gofmt and Go tests unavailable in this session. CI ignored.
+- P10-3699: 3/4 checkpoints (75%); exact-HEAD Go validation pending.

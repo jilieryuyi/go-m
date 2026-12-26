@@ -6562,3 +6562,11 @@
 - [x] Add grouped regression coverage to runtime/table_iterator_test.go for fresh, exhausted, explicitly closed, and empty slice iterators. Existing M-source NestedJoin/Expand tests remain the integration regressions; no new test file.
 - [ ] Run gofmt, the three reported M-source tests, related Expand nested EOF/Close retry tests, and go test ./... -json -timeout=300s on the exact resulting main SHA. Ignore CI.
 - Status: 3/4 checkpoints complete (75%). Source fix and focused unit regression committed; Go execution remains pending in this GitHub-only workspace.
+
+
+### P10-3699 — Cover materialized nested-table cleanup through Expand ownership (2026-12-26)
+
+- [x] Add a direct composition regression to the existing runtime/table_expand_table_column_nested_eof_cleanup_test.go: TableFromRecords → Table.Iterate (validating wrapper over slice leaf) → ExpandTableColumn Close.
+- [x] Assert the first parent Close detaches the validating child and reports no pending cleanup. This exercises the actual ownership chain fixed by P10-3698, rather than testing the slice leaf in isolation.
+- [ ] Run gofmt, the focused Expand nested EOF tests, the three reported M-source NestedJoin/Expand cases, and go test ./... -json -timeout=300s on the exact resulting main SHA. Ignore CI.
+- Status: 3/4 checkpoints complete (75%). Integration-level ownership regression committed; Go execution remains pending.

@@ -322,3 +322,33 @@ func TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable(t *testing.T) {
 		t.Fatalf("leaf Close calls=%d, want 3 including successful retry", leaf.closeCalls)
 	}
 }
+
+
+// P10-3699 composes the materialized slice leaf with the validating and
+// Expand owners. Closing the parent must observe the leaf's released state
+// and detach the entire chain on the first attempt.
+func TestExpandTableColumnCloseDetachesMaterializedNestedTableIterator(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	table, err := TableFromRecords([]Value{row})
+	if err != nil {
+		t.Fatalf("TableFromRecords: %v", err)
+	}
+	nested, err := table.Iterate()
+	if err != nil {
+		t.Fatalf("nested Iterate: %v", err)
+	}
+	iterator := &expandTableColumnIterator{nested: nested}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("ExpandTableColumn Close: %v", err)
+	}
+	if iterator.nested != nil {
+		t.Fatal("ExpandTableColumn retained materialized nested iterator after successful Close")
+	}
+	if iterator.tableIteratorCleanupPending() {
+		t.Fatal("ExpandTableColumn reports pending cleanup after materialized child Close")
+	}
+	if validating, ok := nested.(*validatingTableIterator); ok && validating.inner != nil {
+		t.Fatal("validating iterator retained sliceTableIterator after successful Close")
+	}
+}
