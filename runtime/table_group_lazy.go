@@ -194,6 +194,11 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 }
 
 func (it *groupLazyIterator) Close() error {
+	// An explicit Close before lazy initialization is terminal, not a clean
+	// exhausted cursor. Preserve that distinction for every later Next call.
+	if !it.initialized && it.terminalErr == nil {
+		it.terminalErr = errors.New("Table.Group iterator closed before initialization")
+	}
 	it.closed = true
 	// A child may own retryable resources even after the lazy Group has
 	// released its materialized-plan references. Keep that ownership handle
@@ -881,25 +886,18 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 	// Once closed, preserve terminal and cleanup diagnostics even when the
 	// caller's context has since been canceled.
 	if it.closed {
-		// Local Group cleanup retries can change the attempt-local diagnostics
-		// after the iterator has entered its closed state. Rebuild the result
-		// from the current ownership/error fields on every Next rather than
-		// replaying a cached snapshot that may predate terminal-error publication
-		// or a successful cleanup retry.
+		// Reservation diagnostics are relevant only while refund ownership
+		// remains pending. The shared helper caches the resulting diagnostic
+		// snapshot so repeated closed Next calls preserve error identity;
+		// an explicit Close retry invalidates that snapshot before refreshing it.
 		historyErr := it.reservationReleaseHistoryErr
 		terminalReservationErr := it.terminalReservationErr
 		if it.retainedReservation == nil && it.reservationReleaseErr == nil {
-			// Both reservation diagnostics describe an outstanding refund.
-			// Once the token is gone, neither the attempt-local terminal marker
-			// nor its historical counterpart may leak into closed Next.
 			historyErr = nil
 			terminalReservationErr = nil
 		}
 		localErr := errors.Join(terminalReservationErr, it.reservationReleaseErr, historyErr)
-		err := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, localErr)
-		if err == nil {
-			err = context.HostContext().Err()
-		}
+		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, localErr, &it.closedResultErr)
 		return Value{}, false, err
 	}
 	if err := context.HostContext().Err(); err != nil {
