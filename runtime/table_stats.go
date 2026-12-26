@@ -491,6 +491,11 @@ func describePhysicalTableIterators(iterator TableRowIterator, plan TablePlanNod
 	var indexPlan func(TablePlanNode)
 	indexPlan = func(node TablePlanNode) {
 		byOperation[node.Operation] = append(byOperation[node.Operation], node.ID)
+		// Physical Project adapters implement the public SelectColumns
+		// logical operation; expose that node as a Project candidate too.
+		if node.Operation == "SelectColumns" {
+			byOperation["Project"] = append(byOperation["Project"], node.ID)
+		}
 		for _, child := range node.Children {
 			indexPlan(child)
 		}
