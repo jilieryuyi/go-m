@@ -562,6 +562,10 @@ type localGroupStreamingIterator struct {
 	groupIndex int
 	closed bool
 	closeAttemptedFromNext bool
+	// closeCallFromNext identifies the active Next-triggered Close invocation;
+	// lastCloseWasNext records the provenance of the published closed snapshot.
+	closeCallFromNext bool
+	lastCloseWasNext bool
 	closeErr error
 	terminalErr error
 	// Reservation cleanup failures are retryable and must not become permanent
