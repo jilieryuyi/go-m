@@ -4348,3 +4348,12 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Existing tests reused: `runtime/table_join_group_reservation_handoff_test.go` (both Join cases) and `runtime/table_stats_test.go` (Equality retry case). No new test file.
 - Runtime commit: `59569aae7314679485dc9a207e72f925fcf84afb`.
 - Focused Go tests, adjacent Group lifecycle tests, gofmt, and full suite remain pending in a synchronized local checkout. CI ignored; no pass claimed.
+
+
+## 2026-12-26 — P10-3631: Distinguish recovered Group refund marker
+
+- Follow-up audit found a precision issue in P10-3630: the recovery marker wrapped only the shared `ErrTableRetainedResourceCleanup` sentinel. The close-cause normalizer unwraps single-cause wrappers, so an unrelated completed cleanup error with the same public classification could compare equal and be filtered accidentally.
+- Updated `runtime/table_group_lazy.go` so the recovery marker wraps both the public classification and a private recovery-specific cause. Its visible message and `errors.Is(..., ErrTableRetainedResourceCleanup)` contract remain intact, while it is no longer equivalent to unrelated resource-cleanup diagnostics.
+- Added `TestLocalGroupRecoveredRefundFilteringPreservesIndependentCleanupCause` to the existing `runtime/table_group_local_streaming_close_error_test.go`; no new test file.
+- Runtime commit: `be8b8d1448ca10643aeaef9ab502db6a44b087c8`; regression commit: `26e55ed8fd580a17cea66fe7921030345bc73db9`; import correction: `e9f63dc1bfe1201077092aec6366ce0a7214e88f`.
+- gofmt and all runtime/full-suite execution remain pending in a synchronized local checkout. CI ignored; no pass claimed.
