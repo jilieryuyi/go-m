@@ -251,3 +251,12 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Identify the last complete pre-deletion tree in Git history and compare its runtime declarations with the restoration commit. Recover missing implementation files/methods from that exact historical source where compatible; do not fabricate stubs or weaken callers.
 - [ ] Restore the missing source set in a dedicated commit, then compile `go test ./runtime -run '^$'` before resuming iterator cleanup work.
 - Progress: 4/6 checkpoints (67%); remote-main corruption is now confirmed; locating a trustworthy complete historical source tree is the remaining prerequisite. No compile/test success is claimed.
+### P10-3750 — Restore truncated runtime iterator implementation (2026-12-27)
+
+- [x] Trace the undefined-symbol regression to `runtime/table_iterator.go`, not to a local checkout mismatch: the branch version had only 1,272 lines, while a complete historical version at `1a7a1d17c1b4611079b92b8fed2461c5ed035667` contains 5,497 lines.
+- [x] Confirm the historical complete source includes the missing `tableRecordsListState`, `distinctTableIterator`, `TableColumnTransform`, `Table.Iterate`, `Table.Materialize`, iterator Next/Close wrappers, and `invokeTableIteratorNextObserved`.
+- [x] Restore all declarations absent from the current truncated file from that complete historical source while preserving the current branch's newer EOF cleanup helpers and `validatingTableIterator.finish` implementation.
+- [x] Verify the restored `runtime/table_iterator.go` on remote main is 5,512 lines and contains each symbol named in the user's compiler diagnostics, plus the budget-observer support used by `invokeTableIteratorNextObserved`.
+- [ ] User reruns `go test ./runtime -run '^$'` to identify any remaining compile-time integration differences; do not claim compilation success before that run.
+- [ ] Once runtime package compilation is confirmed, rerun the focused deferred-cleanup regressions and then the full suite.
+- Progress: 4/6 checkpoints (67%); source restoration committed, compile/test verification remains pending.
