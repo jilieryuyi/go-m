@@ -103,10 +103,12 @@ func (r *retainedByteReservation) TransferAndReserve(context *EvaluationContext,
 			}
 		}
 		if r.bytes > 0 && !r.context.releaseBytes(r.bytes) {
+			cause := fmt.Errorf("transfer and reserve retained bytes: source reservation refund failed")
 			if total > 0 && !context.releaseBytes(total) {
-				return fmt.Errorf("transfer and reserve retained bytes: source refund failed and destination rollback failed")
+				return retainRetainedReservationRollback(context, total,
+					fmt.Errorf("%w; destination rollback failed", cause))
 			}
-			return fmt.Errorf("transfer and reserve retained bytes: source reservation refund failed")
+			return cause
 		}
 	} else if total > 0 {
 		if err := context.consumeBytes(total); err != nil {
@@ -523,4 +525,16 @@ func retainTableReservationCleanup(operation string, cause error, reservations .
 		operation:    operation,
 		reservations: pending,
 	}
+}
+
+ 
+// retainRetainedReservationRollback preserves ownership of a destination
+// admission when a failed handoff cannot refund it immediately. The returned
+// error exposes RetryCleanup so callers can retry that exact refund later.
+func retainRetainedReservationRollback(context *EvaluationContext, bytes int64, cause error) error {
+	if context == nil || bytes <= 0 {
+		return cause
+	}
+	pending := &retainedByteReservation{context: context, bytes: bytes}
+	return retainTableReservationCleanup("retained reservation transfer rollback", cause, pending)
 }
