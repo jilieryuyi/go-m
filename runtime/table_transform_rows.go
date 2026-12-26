@@ -7,8 +7,12 @@ import (
 )
 
 func tableIteratorCloseAlreadyAttempted(iterator TableRowIterator) bool {
-	owner, ok := iterator.(interface{ tableIteratorCloseAttempted() bool })
-	return ok && owner.tableIteratorCloseAttempted()
+	// The public iterator can be a fused/operator wrapper rather than the
+	// validating owner that performed the terminal Next-triggered Close.
+	// Inspect the complete owned-child chain so TransformRows does not issue
+	// a second Close in the same demand merely because the root hides the
+	// descendant's attempt marker.
+	return hasTableIteratorCloseAttempted(iterator)
 }
 
 func tableTransformRowsIteratorCloseDiagnostic(iterator TableRowIterator) error {
