@@ -1698,6 +1698,13 @@ type fusedFilterTableIterator struct {
 	closed          bool
 }
 
+// tableRowsAlreadyNormalized marks Filter as a row-preserving adapter.
+// Its source is opened through Table.Iterate, which already validates and
+// normalizes each row; a second public validator would only rebuild the same
+// schema index after predicate execution and could consume budget after the
+// callback has been admitted.
+func (*fusedFilterTableIterator) tableRowsAlreadyNormalized() {}
+
 func (it *fusedFilterTableIterator) addOperator(name string, delta TableOperatorStats) {
 	if it.stats != nil {
 		it.stats.addOperatorAtNode(name, it.nodeIDs[name], delta)
