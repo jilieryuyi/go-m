@@ -5928,3 +5928,14 @@
 - [ ] Add/extend assertions in the existing Join reservation handoff tests for both recovered-only and recovered-plus-permanent-child cases.
 - [ ] Run the three supplied Join tests, related Join close retry tests, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: regression classified; production Join call path still needs targeted source inspection and correction. No test pass claimed.
+
+
+### P10-3614 — Separate recovered LocalGroup refund history from successful Close results (2026-12-26)
+
+- [x] Reconcile the three supplied failures against current main: both direct Group Close regressions replayed a historical refund error after the retained token had been released; the parent-close regression could not remove its cached first-attempt error because the child's recovered diagnostic was a newly synthesized marker rather than the original cause.
+- [x] Keep the original refund failure available through tableIteratorRecoveredCloseDiagnostic for parent cache reconciliation, but stop returning recovered history from a direct LocalGroup Close after the reservation is detached and the current release attempt succeeds.
+- [x] Return the original historical refund error from the recovered-child diagnostic so removeTableIteratorCloseCause can remove the exact cause cached by a previous parent Close attempt, while preserving unrelated parent errors.
+- [x] Implemented in runtime/table_group_lazy.go on main; reuse the existing Group/Equality, LocalGroup refund, and close-helper tests. No new test file.
+- [ ] Run TestGroupCloseRetriesNestedEqualityAndReservationAfterPartialHandoff, TestLocalGroupStreamingCloseRetriesActiveGroupRefund, and TestCloseHelperRetriesRecoveredLocalGroupRefundWithoutCachingHistory on the updated exact HEAD.
+- [ ] Run adjacent Group/Equality/LocalGroup close-retry tests, gofmt, and full go test ./... -json -timeout=300s. Ignore CI.
+- Status: implementation committed as 433502a18182be0c1e9c7e20269616f073c81e9e; source-level state/diagnostic flow reviewed (4/6 checkpoints, 66.7%). Go execution and formatting remain unavailable in this GitHub-only workspace; no test pass is claimed.
