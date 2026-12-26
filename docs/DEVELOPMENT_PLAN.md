@@ -249,7 +249,7 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Inspect the current `runtime/` tree and the referenced implementation files: the required declarations are not present in the checked source files. `runtime/table.go` also has no `Table.Materialize` or `Table.Iterate` method declarations, while callers still reference them.
 - [x] Confirm the repository history contains a restoration commit `094951d1c1f9` whose parent tree contains only six tracked files total (one under `runtime/`), while the restoration commit adds the broad source tree. This explains why comparing only the current local file list with `origin/main` is insufficient: the remote baseline itself needs source-integrity repair.
 - [ ] Identify the last complete pre-deletion tree in Git history and compare its runtime declarations with the restoration commit. Recover missing implementation files/methods from that exact historical source where compatible; do not fabricate stubs or weaken callers.
-- [ ] Restore the missing source set in a dedicated commit, then compile `go test ./runtime -run '^$'` before resuming iterator cleanup work.
+- [ ] Restore the missing source set in a dedicated commit, then compile `go test ./runtime -run=__compile_only_no_tests__`; then run the focused Validating EOF and LocalGroup refund-recovery tests, adjacent runtime cleanup tests, and full `go test ./... -json -timeout=300s`.
 - Progress: 4/6 checkpoints (67%); remote-main corruption is now confirmed; locating a trustworthy complete historical source tree is the remaining prerequisite. No compile/test success is claimed.
 ### P10-3750 — Restore truncated runtime iterator implementation (2026-12-27)
 
@@ -257,7 +257,7 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Confirm the historical complete source includes the missing `tableRecordsListState`, `distinctTableIterator`, `TableColumnTransform`, `Table.Iterate`, `Table.Materialize`, iterator Next/Close wrappers, and `invokeTableIteratorNextObserved`.
 - [x] Restore all declarations absent from the current truncated file from that complete historical source while preserving the current branch's newer EOF cleanup helpers and `validatingTableIterator.finish` implementation.
 - [x] Verify the restored `runtime/table_iterator.go` on remote main is 5,512 lines and contains each symbol named in the user's compiler diagnostics, plus the budget-observer support used by `invokeTableIteratorNextObserved`.
-- [ ] User reruns `go test ./runtime -run '^$'` to identify any remaining compile-time integration differences; do not claim compilation success before that run.
+- [ ] User reruns `go test ./runtime -run=__compile_only_no_tests__`; then run the focused Validating EOF and LocalGroup refund-recovery tests, adjacent runtime cleanup tests, and full `go test ./... -json -timeout=300s`.
 - [ ] Once runtime package compilation is confirmed, rerun the focused deferred-cleanup regressions and then the full suite.
 - Progress: 4/6 checkpoints (67%); source restoration committed, compile/test verification remains pending.
 ### P10-3751 — Reconcile repeated stale compiler diagnostics with remote main (2026-12-27)
@@ -266,14 +266,14 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Re-fetch `runtime/table_iterator.go` from that exact branch tip: the file is 5,512 lines and contains every previously reported missing declaration (`tableRecordsListState`, `distinctTableIterator`, `TableColumnTransform`, `Table.Materialize`, `Table.Iterate`, `invokeTableIteratorNextObserved`, `invokeTableIteratorNext`, and `invokeTableIteratorClose`).
 - [x] Confirm the source restoration is present on remote `main`; the unchanged compiler diagnostics therefore do not describe the current remote source snapshot.
 - [ ] Reconcile the user's local checkout with `origin/main` and verify `git rev-parse HEAD` equals `9b7251c99c351071a90f88b4c73be89308322060`; inspect `git status --short` first and preserve uncommitted work.
-- [ ] After reconciliation, run `go test ./runtime -run '^$'` and report the new compiler output; do not continue changing iterator semantics until the local build is using the restored file.
+- [ ] After reconciliation, run `go test ./runtime -run=__compile_only_no_tests__`; then run the focused Validating EOF and LocalGroup refund-recovery tests, adjacent runtime cleanup tests, and full `go test ./... -json -timeout=300s`.
 - Progress: 3/5 checkpoints (60%); remote verification complete, local revision reconciliation and compile verification pending.
 ### P10-3752 — Restore validating iterator terminal finish Close path (2026-12-27)
 
 - [x] Inspect `validatingTableIterator.finish`: the cleanup-only branch returned on all paths, but the ordinary terminal-error/clean-EOF path fell through without returning an `error`.
 - [x] Compare sibling iterator `finish` methods (`filterTableIterator`, `fusedFilterTableIterator`, `filterProjectTableIterator`, and `transformTableIterator`), which all delegate ordinary terminal completion to `Close()`.
 - [x] Restore `return it.Close()` after the cleanup-only branch, preserving the dedicated cleanup-only retry path and reusing the validator's existing resource-release/child-close aggregation.
-- [ ] User reruns `go test ./runtime -run '^$'`; then address any next compiler diagnostic before behavioral tests.
+- [ ] User reruns `go test ./runtime -run=__compile_only_no_tests__`; then run the focused Validating EOF and LocalGroup refund-recovery tests, adjacent runtime cleanup tests, and full `go test ./... -json -timeout=300s`.
 - [ ] After compilation, run focused validating EOF/deferred-cleanup regressions and the full suite.
 - Progress: 3/5 checkpoints (60%); missing return repaired on remote main, compile/test verification pending.
 ### P10-3753 — Reconcile repeated missing-return report with remote source (2026-12-27)
@@ -282,7 +282,7 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Recheck `runtime/table_iterator.go`: file SHA `bc3ee003fe9144a22765b27ad2d5b4dafbc0b597`, 5,516 lines; `validatingTableIterator.finish` ends with `return it.Close()` at line 1274.
 - [x] Confirm the reported local error points to line 1271, which is now a comment on remote `main`; the report therefore comes from a pre-fix source snapshot, not the current remote file.
 - [ ] Verify local branch, HEAD, worktree root, module path, and the actual local lines around `finish`; preserve any uncommitted changes before updating.
-- [ ] Run `go test ./runtime -run '^$'` only after confirming local HEAD equals the remote main tip.
+- [ ] Run `go test ./runtime -run=__compile_only_no_tests__`; then run the focused Validating EOF and LocalGroup refund-recovery tests, adjacent runtime cleanup tests, and full `go test ./... -json -timeout=300s`.
 - Progress: 3/5 checkpoints (60%); remote fix independently verified; local source reconciliation pending.
 
 ### P10-3754 — Verify current main snapshot and gate runtime retry work (2026-12-27)
@@ -292,7 +292,7 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Verify the latest commit only appends the P10-3753 reconciliation record; no subsequent source change removed the missing-return repair.
 - [x] Inspect existing regression coverage in `runtime/table_iterator_test.go`: nested Validating EOF retry, explicit retained-child retry, unknown Close-attempt provenance, and nested ownership detachment are already grouped in the existing test file; no additional test file is needed for this module.
 - [ ] Obtain the user's local `git rev-parse HEAD`, `git status --short`, and actual source lines around `validatingTableIterator.finish`; reconcile with remote main while preserving uncommitted changes.
-- [ ] Once local source is confirmed at the current main snapshot, run `go test ./runtime -run '^ run the focused Validating EOF and LocalGroup refund-recovery tests, adjacent runtime cleanup tests, and full `go test ./... -json -timeout=300s`.
+- [ ] Once local source is confirmed at the current main snapshot, run `go test ./runtime -run=__compile_only_no_tests__`; then run the focused Validating EOF and LocalGroup refund-recovery tests, adjacent runtime cleanup tests, and full `go test ./... -json -timeout=300s`.
 - [ ] Ignore CI results; record only local test output. Do not alter iterator retry semantics until local/remote source identity and package compilation are established.
 - Progress: 4/7 checkpoints (57%); remote source audit and static regression-coverage review complete, local checkout reconciliation and executable verification pending.
 `; then run the focused Validating EOF and LocalGroup refund-recovery tests, adjacent runtime cleanup tests, and full `go test ./... -json -timeout=300s`.
