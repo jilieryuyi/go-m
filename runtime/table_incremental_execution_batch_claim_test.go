@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"sync"
+	"strings"
 	"testing"
 	"time"
 )
@@ -44,8 +45,8 @@ func TestClaimReadyTasksWithLeasePrioritizesExpiredAndSortsEachClass(t *testing.
 			t.Fatalf("lease[%d]=%q, want %q", i, lease.PlanNodeID, want[i])
 		}
 		wantToken := uint64(1)
-		if i < 2 {
-			// Expired leases are reclaimed: their previous attempt used token 1.
+		if strings.HasPrefix(lease.PlanNodeID, "expired-") {
+			// Only reclaimed leases advance their per-task attempt token.
 			wantToken = 2
 		}
 		if lease.WorkerID != "batch-worker" || lease.Token != wantToken {
