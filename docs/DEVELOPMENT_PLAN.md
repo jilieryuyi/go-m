@@ -6689,3 +6689,12 @@
 - [x] Preserve reservation-release errors while replacing only the source-child Close attempt diagnostic in FillUp.
 - [ ] Run the reported Unpivot and FillUp cases plus the focused runtime cleanup suite. Go execution unavailable here; ignore CI.
 - Status: 3/4 checkpoints (75%); regression assertions corrected, local Go validation pending.
+
+### P10-3718 — Reconcile runtime test report with main checkout (2026-12-26)
+
+- [x] Re-check `filterThenProjectDistinctTableIterator.Close`: EOF-deferred child ownership is consumed by the explicit Close and `closeTableIteratorOnceAttempt` result is propagated through `pendingChildErr`.
+- [x] Re-check `unpivotTableIterator.Close`: the owned-row refund error is included in the returned joined cleanup result; the child is closed after the first refund attempt so a subsequent Close can retry the retained row owner.
+- [x] Compare Combine failure text with current `TestCombineCleanupOnlyEOFAdvancesToNextInput`: main checks `Value.Text()` and emits `text=%t`; supplied output is the older assertion format.
+- [ ] Obtain the local `git rev-parse HEAD` and synchronize the checkout to main HEAD `13f8ad8e20d46884105e695f693b9a9617d0f440`; rerun the three reported tests before changing runtime logic.
+- [ ] If failures reproduce on that exact commit, capture the new assertion output and trace the failing runtime path; do not mask cleanup failures or weaken assertions.
+- Status: source audit 3/3; checkout reconciliation and post-sync test execution pending. No test pass claimed; CI ignored.
