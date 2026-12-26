@@ -5765,3 +5765,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - P10-3525: corrected the lifecycle test's expected budget. Its source is a countingTransformRowsIterator, not a second validating iterator; the retry context therefore owns one 128-byte outer schema index and one 233-byte normalized two-column output row, totaling 361 bytes. The prior 368-byte expectation incorrectly assumed two indexes and a 112-byte row. EOF leaves only the 233-byte caller-owned output row in the retry context.
 - Production changes: 504aa667 (raw pending index refund), 169c650 (LastN stats cause deduplication). Test correction: e180b39.
 - Local Go tests/gofmt have not been executed in this GitHub-only session. These are source/test corrections, not claimed passing results. CI ignored.
+
+
+## 2026-12-26 continuation — strengthen raw pending checkpoint regression
+
+- Added assertions to the existing `runtime/table_select_columns_test.go` RenameColumns retry regression: after the expected transient byte-budget failure, the nested source validator must still own its raw pending row, must not mark it normalized, and must have released both `indexReservation` and `columnIndexes`. The existing 96-byte first-context balance check and successful retry assertions remain in place.
+- This makes the regression distinguish the required state transition (preserve row checkpoint, refund unused schema cache) from a superficially correct aggregate byte count. No new test file was added.
+- Commits: `9c3f587` added the assertions; `cee9de6` corrected the assertion diagnostic.
+- No local Go execution or gofmt was available; compile/test status remains unverified. CI ignored.
