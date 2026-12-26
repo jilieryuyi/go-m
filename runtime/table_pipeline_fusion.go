@@ -218,7 +218,9 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 					// Do not require optional Close-attempt provenance: the fused
 					// owner retains the child, lets the caller consume this handoff,
 					// and retries the child on the following explicit Close.
-					it.skipChildCloseOnce = true
+					if hasTableIteratorCloseAttempted(it.inner) {
+						it.skipChildCloseOnce = true
+					}
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
@@ -618,7 +620,9 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					// Do not require optional Close-attempt provenance: the fused
 					// owner retains the child, lets the caller consume this handoff,
 					// and retries the child on the following explicit Close.
-					it.skipChildCloseOnce = true
+					if hasTableIteratorCloseAttempted(it.inner) {
+						it.skipChildCloseOnce = true
+					}
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
