@@ -1,3 +1,10 @@
+### P10-3676 — Advance LocalGroup source revision after repeated stale compile report (2026-12-26)
+
+- [x] Reconfirm current main contains both required fields in the exact `localGroupStreamingIterator` declaration and all nine references resolve to those fields.
+- [x] Create a new runtime-file commit after the repeated stale report, clarifying the one-call lifetime of `closeCallFromNext` and snapshot lifetime of `lastCloseWasNext`; no duplicate fields or behavioral change introduced.
+- [ ] Re-run compile-only tests against the new main HEAD and report the exact checked-out SHA if the old undefined-field diagnostics persist.
+- Status: 2/3 checkpoints (66.7%). Source revision advanced; Go execution remains unavailable here. No test pass claimed. CI ignored.
+
 ### P10-3675 — Pinpoint stale LocalGroup test checkout (2026-12-26)
 
 - [x] Compare every reported compiler-error line with the current `main` version of `runtime/table_group_lazy.go`; all nine locations are exactly four lines earlier in the supplied output.
