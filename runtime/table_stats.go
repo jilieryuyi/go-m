@@ -910,10 +910,9 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 	case *filterProjectDistinctTableIterator:
 		local = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
 		if it.inner == nil {
-			// A detached child may retain its completed Next+Close aggregate.
-			// Split that genuine Join explicitly so the stable read cause stays
-			// in LastError while the independent child Close cause reaches
-			// Stats.CloseError, alongside Distinct's resource-release failure.
+			// A detached child may retain a Next+Close aggregate. Remove all
+			// stable terminal causes recursively from genuine Join values while
+			// preserving contextual multi-errors as indivisible diagnostics.
 			pendingCloseErr := removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr)
 			local = appendTableIteratorCloseError(local, pendingCloseErr)
 		}
