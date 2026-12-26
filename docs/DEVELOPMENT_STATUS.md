@@ -416,3 +416,11 @@
 ### P10-3772 follow-up audit — 2026-12-27
 
 Inspected the exact test fixture and assertions in `runtime/table_join_cancel_close_retry_test.go`. The `distinct` case wraps the same StreamJoin fixture and both helper traversals reach the expected StreamJoin optional methods. Current `main` source and its test agree; the reported failure cannot be reproduced or explained from the remote snapshot alone. No production change or duplicate test was added. Remaining blocker is local checkout/test evidence: this GitHub editing interface cannot run Go tests or inspect local refs. Keep P10-3772 at 2/4 (50%) and do not claim verification.
+
+
+## 2026-12-27 — P10-3773: LocalGroup explicit retry must clear nested Next-close deferrals
+
+- Reported failures: `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` returned a retained-child pending marker on the second Close; `TestLocalGroupCloseAttemptProvenanceIsIndependentOfPendingDiagnostic` observed LocalGroup state `(true,true)` after clearing instead of `(false,true)`; `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF` reported leaf Close calls=0.
+- Root cause found in `clearTableIteratorCloseAttemptedFromNext`: the LocalGroup case deliberately preserved its own Next-close marker and did not recurse into descendants while that marker was armed. The EOF retry helper calls this function before issuing a fresh Close, so it could not advance nested Validator/leaf retry boundaries.
+- Commit: `0dd0724b96fe3c15d367f0a76c0e6598f279b16b` — clear LocalGroup's marker and recurse into its retained child chain.
+- Updated plan P10-3773. Targeted and full local Go tests have not been run in this environment; no pass is claimed. CI ignored.
