@@ -5991,3 +5991,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Test commits: `77721011769fd25493bf962c9d65038ceee1526e`, `0419490c7d29f9b97a9ade1718ab57a324e1b803`, `094cf19cc02f017140fea18742590ea8899a7cdf`.
 - The Window→Filter→Project failure is not treated as an outdated expectation: `CloseError` must contain only the cleanup cause while `LastError` keeps both source read and close failures. Current `table_stats.go` and `table_iterator.go` already attempt to separate those causes, so the exact wrapper that preserves the joined aggregate still needs tracing before a production edit.
 - Plan commit: `0124a16fe534d9a1a9b334d8c84547aaa83b77c9`. No Go compiler/gofmt/tests were available here; no pass claimed. CI ignored.
+
+
+## 2026-12-26 continuation — Separate Filter terminal and cleanup diagnostics
+
+- Traced TestWindowFilterProjectPreservesSourceAndCloseErrorChain to filterTableIterator.finish: unlike Window and SelectColumns' transform-columns iterator, Filter copied the incoming Next error directly into terminalErr. When its child had already combined a source read failure and a completed Close failure, that aggregate could be retained as the terminal cause after the child was detached, defeating the stats layer's attempt to isolate CloseError.
+- Updated filterTableIterator.finish in runtime/table_iterator.go to snapshot tableIteratorStableTerminalError(it.inner) before calling Close, falling back to the incoming error only if no stable child terminal cause exists. The existing composition acceptance test already asserts that LastError contains both causes while CloseError contains only the close cause; reused it without adding a file.
+- Production commit: 03802c0a6180b108b08263eb4911824b868958c7.
+- Go tests and gofmt were not executed in this GitHub-only workspace. The fix is source-reviewed but not locally verified; CI ignored.
