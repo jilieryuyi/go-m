@@ -1388,6 +1388,7 @@ func clearTableIteratorCloseAttemptedFromNext(iterator TableRowIterator) {
 	case *projectDistinctTableIterator:
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	case *distinctTableIterator:
+		it.skipChildCloseOnce = false
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	case *streamJoinIterator:
 		clearTableIteratorCloseAttemptedFromNext(it.left)
@@ -1564,7 +1565,13 @@ func (it *validatingTableIterator) releaseTransientCaches() error {
 func (it *validatingTableIterator) Close() error {
 	wasNextClose := it.closeAttemptedFromNext
 	it.closeAttemptedFromNext = false
-	if wasNextClose { clearTableIteratorCloseAttemptedFromNext(it.inner) }
+	if wasNextClose {
+		// A cleanup-only Next result can arm this validator's one-shot child
+		// deferral without entering finish(). An explicit Close is a fresh
+		// attempt, so consume the stale deferral before retrying the child.
+		it.skipChildCloseOnce = false
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	}
 	// Explicit Close is a fresh cleanup attempt. A previous snapshot may contain
 	// an attempt-local child failure that this call is about to repair.
 	it.closedResultErr = nil
@@ -3860,6 +3867,7 @@ type distinctTableIterator struct {
 	callbackArgumentReservations []*retainedByteReservation
 	resourceReleaseErr     error
 	resourceReleaseHistoryErr error
+	skipChildCloseOnce bool
 }
 
 func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -4005,6 +4013,15 @@ func (it *distinctTableIterator) finish(err error) error {
 	it.terminalErr = tableIteratorStableTerminalError(it.inner)
 	if it.terminalErr == nil {
 		it.terminalErr = err
+	}
+	// A descendant may already have attempted Close while producing this
+	// terminal Next error. Defer that child's retry until the caller's next
+	// explicit Close so a single Next propagation consumes only one attempt.
+	if hasTableIteratorCloseAttempted(it.inner) {
+		if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
+			it.skipChildCloseOnce = true
+			it.pendingChildErr = err
+		}
 	}
 	return it.Close()
 }
@@ -4581,7 +4598,11 @@ func (it *distinctTableIterator) Close() error {
 		it.stats = nil
 		it.nodeID = ""
 	}
-	it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
+	if it.skipChildCloseOnce {
+		it.skipChildCloseOnce = false
+	} else {
+		it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
+	}
 	if it.inner == nil {
 		it.pendingSourceRowOwned = false
 		it.publishedRowOwned = false
