@@ -401,8 +401,7 @@ func (it *conditionTableIterator) finish(err error) error {
 
 func (it *conditionTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if it.closed {
-		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
-		return Value{}, false, errors.Join(it.closeErr, it.pendingChildErr)
+		return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.pendingChildErr)
 	}
 	if context == nil { context = NewEvaluationContext() }
 	for {
