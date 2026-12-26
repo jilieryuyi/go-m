@@ -6698,3 +6698,10 @@
 - [ ] Obtain the local `git rev-parse HEAD` and synchronize the checkout to main HEAD `13f8ad8e20d46884105e695f693b9a9617d0f440`; rerun the three reported tests before changing runtime logic.
 - [ ] If failures reproduce on that exact commit, capture the new assertion output and trace the failing runtime path; do not mask cleanup failures or weaken assertions.
 - Status: source audit 3/3; checkout reconciliation and post-sync test execution pending. No test pass claimed; CI ignored.
+
+### P10-3719 — Preserve single-attempt EOF cleanup and detached transform ownership (2026-12-26)
+
+- [x] Transform: once child Close detaches the source subtree, clear the parent `pendingSourceRowOwned` bit even when the same Close returns an independent earlier row/cache-release diagnostic; preserve the diagnostic for the current caller.
+- [x] Validator: remove the implicit `retryTableIteratorEOFCleanup` loop from the same EOF `finish` call when a child already attempted Next-triggered Close. Publish a cleanup-only marker and reserve retry for a distinct later Close/Next demand.
+- [ ] Verify `TestTransformIteratorCloseClearsResolvedSourceCacheReleaseError`, `TestValidatingIteratorDefersNextTriggeredChildCloseWithoutDetaching`, and `TestStreamJoinRetriesPendingProbeCloseAfterCancellationRecovery` after syncing main; then run adjacent join/iterator cleanup tests and the full suite. Ignore CI.
+- Status: 2/3 checkpoints (67%). Runtime changes committed; Go execution/gofmt unavailable in this session. No test pass claimed.
