@@ -4952,3 +4952,11 @@
 - [x] Treat every explicit validating-iterator Close as a fresh cleanup attempt by invalidating the prior closed-result snapshot before retrying retained child ownership.
 - [ ] Verify the three reported regressions and adjacent nested cleanup retry tests; run `gofmt` and full `go test ./... -json -timeout=300s` on synchronized main. Go execution is unavailable in this session; no pass claimed. Ignore CI.
 - Status: committed in `dd0ad965c1f12e224fa8d3a4a742bdfc90274768`; source-level fix pending executable verification (2/3 checkpoints, 67%).
+
+### P10-3608 follow-up 48 — Group comparison checkpoint and Equality reservation fixtures (2026-12-26)
+
+- [x] Align the two manually constructed nested Equality reservation fixtures with the current 768-byte retained-frame charge; use a 1024-byte origin budget so the tests reach their intended handoff/cancellation assertions rather than failing during setup. Keep the partial destination at 96 bytes to preserve the transfer-failure scenario.
+- [x] Preserve `candidateCompareIndex` after a candidate has successfully joined the active group. The comparison count remains observable until `pullCandidate` installs the next candidate and resets its cursor; this makes the completed comparison commit checkpoint explicit.
+- [x] Modify only the existing `runtime/table_group_local_key_equality_retry_test.go`; no new test file.
+- [ ] Run the two reservation tests and the completed-equality cancellation test, adjacent Group/Equality cleanup tests, `gofmt`, and full `go test ./... -json -timeout=300s` on synchronized main. Go execution is unavailable in this session; no pass claimed. Ignore CI.
+- Status: source and fixture updates committed in `9fc595d` and `9e57ec6`; static verification only, runtime tests pending (3/4 checkpoints, 75%).
