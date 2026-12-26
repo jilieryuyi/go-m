@@ -895,17 +895,25 @@ func (it *validatingTableIterator) finish(err error) error {
 }
 
 func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	return it.next(context, false)
+	return it.next(context, false, false)
+}
+
+// nextDeferredEOF is used by structural Equality, which must advance both
+// table cursors to EOF before invoking either cursor's user-owned Close.
+// Otherwise the first EOF Close can cancel the shared host context and prevent
+// the sibling cursor from proving equal length.
+func (it *validatingTableIterator) nextDeferredEOF(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, false, true)
 }
 
 // nextOwned is used only by parent iterators that consume a child row as
 // temporary input. It keeps the row's reservation attached until the parent
 // explicitly releases it after constructing its own output.
 func (it *validatingTableIterator) nextOwned(context *EvaluationContext) (Value, bool, error) {
-	return it.next(context, true)
+	return it.next(context, true, false)
 }
 
-func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) (Value, bool, error) {
+func (it *validatingTableIterator) next(context *EvaluationContext, owned, deferEOF bool) (Value, bool, error) {
 	// Public Next transfers the normalized row and its retained charge to
 	// the caller. That charge is no longer iterator-owned: a later Next or
 	// Close must not refund memory that has already escaped this boundary.
@@ -1004,7 +1012,7 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 		// demand completed that child Close attempt, discard the stale marker
 		// before EOF finalization (or publishing a resumed row); otherwise the
 		// old diagnostic is replayed even though the cleanup owner is gone.
-		if it.skipChildCloseOnce {
+		if it.skipChildCloseOnce && !deferEOF {
 			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 			if stateErr != nil {
 				return Value{}, false, joinCleanupOnlyError{err: errors.Join(it.pendingChildErr, stateErr)}
@@ -1028,6 +1036,11 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 			}
 		}
 		if !ok {
+			if deferEOF {
+				// The parent Equality state owns this durable EOF checkpoint.
+				// It will Close both siblings together after both EOF probes.
+				return Value{}, false, nil
+			}
 			return Value{}, false, it.finish(nil)
 		}
 		it.pendingRow = row
