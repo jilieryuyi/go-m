@@ -314,3 +314,13 @@
 - Added focused zero-state child regressions to the existing ExpandList lifecycle and TransformColumns phased-close test files. Both assert that probing does not detach the child pointer. Existing retry/ownership tests remain unchanged.
 - Commits: `a97147243648a5d86236ece515c465003db5e07c` (ExpandList probe), `b277bc30a0426f04336e4edb9e6af06c77aa9104` (ExpandList test), `7dd679f779b6a4201ada17e5daf8522370b01c4c` (TransformColumns probe), `30f7076524f918703e62b27236686042f2011c7b` (TransformColumns test).
 - Source-level review only; no local gofmt or Go tests were run. P10-3729 remains 5/6 pending local focused and full-suite verification. Ignore CI results.
+
+
+## 2026-12-27 — P10-3741: LocalGroup final-row publication with concurrent cleanup failures
+
+- Confirmed `main` HEAD: `420c21be4412bcb8e85f6b18087fdb1b87ba7571`.
+- Latest user-provided failure to reconcile: `TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures` (part of the reported 291-failure local run; CI is excluded).
+- Inspected `runtime/table_group_lazy.go`: LocalGroup publishes the completed final result before attempting EOF Close; Close independently retries the retained reservation refund and source cleanup, while closed Next assembles terminal, child, and reservation diagnostics.
+- Located the related existing regression `TestLocalStreamingGroupPublishesFinalRowBeforeDualCleanupFailures` in `runtime/table_group_local_streaming_dual_failure_test.go`. Keep follow-up coverage in this file; do not add a one-off test file.
+- No production change yet: the exact newly reported fixture/assertion trace is not present in current main, so changing cleanup ownership now would be speculative. Next: compare the user's exact local test body and state snapshot with the existing dual-failure case, then patch the precise publication/diagnostic boundary.
+- Progress: 1/5 (20%). This GitHub-only session cannot run gofmt or Go tests. No pass is claimed; CI results are ignored.
