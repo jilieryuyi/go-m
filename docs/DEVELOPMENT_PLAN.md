@@ -6705,3 +6705,11 @@
 - [x] Validator: remove the implicit `retryTableIteratorEOFCleanup` loop from the same EOF `finish` call when a child already attempted Next-triggered Close. Publish a cleanup-only marker and reserve retry for a distinct later Close/Next demand.
 - [ ] Verify `TestTransformIteratorCloseClearsResolvedSourceCacheReleaseError`, `TestValidatingIteratorDefersNextTriggeredChildCloseWithoutDetaching`, and `TestStreamJoinRetriesPendingProbeCloseAfterCancellationRecovery` after syncing main; then run adjacent join/iterator cleanup tests and the full suite. Ignore CI.
 - Status: 2/3 checkpoints (67%). Runtime changes committed; Go execution/gofmt unavailable in this session. No test pass claimed.
+
+### P10-3720 — Clear recovered cleanup diagnostics and preserve one-attempt EOF retries (2026-12-26)
+
+- [x] Transform Close: clear its cached result at the start of each explicit retry so a transient source-cache release error resolved by child Close is not replayed forever.
+- [x] Validator Close: clear a deferred Next-triggered cleanup marker once its child ownership chain has detached; completed child diagnostics remain represented by the stable Close/terminal fields.
+- [x] Validator Next: remove the implicit `retryTableIteratorEOFCleanup` loop from the same demand that first receives a cleanup-only child result. Keep the marker and return the cleanup-only diagnostic; a later Next/Close is the retry boundary. This is required for Stream Join's first EOF to surface its injected Close failure exactly once.
+- [ ] Run the three focused tests (`TestTransformIteratorCloseClearsResolvedSourceCacheReleaseError`, `TestValidatingIteratorDefersNextTriggeredChildCloseWithoutDetaching`, `TestStreamJoinRetriesPendingProbeCloseAfterCancellationRecovery`), then adjacent iterator/join cleanup tests and `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: code review and commits complete; runtime verification pending. Go test/gofmt not executed in this session; no pass claimed.
