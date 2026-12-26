@@ -72,12 +72,13 @@ func TestLocalGroupRetainsSourceRowWhenSourceCancelsDuringNext(t *testing.T) {
 func TestLocalGroupDoesNotCommitLazyCandidateKeyWhenEvaluationCancels(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	keyCalls := 0
+	keyThunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		keyCalls++
+		cancel()
+		return TextValue("A"), nil
+	})
 	row := lazyRecordValue([]LazyRecordField{
-		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
-			keyCalls++
-			cancel()
-			return TextValue("A"), nil
-		})},
+		{Name: "key", Thunk: keyThunk},
 	})
 	iterator := &localGroupStreamingIterator{
 		inner: &sliceTableIterator{rows: []Value{row}},
@@ -94,6 +95,9 @@ func TestLocalGroupDoesNotCommitLazyCandidateKeyWhenEvaluationCancels(t *testing
 	}
 	if keyCalls != 1 {
 		t.Fatalf("lazy key calls after cancellation = %d, want 1", keyCalls)
+	}
+	if keyThunk.Status() != ThunkCompleted {
+		t.Fatalf("lazy key thunk status after cancellation = %v, want completed", keyThunk.Status())
 	}
 
 	row, ok, err := iterator.Next(NewEvaluationContext())
