@@ -455,19 +455,16 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		// its iterator; retry the row release before child Close next time.
 		it.skipChildCloseOnce = false
 		it.pendingChildErr = sourceRowErr
-	} else if it.skipChildCloseOnce {
-		if !wasCloseCallFromNext {
-			// The first caller-issued Close consumes this published handoff;
-			// the next caller Close is the actual retry attempt.
-			it.skipChildCloseOnce = false
-			if it.pendingChildErr == nil {
-				it.pendingChildErr = tableIteratorDeferredCleanupError{}
-			}
-		}
+	} else if it.skipChildCloseOnce && wasCloseCallFromNext {
 		// A Close invoked by fail while Next is unwinding performs this
 		// owner's local resource release but must leave the descendant marker
 		// intact for the caller's next, distinct Close boundary.
 	} else {
+		// The first caller-issued Close consumes the published handoff and
+		// performs the actual descendant retry in this same call. The marker
+		// prevents only a duplicate Close inside the Next unwind; it must not
+		// add a synthetic no-op caller boundary.
+		it.skipChildCloseOnce = false
 		// A prior fused Close may have consumed only this owner's published
 		// EOF handoff. The next caller Close is a new retry boundary: clear
 		// descendant one-shot markers so the retained child can advance its
@@ -889,19 +886,16 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		// its iterator; retry the row release before child Close next time.
 		it.skipChildCloseOnce = false
 		it.pendingChildErr = sourceRowErr
-	} else if it.skipChildCloseOnce {
-		if !wasCloseCallFromNext {
-			// The first caller-issued Close consumes this published handoff;
-			// the next caller Close is the actual retry attempt.
-			it.skipChildCloseOnce = false
-			if it.pendingChildErr == nil {
-				it.pendingChildErr = tableIteratorDeferredCleanupError{}
-			}
-		}
+	} else if it.skipChildCloseOnce && wasCloseCallFromNext {
 		// A Close invoked by fail while Next is unwinding performs this
 		// owner's local resource release but must leave the descendant marker
 		// intact for the caller's next, distinct Close boundary.
 	} else {
+		// The first caller-issued Close consumes the published handoff and
+		// performs the actual descendant retry in this same call. The marker
+		// prevents only a duplicate Close inside the Next unwind; it must not
+		// add a synthetic no-op caller boundary.
+		it.skipChildCloseOnce = false
 		// A prior fused Close may have consumed only this owner's published
 		// EOF handoff. The next caller Close is a new retry boundary: clear
 		// descendant one-shot markers so the retained child can advance its
