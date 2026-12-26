@@ -5846,3 +5846,13 @@
 
 
 - Implementation follow-up: the first edit updated the closed-Next snapshot gate; a second targeted edit also updated the corresponding explicit `Close` return gate. Both now suppress repaired reservation history whenever the token is detached and the current refund attempt succeeded. Final runtime commits: `6f6ab15`, `c111a8e`.
+
+### P10-3608 follow-up 140 — Re-audit repaired LocalGroup refund lifecycle (2026-12-26)
+
+- [x] Re-fetch current `main` and confirm the runtime still uses the repaired-token predicate in both closed-Next diagnostics and explicit Close result composition.
+- [x] Re-read the existing partial-handoff regression: it asserts both independent owners survive the first failed cleanup, then Group and nested Equality tokens are fully released on the second Close without replaying the already-completed source Close.
+- [x] Re-read the active-group refund regression: the first Close exposes the pending byte-balance failure; after ledger repair, the second Close and subsequent Next are free of stale reservation diagnostics.
+- [x] Re-read the cross-iterator historical-diagnostic regression: recovered reservation errors are suppressed while completed child-close diagnostics remain observable.
+- [x] Confirmed all coverage remains in the three existing test files; no new test file or speculative runtime edit.
+- [ ] Execute the three focused regressions, adjacent Group/Equality/LocalGroup lifecycle tests, gofmt, and full `go test ./... -json -timeout=300s` against the exact current `main` HEAD. Ignore CI.
+- Status: static source/test-contract audit complete (5/6); executable validation remains pending. No test pass claimed.
