@@ -144,11 +144,13 @@ func CollectTableJoinStatistics(table *Table, relationName string, keyVectors []
 	closeErr := iterator.Close()
 	if scanEOF && closeErr != nil {
 		var cleanupOnly joinCleanupOnlyError
-		if errors.As(closeErr, &cleanupOnly) || errors.Is(closeErr, ErrTableRetainedResourceCleanup) {
+		pending, stateErr := tableIteratorCleanupPendingSafely(iterator)
+		if pending || stateErr != nil || errors.As(closeErr, &cleanupOnly) || errors.Is(closeErr, ErrTableRetainedResourceCleanup) {
 			// Some validators publish EOF before their final child Close retry
 			// is observable at the caller's explicit Close boundary. EOF is
-			// durable here, so advance that retained cleanup before failing the
-			// statistics scan; ordinary completed diagnostics remain observable.
+			// durable here, so advance retained cleanup even when the adapter
+			// exposes only its cleanup-state contract and a plain Close error.
+			// A completed diagnostic with no pending ownership remains visible.
 			closeErr = retryTableIteratorEOFCleanup(iterator, closeErr)
 		}
 	}
