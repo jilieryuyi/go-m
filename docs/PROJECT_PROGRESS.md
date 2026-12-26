@@ -4389,3 +4389,10 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - The repeated failures in the three fused/projected variants persisted because the recovery-marker predicate used only `it.closeErr`. The contract is about whether any independent completed Close diagnostic remains, which can be carried by the aggregate of terminal, close, and pending-child errors. Checking one field was too narrow and silently omitted `ErrTableRetainedResourceCleanup` from the retry result.
 - Updated standalone Distinct and Project-Distinct Close to build the completed aggregate before deciding whether to add the stable recovery marker. Both fused Distinct wrappers use the same aggregate-first sequence. The parent recovery hooks now inspect the full completed aggregate (only after child detachment) before exposing recovered reservation history.
 - Runtime commits: `2024aac500267fa6ce2c7ea5a3fd771dbd245afc` (`runtime/table_iterator.go`), `1eb176d0ea9e41daab9cc4e66de6a52095def377` (`runtime/table_pipeline_fusion.go`). Existing regression coverage is reused; no new test file. gofmt and Go tests not run in this environment. CI ignored; no pass claimed.
+
+
+## 2026-12-26 — P10-3636: Exclude recovered reservation history from the Distinct marker trigger
+
+- The P10-3635 aggregate-based condition was still too broad: the aggregate can contain only the Distinct reservation's own historical release error. Treating any non-nil aggregate as an independent child diagnostic caused successful retries to return the recovery marker by itself and leaked that classification through Join/Group cleanup.
+- Updated `recoveredReservationCloseDiagnostic` and `recoveredReservationReleaseCloseMarker` to remove the exact historical reservation-release cause before deciding whether an independent completed diagnostic remains. The recovery marker is now emitted only for a surviving independent cause.
+- Runtime commit: `f37cd81be661bd77bc9d6e24c67142487611ccf1` (`runtime/table_iterator.go`). No new test file; existing Distinct and Join/Group regression tests are the validation targets. gofmt and Go tests not run here; CI ignored and no pass claimed.
