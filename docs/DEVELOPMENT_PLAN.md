@@ -5778,3 +5778,11 @@
 - [ ] Obtain a fresh local test result pinned to exact HEAD `3ca6ffb9e77b8e5e6053142ac9bdf50299286d4e`. Run the three named regressions first. If any still fail, include the tested HEAD and exact command output so the next fix targets the actual post-fix source rather than replaying an already-landed correction.
 - [ ] Run adjacent GroupLazy/LocalGroup cleanup retry tests, gofmt, and full `go test ./... -json -timeout=300s` against that exact source revision. Ignore CI.
 - Status: the apparent source/test discrepancy is explained by commit chronology: all three reported failure behaviors have corresponding fixes committed after the earlier audit baseline and are present on current main. Source/history verification complete (5/6 checkpoints, 83.3%); runtime verification is still pending, so no test pass is claimed and no duplicate code change was made.
+
+### P10-3608 follow-up 133 — Lock down repeated pre-init Group closed-Next identity (2026-12-26)
+
+- [x] Extend the existing `TestGroupLazyExplicitCloseBeforeInitializationReleasesPlanReferences` in `runtime/table_group_lazy_lifecycle_followup_test.go` rather than creating another test file.
+- [x] Assert that two consecutive `Next` calls after explicit pre-initialization `Close` both return `ok=false` and the exact same cached error object.
+- [x] Keep the subsequent repeated `Close` idempotence assertion, ensuring the new identity check does not replace the existing lifecycle contract.
+- [ ] Run the focused GroupLazy/LocalGroup lifecycle regressions and full `go test ./... -json -timeout=300s` on exact current `main`; run gofmt and inspect the complete test output. Ignore CI.
+- Status: regression assertion committed as `0303e4506fb794af123a785331591e27a6e2d8d0`. Test source review complete (3/4 checkpoints, 75%); execution, formatting, and full-suite verification remain pending. No test pass is claimed.
