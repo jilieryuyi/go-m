@@ -6660,3 +6660,12 @@ User-provided failures were traced to current-main source and existing regressio
 - Runtime comment commit: fcb9a8ba25091b4b0104fb7de44e1593f0bb6e6b.
 - Go tests/gofmt were not run in this GitHub-only session. No pass claimed; CI ignored. Synchronized local verification remains pending.
 - P10-3608 follow-up 42: 4/5 checkpoints (80%); ownership distinction reviewed, runtime validation pending.
+
+
+## 2026-12-26 continuation — parent-held row transfer and cleanup coverage (P10-3608 follow-up 43)
+
+- Traced the validator retry entry: `validatingTableIterator.next` transfers the complete retained subtree before resuming a parent-held checkpoint, covering the case where the parent retries without re-entering the child `Next` method.
+- Confirmed the walker visits pending, parent-published, and legacy returned validator row tokens, then recursively traverses the owned child chain. Publicly returned rows detach their token at publication and are intentionally outside iterator cleanup ownership.
+- Reviewed existing tests covering owned-source-row propagation/release idempotence, reservation transfer success/failure, independent published-row and schema-index Close retries, and nested child cleanup retry. Static review found no specific production defect to patch.
+- No runtime code changed in this follow-up. Go tests and gofmt were not run in this GitHub-only session; no pass claimed. CI ignored.
+- P10-3608 follow-up 43: 4/5 checkpoints (80%); static ownership review complete, synchronized local validation/reproduction pending.
