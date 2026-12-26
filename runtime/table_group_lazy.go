@@ -930,7 +930,8 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// a later call with a live context.
 		if !it.active && !it.hasCandidate && it.retainedReservation == nil &&
 			it.candidateEquality == nil && !tableIteratorHasRetryableNextError(it.inner) {
-			if closeErr := it.Close(); closeErr != nil {
+			if it.closeAttemptedFromNext = true
+		closeErr := it.Close(); closeErr != nil {
 				it.closeAttemptedFromNext = true
 				return Value{}, false, errors.Join(err, closeErr)
 			}
@@ -971,6 +972,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// can re-enter iterator lifecycle code, so assigning only after Close
 		// risks losing the primary terminal cause during that transition.
 		it.terminalErr = operationErr
+		it.closeAttemptedFromNext = true
 		closeErr := it.Close()
 		it.closeAttemptedFromNext = true
 		// Close is allowed to update cleanup diagnostics, but it must never
@@ -1012,7 +1014,8 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		if err := it.releaseCandidateKeyReservation(); err != nil { return Value{}, false, err }
 	}
 	if it.done {
-		if closeErr := it.Close(); closeErr != nil {
+		if it.closeAttemptedFromNext = true
+		closeErr := it.Close(); closeErr != nil {
 			it.closeAttemptedFromNext = true
 			return Value{}, false, closeErr
 		}
@@ -1024,7 +1027,8 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		if err := it.pullCandidate(context); err != nil { return Value{}, false, err }
 		if !it.hasCandidate {
 			it.done = true
-			if closeErr := it.Close(); closeErr != nil {
+			if it.closeAttemptedFromNext = true
+		closeErr := it.Close(); closeErr != nil {
 				it.closeAttemptedFromNext = true
 				return Value{}, false, closeErr
 			}
@@ -1094,6 +1098,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// EOF is already known: release the source before returning the final
 		// group. A close failure is reported on the following Next/Close so the
 		// successfully computed final row is not lost.
+		it.closeAttemptedFromNext = true
 		_ = it.Close()
 		it.closeAttemptedFromNext = true
 	}
