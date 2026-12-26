@@ -288,7 +288,7 @@ func describeRandomizedCleanupOwner(iterator TableRowIterator) string {
 // randomizedDeferredEOFIterator models a child whose Next already crossed
 // an EOF Close boundary but whose retained cleanup must be retried explicitly.
 type randomizedDeferredEOFIterator struct {
-	pending bool
+	pending    bool
 	closeCalls int
 }
 
