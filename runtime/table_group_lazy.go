@@ -1083,11 +1083,15 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 // that remains visible to direct callers after a successful retry. A parent
 // iterator should not turn that recovered, now-complete child cleanup into a
 // permanent failure of the whole pipeline Close.
-func (it *localGroupStreamingIterator) tableIteratorRecoveredCloseDiagnostic() error {
-	if it.retainedReservation == nil && it.reservationReleaseErr == nil {
-		return it.reservationReleaseHistoryErr
+func (it *localGroupStreamingIterator) recoveredReservationReleaseDiagnostic() error {
+	if it.retainedReservation != nil || it.reservationReleaseErr != nil || it.reservationReleaseHistoryErr == nil {
+		return nil
 	}
-	return nil
+	return fmt.Errorf("%w: prior group retained reservation release recovered", ErrTableRetainedResourceCleanup)
+}
+
+func (it *localGroupStreamingIterator) tableIteratorRecoveredCloseDiagnostic() error {
+	return it.recoveredReservationReleaseDiagnostic()
 }
 
 func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
@@ -1229,9 +1233,7 @@ func (it *localGroupStreamingIterator) Close() error {
 		// failed. Keep only the stable cleanup category: replaying the original
 		// accounting mismatch would falsely imply that the reservation is
 		// still pending.
-		if historyErr != nil {
-			historyErr = fmt.Errorf("%w: prior group retained reservation release recovered", ErrTableRetainedResourceCleanup)
-		}
+		historyErr = it.recoveredReservationReleaseDiagnostic()
 		terminalReservationErr = nil
 	}
 	return joinTableIteratorCloseErrors(terminalReservationErr, it.closeErr, historyErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
