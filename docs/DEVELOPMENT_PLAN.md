@@ -770,3 +770,15 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] On an exact matching checkout, run only the three nested/fused EOF regressions first. If the three-close nested case fails, capture parent/child marker and pending-error state at each internal retry boundary; if only the fused public-Close case fails, capture fused marker state before/after each Close. Do not change the early-return rule without this trace.
 - [ ] Run adjacent LocalGroup/Validator cleanup tests, gofmt on any changed files, then the full local `go test ./... -json -timeout=300s`. Ignore CI and record only commands actually run.
 - Progress: 6/9 checkpoints (67%). Static ownership/test-contract audit complete; local checkout reconciliation, runtime reproduction, and validation remain outstanding. No production fix or test pass is claimed.
+
+
+
+### P10-3788 — Preserve retained-resource EOF diagnostics and fused-owner handoffs (2026-12-27)
+
+- [x] Recorded the latest user-provided local result: 286 failures; retained failures are both `TestFusedDistinctEOFRetryReachesNestedValidatingSource` fusion orders and `TestValidatingEOFRetryReachesNestedRetainedSource`. CI results remain excluded.
+- [x] Traced the fused failure: the fused owner sets its own `skipChildCloseOnce`, but the outer Validator's `deferChildCloseAfterAttempt` intentionally skipped semantic owners and therefore failed to publish the independent outer boundary required by the regression contract.
+- [x] Traced the nested retained-source failure: the nested Validator's cleanup-only retained-resource sentinel was returned before publishing the parent Validator's own boundary; the non-nested cleanup-only branch could also drain a retained-resource sentinel within the same Next stack.
+- [x] Updated `runtime/table_iterator.go`: fused Distinct child handoffs now also arm the enclosing Validator boundary while preserving the fused owner's marker; nested retained-resource diagnostics publish the parent boundary; retained-resource sentinels are returned to the caller instead of being drained by the same EOF Next stack. Existing tests already cover both failures in `runtime/table_iterator_test.go`; no new test file or test duplication was added.
+- [ ] Run the three user-reported subtests against the exact updated main checkout and verify: outer and fused markers both true immediately after EOF; first Close leaves leaf call count unchanged and preserves fused marker; second Close retries leaf and clears ownership; nested retained-source Next returns `ErrTableRetainedResourceCleanup` after exactly one leaf Close and the explicit retry settles it.
+- [ ] Run adjacent nested Validator, fused Distinct, LocalGroup cleanup regressions, gofmt, then full local `go test ./... -json -timeout=300s`. Ignore CI and record only locally executed results.
+- Progress: 4/6 checkpoints (67%). Two targeted production handoff/diagnostic corrections committed; runtime reproduction and full local validation remain outstanding. No test pass is claimed.
