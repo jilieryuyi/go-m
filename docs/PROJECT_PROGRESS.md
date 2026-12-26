@@ -4316,3 +4316,9 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Preserved Distinct's recovered reservation cleanup category after successful refund retry instead of dropping all evidence when the token pointer is cleared.
 - Aligned the parent-filtering hooks for LocalGroup and Distinct with the actual cached error history: each now identifies both the original contextual refund failure and the stable recovered marker. Independent parent/Equality diagnostics remain outside the excluded cause set.
 - Changes committed in `594c7891664cf9546f03c70b983fb85a58f9f648` and `d34f616dc93512ff09e29af7b314f21cee4fa8a8`. Runtime tests and gofmt remain unrun in this GitHub-only workspace; no pass claimed. CI ignored.
+
+## 2026-12-26 — P10-3627: Recovered reservation cause matching
+
+- Parent exclusion hooks now expose the exact original failed refund cause instead of joining it with a synthetic recovery marker. Direct Close retains its separate stable recovery classification.
+- Fused Project-Distinct, Filter-Project-Distinct, and Filter-Then-Project-Distinct wrappers now forward nested Distinct refund history to parent cleanup.
+- Source commits: `0539e2e3925153f6a0549605916219628956d2d1`, `0b9670b867ca2bf73391d730db979f146d7303d3`, `73c264921f357f16a9217513002b46d2ff42582a`, `4663e04dd7e4d48c71cc27a7ccfc5c4c88bd1206`. Runtime tests remain unrun; no pass claimed. CI ignored.
