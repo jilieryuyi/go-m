@@ -669,10 +669,13 @@ func closeTableIteratorOnceAttemptWithNestedStats(inner *TableRowIterator, close
 	}
 	child := *inner
 	attemptErr := closeTableIteratorOnceAttempt(inner, closeErr)
-	if *inner == nil {
-		if nestedErr := tableIteratorNestedStatsCloseError(child); nestedErr != nil {
-			*closeErr = appendTableIteratorCloseError(*closeErr, nestedErr)
-		}
+	// A child can return a completed cleanup diagnostic while still retaining
+	// a different retryable cleanup owner. Snapshot its completed nested
+	// diagnostics even in that state: waiting for the entire child tree to
+	// detach loses already-final Close causes when the parent keeps the child
+	// reachable for a later retry.
+	if nestedErr := tableIteratorNestedStatsCloseError(child); nestedErr != nil {
+		*closeErr = appendTableIteratorCloseError(*closeErr, nestedErr)
 	}
 	return attemptErr
 }
