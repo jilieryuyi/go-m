@@ -1337,6 +1337,9 @@ func (it *validatingTableIterator) finish(err error) error {
 		}
 	}
 	if closeErr == nil {
+		if it.inner != nil && it.pendingChildErr != nil {
+			return joinCleanupOnlyError{err: it.pendingChildErr}
+		}
 		return nil
 	}
 	// A failed Close that explicitly retains cleanup ownership is not a
