@@ -6918,3 +6918,12 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - No production change and no new test file. This was a static source/test-contract audit, not an execution result.
 - Go tests and gofmt remain unrun in this GitHub-only session; CI ignored and no pass claimed.
 - Follow-up 140 static checkpoints: 5/6 complete; exact-HEAD executable validation pending.
+
+
+## 2026-12-26 — P10-3608 follow-up 141: instrument repeated LocalGroup refund failure
+
+- The newly supplied run reproduces the same three LocalGroup Close failures. Inspection confirms the current error originates in the second call to `retainedByteReservation.Release`, not merely in the recovered-history filter; the prior filter change was insufficient to resolve the failing cleanup.
+- Added aggregate-balance assertions and release-observer diagnostics to the existing active-group refund and partial Group/Equality handoff tests. On failure they report reservation identity, owner context, token bytes, and context balance immediately around the retry.
+- No production edit was made without evidence about the actual token owner/balance. No new test file.
+- Go tests/gofmt remain unrun in this GitHub-only session; CI ignored and no pass claimed.
+- Follow-up 141: diagnostics committed (4/6); targeted execution and root-cause fix pending.
