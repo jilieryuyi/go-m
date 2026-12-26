@@ -1822,7 +1822,7 @@ func (it *fusedFilterTableIterator) Close() error {
 		it.stats = nil
 		it.nodeIDs = nil
 	}
-	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
 	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
 	if it.inner == nil {
 		// Closing the child also releases any row reservation still published
@@ -2124,7 +2124,7 @@ func (it *projectFilterTableIterator) Close() error {
 			// continue to report the original failed-close outcome.
 		}
 	}
-	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
 	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
 	if it.inner == nil {
 		it.pendingSourceRowOwned = false
@@ -2428,7 +2428,7 @@ func (it *filterProjectTableIterator) Close() error {
 			it.workingSetReleaseErr = nil
 		}
 	}
-	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
 	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
 	if it.inner == nil {
 		it.pendingSourceRowOwned = false
