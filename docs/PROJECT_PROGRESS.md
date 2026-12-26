@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3684: Separate EOF cleanup retries from terminal-Next deferral
+
+- [x] Read the exact P10-2326 and P10-2327 assertions. They intentionally require different first explicit-Close behavior: after EOF cleanup failure, first explicit Close must retry the source immediately; after terminal Source.Next failure, first explicit Close is the one-shot deferral boundary and the following Close retries.
+- [x] Corrected LocalGroup's deferral predicate to require a stable terminal Next error (`terminalErr != nil`) rather than using absence of `pendingChildErr` as a proxy. EOF cleanup failures therefore no longer consume the explicit retry without reaching the source.
+- [x] Captured the refund-recovery classification in the same explicit Close attempt that observes both the failed reservation release and pending sibling cleanup. This avoids relying on transient child error state surviving until the later successful retry.
+- [ ] Execute P10-2326, P10-2327, and `TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries` on an executable Go runner and confirm exact Close counts/error identities.
+- [ ] Run adjacent Group/Distinct cleanup retry tests and full `go test ./... -json -timeout=300s`; update status with observed results. Ignore CI.
+- Status: 4/6 checkpoints complete (67%). The behavior split is derived from the supplied test assertions and source state transitions; no Go test execution or passing result is claimed.
+
 ## 2026-12-26 — P10-3683: Collapse nested Close deferrals and preserve recovered refund history
 
 - [x] Reproduced the reported behavior from the supplied assertions and traced the marker lifecycle through nested `validatingTableIterator` wrappers and `localGroupStreamingIterator`.
