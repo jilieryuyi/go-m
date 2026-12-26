@@ -1470,7 +1470,7 @@
 
 - [x] 根据本轮三个失败用例拆分问题：MatchTracking 用例在单一 16-byte token 下调用 owner `releaseBytes(16)`，并未建立“前一 reservation 退款成功、后一 reservation 退款失败”的真实场景；同一文件已有 P10-3501 双 reservation 模式可复用。
 - [x] 修复稀疏 lazy row 的预算重试：归一化遇到 transient byte-budget error 时保留当前 validator 已建立的 schema index reservation，只释放嵌套 child 的临时缓存；重试时 schema index 与 pending row 可一并迁移，避免失败 context 的索引被提前退款或重建。
-- [x] 修复 pending-row schema index 的跨 context 转移：root validator 平时保留公共 cursor schema index 的原 owner；但当 `hasPendingRow` 表示存在尚未发布的行时，该 index 属于重试检查点，必须与 pending row 一起迁移到 retry context。
+- [x] 修复 schema/index reservation 的跨 context 转移：schema index 属于仍存活的 cursor，每次 `Next` 使用新的 `EvaluationContext` 时都随 cursor 迁移；pending normalized row 与 row reservation 同步迁移，不再把 root index 固定留在创建 cursor 的 context。
 - [x] 修正 `TestStreamJoinRetriesMatchTrackingRefundAfterRightTailPublication`：先分别 reserve 16-byte build snapshot 与 match bitmap，将 snapshot token 交给 Join，再扣减 owner 的 16-byte 聚合余额。尾行提交先成功退 snapshot，再按预期失败退 match bitmap；保留原文件，不新增测试文件。
 - [x] 定位 EOF/FullOuter 重试卡死的嵌套根因：`deferChildCloseAfterAttempt` 依据历史 `hasTableIteratorCloseAttempted`，在每次传播 cleanup-only 错误时反复重置 `skipChildCloseOnce`；父 Join 每次 Close retry 都被子 validator 再次跳过，旧 `pendingChildErr` 因而循环保留。
 - [x] 修复 `validatingTableIterator.next` 成功边界：成功返回后通过 `tableIteratorCleanupPendingSafely(inner)` 检查真实的传递清理状态；仅当无 pending 清理且无状态错误时，才清除 `skipChildCloseOnce` 和 `pendingChildErr`。不使用 `hasTableIteratorCloseAttempted` 判断是否完成，因为它表示历史上是否尝试过 Close，而不是清理是否仍 pending。
@@ -1480,7 +1480,9 @@
 - [x] 扩展现有 `TestIteratorWrappersRetainAndRetryFailedChildClose`，覆盖 Window、LastN、Condition、RemoveLastN、Table.View，并断言失败 Close 后 cleanup pending、成功重试后 cleanup complete；未新建测试文件。
 - [x] 补齐行变更/重排迭代器的 cleanup-state：MatchingRows 和 RemoveRows 保留 retryable child Close 诊断并在后续 Close 重试，ReverseRows 显式报告 child、reservation、source-row 与缓冲区仍被持有的状态。
 - [x] 将 `TestIteratorWrappersRetainAndRetryFailedChildClose` 扩展至 MatchingRows、RemoveRows、ReverseRows；新增 FromRecords source-release 状态测试，仍集中在现有 `table_iterator_test.go`。
+- [x] 修复 eager normalized record 的 reservation 低估：在 row/value slots 之外计入 record header 与列名存储；稀疏 lazy record 继续按实际保留字段计费，避免将 eager 元数据成本错误套用于 lazy sparse row。
+- [ ] 同步本轮最新 main 后复跑三个 schema reservation 失败用例，核对 schema token owner、失败 context 保留量及 eager/lazy row 精确计费。
 - [ ] 继续审查其余透明包装器的 cleanup-state 透传，逐类确认 Close 后的 child/resource 所有权；不以缺少接口的保守 pending 作为最终实现。
 - [ ] 在用户本地同步最新 main 后运行三个失败用例，确认 EOF retry 返回 clean EOF，FullOuter 在 Close retry 后恢复 RightTail，match reservation fault injection 在预期阶段失败。
 - [ ] 运行相邻 EOF probe close retry、right/full outer tail、reservation refund 定向测试；随后运行 Runtime 与 `go test ./... -json -timeout=300s`。仅采信本地结果，忽略 CI。
-- 状态：12/15（80%）。Join EOF cleanup retry 已补上嵌套 validator 的 Close 重试；pending-output 测试已调整为符合 Join 保留 lazy payload thunk 的契约；修复 transient normalization budget failure 下 schema index 的保留与 pending-row 跨 context 转移；本轮补齐窗口/视图、行变更与重排迭代器的 cleanup-state 透传和 Close retry，并扩展现有回归测试。其余透明包装器审查及本地 Go 测试仍未完成，不声称通过。
+- 状态：13/16（81.25%）。Join EOF cleanup retry 已补上嵌套 validator 的 Close 重试；pending-output 测试已调整为符合 Join 保留 lazy payload thunk 的契约；修复 transient normalization budget failure 下 schema index 的保留与 pending-row 跨 context 转移；本轮补齐窗口/视图、行变更与重排迭代器的 cleanup-state 透传和 Close retry，并扩展现有回归测试；进一步修正 schema index 随 cursor 跨 EvaluationContext 迁移，以及 eager normalized record 元数据计费。剩余透明包装器审查和本地 schema/Runtime 测试仍未完成，不声称通过。
