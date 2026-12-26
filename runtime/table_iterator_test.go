@@ -492,11 +492,26 @@ func TestValidatingEOFRetryReachesNestedRetainedSource(t *testing.T) {
 		t.Fatalf("after EOF Next: child Close calls=%d pending=%t, want 1/true", child.calls, child.pending)
 	}
 
-	if err := retryTableIteratorEOFCleanup(outer, nextErr); err != nil {
-		t.Fatalf("EOF cleanup retry=%v, want nil", err)
+	if !outer.skipChildCloseOnce {
+		t.Fatalf("outer validator failed to publish its retained-resource EOF handoff: pendingChildErr=%v nested=%T", outer.pendingChildErr, outer.inner)
+	}
+
+	// The first public Close consumes the outer Validator's own handoff.
+	// It must not re-enter the nested validator during the same EOF attempt.
+	if err := outer.Close(); err == nil || !errors.Is(err, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first explicit Close=%v, want retained cleanup diagnostic", err)
+	}
+	if child.calls != 1 || !child.pending {
+		t.Fatalf("after first explicit Close: child Close calls=%d pending=%t, want 1/true", child.calls, child.pending)
+	}
+
+	// A second caller boundary clears descendant Next-close provenance and
+	// reaches the retained leaf exactly once.
+	if err := outer.Close(); err != nil {
+		t.Fatalf("second explicit Close=%v, want nil after cleanup completes", err)
 	}
 	if child.calls != 2 || child.pending {
-		t.Fatalf("after EOF retry: child Close calls=%d pending=%t, want 2/false", child.calls, child.pending)
+		t.Fatalf("after second explicit Close: child Close calls=%d pending=%t, want 2/false", child.calls, child.pending)
 	}
 	if outer.inner != nil {
 		t.Fatal("outer validator retained nested ownership after EOF cleanup completed")
