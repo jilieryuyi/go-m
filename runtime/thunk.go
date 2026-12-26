@@ -362,6 +362,74 @@ func (c *EvaluationContext) chargeBytes(count int64) error {
 // concurrent A->B and B->A transfers cannot deadlock.
 var evaluationContextTransferMu sync.Mutex
 
+// transferBytesFromMany atomically consolidates byte charges from multiple
+// source contexts into c. Cross-context transfers share the package gate;
+// holding every context lock through validation and commit prevents partial
+// ownership changes when one source or the destination cannot satisfy the move.
+func (c *EvaluationContext) transferBytesFromMany(sources map[*EvaluationContext]int64) error {
+	if c == nil {
+		return ErrEvaluationByteLimit
+	}
+	if len(sources) == 0 {
+		return nil
+	}
+	evaluationContextTransferMu.Lock()
+	defer evaluationContextTransferMu.Unlock()
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	total := int64(0)
+	const maxInt64 = int64(^uint64(0) >> 1)
+	for source, count := range sources {
+		if source == nil || count < 0 {
+			return fmt.Errorf("invalid retained byte transfer source")
+		}
+		if source == c || count == 0 {
+			continue
+		}
+		if total > maxInt64-count {
+			return fmt.Errorf("retained byte transfer size overflow")
+		}
+		total += count
+	}
+	// Validate every source before changing any balance. The transfer gate
+	// serializes other cross-context moves; per-context locks protect ordinary
+	// reservations and refunds while this complete transaction is checked.
+	locked := make([]*EvaluationContext, 0, len(sources))
+	for source, count := range sources {
+		if source == nil || source == c || count == 0 {
+			continue
+		}
+		source.mu.Lock()
+		locked = append(locked, source)
+	}
+	defer func() {
+		for i := len(locked) - 1; i >= 0; i-- {
+			locked[i].mu.Unlock()
+		}
+	}()
+	for source, count := range sources {
+		if source == nil || source == c || count == 0 {
+			continue
+		}
+		if count > source.bytesUsed {
+			return fmt.Errorf("source evaluation context byte balance %d is smaller than transfer %d", source.bytesUsed, count)
+		}
+	}
+	limit := c.byteLimitLocked()
+	if total > limit-c.bytesUsed {
+		return fmt.Errorf("%w: limit %d, already consumed %d, requested transfer %d", ErrEvaluationByteLimit, limit, c.bytesUsed, total)
+	}
+	for source, count := range sources {
+		if source == nil || source == c || count == 0 {
+			continue
+		}
+		source.bytesUsed -= count
+	}
+	c.bytesUsed += total
+	return nil
+}
+
 func (c *EvaluationContext) transferBytesTo(destination *EvaluationContext, count int64) error {
 	if count < 0 {
 		return fmt.Errorf("negative byte resource transfer: %d", count)
