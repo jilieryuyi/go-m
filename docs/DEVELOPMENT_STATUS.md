@@ -6305,3 +6305,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Verified `closeTableIteratorOnceAttempt` sets the wrapper's owned child pointer to nil when child Close succeeds. Added the three missing type cases to the second switch in the existing `runtime/table_iterator_test.go`; no production behavior changed and no new test file was added.
 - User-reported run: 235 failing tests, with the three retained-child reports among the retained excerpt. This correction addresses those three assertions only; it does not imply the other 232 failures are resolved. Local gofmt/focused/full Go tests were not run in this GitHub session. CI ignored.
 - P10-3598: 3/4 (75%), pending exact-main local verification.
+
+
+## 2026-12-26 continuation — NestedJoin Materialize rollback-token ownership
+
+- Fixed both NestedJoin snapshot acquisitions in `runtime/table.go`: each returned snapshot reservation is now appended to the function's existing deferred `releaseRetainedReservations` stack before the materialization error is checked. This covers a failed left materialization that returns a live rollback token and a failed right materialization after the left snapshot has already been acquired.
+- Extended the existing `runtime/table_materialize_reservation_rollback_test.go`. The new regression injects a source Close/accounting interference during left materialization and observes that the exact same 64-byte token is presented to the NestedJoin cleanup stack for a second release attempt. No new test file was added.
+- Production commit: `61e4d601507ed843566c2cbba9fb7902b020f3d4`; regression commit: `9145219d3029a09083d2abf6b5e918021f2d4049`.
+- P10-3597 is now 4/6 (67%). The other five internal call sites (Group, AggregateTableColumn, Sort, RemoveColumns, Distinct) still need an ownership-preserving failure path. Go formatting and tests were not run in this GitHub session; no pass claimed. CI ignored.
