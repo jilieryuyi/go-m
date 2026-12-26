@@ -5970,12 +5970,12 @@ func TestTableMaterializeBudgetsOwnedSchemaAndRowSlots(t *testing.T) {
 		normalizationStageBytes  int64 = 24
 		resultRowSlotBytes       int64 = 24
 	)
-	peakBudget := materializedSchemaBytes + iteratorIndexBytes +
+	singleRowPeakBudget := materializedSchemaBytes + iteratorIndexBytes +
 		normalizedRowBytes + normalizationStageBytes + resultRowSlotBytes
-	allowed := NewEvaluationContextWithLimits(nil, 10, peakBudget)
+	allowed := NewEvaluationContextWithLimits(nil, 10, singleRowPeakBudget)
 	materialized, err := table.Materialize(allowed, 0)
 	if err != nil {
-		t.Fatalf("Materialize with exact %d-byte peak budget: %v", peakBudget, err)
+		t.Fatalf("Materialize with exact %d-byte peak budget: %v", singleRowPeakBudget, err)
 	}
 	if materialized.RowCount() != 1 {
 		t.Fatalf("materialized rows = %d, want 1", materialized.RowCount())
@@ -5988,9 +5988,9 @@ func TestTableMaterializeBudgetsOwnedSchemaAndRowSlots(t *testing.T) {
 	// iterator/schema/row reservations have been acquired, and the failed
 	// materialization must roll all of them back rather than leave a partial
 	// balance in the caller's context.
-	underBudget := NewEvaluationContextWithLimits(nil, 10, peakBudget-1)
+	underBudget := NewEvaluationContextWithLimits(nil, 10, singleRowPeakBudget-1)
 	if partial, err := table.Materialize(underBudget, 0); !errors.Is(err, ErrEvaluationByteLimit) {
-		t.Fatalf("Materialize with %d-byte peak budget = (%v, %v), want byte budget error", peakBudget-1, partial, err)
+		t.Fatalf("Materialize with %d-byte peak budget = (%v, %v), want byte budget error", singleRowPeakBudget-1, partial, err)
 	} else if partial != nil {
 		t.Fatalf("under-budget Materialize returned partial snapshot %v", partial)
 	}
@@ -6010,8 +6010,8 @@ func TestTableMaterializeBudgetsOwnedSchemaAndRowSlots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	multiRowPeakBudget := peakBudget
-	multiRowPeakBudget += resultRowSlotBytes
+	multiRowPeakBudget := materializedSchemaBytes + iteratorIndexBytes +
+		normalizedRowBytes + normalizationStageBytes + 2*resultRowSlotBytes
 	multiRowContext := NewEvaluationContextWithLimits(nil, 10, multiRowPeakBudget)
 	multiRowSnapshot, err := multiRowTable.Materialize(multiRowContext, 0)
 	if err != nil {
