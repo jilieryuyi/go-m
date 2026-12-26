@@ -202,6 +202,11 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 
 func (it *groupLazyIterator) Close() error {
 	firstAttempt := !it.closed
+	// A closed-Next snapshot is an externally published cleanup diagnostic.
+	// Preserve its historical refund classification across an explicit retry.
+	if it.closedResultErr != nil && it.reservationReleaseEverFailed {
+		it.reservationRecoveryDiagnosticRequired = true
+	}
 	it.closed = true
 	// A child may own retryable resources even after the lazy Group has
 	// released its materialized-plan references. Keep that ownership handle
@@ -558,6 +563,7 @@ type localGroupStreamingIterator struct {
 	reservationReleaseErr error
 	reservationReleaseHistoryErr error
 	reservationReleaseEverFailed  bool
+	reservationRecoveryDiagnosticRequired bool
 	deferredChildCloseOnce       bool
 	// A failed context handoff remains attempt-local while Next can retry it.
 	// If the caller closes before a successful retry, preserve that abandoned
@@ -1117,7 +1123,10 @@ func (it *localGroupStreamingIterator) tableIteratorRecoveredReservationCloseDia
 	// or the stable recovery marker returned by a later Close retry. Exclude
 	// both reservation-only diagnostics when this Group is detached, while
 	// leaving independent completed child/Equality diagnostics untouched.
-	return errors.Join(it.reservationReleaseHistoryErr, it.recoveredReservationReleaseDiagnostic())
+	if it.reservationRecoveryDiagnosticRequired {
+		return errors.Join(it.reservationReleaseHistoryErr, it.recoveredReservationReleaseDiagnostic())
+	}
+	return it.reservationReleaseHistoryErr
 }
 
 func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
@@ -1149,6 +1158,12 @@ func (it *localGroupStreamingIterator) Close() error {
 			// retryable cleanup. Close() returns only the current attempt error,
 			// while cleanupErr/terminalErr retain already-completed failures.
 			completedEqualityErr := errors.Join(equalityCleanupErr, it.candidateEquality.cleanupErr, it.candidateEquality.terminalErr)
+			if completedEqualityErr != nil && it.reservationReleaseEverFailed {
+				// Keep the recovered reservation classification only when a
+				// durable nested Equality diagnostic must remain distinguishable
+				// from a clean refund retry.
+				it.reservationRecoveryDiagnosticRequired = true
+			}
 			it.candidateEquality = nil
 			it.closeErr = appendTableIteratorCloseError(it.closeErr, completedEqualityErr)
 			equalityCleanupErr = nil
@@ -1271,10 +1286,10 @@ func (it *localGroupStreamingIterator) Close() error {
 	// history is exposed separately through the parent-facing hook so an owner
 	// can filter that history without hiding completed Equality diagnostics.
 	recoveredReservationErr := error(nil)
-	if it.retainedReservation == nil && it.reservationReleaseEverFailed {
-		// Direct Close callers retain the historical refund diagnostic after
-		// a successful retry. Parent close helpers remove this reservation-only
-		// cause through tableIteratorRecoveredReservationCloseDiagnostic.
+	if it.retainedReservation == nil && it.reservationReleaseEverFailed &&
+		it.reservationRecoveryDiagnosticRequired {
+		// Publish recovery classification only when a durable Equality
+		// diagnostic or a previously observed closed-Next snapshot requires it.
 		recoveredReservationErr = it.recoveredReservationReleaseDiagnostic()
 	}
 	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr, recoveredReservationErr)
