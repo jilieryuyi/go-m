@@ -5279,3 +5279,5 @@
 - [x] Correct the fresh-context test's source-cache expectation: after source EOF, its validating iterator is closed and its schema-index reservation is released; only the Group lookahead reservation and detached public output charge remain relevant.
 - [ ] Run the three focused Local Group tests, adjacent Group/Equality tests, and `go test ./...` on current main; record exact `git rev-parse HEAD`. Execution remains unavailable from the GitHub-only workspace. CI ignored.
 - Commits: runtime `315b0d306bbe5440542c91c929c7a1e7366e351c`; tests `3d218062382f4e81629128e252838820afd0e2e8`.
+
+- Follow-up correction: `NewTable` uses a materialized `sliceTableIterator`, so its source validator has `normalizeRows == false` and correctly never allocates `indexReservation`; the lookahead keeps that validator open. The test now asserts this actual contract rather than incorrectly expecting an EOF-released or transferred schema cache. Test correction commit: `5702e64d4d4e78bfd28bfcd168e6db4687f929a8`.
