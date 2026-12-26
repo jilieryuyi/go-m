@@ -503,3 +503,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Re-run `TestValidatingEOFRetryReachesNestedRetainedSource`, `TestFusedDistinctIteratorsDoNotPromoteCleanupOnlyEOFToTerminalFailure`, and the fused/randomized cleanup-only EOF tests. Confirm the first public Close reaches an unattempted child and the following Close retries its failed cleanup.
 - [ ] Run adjacent nested Validator and Fused Distinct Close retry/EOF tests, then `gofmt` and full `go test ./... -json -timeout=300s` locally. No local test execution or pass is claimed.
 - Progress: 4/6 checkpoints (67%); both ownership-boundary corrections committed, targeted/full local verification outstanding.
+
+
+### P10-3772 — Reconcile the reported Distinct Close-provenance regression (2026-12-27)
+
+- [x] Re-fetched the current `main` versions of `runtime/table_join_cancel_close_retry_test.go`, `runtime/table_iterator.go`, and `runtime/table_join_stream.go`; the Join provenance regression is present in the existing Join Close-retry test file and includes the `distinct` wrapper in its positive traversal matrix.
+- [x] Statically traced the positive path: `hasTableIteratorCloseAttempted(distinct)` traverses to StreamJoin's `leftCloseAttemptedFromNext`; `tableIteratorHasRetryableNextError(distinct)` traverses to StreamJoin's `leftDone && pendingChildErr != nil` predicate. Both are present on current `main`. The negative diagnostic-only case is also present for ProjectDistinct and does not synthesize Close provenance.
+- [x] Confirmed related tests remain grouped in `runtime/table_join_cancel_close_retry_test.go`; no new test file and no speculative production change.
+- [ ] Reconcile the local test checkout with current `origin/main` before interpreting the reported `TestHasTableIteratorCloseAttemptedTraversesJoinPipelineWrappers/distinct` failure; capture `git rev-parse HEAD`, `git rev-parse origin/main`, and the exact assertion message.
+- [ ] Run the focused Join provenance test and adjacent LocalGroup/Fused Distinct cleanup retry tests locally, then `go test ./... -json -timeout=300s`. Ignore CI; record only local execution results.
+- Status: source-level remote audit complete; no local Go execution is available through the GitHub editing interface. Progress: 2/4 checkpoints (50%); no test pass claimed.
