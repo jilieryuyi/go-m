@@ -6864,3 +6864,11 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Existing colocated tests cover completion after a larger retry, Close after partial handoff, retryable nested child cleanup, simultaneous Group refund plus Equality cleanup failure, and cancellation before either owner moves. No extra test file or speculative production change was added.
 - Exact-HEAD executable validation remains unavailable: `git clone --depth 1 --branch main https://github.com/jilieryuyi/go-m.git /tmp/go-m` failed with DNS resolution error for `github.com`. CI ignored; no Go test or gofmt pass claimed.
 - P10-3608 follow-up 79: source state-machine audit complete (3/4); local checkout and executable validation pending.
+
+
+## 2026-12-26 continuation — Local Group retry failures (P10-3608 follow-up 80)
+
+- Addressed the three supplied failures in existing tests. Two output-budget tests had pre-consumed the only available row slot, so the source validator failed before aggregation. They now leave one slot for the source row and reject the following public output row (row limit 2, one slot pre-consumed).
+- The fresh-context test now checks the Group reservation token itself (48 bytes for lookahead row + key vector), separately verifies the source validator's schema-index owner, and recognizes that the normalized published output row retains a detached charge in the destination context. The aggregate 288-byte context balance is not the Group token balance.
+- Changed only `runtime/table_group_lazy_test.go` and `runtime/table_group_local_streaming_output_budget_retry_test.go`; no production code change. Commits: `b56db20`, `f968a0c`, `946875e`.
+- Validation remains pending: `git clone --depth 1 --branch main https://github.com/jilieryuyi/go-m.git /tmp/go-m` again failed with `Could not resolve host: github.com`. Focused/full Go tests and gofmt were not run. CI ignored; no pass claimed.
