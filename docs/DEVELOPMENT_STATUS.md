@@ -6631,3 +6631,12 @@ User-provided failures were traced to current-main source and existing regressio
 - Re-read the subtree transfer walk and confirmed it gathers live reservations across validators and nested iterator operators before same-owner-set atomic transfer; a failed admission returns before advancing the iterator.
 - Commit: `2f4dd5a9595c5575d1a680cb5635ec476ca9bd1a`.
 - No production behavior changed. Go tests and gofmt are unavailable in this GitHub-only session; no pass claimed. CI ignored. P10-3608 follow-up 39: 3/4 checkpoints (75%), local runtime verification pending.
+
+
+## 2026-12-26 continuation — reconcile stale local Group test output (P10-3608 follow-up 40)
+
+- The supplied test log still reflects the pre-fix source. Its Join/Filter/Group line 232 directly fails with `want Compiler`, whereas current main uses a presence check at line 232 and semantic `Value.Text()` comparison at lines 233–234.
+- The supplied nested Close line 304 still asserts `retry context after Close=88, want 0`; current main instead derives a published-value baseline by subtracting live iterator-owned reservations and compares Close against that baseline.
+- The supplied partial-transfer line 430 still expects the outer reservation to complete an independent transfer; current main calculates the origin baseline there and tests atomic same-owner subtree admission with no token owner changes on rejection.
+- Latest main observed: `c3cf07c46d19504e5f15c04661d652ec6fa0d029`. No runtime/test code changed in this follow-up; the local checkout must be synchronized before the new test result is diagnostically useful.
+- Go tests and gofmt cannot be run in this GitHub-only session. No pass claimed; CI ignored. P10-3608 follow-up 40: 3/4 checkpoints (75%), synchronized local verification pending.
