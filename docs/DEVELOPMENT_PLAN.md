@@ -2,6 +2,11 @@
 
 ### - [x] Correct validating EOF handoff provenance: when cleanup state is pending but the child exposes no Close-attempt provenance, publish the cleanup-only handoff without setting `closeAttemptedFromNext`. The marker must represent an actual Next-triggered Close attempt, not merely a retained child/handoff; otherwise ancestors mistake the first real Close for a duplicate.
 - [x] Prevent phantom validating EOF deferrals: `deferChildCloseAfterAttempt` now arms `skipChildCloseOnce` only when the child chain positively reports a prior Close attempt. A pending cleanup-state probe with unknown provenance is a handoff, not proof of an attempted Close; the first explicit owner Close must reach the child.
+- [ ] Latest user rerun (291 failures) exposed two additional regressions: nested validating EOF retry did not reach the leaf when the nested validator had `closeAttemptedFromNext` but no `skipChildCloseOnce`; LocalGroup direct Close replayed recovered reservation history after the token was successfully refunded.
+- [x] Advance a nested validating EOF boundary when either its one-shot skip marker or its Next-close attempt marker is present, provided the nested owner retains `pendingChildErr`; use the existing bounded EOF cleanup retry helper.
+- [x] Keep recovered LocalGroup reservation failures available to the reservation-specific parent diagnostic hook, but exclude recovered historical markers from the direct Close result after the token is released. Preserve independent completed child diagnostics.
+- [ ] Both corrections are committed to `main`; verification against the latest 291-failure report is pending. No test pass is claimed.
+
 P10-3729 — Investigate repeated cancellation in Window → Filter → Project → Distinct composition (2026-12-27)
 
 - [x] Confirm current `main` HEAD and inspect the Window iterator implementation plus the existing Filter → Project → Distinct repeated-cancellation regression group.
