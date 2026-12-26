@@ -1,3 +1,13 @@
+### P10-3802 — Preserve one-shot Close provenance and distinguish unknown cleanup state (2026-12-27)
+
+- [x] Diagnosed the two Group pipeline regressions: `tableIteratorCloseAttemptState` already recognized LocalGroup's Next-triggered Close marker, but `hasTableIteratorCloseAttempted` did not. Parent wrappers therefore failed to see that LocalGroup had already attempted cleanup and could invoke its child Close again during the same Next/EOF unwind, consuming a retry that belongs to the caller.
+- [x] Added LocalGroup to the recursive `hasTableIteratorCloseAttempted` traversal. The existing clear-provenance traversal already clears LocalGroup's marker and descendants at a fresh explicit retry boundary.
+- [x] Added a regression in the existing `runtime/table_iterator_test.go` proving parents observe LocalGroup's marker and that an explicit retry boundary clears it.
+- [x] Diagnosed `TestEOFChildCloseErrorIsNotDuplicatedByClosedNext/validating`: `tableIteratorCleanupPendingSafely` conservatively treats iterators without the optional cleanup-state interface as pending. The validator EOF preflight incorrectly treated that unknown state as proof of an already-pending cleanup and returned a synthetic marker without attempting the first Close. Restricted that preflight to children that explicitly implement the cleanup-state contract.
+- [ ] Run the reported Group EOF retry, Group source-Next-failure retry, and EOF child Close error tests, plus the new LocalGroup provenance test, on latest `main`.
+- [ ] Run the full runtime cleanup-retry suite and then `go test ./...`; confirm EOF invokes one initial source Close and explicit retries advance exactly one boundary. Ignore CI.
+- Progress: 4/6 checkpoints (67%). Production and regression-test changes are committed; no local Go test has been run or claimed passing.
+
 ### P10-3801 — LocalGroup must retain children after nil-but-pending Close (2026-12-27)
 
 - [x] Identified a second concrete ownership bug in `localGroupStreamingIterator.Close`: its child-close branch detached `it.inner` whenever `invokeTableIteratorClose` returned nil, without consulting the optional cleanup-state contract. A wrapper can legitimately return nil while still retaining a descendant cleanup obligation, so this discarded the only retry path.
