@@ -1,3 +1,15 @@
+### P10-3771 — Surface LocalGroup-owned cleanup reservations as retryable work (2026-12-27)
+
+- [x] Compared `localGroupStreamingIterator.tableIteratorCleanupPending()` with the LocalGroup branch of `tableIteratorHasRetryableNextError()`. The former included retained reservations, candidate-source row-release ownership, and pending nested Equality cleanup; the latter omitted these LocalGroup-owned checkpoints.
+- [x] Fixed the retryability predicate to include the same LocalGroup-owned cleanup checkpoints, in addition to candidate state, pending child diagnostics, and retryable inner state. This prevents an ancestor from treating a LocalGroup with its own outstanding reservation/cleanup owner as having no retryable work.
+- [x] Extended the existing `TestLocalGroupReportsRetainedReservationCleanupOwnership` to assert retryable status while the retained reservation is owned and to assert it clears after Close releases the reservation.
+- [x] Kept coverage in the existing Group ownership test file; no new test file.
+- [ ] Run `go test ./runtime -run '^TestLocalGroupReportsRetainedReservationCleanupOwnership$' -count=1` locally.
+- [ ] Run LocalGroup reservation/refund retry, nested Equality cleanup, Join/Distinct cleanup retry tests, then `go test ./... -json -timeout=300s`. Ignore CI; record only local execution.
+- Production commit: `acb07fcf95abf228404dabd8e5b3d85a475be746`.
+- Test commit: `b7c865829d2c10df974409445f79e6e6281078ca`.
+- Progress: 4/6 checkpoints (67%); production predicate and focused regression are committed. Local execution remains pending; no test pass is claimed.
+
 ### P10-3770 — Keep LocalGroup cleanup diagnostics separate from Close provenance (2026-12-27)
 
 - [x] Audited LocalGroup's EOF publication path: the final completed group is returned before the deferred Join EOF-close diagnostic is surfaced on the next demand; the Next-owned Close marker is set after that cleanup attempt.
