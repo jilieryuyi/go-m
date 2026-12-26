@@ -4311,3 +4311,12 @@
 - [ ] Add/extend regressions in the existing Materialize/iterator reservation test files, without creating another test file; cover rollback-token ownership for each distinct call-site shape.
 - [ ] Run gofmt, focused tests, adjacent blocking-operator lifecycle tests, and full `go test ./... -json -timeout=300s` on exact main SHA. Go execution unavailable in this GitHub session; do not claim a pass. Ignore CI.
 - Status: 2/5 checkpoints complete (40%); ownership gap identified, implementation and verification pending.
+
+
+### P10-3598 — 修正包装器 Close 重试回归测试的 child 状态检查（2026-12-26）
+
+- [x] 根据最新失败报告定位 `TestIteratorWrappersRetainAndRetryFailedChildClose` 的第二次类型分派遗漏：matching-rows、remove-rows、reverse-rows 只在首次失败后检查，在成功重试后的检查中缺失。
+- [x] 确认 `closeTableIteratorOnceAttempt` 在 child Close 成功时将对应 inner 指针置 nil；本次是测试复用旧 retained 局部变量造成误报，不是这三个 wrapper 的生产 Close 实现缺陷。
+- [x] 在既有 `runtime/table_iterator_test.go` 的成功重试后 switch 中补齐三种 wrapper，确保读取最新 child 字段。
+- [ ] 在最新 main SHA 执行 gofmt、`TestIteratorWrappersRetainAndRetryFailedChildClose`、嵌套 wrapper Close 重试测试及完整 `go test ./... -json -timeout=300s`。本 GitHub 会话无法执行 Go；不宣称通过，忽略 CI。
+- Status: 3/4 checkpoints complete (75%); source and regression logic corrected, local verification pending.
