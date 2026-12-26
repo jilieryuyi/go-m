@@ -2,10 +2,10 @@ package runtime
 
 import (
 	"errors"
-	"sync"
-	"time"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 // P10-3396: a Join handoff moves all retained tokens charged to one source
@@ -754,8 +754,12 @@ func TestTransferRetainedReservationsConcurrentOppositeOrder(t *testing.T) {
 		right := NewEvaluationContextWithLimits(nil, 100, 1024)
 		first := newRetainedByteReservation(source)
 		second := newRetainedByteReservation(source)
-		if err := first.Reserve(32); err != nil { t.Fatalf("round %d first Reserve: %v", round, err) }
-		if err := second.Reserve(48); err != nil { t.Fatalf("round %d second Reserve: %v", round, err) }
+		if err := first.Reserve(32); err != nil {
+			t.Fatalf("round %d first Reserve: %v", round, err)
+		}
+		if err := second.Reserve(48); err != nil {
+			t.Fatalf("round %d second Reserve: %v", round, err)
+		}
 
 		start := make(chan struct{})
 		done := make(chan []error, 1)
@@ -780,7 +784,9 @@ func TestTransferRetainedReservationsConcurrentOppositeOrder(t *testing.T) {
 		select {
 		case errs := <-done:
 			for i, err := range errs {
-				if err != nil { t.Fatalf("round %d handoff %d: %v", round, i, err) }
+				if err != nil {
+					t.Fatalf("round %d handoff %d: %v", round, i, err)
+				}
 			}
 		case <-time.After(2 * time.Second):
 			t.Fatalf("round %d opposite-order retained handoffs deadlocked", round)
@@ -800,12 +806,18 @@ func TestTransferRetainedReservationsConcurrentOppositeOrder(t *testing.T) {
 			t.Fatalf("round %d final owner balance=%d, want 80", round, owner.BytesConsumed())
 		}
 		other := left
-		if owner == left { other = right }
+		if owner == left {
+			other = right
+		}
 		if other.BytesConsumed() != 0 {
 			t.Fatalf("round %d non-owner context retains %d bytes", round, other.BytesConsumed())
 		}
-		if err := first.Release(); err != nil { t.Fatalf("round %d release first: %v", round, err) }
-		if err := second.Release(); err != nil { t.Fatalf("round %d release second: %v", round, err) }
+		if err := first.Release(); err != nil {
+			t.Fatalf("round %d release first: %v", round, err)
+		}
+		if err := second.Release(); err != nil {
+			t.Fatalf("round %d release second: %v", round, err)
+		}
 		if owner.BytesConsumed() != 0 {
 			t.Fatalf("round %d owner retains %d bytes after release", round, owner.BytesConsumed())
 		}
