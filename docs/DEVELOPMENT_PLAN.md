@@ -1,3 +1,12 @@
+### P10-3666 — Correct LocalGroup explicit retry boundary and durable refund history (2026-12-26)
+
+- [x] Revisit the still-failing source Close count against the current main implementation.
+- [x] Confirm the missing state transition: after Next-triggered child-close deferral, the first explicit Close was still consuming the child's retry.
+- [x] Make that first explicit Close a second deferral boundary; clear the deferral state so the following explicit Close performs the actual retry.
+- [x] Preserve the original reservation-release history together with the stable recovered marker when a closed-Next snapshot or completed Equality diagnostic requires durable history.
+- [ ] Verify the three reported regressions and the adjacent LocalGroup/Group/Distinct cleanup tests; then run full go test on the exact main SHA. Reuse existing test files; ignore CI.
+- Status: 5/6 checkpoints (83%). Source changes committed; Go runtime validation pending.
+
 ### P10-3665 — Preserve the first explicit LocalGroup child-close deferral (2026-12-26)
 
 - [x] Trace the Group → Filter → Project → Distinct source-close count regression to LocalGroup's explicit Close marker handling.
