@@ -1388,10 +1388,19 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 					(nested.skipChildCloseOnce || hasTableIteratorCloseAttempted(nested)) &&
 					nested.pendingChildErr != nil {
 					if retryErr := retryTableIteratorEOFCleanup(nested, err); retryErr == nil {
-						it.pendingChildErr = nil
-						it.skipChildCloseOnce = false
-						clearTableIteratorCloseAttemptedFromNext(nested)
-						return Value{}, false, it.finish(nil)
+						// The bounded retry owns and completes the nested
+						// validator's entire child chain. The nested validator
+						// is now a closed, cleanup-free wrapper; detach it here
+						// rather than letting finish(nil) issue another Close
+						// against the already-settled handoff and replay its
+						// attempt-local synthetic marker.
+						if pending, stateErr := tableIteratorCleanupPendingSafely(nested); stateErr == nil && !pending {
+							it.inner = nil
+							it.pendingChildErr = nil
+							it.skipChildCloseOnce = false
+							clearTableIteratorCloseAttemptedFromNext(nested)
+							return Value{}, false, it.finish(nil)
+						}
 					} else {
 						err = retryErr
 					}
