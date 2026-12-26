@@ -70,15 +70,28 @@ func TestGroupLocalStreamingRetainedReservationTransfersAcrossRetry(t *testing.T
 	if _, ok, err := iterator.Next(retry); err != nil || !ok {
 		t.Fatalf("healthy retry=(ok=%t, err=%v), want grouped row", ok, err)
 	}
-	if reservation.Bytes() != 0 || first.BytesConsumed() != 0 || retry.BytesConsumed() != 0 {
-		t.Fatalf("after output reservation bytes=%d old/new context bytes=%d/%d; want released retained rows",
-			reservation.Bytes(), first.BytesConsumed(), retry.BytesConsumed())
+	// The Group checkpoint is released when its output is committed, but the
+	// public validating iterator keeps its reusable output-schema index for
+	// the iterator lifetime. That cache is owned by the context that built it.
+	indexBytes := int64(0)
+	if validator.indexReservation == nil {
+		t.Fatal("validator schema-index reservation was released after successful retry")
+	}
+	indexBytes = validator.indexReservation.Bytes()
+	if validator.indexReservation.Context() != retry {
+		t.Fatalf("validator schema-index owner=%p, want retry context %p", validator.indexReservation.Context(), retry)
+	}
+	if reservation.Bytes() != 0 || first.BytesConsumed() != 0 || retry.BytesConsumed() != indexBytes {
+		t.Fatalf("after output Group reservation=%d old/new context bytes=%d/%d; want Group checkpoint released and validator index %d retained by retry",
+			reservation.Bytes(), first.BytesConsumed(), retry.BytesConsumed(), indexBytes)
 	}
 	if leftIterator.nextCalls != 2 || rightIterator.nextCalls != 3 {
 		t.Fatalf("nested iterator Next calls left/right=%d/%d, want 2/3", leftIterator.nextCalls, rightIterator.nextCalls)
 	}
 
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if first.BytesConsumed() != 0 || retry.BytesConsumed() != 0 {
 		t.Fatalf("charges after Close old/new=%d/%d, want 0/0", first.BytesConsumed(), retry.BytesConsumed())
 	}
@@ -123,8 +136,18 @@ func TestGroupLocalStreamingTransfersOnlyLookaheadAfterGroupCommit(t *testing.T)
 	if key, found := second.Field("key"); !found || key.String() != "2" {
 		t.Fatalf("second group key=%v found=%t, want 2", key, found)
 	}
-	if got := firstContext.BytesConsumed(); got != 0 {
-		t.Fatalf("first context retained bytes after ownership transfer=%d, want 0", got)
+	// The root validator's reusable output-schema index is not part of the
+	// Group lookahead checkpoint. It remains charged to the context that
+	// first built it, while the Group's retained rows/lookahead transfer.
+	if validator.indexReservation == nil {
+		t.Fatal("validator schema-index reservation missing after first group commit")
+	}
+	indexBytes := validator.indexReservation.Bytes()
+	if validator.indexReservation.Context() != firstContext {
+		t.Fatalf("validator schema-index owner=%p, want first context %p", validator.indexReservation.Context(), firstContext)
+	}
+	if got := firstContext.BytesConsumed(); got != indexBytes {
+		t.Fatalf("first context retained bytes after Group ownership transfer=%d, want validator index %d", got, indexBytes)
 	}
 	if got := secondContext.BytesConsumed(); got != 0 {
 		t.Fatalf("second context retained bytes after final group commit=%d, want 0", got)
