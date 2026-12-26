@@ -591,3 +591,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Local checkout reconciliation remains required: compare `git rev-parse HEAD` with `git rev-parse origin/main`, inspect `git status --short`, and run repository-wide `git grep` for the two receiver methods. If the checkout matches current main but compilation still reports duplicates, capture the actual compiled source/workspace/build inputs.
 - [ ] Run focused fused Distinct tests and the full local Go suite after reconciling the checkout. Ignore CI; no local test pass is claimed.
 - Progress: 2/4 checkpoints (50%) for this snapshot-reconciliation follow-up. GitHub source inspection only; no Go compiler, gofmt, or tests were run.
+
+
+### P10-3775 — Retry fused cleanup-only EOF on the first explicit Close (2026-12-27)
+
+- [x] Correlate the reported `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF` regression with the fused Filter/Project/Distinct cleanup-only EOF handoff.
+- [x] Trace both fused iterator implementations: their cleanup-only EOF branches inferred `skipChildCloseOnce` from descendant Next-Close provenance, even though the descendant had already returned its failed cleanup attempt to the caller. This inserted a phantom Close boundary and delayed the actual source retry by one explicit Close.
+- [x] Set `skipChildCloseOnce` to false in both fusion orders when propagating an explicit cleanup-only EOF diagnostic. Preserve the independent pre-existing one-shot handoff behavior for callers that explicitly enter Close with `skipChildCloseOnce` already armed.
+- [ ] Run `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF`, the fused Distinct EOF/Close retry tests, and adjacent LocalGroup/Validator cleanup tests locally.
+- [ ] Run `gofmt` and `go test ./... -json -timeout=300s` locally. Ignore CI; record only commands actually executed.
+- Progress: 3/5 checkpoints (60%); both fused EOF handoff branches corrected in commit `6607e37dbfb177b4b8f62435ae94bfd3a7304406`. The existing regression test remains in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; no new test file was added. Go execution remains outstanding; no test pass is claimed.
