@@ -1,3 +1,10 @@
+## 2026-12-26 — P10-3718: Complete NestedJoin outer-row contract matrix
+
+- Refined the existing regression to distinguish outer NestedJoin rows from expanded rows for every relevant unmatched-side case: LeftOuter and LeftAnti retain one unmatched-left outer row with an empty nested table; RightOuter and RightAnti retain one right-only outer row; FullOuter retains both unmatched sides (2 outer rows), while expansion emits only the right-side nested row (1 row).
+- The test also checks that the right-only row's nested table contains one row before calling ExpandTableColumn.
+- Commit: `5cd9281` (left-side outer-row expectations); preceding commits `3391a10` and `68226ec` add stage-boundary assertions.
+- Verification: not run here; Go execution is unavailable through the GitHub repository interface. CI remains ignored.
+
 ## 2026-12-26 — P10-3718: Correct NestedJoin FullOuter row-count expectation
 
 - Inspected the current eager `NestedJoin` implementation. A FullOuter nested join preserves an unmatched left row with an empty nested table, then appends an unmatched right row with a one-row nested table. Therefore the outer NestedJoin result has 2 rows in this fixture, while `ExpandTableColumn` emits only the 1 row from the right-only nested table.
