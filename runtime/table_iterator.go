@@ -1260,14 +1260,23 @@ func (it *validatingTableIterator) finish(err error) error {
 		if nested, ok := it.inner.(*validatingTableIterator); ok &&
 			nested.pendingChildErr != nil &&
 			isTableIteratorDeferredCleanupError(nested.pendingChildErr) {
-			// The nested validator already attempted Close while this same
-			// Next demand was reaching EOF. Do not advance its retry here:
-			// publish the retained-cleanup boundary to this parent and let the
-			// caller's explicit Close sequence advance it.
+			// A nested validator has already published a synthetic EOF
+			// handoff. This parent is the next distinct owner boundary, so
+			// advance that handoff now rather than returning it unchanged;
+			// otherwise the leaf can remain permanently behind two validators.
+			nested.skipChildCloseOnce = false
+			nested.closeAttemptedFromNext = false
 			diagnostic := nested.pendingChildErr
-			it.deferChildCloseAfterAttempt(diagnostic)
-			it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
-			return joinCleanupOnlyError{err: diagnostic}
+			if cleanupErr := retryTableIteratorEOFCleanup(nested, diagnostic); cleanupErr != nil {
+				return joinCleanupOnlyError{err: cleanupErr}
+			}
+			if pending, stateErr := tableIteratorCleanupPendingSafely(nested); stateErr != nil || pending {
+				return joinCleanupOnlyError{err: errors.Join(diagnostic, stateErr)}
+			}
+			it.inner = nil
+			it.pendingChildErr = nil
+			it.skipChildCloseOnce = false
+			return nil
 		}
 	}
 	// A child may explicitly report retained cleanup state without exposing
