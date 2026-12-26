@@ -55,7 +55,7 @@ func TestFilterProjectDistinctFusesAndPreservesProjectedSemantics(t *testing.T) 
 	if plan.Operation != "Distinct" || len(plan.Children) != 1 ||
 		plan.Children[0].Operation != "Filter" ||
 		len(plan.Children[0].Children) != 1 ||
-		plan.Children[0].Children[0].Operation != "Project" {
+		plan.Children[0].Children[0].Operation != "SelectColumns" {
 		t.Fatalf("unexpected logical plan: %#v", plan)
 	}
 	if opened != 0 {
