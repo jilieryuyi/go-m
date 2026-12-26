@@ -38,5 +38,6 @@
 - [x] Preserve a concrete error returned by the final Close attempt even when it settles a previously pure synthetic EOF handoff; add the regression to the existing iterator test file.
 - [x] Keep fused-filter child-reference ownership visible until detachment; classify wrapped cleanup-only EOF payloads independently of their outer wrapper; exclude pending attempt-local child Close diagnostics from TransformRows' stable waiter error.
 - [x] Extend transitive ownership reporting to validating and unfused Filter wrappers: an attached child reference remains owned until the wrapper's Close detaches it, even if the leaf reports no internal cleanup state.
+- [x] Apply the attached-child ownership rule to the remaining same-file wrappers: Project→Filter, Filter→Project, Transform, Project→Distinct, and Distinct.
 - [ ] Run gofmt, the focused validator EOF regressions, adjacent Window/fused cleanup tests, and the local full suite; ignore all CI results.
 - Status: 5/6 checkpoints complete (83%); fused cleanup-state probes now distinguish ownership references from real child cleanup, focused/local executable validation remains pending. No test pass claimed.
