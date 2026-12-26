@@ -48,6 +48,49 @@ func TestCloseHelperDoesNotCacheDetachedChildTerminalCause(t *testing.T) {
 	}
 }
 
+
+func TestCloseHelperRetriesRecoveredLocalGroupRefundWithoutCachingHistory(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 10, 1024)
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(64); err != nil {
+		t.Fatal(err)
+	}
+	if !ctx.releaseBytes(64) {
+		t.Fatal("failed to inject retained-reservation accounting inconsistency")
+	}
+
+	child := &localGroupStreamingIterator{retainedReservation: reservation}
+	var childIterator TableRowIterator = child
+	var cachedCloseErr error
+
+	firstAttemptErr := closeTableIteratorOnceAttempt(&childIterator, &cachedCloseErr)
+	if firstAttemptErr == nil || !errors.Is(firstAttemptErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first close attempt = %v, want retained-resource cleanup failure", firstAttemptErr)
+	}
+	if childIterator != child {
+		t.Fatal("LocalGroup child was detached while its reservation refund remained pending")
+	}
+	if cachedCloseErr != nil {
+		t.Fatalf("cached CloseError = %v, want retryable refund to remain attempt-local", cachedCloseErr)
+	}
+
+	if err := ctx.consumeBytes(64); err != nil {
+		t.Fatalf("repair reservation accounting: %v", err)
+	}
+	if attemptErr := closeTableIteratorOnceAttempt(&childIterator, &cachedCloseErr); attemptErr != nil {
+		t.Fatalf("retry close attempt = %v, want successful cleanup", attemptErr)
+	}
+	if childIterator != nil {
+		t.Fatal("LocalGroup child was not detached after successful refund retry")
+	}
+	if cachedCloseErr != nil {
+		t.Fatalf("cached CloseError = %v, want recovered refund history excluded from parent", cachedCloseErr)
+	}
+	if diagnostic := child.tableIteratorRecoveredCloseDiagnostic(); diagnostic == nil {
+		t.Fatal("LocalGroup did not retain its recovered refund history for direct diagnostic inspection")
+	}
+}
+
 func TestTableExecutionStatsFinishCapturesDeferredCloseError(t *testing.T) {
 	stats := newTableExecutionStats()
 	readErr := errors.New("deferred stats read failure")
