@@ -3273,6 +3273,7 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 				// clears the previous Next-close provenance before descending.
 				const maxEOFCleanupRetries = 64
 				var retryErr error
+				cleanupComplete := false
 				for attempt := 0; attempt < maxEOFCleanupRetries; attempt++ {
 					retryErr = invokeTableIteratorClose(iterator)
 					pending, stateErr := tableIteratorCleanupPendingSafely(iterator)
@@ -3287,6 +3288,7 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 						if retryErr != nil {
 							return nil, reservation, statsSnapshot, errors.Join(err, fmt.Errorf("table iterator EOF cleanup retry: %w", retryErr))
 						}
+						cleanupComplete = true
 						break
 					}
 					if attempt == maxEOFCleanupRetries-1 {
@@ -3296,6 +3298,9 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 							retryErr,
 						)
 					}
+				}
+				if cleanupComplete {
+					break
 				}
 			}
 			return nil, reservation, statsSnapshot, err
