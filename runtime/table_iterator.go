@@ -1414,7 +1414,16 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 		}
 		if err != nil {
 			var cleanupOnlyErr joinCleanupOnlyError
-			if errors.As(err, &cleanupOnlyErr) {
+			cleanupOnly := errors.As(err, &cleanupOnlyErr)
+			// Retained-resource cleanup diagnostics can cross a closed nested
+			// Validator boundary without preserving the internal cleanup-only
+			// wrapper. The sentinel itself is sufficient to keep EOF cleanup
+			// retryable and to advance a nested validator's retained child.
+			if !cleanupOnly && errors.Is(err, ErrTableRetainedResourceCleanup) {
+				err = joinCleanupOnlyError{err: err}
+				cleanupOnly = true
+			}
+			if cleanupOnly {
 				it.deferChildCloseAfterAttempt(err)
 				if it.skipChildCloseOnce {
 					// The child already attempted Close during this Next demand.
