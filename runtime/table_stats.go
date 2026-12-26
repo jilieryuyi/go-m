@@ -754,18 +754,23 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 		child = it.inner
 	case *distinctTableIterator:
 		local = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
-		if !it.tableIteratorCleanupPending() {
-			// Once cleanup is complete, retain the final child and resource
-			// diagnostics. While an owner remains pending, these fields may
-			// still describe only the latest failed retry attempt.
+		// A detached child has finished its Close attempt, so its diagnostic
+		// is permanent even if Distinct still owns an independent reservation
+		// or comparer cleanup retry. Resource-release errors remain
+		// attempt-local until every cleanup owner has completed.
+		if it.inner == nil {
 			local = appendTableIteratorCloseError(local, it.pendingChildErr)
+		}
+		if !it.tableIteratorCleanupPending() {
 			local = appendTableIteratorCloseError(local, it.resourceReleaseErr)
 		}
 		child = it.inner
 	case *projectDistinctTableIterator:
 		local = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
-		if !it.tableIteratorCleanupPending() {
+		if it.inner == nil {
 			local = appendTableIteratorCloseError(local, it.pendingChildErr)
+		}
+		if !it.tableIteratorCleanupPending() {
 			local = appendTableIteratorCloseError(local, it.distinct.resourceReleaseErr)
 		}
 		child = it.inner
