@@ -1151,7 +1151,9 @@ func (it *validatingTableIterator) finish(err error) error {
 				// validator's child Close was actually attempted. Keep the
 				// caller-visible marker while allowing the first explicit Close
 				// to reach the retained child instead of consuming a phantom skip.
-				it.closeAttemptedFromNext = true
+				// This is a published handoff, not evidence that child Close ran.
+				// Keep closeAttemptedFromNext false so an owning parent reaches
+				// the retained child on its first explicit cleanup boundary.
 				return joinCleanupOnlyError{err: it.pendingChildErr}
 			}
 		}
