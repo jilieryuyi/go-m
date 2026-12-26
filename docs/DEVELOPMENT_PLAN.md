@@ -1,3 +1,12 @@
+### P10-3665 — Preserve the first explicit LocalGroup child-close deferral (2026-12-26)
+
+- [x] Trace the Group → Filter → Project → Distinct source-close count regression to LocalGroup's explicit Close marker handling.
+- [x] Confirm the bug: the first explicit Close after a Next-triggered Close cleared descendant `closeAttemptedFromNext` markers before LocalGroup checked whether the child had already attempted Close. This bypassed the one-shot deferral and immediately invoked source Close a second time.
+- [x] Change LocalGroup to clear descendant markers only when retrying after its own prior `deferredChildCloseOnce` boundary. The first explicit Close now observes the descendant marker and defers; the following explicit Close clears stale markers and performs the retry.
+- [x] Remove the now-obsolete local marker variable to keep the change compile-safe.
+- [ ] Verify `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` and adjacent LocalGroup/Group/Distinct retry tests, then run full `go test ./... -json -timeout=300s` on the exact main SHA. Keep coverage in existing test files; ignore CI.
+- Status: 4/5 checkpoints (80%). Source-level root cause fixed; runtime validation pending. GitHub-only workspace cannot execute gofmt or Go tests; no test pass claimed.
+
 ### P10-3664 — Preserve published LocalGroup refund diagnostics without replaying source Close (2026-12-26)
 
 - [x] Re-read the three newly reported regressions and current LocalGroup lifecycle implementation from remote `main`.
