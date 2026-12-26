@@ -9,6 +9,7 @@
 - [x] Add a nested validating → fused Distinct → validating → source ownership-chain case to verify the retry clears deferrals and detaches every completed owner.
 - [x] Add an end-to-end nested-validator EOF test that exercises Next → cleanup-only diagnostic → explicit EOF retry against a nil-but-pending source Close.
 - [x] Exercise both fused Distinct orders end to end through validating → fused → validating → source, using consecutive public Close calls to verify the deferred boundary and the retry that finally reaches the source.
+- [x] Add an `ExecuteTablePlan` materialization regression for both fused Distinct orders, with a nested validating source whose first nil Close still reports pending cleanup; assert materialization reaches clean EOF and closes the source on retry.
 - [ ] Run the two reported fused tests, the reported ExecuteTablePlan test, adjacent Distinct/Materialize/validator cleanup tests, and then the full local Go suite. Ignore CI.
 - Status: 5/6 checkpoints (83%). EOF retry-boundary fix and expanded public-root regression are committed; executable Go verification remains pending because this GitHub-only session cannot run the repository's Go toolchain. No test pass claimed.
 
