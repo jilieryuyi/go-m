@@ -4098,3 +4098,14 @@
 - [ ] Add a focused regression in `runtime/table_iterator_test.go` for the actual failing context setup, then fix only the proven stale-cache or budget-admission defect.
 - [ ] Run focused tests, gofmt, and `go test ./...` locally; unavailable in this GitHub-only session. No pass claimed; CI ignored.
 - Status: 3/6 checkpoints complete (50%); source topology clarified, exact failing setup still absent.
+
+
+### P10-3574 — Reconcile stale reservation-handoff regression and failure snapshot (2026-12-26)
+
+- [x] Compare all three reported failing test names and assertions with the checked-in main branch.
+- [x] Fix `TestDistinctFallbackIndexSurvivesContextTransferFailureAndRetry` to assert token-preserving handoff: the reservation pointer remains identical, its owner changes to the retry context, and its live byte balance remains positive.
+- [x] Confirm the reported StreamJoin test name is stale: current main uses `TestStreamJoinTransfersIndependentReservationOwnersAtomicallyAndRetries`, whose failed aggregate transfer expects source=32/destination=0 because all three owners (96 bytes total) must fit atomically into a 40-byte destination.
+- [x] Confirm the reported SelectRows test body does not match current main: the checked-in test retries with a one-Value-slot budget and a pre-normalized `sliceTableIterator`; it does not set up a 384-byte retry context.
+- [ ] Obtain the exact failing worktree HEAD and complete test body/diff for the SelectRows 384+64 report before changing runtime accounting.
+- [ ] Run focused tests and `go test ./...` locally; unavailable in this GitHub-only session. No pass claimed; CI ignored.
+- Status: 4/6 checkpoints complete (67%); one stale Distinct assertion corrected, two reports remain tied to a different source snapshot.
