@@ -53,12 +53,19 @@ func (it *windowTableIterator) finish(err error) error {
 		closeErr = removeTableIteratorCloseCause(it.closeErr, terminalErr)
 	}
 	if cleanupOnly {
-		// A successful retry resolves the child's deferred EOF cleanup. If the
-		// child remains attached or Close reports a new failure, retain that
-		// current diagnostic as cleanup-only so callers can retry Close.
-		it.closeErr = closeErr
-		if closeErr != nil {
-			return joinCleanupOnlyError{err: closeErr}
+		// Keep attempt-local failures out of closeErr: a later explicit Close
+		// can repair them, and the successful retry must not replay stale
+		// history. closeTableIteratorOnceAttemptWithNestedStats records only
+		// completed child diagnostics in it.closeErr; pendingChildErr remains
+		// the retryable result for this attempt.
+		durableCloseErr := joinTableIteratorCloseErrors(
+			childCloseErr,
+			removeTableIteratorCloseCause(it.closeErr, terminalErr),
+		)
+		it.closeErr = durableCloseErr
+		cleanupErr := joinTableIteratorCloseErrors(durableCloseErr, pendingChildErr)
+		if cleanupErr != nil {
+			return joinCleanupOnlyError{err: cleanupErr}
 		}
 		return nil
 	}
