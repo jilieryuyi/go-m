@@ -5781,3 +5781,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Updated `runtime/table_window.go`: successful row exhaustion now returns the source cleanup error from `finish(nil)`; a primary read error still takes precedence and remains the Next result. LastN retains its closeErr/pendingChildErr fields so explicit Close and IterateWithStats can still report the cleanup cause.
 - Commit: `e036c2d`.
 - The RenameColumns and TransformColumns diagnostics still show the previous 224-byte and 368-byte expectations. The current main versions contain additional raw-checkpoint assertions and the corrected 361-byte expectation; those failures should be rerun only after syncing the local checkout to current main. No local Go tests/gofmt run here; CI ignored.
+
+
+## 2026-12-26 continuation — refund validator index on raw normalization failure
+
+- Static tracing found the missing transition in `validatingTableIterator.next`: when its own row normalization failed transiently, it released only nested caches (`it.inner`) and retained its own 128-byte schema index, even though `pendingRowNormalized` was still false. Parent cleanup could not reliably be the sole owner of this refund boundary.
+- Changed the transient normalization-failure branch to call `it.releaseTransientCaches()` on itself. That method releases this validator's index only for a raw pending row, preserves index+reservation for a normalized pending checkpoint, and then recursively releases child caches.
+- Strengthened the existing `TestLazyRenameColumnsRetriesPendingRowAfterByteBudgetFailure` to require the expected outer validating wrapper and assert that a raw pending row has no row reservation, schema-index token, or cached column index. No new test file.
+- Commits: `7163feb` (runtime fix), `242667d` (regression assertions).
+- Local Go tests and gofmt have not been run in this GitHub-only session; the 96-byte balance and cross-context retry remain unverified. CI ignored.
