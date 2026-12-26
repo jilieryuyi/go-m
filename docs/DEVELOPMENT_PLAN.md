@@ -1,3 +1,10 @@
+### P10-3731 — restore validating iterator function terminator (2026-12-27)
+
+- [x] Fixed the compile-blocking EOF syntax error in runtime/table_iterator.go by restoring the missing closing brace for validatingTableIterator.finish.
+- [x] Committed directly to main as e2dee4f8e60c83b434a1ba342c3d706bb8f3582d.
+- [ ] Re-run go test ./... -json -timeout=300s locally; this GitHub editing session cannot execute the repository test suite, so compilation and runtime regressions remain unverified here.
+- Status: syntax repair committed; no test-pass claim. Continue the P10-3730 trace-first investigation after confirming the test checkout contains this commit.
+
 ### P10-3730 — unchanged 289-failure checkpoint and trace-first investigation (2026-12-27)
 
 - [x] Confirmed the reported 289-failure run still reproduces the same three named assertions; this is not evidence that the latest main commits were included in the tested checkout.
