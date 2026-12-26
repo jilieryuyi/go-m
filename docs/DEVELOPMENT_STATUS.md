@@ -431,3 +431,10 @@ Inspected the exact test fixture and assertions in `runtime/table_join_cancel_cl
 Audited every production call site of `clearTableIteratorCloseAttemptedFromNext` in the current `main` snapshot: EOF cleanup retry, GroupLazy's Next-owned Close handoff, LocalGroup's explicit retry boundary, Validator's later explicit retry, and both fused Distinct Close paths. In each path, clearing LocalGroup's own one-shot marker and recursively clearing its retained `inner` chain is consistent with starting a fresh explicit cleanup attempt. LocalGroup's retained cleanup child is `inner`; it has no separate `sourceIterator` field. No additional production change was justified by this audit.
 
 The three P10-3773 targeted tests, adjacent runtime tests, `gofmt`, and full `go test ./... -json -timeout=300s` remain unexecuted because this GitHub source-editing interface has no local Go execution environment. No test pass is claimed; CI remains intentionally ignored.
+
+
+## 2026-12-27 — P10-3773 recursive provenance regression coverage
+
+Extended `TestLocalGroupCloseAttemptProvenanceIsIndependentOfPendingDiagnostic` so it arms both `localGroupStreamingIterator.closeAttemptedFromNext` and the retained StreamJoin's `leftCloseAttemptedFromNext`, invokes `clearTableIteratorCloseAttemptedFromNext`, and asserts that neither marker remains armed. This directly covers the recursive descendant-clearing behavior added in commit `0dd0724b96fe3c15d367f0a76c0e6598f279b16b`.
+
+Test commit: `84a5a79b8242c4051029011301085ed026f791d2`. The test has not been executed here; targeted and full local Go verification remain outstanding. No pass is claimed; CI remains ignored.
