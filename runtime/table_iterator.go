@@ -1896,11 +1896,8 @@ func (it *validatingTableIterator) Close() error {
 		// let the retained owner receive its retry now.
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	} else if it.terminalErr != nil || it.pendingChildErr != nil {
-		// A caller-driven Close after a deferred Next/finish handoff is a
-		// distinct retry boundary. Clear both this validator's one-shot skip
-		// and descendant Next-close provenance so the retained owner is
-		// actually reached instead of consuming the same deferral again.
-		it.skipChildCloseOnce = false
+		// A later explicit Close is a fresh retry boundary. Clear descendant
+		// Next-close provenance so the retained cleanup owner is reached now.
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	}
 	// Explicit Close is a fresh cleanup attempt. A previous snapshot may contain
