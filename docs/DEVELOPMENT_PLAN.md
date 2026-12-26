@@ -1,3 +1,10 @@
+### P10-3693 — Traverse Group terminal causes independently from cleanup history (2026-12-26)
+
+- [x] Add stable terminal-error traversal for GroupLazy and LocalGroup owners, preferring an attached child's stable operation cause and excluding the owner's separately tracked Close diagnostic.
+- [x] Add a focused regression in the existing `runtime/table_iterator_test.go` to cover both Group iterator owner types without introducing another test file.
+- [ ] Verify the Group/validating retry regressions and nested owner error-propagation cases, then run adjacent lifecycle tests and full local Go tests. Ignore CI.
+- Status: 2/3 checkpoints (67%). Source and regression test committed; Go test execution unavailable because the repository checkout is not present in this runtime and network access is blocked. No test pass claimed.
+
 ### P10-3692 — Advance terminal Close retries at the caller boundary (2026-12-26)
 
 - [x] Make LocalGroup's first caller-issued Close retry a source whose Close failed during terminal Next, rather than replaying the stale attempt diagnostic without touching the source.
