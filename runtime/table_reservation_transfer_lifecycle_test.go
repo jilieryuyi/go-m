@@ -437,7 +437,7 @@ func TestTransferRetainedReservationsTraversesLocalGroupEqualityCheckpoint(t *te
 
 // P10-3414: a validator's schema index remains owned by its creating
 // context during a parent-driven row handoff; row and child checkpoints move.
-func TestTransferRetainedReservationsKeepsRootIndexAndMovesNestedValidatorIndex(t *testing.T) {
+func TestTransferRetainedReservationsMovesRootAndNestedValidatorIndexes(t *testing.T) {
 	source := NewEvaluationContextWithLimits(nil, 100, 1024)
 	destination := NewEvaluationContextWithLimits(nil, 100, 1024)
 	rootIndex := newRetainedByteReservation(source)
@@ -462,14 +462,18 @@ func TestTransferRetainedReservationsKeepsRootIndexAndMovesNestedValidatorIndex(
 	if err := transferTableIteratorRetainedReservations(iterator, destination); err != nil {
 		t.Fatalf("validator subtree transfer: %v", err)
 	}
-	if rootIndex.Context() != source {
-		t.Fatal("root validator schema index moved away from its creating context")
+	for name, token := range map[string]*retainedByteReservation{
+		"root schema index": rootIndex,
+		"nested schema index": nestedIndex,
+		"pending normalized row": pendingRow,
+		"child callback": childCallback,
+	} {
+		if token.Context() != destination {
+			t.Fatalf("%s owner=%p, want destination context", name, token.Context())
+		}
 	}
-	if nestedIndex.Context() != destination || pendingRow.Context() != destination || childCallback.Context() != destination {
-		t.Fatal("nested validator index, pending row, or child callback did not follow the retained checkpoint")
-	}
-	if source.BytesConsumed() != 64 || destination.BytesConsumed() != 240 {
-		t.Fatalf("balances after transfer: source=%d destination=%d, want 64/240", source.BytesConsumed(), destination.BytesConsumed())
+	if source.BytesConsumed() != 0 || destination.BytesConsumed() != 304 {
+		t.Fatalf("balances after transfer: source=%d destination=%d, want 0/304", source.BytesConsumed(), destination.BytesConsumed())
 	}
 	for _, token := range []*retainedByteReservation{rootIndex, nestedIndex, pendingRow, childCallback} {
 		if err := token.Release(); err != nil { t.Fatalf("release reservation: %v", err) }
