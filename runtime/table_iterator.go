@@ -653,6 +653,41 @@ func tableIteratorCleanupPendingSafely(iterator TableRowIterator) (pending bool,
 	return cleanup.tableIteratorCleanupPending(), nil
 }
 
+// retryTableIteratorEOFCleanup advances distinct Close boundaries until an
+// iterator reports that it no longer owns cleanup state. EOF is durable, so
+// attempt-local failures may be superseded by a later successful retry; a
+// completed Close diagnostic or an unobservable/panicking cleanup state is
+// still returned to the caller.
+func retryTableIteratorEOFCleanup(iterator TableRowIterator, initialErr error) error {
+	const maxEOFCleanupRetries = 64
+	var retryErr error
+	for attempt := 0; attempt < maxEOFCleanupRetries; attempt++ {
+		retryErr = invokeTableIteratorClose(iterator)
+		pending, stateErr := tableIteratorCleanupPendingSafely(iterator)
+		if stateErr != nil {
+			return errors.Join(
+				initialErr,
+				fmt.Errorf("table iterator EOF cleanup state: %w", stateErr),
+				retryErr,
+			)
+		}
+		if !pending {
+			if retryErr != nil {
+				return errors.Join(initialErr, fmt.Errorf("table iterator EOF cleanup retry: %w", retryErr))
+			}
+			return nil
+		}
+		if attempt == maxEOFCleanupRetries-1 {
+			return errors.Join(
+				initialErr,
+				fmt.Errorf("table iterator EOF cleanup remains pending after %d retries", maxEOFCleanupRetries),
+				retryErr,
+			)
+		}
+	}
+	return errors.Join(initialErr, retryErr)
+}
+
 // retainTableIteratorAfterCloseFailure reports whether a child that just failed
 // Close must stay owned for a later retry. A panic is a one-shot diagnostic,
 // not proof that cleanup completed: consult the optional cleanup-state signal
@@ -3267,45 +3302,21 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 			// do not fail a completed snapshot for a retryable EOF-only marker.
 			var cleanupOnlyErr joinCleanupOnlyError
 			if errors.As(err, &cleanupOnlyErr) {
-				// One explicit Close can advance only the nearest deferred owner
-				// in a deeply nested iterator chain. Keep issuing distinct cleanup
-				// boundaries while the root still owns descendants; each Close
-				// clears the previous Next-close provenance before descending.
-				const maxEOFCleanupRetries = 64
-				var retryErr error
-				cleanupComplete := false
-				for attempt := 0; attempt < maxEOFCleanupRetries; attempt++ {
-					retryErr = invokeTableIteratorClose(iterator)
-					pending, stateErr := tableIteratorCleanupPendingSafely(iterator)
-					if stateErr != nil {
-						return nil, reservation, statsSnapshot, errors.Join(
-							err,
-							fmt.Errorf("table iterator EOF cleanup state: %w", stateErr),
-							retryErr,
-						)
-					}
-					if !pending {
-						if retryErr != nil {
-							return nil, reservation, statsSnapshot, errors.Join(err, fmt.Errorf("table iterator EOF cleanup retry: %w", retryErr))
-						}
-						cleanupComplete = true
-						break
-					}
-					if attempt == maxEOFCleanupRetries-1 {
-						return nil, reservation, statsSnapshot, errors.Join(
-							err,
-							fmt.Errorf("table iterator EOF cleanup remains pending after %d retries", maxEOFCleanupRetries),
-							retryErr,
-						)
-					}
+				if cleanupErr := retryTableIteratorEOFCleanup(iterator, nil); cleanupErr != nil {
+					return nil, reservation, statsSnapshot, errors.Join(err, cleanupErr)
 				}
-				if cleanupComplete {
-					break
-				}
+				break
 			}
 			return nil, reservation, statsSnapshot, err
 		}
 		if !ok {
+			// Some adapters complete their EOF transition before the root
+			// validator observes it. Drain cleanup here as well as in the
+			// cleanup-only Next-error path; the deferred Close below is only a
+			// final safety net, not the retry protocol.
+			if cleanupErr := retryTableIteratorEOFCleanup(iterator, nil); cleanupErr != nil {
+				return nil, reservation, statsSnapshot, cleanupErr
+			}
 			break
 		}
 		if err := reservation.Reserve(24); err != nil {
