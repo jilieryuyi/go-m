@@ -936,7 +936,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 			it.candidateEquality == nil && !tableIteratorHasRetryableNextError(it.inner) {
 			it.closeCallFromNext = true
 			closeErr := it.Close()
-		if closeErr != nil {
+			if closeErr != nil {
 				it.closeAttemptedFromNext = true
 				return Value{}, false, errors.Join(err, closeErr)
 			}
@@ -1035,7 +1035,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 			it.done = true
 			it.closeCallFromNext = true
 			closeErr := it.Close()
-		if closeErr != nil {
+			if closeErr != nil {
 				it.closeAttemptedFromNext = true
 				return Value{}, false, closeErr
 			}
