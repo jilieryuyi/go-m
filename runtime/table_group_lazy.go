@@ -1097,6 +1097,10 @@ func (it *localGroupStreamingIterator) tableIteratorRecoveredCloseDiagnostic() e
 	return it.recoveredReservationReleaseDiagnostic()
 }
 
+func (it *localGroupStreamingIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
+	return it.recoveredReservationReleaseDiagnostic()
+}
+
 func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
 	return it.inner != nil || it.candidateSourceRowPendingRelease || it.retainedReservation != nil || (it.candidateEquality != nil && it.candidateEquality.hasPendingCleanup())
 }
@@ -1228,15 +1232,9 @@ func (it *localGroupStreamingIterator) Close() error {
 	// still owned and cleanup remains retryable. Once a later Close has
 	// successfully returned that reservation, do not replay the recovered
 	// attempt as a fresh Close failure; permanent child diagnostics remain.
-	historyErr := it.reservationReleaseHistoryErr
-	terminalReservationErr := it.terminalReservationErr
-	if it.retainedReservation == nil && it.reservationReleaseErr == nil {
-		// A successful refund retry completes cleanup. Keep the original
-		// failure available through tableIteratorRecoveredCloseDiagnostic so
-		// a parent can remove its cached copy, but do not replay it as a new
-		// failure from this now-clean Close call.
-		historyErr = nil
-		terminalReservationErr = nil
-	}
-	return joinTableIteratorCloseErrors(terminalReservationErr, it.closeErr, historyErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
+	// Direct Close callers retain the original refund diagnostic even after
+	// the reservation is successfully released on retry. Parent owners use
+	// the dedicated recovered-reservation diagnostic hook below to suppress
+	// only this recovered child cause after detaching the child.
+	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, it.reservationReleaseHistoryErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
 }
