@@ -6708,3 +6708,12 @@ User-provided failures were traced to current-main source and existing regressio
 - Removed the unused `cancelOnce` member from `groupEqualityBoundaryContext`; its local `sync.Once` closure remains responsible for idempotent cancellation.
 - Correction to the previous log: commit `583b493` made limited manual layout edits but did not execute `gofmt`. No `gofmt` or Go tests have run in this environment. A clone attempt failed because `github.com` DNS resolution and direct outbound connectivity are unavailable. No test pass claimed; CI ignored.
 - Latest code commit for this follow-up: `52d697cae0c367ed23b710474f0a277705e5a342`. P10-3608 follow-up 59: source audit/helper cleanup complete (3/4, 75%); gofmt and synchronized executable verification pending. Whole-project completion estimate unchanged.
+
+
+## 2026-12-26 continuation — Group Next/Close checkpoint boundary audit (P10-3608 follow-up 60)
+
+- Traced `localGroupStreamingIterator.Next` across cancellation, retained-budget transfer, candidate key extraction, nested Equality completion, group publication, EOF, and deferred Close reporting. Transient context failures preserve the relevant checkpoint; a completed comparison is committed after the post-comparison cancellation check and its cached result advances the cursor once on retry.
+- Rechecked explicit Close after partial cleanup: nested Equality, retained reservation, and upstream iterator retain independent retryable ownership; completed diagnostics remain stable while repairable refund errors remain attempt-local.
+- No new production or test behavior defect was established by this static pass, so no speculative runtime edit was made. The consolidated retry file remains the sole Group/Equality-specific retry file; the one-purpose completion-cancel file remains deleted.
+- Environment check: `go version` is `go1.23.2` and `gofmt` is installed, but `/tmp/go-m` does not exist and `github.com` cannot be resolved. Consequently, this pass did not execute gofmt or any Go tests. No test pass claimed; CI ignored.
+- P10-3608 follow-up 60: static Next/Close audit complete (3/4, 75%); synchronized checkout, gofmt, focused tests, and full suite remain pending. Latest main HEAD before this documentation update: `72cdada391261b9535c9c118c1b4506fb846a55d`. Whole-project completion estimate unchanged.
