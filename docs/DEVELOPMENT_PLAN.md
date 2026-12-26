@@ -1,3 +1,11 @@
+### P10-3668 — Keep recovered LocalGroup refund diagnostics attempt-local (2026-12-26)
+
+- [x] Trace the three new failures to the P10-3667 change that promoted every closed-Next refund history into a durable direct-Close diagnostic.
+- [x] Remove the unconditional promotion from closed Next; retain the existing Close-time snapshot check as the narrower publication boundary.
+- [x] Remove the separate Equality-completion trigger, which incorrectly made a repaired refund appear in an Equality-only Close result.
+- [ ] Verify the reported LocalGroup refund retry cases and the earlier closed-Next diagnostic regressions; then run the full Go suite on the exact main SHA. Reuse existing tests; ignore CI.
+- Status: 3/4 (75%). Source changes committed; validation pending.
+
 ### P10-3667 — Preserve LocalGroup deferral ownership and publish refund history before retry (2026-12-26)
 
 - [x] Trace the still-repeated Source.Close to the outer validating iterator clearing LocalGroup's Next-close marker before LocalGroup can enforce its own deferral protocol.
