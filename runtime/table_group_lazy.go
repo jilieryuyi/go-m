@@ -1177,8 +1177,10 @@ func (it *localGroupStreamingIterator) Close() error {
 	// A closed-Next snapshot is an externally published cleanup diagnostic.
 	// Preserve refund history only when an explicit Close left a child cleanup
 	// pending; completed child diagnostics alone do not make refunds durable.
-	if it.closedResultErr != nil && it.reservationReleaseEverFailed &&
-		it.pendingChildErr != nil && !closedSnapshotWasNextClose {
+	if it.reservationReleaseEverFailed && !closedSnapshotWasNextClose &&
+		(it.hasCompletedEqualityDiagnostic ||
+			(it.closedResultErr != nil && it.pendingChildErr != nil &&
+				(it.inner != nil || (it.candidateEquality != nil && it.candidateEquality.hasPendingCleanup())))) {
 		// An explicit Close followed by closed Next publishes a durable
 		// refund diagnostic. A Next-triggered Close is different: its caller
 		// receives the completed row first, and the later closed-Next snapshot
@@ -1289,11 +1291,11 @@ func (it *localGroupStreamingIterator) Close() error {
 		// boundary: report the retained cleanup state without consuming the
 		// child's retry. The following explicit Close performs the retry.
 		if wasDeferredChildClose {
+			// The previous explicit Close consumed the deferral boundary.
+			// This call is the retry and must actually invoke the child Close.
 			it.deferredChildCloseOnce = false
-			_, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-			deferredErr := fmt.Errorf("%w: Group child cleanup deferred after Next-triggered close", ErrTableRetainedResourceCleanup)
-			childCleanupErr = errors.Join(stateErr, deferredErr)
-		} else if hasTableIteratorCloseAttempted(it.inner) && !it.deferredChildCloseOnce {
+		}
+		if !wasDeferredChildClose && hasTableIteratorCloseAttempted(it.inner) && !it.deferredChildCloseOnce {
 			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 			if pending {
 				// Consume exactly one LocalGroup Close call as the deferral
