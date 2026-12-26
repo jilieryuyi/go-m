@@ -1,3 +1,11 @@
+### P10-3766 — Reconcile duplicate Join provenance method against main (2026-12-27)
+
+- [x] Inspected `runtime/table_join_stream.go` directly from GitHub `main` at blob `46174f584ad3cb8abce45d272938b9434da01a35`. The method `(*streamJoinIterator).tableIteratorCloseAttempted` occurs exactly once, at line 286; there is no second declaration at or near the reported line 2096 in the current main file.
+- [x] Confirmed this is the intended provenance-backed implementation using `leftCloseAttemptedFromNext`, consistent with P10-3764. No production source edit is warranted on main: deleting or rewriting the sole correct implementation would regress EOF cleanup provenance.
+- [ ] Reconcile the failing local checkout with remote main: run `git fetch origin main`, inspect `git rev-parse HEAD` and `git rev-parse origin/main`, then ensure the tested worktree contains the latest main version of `runtime/table_join_stream.go`. If local HEAD already equals origin/main, capture both declarations with `rg -n 'func \\(it \\*streamJoinIterator\\) tableIteratorCloseAttempted' runtime/table_join_stream.go` and inspect uncommitted changes; the supplied compiler output cannot be explained by the currently fetched main blob.
+- [ ] Once the checkout is synchronized, run `gofmt -w runtime/table_join_stream.go`, the focused Join/LocalGroup EOF provenance regression, and `go test ./... -json -timeout=300s` locally. Ignore CI results and record only actual local execution.
+- Progress: 2/4 checkpoints (50%); remote-main source inspection confirms the duplicate is already absent, but local checkout reconciliation and Go validation remain pending. No test pass is claimed.
+
 ### P10-3731 — restore validating iterator function terminator (2026-12-27)
 
 - [x] Fixed the compile-blocking EOF syntax error in runtime/table_iterator.go by restoring the missing closing brace for validatingTableIterator.finish.
