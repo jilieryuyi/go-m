@@ -61,6 +61,16 @@ func (it *windowTableIterator) finish(err error) error {
 	// The nested stats snapshot and the immediate Close attempt can expose
 	// the same source error. Deduplicate equivalent causes so a single source
 	// failure keeps its original error identity for direct Next callers.
+	// A nested stats snapshot may expose the same nil-but-pending marker
+	// before the immediate Close attempt. That marker describes this retryable
+	// attempt, not a completed historical Close failure; keep it only in the
+	// pending/attempt result so a later successful explicit Close can clear it.
+	if isTableIteratorDeferredCleanupError(pendingChildErr) {
+		var deferred tableIteratorDeferredCleanupError
+		if errors.As(pendingChildErr, &deferred) {
+			childCloseErr = removeTableIteratorCloseCause(childCloseErr, deferred)
+		}
+	}
 	closeErr := appendTableIteratorCloseError(childCloseErr, pendingChildErr)
 	if closeErr == nil {
 		closeErr = removeTableIteratorCloseCause(it.closeErr, terminalErr)
