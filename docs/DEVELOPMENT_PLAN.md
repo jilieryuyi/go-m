@@ -812,3 +812,14 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Updated `runtime/table_iterator.go` so a still-owned child plus a republished `pendingChildErr` returns a cleanup-only EOF result rather than clean EOF.
 - [ ] Run both fused Distinct subtests and verify the caller sees `ErrTableRetainedResourceCleanup`, both outer/fused markers remain published, first Close does not call the leaf again, and second Close settles it.
 - Progress for this follow-up: 2/3 checkpoints (67%); static source verification only, no Go test execution.
+
+
+
+### P10-3791 — Separate synthetic EOF handoffs from concrete retained-resource failures (2026-12-27)
+
+- [x] Used the new local failures to identify two independent propagation defects in `runtime/table_iterator.go`.
+- [x] In cleanup-only propagation, explicitly mirror a fused Distinct child's still-published EOF boundary onto its owning Validator, retaining the diagnostic and marking the current Next-triggered attempt.
+- [x] In nested-validator EOF finalization, distinguish the synthetic `tableIteratorDeferredCleanupError` from a concrete retained-resource failure. The synthetic marker must advance through the nested EOF retry helper; only a concrete retained-resource result is handed back for a later explicit caller retry.
+- [ ] Run the two fused Distinct subtests and `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF` against the updated checkout.
+- [ ] Run adjacent iterator EOF cleanup regressions, gofmt, then full `go test ./... -json -timeout=300s`. CI remains ignored.
+- Progress: 3/5 checkpoints (60%). Code changes are based on the exact failing assertions and static path analysis; runtime validation is outstanding.
