@@ -1140,50 +1140,38 @@ func TestTableIteratorNestedStatsCloseErrorCapturesDistinctCleanup(t *testing.T)
 		t.Errorf("detached Condition nested CloseError = %v, unexpectedly includes terminal read error", got)
 	}
 
-	for _, build := range []struct {
-		name string
-		iterator TableRowIterator
-		readErr error
-		closeErr error
-	}{
-		{
-			name: "filter-project-distinct",
-			iterator: &filterProjectDistinctTableIterator{
-				terminalErr: errors.New("fused FilterProjectDistinct terminal read failure"),
-				pendingChildErr: errors.Join(
-					errors.New("fused FilterProjectDistinct terminal read failure"),
-					errors.New("fused FilterProjectDistinct detached child close failure"),
-				),
-				distinct: distinctTableIterator{resourceReleaseErr: errors.New("fused FilterProjectDistinct resource release failure")},
-			},
-			readErr: errors.New("fused FilterProjectDistinct terminal read failure"),
-			closeErr: errors.New("fused FilterProjectDistinct detached child close failure"),
-		},
-		{
-			name: "filter-then-project-distinct",
-			iterator: &filterThenProjectDistinctTableIterator{
-				terminalErr: errors.New("fused FilterThenProjectDistinct terminal read failure"),
-				pendingChildErr: errors.Join(
-					errors.New("fused FilterThenProjectDistinct terminal read failure"),
-					errors.New("fused FilterThenProjectDistinct detached child close failure"),
-				),
-				distinct: distinctTableIterator{resourceReleaseErr: errors.New("fused FilterThenProjectDistinct resource release failure")},
-			},
-			readErr: errors.New("fused FilterThenProjectDistinct terminal read failure"),
-			closeErr: errors.New("fused FilterThenProjectDistinct detached child close failure"),
-		},
-	} {
-		t.Run(build.name, func(t *testing.T) {
-			got := tableIteratorNestedStatsCloseError(build.iterator)
-			if !errors.Is(got, build.closeErr) {
+	for _, name := range []string{"filter-project-distinct", "filter-then-project-distinct"} {
+		t.Run(name, func(t *testing.T) {
+			readErr := errors.New(name + " terminal read failure")
+			closeErr := errors.New(name + " detached child close failure")
+			resourceErr := errors.New(name + " resource release failure")
+			var iterator TableRowIterator
+			switch name {
+			case "filter-project-distinct":
+				iterator = &filterProjectDistinctTableIterator{
+					terminalErr: readErr,
+					pendingChildErr: errors.Join(readErr, closeErr),
+					distinct: distinctTableIterator{resourceReleaseErr: resourceErr},
+				}
+			case "filter-then-project-distinct":
+				iterator = &filterThenProjectDistinctTableIterator{
+					terminalErr: readErr,
+					pendingChildErr: errors.Join(readErr, closeErr),
+					distinct: distinctTableIterator{resourceReleaseErr: resourceErr},
+				}
+			}
+			got := tableIteratorNestedStatsCloseError(iterator)
+			if !errors.Is(got, closeErr) {
 				t.Errorf("nested CloseError = %v, want detached child close error", got)
 			}
-			if errors.Is(got, build.readErr) {
+			if errors.Is(got, readErr) {
 				t.Errorf("nested CloseError = %v, unexpectedly includes terminal read error", got)
 			}
+			if !errors.Is(got, resourceErr) {
+				t.Errorf("nested CloseError = %v, want distinct resource release error", got)
+			}
 		})
-	}
-}
+	}}
 
 func TestTableIterateWithStatsCapturesLastNPendingChildCloseError(t *testing.T) {
 	closeErr := errors.New("LastN source close failed")
