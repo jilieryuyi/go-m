@@ -4232,3 +4232,10 @@
 - [x] 保留两行/多行 Materialize 峰值预算的数值和原有测试语义，不增加测试文件。
 - [ ] 请在包含本提交的 main HEAD 上重新拉取后执行 gofmt、目标测试及完整 `go test ./... -json -timeout=300s`。当前工具会话无法执行 Go；不宣称通过，忽略 CI。
 - Status: 2/3 checkpoints complete (67%); local compile/runtime verification pending. Commit: `9027db43632cf608487290e927f41ef9963375f4`.
+
+### P10-3589 — 核对 Materialize 编译错误与 main 源码一致性（2026-12-26）
+
+- [x] 重新读取 main 的 `runtime/table_iterator_test.go`，确认第 6013 行是 `multiRowPeakBudget := peakBudget`，第 6014 行是独立的 `multiRowPeakBudget += resultRowSlotBytes`；当前 main 文件中不存在诊断所称的 `peakBudget + resultRowSlotBytes` 常量表达式。
+- [x] 确认文件内容 SHA 为 `0413023abb5a7dae8c0037d4f372a884c790c9d2`，与修复提交 `9027db43632cf608487290e927f41ef9963375f4` 一致。
+- [ ] 需要将本地工作树更新到包含 `9027db4` 的 main HEAD 后重新编译；若仍报错，请提供 `git rev-parse HEAD` 与该测试函数 6005–6020 行的实际内容，以定位是否为另一工作树或未同步文件。
+- Status: 2/3 checkpoints complete (67%); source mismatch identified, local rebuild pending.
