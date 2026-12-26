@@ -477,9 +477,10 @@ func TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure(t *testing.
 	if baseline < 0 {
 		t.Fatalf("owner usage=%d smaller than retained total=%d", owner.BytesConsumed(), total)
 	}
-	// The validating iterators around each Group (including the leaf source
-	// validator) independently retain schema-index reservations. They are
-	// part of the same nested Close cleanup, not unrelated baseline usage.
+	// Only validators that normalize rows own schema-index reservations.
+	// Some nested sources publish already-normalized rows and deliberately
+	// skip that cache; account for the tokens that actually exist rather than
+	// requiring every wrapper layer to allocate an identical index.
 	validators := []*validatingTableIterator{
 		iterator.(*validatingTableIterator),
 		outer.inner.(*validatingTableIterator),
@@ -488,8 +489,14 @@ func TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure(t *testing.
 	}
 	var schemaTotal int64
 	for i, validator := range validators {
+		if !validator.normalizeRows {
+			if validator.indexReservation != nil {
+				t.Fatalf("validation layer %d has schema reservation despite normalized-row source", i)
+			}
+			continue
+		}
 		if validator.indexReservation == nil || validator.indexReservation.Bytes() <= 0 {
-			t.Fatalf("validation layer %d has no schema reservation", i)
+			t.Fatalf("normalizing validation layer %d has no schema reservation", i)
 		}
 		if validator.indexReservation.Context() != owner {
 			t.Fatalf("validation layer %d schema owner=%p, want shared owner %p", i, validator.indexReservation.Context(), owner)
