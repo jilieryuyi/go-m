@@ -1366,7 +1366,11 @@ func (it *validatingTableIterator) Close() error {
 	if it.skipChildCloseOnce {
 		it.skipChildCloseOnce = false
 	} else {
-		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+		// Capture cleanup-only diagnostics from nested operator wrappers
+		// before a completed child is detached. The validating iterator is
+		// commonly the public root, so using the plain close helper here
+		// would otherwise discard Window/Filter/Project source CloseError.
+		it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
 	}
 	aggregate := aggregateTableIteratorClosedResult(
 		it.terminalErr,
