@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"math/rand"
 	"reflect"
-	"testing"\n\t"strings"
+	"testing"
+	"strings"
 )
 
 // P7-913 uses fixed seeds so randomized pipeline coverage is reproducible.
