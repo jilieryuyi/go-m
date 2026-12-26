@@ -229,3 +229,11 @@
 - Updated those probes to report pending ownership while `inner != nil`, preserving all existing working-set, row, distinct-index, callback-reservation, and child-state checks. This aligns all composed wrappers in this file with Validator, Filter, and fused Filter. Existing Close methods detach children through the shared close helper; no test assertions were weakened and no new test file was added.
 - Implementation commit: `5fa84890dca8d21c7e92ee975f23681584d636c2`.
 - P10-3729 remains 5/6 (83%). No gofmt or local Go tests were run; the ownership-probe sweep is not locally verified. CI results are ignored.
+
+
+## 2026-12-27 — P10-3729 follow-up: deferred and fused wrapper ownership
+
+- Continued the repository-wide ownership-probe audit into `runtime/table_pipeline_fusion.go`. Three additional wrappers retained `inner` while reporting no pending cleanup whenever the child's own probe was clear: `deferredTableIterator`, `filterProjectDistinctTableIterator`, and `filterThenProjectDistinctTableIterator`.
+- Their probes now include `it.inner != nil`. This is important for deferred EOF wrappers (which must continue to expose the child owner until Close detaches it) and for both fusion orders, whose Close paths may deliberately retain the child while a source-row refund or Next-triggered deferral is pending.
+- Implementation commit: `f696b990a9f57c01d51ab005d6ee747a06366b7f`. Existing runtime ownership/EOF tests remain the regression coverage; no new test file and no weakened expectations.
+- P10-3729 remains 5/6 (83%). No gofmt or local Go tests were run in this GitHub-only session; this change is not locally verified. CI results are ignored.
