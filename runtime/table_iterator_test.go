@@ -11859,3 +11859,30 @@ func TestWindowCleanEOFRetainsPendingChildAsCleanupOnly(t *testing.T) {
 	}
 }
 
+func TestClosedValidatingNextPreservesCleanupOnlyForPendingDeferredChild(t *testing.T) {
+	// The nested validator has already detached its leaf, but the deferred
+	// wrapper still owns that closed validator until its own Close boundary
+	// is advanced. This is the state that a closed Next must classify as
+	// cleanup-only so Materialize can invoke retryTableIteratorEOFCleanup.
+	nested := &validatingTableIterator{closed: true}
+	deferred := &deferredTableIterator{inner: nested}
+	root := &validatingTableIterator{
+		inner:           deferred,
+		closed:          true,
+		pendingChildErr: fmt.Errorf("%w: child cleanup remains pending", ErrTableRetainedResourceCleanup),
+	}
+
+	_, ok, err := root.Next(NewEvaluationContext())
+	var cleanupOnly joinCleanupOnlyError
+	if ok || !errors.As(err, &cleanupOnly) || !errors.Is(err, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("closed Next()=(ok=%t, err=%v), want cleanup-only retained-resource diagnostic", ok, err)
+	}
+
+	if err := retryTableIteratorEOFCleanup(root, err); err != nil {
+		t.Fatalf("retryTableIteratorEOFCleanup()=%v, want deferred ownership to settle", err)
+	}
+	if deferred.inner != nil || root.tableIteratorCleanupPending() {
+		t.Fatalf("cleanup ownership remains: deferred child attached=%t root pending=%t, want false/false",
+			deferred.inner != nil, root.tableIteratorCleanupPending())
+	}
+}
