@@ -4526,3 +4526,12 @@
 - [ ] Run TestLocalGroupDoesNotCommitLazyCandidateKeyWhenEvaluationCancels, adjacent Local Group cancellation/retry tests, all three P10-3608 supplied regressions, Group/Join cleanup tests, gofmt, and full go test ./... -json -timeout=300s against current main. The GitHub-only workspace has no Go execution facility; no runtime pass is claimed. Ignore CI.
 - Status: source correction committed and statically reviewed; runtime verification pending (4/5 checkpoints, 80%).
 - Commit: 48553dd3abd25e88d121d2fe6c92995f836337ff.
+
+### P10-3608 follow-up 3 — make the lazy-thunk/cursor split an explicit regression contract (2026-12-26)
+
+- [x] Extend the existing runtime/table_group_source_cancel_retry_test.go regression to retain the key Thunk handle.
+- [x] Assert that after the callback cancels the host context, candidateKeyIndex remains 0 while the successfully returned key Thunk is already ThunkCompleted.
+- [x] Preserve the existing retry assertion that the lazy key callback runs exactly once; no new test file and no weakened assertions.
+- [ ] Run the focused cancellation test, all P10-3608 Group regressions, adjacent Group/Join cleanup tests, gofmt, and full go test ./... -json -timeout=300s. Runtime execution is unavailable in this GitHub-only session; no test pass is claimed. Ignore CI.
+- Status: regression contract strengthened and committed; runtime verification pending (3/4 checkpoints, 75%).
+- Commit: 781c78964877e46bac9678dc2cfdda0a09647303.
