@@ -188,8 +188,8 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			add(token)
 		}
 	}
-	var visit func(TableRowIterator, bool)
-	visit = func(current TableRowIterator, root bool) {
+	var visit func(TableRowIterator)
+	visit = func(current TableRowIterator) {
 		switch it := current.(type) {
 		case *validatingTableIterator:
 			// A resumed cursor may be used with a different EvaluationContext.
@@ -200,30 +200,30 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			add(it.pendingRowReservation)
 			add(it.publishedRowReservation)
 			add(it.returnedRowReservation)
-			visit(it.inner, false)
+			visit(it.inner)
 		case *deferredTableIterator:
 			// Iterate opens this wrapper lazily. Once opened, it may be the
 			// only path to a Join subtree whose reservations are still retained
 			// while an outer operator retries a parent-held row.
-			visit(it.inner, false)
+			visit(it.inner)
 		case *filterTableIterator:
 			add(it.pendingCallbackArgumentReservation)
 			addAll(it.callbackArgumentReservations)
-			visit(it.inner, false)
+			visit(it.inner)
 		case *fusedFilterTableIterator:
 			addAll(it.callbackArgumentReservations)
-			visit(it.inner, false)
+			visit(it.inner)
 		case *projectFilterTableIterator:
 			if it.workingSet != nil { add(it.workingSet.reservation) }
 			addAll(it.callbackArgumentReservations)
-			visit(it.inner, false)
+			visit(it.inner)
 		case *filterProjectTableIterator:
 			if it.workingSet != nil { add(it.workingSet.reservation) }
 			addAll(it.callbackArgumentReservations)
-			visit(it.inner, false)
+			visit(it.inner)
 		case *transformTableIterator:
 			if it.workingSet != nil { add(it.workingSet.reservation) }
-			visit(it.inner, false)
+			visit(it.inner)
 		case *transformColumnsTableIterator:
 			// TransformColumns may retain both a temporary row working set
 			// and a completed output record while a parent operator holds the
@@ -231,31 +231,31 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			// rest of the iterator subtree before the parent resumes.
 			if it.workingSet != nil { add(it.workingSet.reservation) }
 			add(it.pendingResultReservation)
-			visit(it.inner, false)
+			visit(it.inner)
 		case *expandListColumnIterator:
 			// ExpandList can retain its source row owner across cancellation.
 			// Its child validator (and any nested retained checkpoint) must
 			// follow the public cursor when a parent resumes this subtree.
-			visit(it.inner, false)
-			visit(it.pendingRowOwner, false)
+			visit(it.inner)
+			visit(it.pendingRowOwner)
 		case *expandTableColumnIterator:
 			// ExpandTable owns two independent cursor branches and may retain
 			// rows from either branch while assembling an output record.
 			// Traverse both live children and their explicit row owners so
 			// nested validator indexes and row reservations move together.
-			visit(it.outer, false)
-			visit(it.nested, false)
-			visit(it.pendingSourceOwner, false)
-			visit(it.pendingOuterOwner, false)
-			visit(it.pendingNestedOwner, false)
+			visit(it.outer)
+			visit(it.nested)
+			visit(it.pendingSourceOwner)
+			visit(it.pendingOuterOwner)
+			visit(it.pendingNestedOwner)
 		case *groupLazyIterator:
 			// Lazy Group can be interrupted while it owns either the source
 			// schema/row snapshot or its materialized snapshot. Its source
 			// iterator may itself retain callback and row reservations.
 			add(it.sourceReservation)
 			add(it.materializedReservation)
-			visit(it.sourceIterator, false)
-			visit(it.inner, false)
+			visit(it.sourceIterator)
+			visit(it.inner)
 		case *localGroupStreamingIterator:
 			// Local Group keeps active rows and a lookahead candidate in one
 			// token. Transfer that checkpoint before the parent resumes so a
@@ -263,7 +263,7 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			// EvaluationContext.
 			add(it.retainedReservation)
 			if it.candidateEquality != nil { add(it.candidateEquality.pendingReservation) }
-			visit(it.inner, false)
+			visit(it.inner)
 		case *filterThenProjectDistinctTableIterator:
 			// The fused Filter callback tuples and Distinct comparer tuples
 			// are both retained iterator state and follow the resumed context.
@@ -271,7 +271,7 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			add(it.distinct.resourceReservation)
 			addAll(it.distinct.callbackArgumentReservations)
 			if it.distinct.pendingEquality != nil { add(it.distinct.pendingEquality.pendingReservation) }
-			visit(it.inner, false)
+			visit(it.inner)
 		case *filterProjectDistinctTableIterator:
 			// Keep the fused Filter callback tuples with the same checkpoint
 			// as the nested Distinct index and comparer state.
@@ -279,17 +279,17 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			add(it.distinct.resourceReservation)
 			addAll(it.distinct.callbackArgumentReservations)
 			if it.distinct.pendingEquality != nil { add(it.distinct.pendingEquality.pendingReservation) }
-			visit(it.inner, false)
+			visit(it.inner)
 		case *projectDistinctTableIterator:
 			add(it.distinct.resourceReservation)
 			if it.distinct.pendingEquality != nil { add(it.distinct.pendingEquality.pendingReservation) }
 			addAll(it.distinct.callbackArgumentReservations)
-			visit(it.inner, false)
+			visit(it.inner)
 		case *distinctTableIterator:
 			add(it.resourceReservation)
 			if it.pendingEquality != nil { add(it.pendingEquality.pendingReservation) }
 			addAll(it.callbackArgumentReservations)
-			visit(it.inner, false)
+			visit(it.inner)
 		case *streamJoinIterator:
 			// A parent-driven subtree handoff also transfers completed Join
 			// allocations that remain owned until Close. The Join's own Next
@@ -305,10 +305,10 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			add(it.publishedOutputReservation)
 			add(it.returnedOutputReservation)
 			if it.pendingEquality != nil { add(it.pendingEquality.pendingReservation) }
-			visit(it.left, false)
+			visit(it.left)
 		}
 	}
-	visit(iterator, true)
+	visit(iterator)
 
 	type ownerGroup struct {
 		owner *EvaluationContext
