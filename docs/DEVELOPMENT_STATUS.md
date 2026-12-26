@@ -1,3 +1,13 @@
+## 2026-12-27 — P10-3735: Distinguish first EOF Close from unknown prior attempt
+
+- Current report: 295 failures; the three highlighted failures show nested validators/fused Distinct never invoking leaf Close on the first EOF boundary (calls=0, pending=true).
+- Root cause: validatingTableIterator.finish treated any observable pending state with no positive Close-attempt marker as evidence that Close had already been attempted. This conflated an explicit known-false provenance state with a legacy iterator exposing no provenance.
+- Added tableIteratorCloseAttemptStateKnown through known wrapper chains. A known-false child reaches its first Close; unknown legacy iterators retain conservative pending-state deferral.
+- Updated p103704NilClosePendingIterator in the existing runtime/table_iterator_test.go to explicitly report tableIteratorCloseAttempted() == false; no new test file.
+- Source edits committed on main: 90bf7f5 and b1d37f8. Local Go tests/gofmt unavailable through this GitHub-only interface. Ignore CI; no test pass claimed.
+
+---
+
 ## 2026-12-27 — P10-3734 follow-up 5: avoid duplicate pending probe after descendant Close
 
 - Latest user run: 295 failures. The three visible failures are: fused Project/Filter/Distinct first explicit Close loses its retained-cleanup diagnostic; an unmarked child pending at EOF is not surfaced by `finish`; nested validating EOF retry returns the first concrete close failure plus a synthetic retained-cleanup diagnostic instead of draining bounded retries.
