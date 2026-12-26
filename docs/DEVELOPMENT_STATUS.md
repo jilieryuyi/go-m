@@ -6603,3 +6603,12 @@ User-provided failures were traced to current-main source and existing regressio
 - No production edit justified without the exact newest assertion and a synchronized local reproduction. Test remains grouped in the existing Group lifecycle file; no new test file.
 - Remote base inspected: `b4b3dd7d792554cc367b971c53f067f31567b45a`; plan update committed as `1c131e5fa8ccfb69dd263c73893498fd689498f3`.
 - Go tests/gofmt not run in this GitHub-only session; no pass claimed. CI ignored. P10-3608 follow-up 36: 4/5 checkpoints (80%); exact local failure and runtime verification pending.
+
+
+## 2026-12-26 continuation — audit partial nested handoff and Close retry coverage (P10-3608 follow-up 37)
+
+- Audited existing same-file tests for normal retained-budget transfer, partial transfer recovery, nested Close retry, and independent-owner refund failure. No new test file created.
+- Partial transfer test verifies outer reservation moves, middle/inner reservations remain with origin after rejection, a healthy retry moves the remaining tokens, and Close refunds both destination and retained schema-cache owners.
+- Nested Close retry test deliberately removes aggregate ledger bytes, confirms child ownership links and token owners survive failed cleanup, restores ledger capacity, then verifies a later Close releases every retained token and leaf source Close remains exactly once.
+- Re-read transfer traversal and validator retry path. LocalGroup root schema cache, rejected schema cache, and normalized pending-row schema cache are intentionally excluded from transfer; pending/published row ownership is handled separately. No evidence supports a speculative production edit.
+- Go tests and gofmt remain unavailable in this GitHub-only session; no pass claimed. CI ignored. P10-3608 follow-up 37: 4/5 checkpoints (80%), runtime validation pending.
