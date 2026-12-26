@@ -885,7 +885,15 @@ func (it *validatingTableIterator) finish(err error) error {
 	// has completed cleanup, preventing an EOF retry from reaching clean EOF.
 	var cleanupOnlyErr joinCleanupOnlyError
 	if !errors.As(err, &cleanupOnlyErr) {
-		it.terminalErr = err
+		// The child may have already combined its terminal read failure with
+		// an independent Close failure. Snapshot the innermost stable read
+		// cause before this validator closes/detaches the child; otherwise
+		// stats later mistake the joined aggregate for the terminal cause and
+		// strip the real cleanup error from CloseError.
+		it.terminalErr = tableIteratorStableTerminalError(it.inner)
+		if it.terminalErr == nil {
+			it.terminalErr = err
+		}
 	}
 	// A nested validating iterator may already have attempted its child's
 	// Close and retained it for retry. Do not immediately retry that same
