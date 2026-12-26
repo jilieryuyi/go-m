@@ -728,10 +728,7 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 		local = it.closeErr
 		child = it.inner
 	case *filterTableIterator:
-		local = joinTableIteratorCloseErrors(
-			it.closeErr,
-			removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
-		)
+		local = it.closeErr
 		child = it.inner
 	case *transformTableIterator:
 		local = joinTableIteratorCloseErrors(
@@ -749,15 +746,11 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 	case *filterProjectTableIterator:
 		local = joinTableIteratorCloseErrors(
 			it.closeErr,
-			removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
 			it.workingSetReleaseErr,
 		)
 		child = it.inner
 	case *fusedFilterTableIterator:
-		local = joinTableIteratorCloseErrors(
-			it.closeErr,
-			removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
-		)
+		local = it.closeErr
 		child = it.inner
 	case *distinctTableIterator:
 		local = joinTableIteratorCloseErrors(
