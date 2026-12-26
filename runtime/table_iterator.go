@@ -911,6 +911,13 @@ func (it *validatingTableIterator) tableIteratorNextErrorIsRetryable() bool {
 
 
 func (it *validatingTableIterator) deferChildCloseAfterAttempt(err error) {
+	// A clean EOF is not a failed cleanup attempt. Nested wrappers may still
+	// report pending ownership while unwinding their own EOF Close boundary;
+	// do not turn that ordinary state into a synthetic retained-cleanup error.
+	// Let this wrapper's Close advance the child through its normal EOF path.
+	if err == nil {
+		return
+	}
 	// Once this wrapper has retained a pending child-close diagnostic, a later
 	// failed retry must not arm skipChildCloseOnce again. The parent is already
 	// issuing a distinct Close retry; re-arming the skip marker on every
