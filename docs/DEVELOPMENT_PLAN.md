@@ -6024,3 +6024,16 @@
 - [ ] Obtain `git rev-parse HEAD` from the failing checkout and rerun the three focused tests after syncing to `92944733d52536e3e7bf1eb09669f0c610aec1c8` or a later descendant. Do not change runtime behavior based on output that contradicts the checked-in test assertion.
 - [ ] Once the focused run is demonstrably from the synchronized SHA, investigate any remaining LocalGroup failures against that exact source; then run adjacent retry tests and full `go test ./... -json -timeout=300s`.
 - Status: source/test mismatch established for the plan assertion; LocalGroup implementation paths audited. No speculative runtime edit made. Go execution remains unavailable here; no test pass claimed.
+
+
+
+### P10-3623 — Pin retry-failure reports to the exact current main checkout (2026-12-26)
+
+- [x] Re-fetch the branch ref and confirm the exact current `main` HEAD is `62252ed364c7a886804d9444aa61fc7a52988a00`; this supersedes the prior P10-3622 target `92944733d52536e3e7bf1eb09669f0c610aec1c8).
+- [x] Inspect the latest commit: it changes only `docs/DEVELOPMENT_PLAN.md` and records the stale-checkout evidence; it does not change runtime or test source.
+- [x] Reconcile the reported `TestGroupFilterProjectResumesCanceledPredicateDecision` plan assertion with the prior exact-source audit: the current assertion expects logical operation `SelectColumns`, so a failure claiming otherwise is not attributable to the same test blob.
+- [x] Re-audit current LocalGroup refund/Close and parent recovered-reservation filtering paths in `runtime/table_group_lazy.go`, `runtime/table_iterator.go`, and `runtime/evaluator.go`; no additional source defect is proven by the stale-snapshot report.
+- [ ] Obtain the failing runner's `git rev-parse HEAD` and require it to equal `62252ed364c7a886804d9444aa61fc7a52988a00` or a later descendant before interpreting the supplied Group retry output.
+- [ ] On that exact checkout, run the named Group/Filter/Project regression plus the three latest Group/LocalGroup cleanup-retry tests; preserve full errors and assertion text.
+- [ ] If a failure reproduces on the exact SHA, trace the actual failing owner/state transition and fix it in the existing runtime module/test files; then run adjacent Group/Equality/Join cleanup tests, gofmt, and `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: remote HEAD/source reconciliation complete (4/7 checkpoints, 57.1%); no speculative runtime or test edits. Executable verification remains blocked because this GitHub-only editing session cannot run Go commands. No test pass claimed.
