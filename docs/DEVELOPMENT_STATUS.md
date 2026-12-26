@@ -6018,3 +6018,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Added TestCloseHelperDoesNotCacheDetachedChildTerminalCause to runtime/table_stats_test.go, exercising the exact completed-child detach/cache path. Existing TestWindowFilterProjectPreservesSourceAndCloseErrorChain remains the end-to-end regression.
 - Commits: f87cb0d5c5963b1a36e0a0bd6a57dc64e692d329 (production), 4d6ec7b96200a91f8ab37cc9dda5c615a23e5510 and e982eba5d0f5d881b4235e377d37c3ad002a1818 (plan assertions), 542e6d0168ce2bae31a83c9b49339cf83901420d (focused regression).
 - Go tests and gofmt were not executed here. Source changes are committed but not runtime-verified; CI ignored.
+
+
+## 2026-12-26 continuation — Stable terminal cause re-subtracted after Close
+
+- The new table-driven regression exposed a second-stage issue for Transform, Distinct, and LastN. Their finish methods snapshot tableIteratorStableTerminalError(inner) before Close, but the stable-terminal walker then compared that stored terminalErr against closeErr again after child detachment. In cases where the cached close aggregate still contained the same read cause, the walker removed the entire terminal cause and returned nil.
+- Updated the stable-terminal walker for Transform, Distinct, and LastN: after recursively checking an attached child, it now returns the wrapper's stored terminalErr directly. This respects the pre-Close snapshot and avoids subtracting it a second time. Nested CloseError extraction continues to remove terminal causes from the cleanup aggregate separately.
+- Commit: 6b5509437fdcf014dcdddcc7af453784c4a9e8d6.
+- Tests/gofmt not run in this GitHub-only workspace; execution pending. CI ignored.
