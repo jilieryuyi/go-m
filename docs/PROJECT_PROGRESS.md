@@ -9,8 +9,8 @@
 ## 2026-12-26 — P10-3647: Verify fused Distinct recovery classification parity
 
 - Compared both fused Close implementations in `runtime/table_pipeline_fusion.go` with `distinctTableIterator.recoveredReservationReleaseCloseMarker` in `runtime/table_iterator.go`. Both fused paths require: reservation token released, refund history present, and an independent completed Close cause remaining; they append only `errDistinctReservationReleaseRecovered`, not the historical byte-balance error.
-- Inspected `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics` in `runtime/table_iterator_test.go`. Its table-driven builders cover standalone Distinct, ProjectDistinct, FilterProjectDistinct, FilterThenProjectDistinct, and LocalGroup. It asserts the repaired retry still carries the independent child diagnostic and `ErrTableRetainedResourceCleanup`, while excluding the historical byte-balance text.
-- Confirmed the fused wrappers are included in this regression. No additional test or runtime change is warranted from this comparison.
+- Inspected `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics` in `runtime/table_iterator_test.go`. Its table-driven builders cover standalone Distinct, ProjectDistinct, FilterProjectDistinct, FilterThenProjectDistinct, and LocalGroup. The original assertion that a repaired direct Close must still carry `ErrTableRetainedResourceCleanup` conflicted with `TestDistinctIteratorCloseJoinsAndRetriesIndependentCleanup`; P10-3648 resolves the conflict by keeping recovered-refund metadata parent-facing only.
+- Confirmed the fused wrappers are included in this regression. The P10-3647 conclusion that no runtime change was warranted is superseded by P10-3648.
 - Corrected the P10-3644 progress note: fused wrappers now implement equivalent logic inline (P10-3645), rather than calling the shared helper.
 - P10-3647 parity review 3/3 evidence checks completed. Go tests and gofmt not run in this GitHub-only session; CI ignored.
 - Verified main before this documentation update at `5ca5fdb85258169c871d88da88c36a4bd8959e2f`.
