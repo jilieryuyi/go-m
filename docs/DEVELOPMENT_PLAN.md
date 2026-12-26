@@ -1,3 +1,12 @@
+### P10-3730 — Release empty materialized probe slices at EOF (2026-12-26)
+
+- [x] Trace the two right-tail failures to the empty `sliceTableIterator` ownership edge: unlike a non-empty slice, an empty non-nil row slice has no final row to trigger the existing eager release path. The validator therefore sees cleanup pending at EOF and correctly defers Close, blocking the Join tail on the first demand.
+- [x] Make the first EOF observation clear the empty slice and reset its index. This preserves the one-attempt cleanup contract while removing already-unneeded state without an extra Close retry.
+- [x] Extend the existing `TestSliceTableIteratorReleasesRowsAfterFinalYield` in `runtime/table_iterator_test.go` with the empty-slice EOF case. No new test file.
+- [ ] Run `TestStreamJoinIndexAdmissionFailureRetriesAcrossMultipleContexts`, `TestStreamJoinRightTailReleasesSnapshotAfterFinalRowAcrossContexts`, the slice iterator lifecycle test, and adjacent Join EOF cleanup tests.
+- [ ] Run local `go test ./... -json -timeout=300s` after focused tests. Ignore CI.
+- Status: 3/5 checkpoints (60%). Source and grouped regression committed; local Go execution unavailable in this session. No test pass claimed.
+
 ### P10-3729 — Synchronize completed Join probe EOF cleanup state (2026-12-26)
 
 - [x] Reproduce the reported state transition from source: `closeTableIteratorOnceAttempt` detaches a probe child whose Close returned a completed diagnostic, but `streamJoinIterator.loadLeft` did not set `leftCloseComplete` before returning the cleanup-only diagnostic.
