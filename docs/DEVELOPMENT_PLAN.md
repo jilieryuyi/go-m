@@ -5738,3 +5738,12 @@
 - [x] Keep both fixes in the existing `runtime/table_group_lazy.go`; no new test file.
 - [ ] Run the three reported focused tests, adjacent GroupLazy/LocalGroup Close retry regressions, gofmt, and full `go test ./... -json -timeout=300s` on the updated `main`. The report says 262 failures, but only three latest failures were supplied; do not infer the other 259 are covered by these changes. Ignore CI.
 - Status: targeted source fixes committed as `9149919682f45c2ebd6a9911158d761924ea3f71`. Go compilation, focused tests, full suite, and gofmt remain unverified in this GitHub-only session; no pass is claimed.
+
+
+### P10-3608 follow-up 129 — Keep pre-initialization Group Close successful (2026-12-26)
+
+- [x] Reconcile the follow-up 128 change with the existing regression contract: explicit Close before GroupLazy initialization must return nil, while a subsequent Next must return a closed error rather than clean EOF.
+- [x] Move the pre-initialization-close marker out of `terminalErr` into a dedicated boolean. GroupLazy Next folds the stable sentinel into its cached closed result; Close continues to report only actual cleanup/terminal failures.
+- [x] Preserve ordinary initialized EOF, initialization-failure terminal causes, and LocalGroup's shared cached closed-Next helper behavior.
+- [ ] Run `TestGroupLazyExplicitCloseBeforeInitializationReleasesPlanReferences`, `TestLocalGroupClosedNextPreservesReservationAndPendingChildDiagnostics`, `TestLocalGroupClosedNextPreservesNestedEqualityAndSourceDiagnostics`, adjacent GroupLazy/LocalGroup cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` on exact main. Ignore CI.
+- Status: correction committed as `90a70fdbffa731bd0a7a716a9394051ebcf08992`. Source-level consistency check only; Go compilation/tests and gofmt remain unverified.
