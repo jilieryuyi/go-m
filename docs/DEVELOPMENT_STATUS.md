@@ -6257,7 +6257,7 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 ## 2026-12-26 continuation — Materialize multi-row peak accounting
 
 - Extended the existing Materialize budget test with a two-row lazy source.
-- The expected peak is 288 bytes: the prior 264-byte single-row peak plus one retained 24-byte result slot. Normalized row and staging allocations are per-row transient charges; they must not accumulate across rows.
+- The corrected expected peak is 264 bytes total for two rows (64-byte snapshot schema + 64-byte iterator index + 88-byte normalized row + two 24-byte output slots). The one-row peak is 240 bytes. Normalization staging is refunded before publication and does not overlap the output slots.
 - Exact-peak success retains 112 bytes (64-byte detached schema plus two 24-byte result slots). A 287-byte limit must fail without publishing a partial snapshot and roll all charges back to zero.
 - No production code changed. Local gofmt/focused tests/full suite/race detector not run; no pass claimed. CI ignored.
 - Tracking: P10-3583 is 3/4 (75%), pending exact-SHA local verification.
@@ -6290,3 +6290,10 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Cross-checked the actual implementation path: lazy-table validation reserves the schema index (64 bytes), row normalization retains the one-column row (88 bytes), and its temporary staging (24 bytes) is released before the iterator publishes the row. Materialize then retains one 24-byte output slot per row alongside its detached 64-byte schema.
 - Correct peaks for this one-column regression are therefore 240 bytes for one row and 264 bytes for two rows. Added explicit total assertions to the existing `TestTableMaterializeBudgetsOwnedSchemaAndRowSlots`; no new test file or production change.
 - Corrected the superseded P10-3583 plan note. P10-3596 is 3/4 (75%); local gofmt and Go tests remain pending. CI ignored.
+
+
+## 2026-12-26 continuation — Materialize rollback-token ownership audit
+
+- Rechecked `materializeWithReservationAndStats`: on failed materialization it attempts rollback; if the refund itself fails, it deliberately returns the still-live reservation token alongside the error. The existing `TestMaterializePreservesReservationWhenRollbackRefundFails` proves this contract.
+- Identified seven internal call sites in `runtime/table.go` that immediately return on a materialization error; audit whether each preserves/retries a non-nil rollback token rather than dropping its ownership. NestedJoin has two independent materializations and must account for a failed right-side acquisition as well as the already-owned left snapshot.
+- No production change made in this audit step. P10-3597 tracks the call-site ownership fix and colocated regression coverage; local Go execution unavailable and CI ignored.
