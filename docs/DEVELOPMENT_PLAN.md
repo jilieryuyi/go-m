@@ -1,3 +1,12 @@
+### P10-3808 — Preserve LocalGroup handoff during fused Next unwind (2026-12-27)
+
+- [x] Reproduced the remaining boundary error from the supplied counters: a fused Distinct Close invoked while Next was unwinding excluded the LocalGroup handoff branch, then fell through to a second child Close. That spent the caller's first explicit retry inside the same Next demand and allowed the later Close to return nil.
+- [x] Updated both fused Distict Close implementations to recognize the LocalGroup handoff regardless of whether Close is Next-owned or caller-owned.
+- [x] Next-owned Close now publishes the retained child diagnostic but does not consume the LocalGroup marker or call child Close. The first caller Close consumes only that marker; a subsequent caller Close reaches the retained child for one retry.
+- [ ] Run the reported three tests and adjacent LocalGroup/fused EOF and source-Next-failure retry tests.
+- [ ] Run go test ./... and record actual results. Ignore CI.
+- Progress: 3/5 checkpoints (60%). Code and plan committed; tests remain unverified in this environment.
+
 ### P10-3807 — Let public Validator delegate LocalGroup handoff to fused owner (2026-12-27)
 
 - [x] Re-read current main after P10-3806 and trace the complete public Close stack.
