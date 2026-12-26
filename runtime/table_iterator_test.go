@@ -552,7 +552,7 @@ func TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics(t *tes
 			if !errors.Is(secondErr, historicalErr) {
 				t.Fatalf("second Close=%v, want historical child diagnostic", secondErr)
 			}
-			if strings.Contains(secondErr.Error(), "byte balance") || !errors.Is(secondErr, ErrTableRetainedResourceCleanup) {
+			if strings.Contains(secondErr.Error(), "byte balance") || errors.Is(secondErr, ErrTableRetainedResourceCleanup) {
 				var diagnostics strings.Builder
 				for _, observation := range releaseObservations {
 					fmt.Fprintf(&diagnostics, " [token=%p owner=%p bytes=%d before=%d after=%d err=%v]",
