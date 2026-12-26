@@ -80,7 +80,13 @@ func (it *windowTableIterator) finish(err error) error {
 		}
 		return appendTableIteratorCloseError(err, closeErr)
 	}
-	return closeErr
+	if closeErr != nil {
+		// A clean source EOF followed by an incomplete child Close is still
+		// durable EOF with a retryable cleanup diagnostic, not a terminal read
+		// failure. Preserve that distinction for every parent pipeline wrapper.
+		return joinCleanupOnlyError{err: closeErr}
+	}
+	return nil
 }
 
 func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
