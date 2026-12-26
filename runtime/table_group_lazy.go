@@ -206,7 +206,9 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 }
 
 func (it *groupLazyIterator) Close() error {
+	wasNextClose := it.closeAttemptedFromNext
 	it.closeAttemptedFromNext = false
+	if wasNextClose { clearTableIteratorCloseAttemptedFromNext(it.inner); clearTableIteratorCloseAttemptedFromNext(it.sourceIterator) }
 	firstAttempt := !it.closed
 	it.closed = true
 	// A child may own retryable resources even after the lazy Group has
@@ -1145,7 +1147,9 @@ func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
 }
 
 func (it *localGroupStreamingIterator) Close() error {
+	wasNextClose := it.closeAttemptedFromNext
 	it.closeAttemptedFromNext = false
+	if wasNextClose { clearTableIteratorCloseAttemptedFromNext(it.inner) }
 	firstAttempt := !it.closed
 	// A closed-Next snapshot is an externally published cleanup diagnostic.
 	// Preserve its historical refund classification across an explicit retry.
