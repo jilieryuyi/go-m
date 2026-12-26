@@ -9,6 +9,38 @@ import (
 	"time"
 )
 
+
+func TestTableExecutionStatsFinishCapturesDeferredCloseError(t *testing.T) {
+	stats := newTableExecutionStats()
+	readErr := errors.New("deferred stats read failure")
+	closeErr := errors.New("deferred stats close failure")
+
+	stats.recordNext(false, readErr)
+	stats.finish(nil)
+	first := stats.Snapshot()
+	if !first.Closed {
+		t.Fatal("stats were not closed after terminal Next")
+	}
+	if first.LastError != readErr.Error() {
+		t.Fatalf("initial LastError = %q, want %q", first.LastError, readErr)
+	}
+	if first.CloseError != "" {
+		t.Fatalf("initial CloseError = %q, want empty before deferred cleanup", first.CloseError)
+	}
+
+	stats.finish(closeErr)
+	got := stats.Snapshot()
+	if !got.Closed {
+		t.Fatal("stats reopened after deferred cleanup")
+	}
+	if got.CloseError != closeErr.Error() {
+		t.Fatalf("CloseError = %q, want %q", got.CloseError, closeErr)
+	}
+	if got.LastError != readErr.Error() {
+		t.Fatalf("LastError changed to %q, want original %q", got.LastError, readErr)
+	}
+}
+
 func TestTableOperatorElapsedTimeIsAccumulatedAndSnapshotIsDetached(t *testing.T) {
 	stats := newTableExecutionStats()
 	stats.addOperatorElapsed("Filter", 17*time.Millisecond)
