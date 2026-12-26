@@ -11260,3 +11260,24 @@ func TestValidatingIteratorDefersNextTriggeredChildCloseWithoutDetaching(t *test
 			child.calls, child.pending, iterator.inner, iterator.tableIteratorCleanupPending())
 	}
 }
+
+func TestStableTerminalErrorTraversesGroupIteratorOwners(t *testing.T) {
+	terminalErr := errors.New("group terminal operation failure")
+	cleanupErr := errors.New("group cleanup attempt failure")
+
+	local := &localGroupStreamingIterator{
+		terminalErr: errors.Join(terminalErr, cleanupErr),
+		closeErr: cleanupErr,
+	}
+	if got := tableIteratorStableTerminalError(local); !errors.Is(got, terminalErr) || errors.Is(got, cleanupErr) {
+		t.Fatalf("LocalGroup stable terminal error=%v, want terminal cause only", got)
+	}
+
+	lazy := &groupLazyIterator{
+		terminalErr: errors.Join(terminalErr, cleanupErr),
+		closeErr: cleanupErr,
+	}
+	if got := tableIteratorStableTerminalError(lazy); !errors.Is(got, terminalErr) || errors.Is(got, cleanupErr) {
+		t.Fatalf("GroupLazy stable terminal error=%v, want terminal cause only", got)
+	}
+}
