@@ -1,3 +1,14 @@
+### P10-3793 — Preserve Validator EOF ownership and pending output (2026-12-27)
+
+- [x] Recorded the latest user-provided local result: 286 failures. The retained regressions are `TestValidatingIteratorRetainsEOFChildWithoutCloseAttemptMarker`, `TestValidatingIteratorPreservesOwnerWithPendingOutputAtEOF`, and `TestValidatingIteratorNextPreservesPendingOutputAcrossEOF`. CI results are explicitly ignored.
+- [x] Confirmed all three regression tests already live in the existing runtime test files (`runtime/table_iterator_test.go` and `runtime/table_join_cancel_close_retry_test.go`); no new test file is needed.
+- [x] Traced the first failure to `validatingTableIterator.finish`: clean EOF proceeded directly to the normal Close path without preserving an already-pending child cleanup state when the child does not implement positive Close-attempt provenance. The EOF finalizer therefore retried/detached the child instead of returning a retained-cleanup diagnostic.
+- [x] Traced the pending-output failures to the existing `tableIteratorHasPendingOutput` contract: the forwarding helper existed, but `finish` did not consult it before closing the child. This allowed EOF finalization to close the validator and discard a committed tail row.
+- [x] Updated `runtime/table_iterator.go`: pending output now produces a cleanup-only EOF handoff while keeping the validator open; unmarked pending cleanup is retained as a caller-owned Close retry and surfaced with its concrete pending diagnostic or `ErrTableRetainedResourceCleanup` fallback. Source commit: `56c85c8bf10c7211be05c2de35560a9fd0e3fe17`.
+- [ ] Run the three reported tests plus adjacent nested Validator EOF, fused Distinct EOF, and LocalGroup Close-retry regressions on the updated local checkout. Verify that pending output is published before any child Close, and that an unmarked pending child receives exactly one caller-owned retry.
+- [ ] Run gofmt on changed Go files and the full local `go test ./... -json -timeout=300s`. Ignore CI entirely; record only locally executed results. This GitHub editing path cannot execute Go tests, so no test pass is claimed.
+- Progress: 4/6 checkpoints (67%). The targeted production correction is committed to `main`; existing test placement is preserved. Focused and full local validation remain open.
+
 ### P10-3787 — Reconcile the 284-failure cleanup regression set (2026-12-27)
 
 - [x] Recorded the latest user-provided local result: `go test ./... -json -timeout=300s` failed with 284 tests; retained examples are `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF`, `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`, and `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF`. CI results are explicitly excluded.
