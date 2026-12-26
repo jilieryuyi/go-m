@@ -1096,6 +1096,25 @@ func (it *validatingTableIterator) finish(err error) error {
 			it.terminalErr = err
 		}
 	}
+	// A child may explicitly report retained cleanup state without exposing
+	// Close-attempt provenance. That state is itself evidence that an earlier
+	// cleanup boundary has already run: preserve ownership for the caller's
+	// next explicit Close instead of issuing another Close during this EOF
+	// unwind. Children without the optional state contract still receive their
+	// ordinary first Close below.
+	if err == nil && it.inner != nil && !hasTableIteratorCloseAttempted(it.inner) {
+		if _, hasCleanupState := it.inner.(tableIteratorCleanupState); hasCleanupState {
+			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+			if pending || stateErr != nil {
+				diagnostic := error(tableIteratorDeferredCleanupError{})
+				if stateErr != nil {
+					diagnostic = errors.Join(diagnostic, stateErr)
+				}
+				it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
+				return joinCleanupOnlyError{err: it.pendingChildErr}
+			}
+		}
+	}
 	// A nested validating iterator may already have attempted its child's
 	// Close and retained it for retry. For cleanup-only EOF, this validator is
 	// itself an explicit owner boundary: drain its complete child chain before
