@@ -508,3 +508,12 @@ The latest reported regression, `TestGroupFilterProjectDistinctRetriesRepeatedSo
 Updated both cleanup-only EOF branches in `runtime/table_pipeline_fusion.go` to preserve the pending diagnostic but leave `skipChildCloseOnce` false. The separate behavior for an explicitly pre-armed deferred Close boundary remains unchanged. The existing integration regression is retained in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; no additional test file was created.
 
 Commit: `6607e37dbfb177b4b8f62435ae94bfd3a7304406`. P10-3775 is 3/5 (60%). This GitHub editing interface cannot execute `gofmt` or Go tests. The focused repeated-EOF-close regression, adjacent fused Distinct/LocalGroup/Validator tests, and full local suite still need to run. CI is ignored; no test pass is claimed.
+
+
+## 2026-12-27 — P10-3776: Nested Validator EOF cleanup handoff
+
+The latest local failures exposed two related boundary errors. First, an outer validating iterator recursively called `retryTableIteratorEOFCleanup` while merely propagating a nested validator's cleanup-only EOF result, spending the retry before the caller could observe the diagnostic. Second, fused Distinct cleanup-only EOF propagation had become too broad after P10-3775: it removed the one-shot handoff even when the immediate child was itself a validating wrapper that had already published its own Close boundary.
+
+Removed the recursive retry from the nested-validator Next propagation path. Fused iterators now preserve `skipChildCloseOnce` only when the immediate child is a validating iterator with positive Close-attempt provenance; semantic child owners continue to retry on the first caller Close. This keeps both contracts distinct: do not consume a nested validator's published boundary during the same Next unwind, and do not invent an extra boundary after a semantic owner has already returned its failed cleanup diagnostic.
+
+Commits: `705b51143676691ddaa3c84569eccbcf3921ddfc`, `a2b2a598d31f62e609e49d37633a91e7f049533c`. P10-3776 is 3/5 (60%). This interface cannot run gofmt or Go tests. The two reported tests and full local suite remain outstanding; CI ignored and no pass claimed.
