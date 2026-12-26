@@ -1358,11 +1358,15 @@ func (it *localGroupStreamingIterator) Close() error {
 	// independently retryable too, but an Equality-only failure must not
 	// promote an unrelated refund into durable recovery history.
 	if reservationCleanupErr != nil && !wasCloseCallFromNext {
-		if it.inner != nil || it.candidateEquality == nil {
-			// A source-coupled or standalone refund failure is durable
-			// LocalGroup recovery history, even if no source iterator exists.
+		if it.inner != nil || it.pendingChildErr != nil {
+			// A refund belongs to the same recovery sequence only while a
+			// source child still owns cleanup. A source that completed Close
+			// during this attempt (including one that returned a completed
+			// diagnostic) does not make an independently repaired refund a
+			// durable direct-Close failure. Equality-only failures likewise
+			// remain independent of the reservation retry.
 			it.reservationRecoveryDiagnosticRequired = true
-		} else {
+		} else if it.candidateEquality != nil {
 			// Equality remains independently retryable, but its failure must
 			// not promote an unrelated reservation refund to generic history.
 			// Keep the narrower reservation-specific marker for parent-cache
