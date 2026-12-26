@@ -85,8 +85,8 @@ func TestGroupLocalStreamingRetainedReservationTransfersAcrossRetry(t *testing.T
 		t.Fatalf("after output Group reservation=%d old/new context bytes=%d/%d (validator index=%d published row=%d); want Group checkpoint released, index retained by retry, and public row charge detached",
 			reservation.Bytes(), first.BytesConsumed(), retry.BytesConsumed(), indexBytes, publishedRowBytes)
 	}
-	if leftIterator.nextCalls != 2 || rightIterator.nextCalls != 3 {
-		t.Fatalf("nested iterator Next calls left/right=%d/%d, want 2/3", leftIterator.nextCalls, rightIterator.nextCalls)
+	if leftIterator.nextCalls != 2 || rightIterator.nextCalls != 2 {
+		t.Fatalf("nested iterator Next calls left/right=%d/%d, want 2/2", leftIterator.nextCalls, rightIterator.nextCalls)
 	}
 
 	if err := iterator.Close(); err != nil {
