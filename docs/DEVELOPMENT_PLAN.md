@@ -171,3 +171,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Require the tested `git rev-parse HEAD` and `git status --short` if LocalGroup failures persist after syncing; verify the runtime files include commits `fdb800c`, `1a7a1d1`, and `7886ead` before further source edits.
 - [ ] Run all three supplied tests, adjacent lifecycle tests, gofmt, then the full suite. CI results remain ignored.
 - Progress: 2/5 checkpoints (40%); nested EOF source fix committed, LocalGroup mismatch and executable verification outstanding.
+
+
+### P10-3744 — LocalGroup refund recovery scope and nested validator skip-boundary consumption (2026-12-27)
+
+- [x] Scope durable direct-Close refund recovery to a source child that remains pending after the current Close attempt (or an explicit pending child diagnostic); do not promote a refund merely because a source existed before Close or Equality completed with a diagnostic.
+- [x] Preserve Equality-only retry isolation and successful standalone active-group refund repair: a repaired reservation must not leave `ErrTableRetainedResourceCleanup` in later direct Close results.
+- [x] When a parent advances a nested validator's synthetic EOF handoff, clear that nested validator's own `skipChildCloseOnce` and `closeAttemptedFromNext` before the bounded retry. Clearing descendant provenance alone is insufficient: nested Close otherwise consumes its own skip and never calls the leaf.
+- [ ] Run the three latest failures and adjacent LocalGroup/Validating EOF retry suites locally; then gofmt and full `go test ./... -json -timeout=300s`.
+- [ ] Confirm previous equality/source retry cases still preserve completed Equality diagnostics and only retain refund history when source cleanup remains pending.
+- Progress: 3/5 checkpoints (60%); two source fixes committed, executable verification outstanding.
