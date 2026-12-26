@@ -2991,6 +2991,26 @@ func TestSliceTableIteratorReleasesRowsAfterFinalYield(t *testing.T) {
 	if empty.tableIteratorCleanupPending() || empty.rows != nil || empty.index != 0 {
 		t.Fatal("empty iterator retained its source slice after EOF")
 	}
+
+	// Exercise the public materialized-table boundary as well: the validating
+	// wrapper must observe the leaf's completed EOF cleanup and detach it.
+	emptyTable, err := NewTable([]TableColumn{{Name: "id"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	validated, err := emptyTable.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := validated.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("validated empty Next() = (ok=%t, err=%v), want clean EOF", ok, err)
+	}
+	if pending, stateErr := tableIteratorCleanupPendingSafely(validated); stateErr != nil || pending {
+		t.Fatalf("validated empty iterator cleanup pending=%t, err=%v; want fully detached", pending, stateErr)
+	}
+	if err := validated.Close(); err != nil {
+		t.Fatalf("validated empty iterator Close() = %v, want nil", err)
+	}
 }
 
 
