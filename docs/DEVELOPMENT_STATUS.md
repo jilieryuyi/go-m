@@ -596,3 +596,16 @@ Commit: `c97f96c4e4eff2a4141e9a9d9b1ae9b075beb682`. No Go test or gofmt executio
 ### P10-3791 follow-up
 
 Further path review showed the synthetic/concrete classification must use the nested Validator's own `pendingChildErr`, not the propagated aggregate from `Next()`. The latter can include wrapper-level cleanup history and obscure the nested owner's actual handoff type. Updated `runtime/table_iterator.go` accordingly (commit `8f40a5480efa8339a2f96dc69e8325738999512e`). Tests and gofmt remain unexecuted; CI remains ignored.
+
+
+
+### P10-3792
+
+User-provided full-suite summary: 285 failures, including (1) Group→Filter→Project→Distinct explicit Close returning only the generic pending marker instead of the source cleanup failure, (2) validating EOF child Close cause duplicated in the first Next result, and (3) nested validating EOF failing to advance the leaf Close retry.
+
+Updated `runtime/table_iterator.go` (commit `88bf0a6c1d09aa5d5ca3b06535a0b47ccfae841d`):
+- Preserve a known owner's current pending child diagnostic when Close returns nil but cleanup state remains pending.
+- Recognize a nested synthetic deferred marker when it is part of a joined diagnostic.
+- Remove a Close cause from `pendingChildErr` when that same cause is already retained in `closeErr` before aggregating validating Close results.
+
+The targeted tests and gofmt have not been run in this environment. CI remains ignored.
