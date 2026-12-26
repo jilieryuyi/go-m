@@ -1284,11 +1284,11 @@ func (it *localGroupStreamingIterator) Close() error {
 	// A child that still owns cleanup keeps its failure attempt-local so a
 	// later retry can succeed; a completed cleanup diagnostic is permanent.
 	if it.inner != nil {
-		if wasNextClose && !wasCloseCallFromNext {
-			// The source Close already ran while Next was publishing its
-			// terminal error. The first caller Close consumes LocalGroup's
-			// boundary but must not invoke the source a second time; leave the
-			// retained source attached for the following explicit retry.
+		if wasNextClose && !wasCloseCallFromNext && it.pendingChildErr == nil {
+			// A Next-triggered Close may publish a boundary without leaving a
+			// retryable child diagnostic. Preserve that one-shot handoff, but
+			// when pendingChildErr is present the caller's first explicit Close
+			// is the actual retry boundary and must reach the retained source.
 			childCleanupErr = errors.Join(childCleanupErr, it.pendingChildErr)
 		} else if wasCloseCallFromNext && hasTableIteratorCloseAttempted(it.inner) {
 			// A descendant may have closed itself while this Next was reaching
