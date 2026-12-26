@@ -4026,7 +4026,10 @@ func (it *distinctTableIterator) finish(err error) error {
 	if hasTableIteratorCloseAttempted(it.inner) {
 		if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
 			it.skipChildCloseOnce = true
-			it.pendingChildErr = err
+			it.pendingChildErr = removeTableIteratorCloseCause(
+				err,
+				tableIteratorStableTerminalError(it.inner),
+			)
 		}
 	}
 	return it.Close()
