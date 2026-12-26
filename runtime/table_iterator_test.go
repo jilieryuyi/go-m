@@ -931,6 +931,14 @@ func TestIteratorWrappersRetainAndRetryFailedChildClose(t *testing.T) {
 				retained = it.inner
 			case *transformTableIterator:
 				retained = it.inner
+			case *windowTableIterator:
+				retained = it.inner
+			case *lastNTableIterator:
+				retained = it.inner
+			case *conditionTableIterator:
+				retained = it.inner
+			case *removeLastNTableIterator:
+				retained = it.inner
 			}
 			if retained != nil {
 				t.Fatal("wrapper retained child after successful retry")
