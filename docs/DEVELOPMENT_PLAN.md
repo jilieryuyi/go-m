@@ -1,3 +1,14 @@
+P10-3744 — Preserve fused Distinct deferral as authoritative Close provenance (2026-12-27)
+
+- [x] Extend tri-state Close provenance to recognize each fused Distinct wrapper's own `skipChildCloseOnce` boundary.
+- [x] Include fused-owned deferral in the generic Next-triggered Close-attempt predicate.
+- [x] Add regression coverage for both fused operator orders and verify explicit retry clears the fused marker.
+- [ ] Run fused Distinct EOF retry and provenance regressions locally.
+- [ ] Run the nested validating EOF cleanup regression, runtime package tests, and full `go test ./... -json -timeout=300s`; ignore CI.
+- Status: 3/5 checkpoints (60%). Source and regression test committed; local verification pending.
+
+---
+
 P10-3743 — Preserve the first explicit Close after EOF at the validating boundary (2026-12-27)
 
 - [x] Reproduce the reported fused Distinct contract from the existing regression assertions: EOF Next retains child ownership, first explicit Close must report the retained diagnostic without advancing nested cleanup.
