@@ -1080,6 +1080,12 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 			var cleanupOnlyErr joinCleanupOnlyError
 			if errors.As(err, &cleanupOnlyErr) {
 				it.deferChildCloseAfterAttempt(err)
+				if it.skipChildCloseOnce {
+					// This cleanup attempt originated below us during Next.
+					// Let the next explicit Close consume the deferral and retry
+					// the still-attached child rather than skipping it again.
+					it.closeAttemptedFromNext = true
+				}
 			}
 			if errors.As(err, &cleanupOnlyErr) || isTransientEvaluationError(err) || tableIteratorHasRetryableNextError(it.inner) {
 				// A retry may use a different evaluation context. Drop this
