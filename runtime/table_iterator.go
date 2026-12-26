@@ -908,23 +908,41 @@ func tableIteratorPendingCloseDiagnostic(iterator TableRowIterator) error {
 	case *localGroupStreamingIterator:
 		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
 	case *filterTableIterator:
-		return tableIteratorPendingCloseDiagnostic(it.inner)
+		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
 	case *projectFilterTableIterator:
-		return tableIteratorPendingCloseDiagnostic(it.inner)
+		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
 	case *filterProjectTableIterator:
-		return tableIteratorPendingCloseDiagnostic(it.inner)
+		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
 	case *fusedFilterTableIterator:
-		return tableIteratorPendingCloseDiagnostic(it.inner)
+		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
 	case *distinctTableIterator:
-		return tableIteratorPendingCloseDiagnostic(it.inner)
+		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
 	case *projectDistinctTableIterator:
-		return tableIteratorPendingCloseDiagnostic(it.inner)
+		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
 	case *windowTableIterator:
+		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
+	case *transformTableIterator:
+		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
+	case *lastNTableIterator:
+		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
+	case *deferredTableIterator:
 		return tableIteratorPendingCloseDiagnostic(it.inner)
+	case *transformColumnsTableIterator:
+		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
+	case *expandListColumnIterator:
+		return appendTableIteratorCloseError(it.closeRetryErr, tableIteratorPendingCloseDiagnostic(it.inner))
+	case *expandTableColumnIterator:
+		return appendTableIteratorCloseError(
+			appendTableIteratorCloseError(it.nestedCloseErr, it.outerCloseErr),
+			appendTableIteratorCloseError(
+				tableIteratorPendingCloseDiagnostic(it.outer),
+				tableIteratorPendingCloseDiagnostic(it.nested),
+			),
+		)
 	case *tableViewIterator:
 		return tableIteratorPendingCloseDiagnostic(it.inner)
 	case *conditionTableIterator:
-		return tableIteratorPendingCloseDiagnostic(it.inner)
+		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
 	case *renameTableRowsIterator:
 		return tableIteratorPendingCloseDiagnostic(it.inner)
 	case *demoteHeadersIterator:

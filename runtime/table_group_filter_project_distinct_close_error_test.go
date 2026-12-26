@@ -91,6 +91,32 @@ func (it *fusedDistinctPendingCloseSource) tableIteratorCleanupPending() bool {
 	return it.pending
 }
 
+func TestPendingCloseDiagnosticTraversesIteratorAdapters(t *testing.T) {
+	closeFailure := errors.New("nested source close failure")
+	builders := []struct {
+		name string
+		wrap func(TableRowIterator) TableRowIterator
+	}{
+		{name: "last-n", wrap: func(inner TableRowIterator) TableRowIterator { return &lastNTableIterator{inner: inner} }},
+		{name: "transform", wrap: func(inner TableRowIterator) TableRowIterator { return &transformTableIterator{inner: inner} }},
+		{name: "deferred", wrap: func(inner TableRowIterator) TableRowIterator { return &deferredTableIterator{inner: inner} }},
+		{name: "transform-columns", wrap: func(inner TableRowIterator) TableRowIterator { return &transformColumnsTableIterator{inner: inner} }},
+		{name: "expand-list", wrap: func(inner TableRowIterator) TableRowIterator { return &expandListColumnIterator{inner: inner} }},
+		{name: "expand-table-outer", wrap: func(inner TableRowIterator) TableRowIterator { return &expandTableColumnIterator{outer: inner} }},
+		{name: "project-distinct", wrap: func(inner TableRowIterator) TableRowIterator { return &projectDistinctTableIterator{inner: inner} }},
+	}
+
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			owner := &localGroupStreamingIterator{pendingChildErr: closeFailure}
+			wrapped := builder.wrap(owner)
+			if err := tableIteratorPendingCloseDiagnostic(wrapped); !errors.Is(err, closeFailure) {
+				t.Fatalf("pending close diagnostic=%v, want nested source cause", err)
+			}
+		})
+	}
+}
+
 func TestFusedDistinctWrappersRetainPendingChildCleanup(t *testing.T) {
 	closeFailure := errors.New("fused distinct child cleanup pending")
 	builders := []struct {

@@ -1,3 +1,13 @@
+### P10-3815 — Align pending Close diagnostic traversal with owned iterator adapters (2026-12-27)
+
+- [x] Compared `tableIteratorPendingCloseDiagnostic` with the established Close-attempt/LocalGroup-handoff traversal in `runtime/table_iterator.go`.
+- [x] Identified missing traversal edges for LastN, Transform, Deferred, TransformColumns, ExpandListColumn, ExpandTableColumn (both owned branches), and ProjectDistinct; several adapters also retained their own attempt-local `pendingChildErr` or Close retry diagnostics that were not included.
+- [x] Extended the diagnostic walker across those owned-child edges and retained adapter-local pending diagnostics where exposed.
+- [x] Added a table-driven regression to the existing Group/Filter/Project/Distinct Close-error test file. It checks nested LocalGroup source causes through each previously missing adapter without creating another test file.
+- [ ] Run the new adapter traversal regression and the existing three Group/Filter/Project/Distinct EOF/repeated-Close retry tests.
+- [ ] Run adjacent Expand/LastN/TransformColumns cleanup retry tests, then Runtime and full Go test suites. Ignore CI.
+- Progress: 4/6 checkpoints (67%). Code, regression, and plan update committed; local execution remains blocked because this environment cannot resolve GitHub for a repository checkout.
+
 ### P10-3814 — Preserve descendant Close diagnostics in generic fused Distinct retries (2026-12-27)
 
 - [x] Re-read the latest P10-3813 implementation and both fused Distinct Close paths on `main`.
