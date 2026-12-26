@@ -402,3 +402,12 @@
 
 - Follow-up commit `b8f8b02ca4a5fe6ba39944acd0ac71b8c2472989`: `retryTableIteratorEOFCleanup` now treats the public `joinCleanupOnlyError` classification as attempt-local after a fresh retry settles ownership. This covers wrapped retained-resource diagnostics that are not the private typed deferred marker. The ordinary-close-failure regression remains un-reclassified because it does not carry the cleanup-only wrapper.
 - P10-3747 progress: 3/4 (75%); local test and formatting verification pending.
+
+
+## 2026-12-27 — P10-3772: Distinct Close-provenance regression reconciliation
+
+- Reported local failure: `TestHasTableIteratorCloseAttemptedTraversesJoinPipelineWrappers/distinct`.
+- Re-fetched current `main`: the shared Join provenance test already includes the `distinct` wrapper; the helper traverses Distinct to StreamJoin, whose positive provenance is `leftCloseAttemptedFromNext`. Retryability also propagates through Distinct to StreamJoin's `leftDone && pendingChildErr != nil` predicate. The negative diagnostic-only fixture remains separate and does not claim Close provenance.
+- No production patch was made because the current remote implementation statically satisfies both assertions; changing it without the exact local checkout/assertion would be speculative. No new test file was created.
+- Next: compare local `HEAD` with `origin/main`, capture the exact failing assertion, run the focused Join provenance and adjacent cleanup tests, then the full local Go suite. Ignore CI.
+- Verification: GitHub source audit only; Go compiler/tests/gofmt were not run. No test pass claimed.
