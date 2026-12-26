@@ -28,7 +28,10 @@ func TestLocalGroupRetainsCompletedResultWhenOutputRowBudgetIsExhausted(t *testi
 	public := &validatingTableIterator{inner: iterator, columns: iterator.inputColumns, normalizeRows: true}
 	defer public.Close()
 
-	limited := NewEvaluationContextWithLimits(nil, 0, 1<<20)
+	limited := NewEvaluationContextWithLimits(nil, 1, 1<<20)
+	if err := limited.consumeRows(1); err != nil {
+		t.Fatalf("exhaust output row budget: %v", err)
+	}
 	if _, ok, err := public.Next(limited); ok || !errors.Is(err, ErrEvaluationRowLimit) {
 		t.Fatalf("limited Next=(ok=%t, err=%v), want output row budget failure", ok, err)
 	}
@@ -84,7 +87,10 @@ func TestLocalGroupOutputRetryKeepsCheckpointWhenNewContextCannotAdmitRetainedSt
 	public := &validatingTableIterator{inner: iterator, columns: iterator.inputColumns, normalizeRows: true}
 	defer public.Close()
 
-	original := NewEvaluationContextWithLimits(nil, 0, 1<<20)
+	original := NewEvaluationContextWithLimits(nil, 1, 1<<20)
+	if err := original.consumeRows(1); err != nil {
+		t.Fatalf("exhaust original output row budget: %v", err)
+	}
 	if _, ok, err := public.Next(original); ok || !errors.Is(err, ErrEvaluationRowLimit) {
 		t.Fatalf("initial Next=(ok=%t, err=%v), want output row limit", ok, err)
 	}
