@@ -1855,3 +1855,12 @@
 - [x] Assert SummarizeTablePhysicalMappings reports the ambiguous Project operation; no new test file.
 - [ ] Run the P10-3546/3547/3548 plan, stats, and physical-mapping regressions on the exact latest main checkout, then run go test ./...; ignore CI.
 - Status: 3/4 checkpoints complete (75%). Regression coverage is committed; Go formatting and execution remain unverified in this GitHub-only workspace.
+
+
+#### P10-3549 — Reconcile SelectColumns/Project regression report against main (2026-12-26)
+
+- [x] Compare the reported plan assertion with the current main test: runtime/table_plan_test.go expects the public logical operation SelectColumns (not the physical adapter name Project).
+- [x] Confirm current main retains SelectColumns-to-Project attribution in newTableExecutionStats and instrumentTableIterator, including fused Project/Filter node IDs.
+- [x] Confirm current main contains direct unique/ambiguous alias tests and integration assertions for both unfused and fused Project statistics in runtime/table_stats_test.go.
+- [ ] Obtain a rerun against the exact current main HEAD and inspect git rev-parse HEAD plus the local test source before changing runtime semantics; do not mask stale-checkout failures with production changes.
+- Status: 3/4 checkpoints complete (75%). Current-main source contains the reported corrections; local reproduction is unavailable in this GitHub-only workspace. CI ignored.
