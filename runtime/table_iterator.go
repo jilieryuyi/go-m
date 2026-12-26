@@ -1378,16 +1378,15 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 				}
 			}
 			if errors.As(err, &cleanupOnlyErr) {
-				// A nested validator can report a concrete failed EOF Close
-				// from its Next call. The parent is now the owner of the next
-				// cleanup boundary: advance that nested chain until it settles.
-				// Do not do this for a synthetic pending-only diagnostic; a nil
-				// Close that intentionally deferred cleanup belongs to the
-				// caller's next explicit retry.
+				// A nested validator publishes a cleanup-only EOF handoff
+				// together with ownership of the next child cleanup boundary.
+				// The parent validator is the next owner in that chain, so it
+				// must advance the nested retry even when the diagnostic is the
+				// synthetic nil-but-pending marker. Non-validator leaves keep
+				// their marker for the caller's explicit Close boundary.
 				if nested, ok := it.inner.(*validatingTableIterator); ok &&
 					(nested.skipChildCloseOnce || hasTableIteratorCloseAttempted(nested)) &&
-					nested.pendingChildErr != nil &&
-					!isOnlyTableIteratorDeferredCleanupError(nested.pendingChildErr) {
+					nested.pendingChildErr != nil {
 					if retryErr := retryTableIteratorEOFCleanup(nested, err); retryErr == nil {
 						it.pendingChildErr = nil
 						it.skipChildCloseOnce = false
