@@ -5606,3 +5606,12 @@
 - [x] Reuse existing regressions: `TestCloseHelperDoesNotCacheDetachedChildTerminalCause`, `TestWindowIteratorCloseIsIdempotentAndDetachesSource`, and `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics/local-group`; no new test file.
 - [ ] Run the three reported regressions, adjacent nested Close/Window tests, LocalGroup/Distinct/Join cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` on the exact updated main SHA. Ignore CI.
 - Status: runtime fixes committed as `4deb426e18b598546d7156a57f38abd49990f6a8` and `8d9de3ab72cf65ac7ac1fb58a88f6138aae6f530`. Source review only; Go execution and formatting remain unverified in this GitHub-only session.
+
+
+
+### P10-3608 follow-up 116 — Restore LocalGroup closed-result helper arity (2026-12-26)
+
+- [x] Fix the compile-time call-site mismatch in `localGroupStreamingIterator.Next`: pass exactly four arguments to `aggregateTableIteratorClosedResult`, combining terminal reservation, current refund, and historical refund diagnostics into its local-error argument.
+- [x] Preserve the recovered-refund filtering rule: once the reservation token is absent and no refund attempt remains pending, neither terminal nor historical refund diagnostics are replayed by closed `Next`.
+- [ ] Run `go test ./runtime -run 'TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics|TestCloseHelperDoesNotCacheDetachedChildTerminalCause|TestWindowIteratorCloseIsIdempotentAndDetachesSource' -count=1`, then the full `go test ./... -json -timeout=300s` and gofmt. Ignore CI.
+- Status: compile-call correction committed as `bbf7658f6699fb57f2f87995efbc2f3910c44ace`. Source signature/call-site review completed; Go compilation and tests remain unverified in this GitHub-only session.
