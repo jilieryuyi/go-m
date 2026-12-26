@@ -578,7 +578,6 @@ type localGroupStreamingIterator struct {
 	reservationReleaseHistoryErr error
 	reservationReleaseEverFailed  bool
 	reservationRecoveryDiagnosticRequired bool
-	hasCompletedEqualityDiagnostic bool
 	deferredChildCloseOnce       bool
 	// A failed context handoff remains attempt-local while Next can retry it.
 	// If the caller closes before a successful retry, preserve that abandoned
@@ -1219,7 +1218,6 @@ func (it *localGroupStreamingIterator) Close() error {
 			// while cleanupErr/terminalErr retain already-completed failures.
 			completedEqualityErr := errors.Join(equalityCleanupErr, it.candidateEquality.cleanupErr, it.candidateEquality.terminalErr)
 			if completedEqualityErr != nil {
-				it.hasCompletedEqualityDiagnostic = true
 
 			}
 			it.candidateEquality = nil
