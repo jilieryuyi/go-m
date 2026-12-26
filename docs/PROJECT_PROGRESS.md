@@ -1,3 +1,11 @@
+## 2026-12-26 — P10-3643: Audit nested Group reservation retry matrix
+
+- Re-audited current-main LocalGroup cleanup ownership from candidate-key refund through completed-group refund and explicit Close. Confirmed failed candidate-key `ReleaseBytes` retains the exact token/key checkpoint and blocks source advancement; failed completed-group refund remains in `terminalReservationErr` until a successful full-token Close; failed Close refund retains `retainedReservation` and is independently retryable from child cleanup.
+- Rechecked the shared child-close helpers: they detach only after the child reports cleanup complete, remove only the child's explicitly identified recovered reservation cause, and preserve independent completed child diagnostics. Distinct/ProjectDistinct use the same reservation-recovery contract.
+- Existing same-file tests already exercise candidate-key refund retry, child-row refund retry, LocalGroup child/reservation independent retries, three nested Group reservations, distinct EvaluationContext owners, and post-recovery closed-Next diagnostics. No uncovered state transition was sufficiently demonstrated to justify a speculative runtime edit or another test file.
+- P10-3643 audit checkpoints 4/4 (100%); no production/test changes. Go tests and gofmt not run in this GitHub-only session. CI ignored.
+- Current main before this progress-only commit: `ea808e64893e6a67a73ec204d375c0306bae1177`. The separate local checkout/source mismatch from P10-3641 remains unresolved pending the runner HEAD and worktree status.
+
 ## 2026-12-26 — P10-3642: Remove obsolete direct-Close recovery marker path
 
 - Extended the current-main audit across `runtime/table_iterator.go`: `recoveredReservationReleaseCloseMarker` had become an unreferenced private helper after P10-3638 removed its only direct-Close call sites from Distinct and ProjectDistinct.
