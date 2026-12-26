@@ -324,3 +324,15 @@
 - Located the related existing regression `TestLocalStreamingGroupPublishesFinalRowBeforeDualCleanupFailures` in `runtime/table_group_local_streaming_dual_failure_test.go`. Keep follow-up coverage in this file; do not add a one-off test file.
 - No production change yet: the exact newly reported fixture/assertion trace is not present in current main, so changing cleanup ownership now would be speculative. Next: compare the user's exact local test body and state snapshot with the existing dual-failure case, then patch the precise publication/diagnostic boundary.
 - Progress: 1/5 (20%). This GitHub-only session cannot run gofmt or Go tests. No pass is claimed; CI results are ignored.
+
+
+## 2026-12-27 — P10-3742: LocalGroup recovered refund history and nested Validating EOF handoff
+
+- Latest user-local run: 288 failures; supplied failures are two LocalGroup Close-history assertions and `TestValidatingEOFRetryReachesNestedRetainedSource` (line 454, Next returned nil instead of retained-cleanup diagnostic). CI results are excluded.
+- Confirmed current `main` before this repair: `c2d9385a18eee04253fd9bd58a0e3ce6651416c6`.
+- Root cause for both LocalGroup assertions: `Close` marked `reservationRecoveryDiagnosticRequired` when a refund failure was coupled to source cleanup, and exposed a stable marker through the parent-specific hook, but its direct return omitted that marker after the token was successfully released. This dropped the historical `ErrTableRetainedResourceCleanup` classification on retry and idempotent Close.
+- Fixed `runtime/table_group_lazy.go`: direct Close now includes `recoveredReservationReleaseDiagnostic()` only for the source-coupled recovery class. Completed Equality diagnostics remain in `closeErr`; resolved attempt-local Equality/source errors are not replayed; Equality-only refund recovery remains excluded.
+- Commit: `fdb800ce791c075c90448061a867e9e5d723c1a6`.
+- Nested EOF failure remains under investigation. Current source has a nested-validator handoff/retry branch in `validatingTableIterator.next` and a separate synthetic-marker boundary in `finish`. Existing fixture `p103704NilClosePendingIterator` explicitly reports Close-attempted=false while retaining cleanup. The current intended flow should make the inner validator perform exactly one Close, publish a cleanup-only diagnostic, and leave the second attempt to the outer retry boundary. Static inspection alone has not reconciled the reported nil result; do not stack a speculative change. Next obtain tested HEAD and a focused trace of inner/outer `pendingChildErr`, `skipChildCloseOnce`, `closeAttemptedFromNext`, child Close count, and cleanup-pending probes.
+- Regression files remain grouped: LocalGroup cases in `runtime/table_group_lazy_lifecycle_followup_test.go`; nested EOF case in `runtime/table_iterator_test.go`. No new test files and no weakened assertions.
+- Progress: P10-3742 2/5 (40%). GitHub editing environment cannot run gofmt or Go tests. The LocalGroup fix is committed but unverified; no test pass is claimed. Ignore CI.
