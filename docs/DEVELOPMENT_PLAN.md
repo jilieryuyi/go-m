@@ -4343,3 +4343,13 @@
 - [ ] Only after the lifecycle contract is explicit, implement the registry and migrate the five remaining synchronous materialization call sites (Group, AggregateTableColumn, Sort, RemoveColumns, Distinct), with colocated tests in existing reservation/operator test files.
 - [ ] Run gofmt, focused failure-injection tests, adjacent operator lifecycle tests, and full `go test ./... -json -timeout=300s` on exact main SHA. Go execution is unavailable in this GitHub session; no pass claimed. Ignore CI.
 - Status: 3/6 checkpoints complete (50%); ownership/lifecycle audit complete, but the finalization boundary is intentionally unresolved. No production behavior changed in this checkpoint.
+
+
+### P10-3600 — Deduplicate fused Distinct terminal errors across fail/Close (2026-12-26)
+
+- [x] Trace both reported subtests to `filterProjectDistinctTableIterator.fail/Close` and `filterThenProjectDistinctTableIterator.fail/Close`: `fail` joins the operation error with `Close()`, while `Close()` was also aggregating the same persistent `terminalErr`, so the operation cause appeared twice.
+- [x] Align the contract across both fusion orders: `fail` returns operation + current cleanup diagnostics; explicit `Close` reports cleanup diagnostics only; closed `Next` replays the persistent operation error with the current cached cleanup snapshot.
+- [x] Reuse existing colocated tests in `runtime/table_pipeline_fusion_test.go`: `TestFusedDistinctClosePreservesIndependentOperationAndChildCauses` and `TestFusedDistinctFailurePreservesRetryableChildCleanupError`; no new test file.
+- [ ] Run gofmt, the two focused tests, adjacent fused iterator lifecycle tests, and full `go test ./... -json -timeout=300s` on exact main SHA. Go execution unavailable in this GitHub session; do not claim a pass. Ignore CI.
+- Status: 3/4 checkpoints complete (75%); production fix committed, exact-main local verification pending.
+- Production commit: 734d43bacd5a13973d554a981c009f57d5304b11.
