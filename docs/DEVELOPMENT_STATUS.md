@@ -6980,3 +6980,11 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - The required contract is asymmetric: direct LocalGroup Close keeps the historical marker (existing lifecycle tests depend on it); parent Join Close must filter that recovered-only marker, while retaining an independent permanent child Close diagnostic.
 - Shared iterator close helpers already contain recovered-child filtering, but the observed Join result means the concrete `streamJoinIterator.Close` path is not applying that filter to its returned aggregate. The precise Join implementation source has not yet been located in the GitHub file view, so no speculative production edit was made.
 - Next: locate the Join Close implementation and route its child cleanup through the recovered-diagnostic-aware helper; extend existing handoff tests. Runtime tests/gofmt unavailable here; CI ignored; no pass claimed.
+
+## 2026-12-26 — P10-3624: recovered LocalGroup refund cause and nested-close hook
+
+- The supplied LocalGroup failure includes a successful retry observation (err=nil, 64 bytes refunded), so the remaining byte-balance text is stale historical cause propagation, not a failed second refund.
+- Changed LocalGroup to expose a stable ErrTableRetainedResourceCleanup recovery marker after its reservation is detached; the original byte-balance failure remains visible while ownership is still pending.
+- Aligned the direct Close marker with the reservation-specific parent filtering hook. Updated the existing table_iterator_test.go fake child to implement the exact narrow hook and strengthened the recovered-category assertion. No new test file.
+- Commits: runtime fdaaa00a6ed60e058ca35f122949ea611a1b5ef9; tests b0ac6e8185bfe7fc437cfbd658bcc3239a76b402.
+- Plan P10-3624 added. Go tests, gofmt, and full suite remain unrun in this GitHub-only workspace; no pass claimed. CI ignored.
