@@ -1,3 +1,10 @@
+### P10-3695 — Preserve cleanup-only EOF through fused Distinct pipelines (2026-12-26)
+
+- [x] Recognize cleanup-only EOF in both fused Filter→Project→Distinct iterator variants instead of routing it through terminal-failure handling.
+- [x] Add focused regressions for both fused iterator shapes in the existing `runtime/table_pipeline_fusion_test.go`.
+- [ ] Verify the randomized Window→Filter→Project→Distinct differential cases, adjacent cleanup retry tests, and full local Go suite. Ignore CI.
+- Status: 2/3 checkpoints (67%). Source and regression tests committed; local verification remains blocked by missing Go build-cache artifacts. No test pass claimed.
+
 ### P10-3694 — Treat deferred EOF cleanup as retryable in Window (2026-12-26)
 
 - [x] Recognize cleanup-only EOF results in `windowTableIterator.finish`; retry the child at Window's Close boundary without storing the attempt-local cleanup marker as a permanent terminal read error.
@@ -6,7 +13,7 @@
 - [ ] Verify randomized Window→Filter→Project→Distinct seeds 137–139, adjacent cleanup retry tests, and the full local Go suite. Ignore CI.
 - Status: 3/4 checkpoints (75%). Source and focused regressions committed; Go tests remain blocked by the reported Windows build-cache/temp-file failures. No test pass claimed.
 
-- Verification note (2026-12-26): the latest Windows run reported zero failing test cases; all reported failures were package build/link/vet errors caused by missing temporary files under `E:\\go-build`. This does not establish a source regression or a passing test run. Retry after checking `go env GOCACHE GOTMPDIR`, running `go clean -cache`, and executing `go test -p 1 ./... -json -timeout=300s` to reduce concurrent cache pressure.
+- Verification note (2026-12-26): subsequent Windows runs still fail before executing tests: the linker/vet cannot open hashed archive files under `E:\\go-build`, now including `testing/internal/testdeps`. The repeated path shows the suggested isolated cache has not yet been used (or the environment still overrides it). Set `$env:GOCACHE` to a new writable directory and `$env:GOTMPDIR` to a new writable temp directory in the same PowerShell session, then confirm with `go env GOCACHE GOTMPDIR` before running `go test -p 1 ./... -json -timeout=300s`. Zero failing test cases is not a passing test run.
 
 ### P10-3693 — Traverse Group terminal causes independently from cleanup history (2026-12-26)
 
