@@ -1118,10 +1118,11 @@ func (it *localGroupStreamingIterator) Close() error {
 			it.retainedReservation = nil
 		} else {
 			// A retained reservation remains owned and retryable after a failed
-			// release. Keep this attempt's diagnostic local: once a later Close
-			// successfully releases the token, the repaired error must not be
-			// replayed as historical cleanup state.
+			// release. Preserve the first cleanup diagnostic as completed history
+			// even if a later Close retry successfully returns the token: callers
+			// must be able to distinguish a clean first close from recovered cleanup.
 			reservationCleanupErr = fmt.Errorf("%w: group retained reservation release: %w", ErrTableRetainedResourceCleanup, err)
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, reservationCleanupErr)
 		}
 	}
 	// A child that still owns cleanup keeps its failure attempt-local so a
