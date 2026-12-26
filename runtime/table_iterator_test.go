@@ -9334,6 +9334,43 @@ func (it *wrapperRetryCloseIterator) tableIteratorCleanupPending() bool {
 	return it.calls <= it.failures
 }
 
+type recoveredReservationDiagnosticIterator struct {
+	diagnostic error
+	calls      int
+}
+
+func (it *recoveredReservationDiagnosticIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *recoveredReservationDiagnosticIterator) Close() error {
+	it.calls++
+	return fmt.Errorf("LocalGroup historical refund: %w", it.diagnostic)
+}
+
+func (it *recoveredReservationDiagnosticIterator) tableIteratorCleanupPending() bool {
+	return false
+}
+
+func (it *recoveredReservationDiagnosticIterator) tableIteratorRecoveredCloseDiagnostic() error {
+	return it.diagnostic
+}
+
+func TestNestedCloseSuppressesRecoveredReservationDiagnostic(t *testing.T) {
+	history := errors.New("group retained reservation release")
+	child := &recoveredReservationDiagnosticIterator{diagnostic: history}
+	var inner TableRowIterator = child
+	var closeErr error
+
+	attemptErr := closeTableIteratorOnceAttemptWithNestedStats(&inner, &closeErr)
+	if attemptErr != nil || closeErr != nil {
+		t.Fatalf("nested close attempt=(%v), cached close=%v; want recovered reservation history suppressed", attemptErr, closeErr)
+	}
+	if inner != nil || child.calls != 1 {
+		t.Fatalf("nested child state: inner=%v Close calls=%d, want detached/1", inner, child.calls)
+	}
+}
+
 func TestNestedFilterWrappersRetryChildCleanupWithoutStaleErrors(t *testing.T) {
 	cleanupErr := errors.New("nested source cleanup pending")
 	source := &wrapperRetryCloseIterator{failures: 1, cause: cleanupErr}
