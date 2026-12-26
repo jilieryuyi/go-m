@@ -5072,3 +5072,12 @@
 - [x] Keep the three reported semantic assertions unchanged where already corrected; no runtime behavior change justified by this log.
 - [ ] Run `gofmt` and the focused cancellation-boundary / Close-retry / completed-equality tests, then adjacent Group/Equality tests and full `go test ./... -json -timeout=300s` against synchronized exact HEAD. This session can update GitHub `main` but has no local repository checkout; local Go execution remains unavailable. Ignore CI.
 - Status: source-log reconciliation and test-wrapper correction complete (5/6 checkpoints, 83%); executable validation pending. The reported 276 failures cannot be treated as current-main evidence until rerun on exact HEAD. Whole-project completion estimate unchanged.
+
+
+### P10-3608 follow-up 59 — post-consolidation cleanup-contract audit (2026-12-26)
+
+- [x] Re-audit the current Group `Close` and Equality pair-cursor cleanup paths after test consolidation. Group detaches Equality only when `hasPendingCleanup()` is false; pending child and reservation handles remain reachable for retry. Attempt-local refund errors are replaced on each Close attempt, while completed child diagnostics remain in `closeErr`.
+- [x] Verify the consolidated test file is the only Group/Equality-specific retry test file under `runtime`; the removed completion-cancel test path remains absent.
+- [x] Remove the unused `cancelOnce` field from `groupEqualityBoundaryContext`; the closure-local `sync.Once` remains the sole cancellation gate. This avoids retaining redundant state in the shared test helper.
+- [ ] Run `gofmt` on `runtime/table_group_local_key_equality_retry_test.go`, focused Group cancellation/Close tests, adjacent Group/Equality tests, and full `go test ./... -json -timeout=300s` on synchronized HEAD. The container has `gofmt`, but GitHub DNS and direct outbound connection are unavailable, so the current remote source cannot be materialized for execution. No CI results are used.
+- Status: source lifecycle audit and helper cleanup complete (3/4, 75%); formatting and executable validation remain pending. Previous `583b493` performed limited manual layout cleanup only; it did not run `gofmt`. Whole-project completion estimate unchanged.
