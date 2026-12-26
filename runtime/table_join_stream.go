@@ -917,6 +917,14 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 				return false, joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", attemptErr)}
 			}
 			it.pendingChildErr = nil
+			if it.left == nil {
+				// closeTableIteratorOnceAttempt detaches a child whose cleanup
+				// completed, even when Close returned a stable diagnostic. Record
+				// that boundary here as well as in the preflight path so the next
+				// Next demand replays the diagnostic before publishing right-tail
+				// rows when EOF was discovered during this same call.
+				it.leftCloseComplete = true
+			}
 		}
 		// A completed child Close diagnostic was already surfaced as a
 		// cleanup-only result on the demand that detached the child. Do not
