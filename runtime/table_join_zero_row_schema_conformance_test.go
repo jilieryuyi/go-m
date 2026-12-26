@@ -147,6 +147,18 @@ func TestJoinLazyPreservesSchemaAndRowsWhenExactlyOneInputIsEmpty(t *testing.T) 
 			if tc.rightEmpty { right = emptyRight }
 			joined, joinErr := left.JoinLazy(right, []string{"leftID"}, []string{"rightID"}, tc.kind)
 			if joinErr != nil { t.Fatal(joinErr) }
+			// Check the lazy Join cursor independently from Materialize. This
+			// distinguishes a missing Join tail row from a downstream
+			// materialization/ownership-handoff regression.
+			if tc.wantRows > 0 {
+				iterator, iterateErr := joined.Iterate()
+				if iterateErr != nil { t.Fatal(iterateErr) }
+				_, streamOK, streamErr := iterator.Next(NewEvaluationContext())
+				closeErr := iterator.Close()
+				if streamErr != nil { t.Fatalf("stream Join Next: %v", streamErr) }
+				if closeErr != nil { t.Fatalf("stream Join Close: %v", closeErr) }
+				if !streamOK { t.Fatalf("stream Join emitted no row; want %d", tc.wantRows) }
+			}
 			materialized, materializeErr := joined.Materialize(NewEvaluationContext(), 0)
 			if materializeErr != nil { t.Fatal(materializeErr) }
 			if materialized.RowCount() != tc.wantRows {
