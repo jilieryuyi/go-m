@@ -1518,9 +1518,11 @@
 - [x] LastN 成功 EOF 时 source Close 失败不再作为 Next 的 terminal read error 返回；closeErr/pendingChildErr 独立保留。
 - [x] LastN 识别 validating source 的 joinCleanupOnlyError：将 EOF+child Close 失败视为 cleanup-only，保留 source 供 Close retry，不再误标 terminalErr。
 - [x] LastN 真正 read failure 分支不再把 Close failure 合并进 terminalErr，读错误与清理错误分开保存。
+- [x] LastN EOF finish 不再把 source Close failure 返回为 Next 错误；显式 Close 与 stats 独立读取清理诊断。
+- [x] LastN loaded retry 不再把历史 cleanup error 重复返回为 read result；Close 聚合使用 appendTableIteratorCloseError 按底层 cause 去重，避免同一 source Close failure 经多层包装重复计入。
 - [ ] 本地运行 Window 组合管线与 LastN pending-child 测试，确认 CloseError 精确等于 source close cause，LastError 保持原错误链，且 retryable cleanup 所有权不丢失。
 - [ ] 运行 Window Close/EOF 两个定向测试与相关 stats close-error 测试，再执行 Runtime 和全仓测试；忽略 CI。
-- 状态：6/8（75%）。Window 与 LastN 的 pendingChildErr 均已纳入统计提取；LastN EOF cleanup-only 与真实 read error 已分离，尚待本地验证。
+- 状态：7/9（77.8%）。Window 与 LastN 的 pendingChildErr 均已纳入统计提取；LastN EOF cleanup-only 与真实 read error 分离，并对多层重复 Close cause 去重，尚待本地验证。
 
 
 #### P10-3526 — Lazy RenameColumns 失败退款与跨层 reservation 归属（2026-12-26）
@@ -1530,7 +1532,7 @@
 - [ ] 本地确认 first context 只保留 96-byte output schema；若仍有 128-byte 残留，根据 subtree 汇总进一步定位并修复。
 - [ ] 本地验证失败 context 只保留 96-byte output schema，retry context 能成功返回重命名行且不会重复消费 source。
 - [ ] 运行 RenameColumns/SelectColumns 相邻 budget、retry、close 测试及 Runtime/全仓 Go 测试；忽略 CI。
-- 状态：3/5（60%）。已在 transform source-row handoff 后清理 source subtree transient caches，并补充递归 reservation 诊断；本地失败路径尚未复测。
+- 状态：3/5（60%）。已在 transform source-row handoff 后清理 source subtree transient caches，并补充递归 reservation 诊断；本地失败路径尚未复测；本轮用户输出未包含递归诊断字段，且 TransformColumns 仍显示旧的 240-byte 期望，与 main 当前测试源码 233 不一致，需先确认本地工作树已同步 main。
 
 #### P10-3525 — TransformColumns cancellation cache refund 与 Window Close identity（2026-12-26）
 - [x] 根据 TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches 的 361 vs 240 bytes，确认回调成功后取消时两层 schema cache 已由新增断言要求释放；额外 121 bytes 的实际 owner 仍待 callback-return 采样定位。
