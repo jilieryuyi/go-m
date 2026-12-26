@@ -214,9 +214,14 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				// cleanup explicitly instead of making this diagnostic terminal.
 				var cleanupOnlyErr joinCleanupOnlyError
 				if errors.As(err, &cleanupOnlyErr) {
-					// The child has already surfaced a cleanup-only EOF. Do not spend
-					// another Close attempt from this Next stack: retain ownership
-					// until the caller's explicit Close advances the retry boundary.
+					// The child has already surfaced a cleanup-only EOF. Preserve
+					// the fused owner's one-shot boundary as well: an ancestor's
+					// first explicit Close must consume this handoff, not retry the
+					// leaf immediately.
+					if hasTableIteratorCloseAttempted(it.inner) {
+						it.skipChildCloseOnce = true
+						it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
+					}
 					return Value{}, false, err
 				}
 				return Value{}, false, it.fail(err)
