@@ -1,3 +1,4 @@
+- [P10-3557 — Repair lazy projection metadata and SelectRows admission regression](docs/DEVELOPMENT_PLAN.md)
 - [P10-3556 — Reconcile SelectRows predicate-admission failure against current main](docs/DEVELOPMENT_PLAN.md)
 > [!WARNING]
 > **Experimental Project:** This project is currently under active development and testing. It is experimental, may be unstable, and its APIs and behavior may change without notice. It is not recommended for production use.
