@@ -1169,7 +1169,7 @@ func (it *validatingTableIterator) finish(err error) error {
 		// not an instruction for this Next/finish stack to retry immediately.
 		// Preserve it for the caller's explicit Close boundary. Only a
 		// concrete cleanup failure is eligible for bounded EOF draining here.
-		if isOnlyTableIteratorDeferredCleanupError(err) {
+		if isOnlyTableIteratorDeferredCleanupError(err) && !hasTableIteratorCloseAttempted(it.inner) {
 			return err
 		}
 		if cleanupErr := retryTableIteratorEOFCleanup(it, err); cleanupErr != nil {
