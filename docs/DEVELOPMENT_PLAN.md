@@ -1577,10 +1577,18 @@
 - 状态：8/11（72.7%）。Window.finish 现同时过滤 nested snapshot 与 attempt-local pending child diagnostic（`aaf31191`）；schema/row 计费断言已校准（`630b71dd`、`e7b5c06f`）。Nested ExpandList 119-byte 来源仍未定位；用户最新日志中的 TransformColumns 233-byte 旧预期与已更新的远端测试 112-byte 不一致，需确认本地 checkout 是否同步。未执行本地 Go 测试。
 
 
+### P10-3529 — Retryable child Close diagnostics must not enter nested completed snapshots (2026-12-26)
+
+- [x] 根据 `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` 的第二次 Close 仍包含首次 leaf Close failure 与 cleanup-state probe panic，追查到 `tableIteratorNestedStatsCloseError` 将 wrapper 的 `pendingChildErr` 当作永久 cleanup-only diagnostic 提取；该字段在 child cleanup 仍 pending 时是 attempt-local。
+- [x] 调整 validating、Window、Filter、Transform、融合 Filter、Distinct 等 wrapper 的 nested stats snapshot，只提取永久 `closeErr` 与独立本地 reservation/working-set release diagnostics，不再提升 `pendingChildErr`；保留 LastN 专用的持久 Close diagnostic 路径。提交：`d18212ab`、`1d81f86c`。
+- [ ] 在同步至最新 main 后验证 `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`：第二次 Close 只含 completed retry diagnostic，第三次 Close 稳定重放且不再次关闭 leaf。
+- [ ] 验证 Window → Filter → Project CloseError 用例，确认移除 pending snapshot 后仍保留已完成的 source Close diagnostic；再运行相邻 iterator cleanup tests 与全量测试。
+- 状态：2/4 检查点完成（50%）。修正 attempt-local 与 permanent close diagnostics 的边界；定向测试尚未运行。
+
 ### P10-3528 — Join → Distinct → Local Group retained refund retry diagnostic (2026-12-26)
 
 - [x] 根据 `TestJoinDistinctGroupCloseRetriesAllReservationRefunds` 的最新日志确认失败发生在恢复 owner aggregate ledger 后，Join 的 build snapshot（176 bytes）与 hash index（264 bytes）token 仍无法退款；首次 Close 前 tracked tokens 与 owner ledger 均为 1026 bytes，未见 untracked charge。
 - [x] 扩展现有 `joinDistinctGroupReservationSnapshot`：逐 token 记录 owner balance，并在首次注入退款失败后、恢复 ledger 后分别记录完整 reservation tree；未新增测试文件。提交：`62c97bbd`。
 - [ ] 使用新增日志确认第一次 Close 后哪些 token 已成功释放、哪些 token owner/balance 发生变化；再修正具体 owner handoff / 重复退款路径，不改变退款断言或跳过 Join build/index token。
 - [ ] 在精确同步的 `main` 上运行该 Close retry 用例、相邻 Join/Distinct/Group retained-resource cleanup tests，再运行 `go test ./... -json -timeout=300s`。忽略 CI。
-- 状态：2/4 检查点完成（50%）。已补足逐 token owner 诊断；Join refund 根因与本地测试验证仍待完成。
+- 状态：2/4 检查点完成（50%）。已补足逐 token owner 诊断（`62c97bbd`）；用户本轮仍未包含新增的首次 Close 后及 ledger restoration 后余额快照，且报错格式与诊断补丁前一致，需在同步最新 main 后重跑以确认 Join token owner/余额变化。Join refund 根因与本地测试验证仍待完成。
