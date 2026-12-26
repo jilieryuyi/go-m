@@ -688,7 +688,6 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 	if recovered, ok := child.(interface{ tableIteratorRecoveredCloseDiagnostic() error }); ok {
 		if diagnostic := recovered.tableIteratorRecoveredCloseDiagnostic(); diagnostic != nil {
 			*closeErr = removeTableIteratorCloseCause(*closeErr, diagnostic)
-			completedErr = removeTableIteratorCloseCause(completedErr, diagnostic)
 		}
 	}
 	return nil
