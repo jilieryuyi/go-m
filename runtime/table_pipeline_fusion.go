@@ -66,7 +66,11 @@ func (it *deferredTableIterator) releaseTransientCaches() error {
 }
 
 func (it *deferredTableIterator) tableIteratorCleanupPending() bool {
-	return it != nil && it.inner != nil
+	if it == nil {
+		return false
+	}
+	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
+	return childPending || childStateErr != nil
 }
 
 // tableIteratorNextErrorIsRetryable forwards a pending checkpoint from the
