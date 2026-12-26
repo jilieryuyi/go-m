@@ -1201,6 +1201,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// attached until a later Close successfully finishes cleanup.
 	var equalityCleanupErr error
 	var childCleanupErr error
+	priorPendingChildErr := it.pendingChildErr
 	if it.candidateEquality != nil {
 		equalityCleanupErr = it.candidateEquality.Close()
 		// Equality can complete one nested cursor with a durable diagnostic
@@ -1317,6 +1318,11 @@ func (it *localGroupStreamingIterator) Close() error {
 			// an independent cleanup diagnostic that outer owners must retain.
 			stableChildTerminalErr := tableIteratorStableTerminalError(it.inner)
 			if err := invokeTableIteratorClose(it.inner); err == nil {
+				// A successful retry settles the prior attempt-local child
+				// diagnostic. Remove only that cause if an earlier handoff
+				// also cached it in closeErr; preserve independent completed
+				// cleanup diagnostics.
+				it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorPendingChildErr)
 				it.inner = nil
 				it.candidateSourceRowPendingRelease = false
 			} else {
