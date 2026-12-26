@@ -468,6 +468,9 @@ func TestLocalGroupCloseAttemptProvenanceIsIndependentOfPendingDiagnostic(t *tes
 		t.Fatal("LocalGroup pending cleanup diagnostic was not exposed as retryable")
 	}
 
+	// Clearing an ancestor retry boundary must clear both LocalGroup's
+	// marker and the retained child's marker, not just the outer owner.
+	join.leftCloseAttemptedFromNext = true
 	iterator.closeAttemptedFromNext = true
 	if attempted, known := tableIteratorCloseAttemptState(iterator); !attempted || !known {
 		t.Fatalf("Next-owned LocalGroup close state=(%t,%t), want (true,true)", attempted, known)
@@ -478,5 +481,8 @@ func TestLocalGroupCloseAttemptProvenanceIsIndependentOfPendingDiagnostic(t *tes
 	clearTableIteratorCloseAttemptedFromNext(iterator)
 	if attempted, known := tableIteratorCloseAttemptState(iterator); attempted || !known {
 		t.Fatalf("cleared LocalGroup close state=(%t,%t), want (false,true)", attempted, known)
+	}
+	if join.leftCloseAttemptedFromNext {
+		t.Fatal("LocalGroup retry boundary left the retained StreamJoin Next-close marker armed")
 	}
 }
