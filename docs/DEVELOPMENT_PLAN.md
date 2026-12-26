@@ -4218,3 +4218,10 @@
 - [ ] Run the three focused regressions and adjacent iterator/reservation lifecycle tests against the resulting main SHA; run gofmt and full `go test ./...` locally. This GitHub-only workspace cannot execute Go commands; do not claim a pass. Ignore CI.
 - [ ] Recheck cleanup retry diagnostics and caller-owned published-row accounting after obtaining a local test run from the exact main SHA.
 - Status: 3/5 checkpoints complete (60%). Production fix committed as `a6556a360926526b2d4c5f12a8e5414918d309ff`; colocated test corrections committed as `a72e2f3dab364e4762feeb19dc8579d51785a55c`. Runtime verification remains pending.
+
+### P10-3587 — 修复 Materialize 预算测试编译错误（2026-12-26）
+
+- [x] 定位 `TestTableMaterializeBudgetsOwnedSchemaAndRowSlots` 中 `multiRowPeakBudget` 被声明为常量，却引用运行期变量 `peakBudget`，导致 Go 编译错误。
+- [x] 将派生预算从 `const` 改为短变量声明，保留原有预算计算与测试语义；未拆分或新增测试文件。
+- [ ] 在当前 main SHA 上执行 gofmt、目标测试及完整 `go test ./... -json -timeout=300s`；当前 GitHub 工具会话无法运行 Go 命令，不声称通过。忽略 CI。
+- Status: 2/3 checkpoints complete (67%); compile/runtime verification pending. Commit: `e70d42ec523c906a1bf073656c4ee79c2ec17f2b`.
