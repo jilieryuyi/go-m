@@ -7319,3 +7319,10 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Corrected the post-child-close Unpivot regression to assert the injected row-refund failure on the first Close and success on the next explicit retry.
 - Strengthened FillUp's pending-child regression and preserved reservation-release errors while recording the current source-child Close attempt.
 - Go tests/gofmt unavailable; CI ignored. P10-3713: 3/4 checkpoints (75%).
+
+
+## 2026-12-26 — P10-3714: Correct Unpivot row-owner cleanup ordering
+
+- Reordered Unpivot Close so the child releases publication state before the parent refunds its retained source row.
+- Kept failed row refunds independently retryable and added a second child Close boundary only when the successful refund can resolve the child's pending cleanup.
+- Local Go tests/gofmt not executable in this GitHub-only session; CI ignored. P10-3714: 3/4 checkpoints (75%).
