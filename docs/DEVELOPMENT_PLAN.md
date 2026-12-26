@@ -5364,3 +5364,14 @@
 - [x] Keep the regression tests in the existing Group test files; no additional test file created in this follow-up.
 - [ ] Run the two final-row reservation regressions, the Close idempotence regression, adjacent Local Group cleanup/transfer tests, gofmt, and full `go test ./... -json -timeout=300s` against exact current main. This session still has no mounted repository worktree and cannot resolve GitHub from the execution container; no executable test or formatting pass is claimed. Ignore CI.
 - Status: source correction and colocated assertion reconciliation committed (4/5, 80%); exact-HEAD execution remains the exit gate. Commits: runtime fix `0c1f02cee01c680122820dbf5b163ef409b50975`, Close diagnostic expectation `c8446aaac8a2df0cfa115f56f472e0c64792638b`.
+
+
+### P10-3608 follow-up 91 — Reconcile the 266-failure report against patched main (2026-12-26)
+
+- [x] Re-fetch exact current main after follow-up 90; the branch tip is the documentation checkpoint that follows runtime fix `0c1f02cee01c680122820dbf5b163ef409b50975` and test expectation update `c8446aaac8a2df0cfa115f56f472e0c64792638b`.
+- [x] Verify both reported final-row tests remain present in `runtime/table_group_lazy_lifecycle_followup_test.go` and exercise a different consumer context while `sourceDone && !hasCandidate`; current `Next` now skips only the unnecessary handoff in that terminal-final-group state.
+- [x] Verify `clearActiveGroup` still releases the original retained token after publication, and on refund failure leaves the token reachable for `Close` retry; `Close` independently retains reservation and source cleanup ownership.
+- [x] Verify `TestGroupLocalStreamingCloseIsIdempotentAndStopsIteration` now expects `ok=false` plus the original stable Close diagnostic, matching current closed-Next aggregation.
+- [x] Classify the supplied 266-failure output as stale relative to current main: all three displayed failures describe the pre-fix implementation/test expectation. The omitted 263 failures cannot be classified from the supplied excerpt.
+- [ ] Rerun the three focused tests against current main `3cc6570a66fcce5b83c391855f35ee93a93e5f3e`, then adjacent Group lifecycle/reservation tests and full `go test ./... -json -timeout=300s`. No checkout is mounted in this session, and the execution container cannot resolve GitHub; no test result is inferred. Ignore CI.
+- Status: source/report reconciliation complete (5/6, 83.3%); current-main executable confirmation remains the acceptance gate. No additional runtime change justified by this stale report.
