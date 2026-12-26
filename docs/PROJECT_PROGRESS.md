@@ -4253,3 +4253,10 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Verified the existing reservation-release observer reports the token identity, owner context, token byte count, and aggregate balances around the actual refund operation.
 - Extended that observer to the third reported regression (historical child-close diagnostics / local-group). All three failing paths now have comparable failure-only diagnostics in existing test files.
 - Normalized imports; no runtime behavior change and no extra test file. Focused execution, root-cause confirmation, production fix, gofmt, and full suite remain pending. CI ignored.
+
+
+## 2026-12-26 — Group cleanup retry semantics
+
+- LocalGroup now distinguishes recovered cleanup history from an outstanding refund failure: direct Close retains the stable cleanup category, while the resolved byte-balance cause and pending reservation state are cleared.
+- GroupLazy test fixture now explicitly declares completed cleanup after its one-shot Close diagnostic, validating reference detachment without losing closed-Next error replay.
+- Runtime verification and formatting remain pending; no test pass claimed. CI ignored.
