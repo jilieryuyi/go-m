@@ -98,6 +98,41 @@ func TestTablePlanProjectionDetailsUseLogicalOutputNames(t *testing.T) {
 	}
 }
 
+func TestTablePlanExplicitOperationOverridesLazyProjection(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: []Value{row}}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err := source.SelectColumnsLazy([]string{"id"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if projected.Plan().Operation != "SelectColumns" {
+		t.Fatalf("projection plan operation = %q, want SelectColumns", projected.Plan().Operation)
+	}
+
+	// Eager wrappers may retain the wrapped table's projection fields while
+	// publishing a detached logical child snapshot. Their explicit operation
+	// must not be hidden by the retained projectionSource pointer.
+	projectionPlan := projected.Plan()
+	snapshot := *projected
+	snapshot.planOperation = "ExpandTableColumn"
+	snapshot.planDetails = "nested snapshot"
+	snapshot.planSources = nil
+	snapshot.planSourceNodes = projectionPlan.Children
+
+	plan := snapshot.Plan()
+	if plan.Operation != "ExpandTableColumn" || plan.Details != "nested snapshot" {
+		t.Fatalf("explicit wrapper plan = %#v, want ExpandTableColumn snapshot", plan)
+	}
+	if len(plan.Children) != 1 || plan.Children[0].Operation != "LazySource" {
+		t.Fatalf("explicit wrapper children = %#v, want retained projection source snapshot", plan.Children)
+	}
+}
+
 func TestTablePlanIsDetachedAndHandlesMaterializedTables(t *testing.T) {
 	table, err := NewTable([]TableColumn{{Name: "x"}}, []Value{mustRecord(t, RecordField{Name: "x", Value: NumberFromInt64(7)})})
 	if err != nil {
