@@ -6052,3 +6052,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Moved `projectionSource` ahead of generic `planOperation`. This preserves `Project` for physical iterator/statistics telemetry while exposing `SelectColumns` in the public plan. The same plan snapshot feeds lineage tracing and logical stats-node attribution, so this corrects all three reported paths at their shared source.
 - Existing tests already cover all three failures; the Rename→SelectColumns plan metadata test from P10-3560 also remains in the same `runtime/table_plan_test.go`. No additional test file was created.
 - Production commit: `c2ba220de8aa98351e9d132e36a9696cc9c8a48d`. P10-3561 is 4/5 checkpoints (80%); focused/full Go execution remains pending because this GitHub-only environment cannot run Go commands. No pass is claimed; CI ignored.
+
+
+## 2026-12-26 continuation — Preserve explicit wrapper operations over retained projection metadata
+
+- A follow-up source audit corrected the prior P10-3561 explanation: `NewLazyTable` does not set `planOperation="Project"`; the original public Project label came directly from the old `projectionSource` branch, already corrected by commit `2b15e9351294f01fcc5c104b51b0bf346a75f976`. The supplied Project failure must be checked against the exact local tested SHA; the current main source should not be described as having a Project default without evidence.
+- The branch reorder from P10-3561 would instead hide explicit wrapper operations on tables that retain `projectionSource` (for example, eager snapshot wrappers that set `planOperation` and detach their source plan). Restored explicit `planOperation` precedence; plain lazy projections still report `SelectColumns` because their `planOperation` is unset.
+- Added `TestTablePlanExplicitOperationOverridesLazyProjection` to the existing `runtime/table_plan_test.go`, covering both plain projection identity and an explicit `ExpandTableColumn` wrapper. No new test file.
+- Production commit: `5a911e48992a55997d96bb4b0858f5f4d9b97815`; regression commit: `9d6c24be63f3d628ac124e515c919e566ed927b4`. P10-3562 is 3/4 checkpoints (75%); Go tests and gofmt remain unexecuted in this environment. No pass is claimed; CI ignored.
