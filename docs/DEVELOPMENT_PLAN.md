@@ -21,6 +21,7 @@
 - [x] Keep Window's ordinary clean-EOF Close to one attempt; only a synthetic deferred-cleanup handoff is drained by the bounded retry helper.
 - [x] Keep Window's nil-but-incomplete Close marker attempt-local: do not persist synthetic deferred cleanup in durable `closeErr`, so a later successful explicit Close clears the diagnostic.
 - [x] On successful child detachment, scrub any previously cached synthetic deferred-cleanup marker from Validating and Window `closeErr`; classify a closed validator's retained-child handoff from the replayed error itself, not only its local diagnostic fields.
+- [x] Honor explicit cleanup-state evidence at Validating EOF even when the child lacks a Close-attempt marker; keep the first Close deferred and let the next explicit owner Close retry it.
 - [x] Extend the existing fusion regression to cover completed and pending descendants through nested validating/deferred and adjacent iterator-owner wrappers.
 - [ ] Run the focused Window/Filter/Project/Distinct tests and the local full suite; ignore all CI results.
 - Status: 5/6 checkpoints complete (83%); fused cleanup-state probes now distinguish ownership references from real child cleanup, focused/local executable validation remains pending. No test pass claimed.
