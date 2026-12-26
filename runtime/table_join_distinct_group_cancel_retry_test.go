@@ -552,7 +552,7 @@ func TestJoinDistinctGroupCloseAfterCancellationReleasesAllRetainedBudget(t *tes
 	}
 	retained := owner.BytesConsumed()
 	beforeCloseOwners := joinDistinctGroupReservationSnapshot(iterator, owner)
-	t.Logf("reservation owners before injected refund failure (bytes=%d): %v", retained, beforeCloseOwners)
+	t.Logf("reservation owners before injected refund failure (bytes=%d): %s", retained, joinDistinctGroupReservationLedger(beforeCloseOwners))
 	if retained <= 0 {
 		t.Fatal("canceled composed pipeline retained no budget; test did not reach retained-state checkpoint")
 	}
@@ -617,9 +617,7 @@ func TestJoinDistinctGroupClosePropagatesLeafErrorAndRefundsBudget(t *testing.T)
 	if err != nil { t.Fatalf("JoinLazy: %v", err) }
 	distinct, err := joined.DistinctLazy()
 	if err != nil { t.Fatalf("DistinctLazy: %v", err) }
-	grouped, err := distinct.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregationWithObserver(func(before, after int64, count int64, countErr error) {
-		t.Logf("nested CountRows budget: before=%d after=%d delta=%d rows=%d err=%v", before, after, after-before, count, countErr)
-	})})
+	grouped, err := distinct.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregationWithObserver(func(int64, int64, int64, error) {})})
 	if err != nil { t.Fatalf("GroupLocalStreaming: %v", err) }
 	iterator, err := grouped.Iterate()
 	if err != nil { t.Fatalf("Iterate: %v", err) }
@@ -627,7 +625,7 @@ func TestJoinDistinctGroupClosePropagatesLeafErrorAndRefundsBudget(t *testing.T)
 	owner := NewEvaluationContextWithLimits(nil, 1<<20, 1<<20)
 	// This is an iterator-owned read: explicit Close below must refund the
 	// output row reservation, not leave it detached to a public caller.
-	if _, ok, nextErr := invokeTableIteratorNextOwnedWithBudgetTrace(t, iterator, owner); nextErr != nil || !ok {
+	if _, ok, nextErr := invokeTableIteratorNextOwned(iterator, owner); nextErr != nil || !ok {
 		t.Fatalf("first Next=(ok=%t, err=%v), want first grouped row", ok, nextErr)
 	}
 	charged := owner.BytesConsumed()
@@ -709,11 +707,10 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 	})
 	defer restoreReleaseObserver()
 	firstCloseErr := iterator.Close()
-	logJoinDistinctGroupCloseDiagnostics(t, "after-first-close", iterator)
-	if firstCloseErr == nil {
+		if firstCloseErr == nil {
 		t.Fatal("first Close unexpectedly succeeded with all retained ledger entries removed")
 	}
-	t.Logf("after injected refund failure: owner bytes=%d reservations=%v", owner.BytesConsumed(), joinDistinctGroupReservationSnapshot(iterator, owner))
+	t.Logf("after injected refund failure: owner bytes=%d; %s", owner.BytesConsumed(), joinDistinctGroupReservationLedger(joinDistinctGroupReservationSnapshot(iterator, owner)))
 	if leftCloses != 1 || rightCloses != 1 {
 		t.Fatalf("leaf closes after first Close=(%d,%d), want one each", leftCloses, rightCloses)
 	}
@@ -723,7 +720,7 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 	if err := owner.consumeBytes(retained); err != nil {
 		t.Fatalf("restore owner ledger: %v", err)
 	}
-	t.Logf("after ledger restoration before retry: owner bytes=%d reservations=%v", owner.BytesConsumed(), joinDistinctGroupReservationSnapshot(iterator, owner))
+	t.Logf("after ledger restoration before retry: owner bytes=%d; %s", owner.BytesConsumed(), joinDistinctGroupReservationLedger(joinDistinctGroupReservationSnapshot(iterator, owner)))
 	releasePhase = "restored-ledger-retry"
 	t.Logf("begin retry token ledger=%d", owner.BytesConsumed())
 	retryCloseErr := iterator.Close()
