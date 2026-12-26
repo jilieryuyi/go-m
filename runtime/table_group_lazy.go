@@ -36,7 +36,10 @@ type groupLazyIterator struct {
 	terminalErr      error
 	pendingChildErr  error
 	closedResultErr  error
+	closedBeforeInitialization bool
 }
+
+var errGroupLazyClosedBeforeInitialization = errors.New("Table.Group iterator closed before initialization")
 
 func (it *groupLazyIterator) materializeSource(context *EvaluationContext) (*Table, error) {
 	if it.sourceIterator == nil {
@@ -156,7 +159,11 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 	// Once closed, preserve the iterator's terminal/cleanup diagnostic.
 	// Caller cancellation must not mask the result of an earlier Close.
 	if it.closed {
-		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, nil, &it.closedResultErr)
+		terminalErr := it.terminalErr
+		if it.closedBeforeInitialization {
+			terminalErr = appendTableIteratorCloseError(terminalErr, errGroupLazyClosedBeforeInitialization)
+		}
+		err, _ := tableIteratorClosedNextResult(context, true, terminalErr, it.closeErr, it.pendingChildErr, nil, &it.closedResultErr)
 		return Value{}, false, err
 	}
 	if err := context.HostContext().Err(); err != nil {
@@ -197,7 +204,7 @@ func (it *groupLazyIterator) Close() error {
 	// An explicit Close before lazy initialization is terminal, not a clean
 	// exhausted cursor. Preserve that distinction for every later Next call.
 	if !it.initialized && it.terminalErr == nil {
-		it.terminalErr = errors.New("Table.Group iterator closed before initialization")
+		it.closedBeforeInitialization = true
 	}
 	it.closed = true
 	// A child may own retryable resources even after the lazy Group has
