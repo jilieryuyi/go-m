@@ -970,6 +970,17 @@ func (it *validatingTableIterator) finish(err error) error {
 	// pending cleanup while propagating the terminal Next error up the wrapper
 	// stack; keep ownership here for the next explicit cleanup demand.
 	it.deferChildCloseAfterAttempt(err)
+	var deferredCleanupErr error
+	if err == nil && it.skipChildCloseOnce && it.inner != nil {
+		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+		if pending || stateErr != nil {
+			deferredCleanupErr = stateErr
+			if deferredCleanupErr == nil {
+				deferredCleanupErr = fmt.Errorf("%w: child cleanup remains pending", ErrTableRetainedResourceCleanup)
+			}
+			it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, deferredCleanupErr)
+		}
+	}
 	closeErr := it.Close()
 	it.closeAttemptedFromNext = true
 	if err == nil {
@@ -986,6 +997,9 @@ func (it *validatingTableIterator) finish(err error) error {
 			it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
 			closeErr = appendTableIteratorCloseError(closeErr, diagnostic)
 		}
+	}
+	if deferredCleanupErr != nil {
+		return joinCleanupOnlyError{err: deferredCleanupErr}
 	}
 	if err == nil && closeErr != nil {
 		// EOF is durable whenever the child returned no row. A Close error is
@@ -1603,17 +1617,11 @@ func (it *validatingTableIterator) Close() error {
 	wasNextClose := it.closeAttemptedFromNext
 	it.closeAttemptedFromNext = false
 	if wasNextClose {
-		// Consume this validator's own deferral. EOF cleanup retries on this
-		// first explicit Close; terminal read failures must also defer the
-		// child once because its Close was already attempted while propagating
-		// Next. The following explicit Close clears descendant provenance and
-		// reaches the retained source cleanup owner.
-		if it.terminalErr == nil {
-			it.skipChildCloseOnce = false
-			clearTableIteratorCloseAttemptedFromNext(it.inner)
-		} else {
-			it.skipChildCloseOnce = true
-		}
+		// The terminal Next already performed the first child Close attempt.
+		// This caller-issued Close is the distinct retry boundary: clear the
+		// descendant provenance and reach the retained cleanup owner now.
+		it.skipChildCloseOnce = false
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	} else if it.terminalErr != nil {
 		// The first explicit retry after a terminal read failure has now
 		// consumed the deferral. Clear descendant markers so this second
