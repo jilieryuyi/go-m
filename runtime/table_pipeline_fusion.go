@@ -459,11 +459,12 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		// its iterator; retry the row release before child Close next time.
 		it.skipChildCloseOnce = false
 		it.pendingChildErr = sourceRowErr
-	} else if !wasCloseCallFromNext && hasLocalGroupNextCloseHandoff(it.inner) {
-		// The child LocalGroup already attempted EOF cleanup from Next. This
-		// fused wrapper must publish that attempt instead of entering child
-		// Close again. Consume only the LocalGroup handoff; retain descendant
-		// provenance so the next explicit Close can clear it and retry once.
+	} else if hasLocalGroupNextCloseHandoff(it.inner) {
+		// LocalGroup already spent a Close attempt while its Next stack was
+		// unwinding. Both a Next-owned Close and the first caller-issued Close
+		// must publish that attempt without entering the child again. Only the
+		// caller-issued boundary consumes the semantic marker; the Next-owned
+		// boundary leaves it for the caller's first explicit Close.
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 		diagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
 		if pending || stateErr != nil {
@@ -474,7 +475,9 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 				tableIteratorDeferredCleanupError{},
 			)
 		}
-		consumeLocalGroupNextCloseHandoff(it.inner)
+		if !wasCloseCallFromNext {
+			consumeLocalGroupNextCloseHandoff(it.inner)
+		}
 	} else if it.skipChildCloseOnce {
 		if wasCloseCallFromNext {
 			// A Close invoked by fail while Next is unwinding performs this
@@ -923,11 +926,12 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		// its iterator; retry the row release before child Close next time.
 		it.skipChildCloseOnce = false
 		it.pendingChildErr = sourceRowErr
-	} else if !wasCloseCallFromNext && hasLocalGroupNextCloseHandoff(it.inner) {
-		// The child LocalGroup already attempted EOF cleanup from Next. This
-		// fused wrapper must publish that attempt instead of entering child
-		// Close again. Consume only the LocalGroup handoff; retain descendant
-		// provenance so the next explicit Close can clear it and retry once.
+	} else if hasLocalGroupNextCloseHandoff(it.inner) {
+		// LocalGroup already spent a Close attempt while its Next stack was
+		// unwinding. Both a Next-owned Close and the first caller-issued Close
+		// must publish that attempt without entering the child again. Only the
+		// caller-issued boundary consumes the semantic marker; the Next-owned
+		// boundary leaves it for the caller's first explicit Close.
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 		diagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
 		if pending || stateErr != nil {
@@ -938,7 +942,9 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 				tableIteratorDeferredCleanupError{},
 			)
 		}
-		consumeLocalGroupNextCloseHandoff(it.inner)
+		if !wasCloseCallFromNext {
+			consumeLocalGroupNextCloseHandoff(it.inner)
+		}
 	} else if it.skipChildCloseOnce {
 		if wasCloseCallFromNext {
 			// A Close invoked by fail while Next is unwinding performs this
