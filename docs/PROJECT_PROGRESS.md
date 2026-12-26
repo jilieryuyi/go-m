@@ -1,3 +1,11 @@
+## 2026-12-26 — P10-3678: Cover final LocalGroup row with simultaneous cleanup failures
+
+- [x] Audited the EOF final-row path: the row is published before the Next-triggered Close diagnostic is surfaced by a later closed-Next call.
+- [x] Added `TestLocalStreamingGroupPublishesFinalRowBeforeDualCleanupFailures` to the existing `runtime/table_group_local_streaming_dual_failure_test.go`; no new test file created.
+- [x] The regression injects a retained-byte refund failure and an independent source Close failure, then asserts both are retained after final-row publication and that source cleanup is not replayed.
+- [ ] Run the focused test and adjacent LocalGroup cleanup/retry tests, then full `go test ./... -json -timeout=300s` on latest main. Ignore CI.
+- Status: 3/4 checkpoints complete (75%). Test source committed; this session cannot execute Go. No test pass claimed.
+
 ## 2026-12-26 — P10-3676: Advance LocalGroup source revision after repeated stale compile report
 
 - [x] Rechecked current main: `localGroupStreamingIterator` declares `closeCallFromNext` and `lastCloseWasNext`; every reported selector use has a corresponding field.
