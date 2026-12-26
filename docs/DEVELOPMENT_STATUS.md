@@ -1,3 +1,12 @@
+## 2026-12-27 — P10-3734: nested validating EOF cleanup and Join diagnostic retention
+
+- User-reported local run: 299 failures; the three latest are two validating EOF cleanup cases and one Join completed-probe Close diagnostic case.
+- Validating iterator: the EOF cleanup-state probe had unconditionally armed `skipChildCloseOnce`, causing a child with no prior Next-triggered Close to skip its first real Close. The pending-state wrapper could therefore replace the original child Close cause with a synthetic retained-cleanup error. The EOF path now preserves the actual Close result, and only explicitly state-reporting nested children are drained with bounded, distinct Close retries. Unknown wrappers retain conservative single-attempt behavior.
+- StreamJoin: when a probe validator completed cleanup but returned a cleanup-only diagnostic, `loadLeft` detached it without copying that completed diagnostic into Join's durable `closeErr`. The diagnostic is now retained before detachment so explicit/repeated Join Close can replay it while Join-owned reservations are still released.
+- Changed production files: `runtime/table_iterator.go`, `runtime/table_join_stream.go`. Existing tests remain grouped in `runtime/table_iterator_test.go` and `runtime/table_join_reservation_test.go`; no test file was added and no assertion was weakened.
+- Validation: source-level patch review only. Go tests and gofmt were not run because the connected GitHub interface does not provide a local Go runtime. CI is ignored as requested.
+- Next: run the three reported tests on the synchronized local checkout. If the nested retry test still fails, capture Close counts and pending-state transitions at each validator depth before extending the retry policy.
+
 ## 2026-12-27 — P10-3733: audit completed-probe Close regression coverage
 
 - Re-read `AGENTS.md` and `docs/DEVELOPMENT_RULES.md` before proceeding. The repository requires a synchronized plan/status update and exact validation reporting for each batch.

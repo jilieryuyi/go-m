@@ -1,3 +1,13 @@
+P10-3734 — Fix nested validating EOF cleanup and Join Close diagnostic retention (2026-12-27)
+
+- [x] Reproduce the reported paths by tracing `TestEOFChildCloseErrorIsNotDuplicatedByClosedNext/validating`, `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF`, and `TestStreamJoinCloseErrorStillReleasesAllRetainedBuildState`.
+- [x] Keep the underlying child Close cause when a conservative cleanup-state probe also reports pending ownership.
+- [x] Drain explicitly observable nested validating cleanup retries at the EOF boundary, with a bounded retry count; keep unknown wrappers conservative and do not retry them speculatively.
+- [x] Persist a completed probe validator's Close diagnostic in StreamJoin before detaching the child, so subsequent explicit Close calls cannot lose it.
+- [ ] Run the three reported tests and adjacent iterator/Join cleanup tests on the synchronized local checkout.
+- [ ] Run the full local `go test ./... -json -timeout=300s` and `go test -race ./...`; ignore CI.
+- Status: 4/6 checkpoints (67%). Source changes committed; Go execution is unavailable through the GitHub-only interface, so runtime verification is pending.
+
 P10-3733 — Finalize Join cleanup after a completed probe Close diagnostic (2026-12-27)
 
 - [x] Trace the cancellation-retry regression: a nested validating probe can return a cleanup-only wrapper even after its child Close completed and the wrapper detached its child.

@@ -982,7 +982,10 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 				// The probe validator completed its Close and retained only a
 				// stable diagnostic. Detach that child, but keep Join open: the
 				// build snapshot and match bitmap are still required to emit
-				// unmatched right-side rows for FullOuter and RightAnti.
+				// unmatched right-side rows for FullOuter and RightAnti. The
+				// child is about to be detached, so copy its completed diagnostic
+				// into Join's durable Close history before losing that owner.
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
 				it.left = nil
 				it.leftCloseComplete = true
 				it.pendingChildErr = nil

@@ -1072,16 +1072,58 @@ func (it *validatingTableIterator) finish(err error) error {
 	if err == nil && it.inner != nil {
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 		if pending || stateErr != nil {
-			// EOF must not detach a child that still owns cleanup, even when
-			// an adapter failed to propagate the Next-triggered Close marker.
-			// Retain the child and publish one cleanup-only boundary; a later
-			// explicit Close/Next is the only permitted retry.
-			it.skipChildCloseOnce = true
 			deferredCleanupErr = stateErr
 			if deferredCleanupErr == nil {
 				deferredCleanupErr = fmt.Errorf("%w: child cleanup remains pending", ErrTableRetainedResourceCleanup)
 			}
-			it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, deferredCleanupErr)
+
+			// A nested validating child may already have attempted EOF Close
+			// during its own Next. Drain that explicit cleanup owner here, just
+			// as Expand does for a nested cursor: each Close is a distinct retry
+			// boundary, and the parent must not mistake a child's one deferred
+			// attempt for permanent EOF cleanup failure. Unknown wrappers remain
+			// conservative: without an explicit ownership probe, make only the
+			// normal single Close attempt below and preserve its original cause.
+			if _, hasCleanupState := it.inner.(interface{ tableIteratorCleanupPending() bool }); hasCleanupState && stateErr == nil {
+				const maxNestedEOFCleanupRetries = 64
+				var retryErr error
+				for attempt := 0; attempt < maxNestedEOFCleanupRetries; attempt++ {
+					pending, stateErr = tableIteratorCleanupPendingSafely(it.inner)
+					if stateErr != nil {
+						deferredCleanupErr = errors.Join(retryErr, stateErr)
+						break
+					}
+					if !pending {
+						deferredCleanupErr = nil
+						break
+					}
+					it.skipChildCloseOnce = false
+					clearTableIteratorCloseAttemptedFromNext(it.inner)
+					retryErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
+					if it.inner == nil {
+						// A completed Close diagnostic is durable history, not
+						// pending cleanup. closeErr owns that diagnostic now.
+						deferredCleanupErr = nil
+						break
+					}
+					if attempt == maxNestedEOFCleanupRetries-1 {
+						deferredCleanupErr = errors.Join(
+							retryErr,
+							fmt.Errorf("%w: child cleanup remains pending after %d retries", ErrTableRetainedResourceCleanup, maxNestedEOFCleanupRetries),
+						)
+					}
+				}
+				if deferredCleanupErr == nil {
+					it.pendingChildErr = nil
+					it.skipChildCloseOnce = false
+				}
+			}
+			if deferredCleanupErr != nil {
+				// Do not issue another child Close in this same Next after the
+				// bounded retry loop has left ownership pending.
+				it.skipChildCloseOnce = true
+				it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, deferredCleanupErr)
+			}
 		}
 	}
 
@@ -1103,7 +1145,9 @@ func (it *validatingTableIterator) finish(err error) error {
 		}
 	}
 	if deferredCleanupErr != nil {
-		return joinCleanupOnlyError{err: deferredCleanupErr}
+		// Keep the actual Close cause alongside the pending-state diagnostic.
+		// A conservative cleanup probe must never replace the source's error.
+		return joinCleanupOnlyError{err: joinTableIteratorCloseErrors(closeErr, deferredCleanupErr)}
 	}
 	if err == nil && closeErr != nil {
 		// EOF is durable whenever the child returned no row. A Close error is
