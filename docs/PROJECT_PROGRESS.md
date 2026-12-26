@@ -4930,3 +4930,10 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Same commit: Validator EOF finish no longer invokes `retryTableIteratorEOFCleanup` immediately after detecting a child whose Next path already attempted Close. It retains the child and emits a cleanup-only marker, preserving a distinct subsequent retry boundary. This also targets Stream Join's expected first-EOF Close failure not being consumed by an implicit retry.
 - Focused tests requested: `TestTransformIteratorCloseClearsResolvedSourceCacheReleaseError`, `TestValidatingIteratorDefersNextTriggeredChildCloseWithoutDetaching`, `TestStreamJoinRetriesPendingProbeCloseAfterCancellationRecovery`.
 - No local Go test/gofmt execution available in this session; CI ignored. P10-3719: 2/3 checkpoints (67%); no test pass claimed.
+
+## 2026-12-26 — P10-3720: Clear recovered cleanup diagnostics and preserve one-attempt EOF retries
+
+- `runtime/table_iterator.go` commit `a6829a06e1e571f412d497269ba6e3ef43a9d0c5`: Transform resets `closedResultErr` at the start of each explicit Close attempt. A prior transient source-cache release error can therefore be cleared after child Close has completed the cleanup and detached the source subtree.
+- `runtime/table_iterator.go` commit `b3435f5d190de50bf5bc38269a86331504bc9029`: Validator clears a deferred cleanup-only marker after its child ownership chain has detached; completed diagnostics remain in `closeErr`/`terminalErr`.
+- `runtime/table_iterator.go` commit `2a011c0bb568b0bdbb40d6074c9734a41c2133f5`: Validator no longer calls `retryTableIteratorEOFCleanup` inside the same Next demand that first receives a cleanup-only child result. It returns that diagnostic and lets a distinct subsequent Next/Close retry. This directly addresses Stream Join's first EOF Close error being consumed before the caller can observe it.
+- Verification pending for the three focused tests and full suite. No local Go test/gofmt execution available; CI ignored; no test pass claimed.
