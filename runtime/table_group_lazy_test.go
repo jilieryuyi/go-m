@@ -170,8 +170,8 @@ func TestGroupLocalStreamingCloseIsIdempotentAndStopsIteration(t *testing.T) {
 	if source.closeCalls != 1 {
 		t.Fatalf("underlying Close calls = %d; want 1", source.closeCalls)
 	}
-	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
-		t.Fatalf("Next after Close: ok=%v err=%v; want exhausted", ok, err)
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != want {
+		t.Fatalf("Next after Close: ok=%v err=%v; want exhausted with stable Close diagnostic %v", ok, err, want)
 	}
 }
 
