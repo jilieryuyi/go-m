@@ -4943,4 +4943,14 @@
 - [x] Correct `groupRetryKeyIterator`'s one-shot Close fixture: after returning its configured transient error, it now reports cleanup pending until the next successful Close. Previously it cleared the error and immediately reported no pending cleanup, causing production code to correctly detach it as completed.
 - [x] Keep the existing regressions in `runtime/table_group_local_key_equality_retry_test.go`; no extra test file was created.
 - [ ] Run the three reported Group nested Equality tests, adjacent cleanup/retry tests, `gofmt`, and full `go test ./... -json -timeout=300s` on synchronized main. This session has no local Go execution; no test pass claimed. Ignore CI.
-- Status: source and fixture changes committed in `818c09f`, `33e4152`, and `10335dd`; runtime verification pending (4/5 checkpoints, 80%).
+- [x] Follow-up inspection found deferred EOF had only been applied at the outer validator. Propagate it recursively through nested validating wrappers so an inner wrapper cannot auto-Close before the sibling probe.
+- [x] Invalidate the validating iterator's cached closed-result snapshot at the start of each explicit Close attempt, allowing a repaired child cleanup to publish a clean result instead of replaying an earlier attempt snapshot.
+- [ ] Run the three reported Group nested Equality tests, adjacent cleanup/retry tests, `gofmt`, and full `go test ./... -json -timeout=300s` on synchronized main. This session has no local Go execution; no test pass claimed. Ignore CI.
+- Status: recursive EOF propagation and explicit-Close snapshot refresh committed in `dd0ad96`; runtime verification pending (6/7 checkpoints, 86%).
+
+### P10-3608 follow-up 47 — nested validator EOF propagation and retry snapshot refresh (2026-12-26)
+
+- [x] Propagate Equality's deferred-EOF read recursively through nested `validatingTableIterator` layers; the previous one-layer entry point still allowed an inner validator to close its child at EOF.
+- [x] Treat every explicit validating-iterator Close as a fresh cleanup attempt by invalidating the prior closed-result snapshot before retrying retained child ownership.
+- [ ] Verify the three reported regressions and adjacent nested cleanup retry tests; run `gofmt` and full `go test ./... -json -timeout=300s` on synchronized main. Go execution is unavailable in this session; no pass claimed. Ignore CI.
+- Status: committed in `dd0ad965c1f12e224fa8d3a4a742bdfc90274768`; source-level fix pending executable verification (2/3 checkpoints, 67%).
