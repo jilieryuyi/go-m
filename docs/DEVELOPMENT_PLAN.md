@@ -8,13 +8,14 @@
 - Status: 3/4 checkpoints (75%). Source and existing-test corrections committed; executable Go verification remains outstanding. No test pass claimed.
 
 
-### P10-3714 — Close Unpivot children before refunding parent-held source rows (2026-12-26)
+### P10-3714 — Unpivot child-close-before-refund experiment (2026-12-26, superseded)
 
-- [x] Reproduce the ownership-order mismatch from the supplied Unpivot regressions and the existing post-child-close row-refund regression.
-- [x] Change Unpivot Close ordering so the child drops its publication state before the parent refunds the retained source row.
-- [x] Preserve a failed row refund as an independent owner across Close calls; when a child remains attached only because the parent-held row was outstanding, retry the child Close boundary after a successful refund.
-- [ ] Re-run the three reported Unpivot/composition cases and adjacent ExpandList/FillUp cleanup retry tests, then the local Go suite. Ignore CI.
-- Status: 3/4 checkpoints (75%). Source fix committed; local Go verification remains outstanding. No test pass claimed.
+- [x] Reproduce the reported Unpivot cleanup failures and inspect the source-row ownership chain.
+- [x] Test the hypothesis that child Close must precede the parent-held row refund.
+- [x] Compare against the existing post-child-close row-refund regression; the experiment contradicted that contract because the row owner intentionally fails its first refund until child Close, requiring the refund to remain an explicit retry boundary.
+- [x] Supersede this ordering in P10-3715: refund first, then close child; preserve failed row ownership for the next explicit Close.
+- Status: superseded; do not treat the P10-3714 ordering as current behavior. Validation is tracked by P10-3715.
+
 ### P10-3704 — Reconcile fused Distinct and Materialize EOF ownership (2026-12-26)
 
 - [x] Reassess the latest failure report: fused Filter→Project→Distinct EOF and ExecuteTablePlan materialization fail together, pointing to shared child-ownership cleanup rather than an isolated operator.
