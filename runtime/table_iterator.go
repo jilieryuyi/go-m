@@ -1688,7 +1688,7 @@ func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
 	// validating iterator's EOF Close attempt is not hidden by an adapter.
 	switch it := iterator.(type) {
 	case *validatingTableIterator:
-		return it.closeAttemptedFromNext || hasTableIteratorCloseAttempted(it.inner)
+		return it.closeAttemptedFromNext || it.skipChildCloseOnce || hasTableIteratorCloseAttempted(it.inner)
 	case *conditionTableIterator:
 		return hasTableIteratorCloseAttempted(it.inner)
 	case *tableViewIterator:
