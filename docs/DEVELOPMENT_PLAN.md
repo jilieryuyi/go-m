@@ -1892,3 +1892,12 @@
 - [x] Reuse the existing TestWindowFilterProjectPreservesSourceAndCloseErrorChain regression in runtime/table_pipeline_composition_acceptance_test.go; no new test file.
 - [ ] Run the targeted regression, the two SelectColumns plan tests, and full go test ./... against the updated main HEAD; record the tested HEAD. This GitHub-only workspace cannot execute Go tests; CI ignored.
 - Status: 3/4 checkpoints complete (75%). Production fix committed; local execution remains pending.
+
+
+### P10-3553 — Consistent terminal-cause ownership across iterator operators (2026-12-26)
+
+- [x] Extend stable child terminal-cause capture to fused Filter, Filter→Project, Transform, and Distinct finish paths.
+- [x] Extend the stable-terminal walker through Distinct and make LastN snapshot its child's stable read cause before closing it.
+- [x] Add a table-driven regression in runtime/table_stats_test.go covering all six operators and asserting nested CloseError excludes the read cause.
+- [ ] Run the new regression, the Window→Filter→SelectColumns acceptance test, the two SelectColumns plan tests, and full go test ./... against exact current main. Local Go execution is unavailable in this workspace; CI ignored.
+- Status: 3/4 checkpoints complete (75%). Runtime changes and regression are committed; execution pending.
