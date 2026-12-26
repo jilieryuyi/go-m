@@ -228,11 +228,27 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				// preserve the handoff for the caller's explicit Close.
 				pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 				if pending || stateErr != nil {
-					diagnostic := error(tableIteratorDeferredCleanupError{})
-					if stateErr != nil {
-						diagnostic = errors.Join(diagnostic, stateErr)
+					// A known negative marker proves that the source has not
+					// crossed its first Close boundary. Perform exactly that
+					// attempt here, then publish a one-shot handoff so the
+					// validating parent cannot retry it in the same Next stack.
+					attempted, attemptKnown := tableIteratorCloseAttemptState(it.inner)
+					if attemptKnown && !attempted {
+						attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+						if attemptErr != nil && it.inner != nil {
+							it.pendingChildErr = attemptErr
+							it.skipChildCloseOnce = true
+							return Value{}, false, joinCleanupOnlyError{err: attemptErr}
+						}
+						pending, stateErr = tableIteratorCleanupPendingSafely(it.inner)
 					}
-					return Value{}, false, joinCleanupOnlyError{err: diagnostic}
+					if pending || stateErr != nil {
+						diagnostic := error(tableIteratorDeferredCleanupError{})
+						if stateErr != nil {
+							diagnostic = errors.Join(diagnostic, stateErr)
+						}
+						return Value{}, false, joinCleanupOnlyError{err: diagnostic}
+					}
 				}
 				// No descendant cleanup handoff is outstanding. Drain ordinary
 				// EOF cleanup before publishing clean EOF.
@@ -414,7 +430,7 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		// its iterator; retry the row release before child Close next time.
 		it.skipChildCloseOnce = false
 		it.pendingChildErr = sourceRowErr
-	} else if it.skipChildCloseOnce && hasTableIteratorCloseAttempted(it.inner) {
+	} else if it.skipChildCloseOnce {
 		// Skip only while the child still carries the Next-triggered Close
 		// provenance that caused this deferral. An ancestor may already have
 		// cleared that provenance to begin a fresh retry; in that case the
