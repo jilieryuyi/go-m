@@ -1395,5 +1395,14 @@ func (it *localGroupStreamingIterator) Close() error {
 	// They are historical metadata, not failures of this Close attempt: once
 	// the token has been released, direct Close must report only current
 	// cleanup errors and independently completed child diagnostics.
-	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
+	// A refund that failed alongside retryable source cleanup remains part of
+	// this LocalGroup recovery sequence even after a later Close successfully
+	// returns the reservation. Direct callers must still see the recovered
+	// resource-cleanup classification, while resolved child-attempt errors
+	// remain attempt-local and are intentionally absent from this result.
+	var recoveredReservationErr error
+	if it.reservationRecoveryDiagnosticRequired {
+		recoveredReservationErr = it.recoveredReservationReleaseDiagnostic()
+	}
+	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr, recoveredReservationErr)
 }
