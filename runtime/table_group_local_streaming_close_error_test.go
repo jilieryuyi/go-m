@@ -101,6 +101,9 @@ func TestLocalGroupRecoveredRefundFilteringPreservesIndependentCleanupCause(t *t
 	if recoveredErr == nil || !errors.Is(recoveredErr, ErrTableRetainedResourceCleanup) {
 		t.Fatalf("recovered diagnostic=%v, want retained-resource cleanup classification", recoveredErr)
 	}
+	if again := group.recoveredReservationReleaseDiagnostic(); again != recoveredErr {
+		t.Fatalf("recovered diagnostic identity changed: first=%p second=%p", recoveredErr, again)
+	}
 
 	independentErr := fmt.Errorf("%w: independent completed child cleanup", ErrTableRetainedResourceCleanup)
 	parentErr := errors.Join(recoveredErr, independentErr)
