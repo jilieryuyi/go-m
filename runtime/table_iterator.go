@@ -192,14 +192,11 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 	visit = func(current TableRowIterator, root bool) {
 		switch it := current.(type) {
 		case *validatingTableIterator:
-			// The public root cursor's schema index remains charged to the
-			// context that created that cursor. A parent-driven handoff moves
-			// only reservations owned by the retained child subtree; nested
-			// validators therefore follow the resumed subtree, while the root
-			// index is released by the root cursor's own Close path.
-			if !root {
-				add(it.indexReservation)
-			}
+			// A resumed cursor may be used with a different EvaluationContext.
+			// Its schema index is iterator-owned state just like nested schema
+			// indexes, so transfer every validator's token with the retained
+			// subtree. Published row reservations remain owned by their caller.
+			add(it.indexReservation)
 			add(it.pendingRowReservation)
 			add(it.publishedRowReservation)
 			add(it.returnedRowReservation)
