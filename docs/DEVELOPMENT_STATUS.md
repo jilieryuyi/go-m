@@ -7119,3 +7119,19 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Removed only that synthetic marker from the returned cleanup result. The original `resourceReleaseHistoryErr` remains available through `tableIteratorRecoveredReservationCloseDiagnostic()`, so parent cached-error filtering still has the exact historical cause without turning a successful retry into an error.
 - Reused the existing direct Distinct and independent child/local-resource retry assertions; no new test file and no assertion weakening.
 - Runtime commit: `b18c5e5563c40b6345b22d278a8efb2e316dcdbe`. Go tests and gofmt remain unrun in this GitHub-only workspace; no pass claimed. CI ignored.
+
+
+## 2026-12-26 — P10-3695: Preserve cleanup-only EOF through fused Distinct pipelines
+
+- Updated both fused Filter→Project→Distinct iterator variants so a cleanup-only EOF diagnostic is returned as a cleanup result rather than promoted to a terminal operation failure. The second variant's separate error branch was found and corrected during follow-up review.
+- Extended the existing `runtime/table_pipeline_fusion_test.go` regressions for both iterator shapes: the first explicit Close after a failed EOF cleanup must retain the child; a later Close must retry successfully, detach it, and clear stale terminal/cleanup state. No new test file.
+- The latest user-supplied Windows run reports zero failing test cases and fails before test execution: `ast.test`, `automation`, `parser.test`, `semantic`, `tools/genunicode.test`, and standard-library `net`/`go/printer` cannot open hashed archives under `E:\\go-build\\cf`, `ce`, and `cd`. This is a Go build-cache/temp artifact failure, not a source assertion failure. CI is ignored.
+- Next validation must inspect `go env GOCACHE GOTMPDIR` in the exact PowerShell session launching tests, confirm those directories exist and are writable, and rerun serially with `go test -p 1 ./... -json -timeout=300s`. Do not count a zero-test linker/vet failure as a pass.
+- Status: implementation and consolidated regressions committed; exact-HEAD executable verification pending (2/3 checkpoints, 67%). Current main at this entry: `d4100fbddf9ecc0ab3618615d37bfdfa549fba58`.
+
+## 2026-12-26 — P10-3694: Treat deferred EOF cleanup as retryable in Window
+
+- Window now distinguishes cleanup-only EOF from terminal source-read failure, preserving the child cleanup owner for the next explicit Close retry.
+- Reused `runtime/table_window_test.go` and added coverage for successful retry/detachment after an initial failed child Close. No new test file.
+- Source and focused tests are committed; Go formatting and test execution remain unverified because the Windows runner currently fails to open hashed build-cache archives before tests start. CI ignored.
+- Status: 3/4 checkpoints (75%); exact-HEAD local Go validation pending.
