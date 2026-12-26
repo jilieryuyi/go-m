@@ -1303,7 +1303,12 @@ func (it *localGroupStreamingIterator) Close() error {
 			// ownership attached for the explicit Close sequence.
 			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 			if pending {
-				childCleanupErr = errors.Join(childCleanupErr, it.pendingChildErr, stateErr)
+				// The descendant already spent its Next-triggered Close attempt,
+				// but a nil pending-state probe does not produce a concrete error.
+				// Publish a synthetic retry marker so the caller's first explicit
+				// Close advances the retained source instead of consuming a phantom
+				// handoff and requiring an extra Close call.
+				childCleanupErr = errors.Join(childCleanupErr, it.pendingChildErr, stateErr, tableIteratorDeferredCleanupError{})
 			} else {
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, removeTableIteratorCloseCause(it.terminalErr, tableIteratorStableTerminalError(it.inner)))
 				it.inner = nil
