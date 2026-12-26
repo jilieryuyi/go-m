@@ -4182,3 +4182,10 @@ Corrected the Local Group retry test's second type assertion to reuse the existi
 ## 2026-12-26 — Follow-up 77
 
 The Local Group retry test now uses a block-scoped `valid` variable for the inner iterator type check, avoiding any interaction with the existing `ok` declaration. Remote source verification complete; Go tests pending.
+
+
+## 2026-12-26 — Follow-up 78: revalidate Local Group retry source
+
+- Rechecked the current-main output-budget retry tests at HEAD `790d186a79434aa850a4a214728db0975603dca9`; the scoped inner iterator assertion and public Group iterator path are present.
+- Reviewed callback idempotency, retained normalized output, checkpoint release, and schema-cache ownership assertions. No further production edit or extra test file is warranted without a fresh reproducible failure.
+- Exact-head gofmt and Go tests remain pending; no test pass claimed. CI ignored.
