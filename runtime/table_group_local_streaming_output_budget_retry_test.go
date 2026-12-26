@@ -124,6 +124,17 @@ func TestLocalGroupOutputRetryKeepsCheckpointWhenNewContextCannotAdmitRetainedSt
 	if originalCharge == 0 {
 		t.Fatal("initial context has no retained-state reservation")
 	}
+	// The public Group iterator's schema index is a reusable cache owned by
+	// the context that built it. Local Group deliberately excludes this root
+	// cache from retained-checkpoint handoff; only the pending normalized row
+	// and Group subtree reservations move to the retry context.
+	if validating.indexReservation == nil || validating.indexReservation.Context() != original {
+		t.Fatalf("schema index reservation=%#v; want cache owned by original context", validating.indexReservation)
+	}
+	schemaCacheCharge := validating.indexReservation.Bytes()
+	if schemaCacheCharge == 0 || schemaCacheCharge > originalCharge {
+		t.Fatalf("schema cache charge=%d, original total=%d", schemaCacheCharge, originalCharge)
+	}
 
 	undersized := NewEvaluationContextWithLimits(nil, 1, 1)
 	if _, ok, err := groupIterator.Next(undersized); ok || !errors.Is(err, ErrEvaluationByteLimit) {
@@ -144,8 +155,12 @@ func TestLocalGroupOutputRetryKeepsCheckpointWhenNewContextCannotAdmitRetainedSt
 	if callbackCalls != 1 {
 		t.Fatalf("aggregation callback calls=%d, want exactly 1", callbackCalls)
 	}
-	if got := original.BytesConsumed(); got != 0 {
-		t.Fatalf("original context retained %d bytes after successful transfer, want 0", got)
+	if got := original.BytesConsumed(); got != schemaCacheCharge {
+		t.Fatalf("original context retained %d bytes after successful transfer, want only its %d-byte reusable schema cache", got, schemaCacheCharge)
+	}
+	if validating.indexReservation == nil || validating.indexReservation.Context() != original ||
+		validating.indexReservation.Bytes() != schemaCacheCharge {
+		t.Fatalf("schema cache ownership changed after row handoff: reservation=%#v bytes=%d", validating.indexReservation, schemaCacheCharge)
 	}
 	if value, found := row.Field("total"); !found || value.String() != "88" {
 		t.Fatalf("total=%v found=%t, want 88", value, found)

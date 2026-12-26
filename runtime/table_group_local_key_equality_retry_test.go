@@ -1199,6 +1199,13 @@ func TestGroupLocalStreamingRetainsCompletedNestedEqualityAtCancellationBoundary
 	if reservation == nil || reservation.Context() != firstContext || reservation.Bytes() != 72 {
 		t.Fatalf("retained reservation=%#v, want 72 bytes for active row and key checkpoints owned by canceled context", reservation)
 	}
+	// Nested structural equality owns additional reservations for its stack
+	// and child table cursors. A rejected subtree handoff must preserve the
+	// complete source ledger, not just the Group token's 72-byte balance.
+	firstContextCharge := firstContext.BytesConsumed()
+	if firstContextCharge < reservation.Bytes() {
+		t.Fatalf("source context charge=%d is smaller than Group reservation=%d", firstContextCharge, reservation.Bytes())
+	}
 	tooSmall := NewEvaluationContextWithLimits(nil, 100, 71)
 	if _, ok, retryErr := groupIterator.Next(tooSmall); ok || !errors.Is(retryErr, ErrEvaluationByteLimit) {
 		t.Fatalf("undersized transfer retry=(ok=%t, err=%v), want byte-limit error", ok, retryErr)
@@ -1206,8 +1213,8 @@ func TestGroupLocalStreamingRetainsCompletedNestedEqualityAtCancellationBoundary
 	if iterator.candidateEquality != equalityCheckpoint || iterator.candidateEquality == nil ||
 		!iterator.candidateEquality.done || iterator.retainedReservation != reservation ||
 		reservation.Context() != firstContext || reservation.Bytes() != 72 ||
-		firstContext.BytesConsumed() != 72 || tooSmall.BytesConsumed() != 0 {
-		t.Fatalf("failed transfer changed checkpoint or ownership: equality=%p wantEquality=%p done=%t equal=%t reservation=%p currentReservation=%p reservationContext=%p wantContext=%p reservationBytes=%d firstBytes=%d destinationBytes=%d",
+		firstContext.BytesConsumed() != firstContextCharge || tooSmall.BytesConsumed() != 0 {
+		t.Fatalf("failed transfer changed checkpoint or ownership: equality=%p wantEquality=%p done=%t equal=%t reservation=%p currentReservation=%p reservationContext=%p wantContext=%p reservationBytes=%d firstBytes=%d wantFirstBytes=%d destinationBytes=%d",
 			iterator.candidateEquality,
 			equalityCheckpoint,
 			iterator.candidateEquality != nil && iterator.candidateEquality.done,
@@ -1218,6 +1225,7 @@ func TestGroupLocalStreamingRetainsCompletedNestedEqualityAtCancellationBoundary
 			firstContext,
 			reservation.Bytes(),
 			firstContext.BytesConsumed(),
+			firstContextCharge,
 			tooSmall.BytesConsumed(),
 		)
 	}
