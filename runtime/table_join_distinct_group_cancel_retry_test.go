@@ -702,6 +702,7 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 		t.Fatal("failed to inject owner ledger deficit")
 	}
 	firstCloseErr := iterator.Close()
+	logJoinDistinctGroupCloseDiagnostics(t, "after-first-close", iterator)
 	if firstCloseErr == nil {
 		t.Fatal("first Close unexpectedly succeeded with all retained ledger entries removed")
 	}
@@ -716,8 +717,15 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 		t.Fatalf("restore owner ledger: %v", err)
 	}
 	t.Logf("after ledger restoration before retry: owner bytes=%d reservations=%v", owner.BytesConsumed(), joinDistinctGroupReservationSnapshot(iterator, owner))
-	if err := iterator.Close(); err != nil {
-		t.Fatalf("Close after ledger restoration: %v", err)
+	restoreReleaseObserver := setRetainedByteReservationReleaseObserver(func(observation retainedByteReservationReleaseObservation) {
+		t.Logf("reservation Release token=%p owner=%p bytes=%d balance=%d->%d err=%v",
+			observation.reservation, observation.context, observation.bytes, observation.before, observation.after, observation.err)
+	})
+	defer restoreReleaseObserver()
+	retryCloseErr := iterator.Close()
+	logJoinDistinctGroupCloseDiagnostics(t, "after-ledger-restoration-retry", iterator)
+	if retryCloseErr != nil {
+		t.Fatalf("Close after ledger restoration: %v", retryCloseErr)
 	}
 	if got := owner.BytesConsumed(); got != 0 {
 		t.Logf("remaining reservation owners after successful retry: %v", joinDistinctGroupReservationSnapshot(iterator, owner))
@@ -731,6 +739,37 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 	}
 }
 
+
+
+// logJoinDistinctGroupCloseDiagnostics traces attempt-local and permanent Close
+// fields through the existing Join -> Distinct -> streaming Group test chain.
+func logJoinDistinctGroupCloseDiagnostics(t *testing.T, label string, iterator TableRowIterator) {
+	t.Helper()
+	var visit func(string, TableRowIterator)
+	visit = func(path string, current TableRowIterator) {
+		switch it := current.(type) {
+		case *validatingTableIterator:
+			t.Logf("%s %s validating: close=%v pending-child=%v closed-result=%v terminal=%v index-release=%v row-release=%v",
+				label, path, it.closeErr, it.pendingChildErr, it.closedResultErr, it.terminalErr, it.indexReleaseErr, it.pendingRowReleaseErr)
+			visit(path+".inner", it.inner)
+		case *localGroupStreamingIterator:
+			t.Logf("%s %s group: close=%v pending-child=%v closed-result=%v terminal=%v reservation-release=%v",
+				label, path, it.closeErr, it.pendingChildErr, it.closedResultErr, it.terminalErr, it.reservationReleaseErr)
+			visit(path+".inner", it.inner)
+		case *distinctTableIterator:
+			t.Logf("%s %s distinct: close=%v pending-child=%v closed-result=%v terminal=%v resource-release=%v",
+				label, path, it.closeErr, it.pendingChildErr, it.closedResultErr, it.terminalErr, it.resourceReleaseErr)
+			visit(path+".inner", it.inner)
+		case *streamJoinIterator:
+			t.Logf("%s %s join: close=%v pending-child=%v close-cleanup=%v resource-cleanup=%v closed-result=%v terminal=%v",
+				label, path, it.closeErr, it.pendingChildErr, it.closeCleanupErr, it.resourceCleanupErr, it.closedResultErr, it.terminalErr)
+			visit(path+".left", it.left)
+		case *deferredTableIterator:
+			visit(path+".deferred", it.inner)
+		}
+	}
+	visit("root", iterator)
+}
 
 // P10-1989 combines independent failure domains: a leaf Close error and
 // retained-budget refund failures. Cleanup must report both, attempt every
