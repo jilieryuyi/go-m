@@ -5824,3 +5824,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Added regression coverage to the existing `runtime/table_stats_test.go`, asserting all three independent cleanup causes remain discoverable for both standalone Distinct and ProjectDistinct.
 - Commits: production `7c75b692d94dbaea8e1e658733ffcb5e28852ae6`; test `a1f9dc24bf0424976018962d530cc2d3c5ce57e6`; plan ``3e8c44b6aeda541ba31bc8dd0770ae05fba8eb7e``.
 - This was static remote editing/review only. No local gofmt or Go tests were run; CI ignored.
+
+
+## 2026-12-26 continuation — propagate cleanup-state probe panic without re-entering parent probes
+
+- The latest reported failing case is `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`. Static tracing of the nested Close path found that a child wrapper correctly converted a cleanup-state probe panic into a conservative pending result, but each parent wrapper then queried cleanup state again while deciding whether to retain that same child. This could invoke the same user probe repeatedly in one Close attempt.
+- Added `errTableIteratorCleanupStateProbePanicked` as a wrapped sentinel. Once the sentinel appears in a child Close diagnostic, parent wrappers now conservatively retain the child without re-running the cleanup-state probe. A later explicit Close remains the retry boundary and can query again.
+- Reused the existing regression in `runtime/table_join_distinct_group_budget_transfer_test.go`; no test file added.
+- This change is based on remote source tracing and GitHub file edits. No local `gofmt`, Go test, race, or vet command was executed. CI ignored.
