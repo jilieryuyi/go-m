@@ -4234,3 +4234,9 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Runtime commit: `6f6ab15d4864a6fe1481897cb4803544dd5d1d2b`. Existing regression files reused; no new test file. Go tests/gofmt pending; CI ignored.
 
 - Follow-up: applied the recovered-token condition consistently in both closed-Next diagnostics and explicit Close return composition. Final runtime commit: `c111a8e798e7364f278cf478e5b41464b824dcbd`.
+
+## 2026-12-26 — LocalGroup refund lifecycle re-audit
+
+- Rechecked current-main LocalGroup Close and closed-Next diagnostic filtering against the three existing retry regressions. The recovered-token predicate is consistent in both paths, pending refunds remain visible, and completed child-close diagnostics remain stable.
+- Reused existing Group/Equality/LocalGroup test files; no additional test file and no speculative production edit.
+- Static audit complete; exact-HEAD focused/full Go tests and gofmt remain pending. CI ignored; no test pass claimed.
