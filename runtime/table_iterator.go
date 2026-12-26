@@ -1139,6 +1139,17 @@ func (it *validatingTableIterator) finish(err error) error {
 		_, stateErr := tableIteratorCleanupPendingSafely(it)
 		return joinCleanupOnlyError{err: errors.Join(closeErr, stateErr)}
 	}
+	if errors.As(err, &cleanupOnlyErr) {
+		// A child may already have reached EOF and deferred its next Close
+		// boundary. This validator's own Close can consume only the deferral
+		// marker and return a plain synthetic pending error; keep the original
+		// cleanup-only classification while that ownership chain is retained.
+		cleanupErr := appendTableIteratorCloseError(closeErr, it.pendingChildErr)
+		if cleanupErr == nil {
+			cleanupErr = err
+		}
+		return joinCleanupOnlyError{err: cleanupErr}
+	}
 	return closeErr
 }
 
