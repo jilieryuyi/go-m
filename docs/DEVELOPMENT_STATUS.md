@@ -6583,3 +6583,13 @@ User-provided failures were traced to current-main source and existing regressio
 - Updated `runtime/table_group_nested_close_lifecycle_test.go`: transfer accounting now excludes schema tokens the transfer walker deliberately retains; assertions verify those tokens remain with the old owner and are refunded on Close. Nested partial-transfer accounting now treats released caches as absent and checks every live cache has a matching positive reservation. The close-failure test likewise checks live cache/token consistency instead of requiring a token merely because normalization is supported.
 - No runtime implementation change. Go tests and gofmt were not run in this session; no pass claimed. CI ignored.
 - P10-3608 follow-up 34: source diagnosis and focused test updates complete (5/6 checkpoints, 83%); local Go verification pending. Whole-project completion estimate unchanged.
+
+
+## 2026-12-26 continuation — repeated nested Group report still from an older test source (P10-3608 follow-up 35)
+
+- Rechecked current main at `b28094e571fe8761b92b9bc80f05b58b70b069fa` and its `runtime/table_group_nested_close_lifecycle_test.go` (blob `6a83a51e5f9df7cabea8dff738273e7f34ebc13d`).
+- The first reported expectation still describes the old accounting algorithm that counted every schema token as transferable. Current code excludes non-transferable LocalGroup-root/protected caches and separately verifies their original owner. The reported transfer size 208 therefore cannot be produced by the current test's updated calculation.
+- The second report's exact all-layers-positive assertion has been removed. The third report's unconditional requirement based on `normalizeRows` has also been replaced by a live-cache/token consistency check.
+- This repeated output is from a different/older checkout or stale test binary; it is not evidence that the current-main assertions failed. No source changes made this round.
+- Required local evidence: `git rev-parse HEAD`, `git status --short`, `git log -1 --oneline`. Synchronize to the above HEAD before rerunning focused tests and the full suite.
+- Go tests/gofmt not run here; no pass claimed. CI ignored. P10-3608 follow-up 35: 4/5 checkpoints (80%); awaiting synchronized local validation.
