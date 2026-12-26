@@ -1,3 +1,12 @@
+### P10-3680 — Retry Group child cleanup on the first explicit Close (2026-12-26)
+
+- [x] Reconcile the repeated EOF and source-Next cleanup failures against the exact current-main LocalGroup implementation and the existing regressions in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`.
+- [x] Make a Next-triggered child Close and the subsequent caller-issued explicit Close distinct attempts: clear stale descendant Next-close provenance at the explicit retry boundary and retry retained child cleanup immediately instead of consuming another deferral call.
+- [x] Clear an already-reported terminal read error from the direct Close result only after an explicit Close has completed all cleanup ownership; the original Next call remains the place where the read error is reported.
+- [x] Prevent a same-attempt nested Equality cleanup failure from promoting an independently repaired Group reservation refund into durable recovered-refund history. Preserve the narrower previously-published pending-child diagnostic path.
+- [ ] Run the two reported Filter-Project-Distinct cleanup regressions and `TestGroupCloseRetriesNestedEqualityAndReservationAfterPartialHandoff`, then adjacent LocalGroup/Distinct retry tests and the full Go suite on the exact updated main SHA. Keep tests in existing files; ignore CI.
+- Status: 4/5 checkpoints (80%). Source correction committed; Go execution/gofmt unavailable in this GitHub-only session. No test pass claimed.
+
 ### P10-3679 — Preserve LocalGroup EOF cleanup and recovered-refund retry semantics (2026-12-26)
 
 - [x] Keep a descendant's EOF cleanup diagnostic when LocalGroup itself is closed from the same Next call; do not replace it with the generic child-close deferral marker.
