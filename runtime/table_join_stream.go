@@ -982,13 +982,14 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 			}
 			if it.closeErr != nil {
 				// The probe child has been detached: its Close failure is a
-				// completed diagnostic, not pending cleanup. Close the Join now
-				// instead of allowing right-tail processing to continue.
+				// completed cleanup diagnostic, not a probe-read failure. Keep
+				// the cleanup-only marker so a parent can publish its completed
+				// final row before surfacing this diagnostic.
 				closeErr := fmt.Errorf("join probe iterator close: %w", it.closeErr)
 				// Let next's terminal-error defer perform the sole Join Close.
 				// Closing here as well would duplicate reservation/equality
 					// cleanup in the same Next demand.
-				return false, closeErr
+				return false, joinCleanupOnlyError{err: closeErr}
 			}
 		}
 		if err := ctx.HostContext().Err(); err != nil {
