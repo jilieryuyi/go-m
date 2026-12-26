@@ -6957,3 +6957,10 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - The supplied failures exposed a logic contradiction: `recoveredReservationReleaseDiagnostic` required `reservationReleaseErr != nil`, but successful retry clears that attempt-local field before the recovered diagnostic is queried. The predicate now checks only that the token is no longer retained and a prior release failure exists.
 - The GroupLazy close path statically appears to detach a child that reports cleanup complete and clear its plan references. Since the supplied failure did not identify which field remained, the existing test now prints per-field ownership and cleanup state instead of a generic assertion.
 - Tests and gofmt remain unrun in this GitHub-only workspace. CI ignored; no pass claimed.
+
+
+## 2026-12-26 — P10-3612: lifecycle regression re-audit
+
+- Rechecked current main after the supplied failures. The LocalGroup recovery predicate is now consistent with the state transition: a successful retry clears the attempt-local `reservationReleaseErr`, but keeps `reservationReleaseHistoryErr` and the released-token state, which produce the stable historical marker.
+- Re-traced GroupLazy explicit Close: `groupCloseFailureIterator.tableIteratorCleanupPending()` returns false; the failure branch appends its diagnostic and sets `inner=nil`; then `source`, `keys`, and `aggregations` are cleared. The existing test now prints exact field state if it still fails. This is static verification only; the reported failure predates the diagnostic-enhanced test run.
+- No Go execution or gofmt is available here. Await a rerun against latest main; CI ignored and no test pass claimed.
