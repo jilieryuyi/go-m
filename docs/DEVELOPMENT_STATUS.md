@@ -1,3 +1,13 @@
+## 2026-12-27 — P10-3745: Window clean-EOF cleanup classification
+
+- The reported randomized `Window → Filter → Project → Distinct` materialization failures point to a cleanup classification gap in `windowTableIterator.finish`. On a clean source EOF, Window invokes Close; if that Close returns a pending-child diagnostic, the old code returned it as an ordinary error because the incoming Next error was nil. Parent pipeline wrappers could then misclassify a durable EOF cleanup retry as a terminal read failure.
+- Changed the clean-EOF branch to wrap a non-nil Close result in `joinCleanupOnlyError`. This keeps EOF durable and allows parent wrappers/materialization cleanup to apply their existing retry contract without persisting a false terminal read error.
+- Added `TestWindowCleanEOFRetainsPendingChildAsCleanupOnly` to the existing iterator test file. It verifies the diagnostic classification, retained child ownership, and successful explicit cleanup retry.
+- Commits: `b3aadb1a85b1c50280b740edc93da0d3aac7d6f6` (Window fix), `0a8e33e25b6fa702cde2ad495830264422ddd4c2` (regression test).
+- No local Go tests executed; CI ignored. P10-3745 verification remains pending.
+
+---
+
 ## 2026-12-27 — P10-3744: Fused Distinct Close provenance
 
 - Static review of the repeated fused Distinct failure found that the two fused owners maintain their own `skipChildCloseOnce` state, but the shared provenance readers only inferred attempts by walking into descendants. That loses the semantic boundary if a descendant validator has already consumed or cleared its marker while the fused owner still owns a deferred Close.
