@@ -204,8 +204,8 @@ func TestGroupLocalStreamingClosesSourceAfterReadFailure(t *testing.T) {
 		t.Fatalf("Next = (ok=%v, err=%v); want both read and close errors", ok, err)
 	}
 	if source.closeCalls != 1 { t.Fatalf("Close calls = %d; want 1", source.closeCalls) }
-	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil || ok {
-		t.Fatalf("Next after terminal error = (ok=%v, err=%v); want exhausted", ok, nextErr)
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || !errors.Is(nextErr, readErr) || !errors.Is(nextErr, closeErr) {
+		t.Fatalf("Next after terminal error = (ok=%v, err=%v); want replay of both terminal causes", ok, nextErr)
 	}
 }
 
