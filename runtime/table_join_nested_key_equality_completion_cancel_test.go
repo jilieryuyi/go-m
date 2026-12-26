@@ -61,3 +61,58 @@ func TestStreamJoinRetainsCompletedNestedKeyEqualityAtCancellationBoundary(t *te
 		t.Fatalf("final Next=(ok=%t, err=%v), want EOF", ok, err)
 	}
 }
+
+// P10-3608 follow-up 23: Join's own in-flight retry handoff must move the
+// nested equality checkpoint reservation as well as its probe/cache tokens.
+func TestStreamJoinRetryTransfersPendingEqualityReservation(t *testing.T) {
+	source := NewEvaluationContextWithLimits(nil, 100, 1024)
+	destination := NewEvaluationContextWithLimits(nil, 100, 1024)
+	newToken := func(bytes int64) *retainedByteReservation {
+		t.Helper()
+		token := newRetainedByteReservation(source)
+		if err := token.Reserve(bytes); err != nil {
+			t.Fatalf("Reserve(%d): %v", bytes, err)
+		}
+		return token
+	}
+	index := newToken(64)
+	fallback := newToken(32)
+	equality := newToken(48)
+	iterator := &streamJoinIterator{
+		indexReservation:                  index,
+		fallbackLeftKeyValuesReservation: fallback,
+		pendingEquality: &valueEqualityState{
+			pendingReservation: equality,
+		},
+	}
+
+	if err := iterator.transferRetainedReservations(destination); err != nil {
+		t.Fatalf("Join in-flight retry handoff: %v", err)
+	}
+	for name, token := range map[string]*retainedByteReservation{
+		"probe index": index,
+		"fallback probe cache": fallback,
+		"pending nested equality": equality,
+	} {
+		if token.Context() != destination {
+			t.Fatalf("%s owner=%p, want retry context", name, token.Context())
+		}
+	}
+	if source.BytesConsumed() != 0 || destination.BytesConsumed() != 144 {
+		t.Fatalf("balances after retry handoff: source=%d destination=%d, want 0/144",
+			source.BytesConsumed(), destination.BytesConsumed())
+	}
+	for name, token := range map[string]*retainedByteReservation{
+		"probe index": index,
+		"fallback probe cache": fallback,
+		"pending nested equality": equality,
+	} {
+		if err := token.Release(); err != nil {
+			t.Fatalf("release %s: %v", name, err)
+		}
+	}
+	if source.BytesConsumed() != 0 || destination.BytesConsumed() != 0 {
+		t.Fatalf("balances after cleanup: source=%d destination=%d, want 0/0",
+			source.BytesConsumed(), destination.BytesConsumed())
+	}
+}
