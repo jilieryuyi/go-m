@@ -1256,6 +1256,14 @@ func (it *localGroupStreamingIterator) Close() error {
 		if err := it.retainedReservation.Release(); err == nil {
 			it.retainedReservation = nil
 			it.terminalReservationErr = nil
+			// A successful retry completes the refund lifecycle. Keep the
+			// original failure visible only while the token is still owned;
+			// once released, neither direct Close nor parent recovery hooks
+			// should replay a recovered-refund diagnostic.
+			it.reservationReleaseErr = nil
+			it.reservationReleaseHistoryErr = nil
+			it.reservationReleaseEverFailed = false
+			it.reservationRecoveryDiagnosticRequired = false
 		} else {
 			// A retained reservation remains owned and retryable after a failed
 			// release. Preserve the first cleanup diagnostic as completed history
@@ -1294,9 +1302,23 @@ func (it *localGroupStreamingIterator) Close() error {
 			} else {
 				pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
 				if pending {
-					childCleanupErr = errors.Join(childCleanupErr, err, stateErr)
+					// The terminal read failure was already returned by Next.
+					// Keep only the child's still-pending cleanup diagnostic on
+					// this Close attempt; it is not a second cleanup failure.
+					childCleanupErr = errors.Join(
+						childCleanupErr,
+						removeTableIteratorCloseCause(it.terminalErr, err),
+						removeTableIteratorCloseCause(it.terminalErr, stateErr),
+					)
 				} else {
-					it.closeErr = appendTableIteratorCloseError(it.closeErr, joinTableIteratorCloseErrors(err, stateErr))
+					// A child can surface its stable terminal read cause again
+					// while completing Close. Do not promote that operation
+					// error into permanent cleanup history.
+					it.closeErr = appendTableIteratorCloseError(it.closeErr,
+						joinTableIteratorCloseErrors(
+							removeTableIteratorCloseCause(it.terminalErr, err),
+							removeTableIteratorCloseCause(it.terminalErr, stateErr),
+						))
 					it.inner = nil
 					it.candidateSourceRowPendingRelease = false
 				}
