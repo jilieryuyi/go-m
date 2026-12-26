@@ -10775,6 +10775,57 @@ func TestTransformIteratorCloseClearsResolvedSourceCacheReleaseError(t *testing.
 	}
 }
 
+type failingPublishedRowReleaseTableIterator struct {
+	releaseErr error
+	releases   int
+	closeCalls int
+}
+
+func (it *failingPublishedRowReleaseTableIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *failingPublishedRowReleaseTableIterator) releasePublishedRowReservation() error {
+	it.releases++
+	return it.releaseErr
+}
+
+func (it *failingPublishedRowReleaseTableIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func TestValidatingIteratorClosePreservesIndependentRowReleaseErrors(t *testing.T) {
+	publishedErr := errors.New("published source row refund failed")
+	inner := &failingPublishedRowReleaseTableIterator{releaseErr: publishedErr}
+	rowOwner := NewEvaluationContext()
+	pendingRow := newRetainedByteReservation(rowOwner)
+	if err := pendingRow.Reserve(24); err != nil {
+		t.Fatalf("reserve pending normalized row: %v", err)
+	}
+	if !rowOwner.releaseBytes(24) {
+		t.Fatal("failed to inject pending normalized-row refund fault")
+	}
+	iterator := &validatingTableIterator{
+		inner: inner, pendingRowReservation: pendingRow,
+	}
+
+	err := iterator.Close()
+	if !errors.Is(err, publishedErr) || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Close=%v, want both published-source and pending-row refund errors", err)
+	}
+	if !strings.Contains(err.Error(), "published row release") ||
+		!strings.Contains(err.Error(), "pending row release") {
+		t.Fatalf("Close=%v, want both cleanup diagnostics", err)
+	}
+	if iterator.pendingRowReservation != pendingRow || pendingRow.Bytes() != 24 {
+		t.Fatal("failed pending-row refund lost its retry owner")
+	}
+	if inner.releases != 1 || inner.closeCalls != 1 {
+		t.Fatalf("child cleanup calls: release=%d close=%d, want 1 each", inner.releases, inner.closeCalls)
+	}
+}
+
 type ownedRowTrackingTableIterator struct {
 	row      Value
 	calls    int
