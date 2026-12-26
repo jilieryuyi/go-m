@@ -380,3 +380,12 @@
 - Commit: `c8c49ac5500f2ff031ee8f558a59db6e1d54d023`.
 - No tests were weakened and no test files were added. Go test/gofmt cannot be executed in the GitHub editing environment; all fixes remain pending local verification. CI ignored.
 - Progress: P10-3745 3/5 (60%).
+
+
+## 2026-12-27 — P10-3746: LocalGroup refund history requires pending source ownership
+
+- The new `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics/local-group` failure showed that a retained source reference can coexist with completed cleanup and a durable child Close diagnostic. Requiring only `it.inner != nil` was therefore too broad.
+- Updated `runtime/table_group_lazy.go` to query `tableIteratorCleanupPendingSafely(it.inner)` before promoting a failed refund into source-recovery history. A pending result or probe error is required; a completed child diagnostic alone no longer promotes the refund.
+- Commit: `55ad12e5638210b4ea82d7801ccdcc5de76efd7c`.
+- The two nested EOF failures are not yet fixed. The current evidence shows one path does not invoke the leaf Close at all, and the explicit retry path does not settle a deferred ownership chain. No test pass is claimed; local gofmt and Go tests are unavailable in the GitHub editing environment. CI ignored.
+- Progress: P10-3746 1/4 (25%).
