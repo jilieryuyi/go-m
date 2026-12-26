@@ -6564,3 +6564,13 @@ User-provided failures were traced to current-main source and existing regressio
 - Required next evidence: local `git rev-parse HEAD` and a fresh focused/full test run from a checkout at or beyond `c0238943fda710f8d76af77e4ff5cc181a80aed9`.
 - Go tests/gofmt not run here; no pass claimed and CI ignored.
 - P10-3608 follow-up 32: 4/6 checkpoints (67%); source comparison and documentation complete, synchronized local verification pending. Whole-project completion estimate unchanged.
+
+
+## 2026-12-26 continuation — fused iterator cleanup-probe audit (P10-3608 follow-up 33)
+
+- Enumerated the runtime iterator cleanup-pending implementations and matched each predicate against owned child handles, source-row checkpoints, working-set tokens, callback reservations, equality state, Distinct index reservations, Group retained reservations, and Join output/probe reservations.
+- Reviewed the shared close-attempt helper: child ownership is detached only on successful Close or a failed Close that reports no cleanup pending; panic in a cleanup probe is treated conservatively as pending. Nested completed-close diagnostics are snapshotted only after detachment.
+- Reviewed Transform's source-row release followed by child Close and ProjectDistinct's child Close followed by Distinct state release. In both paths the corresponding owner/checkpoint remains reachable across failed cleanup; source inspection did not substantiate a new defect.
+- No runtime edits made. The repeated three-test failure report still needs a synchronized local checkout to establish whether it is testing the latest remote source.
+- Go tests/gofmt not run here; no pass claimed and CI ignored.
+- P10-3608 follow-up 33: 5/6 checkpoints (83%); source audit and status update complete, local runtime verification pending. Whole-project completion estimate unchanged.
