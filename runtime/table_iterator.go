@@ -934,6 +934,12 @@ func (it *validatingTableIterator) deferChildCloseAfterAttempt(err error) {
 	if it.pendingChildErr == nil {
 		it.pendingChildErr = err
 	}
+	if it.pendingChildErr == nil {
+		// EOF can be clean at the read layer while the child still owns
+		// retryable cleanup. Skipping this one Close is only a deferral;
+		// returning nil would make the parent detach the still-live child.
+		it.pendingChildErr = fmt.Errorf("%w: child Close deferred after Next-triggered close", ErrTableRetainedResourceCleanup)
+	}
 }
 
 func (it *validatingTableIterator) finish(err error) error {
