@@ -1,3 +1,14 @@
+### P10-3770 — Keep LocalGroup cleanup diagnostics separate from Close provenance (2026-12-27)
+
+- [x] Audited LocalGroup's EOF publication path: the final completed group is returned before the deferred Join EOF-close diagnostic is surfaced on the next demand; the Next-owned Close marker is set after that cleanup attempt.
+- [x] Added a focused regression in the existing `runtime/table_group_iterator_close_ownership_test.go`: a LocalGroup with pending cleanup diagnostics but no Next-owned Close attempt must report retryable work without claiming Close provenance.
+- [x] Added the positive counterpart: LocalGroup's explicit `closeAttemptedFromNext` marker is visible through `tableIteratorCloseAttemptState` and `hasTableIteratorCloseAttempted`, and is cleared at the next cleanup boundary.
+- [x] No production code change and no new test file.
+- [ ] Run `go test ./runtime -run '^TestLocalGroupCloseAttemptProvenanceIsIndependentOfPendingDiagnostic$' -count=1` locally.
+- [ ] Run the existing LocalGroup EOF/dual-failure/Close-retry regressions and the focused Join/Fused Distinct tests, then the full `go test ./... -json -timeout=300s` suite. Ignore CI; record only local execution.
+- Test commit: `61ac4802df5b3b9379680960bd11f80c2cbd5a4a`.
+- Progress: 4/6 checkpoints (67%); LocalGroup now has explicit positive and negative provenance coverage. Local execution remains pending; no test pass is claimed.
+
 ### P10-3769 — Guard against conflating pending Join diagnostics with Close provenance (2026-12-27)
 
 - [x] Extended the existing `TestHasTableIteratorCloseAttemptedTraversesJoinPipelineWrappers` in `runtime/table_join_cancel_close_retry_test.go` with a negative provenance case: a StreamJoin carrying `pendingChildErr` but no `leftCloseAttemptedFromNext` must remain "Close not attempted" through a ProjectDistinct wrapper.
