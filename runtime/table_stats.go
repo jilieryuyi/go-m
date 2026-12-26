@@ -459,11 +459,15 @@ func (s *TableExecutionStats) addOperatorElapsed(name string, elapsed time.Durat
 func (s *TableExecutionStats) finish(closeErr error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed {
-		return
+	// A terminal Next may close the public stats snapshot while a nested
+	// iterator still retains a retryable cleanup owner. An explicit Close
+	// can complete that cleanup later; allow its more complete diagnostic
+	// snapshot to fill in CloseError without reopening the traversal or
+	// replacing the original LastError.
+	if !s.closed {
+		s.closed = true
+		s.closedAt = time.Now()
 	}
-	s.closed = true
-	s.closedAt = time.Now()
 	if closeErr != nil {
 		s.closeError = closeErr.Error()
 		if s.lastError == "" {
