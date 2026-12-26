@@ -248,6 +248,36 @@ func describeRandomizedCleanupOwner(iterator TableRowIterator) string {
 		return fmt.Sprintf("window{%s closed=%t pendingChild=%v close=%v inner=%s}",
 			probe, it.closed, it.pendingChildErr, it.closeErr,
 			describeRandomizedCleanupOwner(it.inner))
+	case *distinctTableIterator:
+		return fmt.Sprintf("distinct{%s closed=%t skip=%t pendingChild=%v close=%v reservation=%t equality=%t callbacks=%d inner=%s}",
+			probe, it.closed, it.skipChildCloseOnce, it.pendingChildErr, it.closeErr,
+			it.resourceReservation != nil, it.pendingEquality != nil, len(it.callbackArgumentReservations),
+			describeRandomizedCleanupOwner(it.inner))
+	case *projectDistinctTableIterator:
+		return fmt.Sprintf("project-distinct{%s closed=%t pendingChild=%v close=%v sourceOwned=%t published=%t distinctReservation=%t equality=%t inner=%s}",
+			probe, it.closed, it.pendingChildErr, it.closeErr, it.pendingSourceRowOwned, it.publishedRowOwned,
+			it.distinct.resourceReservation != nil, it.distinct.pendingEquality != nil,
+			describeRandomizedCleanupOwner(it.inner))
+	case *filterTableIterator:
+		return fmt.Sprintf("filter{%s closed=%t pendingChild=%v close=%v callbackReservations=%d pendingRow=%t inner=%s}",
+			probe, it.closed, it.pendingChildErr, it.closeErr, len(it.callbackArgumentReservations), it.hasPendingRow,
+			describeRandomizedCleanupOwner(it.inner))
+	case *fusedFilterTableIterator:
+		return fmt.Sprintf("fused-filter{%s closed=%t pendingChild=%v close=%v callbackReservations=%d pendingRow=%t inner=%s}",
+			probe, it.closed, it.pendingChildErr, it.closeErr, len(it.callbackArgumentReservations), it.hasPendingRow,
+			describeRandomizedCleanupOwner(it.inner))
+	case *projectFilterTableIterator:
+		return fmt.Sprintf("project-filter{%s closed=%t pendingChild=%v close=%v callbacks=%d pendingRow=%t workingSet=%t inner=%s}",
+			probe, it.closed, it.pendingChildErr, it.closeErr, len(it.callbackArgumentReservations), it.hasPendingRow,
+			it.workingSet != nil, describeRandomizedCleanupOwner(it.inner))
+	case *filterProjectTableIterator:
+		return fmt.Sprintf("filter-project{%s closed=%t pendingChild=%v close=%v callbacks=%d pendingRow=%t workingSet=%t inner=%s}",
+			probe, it.closed, it.pendingChildErr, it.closeErr, len(it.callbackArgumentReservations), it.hasPendingRow,
+			it.workingSet != nil, describeRandomizedCleanupOwner(it.inner))
+	case *transformTableIterator:
+		return fmt.Sprintf("transform{%s closed=%t pendingChild=%v close=%v pendingRow=%t workingSet=%t sourceOwned=%t inner=%s}",
+			probe, it.closed, it.pendingChildErr, it.closeErr, it.hasPendingRow, it.workingSet != nil,
+			it.pendingSourceRowOwned, describeRandomizedCleanupOwner(it.inner))
 	case *sliceTableIterator:
 		return fmt.Sprintf("slice{%s rows=%d index=%d}", probe, len(it.rows), it.index)
 	default:
