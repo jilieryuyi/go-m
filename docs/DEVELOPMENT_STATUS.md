@@ -6640,3 +6640,13 @@ User-provided failures were traced to current-main source and existing regressio
 - The supplied partial-transfer line 430 still expects the outer reservation to complete an independent transfer; current main calculates the origin baseline there and tests atomic same-owner subtree admission with no token owner changes on rejection.
 - Latest main observed: `c3cf07c46d19504e5f15c04661d652ec6fa0d029`. No runtime/test code changed in this follow-up; the local checkout must be synchronized before the new test result is diagnostically useful.
 - Go tests and gofmt cannot be run in this GitHub-only session. No pass claimed; CI ignored. P10-3608 follow-up 40: 3/4 checkpoints (75%), synchronized local verification pending.
+
+
+## 2026-12-26 continuation — retained-reservation traversal coverage audit (P10-3608 follow-up 41)
+
+- Re-read the complete subtree transfer walker and mapped each concrete iterator branch to its retained state: validator schema/row reservations, deferred child, callback tuples, working sets, TransformColumns pending result, Expand's two branches and parent-held row owners, lazy/local Group checkpoints and equality state, Distinct index/equality/callback state, and StreamJoin retained allocations/output tokens.
+- Confirmed the LocalGroup path checks cancellation before recharge; its Close retains failed reservation and child handles so cleanup can be retried without losing ownership. The walker gathers tokens before invoking the shared transfer helper and does not itself advance source iterators.
+- Rechecked current nested Group tests for atomic handoff rejection/retry, public-result charge survival after Close, nested Close retry, and independent owner refund failure. No uncovered ownership category or concrete runtime defect was established, so no production edit was made.
+- Current implementation blob: e7ac1e54433e84f801b1342b344016059c754b0c; Group implementation blob: d3cdd6b770240569bc38de11d2482bc2b97fbfe1; lifecycle test blob: aeccd13387a72719c0710938275bcebfe61df32b.
+- Go tests/gofmt were not run in this GitHub-only session. No pass claimed; CI ignored. Local synchronized verification remains pending.
+- P10-3608 follow-up 41: 4/5 checkpoints (80%); static audit complete, runtime verification pending.
