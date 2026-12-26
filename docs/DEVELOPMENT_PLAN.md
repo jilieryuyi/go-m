@@ -4976,3 +4976,13 @@
 - [x] Commit the test-only correction to `main` as `f146984f2084c8af1d6e3b258f631db9180b77cc`; re-fetch the test file and verify the updated assertions are present.
 - [ ] Run the focused partial-handoff Close regression, adjacent nested Equality/Group refund retry tests, `gofmt`, and full `go test ./... -json -timeout=300s` against synchronized `main`. Go 1.23.2 is installed in the execution container, but no repository checkout is mounted and `git clone https://github.com/jilieryuyi/go-m.git` failed because the container cannot resolve `github.com`; therefore no local Go test or gofmt result is available. No runtime test pass is claimed. Ignore CI.
 - Status: source-level discrepancy resolved in the existing regression; runtime execution and formatting verification pending (6/6 source/change checkpoints complete; acceptance pending).
+
+
+### P10-3608 follow-up 50 — clarify Group retryable child-close diagnostics (2026-12-26)
+
+- [x] Re-fetch current `main` and trace `localGroupStreamingIterator.Close` alongside `valueEqualityState.Close` and `closeValueEqualityPairTableIterators`.
+- [x] Confirm that a nested child which still reports pending cleanup remains attached and contributes only the current Close attempt's error; a later successful retry clears that transient diagnostic. A child that reports cleanup complete is detached and its completed diagnostic is retained by the Group's stable close history.
+- [x] Correct the misleading Group Close comment that described every child-close failure as historical, aligning the documentation with the implemented pending-versus-completed ownership contract. No runtime behavior or test expectation changed.
+- [x] Keep the change in the existing `runtime/table_group_lazy.go`; no new test file.
+- [ ] Validate with focused Group nested Equality cleanup/retry tests, `gofmt`, and full `go test ./... -json -timeout=300s` on a synchronized local checkout. Go 1.23.2 is installed, but this execution environment has no repository checkout and cannot resolve `github.com` for cloning; no local test or formatting result is available. Ignore CI.
+- Status: source/comment consistency audit and correction committed; executable acceptance pending (5/6 checkpoints, 83%).
