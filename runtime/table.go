@@ -1206,11 +1206,20 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		}
 	}
 	left, leftSnapshotReservation, err := t.materializeWithReservation(context, 0)
-	if err != nil { return nil, err }
+	// materializeWithReservation may return a live token when its rollback
+	// refund fails. Register ownership before inspecting the operation error
+	// so NestedJoin's deferred cleanup can retry that refund.
 	reservations = append(reservations, leftSnapshotReservation)
+	if err != nil {
+		return nil, err
+	}
 	rightMaterialized, rightSnapshotReservation, err := right.materializeWithReservation(context, 0)
-	if err != nil { return nil, err }
+	// The right-side failure is independent of the already-owned left
+	// snapshot; retain its rollback token in the same cleanup stack as well.
 	reservations = append(reservations, rightSnapshotReservation)
+	if err != nil {
+		return nil, err
+	}
 	for i := range leftKeys {
 		if tableColumnIndex(left.columns, leftKeys[i]) < 0 { return nil, fmt.Errorf("unknown left join key column %q", leftKeys[i]) }
 		if tableColumnIndex(rightMaterialized.columns, rightKeys[i]) < 0 { return nil, fmt.Errorf("unknown right join key column %q", rightKeys[i]) }
