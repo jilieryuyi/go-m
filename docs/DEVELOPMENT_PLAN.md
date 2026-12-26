@@ -823,3 +823,12 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run the two fused Distinct subtests and `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF` against the updated checkout.
 - [ ] Run adjacent iterator EOF cleanup regressions, gofmt, then full `go test ./... -json -timeout=300s`. CI remains ignored.
 - Progress: 3/5 checkpoints (60%). Code changes are based on the exact failing assertions and static path analysis; runtime validation is outstanding.
+
+
+
+### P10-3791 follow-up — Classify nested EOF retries from the nested owner's diagnostic (2026-12-27)
+
+- [x] Refined the synthetic-versus-concrete distinction to inspect `nested.pendingChildErr`, the nested Validator's authoritative retained-cleanup diagnostic, instead of the propagated `err` aggregate.
+- [x] This prevents wrapper-level joined cleanup history from misclassifying a nested owner's pure synthetic handoff as a concrete retained-resource failure and prematurely returning before the leaf Close retry.
+- [ ] Re-run `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF` and both fused Distinct subtests; inspect the next failure before further changes.
+- Progress: 2/3 checkpoints (67%); static review only.
