@@ -6466,3 +6466,10 @@ User-provided failures were traced to current-main source and existing regressio
 - The existing `runtime/table_group_retained_reservation_transfer_test.go` now verifies that ledger repair actually restores the original owner's 64-byte balance before the second `Next`. No new test file.
 - Commits: `ee2958a44733274a16f116eacb4b94d5ded5c905`, `82b60777842ed322806730a4e939e5f1808a5992`, `a01817bf1f5109641829327f0341c87b405eeda9`, `cd4307c97f52dbdb21eb421786e4d88ef96d4b03`; plan commit: `e4147345ad0fcab8df5364c6830151360933ba94`.
 - Validation not run: gofmt, focused Go tests, package tests, and full Go tests require a local Go runner unavailable in this GitHub-only session. CI ignored; no pass claimed.
+
+## 2026-12-26 continuation — Local Group partial schema rollback coverage (P10-3608 follow-up 14)
+
+- Added a 175-byte budget regression to `runtime/table_group_schema_snapshot_budget_test.go`: input schema reservation (128 bytes) succeeds, output schema reservation (48 bytes) fails, and the deferred rollback must return `BytesConsumed()` to zero.
+- Extended `TestGroupLocalStreamingTransferRetriesAfterSourceLedgerMismatch` in the existing `runtime/table_group_retained_reservation_transfer_test.go` to assert that successful retry clears both `pendingTransferErr` and `closeErr`, while still reaching clean EOF and releasing the original token.
+- Test commits: `1a7384225e3eb24a720bd959dc10f3ec9664cefc`, `8f27434305b066d2511eff4e9418707cbde39c5c`; plan commit: `8b3dcd1c44ca054b380d69d3b6bdc8a6736ded75`.
+- No new test file. gofmt and Go tests not run in this GitHub-only session; CI ignored and no test pass claimed.
