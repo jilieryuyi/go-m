@@ -2006,6 +2006,51 @@ func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
 	return ok && owner.tableIteratorCloseAttempted()
 }
 
+// hasLocalGroupNextCloseHandoff reports whether a LocalGroup has already
+// attempted EOF cleanup while returning its final row. The first explicit
+// Close must reach that semantic owner without clearing its marker; LocalGroup
+// then reports the existing attempt diagnostic and the following Close retries.
+func hasLocalGroupNextCloseHandoff(iterator TableRowIterator) bool {
+	if iterator == nil {
+		return false
+	}
+	switch it := iterator.(type) {
+	case *localGroupStreamingIterator:
+		return it.closeAttemptedFromNext
+	case *validatingTableIterator:
+		return hasLocalGroupNextCloseHandoff(it.inner)
+	case *filterThenProjectDistinctTableIterator:
+		return hasLocalGroupNextCloseHandoff(it.inner)
+	case *filterProjectDistinctTableIterator:
+		return hasLocalGroupNextCloseHandoff(it.inner)
+	case *projectDistinctTableIterator:
+		return hasLocalGroupNextCloseHandoff(it.inner)
+	case *distinctTableIterator:
+		return hasLocalGroupNextCloseHandoff(it.inner)
+	case *filterTableIterator:
+		return hasLocalGroupNextCloseHandoff(it.inner)
+	case *projectFilterTableIterator:
+		return hasLocalGroupNextCloseHandoff(it.inner)
+	case *filterProjectTableIterator:
+		return hasLocalGroupNextCloseHandoff(it.inner)
+	case *fusedFilterTableIterator:
+		return hasLocalGroupNextCloseHandoff(it.inner)
+	case *transformTableIterator:
+		return hasLocalGroupNextCloseHandoff(it.inner)
+	case *conditionTableIterator:
+		return hasLocalGroupNextCloseHandoff(it.inner)
+	case *tableViewIterator:
+		return hasLocalGroupNextCloseHandoff(it.inner)
+	case *renameTableRowsIterator:
+		return hasLocalGroupNextCloseHandoff(it.inner)
+	case *demoteHeadersIterator:
+		return hasLocalGroupNextCloseHandoff(it.inner)
+	case *windowTableIterator:
+		return hasLocalGroupNextCloseHandoff(it.inner)
+	}
+	return false
+}
+
 // clearTableIteratorCloseAttemptedFromNext advances an owned iterator chain
 // to its next explicit cleanup boundary. Semantic owners retain their marker
 // through the first caller Close after terminal Next, then clear it when an
@@ -2287,9 +2332,11 @@ func (it *validatingTableIterator) Close() error {
 	// validator's own skip boundary below without entering the child. Keep
 	// descendant provenance intact so a semantic owner such as fused Distinct
 	// retains its one-shot boundary for the following caller Close.
-	if !wasNextClose && !it.skipChildCloseOnce && (it.terminalErr != nil || it.pendingChildErr != nil || hasTableIteratorCloseAttempted(it.inner)) {
-		// A later explicit Close is a fresh retry boundary. Clear descendant
-		// Next-close provenance so the retained cleanup owner is reached now.
+	if !wasNextClose && !it.skipChildCloseOnce && !hasLocalGroupNextCloseHandoff(it.inner) &&
+		(it.terminalErr != nil || it.pendingChildErr != nil || hasTableIteratorCloseAttempted(it.inner)) {
+		// A later explicit Close is a fresh retry boundary. Preserve a
+		// LocalGroup-owned EOF handoff for its first caller Close; otherwise
+		// clear descendant provenance so the retained cleanup owner is reached.
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	}
 	// Explicit Close is a fresh cleanup attempt. A previous snapshot may contain
