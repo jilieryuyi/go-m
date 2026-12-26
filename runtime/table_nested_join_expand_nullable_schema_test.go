@@ -63,6 +63,17 @@ func TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds(t *te
 			if joined.RowCount() != test.wantRows {
 				t.Fatalf("nested join row count = %d, want %d", joined.RowCount(), test.wantRows)
 			}
+			if test.wantRows > 0 {
+				nestedValue, found, fieldErr := joined.rows[0].FieldWithContext("matches", NewEvaluationContext())
+				if fieldErr != nil { t.Fatalf("read nested join payload: %v", fieldErr) }
+				if !found { t.Fatal("nested join output is missing matches field") }
+				nestedTable, ok := nestedValue.Table()
+				if !ok { t.Fatalf("matches has kind %v, want table", nestedValue.Kind()) }
+				if nestedTable == nil { t.Fatal("matches contains nil table") }
+				if nestedTable.RowCount() != 1 {
+					t.Fatalf("right-only nested table row count = %d, want 1", nestedTable.RowCount())
+				}
+			}
 			expanded, expandErr := joined.ExpandTableColumn(NewEvaluationContext(),
 				"matches", []string{"rightPayload"}, []string{"rightPayload"})
 			if expandErr != nil {
