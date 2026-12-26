@@ -942,6 +942,8 @@ func TestIteratorWrappersRetainAndRetryFailedChildClose(t *testing.T) {
 				retained = it.inner
 			case *removeLastNTableIterator:
 				retained = it.inner
+			case *tableViewIterator:
+				retained = it.inner
 			}
 			if retained != nil {
 				t.Fatal("wrapper retained child after successful retry")
