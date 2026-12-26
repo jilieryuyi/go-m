@@ -57,6 +57,12 @@ func TestLocalGroupStreamingCloseRetriesActiveGroupRefund(t *testing.T) {
 	if iterator.retainedReservation != nil || reservation.Bytes() != 0 {
 		t.Fatal("Close did not release the retained group reservation")
 	}
+	if iterator.terminalReservationErr != nil {
+		t.Fatalf("successful refund retained pending reservation diagnostic: %v", iterator.terminalReservationErr)
+	}
+	if _, ok, err := iterator.Next(ctx); ok || errors.Is(err, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("Next after repaired refund = (ok=%v, err=%v), want no stale reservation cleanup error", ok, err)
+	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("context bytes after cleanup retry = %d, want 0", got)
 	}
