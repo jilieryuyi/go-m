@@ -567,54 +567,75 @@ func TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies(t *test
 	operationErr := errors.New("terminal operation failure")
 	cleanupErr := errors.New("upstream cleanup failure")
 	builders := []struct {
-		name     string
-		build    func(TableRowIterator) TableRowIterator
-		finish   func(TableRowIterator, error) error
-		terminal func(TableRowIterator) error
+		name                  string
+		build                 func(TableRowIterator) TableRowIterator
+		finish                func(TableRowIterator, error) error
+		terminal              func(TableRowIterator) error
 		closeExcludesTerminal bool
 	}{
-		{"validating", func(child TableRowIterator) TableRowIterator { return &validatingTableIterator{inner: child} },
-			func(it TableRowIterator, err error) error { return it.(*validatingTableIterator).finish(err) },
-			func(it TableRowIterator) error { return it.(*validatingTableIterator).terminalErr }, false},
-		{"filter", func(child TableRowIterator) TableRowIterator { return &filterTableIterator{inner: child} },
-			func(it TableRowIterator, err error) error { return it.(*filterTableIterator).finish(err) },
-			func(it TableRowIterator) error { return it.(*filterTableIterator).terminalErr }, false},
-		{"fused-filter", func(child TableRowIterator) TableRowIterator { return &fusedFilterTableIterator{inner: child} },
-			func(it TableRowIterator, err error) error { return it.(*fusedFilterTableIterator).finish(err) },
-			func(it TableRowIterator) error { return it.(*fusedFilterTableIterator).terminalErr }, false},
-		{"project-filter", func(child TableRowIterator) TableRowIterator { return &projectFilterTableIterator{inner: child} },
-			func(it TableRowIterator, err error) error { return it.(*projectFilterTableIterator).fail(err) },
-			func(it TableRowIterator) error { return it.(*projectFilterTableIterator).terminalErr }, false},
-		{"filter-project", func(child TableRowIterator) TableRowIterator { return &filterProjectTableIterator{inner: child} },
-			func(it TableRowIterator, err error) error { return it.(*filterProjectTableIterator).finish(err) },
-			func(it TableRowIterator) error { return it.(*filterProjectTableIterator).terminalErr }, false},
-		{"transform", func(child TableRowIterator) TableRowIterator {
-			return &transformTableIterator{inner: child, label: "test"}
+		{
+			name: "validating",
+			build: func(child TableRowIterator) TableRowIterator { return &validatingTableIterator{inner: child} },
+			finish: func(it TableRowIterator, err error) error { return it.(*validatingTableIterator).finish(err) },
+			terminal: func(it TableRowIterator) error { return it.(*validatingTableIterator).terminalErr },
 		},
-			func(it TableRowIterator, err error) error { return it.(*transformTableIterator).finish(err) },
-			func(it TableRowIterator) error { return it.(*transformTableIterator).terminalErr }, false},
-		{"distinct", func(child TableRowIterator) TableRowIterator { return &distinctTableIterator{inner: child} },
-			func(it TableRowIterator, err error) error { return it.(*distinctTableIterator).finish(err) },
-			func(it TableRowIterator) error { return it.(*distinctTableIterator).terminalErr }, false},
-		{"project-distinct", func(child TableRowIterator) TableRowIterator { return &projectDistinctTableIterator{inner: child} },
-			func(it TableRowIterator, err error) error { return it.(*projectDistinctTableIterator).fail(err) },
-			func(it TableRowIterator) error { return it.(*projectDistinctTableIterator).terminalErr }, false},
-		{"filter-project-distinct", func(child TableRowIterator) TableRowIterator {
-			return &filterProjectDistinctTableIterator{inner: child}
+		{
+			name: "filter",
+			build: func(child TableRowIterator) TableRowIterator { return &filterTableIterator{inner: child} },
+			finish: func(it TableRowIterator, err error) error { return it.(*filterTableIterator).finish(err) },
+			terminal: func(it TableRowIterator) error { return it.(*filterTableIterator).terminalErr },
 		},
-			func(it TableRowIterator, err error) error { return it.(*filterProjectDistinctTableIterator).fail(err) },
-			func(it TableRowIterator) error { return it.(*filterProjectDistinctTableIterator).terminalErr },
-			true},
-		{"filter-then-project-distinct", func(child TableRowIterator) TableRowIterator {
-			return &filterThenProjectDistinctTableIterator{inner: child}
+		{
+			name: "fused-filter",
+			build: func(child TableRowIterator) TableRowIterator { return &fusedFilterTableIterator{inner: child} },
+			finish: func(it TableRowIterator, err error) error { return it.(*fusedFilterTableIterator).finish(err) },
+			terminal: func(it TableRowIterator) error { return it.(*fusedFilterTableIterator).terminalErr },
 		},
-			func(it TableRowIterator, err error) error {
-				return it.(*filterThenProjectDistinctTableIterator).fail(err)
-			},
-			func(it TableRowIterator) error { return it.(*filterThenProjectDistinctTableIterator).terminalErr },
-			true},
+		{
+			name: "project-filter",
+			build: func(child TableRowIterator) TableRowIterator { return &projectFilterTableIterator{inner: child} },
+			finish: func(it TableRowIterator, err error) error { return it.(*projectFilterTableIterator).fail(err) },
+			terminal: func(it TableRowIterator) error { return it.(*projectFilterTableIterator).terminalErr },
+		},
+		{
+			name: "filter-project",
+			build: func(child TableRowIterator) TableRowIterator { return &filterProjectTableIterator{inner: child} },
+			finish: func(it TableRowIterator, err error) error { return it.(*filterProjectTableIterator).finish(err) },
+			terminal: func(it TableRowIterator) error { return it.(*filterProjectTableIterator).terminalErr },
+		},
+		{
+			name: "transform",
+			build: func(child TableRowIterator) TableRowIterator { return &transformTableIterator{inner: child, label: "test"} },
+			finish: func(it TableRowIterator, err error) error { return it.(*transformTableIterator).finish(err) },
+			terminal: func(it TableRowIterator) error { return it.(*transformTableIterator).terminalErr },
+		},
+		{
+			name: "distinct",
+			build: func(child TableRowIterator) TableRowIterator { return &distinctTableIterator{inner: child} },
+			finish: func(it TableRowIterator, err error) error { return it.(*distinctTableIterator).finish(err) },
+			terminal: func(it TableRowIterator) error { return it.(*distinctTableIterator).terminalErr },
+		},
+		{
+			name: "project-distinct",
+			build: func(child TableRowIterator) TableRowIterator { return &projectDistinctTableIterator{inner: child} },
+			finish: func(it TableRowIterator, err error) error { return it.(*projectDistinctTableIterator).fail(err) },
+			terminal: func(it TableRowIterator) error { return it.(*projectDistinctTableIterator).terminalErr },
+		},
+		{
+			name: "filter-project-distinct",
+			build: func(child TableRowIterator) TableRowIterator { return &filterProjectDistinctTableIterator{inner: child} },
+			finish: func(it TableRowIterator, err error) error { return it.(*filterProjectDistinctTableIterator).fail(err) },
+			terminal: func(it TableRowIterator) error { return it.(*filterProjectDistinctTableIterator).terminalErr },
+			closeExcludesTerminal: true,
+		},
+		{
+			name: "filter-then-project-distinct",
+			build: func(child TableRowIterator) TableRowIterator { return &filterThenProjectDistinctTableIterator{inner: child} },
+			finish: func(it TableRowIterator, err error) error { return it.(*filterThenProjectDistinctTableIterator).fail(err) },
+			terminal: func(it TableRowIterator) error { return it.(*filterThenProjectDistinctTableIterator).terminalErr },
+			closeExcludesTerminal: true,
+		},
 	}
-
 	for _, builder := range builders {
 		t.Run(builder.name, func(t *testing.T) {
 			child := &p101965PendingCloseIterator{pending: true, firstErr: cleanupErr}
