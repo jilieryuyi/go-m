@@ -398,13 +398,13 @@ func TestGroupLocalStreamingRechargesRetainedRowsForFreshContext(t *testing.T) {
 	if !ok {
 		t.Fatalf("Group source iterator = %T; want validatingTableIterator", local.inner)
 	}
-	// The source has reached EOF while the Group result was prepared. Its
-	// validating iterator has closed and released the reusable schema index;
-	// only the Group lookahead checkpoint and the public output's detached
-	// normalized-row charge remain relevant in finalContext.
-	if !sourceValidator.closed || sourceValidator.indexReservation != nil {
-		t.Fatalf("source validator after EOF: closed=%t schema reservation=%#v; want closed with schema cache released",
-			sourceValidator.closed, sourceValidator.indexReservation)
+	// NewTable's materialized slice iterator already publishes normalized
+	// rows, so its source validator intentionally skips schema-index
+	// normalization and never owns an index reservation. The lookahead row
+	// remains pending in this still-open source validator.
+	if sourceValidator.normalizeRows || sourceValidator.indexReservation != nil || sourceValidator.closed {
+		t.Fatalf("source validator state: normalizeRows=%t reservation=%#v closed=%t; want raw-index-free open source",
+			sourceValidator.normalizeRows, sourceValidator.indexReservation, sourceValidator.closed)
 	}
 	if finalContext.BytesConsumed() <= local.retainedReservation.Bytes() {
 		t.Fatalf("final context charge = %d; want Group checkpoint %d plus published output ownership",
