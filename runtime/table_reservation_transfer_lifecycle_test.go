@@ -974,6 +974,18 @@ func TestTransferRetainedReservationsTraversesJoinGroupDistinctChain(t *testing.
 	if got := destination.BytesConsumed(); got != wantBytes {
 		t.Fatalf("destination bytes after nested handoff=%d, want %d", got, wantBytes)
 	}
+	// The parent now finishes consuming the retained Join row. Its published
+	// output token must be releasable from the new owner exactly once.
+	if err := releaseOwnedTableIteratorRow(join); err != nil {
+		t.Fatalf("release parent-held Join row: %v", err)
+	}
+	if join.publishedOutputReservation != nil {
+		t.Fatal("Join kept published output reservation after parent released its row")
+	}
+	if got, want := destination.BytesConsumed(), wantBytes-joinPublishedOutput.Bytes(); got != want {
+		t.Fatalf("destination bytes after published-row release=%d, want %d", got, want)
+	}
+	delete(tokens, "Join parent-held published row")
 
 	for name, token := range tokens {
 		if err := token.Release(); err != nil {
