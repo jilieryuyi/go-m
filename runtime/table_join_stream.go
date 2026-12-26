@@ -986,9 +986,6 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 				// the cleanup-only marker so a parent can publish its completed
 				// final row before surfacing this diagnostic.
 				closeErr := fmt.Errorf("join probe iterator close: %w", it.closeErr)
-				// Let next's terminal-error defer perform the sole Join Close.
-				// Closing here as well would duplicate reservation/equality
-					// cleanup in the same Next demand.
 				return false, joinCleanupOnlyError{err: closeErr}
 			}
 		}
