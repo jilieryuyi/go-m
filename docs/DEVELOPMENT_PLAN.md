@@ -4578,3 +4578,11 @@
 - [ ] Run the two schema-budget tests and the final-group-before-Join-cleanup regression, then adjacent Group/Join lifecycle tests, gofmt, and full go test ./... -json -timeout=300s. This GitHub-only session cannot execute Go; no test pass is claimed. Ignore CI.
 - Status: targeted corrections committed for the two remaining reported regression families; Lazy Key cancellation did not appear in the latest three reported failures and remains covered by its strengthened regression. Runtime verification pending.
 - Commits: 69e3b985a83c3c81c406f67af0f6ec1765079b2f; b0c7ae388d8e5ad8e47e4889d06b2e151d001a6c; 3cd7a3510b665476a037d4dd6450dcfd996b6004; 5d370ca5b5148ee6f9f1bfe7e08d444760bd11a3.
+### P10-3608 follow-up 9 — eliminate the stale GroupLazy reservation identifier (2026-12-26)
+
+- [x] Re-fetch `runtime/table_group_lazy.go` from `main` and inspect `GroupLazyWithComparerAndContext`: the current function owns `staging`, releases it through its defer, and contains no `schemaReservation` identifier or `schemaReservation.Detach()` call. The reported undefined identifier therefore came from a source revision older than the current `main` snapshot.
+- [x] Add an explicit ownership comment at the GroupLazy staging reservation: it is temporary and must be released, never detached. The independent input/output reservations and detach points remain exclusive to `GroupLocalStreamingWithContext`.
+- [x] Re-fetch after commit and verify no `schemaReservation` token remains anywhere in `runtime/table_group_lazy.go`.
+- [ ] Re-run package compilation (`go test ./runtime -run '^$'`) before the focused Group tests and full suite. This GitHub-only session cannot execute Go or gofmt; no compilation or test pass is claimed.
+- Status: current `main` source no longer contains the reported undefined identifier; if the same diagnostic persists, the test runner is building a stale checkout or generated copy rather than the latest `main` file. Runtime verification pending.
+- Commit: 043b4d968693ca1aaad827931d509714e0fcc120.
