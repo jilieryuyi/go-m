@@ -1,3 +1,11 @@
+## 2026-12-26 — P10-3659: Do not report deferred LocalGroup child cleanup as complete
+
+- [x] Reconciled the latest failures with current main: only 288 of 1026 reservation bytes were retried; the 176/264/298-byte retained tokens below LocalGroup were not reached, and the probe-panic retry diagnostic was lost at the same Join → Distinct → Group ownership boundary.
+- [x] Found the concrete detach bug in localGroupStreamingIterator.Close: when hasTableIteratorCloseAttempted(it.inner) was true and the child cleanup probe said pending, the one-time deferral branch set deferredChildCloseOnce but could leave childCleanupErr nil if there was no state-probe panic or stable terminal error. The parent close helper interprets nil as completed cleanup and detaches the Group, orphaning the still-live child and reservation tokens.
+- [x] Changed the deferral branch to return an explicit ErrTableRetainedResourceCleanup diagnostic while retaining the child. The next explicit Close then passes the one-time deferral boundary and actually retries the child; successful cleanup clears this attempt-local diagnostic.
+- [ ] Verify both supplied regressions, especially all 1026 bytes released exactly once on restored-ledger retry, plus adjacent Group/Distinct/Join Close-retry tests and the full suite on this exact revision.
+- Status: 3/4 checkpoints complete (75%). Source-level root cause and minimal fix committed; no local Go compiler/test runner or gofmt available here, so no compile/test pass claimed. CI ignored.
+
 ## 2026-12-26 — P10-3658: Separate explicit Close retries from Next-triggered close deferral
 
 - [x] Identified the lost-diagnostic path: a previous explicit Close set `validatingTableIterator.closed`; `hasTableIteratorCloseAttempted` misread that as a Next-originated EOF/terminal Close, so LocalGroup deferred the next explicit Close and returned nil without retrying its retained child.
