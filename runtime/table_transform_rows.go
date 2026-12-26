@@ -14,6 +14,19 @@ func tableIteratorCloseAlreadyAttempted(iterator TableRowIterator) bool {
 // tableTransformRows implements Table.TransformRows as a memoized lazy list.
 // The source iterator is opened on first demand, not when the expression is
 // evaluated. Generator memoization makes indexed reads repeatable.
+func tableTransformRowsIteratorCloseDiagnostic(iterator TableRowIterator) error {
+	validator, ok := iterator.(*validatingTableIterator)
+	if !ok || validator == nil {
+		return nil
+	}
+	return aggregateTableIteratorClosedResult(
+		nil,
+		validator.closeErr,
+		validator.pendingChildErr,
+		errors.Join(validator.indexReleaseErr, validator.pendingRowReleaseErr),
+	)
+}
+
 func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 	if len(args) != 2 || args[0].Kind() != KindTable || args[1].Kind() != KindFunction {
 		return Value{}, fmt.Errorf("Table.TransformRows expects a table and a function: %w", ErrTypeMismatch)
@@ -110,14 +123,18 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 				// demand; listGenerator.retryCleanup owns the later retry.
 				if !tableIteratorCloseAlreadyAttempted(iterator) {
 					nextErr = errors.Join(nextErr, closeIterator())
-					wrapped = fmt.Errorf("Table.TransformRows row %d: %w", index, nextErr)
-				}
-				terminalErr = wrapped
-				if stableErr := tableIteratorStableTerminalError(iterator); stableErr != nil {
-					generator.retryCleanupStableError = fmt.Errorf("Table.TransformRows row %d: %w", index, stableErr)
 				} else {
-					generator.retryCleanupStableError = wrapped
+					// The validating iterator already made the first Close attempt
+					// inside Next. Its attempt-local failure is stored on that
+					// owner, not necessarily returned alongside the terminal read
+					// error; publish both before the generator memoizes the result.
+					nextErr = appendTableIteratorCloseError(nextErr, tableTransformRowsIteratorCloseDiagnostic(iterator))
 				}
+				wrapped = fmt.Errorf("Table.TransformRows row %d: %w", index, nextErr)
+				terminalErr = wrapped
+				// The memoized terminal diagnostic includes the initial Close
+				// failure. Keep that exact snapshot stable across cleanup retries.
+				generator.retryCleanupStableError = wrapped
 				return Value{}, false, terminalErr
 			}
 			if !ok {
