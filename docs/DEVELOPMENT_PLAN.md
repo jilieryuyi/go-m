@@ -1,3 +1,13 @@
+### P10-3805 — Preserve LocalGroup EOF Close handoff through fused/public wrappers (2026-12-27)
+
+- [x] Recorded the latest user-supplied local result: 264 failures, down from 278. The three retained failures are transient source Close returning nil from the first explicit Close, duplicate source Close during repeated-failure Close attempt 1, and the same double-close after source Next failure. CI results are ignored.
+- [x] Traced the shared path: final-group publication can call LocalGroup.Close from Next and set LocalGroup.closeAttemptedFromNext; the public validating wrapper and fused Distinct Close currently clear that semantic-owner marker before delegating, allowing LocalGroup to invoke its already-attempted source Close again in the same caller boundary.
+- [x] Changed the LocalGroup first explicit-Close handoff to report the pending diagnostic from the already-attempted child without retrying it; the following explicit Close owns the retry.
+- [x] Added a narrow chain probe so public validating and fused Distinct wrappers preserve a LocalGroup-owned handoff, while still clearing descendant markers on later caller boundaries.
+- [ ] Run the three reported tests plus adjacent LocalGroup/fused Distinct retry tests on the updated main.
+- [ ] Run go test ./... and update failure count/progress from the actual local result. Ignore CI.
+- Progress: 4/6 checkpoints (67%). Production changes committed; execution verification pending.
+
 ### P10-3804 — Reproduce the remaining nested cleanup-boundary failures (2026-12-27)
 
 - [x] Recorded the latest local result supplied by the user: 278 failures. The retained failures are Group EOF Close count (expected one initial Close), Group source-Next-failure retry (first explicit Close unexpectedly succeeds after two source Close calls), and validating EOF child Close diagnostic (synthetic pending marker replaces the concrete cause). CI results are ignored.
