@@ -11119,3 +11119,26 @@ func TestValidatingIteratorCloseRetriesPublishedRowAndSchemaIndexReservationsInd
 		t.Fatal("idempotent Close changed completed reservation or child ownership")
 	}
 }
+
+
+func TestNestedCloseSuppressesOnlyRecoveredReservationDiagnostic(t *testing.T) {
+	history := fmt.Errorf("%w: group retained reservation release: %w",
+		ErrTableRetainedResourceCleanup, errors.New("evaluation context byte balance is smaller than retained reservation release"))
+	permanent := errors.New("independent completed child cleanup diagnostic")
+	child := &recoveredReservationDiagnosticIterator{diagnostic: errors.Join(history, permanent)}
+	// The child marks only the refund history as recovered. Its independent
+	// completed diagnostic must remain visible to the parent.
+	var inner TableRowIterator = child
+	var closeErr error
+
+	attemptErr := closeTableIteratorOnceAttemptWithNestedStats(&inner, &closeErr)
+	if !errors.Is(attemptErr, permanent) || errors.Is(attemptErr, history) {
+		t.Fatalf("nested close attempt=%v, want only independent diagnostic %v", attemptErr, permanent)
+	}
+	if closeErr != nil {
+		t.Fatalf("cached close=%v, want no duplicate recovered or attempt-local diagnostic", closeErr)
+	}
+	if inner != nil || child.calls != 1 {
+		t.Fatalf("nested child state: inner=%v Close calls=%d, want detached/1", inner, child.calls)
+	}
+}
