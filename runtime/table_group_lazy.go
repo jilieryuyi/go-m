@@ -1262,21 +1262,13 @@ func (it *localGroupStreamingIterator) Close() error {
 		if err := it.retainedReservation.Release(); err == nil {
 			it.retainedReservation = nil
 			it.terminalReservationErr = nil
-			// A successful retry completes the refund lifecycle. Keep the
-			// original failure visible only while the token is still owned;
-			// once released, neither direct Close nor parent recovery hooks
-			// should replay a recovered-refund diagnostic.
+			// The reservation token is now released, so no retryable refund
+			// work remains. Keep the original failure in recovery history when
+			// it was published alongside a pending sibling child cleanup: the
+			// direct Close retry reports that historical diagnostic even though
+			// both owners are now complete. Parent wrappers may suppress it
+			// through tableIteratorRecoveredReservationCloseDiagnostic.
 			it.reservationReleaseErr = nil
-			// If a sibling cleanup was pending when the refund failed, the
-			// recovered refund is not a standalone historical Close failure:
-			// the caller's retry is successful once both owners are released.
-			// Keep history only for an isolated reservation failure, whose
-			// terminal diagnostic remains part of the iterator's contract.
-			// Keep the recovery classification after the sibling child succeeds.
-			// The original refund failure was published together with a pending
-			// child-close failure; the caller's retry must not erase that
-			// independent historical diagnostic merely because the child has
-			// now released its resources.
 		} else {
 			// A retained reservation remains owned and retryable after a failed
 			// release. Preserve the first cleanup diagnostic as completed history
