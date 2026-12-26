@@ -912,6 +912,16 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// retry with a fresh context after depth exhaustion or cancellation too.
 		if resultErr == nil || isTransientEvaluationError(resultErr) || errors.Is(resultErr, ErrTableRetainedResourceCleanup) { return }
 		operationErr := resultErr
+		// Some branches (notably the known-EOF branch) explicitly attempt Close
+		// so they can return its cleanup diagnostic without publishing another
+		// row. Do not run Close a second time from this terminal-error defer:
+		// a retryable child may succeed on that second call, detaching the only
+		// cleanup owner before the caller gets a chance to retry explicitly.
+		if it.closed {
+			it.terminalErr = operationErr
+			it.closedResultErr = nil
+			return
+		}
 		// Publish the operation failure before cleanup starts. Nested cleanup
 		// can re-enter iterator lifecycle code, so assigning only after Close
 		// risks losing the primary terminal cause during that transition.
