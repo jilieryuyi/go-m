@@ -1842,7 +1842,7 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 	result, resultErr := t.groupMaterializedWithStats(context, materialized, keys, aggregations, kind, stats, comparer...)
 	if snapshotReservation != nil {
 		if cleanupErr := snapshotReservation.Release(); cleanupErr != nil {
-			resultErr = errors.Join(resultErr, fmt.Errorf("Table.Group snapshot release: %w", cleanupErr))
+			resultErr = retainTableReservationCleanup("Table.Group snapshot release", errors.Join(resultErr, fmt.Errorf("Table.Group snapshot release: %w", cleanupErr)), snapshotReservation)
 			result = nil
 		}
 	}
@@ -2067,7 +2067,7 @@ func (t *Table) AggregateTableColumn(context *EvaluationContext, columnName stri
 	if len(aggregations) == 0 { return nil, fmt.Errorf("Table.AggregateTableColumn requires aggregations") }
 	materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
 	if err != nil { return nil, retainTableReservationCleanup("Table.AggregateTableColumn materialization rollback", err, snapshotReservation) }
-	defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.AggregateTableColumn snapshot release: %w", cleanupErr)); result = nil } }()
+	defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = retainTableReservationCleanup("Table.AggregateTableColumn snapshot release", errors.Join(resultErr, fmt.Errorf("Table.AggregateTableColumn snapshot release: %w", cleanupErr)), snapshotReservation); result = nil } }()
 	index := tableColumnIndex(materialized.columns, columnName)
 	if index < 0 { return nil, fmt.Errorf("unknown nested table column %q", columnName) }
 	seen := make(map[string]struct{}, len(materialized.columns)+len(aggregations))
@@ -2163,7 +2163,7 @@ func (t *Table) sortBy(context *EvaluationContext, criteria []SortCriterion, com
 	if t.iteratorFactory != nil {
 		materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
 		if err != nil { return nil, retainTableReservationCleanup("Table.Sort materialization rollback", err, snapshotReservation) }
-		defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.Sort snapshot release: %w", cleanupErr)); result = nil } }()
+		defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = retainTableReservationCleanup("Table.Sort snapshot release", errors.Join(resultErr, fmt.Errorf("Table.Sort snapshot release: %w", cleanupErr)), snapshotReservation); result = nil } }()
 		return materialized.sortBy(context, criteria, comparer, false)
 	}
 	seen := make(map[string]struct{}, len(criteria))
@@ -2473,7 +2473,7 @@ func (t *Table) RemoveColumnsWithContext(context *EvaluationContext, names []str
 	if t.iteratorFactory != nil {
 		materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
 		if err != nil { return nil, retainTableReservationCleanup("Table.RemoveColumns materialization rollback", err, snapshotReservation) }
-		defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.RemoveColumns snapshot release: %w", cleanupErr)); result = nil } }()
+		defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = retainTableReservationCleanup("Table.RemoveColumns snapshot release", errors.Join(resultErr, fmt.Errorf("Table.RemoveColumns snapshot release: %w", cleanupErr)), snapshotReservation); result = nil } }()
 		return materialized.RemoveColumnsWithContext(context, names)
 	}
 	remove := make(map[string]struct{}, len(names))
@@ -2745,7 +2745,7 @@ func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr e
 	if t.iteratorFactory != nil {
 		materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
 		if err != nil { return nil, retainTableReservationCleanup("Table.Distinct materialization rollback", err, snapshotReservation) }
-		defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.Distinct snapshot release: %w", cleanupErr)); result = nil } }()
+		defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = retainTableReservationCleanup("Table.Distinct snapshot release", errors.Join(resultErr, fmt.Errorf("Table.Distinct snapshot release: %w", cleanupErr)), snapshotReservation); result = nil } }()
 		return materialized.Distinct(context)
 	}
 	// Temporary hash/fallback indexes and detached field vectors are scoped
