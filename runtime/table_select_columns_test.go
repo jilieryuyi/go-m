@@ -439,7 +439,7 @@ func TestLazyRenameColumnsRetriesPendingRowAfterByteBudgetFailure(t *testing.T) 
 			t.Fatalf("source retry checkpoint = (pending=%t normalized=%t), want retained raw pending row", source.hasPendingRow, source.pendingRowNormalized)
 		}
 		if source.indexReservation != nil || source.columnIndexes != nil {
-			t.Fatalf("raw pending source retained schema cache: reservation=%d indexes=%v, want both released", reservationSize(source.indexReservation), source.columnIndexes)
+			t.Fatalf("raw pending source retained schema cache: reservationPresent=%t indexes=%v, want both released", source.indexReservation != nil, source.columnIndexes)
 		}
 	}
 	if got := first.BytesConsumed(); got != 96 {
