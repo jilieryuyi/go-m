@@ -2091,12 +2091,6 @@ func (it *streamJoinIterator) tableIteratorNextErrorIsRetryable() bool {
 	return it != nil && !it.closed && it.leftDone && it.pendingChildErr != nil
 }
 
-// Expose the EOF cleanup attempt through operator/validating wrappers. The
-// child remains owned by this Join until a later Next or explicit Close retries it.
-func (it *streamJoinIterator) tableIteratorCloseAttempted() bool {
-	return it != nil && it.leftDone && it.pendingChildErr != nil
-}
-
 // Close releases the probe iterator. It is idempotent so callers may close
 // after exhaustion, cancellation, or an earlier error without double-closing
 // the underlying source.
