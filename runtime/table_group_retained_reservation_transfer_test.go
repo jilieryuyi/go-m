@@ -73,7 +73,6 @@ func TestGroupLocalStreamingRetainedReservationTransfersAcrossRetry(t *testing.T
 	// The Group checkpoint is released when its output is committed, but the
 	// public validating iterator keeps its reusable output-schema index for
 	// the iterator lifetime. That cache is owned by the context that built it.
-	indexBytes := int64(0)
 	if validator.indexReservation == nil {
 		t.Fatal("validator schema-index reservation was released after successful retry")
 	}
