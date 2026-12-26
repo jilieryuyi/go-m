@@ -4330,3 +4330,12 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Retained the original refund-history cause and the reservation-specific parent-filtering hook; parent wrappers can suppress stale cached refund history while preserving independent child/Equality diagnostics.
 - Reused the existing Distinct retry and child-plus-local-resource retry tests. No new test file; assertions unchanged.
 - Runtime commit: `b18c5e5563c40b6345b22d278a8efb2e316dcdbe`. Executable Go tests and gofmt remain pending; no pass claimed. CI ignored.
+
+
+## 2026-12-26 — P10-3629: Project-Distinct independent cleanup retry audit
+
+- Pinned current main to `786ec3337f4e5cbf261091e3ec10dc6ca816c3ba` and confirmed the P10-3628 runtime correction is present.
+- Re-read the existing `TestIteratorCloseRetriesChildAndLocalResourceIndependently/project-distinct-reservation` case in `runtime/table_iterator_test.go`: it checks child recovery independently from the 64-byte Distinct reservation refund, then requires nil Close and a zero-byte balance.
+- Audited `projectDistinctTableIterator.Close`, `distinctTableIterator.releaseState`, and the shared child-close retry helper. The current source clears the successful refund error and does not replay the resolved refund-history marker as a new direct Close failure.
+- No production/test edit in this increment; test remains in the existing consolidated module file.
+- Focused Go test, adjacent cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` remain pending in a synchronized local checkout. CI ignored; no test pass claimed.
