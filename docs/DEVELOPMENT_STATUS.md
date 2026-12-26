@@ -1,3 +1,13 @@
+## 2026-12-27 — P10-3739: Distinguish concrete Close failures from pending-only deferrals
+
+- Latest user run reports 295 failures. Two highlighted fused-distinct cases now fail because the first explicit Close returns nil; the nested-validator EOF case still fails because recursive cleanup retry is suppressed when the concrete Close error itself wraps ErrTableRetainedResourceCleanup.
+- Added a dedicated `tableIteratorDeferredCleanupError` marker for synthetic nil-Close/pending-state diagnostics. The nested validator retry gate now excludes only this synthetic marker, not every error matching ErrTableRetainedResourceCleanup; concrete failed Close attempts can therefore be retried by the parent EOF boundary.
+- Reset `closedResultErr` at the beginning of each explicit Close for both fused Filter/Project/Distinct iterator variants. This prevents the EOF-triggered Close's cached nil from masking a later retry's retained-cleanup diagnostic.
+- Commits: 9b7e63285d01404093724b5ed868c7dd63f373ad (typed pending-only marker and nested retry gate), 7b8554c97eee298eccfce7ad730440d1fe0ca89f (fused Close cache reset).
+- No local Go tests executed; CI ignored. Verification remains pending.
+
+---
+
 ## 2026-12-27 — P10-3738: First clean EOF must attempt Close
 
 - Latest user run still reports the same three highlighted EOF cleanup failures (296 total). Review showed the pending-state preprobe could synthesize a retained-cleanup error and skip the first Close even though no positive Next-triggered Close marker existed.
