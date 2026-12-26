@@ -574,6 +574,10 @@ type localGroupStreamingIterator struct {
 	reservationReleaseHistoryErr error
 	reservationReleaseEverFailed  bool
 	reservationRecoveryDiagnosticRequired bool
+	// Equality-only retries must not promote an unrelated recovered refund
+	// into the generic LocalGroup close diagnostic. The reservation-specific
+	// parent hook still exposes it so cached parent errors can be filtered.
+	reservationEqualityOnlyRecovery bool
 	// A failed context handoff remains attempt-local while Next can retry it.
 	// If the caller closes before a successful retry, preserve that abandoned
 	// handoff as a stable cleanup diagnostic.
@@ -1137,10 +1141,12 @@ func (it *localGroupStreamingIterator) recoveredReservationReleaseDiagnostic() e
 // the narrower reservation-specific hook below so completed Equality
 // diagnostics are never mistaken for recovered reservation failures.
 func (it *localGroupStreamingIterator) tableIteratorRecoveredCloseDiagnostic() error {
-	// Keep the direct diagnostic accessor consistent with the
-	// reservation-specific parent hook: any failed refund that has since
-	// completed remains inspectable, even when it was not paired with a
-	// retryable source-close failure.
+	// An independently recovered refund remains directly inspectable. An
+	// Equality-only retry is different: its refund was unrelated to source
+	// cleanup and must not become generic LocalGroup close history.
+	if it.reservationEqualityOnlyRecovery && !it.reservationRecoveryDiagnosticRequired {
+		return nil
+	}
 	return it.recoveredReservationReleaseDiagnostic()
 }
 
@@ -1341,11 +1347,19 @@ func (it *localGroupStreamingIterator) Close() error {
 	// the same explicit Close form one recovery sequence. Equality may remain
 	// independently retryable too, but an Equality-only failure must not
 	// promote an unrelated refund into durable recovery history.
-	if reservationCleanupErr != nil && it.inner != nil && !wasCloseCallFromNext {
-		// The source remains attached only when its cleanup ownership still
-		// needs a later retry. This is the durable relationship the recovery
-		// diagnostic represents; an Equality-only retry leaves inner nil.
-		it.reservationRecoveryDiagnosticRequired = true
+	if reservationCleanupErr != nil && !wasCloseCallFromNext {
+		if it.inner != nil {
+			// The source remains attached only when its cleanup ownership still
+			// needs a later retry. This is the durable relationship the recovery
+			// diagnostic represents.
+			it.reservationRecoveryDiagnosticRequired = true
+		} else if it.candidateEquality != nil {
+			// Equality remains independently retryable, but its failure must
+			// not promote an unrelated reservation refund to generic history.
+			// Keep the narrower reservation-specific marker for parent-cache
+			// filtering after the token is eventually released.
+			it.reservationEqualityOnlyRecovery = true
+		}
 	}
 	// Keep only the current refund attempt here. A successful retry must
 	// clear the pending diagnostic while preserving completed child-close
