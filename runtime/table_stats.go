@@ -721,11 +721,11 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 		)
 		child = it.inner
 	case *windowTableIterator:
-		// Window.finish already removes its stable source terminal cause from
-		// closeErr. Trust that dedicated cleanup field here: filtering it a
-		// second time can erase the source Close cause when the propagated
-		// terminal diagnostic is itself a multi-cause wrapper.
-		local = it.closeErr
+		// Window may retain a joined terminal Next+Close result in closeErr
+		// after a child Close completes. Stats.CloseError reports cleanup only;
+		// remove the stable terminal read cause while preserving independent
+		// source Close diagnostics.
+		local = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
 		child = it.inner
 	case *filterTableIterator:
 		local = it.closeErr
@@ -754,18 +754,18 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 		child = it.inner
 	case *distinctTableIterator:
 		local = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
-		// resourceReleaseErr describes the most recent Close attempt, not a
-		// permanent diagnostic. A failed reservation refund keeps its token
-		// reachable and therefore keeps cleanup pending; promoting that error
-		// through a detached ancestor would make a later successful retry look
-		// like a permanently failed Close.
 		if !it.tableIteratorCleanupPending() {
+			// Once cleanup is complete, retain the final child and resource
+			// diagnostics. While an owner remains pending, these fields may
+			// still describe only the latest failed retry attempt.
+			local = appendTableIteratorCloseError(local, it.pendingChildErr)
 			local = appendTableIteratorCloseError(local, it.resourceReleaseErr)
 		}
 		child = it.inner
 	case *projectDistinctTableIterator:
 		local = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
 		if !it.tableIteratorCleanupPending() {
+			local = appendTableIteratorCloseError(local, it.pendingChildErr)
 			local = appendTableIteratorCloseError(local, it.distinct.resourceReleaseErr)
 		}
 		child = it.inner
