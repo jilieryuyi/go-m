@@ -536,6 +536,9 @@ type localGroupStreamingIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
+	// Reservation cleanup failures are retryable and must not become permanent
+	// terminal Next diagnostics after the retained token has been refunded.
+	terminalReservationErr error
 	pendingChildErr error
 	reservationReleaseErr error
 	reservationReleaseHistoryErr error
@@ -785,7 +788,7 @@ func (it *localGroupStreamingIterator) clearActiveGroup() {
 	// final group is the last owner of every byte charged by this iterator.
 	if it.retainedReservation != nil && it.sourceDone && !it.hasCandidate {
 		if err := it.retainedReservation.Release(); err != nil {
-			it.terminalErr = errors.Join(it.terminalErr, fmt.Errorf("%w: final group reservation release: %w", ErrTableRetainedResourceCleanup, err))
+			it.terminalReservationErr = errors.Join(it.terminalReservationErr, fmt.Errorf("%w: final group reservation release: %w", ErrTableRetainedResourceCleanup, err))
 		} else {
 			it.retainedReservation = nil
 		}
@@ -807,7 +810,7 @@ func (it *localGroupStreamingIterator) clearActiveGroup() {
 			// The completed output row is still returned by this Next call.
 			// Surface the cleanup failure on the next call, where Close can
 			// retry the retained token without losing the already-published row.
-			it.terminalErr = errors.Join(it.terminalErr, fmt.Errorf("%w: group completed reservation release: %w", ErrTableRetainedResourceCleanup, cleanupErr))
+			it.terminalReservationErr = errors.Join(it.terminalReservationErr, fmt.Errorf("%w: group completed reservation release: %w", ErrTableRetainedResourceCleanup, cleanupErr))
 		}
 	}
 
@@ -883,7 +886,11 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// from the current ownership/error fields on every Next rather than
 		// replaying a cached snapshot that may predate terminal-error publication
 		// or a successful cleanup retry.
-		err := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, errors.Join(it.reservationReleaseErr, it.reservationReleaseHistoryErr))
+		historyErr := it.reservationReleaseHistoryErr
+		if it.retainedReservation == nil && it.reservationReleaseErr == nil {
+			historyErr = nil
+		}
+		err := aggregateTableIteratorClosedResult(it.terminalErr, it.terminalReservationErr, it.closeErr, it.pendingChildErr, errors.Join(it.reservationReleaseErr, historyErr))
 		if err == nil {
 			err = context.HostContext().Err()
 		}
@@ -951,7 +958,9 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 	// checkpoint again. Report it before attempting to transfer that checkpoint
 	// into a caller's context; otherwise an unrelated budget/cancellation error
 	// can mask the real terminal cause and postpone deterministic cleanup.
-	if it.terminalErr != nil { return Value{}, false, it.terminalErr }
+	if it.terminalErr != nil || it.terminalReservationErr != nil {
+		return Value{}, false, errors.Join(it.terminalErr, it.terminalReservationErr)
+	}
 	// A canceled consumer cannot make progress. Check it before transferring
 	// the retained checkpoint so cancellation neither moves ownership to a
 	// context that will not consume it nor gets masked by that context's budget.
@@ -1146,6 +1155,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	if it.retainedReservation != nil {
 		if err := it.retainedReservation.Release(); err == nil {
 			it.retainedReservation = nil
+			it.terminalReservationErr = nil
 		} else {
 			// A retained reservation remains owned and retryable after a failed
 			// release. Preserve the first cleanup diagnostic as completed history
@@ -1199,5 +1209,5 @@ func (it *localGroupStreamingIterator) Close() error {
 	if it.retainedReservation == nil && it.reservationReleaseErr == nil {
 		historyErr = nil
 	}
-	return joinTableIteratorCloseErrors(it.terminalErr, it.closeErr, historyErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
+	return joinTableIteratorCloseErrors(it.closeErr, historyErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
 }
