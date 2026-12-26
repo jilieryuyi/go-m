@@ -1,3 +1,13 @@
+### P10-3781 — Retry pending LocalGroup source cleanup at the first explicit Close (2026-12-27)
+
+- [x] Reconciled the repeated Group → Filter → Project → Distinct EOF cleanup regression with the current LocalGroup Close state machine. The Next-triggered child Close can fail while retaining cleanup state without publishing `pendingChildErr`; the existing first-explicit-Close branch treated a missing diagnostic as proof that no retry was needed and returned without advancing the source Close attempt.
+- [x] Updated `localGroupStreamingIterator.Close` to preserve the one-shot Next handoff only when the retained child explicitly reports cleanup complete. If cleanup is still pending (or its state probe fails conservatively), the first caller-issued Close now reaches the child and retries the actual resource cleanup.
+- [x] Reused the existing regression `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF` in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; no new test file and no duplicated case.
+- Production commit: `52bbb19c45c051ed4926047cca8a81097b909783`.
+- [ ] Run the named repeated-EOF regression locally on the exact current `main` checkout and verify source Close counts progress 1 → 2 → 3 without replaying Next.
+- [ ] Run adjacent Group/Filter/Project/Distinct Close-retry and LocalGroup ownership tests, then the full local Go suite. Ignore CI results and record only local execution.
+- Progress: 3/5 checkpoints (60%); the ownership-boundary correction is committed to `main`, but local test verification is still pending. No test-pass claim.
+
 ### P10-3779 — Reconcile nested EOF retry failures with the exact tested checkout (2026-12-27)
 
 - [x] Re-read the three reported failures: both fusion-order subtests fail because the first explicit root Close returns nil; the two-validator regression reports a nil Next error.
