@@ -2109,11 +2109,12 @@ func (it *validatingTableIterator) Close() error {
 	}
 	if it.skipChildCloseOnce {
 		it.skipChildCloseOnce = false
-		// This explicit Close acknowledges the handoff published by Next.
-		// Preserve its cleanup diagnostic and do not enter the child again:
-		// a semantic child (notably fused Distinct) may own a second, distinct
-		// one-shot boundary. The next explicit Close clears descendant
-		// provenance above and advances that retained cleanup owner.
+		// This validator is the public handoff boundary. Consume the one-shot
+		// Next-close provenance below it at the same time, so nested semantic
+		// wrappers do not each consume another caller Close without reaching
+		// the retained source. The next explicit Close then advances cleanup
+		// through the complete owned chain.
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	} else {
 		// Capture cleanup-only diagnostics from nested operator wrappers
 		// before a completed child is detached. The validating iterator is
