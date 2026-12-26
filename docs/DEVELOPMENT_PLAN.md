@@ -1,3 +1,10 @@
+### P10-3688 — Retry TransformRows terminal cleanup past stale Next provenance (2026-12-26)
+
+- [x] Trace the failed retry: TransformRows delegated post-terminal cleanup to the generator, but the validating iterator still carried the Next-triggered Close marker, so the first generator retry could consume the deferral again instead of reaching the retained source.
+- [x] Make the generator's serialized retry a distinct cleanup boundary: clear stale Next-close provenance through the owned iterator chain immediately before retrying the retained source.
+- [ ] Verify `TestTransformRowsRetriesPendingSourceCloseAfterTerminalPublication` and `TestTransformRowsSerializesConcurrentTerminalCleanupRetries`; then run adjacent TransformRows/validating-iterator retry tests and the full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 2/3 checkpoints (67%). Source change committed; Go execution/gofmt unavailable in this GitHub-only session. No test pass claimed.
+
 ### P10-3686 — Prevent synthetic retained-cleanup errors during clean EOF (2026-12-26)
 
 - [x] Distinguish a terminal Next error from a clean EOF while preserving nested Close retry ownership.
