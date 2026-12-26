@@ -6943,3 +6943,10 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Updated LocalGroup explicit Close retry semantics: once the reservation is successfully refunded, retain only a stable `ErrTableRetainedResourceCleanup` history marker; do not replay the resolved byte-balance error or resolved child/source attempt errors.
 - Updated the GroupLazy close-failure fixture to explicitly report no pending cleanup. The parent can now drop the completed child reference while retaining its Close diagnostic for repeated closed Next.
 - The changes address the three newly reported assertions at the state-contract level. Focused tests, adjacent lifecycle tests, gofmt, and full suite have not been run in this environment. CI ignored; no pass claimed.
+
+
+## 2026-12-26 — P10-3610: recovered child diagnostic consistency
+
+- Static parent/child audit found that LocalGroup's direct Close retry returned the new stable recovered-cleanup marker, while `tableIteratorRecoveredCloseDiagnostic()` still exposed the old low-level refund error. Parent close helpers could therefore fail to remove the cached child cause consistently.
+- Added one shared recovered-reservation diagnostic method and used it for both direct Close composition and parent recovery filtering. Extended the existing lifecycle test to assert the stable category.
+- Targeted tests, gofmt, and full suite remain unrun in this GitHub-only environment. CI ignored; no pass claimed.
