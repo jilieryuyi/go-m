@@ -1,3 +1,11 @@
+## 2026-12-26 continuation — P10-3623 exact-main Group retry gate
+
+- Confirmed the current remote `main` HEAD before the plan update was `62252ed364c7a886804d9444aa61fc7a52988a00`; the plan correction is committed as `91f4e6be59080abd8553bc002a769daf4763ba92`.
+- The prior reported `TestGroupFilterProjectResumesCanceledPredicateDecision` plan assertion conflicts with the current-main test contract recorded in P10-3622 (logical plan operation `SelectColumns`). Treat that output as stale-checkout evidence until the failing runner supplies its exact HEAD.
+- Re-audited current LocalGroup Close and the shared/Equality parent recovered-reservation filtering hooks. The current code retains direct LocalGroup cleanup history but filters only the dedicated recovered-reservation diagnostic when a parent successfully detaches the child; no new production defect is established by the supplied stale-snapshot signature.
+- No runtime/test source changed and no new test file was created. Go compiler, gofmt, focused tests, and full suite were not run in this GitHub-only session. CI ignored; no pass claimed.
+- P10-3623: 4/7 checkpoints (57.1%); exact-HEAD execution remains the next acceptance gate.
+
 ## 2026-12-26 follow-up — Materialize ownership review
 
 - Rechecked the committed change in `materializeWithReservationAndStats`: the child row is acquired as owned, the independent snapshot slot is reserved and appended, then the source row reservation is released.
