@@ -954,17 +954,15 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 			// A wrapper can report nil while retaining a child whose most
 			// recent Close produced a concrete retryable diagnostic. Preserve
 			// that attempt-local cause alongside the synthetic ownership marker.
-			diagnostic := error(tableIteratorDeferredCleanupError{})
-			switch owner := child.(type) {
-			case *validatingTableIterator:
-				diagnostic = errors.Join(diagnostic, owner.pendingChildErr)
-			case *filterThenProjectDistinctTableIterator:
-				diagnostic = errors.Join(diagnostic, owner.pendingChildErr)
-			case *filterProjectDistinctTableIterator:
-				diagnostic = errors.Join(diagnostic, owner.pendingChildErr)
-			case *localGroupStreamingIterator:
-				diagnostic = errors.Join(diagnostic, owner.pendingChildErr)
-			}
+			// Preserve concrete diagnostics from every known owner in the
+			// retained wrapper chain. Looking only at the immediate child's
+			// pendingChildErr loses the source Close failure when a transparent
+			// adapter (Filter, Project, Distinct, etc.) sits between this owner
+			// and the iterator that recorded the failed attempt.
+			diagnostic := errors.Join(
+				tableIteratorDeferredCleanupError{},
+				tableIteratorPendingCloseDiagnostic(child),
+			)
 			return errors.Join(diagnostic, stateErr)
 		}
 		*inner = nil
