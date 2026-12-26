@@ -4366,3 +4366,11 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Extended the existing runtime/table_group_local_streaming_close_error_test.go regression to assert stable marker identity, while retaining the assertion that an independent completed cleanup error with the same public sentinel survives filtering.
 - Runtime commit: ac98f6ca31852edca1cd01766c438ee43b16f523; regression commit: 4ea0d078991aa4a58e9f0a91d7e954cef9fa0a1a.
 - gofmt and focused/full Go tests remain pending in a synchronized local checkout. CI ignored; no pass claimed.
+
+
+## 2026-12-26 — P10-3633: Preserve Distinct refund recovery classification
+
+- The latest 265-failure run exposed three variants of `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics`. The reservation refund was successfully repaired (release observer reported nil error and zero remaining bytes), but `distinctTableIterator.releaseState` cleared the current release diagnostic completely. The second Close therefore returned only the independent completed-child diagnostic and lost the required `ErrTableRetainedResourceCleanup` classification.
+- Updated `runtime/table_iterator.go` to return a stable Distinct-specific recovered-refund marker after a previously failed reservation is successfully released. The old low-level byte-balance error is not replayed. The reservation-specific hook now exposes both the original failed attempt and the recovery marker for parent filtering, and returns no marker when no refund history exists.
+- Runtime commits: `0bfdb8b693c4c4bb8aaf8ed9cad823e820302f1c` (recovery classification), `752d8619d3881b2210099a62ee948dd289bf9bd7` (hook guard).
+- Existing `runtime/table_iterator_test.go` regression is reused; no new test file. gofmt and focused/full Go tests remain pending in a synchronized local checkout. CI ignored; no pass claimed.
