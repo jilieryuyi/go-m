@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3645: Remove fused Close compile-time method dependency
+
+- The reported compiler error identifies two fused Distinct Close callsites in `runtime/table_pipeline_fusion.go` that could not resolve `distinctTableIterator.recoveredReservationReleaseCloseMarker` in the user's checkout.
+- Remote main's `runtime/table_iterator.go` contains the pointer-receiver method, so the supplied compile output does not match the current remote source snapshot. To reduce coupling, both fused callsites now apply the same narrow condition inline: reservation token released, refund history present, and an independent completed Close cause remains. They append only the stable `errDistinctReservationReleaseRecovered` sentinel, never the historical byte-accounting error.
+- The standalone Distinct and ProjectDistinct Close paths retain their helper call; this change is limited to the two fused wrappers.
+- Runtime commit: `33116bd232c00b289d776efd69560c929fe8f5e2`.
+- Static source review completed; Go tests and gofmt not run in this GitHub-only session. CI ignored; no pass claimed.
+- Because the reported build error is impossible against the currently fetched remote file pair, local `git rev-parse HEAD`, `git status --short`, and the current contents of `runtime/table_iterator.go` and `runtime/table_pipeline_fusion.go` are still needed to distinguish stale checkout from local divergence.
+
 ## 2026-12-26 — P10-3644: Preserve recovered cleanup classification beside independent Close diagnostics
 
 - The supplied retry observations prove the 64-byte reservation refunds succeeded (nil release error, token owner cleared, bytes zero). The remaining failure was diagnostic composition: after a successful refund retry, standalone Distinct, ProjectDistinct, and LocalGroup returned the independent completed-child diagnostic but omitted the public `ErrTableRetainedResourceCleanup` recovery classification required by the existing regression.
