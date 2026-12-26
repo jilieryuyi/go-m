@@ -193,6 +193,64 @@ func TestRetryableTableCleanupErrorRetainsTokenAcrossRepeatedFailures(t *testing
 }
 
 
+func TestRetryableTableCleanupErrorRetainsOnlyFailedTokens(t *testing.T) {
+	context := NewEvaluationContextWithLimits(nil, 10, 256)
+	first := newRetainedByteReservation(context)
+	second := newRetainedByteReservation(context)
+	if err := first.Reserve(32); err != nil {
+		t.Fatalf("reserve first token: %v", err)
+	}
+	if err := second.Reserve(32); err != nil {
+		t.Fatalf("reserve second token: %v", err)
+	}
+
+	// Invalidate only one token's worth of aggregate balance. RetryCleanup
+	// visits tokens in reverse order: the second token is refunded, while
+	// the first remains pending and must retain its exact identity/balance.
+	if !context.releaseBytes(32) {
+		t.Fatal("failed to create partial-refund balance mismatch")
+	}
+	cause := errors.New("original multi-token rollback failure")
+	err := retainTableReservationCleanup("multi-token rollback", cause, first, second)
+	var retryable RetryableTableCleanupError
+	if !errors.As(err, &retryable) {
+		t.Fatalf("cleanup error %T does not expose RetryableTableCleanupError", err)
+	}
+	if !errors.Is(err, cause) {
+		t.Fatalf("cleanup error %v lost original cause", err)
+	}
+
+	if retryErr := retryable.RetryCleanup(); retryErr == nil {
+		t.Fatal("partial cleanup retry unexpectedly succeeded")
+	}
+	if first.Bytes() != 32 || second.Bytes() != 0 {
+		t.Fatalf("token balances after partial retry: first=%d second=%d, want 32/0", first.Bytes(), second.Bytes())
+	}
+	if context.BytesConsumed() != 0 {
+		t.Fatalf("context balance after partial retry = %d, want 0", context.BytesConsumed())
+	}
+	if !errors.Is(err, cause) {
+		t.Fatalf("partial retry changed original diagnostic: %v", err)
+	}
+
+	if err := context.consumeBytes(32); err != nil {
+		t.Fatalf("restore first token aggregate balance: %v", err)
+	}
+	if retryErr := retryable.RetryCleanup(); retryErr != nil {
+		t.Fatalf("retry remaining token: %v", retryErr)
+	}
+	if first.Bytes() != 0 || second.Bytes() != 0 {
+		t.Fatalf("token balances after final retry: first=%d second=%d, want 0/0", first.Bytes(), second.Bytes())
+	}
+	if context.BytesConsumed() != 0 {
+		t.Fatalf("context balance after final retry = %d, want 0", context.BytesConsumed())
+	}
+	if retryErr := retryable.RetryCleanup(); retryErr != nil {
+		t.Fatalf("retry after all tokens released: %v", retryErr)
+	}
+}
+
+
 func TestSynchronousMaterializersRetainFailedRollbackTokens(t *testing.T) {
 	tests := []struct {
 		name string
