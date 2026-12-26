@@ -420,10 +420,10 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
-	// The streaming plan retains an independent input-schema snapshot for
-	// aggregation subtables. Reserve its complete semantic type graph before
-	// cloning, then keep that charge alongside the separately owned output
-	// schema for the lifetime of the published plan.
+	// The streaming plan retains an independent outer input-column slice
+	// for aggregation subtables. Semantic Type descriptors remain immutable
+	// shared references, so charge the cloned column slots separately from
+	// the independently allocated output schema.
 	inputSchemaReservation := newRetainedByteReservation(context)
 	outputSchemaReservation := newRetainedByteReservation(context)
 	defer func() {
