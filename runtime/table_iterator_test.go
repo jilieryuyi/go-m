@@ -3343,6 +3343,7 @@ func TestTableIteratorWrappersCloseUpstreamExactlyOnceAfterPanic(t *testing.T) {
 // ---- runtime/table_iterator_eof_cleanup_test.go ----
 type p1972EOFWithCloseErrorIterator struct {
 	closeErr error
+	closeCalls int
 }
 
 func (*p1972EOFWithCloseErrorIterator) Next(*EvaluationContext) (Value, bool, error) {
@@ -3350,6 +3351,7 @@ func (*p1972EOFWithCloseErrorIterator) Next(*EvaluationContext) (Value, bool, er
 }
 
 func (it *p1972EOFWithCloseErrorIterator) Close() error {
+	it.closeCalls++
 	return it.closeErr
 }
 
@@ -3400,7 +3402,7 @@ func TestEOFChildCloseErrorIsNotDuplicatedByClosedNext(t *testing.T) {
 				t.Fatal("Next returned a row after source EOF")
 			}
 			if !errors.Is(firstErr, closeErr) {
-				t.Fatalf("first Next error=%v, want child close cause", firstErr)
+				t.Fatalf("first Next error=%v, want child close cause (source Close calls=%d iterator=%#v)", firstErr, iterator.(*validatingTableIterator).inner.(*p1972EOFWithCloseErrorIterator).closeCalls, iterator)
 			}
 			if got := strings.Count(firstErr.Error(), closeErr.Error()); got != 1 {
 				t.Fatalf("first Next contains child close cause %d times, want 1: %v", got, firstErr)
