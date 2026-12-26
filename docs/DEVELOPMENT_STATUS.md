@@ -101,3 +101,12 @@
 
 
 - Refined the Window EOF drain after reviewing the existing acceptance contract `TestWindowRetainsCleanupOnlyEOFUntilExplicitCloseRetrySucceeds`: only synthetic deferred-cleanup markers (or clean `err == nil` EOF) use bounded draining. A concrete cleanup failure remains at the first Close boundary for the caller's next explicit retry. Added `TestWindowDrainsSyntheticNestedEOFDeferral` to the existing `runtime/table_window_test.go`; it verifies that a nil-but-pending first Close is drained at the Window owner boundary, while the pre-existing concrete-failure test retains its one-attempt contract. Commits: `b9a78ce173a8102b424ea59ed096d2c7a4cc4c0a` (retry-boundary refinement), `25329f47e3211e26fcabae616590be2a03ce9dde` (regression test).
+
+
+## 2026-12-27 — P10-3729 follow-up: explicit Close retry boundaries
+
+- The new failures exposed two regressions from the previous EOF-drain changes. First, `validatingTableIterator.Close` re-armed `skipChildCloseOnce` on the first caller-driven Close after a Next-triggered deferral, so the explicit retry skipped the retained child a second time. It now clears descendant Next-close provenance and advances the child on that distinct caller-driven boundary. Existing `TestValidatingIteratorDefersNextTriggeredChildCloseWithoutDetaching` covers the one-retry contract.
+- Closed validating `Next` now preserves cleanup-only classification when the validator still owns a child and its pending-child diagnostic marks a deferred retained-resource handoff, even if the leaf cleanup probe itself is already false. Detached historical CloseError is not reclassified. Existing `TestClosedValidatingNextPreservesCleanupOnlyForPendingDeferredChild` covers this case.
+- Window ordinary clean EOF again performs exactly one Close attempt, preserving `TestWindowCleanEOFRetainsPendingChildAsCleanupOnly` and its explicit second-Close retry contract. Bounded draining remains limited to synthetic deferred-cleanup markers.
+- Commits: `45862cae1510069ab9d44ab1e404750c6fd2ee4c` (validating retry/classification), `8f3218f41ff85c531a204fb7172cb9ae5c4abb07` (Window clean-EOF boundary).
+- P10-3729 remains 5/6 (83%); local gofmt and Go tests are not available in this GitHub-only editing session. No test pass is claimed; CI remains ignored.
