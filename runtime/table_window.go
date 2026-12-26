@@ -544,14 +544,18 @@ func (it *conditionTableIterator) finish(err error) error {
 	if err != nil && !cleanupOnly {
 		it.terminalErr = err
 	}
+	deferredCleanup := cleanupOnly && isTableIteratorDeferredCleanupError(err)
 	var closeErr error
-	if cleanupOnly && isTableIteratorDeferredCleanupError(err) {
+	if deferredCleanup {
 		// A nested source can reach EOF while carrying a Next-triggered Close
 		// deferral. Drain that synthetic handoff at the Condition owner boundary
 		// rather than publishing it as a terminal read failure.
 		closeErr = retryTableIteratorEOFCleanup(it, err)
 	} else {
 		closeErr = it.Close()
+	}
+	if deferredCleanup {
+		return closeErr
 	}
 	if cleanupOnly {
 		if closeErr != nil {
