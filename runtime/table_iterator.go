@@ -791,6 +791,13 @@ func (it *validatingTableIterator) tableIteratorNextErrorIsRetryable() bool {
 
 
 func (it *validatingTableIterator) deferChildCloseAfterAttempt(err error) {
+	// Once this wrapper has retained a pending child-close diagnostic, a later
+	// failed retry must not arm skipChildCloseOnce again. The parent is already
+	// issuing a distinct Close retry; re-arming the skip marker on every
+	// propagated cleanup-only error causes nested validators to skip forever.
+	if it.pendingChildErr != nil {
+		return
+	}
 	if !hasTableIteratorCloseAttempted(it.inner) {
 		return
 	}
