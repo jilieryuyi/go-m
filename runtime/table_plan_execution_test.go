@@ -115,3 +115,43 @@ func TestExecuteTablePlanRejectsNilTable(t *testing.T) {
 		t.Fatal("expected nil table rejection")
 	}
 }
+
+func TestExecuteTablePlanRetriesFusedEOFSourceCleanup(t *testing.T) {
+	builders := []struct {
+		name string
+		build func(TableRowIterator) TableRowIterator
+	}{
+		{"filter-project-distinct", func(child TableRowIterator) TableRowIterator {
+			return &filterThenProjectDistinctTableIterator{inner: &validatingTableIterator{inner: child}}
+		}},
+		{"project-filter-distinct", func(child TableRowIterator) TableRowIterator {
+			return &filterProjectDistinctTableIterator{inner: &validatingTableIterator{inner: child}}
+		}},
+	}
+
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			child := &p103704NilClosePendingIterator{pending: true}
+			table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+				return builder.build(child), nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			result, err := ExecuteTablePlan(table, NewEvaluationContext(), 0)
+			if err != nil {
+				t.Fatalf("ExecuteTablePlan=%v, want successful empty materialization", err)
+			}
+			if result.Rows != 0 || result.Table == nil || len(result.Table.Rows()) != 0 {
+				t.Fatalf("materialized result rows=%d table=%#v, want empty snapshot", result.Rows, result.Table)
+			}
+			if child.calls != 2 || child.pending {
+				t.Fatalf("source Close calls=%d pending=%t, want 2/false", child.calls, child.pending)
+			}
+			if !result.Stats.Closed {
+				t.Fatalf("execution stats did not report closed iterator: %#v", result.Stats)
+			}
+		})
+	}
+}
