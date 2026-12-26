@@ -1,3 +1,11 @@
+### P10-3701 — Treat detached iterator cleanup as complete (2026-12-26)
+
+- [x] Trace the unchanged NestedJoin/Expand failures past the previous ExpandTableColumn-only retry and inspect the validating iterator EOF finalization path.
+- [x] Fix `tableIteratorCleanupPendingSafely(nil)`: a nil child means ownership has already been detached and therefore has no pending cleanup; retain the conservative pending result only for live iterators without a cleanup-state contract.
+- [x] Add focused regressions in the existing `runtime/table_iterator_test.go` for nil cleanup-state probing and a materialized empty table reaching clean validating-iterator EOF after its slice child is detached.
+- [ ] Run the two focused iterator regressions, all three reported NestedJoin/Expand tests, adjacent cleanup tests, and the full local Go suite. Ignore CI.
+- Status: 3/4 checkpoints (75%). Source and regression committed; executable verification pending.
+
 ### P10-3700 — Drain deferred nested EOF cleanup in ExpandTableColumn (2026-12-26)
 
 - [x] Trace the new NestedJoin/multi-Expand failures through the outer and nested iterator ownership chain.
