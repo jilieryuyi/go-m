@@ -6927,3 +6927,12 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - No production edit was made without evidence about the actual token owner/balance. No new test file.
 - Go tests/gofmt remain unrun in this GitHub-only session; CI ignored and no pass claimed.
 - Follow-up 141: diagnostics committed (4/6); targeted execution and root-cause fix pending.
+
+
+## 2026-12-26 — P10-3608 follow-up 142: complete reservation release observations
+
+- Confirmed the release observer is implemented in `runtime/table_reservation.go` and reports the exact reservation pointer, captured context, owned bytes, aggregate balance before/after, and returned release error.
+- Added observer capture to the historical-close/local-group regression as well, so all three reported retry failures now expose the same evidence on failure.
+- Normalized import indentation in the two instrumented test files. No production behavior change and no new test file.
+- Targeted Go tests and gofmt remain unrun in this GitHub-only session; CI ignored and no pass claimed.
+- Follow-up 142 instrumentation coverage: 3/5 complete; exact-HEAD execution pending.
