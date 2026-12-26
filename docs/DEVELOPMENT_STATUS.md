@@ -1,3 +1,13 @@
+## 2026-12-26 — P10-3720 follow-up: preserve right tails and outer Expand rows
+
+- Latest user report: 306 failures remain. The highlighted Join cases are empty-left FullOuter and RightAnti returning 0 instead of 1; NestedJoin FullOuter lazy Expand also returns 0 instead of 1.
+- Join root cause: streamJoinIterator.next has an early pending-child retry before entering loadLeft. The prior fix cleared Next-triggered deferrals only inside loadLeft's leftDone branch, so this earlier path bypassed the reset and repeatedly retried a deferred no-op Close. Added the same reset at the actual next-demand retry boundary.
+- Expand root cause: on nested iterator EOF with pending cleanup, Next called finishCleanup on the whole expansion iterator. That closed the outer iterator as well, dropping later outer rows. Changed the path to retry only the nested iterator's cleanup, release the current outer-row owners after nested EOF, and continue scanning outer rows. Bounded at 64 retries; unresolved cleanup remains an error.
+- Commits: 54d28ed6dc3193c8f6710f1a5be0ea3f407be1d7 (Join), 66a52cb0cc35c36d37fdbeb60d36ce6583b05a8d (Expand).
+- No new test files were created. Existing regressions cover the empty-left FullOuter/RightAnti cases and NestedJoin FullOuter expansion.
+- Go tests were not executed in this GitHub-only environment; these are code-path fixes, not yet test-verified. CI results remain ignored.
+- Next: run the two focused regressions, then inspect any remaining runtime failures and run the runtime package suite locally.
+
 ## 2026-12-26 — P10-3720 production retry fixes
 
 - Join: in streamJoinIterator.loadLeft's leftDone branch, clear stale Next-triggered cleanup deferrals before retrying the retained probe iterator Close. A new Next demand now advances the actual child cleanup boundary instead of repeating a deferred no-op Close.
