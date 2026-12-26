@@ -6458,3 +6458,11 @@ User-provided failures were traced to current-main source and existing regressio
 - Extended the existing runtime/table_group_retained_reservation_transfer_test.go failure diagnostic to report Group token bytes/owner, validator schema-index bytes/owner, resource context, and Group checkpoint flags. No new test file; the expected 24-byte lookahead assertion is unchanged.
 - Test diagnostic commit: 997f6b5affd3de444c3e7922dff77d599351f715; plan update commit: 9c861cc40cec03d6e5b59323459327e5813ba3a1.
 - Validation: Go compiler, gofmt, focused tests, and full Go tests were not run in this GitHub-only session. CI ignored; no test pass claimed. The exact failing byte split remains unknown until the diagnostic is produced by a local run.
+
+## 2026-12-26 continuation — Local Group schema budget and handoff retry fixes (P10-3608 follow-up 13)
+
+- `GroupLocalStreamingWithContext` now charges the complete retained input schema through `reserveTableColumnsSchema` before snapshot allocation, while retaining the independent output schema charge. This restores the tested 176-byte balance and makes the 127-byte pre-publication budget reject with rollback.
+- `rechargeRetainedRows` now treats failed context transfer as an attempt-local retry diagnostic. Successful handoff clears it, so repaired source-ledger accounting can reach clean EOF. If the caller closes before retry, `Close` promotes the abandoned handoff to stable cleanup history, preserving the explicit-Close retry contract.
+- The existing `runtime/table_group_retained_reservation_transfer_test.go` now verifies that ledger repair actually restores the original owner's 64-byte balance before the second `Next`. No new test file.
+- Commits: `ee2958a44733274a16f116eacb4b94d5ded5c905`, `82b60777842ed322806730a4e939e5f1808a5992`, `a01817bf1f5109641829327f0341c87b405eeda9`, `cd4307c97f52dbdb21eb421786e4d88ef96d4b03`; plan commit: `e4147345ad0fcab8df5364c6830151360933ba94`.
+- Validation not run: gofmt, focused Go tests, package tests, and full Go tests require a local Go runner unavailable in this GitHub-only session. CI ignored; no pass claimed.
