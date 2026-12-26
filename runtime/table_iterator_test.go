@@ -873,6 +873,10 @@ func TestIteratorWrappersRetainAndRetryFailedChildClose(t *testing.T) {
 		{"project-filter", func(inner TableRowIterator) TableRowIterator { return &projectFilterTableIterator{inner: inner} }},
 		{"filter-project", func(inner TableRowIterator) TableRowIterator { return &filterProjectTableIterator{inner: inner} }},
 		{"transform", func(inner TableRowIterator) TableRowIterator { return &transformTableIterator{inner: inner} }},
+		{"window", func(inner TableRowIterator) TableRowIterator { return &windowTableIterator{inner: inner} }},
+		{"last-n", func(inner TableRowIterator) TableRowIterator { return &lastNTableIterator{inner: inner} }},
+		{"condition", func(inner TableRowIterator) TableRowIterator { return &conditionTableIterator{inner: inner} }},
+		{"remove-last-n", func(inner TableRowIterator) TableRowIterator { return &removeLastNTableIterator{inner: inner} }},
 	}
 	for _, builder := range builders {
 		t.Run(builder.name, func(t *testing.T) {
@@ -894,6 +898,14 @@ func TestIteratorWrappersRetainAndRetryFailedChildClose(t *testing.T) {
 			case *filterProjectTableIterator:
 				retained = it.inner
 			case *transformTableIterator:
+				retained = it.inner
+			case *windowTableIterator:
+				retained = it.inner
+			case *lastNTableIterator:
+				retained = it.inner
+			case *conditionTableIterator:
+				retained = it.inner
+			case *removeLastNTableIterator:
 				retained = it.inner
 			}
 			if retained == nil {
