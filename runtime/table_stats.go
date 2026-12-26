@@ -914,19 +914,7 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 			// Split that genuine Join explicitly so the stable read cause stays
 			// in LastError while the independent child Close cause reaches
 			// Stats.CloseError, alongside Distinct's resource-release failure.
-			pendingCloseErr := it.pendingChildErr
-			if it.terminalErr != nil && isTableIteratorJoinedError(pendingCloseErr) {
-				var cleanupOnlyErr error
-				for _, cause := range pendingCloseErr.(interface{ Unwrap() []error }).Unwrap() {
-					if sameTableIteratorCloseCauses(cause, it.terminalErr) {
-						continue
-					}
-					cleanupOnlyErr = appendTableIteratorCloseError(cleanupOnlyErr, cause)
-				}
-				pendingCloseErr = cleanupOnlyErr
-			} else {
-				pendingCloseErr = removeTableIteratorCloseCause(pendingCloseErr, it.terminalErr)
-			}
+			pendingCloseErr := removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr)
 			local = appendTableIteratorCloseError(local, pendingCloseErr)
 		}
 		if !it.tableIteratorCleanupPending() {
@@ -938,19 +926,7 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 		if it.inner == nil {
 			// Keep the detached child's independent Close cause separate from
 			// its stable terminal read cause, matching the other Distinct owners.
-			pendingCloseErr := it.pendingChildErr
-			if it.terminalErr != nil && isTableIteratorJoinedError(pendingCloseErr) {
-				var cleanupOnlyErr error
-				for _, cause := range pendingCloseErr.(interface{ Unwrap() []error }).Unwrap() {
-					if sameTableIteratorCloseCauses(cause, it.terminalErr) {
-						continue
-					}
-					cleanupOnlyErr = appendTableIteratorCloseError(cleanupOnlyErr, cause)
-				}
-				pendingCloseErr = cleanupOnlyErr
-			} else {
-				pendingCloseErr = removeTableIteratorCloseCause(pendingCloseErr, it.terminalErr)
-			}
+			pendingCloseErr := removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr)
 			local = appendTableIteratorCloseError(local, pendingCloseErr)
 		}
 		if !it.tableIteratorCleanupPending() {
