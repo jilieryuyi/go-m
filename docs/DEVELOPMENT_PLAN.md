@@ -5,6 +5,7 @@
 - [x] Confirm current `main` HEAD and inspect the Window iterator implementation plus the existing Filter → Project → Distinct repeated-cancellation regression group.
 - [x] Keep related regression coverage in the existing module test files (`runtime/table_pipeline_composition_acceptance_test.go` and `runtime/table_pipeline_fusion_test.go`); no additional test file is needed.
 - [x] Reconcile the reported tests with `runtime/table_pipeline_composition_acceptance_test.go`; the repeated-cancellation and order/demand regressions are already grouped in that module's acceptance test file. The independent fusion EOF regression is in the existing `runtime/table_pipeline_fusion_test.go`.
-- [x] Fix both fused Filter/Project/Distinct iterator variants in `runtime/table_pipeline_fusion.go`: on cleanup-only or plain child EOF, call the bounded `retryTableIteratorEOFCleanup` on the complete fused ownership subtree. This clears nested Next-triggered Close deferrals and retries child cleanup plus Distinct/callback reservations before publishing EOF.
+- [x] Add fused Filter/Project/Distinct EOF cleanup retry in `runtime/table_pipeline_fusion.go` (first pass; user rerun showed this alone was insufficient).
+- [x] Fix the lower ownership boundary in `validatingTableIterator.finish`: cleanup-only EOF now drains that validator's complete child cleanup chain through bounded `retryTableIteratorEOFCleanup` before returning clean EOF. This prevents a validator's one-shot Close from consuming a nested deferral and leaking the synthetic pending marker to the public iterator.
 - [ ] Run the focused Window/Filter/Project/Distinct tests and the local full suite; ignore all CI results.
-- Status: 4/5 checkpoints complete (80%); production fix committed, focused/local executable validation pending. No test pass claimed.
+- Status: 4/5 checkpoints complete (80%); two-layer production fix committed, focused/local executable validation pending. No test pass claimed.
