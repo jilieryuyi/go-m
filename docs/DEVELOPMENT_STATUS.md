@@ -7291,3 +7291,11 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - ExpandListColumn and Unpivot also had a two-phase cleanup gap: a published-row refund could fail before child Close, then remain held after child Close had released the child token. Both now retry the retained row-owner refund after child cleanup.
 - Added row-refund regressions to the existing composition test file. Go execution/gofmt unavailable; CI ignored.
 - P10-3709: 3/4 checkpoints (75%).
+
+
+## 2026-12-26 — P10-3710: Resumable cleanup-only EOF boundaries
+
+- FullOuter Join's pending right-tail output now prevents the validating boundary from closing the Join at probe EOF.
+- Table.Combine retries a cleanup-only EOF for its current input before advancing to the next input. FillUp's close retry diagnostic is reset per attempt.
+- Added focused regressions to existing runtime test modules. Go execution/gofmt unavailable; CI ignored.
+- P10-3710: 3/4 checkpoints (75%).

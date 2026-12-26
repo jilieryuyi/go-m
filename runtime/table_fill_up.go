@@ -206,6 +206,9 @@ func (it *fillUpTableIterator) tableIteratorCleanupPending() bool {
 }
 
 func (it *fillUpTableIterator) Close() error {
+	// closeRetryErr is attempt-local; a successful retry must not replay a
+	// transient reservation/source cleanup diagnostic from an earlier call.
+	it.closeRetryErr = nil
 	it.closed = true
 	it.rows = nil
 	it.output = nil

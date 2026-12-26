@@ -4859,3 +4859,11 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Prevented the outer validating EOF retry from closing FullOuter Join while unmatched-right tail rows remain; the probe cleanup retry is resumed before the remaining tail is emitted.
 - ExpandListColumn and Unpivot retry their row-owner refund after child Close has released the child's published row token. Added focused tests in the existing composition test module.
 - Go tests/gofmt unavailable; CI ignored.
+
+
+## 2026-12-26 — P10-3710: Preserve Join tails and continue Combine inputs
+
+- Keep the validator open while a child retains committed output after cleanup-only EOF.
+- Retry Combine input cleanup before moving to the next input; preserve the child owner if cleanup remains pending.
+- Make FillUp Close diagnostics attempt-local and add regressions in existing runtime modules.
+- Go tests/gofmt unavailable; CI ignored. P10-3710: 3/4 checkpoints (75%).

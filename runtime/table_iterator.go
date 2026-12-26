@@ -1036,6 +1036,14 @@ func (it *validatingTableIterator) finish(err error) error {
 	var deferredCleanupErr error
 	if err == nil && it.skipChildCloseOnce && it.inner != nil {
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+		if tail, ok := it.inner.(interface{ tableIteratorHasPendingOutput() bool }); ok && tail.tableIteratorHasPendingOutput() {
+			// Keep the validating boundary open while a child retains committed
+			// output (for example a FullOuter Join right tail). The next demand
+			// retries probe cleanup and resumes that output.
+			deferredCleanupErr = fmt.Errorf("%w: child cleanup remains pending", ErrTableRetainedResourceCleanup)
+			it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, deferredCleanupErr)
+			return joinCleanupOnlyError{err: deferredCleanupErr}
+		}
 		if pending && stateErr == nil {
 			// This validator has reached its own durable EOF boundary. If the
 			// child previously deferred a Next-triggered Close, there may be no

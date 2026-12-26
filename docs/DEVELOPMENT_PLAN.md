@@ -6619,3 +6619,13 @@
 - [x] Add regressions for both row-owner retry paths to the existing runtime/table_pipeline_resource_composition_test.go. Existing TestStreamFullOuterJoinResumesRightTailAfterPendingProbeCloseRetry covers the Join scenario.
 - [ ] Run the FullOuter pending-probe-close retry, standard transformation pipeline, Expand-Unpivot-Combine composition, focused EOF/Close retry tests, and full Go suite. Ignore CI.
 - Status: 3/4 checkpoints (75%); source and regression committed, Go validation pending.
+
+
+### P10-3710 — Resume cleanup-only Combine inputs and preserve Join output tails (2026-12-26)
+
+- [x] Keep a validating iterator open when its child has committed output remaining after a cleanup-only EOF boundary; the next demand can retry probe cleanup and resume the tail.
+- [x] Table.Combine retries cleanup-only input EOF before advancing to the next table; unrecovered failures retain the input owner for explicit Close retry.
+- [x] FillUp resets attempt-local Close diagnostics so a successful retry does not replay an obsolete cleanup error.
+- [x] Add focused regressions in existing Join retry and pipeline composition test modules.
+- [ ] Run focused FullOuter Join, Combine composition, standard transformation pipeline, FillUp cleanup retry, and full Go suite. Ignore CI.
+- Status: 3/4 checkpoints (75%); source and regression committed, Go validation pending.

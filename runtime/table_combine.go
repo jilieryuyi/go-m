@@ -279,6 +279,27 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (value Value, o
 			if err != nil {
 				wrapped := fmt.Errorf("Table.Combine input %d: %w", it.index, err)
 				if isTransientEvaluationError(err) { return Value{}, false, wrapped }
+				var cleanupOnlyErr joinCleanupOnlyError
+				if errors.As(err, &cleanupOnlyErr) {
+					// EOF committed this input boundary. Retry its cleanup before
+					// advancing to the next input, rather than making Combine
+					// terminal when the deferred child Close can now complete.
+					if retryErr := retryTableIteratorEOFCleanup(it.current, err); retryErr == nil {
+						inputIndex := it.index
+						it.current = nil
+						it.tables[inputIndex] = nil
+						it.index++
+						continue
+					}
+					it.closed = true
+					if closeErr := closeTableIteratorOnceAttempt(&it.current, &it.closeErr); closeErr != nil {
+						it.pendingChildErr = fmt.Errorf("Table.Combine input %d close: %w", it.index, closeErr)
+						wrapped = errors.Join(wrapped, it.pendingChildErr)
+					}
+					it.tables = nil
+					it.columns = nil
+					return Value{}, false, wrapped
+				}
 				// A validating child closes itself when it observes EOF. If that
 				// close fails but retains ownership, Next returns the cleanup
 				// diagnostic. Give the child wrapper one explicit cleanup attempt

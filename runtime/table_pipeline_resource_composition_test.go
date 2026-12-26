@@ -528,3 +528,31 @@ func TestExpandListAndUnpivotRetryOwnedRowRefundAfterChildClose(t *testing.T) {
 		}
 	})
 }
+
+
+func TestCombineCleanupOnlyEOFAdvancesToNextInput(t *testing.T) {
+	first, err := TableFromRecords([]Value{mustRecord(t, RecordField{Name: "value", Value: TextValue("first")})})
+	if err != nil { t.Fatal(err) }
+	second, err := TableFromRecords([]Value{mustRecord(t, RecordField{Name: "value", Value: TextValue("second")})})
+	if err != nil { t.Fatal(err) }
+	combinedValue, err := tableCombine([]Value{ListValue(TableValue(first), TableValue(second))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	combined, ok := combinedValue.Table()
+	if !ok { t.Fatal("Combine did not return a table") }
+	iterator, err := combined.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	rows := 0
+	for {
+		row, hasRow, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil { t.Fatalf("Next row %d: %v", rows, nextErr) }
+		if !hasRow { break }
+		value, found, fieldErr := row.Field("value")
+		if fieldErr != nil || !found { t.Fatalf("row %d value found=%t err=%v", rows, found, fieldErr) }
+		want := "first"
+		if rows == 1 { want = "second" }
+		if value.String() != want { t.Fatalf("row %d value=%v, want %q", rows, value, want) }
+		rows++
+	}
+	if rows != 2 { t.Fatalf("Combine rows=%d, want 2", rows) }
+}

@@ -963,3 +963,26 @@ func TestStreamJoinRetriesFinalRightTailRefundWithoutRepublishingRow(t *testing.
 		t.Fatalf("terminal Close=%v, want idempotent success", err)
 	}
 }
+
+
+type p3710PendingOutputEOFIterator struct {
+	pending bool
+	closeCalls int
+}
+func (it *p3710PendingOutputEOFIterator) Next(*EvaluationContext) (Value, bool, error) { return Value{}, false, nil }
+func (it *p3710PendingOutputEOFIterator) Close() error { it.closeCalls++; return nil }
+func (it *p3710PendingOutputEOFIterator) tableIteratorCleanupPending() bool { return it.pending }
+func (it *p3710PendingOutputEOFIterator) tableIteratorHasPendingOutput() bool { return it.pending }
+
+func TestValidatingIteratorPreservesOwnerWithPendingOutputAtEOF(t *testing.T) {
+	child := &p3710PendingOutputEOFIterator{pending: true}
+	iterator := &validatingTableIterator{inner: child}
+	err := iterator.finish(nil)
+	var cleanupOnlyErr joinCleanupOnlyError
+	if !errors.As(err, &cleanupOnlyErr) {
+		t.Fatalf("finish EOF error=%v, want cleanup-only pending-tail diagnostic", err)
+	}
+	if iterator.closed || child.closeCalls != 0 {
+		t.Fatalf("validator closed=%t child Close calls=%d, want open/0", iterator.closed, child.closeCalls)
+	}
+}
