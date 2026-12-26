@@ -1,3 +1,14 @@
+P10-3742 — Allow the first explicit Close after ambiguous EOF provenance (2026-12-27)
+
+- [x] Keep the synthetic retained-cleanup diagnostic when a pending child has no authoritative Close-attempt marker.
+- [x] Do not arm `skipChildCloseOnce` for unknown provenance; the first explicit Close must perform the first real child cleanup attempt.
+- [ ] Run `TestValidatingIteratorRetainsEOFChildWithoutCloseAttemptMarker` and fused Distinct EOF retry regressions locally.
+- [ ] Run nested validating EOF retry regression and runtime package tests.
+- [ ] Run full `go test ./... -json -timeout=300s`; ignore CI.
+- Status: 2/5 checkpoints (40%). Source fix committed; local verification pending.
+
+---
+
 P10-3741 — Model unknown Close provenance and preserve fused first-retry boundary (2026-12-27)
 
 - [x] Distinguish explicit no-attempt provenance from a missing/unknown marker on pending children.
