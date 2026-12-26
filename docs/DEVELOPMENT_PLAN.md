@@ -5803,3 +5803,13 @@
 - [x] Keep the early explicit-Close contract distinct: when source EOF has not been reached, a successful retry still returns the historical refund diagnostic, while omitting a resolved child failure.
 - [ ] Run the three reported LocalGroup/GroupLazy regressions, final-row reservation retry matrix, nested Equality/child Close tests, gofmt, and full `go test ./... -json -timeout=300s` on exact current `main`. Ignore CI.
 - Status: tightened both closed-Next and explicit-Close filters in `runtime/table_group_lazy.go`, committed as `7b9db575a23f6a2f788a55164a9c375b48212104`. Static condition review complete; runtime verification remains pending. No test pass is claimed.
+
+### P10-3608 follow-up 136 — Audit nested cleanup ownership after refund-boundary correction (2026-12-26)
+
+- [x] Re-read current `localGroupStreamingIterator.Close` and confirm a failed retained-reservation release keeps the exact token attached, stores the current attempt error separately from historical evidence, and invalidates the closed-Next snapshot on each explicit retry.
+- [x] Confirm the EOF suppression condition now requires all three facts: source EOF is known, the retained reservation token is gone, and no current reservation-release error remains.
+- [x] Re-read `valueEqualityState.Close/hasPendingCleanup`: pending iterator handles and the equality reservation remain owned across retries; completed `cleanupErr`/`terminalErr` are transferred to LocalGroup's durable Close history only after pending ownership is gone.
+- [x] Re-read the shared child-close helper: recovered LocalGroup refund history is removed from a parent's durable Close diagnostic only after the child has detached, while the LocalGroup direct Close path can still expose its own recovered history.
+- [x] Re-read GroupLazy source materialization and Close ownership: source iterator and source/materialized reservations are separate handles; materialization transfers the reservation rather than aliasing both fields, and retryable source Close failures remain attached.
+- [ ] Run the reported closed-Next and source-close retry tests, final-row/refund retry matrix, nested Equality/child-close regressions, gofmt, and full `go test ./... -json -timeout=300s` on exact current `main`. Ignore CI.
+- Status: source-level ownership audit complete (5/6 checkpoints); no further production change is justified without a fresh failing local test on the current source. Audit is based on runtime source at `7b9db575a23f6a2f788a55164a9c375b48212104`; plan-only HEAD advances after this entry. Go execution and gofmt remain pending; no test pass is claimed.
