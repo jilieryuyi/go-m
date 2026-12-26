@@ -119,3 +119,12 @@
 - Existing regressions cover `TestWindowCleanEOFRetainsPendingChildAsCleanupOnly` and `TestValidatingIteratorDefersNextTriggeredChildCloseWithoutDetaching`; no test expectation was changed and no new test file was added.
 - Commits: `92175347fb2525a67b2c197025f8656799b9cfb1` (Window attempt-local diagnostic), `b18a54777893966e4b67a0d1716c0daedc37ec9f` (preserve validator in-flight deferral).
 - P10-3729 remains 5/6 (83%). This session cannot run local gofmt or Go tests; no test pass is claimed. CI remains ignored.
+
+
+## 2026-12-27 — P10-3729 follow-up: stale synthetic cleanup markers
+
+- The three failures persisted because a synthetic deferred marker could still survive in an owner's cached `closeErr` even after the child was detached on a successful explicit retry. Validating and Window Close now remove that synthetic marker from durable history only after the child is detached and the pending-child attempt has cleared; concrete completed Close failures remain preserved.
+- Closed Validating `Next` now determines whether a retained child handoff is cleanup-only from the replayed diagnostic (`errors.Is(err, ErrTableRetainedResourceCleanup)`) plus retained ownership. This avoids depending on whether a wrapper has already copied the same diagnostic into its own pending fields.
+- EOF pending-state probes now reuse the existing deferred marker rather than adding a second generic retained-resource error, preserving its synthetic/attempt-local identity.
+- Commits: `0e526cc73eb76e6ed0eba9c18d840f2737a77fda` (handoff classification and retry marker), `183e6d93be536be5c0e7c723177126f02ea8fa30` (Validating successful detach), `379ced7d44537826e301ae4fa09c04593d65d5d1` (Window successful detach).
+- P10-3729 remains 5/6 (83%). No local gofmt or Go tests were run; no test pass is claimed. CI remains ignored.
