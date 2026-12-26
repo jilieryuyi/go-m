@@ -535,6 +535,7 @@ type localGroupStreamingIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
+	terminalErrorReported bool
 	pendingChildErr error
 	reservationReleaseErr error
 	// A failed context handoff remains attempt-local while Next can retry it.
@@ -876,10 +877,23 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 	// Once closed, preserve terminal and cleanup diagnostics even when the
 	// caller's context has since been canceled.
 	if it.closed {
+		if it.terminalErrorReported {
+			return Value{}, false, nil
+		}
 		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, it.reservationReleaseErr, &it.closedResultErr)
 		return Value{}, false, err
 	}
 	if err := context.HostContext().Err(); err != nil {
+		// Cancellation before any source work is a terminal abandonment of
+		// this fresh cursor: close the source now instead of leaking it. If a
+		// checkpoint or retryable child state already exists, preserve it for
+		// a later call with a live context.
+		if !it.active && !it.hasCandidate && it.retainedReservation == nil &&
+			it.candidateEquality == nil && !tableIteratorHasRetryableNextError(it.inner) {
+				if closeErr := it.Close(); closeErr != nil {
+					return Value{}, false, errors.Join(err, closeErr)
+				}
+		}
 		return Value{}, false, err
 	}
 	if stats := it.stats; it.stats != nil {
@@ -895,6 +909,10 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		operationErr := resultErr
 		closeErr := it.Close()
 		it.terminalErr = operationErr
+		// The terminal operation error is returned by this Next call. Keep it
+		// for explicit cleanup diagnostics, but do not replay it as another
+		// row-read failure on subsequent Next calls.
+		it.terminalErrorReported = true
 		if closeErr != nil {
 			resultErr = errors.Join(operationErr, fmt.Errorf("group iterator close: %w", closeErr))
 		}
