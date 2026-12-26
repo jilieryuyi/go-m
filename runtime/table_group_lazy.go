@@ -1025,6 +1025,28 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		if err := it.releaseCandidateKeyReservation(); err != nil { return Value{}, false, err }
 	}
 	if it.done {
+		// The final group may already have triggered one Next-owned Close
+		// immediately before it was published. The following Next is only the
+		// EOF notification boundary; repeating Close here would consume the
+		// caller's first explicit retry in the same demand.
+		if it.closeAttemptedFromNext {
+			diagnostic := joinTableIteratorCloseErrors(
+				it.terminalReservationErr,
+				it.closeErr,
+				it.pendingChildErr,
+				it.reservationReleaseErr,
+				it.recoveredReservationReleaseDiagnostic(),
+			)
+			pending, stateErr := tableIteratorCleanupPendingSafely(it)
+			if pending || stateErr != nil {
+				diagnostic = errors.Join(diagnostic, stateErr)
+				if diagnostic == nil {
+					diagnostic = ErrTableRetainedResourceCleanup
+				}
+				return Value{}, false, joinCleanupOnlyError{err: diagnostic}
+			}
+			return Value{}, false, diagnostic
+		}
 		it.closeCallFromNext = true
 		closeErr := it.Close()
 		if closeErr != nil {
