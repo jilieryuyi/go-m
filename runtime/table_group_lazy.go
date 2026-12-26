@@ -346,6 +346,7 @@ func (t *Table) GroupLazyWithComparerAndContext(context *EvaluationContext, keys
 	grouped.planDetails = fmt.Sprintf("kind=%s, keys=[%s], aggregations=%d", groupKindName(kind), strings.Join(keyCopy, ","), len(aggregationCopy))
 	grouped.planSources = []*Table{t}
 	grouped.columnLineage = buildGroupColumnLineage(keyCopy, aggregationCopy)
+	schemaReservation.Detach()
 	return grouped, nil
 }
 
@@ -416,11 +417,19 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
-	// Table schema metadata is immutable after construction. The published
-	// plan retains its source Table, so the iterator can safely share the
-	// source schema slice instead of deep-copying its semantic type graph.
-	// The output schema is independently cloned and charged below.
-	inputColumns := t.columns
+	// The streaming plan retains an independent input-schema snapshot for
+	// aggregation subtables. Reserve its complete semantic type graph before
+	// cloning, then keep that charge alongside the separately owned output
+	// schema for the lifetime of the published plan.
+	schemaReservation := newRetainedByteReservation(context)
+	defer func() {
+		if cleanupErr := schemaReservation.Release(); cleanupErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("Table.GroupLocalStreaming schema rollback: %w", cleanupErr))
+			result = nil
+		}
+	}()
+	if err := reserveTableColumnsSchema(schemaReservation, t.columns, "Table.GroupLocalStreaming input schema snapshot"); err != nil { return nil, err }
+	inputColumns := cloneTableColumns(t.columns)
 	if err := context.HostContext().Err(); err != nil { return nil, err }
 	seen := make(map[string]struct{}, len(keys)+len(aggregations))
 	for _, key := range keys {
@@ -444,7 +453,10 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 	// cannot rewrite retained plan metadata after construction.
 	aggregationCopy := cloneTableAggregations(aggregations)
 	if err := context.HostContext().Err(); err != nil { return nil, err }
-	if err := reserveLazyProjectionSchema(context, len(columns), "Table.GroupLocalStreaming"); err != nil { return nil, err }
+	if int64(len(columns)) > int64(^uint64(0)>>1)/48 { return nil, fmt.Errorf("Table.GroupLocalStreaming output schema size overflow") }
+	if err := schemaReservation.Reserve(int64(len(columns))*48); err != nil {
+		return nil, fmt.Errorf("Table.GroupLocalStreaming output schema allocation: %w", err)
+	}
 	grouped, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		source, err := t.Iterate()
 		if err != nil { return nil, err }
