@@ -7,9 +7,10 @@ P10-3733 — Finalize Join cleanup after a completed probe Close diagnostic (202
 - [x] Apply the same completed-versus-pending distinction to the immediate EOF Close branch (not only the later EOF preflight retry branch).
 - [x] Extend the existing retained-build-state regression to assert that completed EOF Close leaves Join terminal, detaches the probe, replays the stable diagnostic on closed Next, and keeps reservations released.
 - [x] Finalize completed cleanup diagnostics at both early-return boundaries: the preflight retry before the terminal defer is installed, and the immediate `loadLeft` EOF result inside the defer scope.
+- [x] Promote a completed nested-validator cleanup-only diagnostic into Join's durable `closeErr` before final Close, so the cleanup-only defer cannot erase the only copy when the child already detached itself.
 - [ ] Run the three reported regressions: TestStreamJoinReportsCompletedProbeCloseErrorAfterCancellationRetry, TestStreamingJoinProbeCloseFailureAtEOFIsTerminalAndReplayed, and TestStreamJoinCloseErrorStillReleasesAllRetainedBuildState.
 - [ ] Run adjacent pending-EOF retry/right-tail tests and the user's local go test ./... -json -timeout=300s; ignore CI.
-- Status: 7/9 checkpoints (78%). Production fix committed; local Go tests have not been run in this session.
+- Status: 8/10 checkpoints (80%). Production fixes committed; local Go tests have not been run in this session.
 
 ### P10-3732 — Reconcile repeated Join EOF failures against the synchronized checkout (2026-12-27)
 
