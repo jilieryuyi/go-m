@@ -1,3 +1,13 @@
+## 2026-12-26 — P10-3685: Audit LocalGroup terminal-error provenance and cleanup diagnostics
+
+- [x] Audited every assignment to `localGroupStreamingIterator.terminalErr`: terminal operation failures are recorded by the Next error defer; EOF cleanup-only failures return through the cleanup path without being promoted to terminal operation state.
+- [x] Confirmed the P10-2327 source-read failure traverses the terminal-error defer, while P10-2326 EOF cleanup failure is filtered from that defer by the retained-resource cleanup classification. This supports using `terminalErr != nil` as the LocalGroup-specific explicit-close deferral discriminator.
+- [x] Confirmed refund recovery is classified on the attempt that sees both the failed reservation release and still-pending child cleanup; the completed Equality diagnostic remains independent and is not used as a proxy for reservation recovery.
+- [x] Removed an empty no-op conditional around completed Equality diagnostic aggregation; diagnostic aggregation and ownership detachment are unchanged.
+- [ ] Execute the P10-2326 EOF repeated-close, P10-2327 terminal-Next close, and Equality/refund retry regressions on an executable Go runner.
+- [ ] Run adjacent LocalGroup/Group/Distinct cleanup tests and the full `go test ./... -json -timeout=300s`; record actual results. Ignore CI.
+- Status: 4/6 checkpoints complete (67%). This is a source-level audit and a no-op cleanup only; no Go test execution or passing status is claimed.
+
 ## 2026-12-26 — P10-3684: Separate EOF cleanup retries from terminal-Next deferral
 
 - [x] Read the exact P10-2326 and P10-2327 assertions. They intentionally require different first explicit-Close behavior: after EOF cleanup failure, first explicit Close must retry the source immediately; after terminal Source.Next failure, first explicit Close is the one-shot deferral boundary and the following Close retries.
