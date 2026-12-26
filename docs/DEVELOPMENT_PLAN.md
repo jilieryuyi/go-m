@@ -5952,3 +5952,15 @@
 - [ ] If any regression remains on that exact SHA, capture the full failing Close error and inspect the actual caller/type producing it before changing shared cleanup semantics; do not weaken retry ownership or permanent diagnostic preservation.
 - [ ] Run adjacent Group/Equality/LocalGroup close-retry tests, gofmt, and full go test ./... -json -timeout=300s. Ignore CI.
 - Status: source-level reconciliation complete (4/6 checkpoints, 66.7%); no additional runtime change made because the reported synthesized diagnostic is absent from current main source. Executable verification still pending; no test pass claimed.
+
+
+### P10-3616 — Correct the validation target SHA and audit the reported diagnostic (2026-12-26)
+
+- [x] Verify the actual current `main` HEAD is `eda168dffc8a20f65455de14e2f51223ecc2d696` (the prior P10-3615 note named `da08519c...`, which was the preceding plan commit, not the current branch HEAD).
+- [x] Verify the runtime implementation under test is present in `runtime/table_group_lazy.go` blob `b0c173483cfc6ad7b9438a2491ecd2050db4ed48`, introduced by runtime commit `433502a18182be0c1e9c7e20269616f073c81e9`.
+- [x] Re-audit the complete LocalGroup Close return path: after a successful reservation release, `retainedReservation` is nil, `reservationReleaseErr` is assigned nil, and the returned error suppresses `reservationReleaseHistoryErr`; only permanent child diagnostics in `closeErr` remain.
+- [x] Re-audit `closeTableIteratorOnceAttempt`: successful child Close detaches the child and removes its recovered diagnostic from the parent's cached error through `removeTableIteratorCloseCause`, preserving independent causes.
+- [x] Search the default-branch source for the literal reported diagnostic `prior group retained reservation release recovered`; it is absent. The reported output is therefore incompatible with the currently published implementation and cannot justify another speculative runtime edit.
+- [ ] Obtain a fresh result for the three focused tests with `git rev-parse HEAD` equal to `eda168dffc8a20f65455de14e2f51223ecc2d696` (or a later descendant containing the same runtime blob); if failure persists, capture that SHA and full output before changing code.
+- [ ] Run adjacent retry tests and the full Go test suite in the synchronized checkout; run gofmt if any source is changed. Ignore CI.
+- Status: source and target-SHA audit complete (5/7 checkpoints, 71.4%); no runtime change made because the reported failure string is absent from the current source. Executable verification remains pending; no test pass claimed.
