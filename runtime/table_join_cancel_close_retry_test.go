@@ -732,6 +732,21 @@ func TestHasTableIteratorCloseAttemptedTraversesJoinPipelineWrappers(t *testing.
 			}
 		})
 	}
+
+	// A pending cleanup diagnostic alone is not proof that Next already
+	// attempted Close. In particular, ProjectDistinct must not turn that
+	// diagnostic into a phantom one-shot Close boundary.
+	joinWithoutAttempt := &streamJoinIterator{
+		leftDone:        true,
+		pendingChildErr: errors.New("probe cleanup pending without Close attempt"),
+	}
+	wrappedWithoutAttempt := &projectDistinctTableIterator{inner: joinWithoutAttempt}
+	if hasTableIteratorCloseAttempted(wrappedWithoutAttempt) {
+		t.Fatal("pending StreamJoin cleanup diagnostic was mistaken for a Next-owned Close attempt")
+	}
+	if !tableIteratorHasRetryableNextError(wrappedWithoutAttempt) {
+		t.Fatal("pending StreamJoin cleanup diagnostic was not propagated as retryable")
+	}
 }
 
 func TestStreamJoinRetriesPendingProbeCloseAfterCancellationRecovery(t *testing.T) {
