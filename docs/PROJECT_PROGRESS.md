@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3718: Isolate empty-side outer Join row loss
+
+- [x] Extended the existing `table_join_zero_row_schema_conformance_test.go` test to inspect a fresh lazy Join iterator directly before Materialize. This will identify whether the missing row originates in Join's right-tail emission or in Materialize's ownership handoff.
+- [x] Extended the existing `table_nested_join_expand_nullable_schema_test.go` test to assert the eager NestedJoin row count before ExpandTableColumn. This separates unmatched-right synthesis from nested-row expansion.
+- [x] Kept both regressions in their existing module test files; no new test files created.
+- [ ] Execute the focused tests on a synchronized local main checkout, fix the confirmed production path, and then run adjacent/full tests. CI remains ignored.
+- Commits: `49ca66f` (Join cursor diagnostic), `2033885` (NestedJoin/Expand boundary diagnostic).
+- Verification: not run in this session; this environment has GitHub file/commit access but no repository checkout or Go execution. No passing result claimed.
+
 ## 2026-12-26 — P10-3718: Empty-side outer Join row preservation
 
 - [x] Confirmed the supplied failures are functional runtime regressions, not CI findings: two flat JoinLazy outer/anti cases and one NestedJoin→Expand full-outer case.
