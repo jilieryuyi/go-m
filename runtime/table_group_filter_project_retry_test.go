@@ -50,7 +50,7 @@ func TestGroupFilterProjectResumesCanceledPredicateDecision(t *testing.T) {
 	}
 
 	plan := projected.Plan()
-	if plan.Operation != "Project" || len(plan.Children) != 1 ||
+	if plan.Operation != "SelectColumns" || len(plan.Children) != 1 ||
 		plan.Children[0].Operation != "Filter" ||
 		len(plan.Children[0].Children) != 1 ||
 		plan.Children[0].Children[0].Operation != "Group" {
