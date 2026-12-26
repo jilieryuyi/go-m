@@ -5615,3 +5615,12 @@
 - [x] Preserve the recovered-refund filtering rule: once the reservation token is absent and no refund attempt remains pending, neither terminal nor historical refund diagnostics are replayed by closed `Next`.
 - [ ] Run `go test ./runtime -run 'TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics|TestCloseHelperDoesNotCacheDetachedChildTerminalCause|TestWindowIteratorCloseIsIdempotentAndDetachesSource' -count=1`, then the full `go test ./... -json -timeout=300s` and gofmt. Ignore CI.
 - Status: compile-call correction committed as `bbf7658f6699fb57f2f87995efbc2f3910c44ace`. Source signature/call-site review completed; Go compilation and tests remain unverified in this GitHub-only session.
+
+
+
+### P10-3608 follow-up 117 — Make LocalGroup closed-result arguments explicit (2026-12-26)
+
+- [x] Split the joined LocalGroup reservation diagnostics into a named `localErr` before calling `aggregateTableIteratorClosedResult`; the call now visibly supplies the helper's four parameters and avoids ambiguity in reviewing the nested `errors.Join` expression.
+- [x] Confirm the helper declaration accepts exactly four error parameters and inspect the updated call site on `main`.
+- [ ] Run `go test ./runtime -run 'TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics|TestCloseHelperDoesNotCacheDetachedChildTerminalCause|TestWindowIteratorCloseIsIdempotentAndDetachesSource' -count=1`, then full `go test ./... -json -timeout=300s` and gofmt. Ignore CI.
+- Status: explicit-argument correction committed as `5f0e84ba05e8d136658555590575244446fbf238`. Source inspection completed; Go compilation and tests remain unverified in this GitHub-only session.
