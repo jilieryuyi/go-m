@@ -9,5 +9,6 @@
 - [x] Fix the lower ownership boundary in `validatingTableIterator.finish`: cleanup-only EOF now drains that validator's complete child cleanup chain through bounded `retryTableIteratorEOFCleanup` before returning clean EOF. This prevents a validator's one-shot Close from consuming a nested deferral and leaking the synthetic pending marker to the public iterator.
 - [x] Correct the cleanup-only classification binding in `finish` (`cleanupOnly := errors.As(...)`) so the new branch is defined before it is tested; this was caught by source review before local compilation.
 - [x] Preserve the distinction between concrete cleanup failures and synthetic deferred-cleanup markers: the latter must remain visible at EOF and wait for the caller's explicit `Close`, rather than being consumed by an eager retry in fused or validating `Next`.
+- [x] Handle the complementary clean-EOF shape `(ok=false, err=nil)` when a descendant already advertises Next-close provenance and pending resources; fused iterators now surface a cleanup-only handoff instead of eagerly draining it.
 - [ ] Run the focused Window/Filter/Project/Distinct tests and the local full suite; ignore all CI results.
-- Status: 4/5 checkpoints complete (80%); production cleanup retry and deferred-boundary semantics updated, focused/local executable validation pending. No test pass claimed.
+- Status: 4/5 checkpoints complete (80%); production cleanup retry and both deferred-EOF entry shapes updated, focused/local executable validation pending. No test pass claimed.
