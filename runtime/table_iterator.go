@@ -1845,8 +1845,12 @@ func clearTableIteratorCloseAttemptedFromNext(iterator TableRowIterator) {
 		it.skipChildCloseOnce = false
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	case *streamJoinIterator:
+		// Join owns both its probe iterator and any table cursors retained by
+		// an interrupted composite-key equality comparison. A new ancestor
+		// cleanup boundary must advance both ownership branches.
 		it.leftCloseAttemptedFromNext = false
 		clearTableIteratorCloseAttemptedFromNext(it.left)
+		clearValueEqualityStateCloseAttemptedFromNext(it.pendingEquality)
 	default:
 		if owner, ok := iterator.(interface{ tableIteratorClearCloseAttemptedFromNext() }); ok {
 			owner.tableIteratorClearCloseAttemptedFromNext()
