@@ -73,6 +73,9 @@ func TestCloseHelperRetriesRecoveredLocalGroupRefundWithoutCachingHistory(t *tes
 	if cachedCloseErr != nil {
 		t.Fatalf("cached CloseError = %v, want retryable refund to remain attempt-local", cachedCloseErr)
 	}
+	if diagnostic := child.tableIteratorRecoveredCloseDiagnostic(); diagnostic != nil {
+		t.Fatalf("recovered diagnostic while reservation is still owned = %v, want nil", diagnostic)
+	}
 
 	// Model a parent that already cached the child's failed Close attempt.
 	// The successful retry must remove only that recovered child diagnostic,
