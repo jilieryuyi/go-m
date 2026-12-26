@@ -1,3 +1,13 @@
+## 2026-12-26 — P10-3702: Retry deferred child cleanup at the validating EOF boundary
+
+- The latest user rerun again reports 106 failures and the same three NestedJoin/Expand EOF cleanup failures. P10-3701 did not resolve them.
+- Tracing the direct independent-consumer path showed that a child validating iterator can finish its own EOF Next, attempt Close, and return a typed cleanup-only marker while retaining its child. Its parent validator detects the deferred Close provenance and deliberately skips its own child Close once. That is correct when a higher-level operator owns the next retry, but wrong when this validator is the public root: the public Next returns a cleanup diagnostic rather than advancing the child cleanup boundary itself.
+- Updated `validatingTableIterator.next`: when a child returns a typed cleanup-only marker and the parent has detected the deferred child-close state, the parent now invokes the bounded `retryTableIteratorEOFCleanup` helper at its distinct ownership boundary. If cleanup settles, it clears stale Next-close provenance and finalizes the parent as clean EOF. If cleanup remains pending or a state probe fails, the error and ownership remain retryable.
+- Added `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF` to the existing `runtime/table_iterator_test.go`; it models two failed child Close attempts followed by a successful third attempt. No new test file was added.
+- Commits: `cbcbefaaaecaf206c14725bc4bc6c309f58de96e` (implementation), `f09dab060bb2a78a03f9b788f645b3737acf1118` (regression).
+- Go tests/gofmt cannot be run in this GitHub-only workspace. This is a targeted fix hypothesis; the three reported NestedJoin tests and full suite must be rerun locally before claiming resolution. CI ignored.
+- Status: 3/4 checkpoints (75%); source and regression committed, executable verification pending.
+
 ## 2026-12-26 — P10-3701: Treat detached iterator cleanup as complete
 
 - The user reran the suite after P10-3700 and the same 106-failure timeout and same three NestedJoin/Expand failures remained. The previous ExpandTableColumn retry did not resolve this cluster.
