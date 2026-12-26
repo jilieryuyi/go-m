@@ -962,7 +962,10 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 				// a stable diagnostic. Release the Join's own build/index state
 				// before returning cleanup-only to a parent that may detach us.
 				closeErr := it.Close()
-				return false, joinCleanupOnlyError{err: errors.Join(fmt.Errorf("join probe iterator close: %w", err), closeErr)}
+				// Close replays the child's stable diagnostic in its aggregate.
+				// Keep the original cause once, adding only independent Join-owned
+				// reservation cleanup failures from this final release attempt.
+				return false, joinCleanupOnlyError{err: errors.Join(fmt.Errorf("join probe iterator close: %w", err), it.closeCleanupErr, closeErrIfIndependent(closeErr, err))}
 			}
 			return false, joinCleanupOnlyError{err: fmt.Errorf("join probe iterator close: %w", err)}
 		}
