@@ -734,12 +734,15 @@ func TestAllCleanupStateOwnersClearTransitiveOwnershipOnClose(t *testing.T) {
 			ctx := NewEvaluationContextWithLimits(nil, 10, 1024)
 			child := &p101965PendingCloseIterator{pending: true}
 			iterator := builder.build(ctx, child)
+			if !child.tableIteratorCleanupPending() {
+				t.Fatalf("builder %q changed the child's initial cleanup state before the wrapper probe", builder.name)
+			}
 			state, ok := iterator.(tableIteratorCleanupState)
 			if !ok {
 				t.Fatal("iterator does not implement cleanup-state contract")
 			}
 			if !state.tableIteratorCleanupPending() {
-				t.Fatal("iterator did not report its initially owned child/resource")
+				t.Fatalf("iterator %q did not report its initially owned child/resource: childPending=%t wrapper=%#v", builder.name, child.tableIteratorCleanupPending(), iterator)
 			}
 			if err := iterator.Close(); err != nil {
 				t.Fatalf("Close=%v, want successful cleanup", err)
@@ -11778,7 +11781,10 @@ func TestValidatingIteratorRetriesDeferredChildCleanupAtEOF(t *testing.T) {
 
 	_, ok, err := parent.Next(NewEvaluationContext())
 	if ok || err != nil {
-		t.Fatalf("nested validating iterator EOF=(%t,%v), want clean EOF after deferred child cleanup retry", ok, err)
+		t.Fatalf("nested validating iterator EOF=(%t,%v), want clean EOF after deferred child cleanup retry; leaf Close calls=%d parent pending=%t child pending=%t parent skip=%t parent next-close=%t child skip=%t child next-close=%t parent pendingErr=%v child pendingErr=%v parent closeErr=%v child closeErr=%v",
+			ok, err, leaf.closeCalls, parent.tableIteratorCleanupPending(), child.tableIteratorCleanupPending(),
+			parent.skipChildCloseOnce, parent.closeAttemptedFromNext, child.skipChildCloseOnce, child.closeAttemptedFromNext,
+			parent.pendingChildErr, child.pendingChildErr, parent.closeErr, child.closeErr)
 	}
 	if leaf.closeCalls != 3 {
 		t.Fatalf("leaf Close calls=%d, want 3 (initial attempt, failed retry, successful retry)", leaf.closeCalls)
