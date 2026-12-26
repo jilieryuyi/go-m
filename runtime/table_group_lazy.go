@@ -1209,5 +1209,5 @@ func (it *localGroupStreamingIterator) Close() error {
 	if it.retainedReservation == nil && it.reservationReleaseErr == nil {
 		historyErr = nil
 	}
-	return joinTableIteratorCloseErrors(it.closeErr, historyErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
+	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, historyErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
 }
