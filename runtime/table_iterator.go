@@ -1867,6 +1867,7 @@ func clearTableIteratorCloseAttemptedFromNext(iterator TableRowIterator) {
 		it.skipChildCloseOnce = false
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	case *streamJoinIterator:
+		it.leftCloseAttemptedFromNext = false
 		clearTableIteratorCloseAttemptedFromNext(it.left)
 	default:
 		if owner, ok := iterator.(interface{ tableIteratorClearCloseAttemptedFromNext() }); ok {
