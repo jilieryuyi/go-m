@@ -115,6 +115,7 @@ func TestStreamJoinCloseErrorStillReleasesAllRetainedBuildState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	joinIterator := streamJoinIteratorForTest(t, iterator)
 
 	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
 	// Probe EOF closes the exhausted source immediately. Its completed Close
@@ -125,6 +126,15 @@ func TestStreamJoinCloseErrorStillReleasesAllRetainedBuildState(t *testing.T) {
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes after EOF cleanup = %d, want all build/index reservations released", got)
+	}
+	if !joinIterator.closed || joinIterator.left != nil {
+		t.Fatalf("Join terminal state: closed=%t left=%v, want closed with detached probe", joinIterator.closed, joinIterator.left)
+	}
+	if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, closeFailure) {
+		t.Fatalf("closed Next = (ok=%t, err=%v), want stable probe Close diagnostic", ok, err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after closed Next = %d, want all build/index reservations released", got)
 	}
 
 	for attempt := 1; attempt <= 2; attempt++ {
