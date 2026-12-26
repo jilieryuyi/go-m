@@ -15,6 +15,7 @@ type groupRetryKeyIterator struct {
 	closeCalls int
 	closeErr error
 	closeErrOnce bool
+	closeFailed bool
 }
 
 func (it *groupRetryKeyIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
@@ -38,17 +39,19 @@ func (it *groupRetryKeyIterator) Close() error {
 		it.closeCancel()
 	}
 	err := it.closeErr
-	if it.closeErrOnce {
+	if it.closeErrOnce && err != nil {
 		it.closeErr = nil
+		it.closeFailed = true
+		return err
 	}
+	it.closeFailed = false
 	return err
 }
 
 func (it *groupRetryKeyIterator) tableIteratorCleanupPending() bool {
-	// A one-shot Close error models an interrupted cleanup attempt. Keep the
-	// iterator owned until the retry consumes that error; a successful Close
-	// (or a non-retryable fixture) reports completed cleanup.
-	return it.closeErrOnce && it.closeErr != nil
+	// The first one-shot failure interrupts cleanup. Keep ownership until a
+	// later Close call succeeds; consuming the error alone is not completion.
+	return it.closeFailed
 }
 
 func TestGroupLocalStreamingResumesNestedKeyEqualityAfterCancellation(t *testing.T) {
