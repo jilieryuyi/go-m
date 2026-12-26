@@ -4276,7 +4276,10 @@ func (it *projectDistinctTableIterator) tableIteratorRecoveredReservationCloseDi
 	if it == nil {
 		return nil
 	}
-	return it.distinct.recoveredReservationCloseDiagnostic(it.closeErr)
+	if it.inner == nil {
+		return it.distinct.recoveredReservationCloseDiagnostic(it.closeErr)
+	}
+	return it.distinct.recoveredReservationCloseDiagnostic(nil)
 }
 
 // reserveResource charges memory retained by this iterator and keeps an exact
@@ -4409,7 +4412,10 @@ func (it *distinctTableIterator) tableIteratorRecoveredReservationCloseDiagnosti
 	if it == nil {
 		return nil
 	}
-	return it.recoveredReservationCloseDiagnostic(it.closeErr)
+	if it.inner == nil {
+		return it.recoveredReservationCloseDiagnostic(it.closeErr)
+	}
+	return it.recoveredReservationCloseDiagnostic(nil)
 }
 
 func (it *distinctTableIterator) recoveredReservationReleaseCloseMarker(completedChildErr error) error {
