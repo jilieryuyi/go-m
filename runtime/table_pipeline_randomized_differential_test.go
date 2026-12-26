@@ -378,7 +378,7 @@ func TestRandomizedFilterThenProjectDistinctPreservesDeferredEOFCleanupOnly(t *t
 				// re-entering the child; the following Close performs the retry.
 				firstCloseErr := iterator.Close()
 				if firstCloseErr == nil || !errors.Is(firstCloseErr, ErrTableRetainedResourceCleanup) {
-					t.Fatalf("first explicit Close = %v, want retained-cleanup diagnostic", firstCloseErr)
+					t.Fatalf("first explicit Close = %v, want retained-cleanup diagnostic; iterator=%s; child=(closeCalls=%d pending=%t closeAttempted=%t)", firstCloseErr, describeRandomizedCleanupOwner(iterator), child.closeCalls, child.pending, child.closeAttempted)
 				}
 				attached = false
 				switch it := iterator.(type) {
