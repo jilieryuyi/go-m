@@ -6136,3 +6136,12 @@
 - [x] Forward the conditional marker through Project-Distinct and both fused Distinct wrappers; expose the original refund history plus marker to parent filtering only when that marker is present and the child has been detached.
 - [ ] Run gofmt, `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics`, `TestDistinctIteratorCloseRetriesFailedResourceRefund`, `TestIteratorCloseRetriesChildAndLocalResourceIndependently`, adjacent nested-close filtering regressions, and full `go test ./... -json -timeout=300s` on latest main. Ignore CI.
 - Status: 4/5 checkpoints complete (80%). Source changes committed; local test verification remains pending.
+
+
+### P10-3635 — Detect completed Distinct diagnostics across all Close error channels (2026-12-26)
+
+- [x] Revisit the persistent `project-distinct`, `filter-project-distinct`, and `filter-then-project-distinct` failures. The marker predicate was checking only `closeErr`; wrappers can retain an independent completed diagnostic in the aggregate assembled from terminal, close, and pending-child channels, so the recovery marker was omitted even though the returned error remained non-nil.
+- [x] Build the pre-marker completed Close aggregate first, then publish the stable recovery marker only when that aggregate is non-nil and the reservation refund has succeeded.
+- [x] Apply the same aggregate-based decision to standalone Distinct, Project-Distinct, and both fused Distinct wrappers. Parent hooks now inspect the same completed aggregate before exposing recovered reservation history.
+- [ ] Run gofmt, the five builder variants in `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics`, existing Distinct retry tests, nested filtering tests, and full `go test ./... -json -timeout=300s` on latest main. Ignore CI.
+- Status: 4/5 checkpoints complete (80%). Source committed; local runtime verification remains pending.
