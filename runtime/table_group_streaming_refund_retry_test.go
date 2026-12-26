@@ -29,8 +29,11 @@ func TestLocalGroupStreamingCloseRetriesActiveGroupRefund(t *testing.T) {
 	}
 
 	iterator.clearActiveGroup()
-	if iterator.terminalErr == nil || !errors.Is(iterator.terminalErr, ErrTableRetainedResourceCleanup) || !strings.Contains(iterator.terminalErr.Error(), "evaluation context byte balance") {
-		t.Fatalf("terminal cleanup error = %v, want retained reservation refund failure", iterator.terminalErr)
+	if iterator.terminalErr != nil {
+		t.Fatalf("retryable reservation failure polluted terminal operation error: %v", iterator.terminalErr)
+	}
+	if iterator.terminalReservationErr == nil || !errors.Is(iterator.terminalReservationErr, ErrTableRetainedResourceCleanup) || !strings.Contains(iterator.terminalReservationErr.Error(), "evaluation context byte balance") {
+		t.Fatalf("terminal reservation cleanup error = %v, want retained reservation refund failure", iterator.terminalReservationErr)
 	}
 	if iterator.retainedReservation != reservation || reservation.Bytes() != retainedBytes {
 		t.Fatal("failed active-group refund lost the reservation owner or its balance")
