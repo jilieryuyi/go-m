@@ -5958,20 +5958,19 @@ func TestTableMaterializeBudgetsOwnedSchemaAndRowSlots(t *testing.T) {
 		t.Fatalf("limited bytes consumed = %d, want 0 after failed materialization rolls back schema reservation", got)
 	}
 
-	// Peak usage includes two independent schema structures (the
-	// materialized snapshot schema and the validating iterator's lookup
-	// index), the normalized row, its temporary staging slot, and the
-	// materialized result slot. Iterator-owned charges are refunded on Close;
-	// only the detached schema and result row slot remain retained.
+	// Peak usage includes the materialized snapshot schema, validating
+	// iterator lookup index, normalized row, and materialized result slot.
+	// Normalization staging is refunded before Next publishes the row, so it
+	// does not overlap the materialized result-slot reservation. Iterator-owned
+	// charges are refunded on Close; only detached schema and result slot remain.
 	const (
 		materializedSchemaBytes int64 = 64
 		iteratorIndexBytes      int64 = 64
 		normalizedRowBytes       int64 = 88
-		normalizationStageBytes  int64 = 24
 		resultRowSlotBytes       int64 = 24
 	)
 	singleRowPeakBudget := materializedSchemaBytes + iteratorIndexBytes +
-		normalizedRowBytes + normalizationStageBytes + resultRowSlotBytes
+		normalizedRowBytes + resultRowSlotBytes
 	allowed := NewEvaluationContextWithLimits(nil, 10, singleRowPeakBudget)
 	materialized, err := table.Materialize(allowed, 0)
 	if err != nil {
@@ -8467,8 +8466,8 @@ func TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback(t *testing.T) {
 	// The callback tuple and iterator schema index are iterator-owned and
 	// must be refunded by Close. The normalized row was returned through the
 	// public Next boundary, so its 88-byte allocation remains caller-owned.
-	if before := admitted.BytesConsumed(); before != int64(unsafe.Sizeof(Value{}))*2+64 {
-		t.Fatalf("bytes consumed before Close = %d, want %d (published row + callback tuple + schema index)", before, int64(unsafe.Sizeof(Value{}))*2+64)
+	if before := admitted.BytesConsumed(); before != retainedRetryBytes {
+		t.Fatalf("bytes consumed before Close = %d, want %d (normalized row + callback tuple + schema index)", before, retainedRetryBytes)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
