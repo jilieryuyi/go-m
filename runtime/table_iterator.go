@@ -737,6 +737,15 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 	child := *inner
 	err := invokeTableIteratorClose(child)
 	if err == nil {
+		// Close may deliberately defer one child boundary (for example, after
+		// Next has already attempted EOF cleanup). A nil Close result is not
+		// sufficient evidence that ownership can be detached: the optional
+		// cleanup-state contract is authoritative when it is available.
+		pending, stateErr := retainTableIteratorAfterCloseFailure(child, nil)
+		if pending || stateErr != nil {
+			diagnostic := fmt.Errorf("%w: child cleanup remains pending", ErrTableRetainedResourceCleanup)
+			return errors.Join(diagnostic, stateErr)
+		}
 		*inner = nil
 		// A child can complete successfully on a retry while still exposing
 		// a recovered diagnostic for direct callers. Remove that history from
@@ -748,7 +757,7 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 		}
 		return nil
 	}
-	pending, stateErr := retainTableIteratorAfterCloseFailure(*inner, err)
+	pending, stateErr := retainTableIteratorAfterCloseFailure(child, err)
 	if pending {
 		return joinTableIteratorCloseErrors(err, stateErr)
 	}
