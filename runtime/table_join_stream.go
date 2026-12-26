@@ -1082,14 +1082,10 @@ func (it *streamJoinIterator) outputFieldCount() int {
 // constructed; after publication it returns early, so the steady-state
 // iterator must explicitly move its retained owners on each new context.
 func (it *streamJoinIterator) transferRetainedReservations(context *EvaluationContext) error {
-	// Join allocations can have independent owners after a failed cleanup or
-	// a partial lifecycle transition. Move each source owner's tokens as one
-	// atomic group instead of requiring every Join reservation to share one
-	// EvaluationContext.
-	type ownerGroup struct {
-		owner  *EvaluationContext
-		tokens []*retainedByteReservation
-	}
+	// A Join can retain allocations from different contexts after interrupted
+	// cleanup or earlier partial lifecycle transitions. Submit the complete
+	// token set as one transaction: per-owner transfers can otherwise leave a
+	// mixed-owner Join when a later group fails destination admission.
 	reservations := []*retainedByteReservation{
 		it.materializedRightReservation,
 		it.indexReservation,
@@ -1097,31 +1093,7 @@ func (it *streamJoinIterator) transferRetainedReservations(context *EvaluationCo
 		it.fallbackLeftKeyValuesReservation,
 		it.outputReservation,
 	}
-	groups := make([]ownerGroup, 0, len(reservations))
-	for _, reservation := range reservations {
-		if reservation == nil || reservation.Bytes() == 0 || reservation.Context() == context {
-			continue
-		}
-		owner := reservation.Context()
-		groupIndex := -1
-		for i := range groups {
-			if groups[i].owner == owner {
-				groupIndex = i
-				break
-			}
-		}
-		if groupIndex < 0 {
-			groups = append(groups, ownerGroup{owner: owner, tokens: []*retainedByteReservation{reservation}})
-		} else {
-			groups[groupIndex].tokens = append(groups[groupIndex].tokens, reservation)
-		}
-	}
-	for _, group := range groups {
-		if err := transferRetainedReservations(group.tokens, context); err != nil {
-			return err
-		}
-	}
-	return nil
+	return transferRetainedReservations(reservations, context)
 }
 
 func (it *streamJoinIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
