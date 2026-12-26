@@ -934,3 +934,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Determine whether the nested test helper's `tableIteratorCloseAttempted()` contract reports true despite zero leaf Close calls; this requires the exact local checkout and helper definition used by the failing run.
 - [ ] After syncing to current `main`, rerun focused tests and only patch production logic if the same failure reproduces on that revision. Ignore CI.
 - Progress: 4/6 checkpoints (67%). The dispatch path is statically traced; helper provenance and runtime behavior remain unverified.
+
+
+### P10-3794 follow-up — Distinguish nested clean EOF from cleanup-only EOF (2026-12-27)
+
+- [x] Re-read the full nested EOF and cleanup-only branches in `validatingTableIterator.finish`.
+- [x] Confirmed clean EOF explicitly clears the nested Validator's `skipChildCloseOnce` and `closeAttemptedFromNext` markers before calling `retryTableIteratorEOFCleanup`; cleanup-only EOF instead preserves the handoff when `errors.Is(err, ErrTableRetainedResourceCleanup)` and `hasTableIteratorCloseAttempted(nested)` are both true.
+- [x] Identified the remaining decisive unknown: the failure diagnostics show both nested marker fields false and zero leaf Close calls, but do not reveal whether a descendant's optional `tableIteratorCloseAttempted()` method reports true. That method can make `hasTableIteratorCloseAttempted` true independently of the two displayed fields.
+- [ ] Locate and inspect the exact `p3699NestedEOFCleanupIterator` helper definition and its optional provenance method in the local revision used for the failure.
+- [ ] Re-run focused regressions on synchronized `main`; change the gate only if the current revision reproduces the mismatch. Ignore CI.
+- Progress: 3/5 checkpoints (60%) for this follow-up; control-flow distinction is verified, helper implementation and runtime reproduction remain open.
