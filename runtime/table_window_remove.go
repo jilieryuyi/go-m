@@ -32,8 +32,7 @@ func (it *removeLastNTableIterator) finish(err error) error {
 
 func (it *removeLastNTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if it.closed {
-		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
-		return Value{}, false, errors.Join(it.closeErr, it.pendingChildErr)
+		return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.pendingChildErr)
 	}
 	for {
 		row, ok, err := it.inner.Next(context)
