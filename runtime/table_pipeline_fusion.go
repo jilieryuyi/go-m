@@ -451,16 +451,16 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 			// directly while the fused owner keeps it in pendingChildErr.
 			// Retry from a clean boundary so a settled child does not replay
 			// that earlier diagnostic as a completed Close failure.
-			retryErr := retryTableIteratorEOFCleanup(it.inner, nil)
+			// One explicit fused Close advances exactly one child cleanup
+			// boundary. The EOF drain helper intentionally retries until
+			// ownership settles, which would hide an attempt-local failure
+			// from this caller when a later retry succeeds.
+			attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 			if !pending && stateErr == nil {
-				it.inner = nil
 				it.pendingChildErr = nil
-				if retryErr != nil {
-					it.closeErr = appendTableIteratorCloseError(it.closeErr, retryErr)
-				}
 			} else {
-				it.pendingChildErr = errors.Join(retryErr, stateErr)
+				it.pendingChildErr = errors.Join(attemptErr, stateErr)
 			}
 		} else {
 			it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
@@ -850,16 +850,16 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 			// directly while the fused owner keeps it in pendingChildErr.
 			// Retry from a clean boundary so a settled child does not replay
 			// that earlier diagnostic as a completed Close failure.
-			retryErr := retryTableIteratorEOFCleanup(it.inner, nil)
+			// One explicit fused Close advances exactly one child cleanup
+			// boundary. The EOF drain helper intentionally retries until
+			// ownership settles, which would hide an attempt-local failure
+			// from this caller when a later retry succeeds.
+			attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 			if !pending && stateErr == nil {
-				it.inner = nil
 				it.pendingChildErr = nil
-				if retryErr != nil {
-					it.closeErr = appendTableIteratorCloseError(it.closeErr, retryErr)
-				}
 			} else {
-				it.pendingChildErr = errors.Join(retryErr, stateErr)
+				it.pendingChildErr = errors.Join(attemptErr, stateErr)
 			}
 		} else {
 			it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
