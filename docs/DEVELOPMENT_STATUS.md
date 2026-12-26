@@ -6026,3 +6026,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Updated the stable-terminal walker for Transform, Distinct, and LastN: after recursively checking an attached child, it now returns the wrapper's stored terminalErr directly. This respects the pre-Close snapshot and avoids subtracting it a second time. Nested CloseError extraction continues to remove terminal causes from the cleanup aggregate separately.
 - Commit: 6b5509437fdcf014dcdddcc7af453784c4a9e8d6.
 - Tests/gofmt not run in this GitHub-only workspace; execution pending. CI ignored.
+
+
+## 2026-12-26 continuation — Align lazy projection logical identity with lineage and stats
+
+- The supplied three failures shared one root cause in `tablePlanNodeHeader` (`runtime/table.go`): a table with `projectionSource` still produced a logical plan node named `Project`. The checked-in plan, execution-lineage, and stats regressions already define the public name as `SelectColumns`.
+- Changed only the plan metadata operation to `SelectColumns`. The physical iterator remains `Project`; existing `newTableExecutionStats` and physical-node mapping continue to attribute Project counters to the unique SelectColumns node and preserve ambiguity behavior.
+- Reused the existing tests in `runtime/table_plan_test.go`, `runtime/table_plan_execution_test.go`, and `runtime/table_stats_test.go`; no test files were added.
+- Production commit: `2b15e9351294f01fcc5c104b51b0bf346a75f976`. Plan tracking commit: `ca20fb7f256531334eb0a3a4db3a45f83b23b693` (P10-3559, 4/5 checkpoints, 80%).
+- The connected GitHub environment cannot run `gofmt` or Go tests. The focused tests and full `go test ./...` remain pending on a local checkout of the resulting main HEAD. No test pass is claimed; CI ignored.
