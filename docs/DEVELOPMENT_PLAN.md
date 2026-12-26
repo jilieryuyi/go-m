@@ -1729,3 +1729,11 @@
 - [ ] 用户同步至包含 `df5ae5ee` 的 main 后运行四项定向测试，并提供 `git rev-parse HEAD`；按结果再做 production 修复。
 - [ ] 完成相关 ExpandList/ExpandTable、Runtime 全量与全仓测试。当前会话不运行 Go tests/gofmt/race/vet；CI 忽略。
 - 状态：3/6（50%）。normalized pending-row 与 raw pending-row 的 schema cache ownership 已区分；stats.CloseError 与 sparse test 报告仍待本地 HEAD 对齐及验证。
+
+#### P10-3537 SelectColumns stats traversal follow-up（2026-12-26）
+
+- [x] 确认 `TestWindowFilterProjectPreservesSourceAndCloseErrorChain` 的实际 pipeline 为 `Window → Filter → SelectColumns(transformColumnsTableIterator) → validating source`。`tableIteratorStableTerminalError` 已穿透 SelectColumns，但 `tableIteratorNestedStatsCloseError` 的 type switch 缺少该透明 wrapper 分支，导致 source validator 的 cleanup-only snapshot 丢失，外层 Window fallback 又保留 joined read+close aggregate。
+- [x] 在 `tableIteratorNestedStatsCloseError` 增加 `transformColumnsTableIterator` 分支，仅继续遍历 `it.inner`，让 source validator 剥离稳定 read cause 并保留独立 Close cause。提交：`0dfd2e3c`。
+- [ ] 用户同步至包含 `0dfd2e3c` 的 main 后，运行 `TestWindowFilterProjectPreservesSourceAndCloseErrorChain`、另外三个 reservation handoff 定向测试；提供 `git rev-parse HEAD`。若 sparse test 仍失败，必须基于当前 HEAD 和现场 reservation bytes 诊断，不再凭旧日志推断。
+- [ ] 完成 Runtime 与全仓测试、ExpandList/ExpandTable cleanup retry；本会话不运行 Go tests/gofmt/race/vet，CI 忽略。
+- 状态：4/6（67%）。Window stats traversal 已补齐已确认的透明 wrapper 缺口；本地验证待用户执行。
