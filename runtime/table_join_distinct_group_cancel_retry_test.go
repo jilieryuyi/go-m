@@ -701,6 +701,13 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 	if !owner.releaseBytes(owner.BytesConsumed()) {
 		t.Fatal("failed to inject owner ledger deficit")
 	}
+	releasePhase := "first-close-with-empty-ledger"
+	restoreReleaseObserver := setRetainedByteReservationReleaseObserver(func(observation retainedByteReservationReleaseObservation) {
+		t.Logf("reservation Release phase=%s token=%p owner=%p bytes=%d balance=%d->%d err=%v owner-now=%d",
+			releasePhase, observation.reservation, observation.context, observation.bytes,
+			observation.before, observation.after, observation.err, owner.BytesConsumed())
+	})
+	defer restoreReleaseObserver()
 	firstCloseErr := iterator.Close()
 	logJoinDistinctGroupCloseDiagnostics(t, "after-first-close", iterator)
 	if firstCloseErr == nil {
@@ -717,11 +724,8 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 		t.Fatalf("restore owner ledger: %v", err)
 	}
 	t.Logf("after ledger restoration before retry: owner bytes=%d reservations=%v", owner.BytesConsumed(), joinDistinctGroupReservationSnapshot(iterator, owner))
-	restoreReleaseObserver := setRetainedByteReservationReleaseObserver(func(observation retainedByteReservationReleaseObservation) {
-		t.Logf("reservation Release token=%p owner=%p bytes=%d balance=%d->%d err=%v",
-			observation.reservation, observation.context, observation.bytes, observation.before, observation.after, observation.err)
-	})
-	defer restoreReleaseObserver()
+	releasePhase = "restored-ledger-retry"
+	t.Logf("begin retry token ledger=%d", owner.BytesConsumed())
 	retryCloseErr := iterator.Close()
 	logJoinDistinctGroupCloseDiagnostics(t, "after-ledger-restoration-retry", iterator)
 	if retryCloseErr != nil {
