@@ -580,16 +580,37 @@ func TestSelectColumnsProjectStatsAliasPreservesNodeIdentityAndAmbiguity(t *test
 }
 
 func TestTablePhysicalIteratorMapsSelectColumnsToProjectCandidate(t *testing.T) {
-	plan := TablePlanNode{ID: "n0", Operation: "SelectColumns"}
 	iterator := &transformTableIterator{label: "Table.SelectColumns", inner: &sliceTableIterator{}}
+	plan := TablePlanNode{ID: "n0", Operation: "SelectColumns"}
 	nodes := describePhysicalTableIterators(iterator, plan, nil)
 	if len(nodes) != 1 {
 		t.Fatalf("physical nodes = %#v", nodes)
 	}
 	node := nodes[0]
-	if node.MappingStatus != "exact" || len(node.LogicalNodeIDsByOperation["Project"]) != 1 ||
-		node.LogicalNodeIDsByOperation["Project"][0] != "n0" {
+	if node.MappingStatus != "exact" || !reflect.DeepEqual(node.LogicalOperations, []string{"Project"}) ||
+		!reflect.DeepEqual(node.LogicalNodeIDsByOperation["Project"], []string{"n0"}) {
 		t.Fatalf("SelectColumns physical mapping = %#v", node)
+	}
+
+	// A Project adapter cannot be attributed to one SelectColumns node when
+	// the logical plan contains multiple candidates. Preserve every candidate
+	// and surface the ambiguity instead of choosing one by traversal order.
+	ambiguousPlan := TablePlanNode{
+		ID: "n0", Operation: "SelectColumns",
+		Children: []TablePlanNode{{ID: "n0.0", Operation: "SelectColumns"}},
+	}
+	ambiguousNodes := describePhysicalTableIterators(iterator, ambiguousPlan, nil)
+	if len(ambiguousNodes) != 1 {
+		t.Fatalf("ambiguous physical nodes = %#v", ambiguousNodes)
+	}
+	ambiguousNode := ambiguousNodes[0]
+	if ambiguousNode.MappingStatus != "ambiguous" ||
+		!reflect.DeepEqual(ambiguousNode.LogicalNodeIDsByOperation["Project"], []string{"n0", "n0.0"}) {
+		t.Fatalf("ambiguous SelectColumns physical mapping = %#v", ambiguousNode)
+	}
+	summary := SummarizeTablePhysicalMappings(TableExecutionStatsSnapshot{PhysicalNodes: ambiguousNodes})
+	if summary.Ambiguous != 1 || !reflect.DeepEqual(summary.AmbiguousOperations, []string{"Project"}) {
+		t.Fatalf("ambiguous physical mapping summary = %#v", summary)
 	}
 }
 
