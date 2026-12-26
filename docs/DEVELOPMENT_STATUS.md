@@ -6622,3 +6622,12 @@ User-provided failures were traced to current-main source and existing regressio
 - Corrected the source-schema baseline to account for its transfer on the successful full subtree retry. All tests remain in existing module files; no new test files and no runtime behavior change.
 - Commits: `798cfd1580708f3afec777353dba73a2dff557e0` and `82415ec04be6d12213c808b12329f42be60c0e68`.
 - Static source/diff review only. Go tests and gofmt are not executable in this GitHub-only session; no pass claimed. Ignore CI. P10-3608 follow-up 38: 5/6 checkpoints (83%); synchronized local execution pending.
+
+
+## 2026-12-26 continuation — align nested Group handoff documentation and assertions (P10-3608 follow-up 39)
+
+- Corrected the stale comment above `TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer`: it no longer claims the outer reservation transfers before an inner failure; it documents atomic same-owner subtree admission and retry.
+- Replaced both nested Group output-key `Value.String()` assertions with `Value.Text()`, avoiding coupling semantic tests to diagnostic quoting.
+- Re-read the subtree transfer walk and confirmed it gathers live reservations across validators and nested iterator operators before same-owner-set atomic transfer; a failed admission returns before advancing the iterator.
+- Commit: `2f4dd5a9595c5575d1a680cb5635ec476ca9bd1a`.
+- No production behavior changed. Go tests and gofmt are unavailable in this GitHub-only session; no pass claimed. CI ignored. P10-3608 follow-up 39: 3/4 checkpoints (75%), local runtime verification pending.
