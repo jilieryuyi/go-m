@@ -4554,3 +4554,11 @@
 - [ ] Run focused Group schema-budget, lazy-key cancellation, and Join EOF cleanup regressions; then adjacent lifecycle tests, gofmt, and full go test ./... -json -timeout=300s. Runtime execution is unavailable in this GitHub-only session; no runtime pass is claimed. Ignore CI.
 - Status: targeted source and regression assertions committed for all three reported failures; runtime verification pending.
 - Commits: bd7f1ef418d4b585def2526780587578e9752b76; d60e99425970760ccae4d4538e7f8e402ff1ccbe; 002d090091406ec439a6c93f50ff0932107c80f8; e12ad616dd2f7b76e5518829adab77ea2216872b; 50fcaa91b968183bb0642360e465df07915a852c; 83f60c78f25a8f6507992efb5ee60b25eb082db2.
+### P10-3608 follow-up 6 — close Join ownership before deferring EOF cleanup diagnostics (2026-12-26)
+
+- [x] Complete the EOF cleanup-only path for the case where the probe child has detached but its Close diagnostic is stable.
+- [x] Close the Join iterator itself before returning the typed cleanup-only diagnostic, ensuring its build snapshot, indexes, and retained reservations are released before the parent Group detaches it.
+- [x] Preserve one stable cleanup cause and the final Group publication boundary; no second probe Close is issued.
+- [ ] Run focused tests and full Go verification (including gofmt); this GitHub-only session cannot execute Go, so runtime verification remains pending and no pass is claimed. Ignore CI.
+- Status: all three reported failure paths now have targeted code changes and regression assertions; runtime verification pending.
+- Commit: 573b3801511a2a76f936cc7bae744b1cd9b3a53a.
