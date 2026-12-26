@@ -5699,3 +5699,13 @@
 - [x] Retain the existing retry assertions: after ledger repair the child detaches, only the recovered reservation cause is removed from parent Close history, the independent parent failure remains, and the child's recovered history remains inspectable.
 - [ ] Run the focused shared Close-helper test, LocalGroup final-row/refund retry tests, nested Close tests, adjacent Window/Join/Distinct cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` on the exact updated main HEAD. Ignore CI.
 - Status: one focused lifecycle assertion committed as `dc380a426b5efb53dec3b2c48bbf652611f9b678`; static review complete, runtime verification remains outstanding.
+
+
+### P10-3608 follow-up 125 — Reconcile reported Close failures with current main test contract (2026-12-26)
+
+- [x] Compare the three reported failure messages with the exact tests currently checked in on `main`.
+- [x] Confirm both LocalGroup final-row tests currently require successful `Close` after reservation refund repair; commit `9da37ca14a1d20952105b1017fa1c5d3a641f056` changed the earlier expectation of replaying the historical refund diagnostic to nil.
+- [x] Confirm `TestNestedCloseSuppressesOnlyRecoveredReservationDiagnostic` currently requires nil attempt-local error and keeps only the independent completed diagnostic in parent `closeErr`; commit `431088cbf45d66a83a9f46c7c914ff3c4856fece` changed the earlier expectation.
+- [x] Confirm the post-retry closed-`Next` assertions were also changed to clean EOF by `cdf16abd80db282eabb1c82a80662697c3e68a3a`.
+- [ ] Re-run the three focused tests and full `go test ./... -json -timeout=300s` from the exact current `main` HEAD `f5ae8136bb408fd261bfde5bb92ba949da869330`; run gofmt. Ignore CI.
+- Status: the supplied failure text matches the pre-correction test expectations, not the tests currently on `main`. No production or test code was changed because reverting these expectations would undo the explicitly committed recovered-cleanup contract. Runtime verification on exact HEAD remains outstanding; no test pass is claimed.
