@@ -1137,6 +1137,9 @@ func TestStreamJoinEOFCompletedProbeCloseFailureRemainsObservable(t *testing.T) 
 	if source.closeCalls != 1 || iterator.left != nil {
 		t.Fatalf("after first Next: Close calls=%d left=%T, want one completed Close and detached child", source.closeCalls, iterator.left)
 	}
+	if iterator.tableIteratorHasPendingOutput() {
+		t.Fatal("completed probe Close diagnostic must take precedence over the unmatched right tail")
+	}
 
 	_, ok, secondErr := iterator.Next(NewEvaluationContext())
 	if ok || !errors.Is(secondErr, closeFailure) {
