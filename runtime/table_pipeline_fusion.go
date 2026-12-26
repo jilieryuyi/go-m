@@ -433,6 +433,13 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 			it.pendingChildErr = tableIteratorDeferredCleanupError{}
 		}
 	} else {
+		// A prior fused Close may have consumed only this owner's published
+		// EOF handoff. The next caller Close is a new retry boundary: clear
+		// descendant one-shot markers so the retained child can advance its
+		// own Close retry in this call.
+		if it.pendingChildErr != nil {
+			clearTableIteratorCloseAttemptedFromNext(it.inner)
+		}
 		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	}
 
@@ -803,6 +810,13 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 			it.pendingChildErr = tableIteratorDeferredCleanupError{}
 		}
 	} else {
+		// A prior fused Close may have consumed only this owner's published
+		// EOF handoff. The next caller Close is a new retry boundary: clear
+		// descendant one-shot markers so the retained child can advance its
+		// own Close retry in this call.
+		if it.pendingChildErr != nil {
+			clearTableIteratorCloseAttemptedFromNext(it.inner)
+		}
 		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	}
 
