@@ -1,3 +1,14 @@
+# P10-3754 — Close unmarked child iterators on their first EOF boundary (2026-12-27)
+
+- [x] Correlate the fused EOF, repeatable CountRows, and repeated-cancellation failures with the common validating iterator EOF finalizer.
+- [x] Remove the conservative deferral for children that expose no Close-attempt provenance: absence of the optional marker is not evidence of a prior Close, so the validator now performs the first EOF Close.
+- [x] Preserve the existing deferral path when a child chain explicitly exposes a Next-triggered Close attempt; this change does not consume a known retry boundary.
+- [ ] Run the three reported regressions, adjacent iterator EOF/Close retry tests, runtime package, and full `go test ./... -json -timeout=300s` locally. Ignore CI.
+- Status: 3/4 checkpoints (75%). Production fix is on main; local test execution is unavailable and no pass is claimed.
+- Constraints: main only; retain tests in existing runtime test files; preserve cancellation retry and close-attempt provenance; ignore CI.
+
+---
+
 # P10-3753 — Make CountRows an owned-row terminal consumer (2026-12-27)
 
 - [x] Compare CountRows with Materialize and identify a lifecycle mismatch: CountRows used public Next, detaching each returned row reservation into the evaluation context instead of releasing the row as a terminal consumer.
