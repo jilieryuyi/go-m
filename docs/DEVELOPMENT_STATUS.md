@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3662: Advance nested Group cleanup after deferred Close
+
+- Reconciled the persistent retry failures: the first LocalGroup Close may be consumed by its one-shot deferral because an owned descendant still carries a Next-triggered Close marker. The next explicit Close then reaches nested wrappers with stale markers and can defer again, so leaf reservation tokens (including the 176/264/298-byte tokens in the 1026-byte regression) are not retried.
+- Added `clearTableIteratorCloseAttemptedFromNext` to traverse the existing owned iterator chain, including validating wrappers, Group wrappers, fused Distinct wrappers, and StreamJoin's left child.
+- Explicit retry now clears descendant Next-close markers only after the LocalGroup deferral boundary has already been consumed; the original Next propagation retains its deferral behavior. Validating and lazy Group explicit retries also clear stale descendant markers.
+- Reused the existing `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` and `TestJoinDistinctGroupCloseRetriesAllReservationRefunds` contracts. No new test file and no assertion weakening.
+- Commits: `185206340b201e7e786c63f08116464aed29f257` (owned-child marker traversal), `22380aa5406f9b7840fedb13fe9b42f5ddd976fc` (Group explicit retry boundary), `ce6daa42bde6cf669c5cf3b9f4791919b0218845` (deferred LocalGroup retry propagation).
+- Validation: gofmt, focused Go tests, and full Go tests were not run because this workspace has GitHub repository access but no mounted checkout/Go execution path. CI ignored. No compile/test pass is claimed.
+
 ## 2026-12-26 continuation — P10-3623 exact-main Group retry gate
 
 - Confirmed the current remote `main` HEAD before the plan update was `62252ed364c7a886804d9444aa61fc7a52988a00`; the plan correction is committed as `91f4e6be59080abd8553bc002a769daf4763ba92`.
