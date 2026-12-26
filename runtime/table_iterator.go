@@ -2094,14 +2094,11 @@ func (it *validatingTableIterator) Close() error {
 	}
 	if it.skipChildCloseOnce {
 		it.skipChildCloseOnce = false
-		// The marker deferred a duplicate Close during the same Next demand.
-		// Once that demand has returned, the caller's explicit Close is a new
-		// retry boundary. If the prior attempt left a diagnostic, advance the
-		// retained child now instead of consuming another no-op boundary.
-		if wasNextClose && it.pendingChildErr != nil {
-			clearTableIteratorCloseAttemptedFromNext(it.inner)
-			it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
-		}
+		// This explicit Close acknowledges the handoff published by Next.
+		// Preserve its cleanup diagnostic and do not enter the child again:
+		// a semantic child (notably fused Distinct) may own a second, distinct
+		// one-shot boundary. The next explicit Close clears descendant
+		// provenance above and advances that retained cleanup owner.
 	} else {
 		// Capture cleanup-only diagnostics from nested operator wrappers
 		// before a completed child is detached. The validating iterator is
