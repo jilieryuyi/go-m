@@ -1640,6 +1640,10 @@ func tableIteratorCloseAttemptState(iterator TableRowIterator) (attempted bool, 
 		return tableIteratorCloseAttemptState(it.inner)
 	case *tableViewIterator:
 		return tableIteratorCloseAttemptState(it.inner)
+	case *renameTableRowsIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *demoteHeadersIterator:
+		return tableIteratorCloseAttemptState(it.inner)
 	case *windowTableIterator:
 		return tableIteratorCloseAttemptState(it.inner)
 	case *filterTableIterator:
@@ -1747,6 +1751,10 @@ func clearTableIteratorCloseAttemptedFromNext(iterator TableRowIterator) {
 	case *conditionTableIterator:
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	case *tableViewIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *renameTableRowsIterator:
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
+	case *demoteHeadersIterator:
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	case *windowTableIterator:
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
