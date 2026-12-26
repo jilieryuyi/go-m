@@ -3,9 +3,10 @@
 - [x] Re-examined the three supplied LocalGroup failures against the committed P10-3810 path.
 - [x] Found the remaining guard: `preserveDescendantNextClose` was still computed on the first explicit Close even when LocalGroup itself had already attempted Close from Next; the descendant marker therefore caused the same explicit retry to be deferred again.
 - [x] Restricted descendant-handoff preservation to cases where LocalGroup has not itself published a Next-owned Close attempt. Once `closeAttemptedFromNext` is set on LocalGroup, the next caller Close now clears descendant markers and reaches the retained child chain immediately.
-- [ ] Run `TestLocalGroupEOFPreservesRetryableSourceCleanup`, `TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures`, and `TestLocalGroupTerminalNextErrorSurvivesRetryableCloseFailure`.
+- [x] Added `TestLocalGroupExplicitRetryClearsDescendantNextCloseMarker` to pin the nested-marker regression: a descendant's stale Next-close marker must be cleared and its Close retried by LocalGroup's first explicit Close.
+- [ ] Run the new regression plus `TestLocalGroupEOFPreservesRetryableSourceCleanup`, `TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures`, and `TestLocalGroupTerminalNextErrorSurvivesRetryableCloseFailure`.
 - [ ] Run adjacent wrapped-validator/fused-iterator cleanup retry tests and full `go test ./...`. Ignore CI.
-- Progress: 3/5 checkpoints (60%). Code and plan committed; tests remain unverified in this environment.
+- Progress: 4/6 checkpoints (67%). Code, regression test, and plan committed; tests remain unverified in this environment.
 
 ### P10-3810 — Make LocalGroup's first explicit Close perform the source retry (2026-12-27)
 
