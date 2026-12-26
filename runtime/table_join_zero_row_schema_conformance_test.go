@@ -150,14 +150,27 @@ func TestJoinLazyPreservesSchemaAndRowsWhenExactlyOneInputIsEmpty(t *testing.T) 
 			// Check the lazy Join cursor independently from Materialize. This
 			// distinguishes a missing Join tail row from a downstream
 			// materialization/ownership-handoff regression.
-			if tc.wantRows > 0 {
-				iterator, iterateErr := joined.Iterate()
-				if iterateErr != nil { t.Fatal(iterateErr) }
+			iterator, iterateErr := joined.Iterate()
+			if iterateErr != nil { t.Fatal(iterateErr) }
+			streamRows := 0
+			for {
 				_, streamOK, streamErr := iterator.Next(NewEvaluationContext())
-				closeErr := iterator.Close()
-				if streamErr != nil { t.Fatalf("stream Join Next: %v", streamErr) }
-				if closeErr != nil { t.Fatalf("stream Join Close: %v", closeErr) }
-				if !streamOK { t.Fatalf("stream Join emitted no row; want %d", tc.wantRows) }
+				if streamErr != nil {
+					_ = iterator.Close()
+					t.Fatalf("stream Join Next after %d rows: %v", streamRows, streamErr)
+				}
+				if !streamOK { break }
+				streamRows++
+				if streamRows > tc.wantRows {
+					_ = iterator.Close()
+					t.Fatalf("stream Join emitted more than %d rows", tc.wantRows)
+				}
+			}
+			if closeErr := iterator.Close(); closeErr != nil {
+				t.Fatalf("stream Join Close after %d rows: %v", streamRows, closeErr)
+			}
+			if streamRows != tc.wantRows {
+				t.Fatalf("stream Join rows=%d; want %d", streamRows, tc.wantRows)
 			}
 			materialized, materializeErr := joined.Materialize(NewEvaluationContext(), 0)
 			if materializeErr != nil { t.Fatal(materializeErr) }
