@@ -1,3 +1,11 @@
+### P10-3704 — Reconcile fused Distinct and Materialize EOF ownership (2026-12-26)
+
+- [x] Reassess the latest 266-failure report: the representative failures now include both fused Filter→Project→Distinct EOF and ExecuteTablePlan materialization, so the remaining defect is not isolated to NestedJoin/Expand or the validator alone.
+- [x] Inspect both fused iterator variants and their shared Close/cleanup-state contracts, plus the validator's bounded EOF retry path. Keep regressions in the existing `runtime/table_pipeline_fusion_test.go`, `runtime/table_plan_execution_test.go`, and `runtime/table_iterator_test.go`; do not create another test file.
+- [ ] Identify and fix the precise ownership/provenance transition that leaves the fused child or Materialize root pending after EOF; ensure successful cleanup clears stale attempt diagnostics without detaching live reservations.
+- [ ] Run the two reported fused tests, the reported ExecuteTablePlan test, adjacent Distinct/Materialize/validator cleanup tests, and then the full local Go suite. Ignore CI.
+- Status: 2/4 checkpoints (50%). Failure scope and relevant ownership paths inspected; implementation and executable verification pending.
+
 ### P10-3703 — Retry deferred cleanup inside validator EOF finalization (2026-12-26)
 
 - [x] Reassess the repeated 106-failure report: P10-3702's retry in the child-error branch did not change the three reported outcomes; the durable EOF path can defer cleanup earlier, inside `validatingTableIterator.finish(nil)`.
