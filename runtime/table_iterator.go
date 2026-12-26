@@ -1313,6 +1313,29 @@ func (it *validatingTableIterator) finish(err error) error {
 	// Next's terminalization. Publish the attempt provenance after Close returns
 	// so an owning adapter does not issue a duplicate Close in the same demand.
 	it.closeAttemptedFromNext = true
+	// A fused Distinct child owns a separate one-shot EOF boundary. The
+	// validator's Next-triggered Close above necessarily consumes the
+	// validator's temporary skip marker; republish that outer boundary after
+	// the Close returns so the caller's first explicit Close cannot bypass the
+	// fused owner's still-pending handoff.
+	if err == nil {
+		switch child := it.inner.(type) {
+		case *filterThenProjectDistinctTableIterator:
+			if child.skipChildCloseOnce {
+				it.skipChildCloseOnce = true
+				if it.pendingChildErr == nil {
+					it.pendingChildErr = tableIteratorDeferredCleanupError{}
+				}
+			}
+		case *filterProjectDistinctTableIterator:
+			if child.skipChildCloseOnce {
+				it.skipChildCloseOnce = true
+				if it.pendingChildErr == nil {
+					it.pendingChildErr = tableIteratorDeferredCleanupError{}
+				}
+			}
+		}
+	}
 	if closeErr == nil {
 		return nil
 	}
@@ -1321,7 +1344,11 @@ func (it *validatingTableIterator) finish(err error) error {
 	// cleanup-only handoff so the owner can advance a distinct retry boundary.
 	pending, stateErr := tableIteratorCleanupPendingSafely(it)
 	if err == nil && (pending || stateErr != nil) {
-		return joinCleanupOnlyError{err: errors.Join(closeErr, stateErr)}
+		diagnostic := errors.Join(closeErr, stateErr, it.pendingChildErr)
+		if diagnostic == nil && pending {
+			diagnostic = tableIteratorDeferredCleanupError{}
+		}
+		return joinCleanupOnlyError{err: diagnostic}
 	}
 	return closeErr
 }
