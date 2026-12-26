@@ -1068,18 +1068,16 @@ func (it *validatingTableIterator) deferChildCloseAfterAttempt(err error) {
 	if it.pendingChildErr != nil || it.inner == nil {
 		return
 	}
-	attempted := hasTableIteratorCloseAttempted(it.inner)
-	// Some legacy children expose cleanup state but not attempt provenance.
-	// An explicit pending result is still sufficient evidence that their EOF
-	// Close boundary has already run elsewhere; do not issue another Close
-	// while unwinding this same EOF. Children without a cleanup-state contract
-	// retain the historical first-Close behavior unless attempt provenance
-	// explicitly says otherwise.
+	attempted, attemptKnown := tableIteratorCloseAttemptState(it.inner)
+	// An authoritative negative marker means this child has not crossed a
+	// Close boundary; pending resources must not defer the first attempt.
+	// Unknown legacy provenance remains conservative on clean EOF because
+	// older children may already have deferred their own Close without
+	// implementing the optional attempt-state contract.
+	if attemptKnown && !attempted {
+		return
+	}
 	if !attempted {
-		// A pending cleanup-state probe alone does not prove that Close was
-		// attempted. On a terminal Next error this validator still owns the
-		// first cleanup attempt; only clean EOF may use an unmarked pending
-		// state as evidence that an earlier owner already crossed that boundary.
 		if err != nil {
 			return
 		}
@@ -1387,7 +1385,7 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 				// synthetic nil-but-pending marker. Non-validator leaves keep
 				// their marker for the caller's explicit Close boundary.
 				if nested, ok := it.inner.(*validatingTableIterator); ok &&
-					(nested.skipChildCloseOnce || hasTableIteratorCloseAttempted(nested)) &&
+					nested.skipChildCloseOnce &&
 					nested.pendingChildErr != nil {
 					if retryErr := retryTableIteratorEOFCleanup(nested, err); retryErr == nil {
 						// The bounded retry owns and completes the nested
