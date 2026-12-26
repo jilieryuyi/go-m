@@ -4327,7 +4327,7 @@
 
 ### P10-3599 — Preserve pending cleanup and terminal diagnostics across iterator Close retries (2026-12-26)
 
-- [x] Fix `localGroupStreamingIterator.Close` to publish the current retained-reservation refund error in `reservationReleaseErr`, so closed `Next` reports pending cleanup instead of masking it with a completed child-close diagnostic; clear the field on a successful retry.
+- [x] Fix `localGroupStreamingIterator.Close` to publish the current retained-reservation refund error in `reservationReleaseErr`, so closed `Next` reports pending cleanup instead of masking it with a completed child-close diagnostic; clear the field on a successful retry and invalidate the prior closed-Next snapshot after every explicit Close attempt.
 - [x] Fix `filterProjectDistinctTableIterator.Close` and `filterThenProjectDistinctTableIterator.Close` to include the persistent `terminalErr` in the refreshed Close result while leaving pending cleanup failures attempt-local.
 - [x] Reuse the existing regressions in `runtime/table_iterator_test.go`: `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics` and `TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies`; no test file added.
 - [ ] Run gofmt, the two focused tests, adjacent iterator/group lifecycle tests, and full `go test ./... -json -timeout=300s` on the exact updated main SHA. Go execution unavailable in this GitHub session; do not claim a pass. Ignore CI.
