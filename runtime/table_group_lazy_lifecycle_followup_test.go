@@ -45,6 +45,51 @@ func (it *groupSiblingRetryCloseIterator) tableIteratorCleanupPending() bool {
 	return it.calls == 1
 }
 
+func TestLocalGroupDoesNotPromoteEqualityOnlyRetryToReservationHistory(t *testing.T) {
+	equalityFailure := errors.New("Equality-only cleanup remains pending")
+	equalityRetry := &retryableEqualityCloseIterator{closeErr: equalityFailure}
+	state := &valueEqualityState{
+		pending: []valueEqualityPair{{rightTableIterator: equalityRetry}},
+	}
+	reservationContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	reservation := newRetainedByteReservation(reservationContext)
+	if err := reservation.Reserve(24); err != nil {
+		t.Fatalf("reserve LocalGroup checkpoint bytes: %v", err)
+	}
+	if !reservationContext.releaseBytes(24) {
+		t.Fatal("failed to inject retained reservation ledger deficit")
+	}
+	iterator := &localGroupStreamingIterator{
+		candidateEquality: state,
+		resourceContext: reservationContext,
+		retainedReservation: reservation,
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, equalityFailure) || !errors.Is(firstErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first Close=%v, want Equality and reservation cleanup diagnostics", firstErr)
+	}
+	if iterator.candidateEquality != state || iterator.retainedReservation != reservation {
+		t.Fatal("first Close lost retryable Equality or reservation ownership")
+	}
+	if err := reservationContext.consumeBytes(24); err != nil {
+		t.Fatalf("restore reservation ledger before retry: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("retry Close=%v, want successful Equality and reservation recovery without historical promotion", err)
+	}
+	if iterator.candidateEquality != nil || iterator.retainedReservation != nil ||
+		reservation.Bytes() != 0 || reservationContext.BytesConsumed() != 0 {
+		t.Fatal("successful retry retained Equality or reservation ownership")
+	}
+	if equalityRetry.calls != 2 {
+		t.Fatalf("Equality Close calls=%d, want 2", equalityRetry.calls)
+	}
+	if recovered := iterator.tableIteratorRecoveredCloseDiagnostic(); recovered != nil {
+		t.Fatalf("recovered diagnostic=%v, want nil for Equality-only retry", recovered)
+	}
+}
+
 func TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries(t *testing.T) {
 	completedFailure := errors.New("nested equality cleanup completed with diagnostic")
 	equalityRetryFailure := errors.New("nested equality sibling cleanup pending")
