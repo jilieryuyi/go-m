@@ -926,22 +926,22 @@ func TestTransferRetainedReservationsTraversesJoinGroupDistinctChain(t *testing.
 		callbackArgumentReservations: []*retainedByteReservation{leafCallback},
 	}
 	distinct := &distinctTableIterator{
-		inner: leaf,
-		seen: make(map[string]struct{}),
-		resourceReservation: distinctIndex,
-		pendingEquality: &valueEqualityState{pendingReservation: distinctComparer},
+		inner:                       leaf,
+		seen:                        make(map[string]struct{}),
+		resourceReservation:         distinctIndex,
+		pendingEquality:             &valueEqualityState{pendingReservation: distinctComparer},
 		callbackArgumentReservations: []*retainedByteReservation{distinctCallback},
 	}
 	group := &localGroupStreamingIterator{
-		inner: distinct,
+		inner:               distinct,
 		retainedReservation: groupRetained,
 	}
 	join := &streamJoinIterator{
-		left: group,
-		indexReservation: joinIndex,
-		matchTrackingReservation: joinMatchTracking,
+		left:                              group,
+		indexReservation:                  joinIndex,
+		matchTrackingReservation:          joinMatchTracking,
 		fallbackLeftKeyValuesReservation: joinFallbackKeys,
-		outputReservation: joinOutput,
+		outputReservation:                 joinOutput,
 	}
 
 	if err := transferTableIteratorRetainedReservations(join, destination); err != nil {
