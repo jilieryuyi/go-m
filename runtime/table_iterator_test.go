@@ -11993,7 +11993,7 @@ func TestFusedDistinctCloseAttemptStateIncludesDeferredChildBoundary(t *testing.
 
 func TestValidatingCloseAttemptStateIncludesDeferredChildBoundary(t *testing.T) {
 	validator := &validatingTableIterator{
-		inner:            &p103704NilClosePendingIterator{pending: true},
+		inner:             &p103704NilClosePendingIterator{pending: true},
 		skipChildCloseOnce: true,
 	}
 	if attempted, known := tableIteratorCloseAttemptState(validator); !attempted || !known {
