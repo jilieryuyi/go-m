@@ -6351,3 +6351,13 @@ User-provided failures were traced to current-main source and existing regressio
 - Commits: `f8213f3336c8746f4ee5196ba471670de44ad85d` (snapshot invalidation); `675b3f63b65718cb7587fc41a0a717e505f170f8` (comment).
 - Source readback checks: `{"localRefundStored":true,"closedSnapshotInvalidated":true,"bothFusedTerminalAggregate":true}`. Existing regression covers both pending and post-repair Next observations; no new test file.
 - Go tests and gofmt still not run here. CI ignored.
+
+
+### 2026-12-26 repeated iterator diagnostics report — verify tested revision
+
+- The newly supplied 231-failure summary repeats the same three assertions previously reported. Re-read current `main` source before changing implementation:
+  - `localGroupStreamingIterator.Close` assigns the current refund failure to `reservationReleaseErr`; `Next` passes that field to `tableIteratorClosedNextResult`. The current source also clears `closedResultErr` after each explicit Close attempt.
+  - Both fused iterator Close methods aggregate `it.terminalErr` with completed and pending cleanup diagnostics, and the existing regression checks that terminal error remains after a successful cleanup retry.
+- Current source blob SHAs: `runtime/table_group_lazy.go` = `4fe3849f850678a88a97ba47e7e0666d4ab10205`; `runtime/table_pipeline_fusion.go` = `b3741a8c8301f6dc1a37270df2d11b9cf87885a4`; existing test file = `8f9c7de58b016758258fbb1f33510af28f50c198`.
+- Latest main commit at this check: `0cc3f5e31da8f47b11f79c15fcf1af3130418560`. The reported behavior is inconsistent with the checked-in source at that revision; no speculative duplicate production patch was made. The local test run's HEAD/revision was not included, so it cannot yet be established whether it exercised these fixes.
+- Next verification must first confirm the tested checkout contains at least `07c2fc743814ee0b7041494b41085006de064746`, `eb1f2d8a7e0057f27790c96cadb197bed161e69f`, and the follow-up `f8213f3336c8746f4ee5196ba471670de44ad85d`; then rerun the two focused tests. Go tests and gofmt are not executable in this GitHub session; CI ignored.
