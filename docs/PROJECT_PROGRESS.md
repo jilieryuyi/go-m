@@ -1,3 +1,11 @@
+## 2026-12-26 — P10-3650: Capture recovered-marker provenance in existing regressions
+
+- [x] Confirmed the reported Distinct test uses direct `distinctTableIterator` / `projectDistinctTableIterator` builders and the retry assertion rejects both `ErrTableRetainedResourceCleanup` and the stale release text.
+- [x] Confirmed the Group regression invokes `localGroupStreamingIterator.Close` directly. Current Close return composition does not call the recovered-marker hook; that marker is produced by the parent-facing diagnostic accessor. The retry error must therefore be traced to a polluted terminal/completed field or a different tested source revision.
+- [x] Enriched the existing two failing assertions (no new test file) to print iterator concrete type/state, cached Close/terminal errors, refund history/current attempt, reservation owner/bytes, and aggregate context balance. This will identify exactly which stored field reintroduces the marker if the same failures reproduce on current main.
+- [ ] Run both focused regressions against the synchronized current-main SHA and use the new state dump to make the smallest field-level correction; then run adjacent retry tests and the full suite.
+- Status: 3/4 checkpoints complete (75%). Test instrumentation committed; production behavior intentionally unchanged until the diagnostic's source field is proven. CI ignored; GitHub-only environment cannot execute Go tests or gofmt.
+
 ## 2026-12-26 — P10-3649: Reconcile retry report with exact tested main revision
 
 - [x] Re-read the latest `main` implementation and the three reported regression tests. `distinctTableIterator.Close` and `projectDistinctTableIterator.Close` now return only the current `releaseState` attempt plus their completed upstream/terminal diagnostics; neither direct Close path invokes or appends `recoveredReservationCloseDiagnostic`.
