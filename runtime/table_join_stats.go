@@ -76,6 +76,7 @@ func CollectTableJoinStatistics(table *Table, relationName string, keyVectors []
 	}
 	var rows uint64
 	var scanErr error
+	cleanupRetries := 0
 	for {
 		if err := context.HostContext().Err(); err != nil {
 			scanErr = err
@@ -83,12 +84,31 @@ func CollectTableJoinStatistics(table *Table, relationName string, keyVectors []
 		}
 		row, ok, nextErr := iterator.Next(context)
 		if nextErr != nil {
+			var cleanupOnly joinCleanupOnlyError
+			if errors.As(nextErr, &cleanupOnly) || errors.Is(nextErr, ErrTableRetainedResourceCleanup) {
+				cleanupRetries++
+				if cleanupRetries > 64 {
+					scanErr = fmt.Errorf("table statistics EOF cleanup did not settle after %d retries: %w", cleanupRetries-1, nextErr)
+					break
+				}
+				// Cleanup-only EOF can coexist with a committed output tail
+				// (notably an outer Join's unmatched build rows). Continue
+				// reading that tail before attempting to finalize the cursor.
+				if tableIteratorHasPendingOutput(iterator) {
+					continue
+				}
+				if cleanupErr := retryTableIteratorEOFCleanup(iterator, nextErr); cleanupErr != nil {
+					scanErr = fmt.Errorf("table statistics EOF cleanup: %w", cleanupErr)
+				}
+				break
+			}
 			scanErr = nextErr
 			break
 		}
 		if !ok {
 			break
 		}
+		cleanupRetries = 0
 		if rows == ^uint64(0) {
 			scanErr = fmt.Errorf("table statistics row count overflow")
 			break
