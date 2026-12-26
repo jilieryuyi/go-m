@@ -581,3 +581,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Reconcile the user's test checkout with `main` commit `8b4f48d98ed8624b7442910948819f425cca29ba` (which includes source fix `a74fc7be7a68a0572903634f2c8c16c66522d8c6`). Capture local `git rev-parse HEAD` and `git rev-parse origin/main`, then rerun the exact compile command.
 - [ ] If the error persists at that exact HEAD, capture the complete local file around both declarations and inspect build tags/generated or duplicate workspace copies before changing production code again.
 - Progress: 6/7 checkpoints (86%); current remote main is statically verified to contain exactly one declaration per receiver. Runtime verification remains blocked by the mismatch between the supplied line numbers and current main; no Go test pass is claimed.
+
+
+#### P10-3774 follow-up — Reconfirm current main snapshot (2026-12-27)
+
+- [x] Re-read the branch API: current `main` HEAD is `16d335ae35ed920645d22173e3ee6562e9faa8c5`. This supersedes the stale `8b4f48d98ed8624b7442910948819f425cca29ba` snapshot recorded in the earlier reconciliation note.
+- [x] Re-fetched `runtime/table_pipeline_fusion.go` at blob `8c8fcc787f183f11c5013800db31b61db4014141`; each receiver still has exactly one `tableIteratorCleanupPending` method. The retained methods include child state/error, pending row/projection state, Distinct reservations/equality, and callback reservations.
+- [x] Reconfirmed that existing fused Distinct regression tests are already in `runtime/table_pipeline_fusion_test.go`; no duplicate test file or speculative source edit is warranted.
+- [ ] Local checkout reconciliation remains required: compare `git rev-parse HEAD` with `git rev-parse origin/main`, inspect `git status --short`, and run repository-wide `git grep` for the two receiver methods. If the checkout matches current main but compilation still reports duplicates, capture the actual compiled source/workspace/build inputs.
+- [ ] Run focused fused Distinct tests and the full local Go suite after reconciling the checkout. Ignore CI; no local test pass is claimed.
+- Progress: 2/4 checkpoints (50%) for this snapshot-reconciliation follow-up. GitHub source inspection only; no Go compiler, gofmt, or tests were run.
