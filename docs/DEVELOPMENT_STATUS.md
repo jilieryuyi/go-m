@@ -6410,3 +6410,11 @@ User-provided failures were traced to current-main source and existing regressio
 - P10-3597 implementation checkpoints are complete; gofmt, focused Go tests, adjacent lifecycle tests, and full `go test ./... -json -timeout=300s` remain unrun because this GitHub-only session cannot execute Go. No test pass claimed. CI ignored.
 
 - Follow-up regression extension: `TestNestedJoinRetainsFailedMaterializationRollbackToken` now asserts the returned NestedJoin error exposes `RetryableTableCleanupError`, retains the exact token after another failed retry, and completes the refund after the aggregate balance is restored.
+
+
+## 2026-12-26 continuation — terminal checkpoint and fused Distinct test corrections
+
+- Fixed `MemoryTableIncrementalExecutionCheckpointStore.saveCheckpointLocked` ordering: for an existing RunID, identity rebinding, revision transition, and terminal-run reopen fences now execute before validating the proposed run snapshot. This preserves the stable checkpoint-conflict error for a forged Pending snapshot whose tasks are still terminal.
+- Updated `TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies` to explicitly mark the two fused Distinct iterator families as cleanup-only on `Close` retry. This matches P10-3600 and the focused fused Distinct regression tests; production fused iterator behavior was not changed.
+- Commits: checkpoint source `141b290d670beb6ba4e6b158181367a4dcbb21c2`; iterator test contract `4346e45c375c901a460411fb4a2298aff69d975f`.
+- Current main before documentation commits: `4346e45c375c901a460411fb4a2298aff69d975f`. Tests and gofmt not run in this GitHub-only session. No pass claimed. CI ignored.
