@@ -1984,8 +1984,6 @@ func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
 		return hasTableIteratorCloseAttempted(it.outer) || hasTableIteratorCloseAttempted(it.nested)
 	case *groupLazyIterator:
 		return it.closeAttemptedFromNext || hasTableIteratorCloseAttempted(it.sourceIterator) || hasTableIteratorCloseAttempted(it.inner)
-	case *localGroupStreamingIterator:
-		return it.closeAttemptedFromNext || hasTableIteratorCloseAttempted(it.inner)
 	case *filterThenProjectDistinctTableIterator:
 		return it.skipChildCloseOnce || hasTableIteratorCloseAttempted(it.inner)
 	case *filterProjectDistinctTableIterator:
