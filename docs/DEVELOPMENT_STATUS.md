@@ -6451,3 +6451,10 @@ User-provided failures were traced to current-main source and existing regressio
 - Replaced all ten positional entries in `TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies` with keyed struct literals. The previous positional edit visibly contained trailing booleans, but the user's compiler continued to report the original arity error; keyed fields remove positional arity as a failure mode and make the two fused Distinct `closeExcludesTerminal: true` settings explicit. The other eight safely retain the zero-value `false`.
 - Source commit: `9ef50f9a98f886a72a81e442b995065a68301c94`. GitHub readback confirms the keyed builder table and both explicit fused settings.
 - Go tests and gofmt were not run in this GitHub-only session. This is a structural compile fix only; no build pass claimed. CI ignored.
+
+## 2026-12-26 continuation — Local Group lookahead ownership diagnostics (P10-3608 follow-up 12)
+
+- Re-audited localGroupStreamingIterator: chargeCandidate reserves the candidate row before refunding the upstream published-row token; after a group boundary, clearActiveGroup releases the completed group's rows/key vector while retaining the charged lookahead candidate. Once EOF is known with no lookahead, the final retained token is released as a whole.
+- Extended the existing runtime/table_group_retained_reservation_transfer_test.go failure diagnostic to report Group token bytes/owner, validator schema-index bytes/owner, resource context, and Group checkpoint flags. No new test file; the expected 24-byte lookahead assertion is unchanged.
+- Test diagnostic commit: 997f6b5affd3de444c3e7922dff77d599351f715; plan update commit: 9c861cc40cec03d6e5b59323459327e5813ba3a1.
+- Validation: Go compiler, gofmt, focused tests, and full Go tests were not run in this GitHub-only session. CI ignored; no test pass claimed. The exact failing byte split remains unknown until the diagnostic is produced by a local run.
