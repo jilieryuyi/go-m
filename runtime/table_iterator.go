@@ -1045,13 +1045,14 @@ func (it *validatingTableIterator) finish(err error) error {
 			return joinCleanupOnlyError{err: deferredCleanupErr}
 		}
 	}
-	if err == nil && it.skipChildCloseOnce && it.inner != nil {
+	if err == nil && it.inner != nil {
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 		if pending || stateErr != nil {
-			// The child already attempted Close during its own Next/EOF path.
-			// This finish call is still part of that same demand, not a distinct
-			// retry boundary. Keep the child attached and surface the pending
-			// cleanup marker; only a later explicit Close/Next may retry it.
+			// EOF must not detach a child that still owns cleanup, even when
+			// an adapter failed to propagate the Next-triggered Close marker.
+			// Retain the child and publish one cleanup-only boundary; a later
+			// explicit Close/Next is the only permitted retry.
+			it.skipChildCloseOnce = true
 			deferredCleanupErr = stateErr
 			if deferredCleanupErr == nil {
 				deferredCleanupErr = fmt.Errorf("%w: child cleanup remains pending", ErrTableRetainedResourceCleanup)
