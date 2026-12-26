@@ -4950,3 +4950,10 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Added `TestValidatingIteratorRetainsEOFChildWithoutCloseAttemptMarker` and its minimal child fixture in `runtime/table_iterator_test.go` (code/test commit `43e055c8b8c10e67922cbe33163c326a4bcef355`). It verifies cleanup-state alone is sufficient to prevent EOF detachment and that the next explicit Close retries and detaches exactly once.
 - P10-3721 also updated the Transform fixture to report `tableIteratorCleanupPending() == false` after successful Close. Therefore the earlier three-failure report must be checked against the latest main checkout before it is treated as a current regression; no new local result was supplied in this turn.
 - No local Go test/gofmt execution; CI ignored; no pass claimed.
+
+## 2026-12-26 — P10-3723: Make retryable Close fixtures report cleanup ownership
+
+- Updated `p1976RetryCloseIterator` in `runtime/table_iterator_test.go` (commit `9989f3de6b1db65c5cd3a63c0d19be10191c4465`) with an explicit cleanup-state method: true after the injected first Close failure and false after the successful retry. The test fixture now matches the production conservative-retention contract.
+- Verified on current main that `transientCacheReleaseRetryTableIterator` already reports cleanup complete after successful Close; the Transform assertion in the supplied run is therefore not consistent with the current source snapshot unless the local checkout differs or the behavior has another cause. Do not alter production detachment semantics without a current-HEAD reproduction.
+- Stream Join cancellation/EOF propagation remains unverified locally. The current `loadLeft` path returns a typed cleanup-only error on failed child EOF Close and preserves it for the next demand; require the exact local HEAD and focused rerun before making another state-machine change.
+- No local Go test/gofmt execution; CI ignored; no pass claimed.
