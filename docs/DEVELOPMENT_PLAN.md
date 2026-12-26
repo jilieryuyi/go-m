@@ -6070,4 +6070,13 @@
 - [x] Correct the exclusion contract: parent close caches contain the original failed refund cause, not a synthetic recovery marker. Distinct and LocalGroup reservation-specific hooks now return only the exact original refund-history error.
 - [x] Forward Distinct refund history through Project-Distinct, Filter-Project-Distinct, and Filter-Then-Project-Distinct fused iterator wrappers so the shared close helper can recognize recovered nested reservations.
 - [ ] Validate the fused iterator second-Close recovery marker and the two parent-cache regressions on the latest main SHA; then run adjacent cleanup tests and the full suite. CI ignored.
-- Status: implementation committed; static review complete. Go test/gofmt unavailable in this workspace; no test pass claimed.
+- Status: exact-cause filtering and fused forwarding committed; the supplied follow-up then exposed a direct-Close contract regression, tracked and corrected under P10-3628. Go test/gofmt unavailable in this workspace; no test pass claimed.
+
+
+### P10-3628 — Distinct successful refund retry returns clean Close (2026-12-26)
+
+- [x] Remove the synthetic “prior Distinct retained resource release recovered” error from `releaseState()`. Once the reservation token is released and no other cleanup is pending, direct Distinct and Project-Distinct Close now return nil.
+- [x] Preserve `resourceReleaseHistoryErr` and the narrow recovered-reservation hook so parent close helpers can still remove the original failed refund cause from cached historical diagnostics.
+- [x] Reuse the existing `TestDistinctIteratorCloseRetriesFailedResourceRefund` and `TestIteratorCloseRetriesChildAndLocalResourceIndependently/project-distinct-reservation` assertions; no new test file and no weakened assertions.
+- [ ] Run the supplied focused Distinct/parent-close regressions, adjacent cleanup tests, gofmt, and the full Go suite against the exact updated main SHA. CI ignored.
+- Status: source correction committed; static review only. Executable Go validation remains pending; no test pass claimed.
