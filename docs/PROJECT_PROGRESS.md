@@ -4216,3 +4216,5 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Fixed pre-canceled initial demand to close a fresh source iterator, without discarding a pre-existing retryable checkpoint.
 - Updated the fresh-context accounting test to recognize that source EOF closes its validator and releases its schema index cache; that cache is not a retained resource after EOF.
 - Commits: runtime `315b0d306bbe5440542c91c929c7a1e7366e351c`, tests `3d218062382f4e81629128e252838820afd0e2e8`. Go tests not run in this environment; CI ignored.
+
+- Resource-assertion refinement: `NewTable` already contains normalized rows; its source validator intentionally has no schema-index reservation and stays open with the lookahead row. Updated the test to assert `normalizeRows=false`, no index token, and an open source cursor. Test commit: `5702e64d4d4e78bfd28bfcd168e6db4687f929a8`.
