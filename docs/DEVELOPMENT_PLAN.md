@@ -1533,7 +1533,7 @@
 - [ ] 本地确认 first context 只保留 96-byte output schema；若仍有 128-byte 残留，根据 subtree 汇总进一步定位并修复。
 - [ ] 本地验证失败 context 只保留 96-byte output schema，retry context 能成功返回重命名行且不会重复消费 source。
 - [ ] 运行 RenameColumns/SelectColumns 相邻 budget、retry、close 测试及 Runtime/全仓 Go 测试；忽略 CI。
-- 状态：3/5（60%）。已在 transform source-row handoff 后清理 source subtree transient caches，并补充递归 reservation 诊断；本地失败路径尚未复测；本轮用户输出未包含递归诊断字段，且 TransformColumns 仍显示旧的 240-byte 期望，与 main 当前测试源码 233 不一致，需先确认本地工作树已同步 main。
+- 状态：4/6（66.7%）。已在 transform source-row handoff 后清理 source subtree transient caches、补充递归 reservation 诊断，并完成 231-byte 预算失败路径的静态所有权核算；本地失败路径与跨 context 重试仍未复测。
 
 #### P10-3525 — TransformColumns cancellation cache refund 与 Window Close identity（2026-12-26）
 - [x] 根据 TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches 的 361 vs 240 bytes，确认回调成功后取消时两层 schema cache 已由新增断言要求释放；额外 121 bytes 的实际 owner 仍待 callback-return 采样定位。
