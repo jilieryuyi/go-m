@@ -181,3 +181,12 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run the three latest failures and adjacent LocalGroup/Validating EOF retry suites locally; then gofmt and full `go test ./... -json -timeout=300s`.
 - [ ] Confirm previous equality/source retry cases still preserve completed Equality diagnostics and only retain refund history when source cleanup remains pending.
 - Progress: 3/5 checkpoints (60%); two source fixes committed, executable verification outstanding.
+
+
+### P10-3745 — Reachable nested EOF drain and strict source-vs-Equality refund classification (2026-12-27)
+
+- [x] Move nested synthetic handoff draining into the actual `finish(nil)` unknown-provenance/pending-state branch. The later cleanup-only branch cannot handle this fixture because the parent enters `finish` with `err == nil` and the earlier branch returns first.
+- [x] Before bounded retry, consume the nested validator's own skip/Next-close markers; after retry, verify the nested owner no longer retains cleanup before detaching it.
+- [x] Tighten LocalGroup refund-history promotion to `it.inner != nil` only. `pendingChildErr` can represent an independently retryable Equality failure, so it must not promote an unrelated reservation refund into generic recovery history.
+- [ ] Run focused nested EOF, LocalGroup refund retry, Equality-only retry, and completed Equality/source retry tests locally; then run gofmt and full suite.
+- Progress: 3/5 checkpoints (60%); reachability and classification corrections committed, test verification outstanding.
