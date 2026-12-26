@@ -1076,6 +1076,15 @@ func TestTableIteratorFinishPreservesNestedTerminalCause(t *testing.T) {
 				t.Fatalf("nested CloseError = %v, want only independent close error", got)
 			}
 			if lastN, ok := iterator.(*lastNTableIterator); ok {
+				if lastN.terminalErr != readErr {
+					t.Fatalf("LastN terminalErr = %v, want original read error %v", lastN.terminalErr, readErr)
+				}
+				if errors.Is(lastN.closeErr, readErr) {
+					t.Fatalf("LastN closeErr = %v, unexpectedly contains terminal read error", lastN.closeErr)
+				}
+				if errors.Is(lastN.pendingChildErr, readErr) {
+					t.Fatalf("LastN pendingChildErr = %v, unexpectedly contains terminal read error", lastN.pendingChildErr)
+				}
 				if got := lastN.Close(); !errors.Is(got, closeErr) || errors.Is(got, readErr) {
 					t.Fatalf("LastN Close = %v, want only independent close error", got)
 				}
