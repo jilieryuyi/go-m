@@ -4035,3 +4035,13 @@
 - [x] Add a regression in existing `runtime/table_join_reservation_test.go` using two independently-owned Join tokens; verify destination admission failure leaves both owners/balances unchanged and retry transfers both together.
 - [ ] Run focused Stream Join reservation tests and `go test ./...` locally against the exact main SHA. Go execution is unavailable in this GitHub-only session; no pass is claimed. CI ignored.
 - Status: 3/4 checkpoints complete (75%). Runtime execution remains pending.
+
+
+### P10-3568 — Make callback-argument reservation handoff atomic (2026-12-26)
+
+- [x] Audit the callback-only reservation transfer helper used by iterator retry paths.
+- [x] Replace sequential per-token transfers with the existing deduplicating, multi-owner atomic transfer transaction.
+- [x] Add a regression in the existing `runtime/table_reservation_test.go` covering two independent owners, duplicate token references, failed admission rollback, successful retry, and final release.
+- [ ] Run focused callback/reservation tests and `go test ./...` locally against the exact main SHA. Go execution is unavailable in this GitHub-only session; no pass is claimed. CI ignored.
+- [ ] Reconcile the three user-reported iterator failures after obtaining the test runner's exact SHA. Current main has different assertion text in the two fused Distinct tests and a different retry byte limit in the predicate-budget test.
+- Status: 3/5 checkpoints complete (60%). Runtime execution and reported-runner version alignment remain pending.
