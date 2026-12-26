@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -156,6 +157,13 @@ func TestJoinLazyPreservesSchemaAndRowsWhenExactlyOneInputIsEmpty(t *testing.T) 
 			for {
 				_, streamOK, streamErr := iterator.Next(NewEvaluationContext())
 				if streamErr != nil {
+					var cleanupOnly joinCleanupOnlyError
+					if errors.As(streamErr, &cleanupOnly) {
+						// EOF cleanup may be deferred by a nested validating
+						// iterator. The Join retains that child and requires a
+						// separate Next demand to retry the exact cleanup owner.
+						continue
+					}
 					_ = iterator.Close()
 					t.Fatalf("stream Join Next after %d rows: %v", streamRows, streamErr)
 				}
