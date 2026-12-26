@@ -4363,3 +4363,12 @@
 - [ ] Add failure-injection coverage in existing `runtime/table_materialize_reservation_rollback_test.go` and adjacent reservation tests, including repeated retry failure followed by success and `errors.Is/As` preservation.
 - [ ] Run gofmt, focused tests, adjacent operator lifecycle tests, and full `go test ./... -json -timeout=300s` on exact main SHA. GitHub-only session cannot execute Go; no pass claimed. Ignore CI.
 - Status: design resolved; implementation and verification pending.
+
+
+### P10-3600 verification gate — repeated duplicate-cause report (2026-12-26)
+
+- [x] Re-read the exact current-main implementations of both fused Distinct `fail` and `Close` paths plus the colocated regression assertions.
+- [x] Confirm both `Close` methods pass `nil` as the terminal argument to `aggregateTableIteratorClosedResult`; each also attempts to remove the terminal cause from retained child-close diagnostics before aggregation.
+- [ ] Obtain the exact commit SHA used by the reported `go test` run and compare it with current main before changing this code again. The supplied failure excerpt does not include the tested SHA; the current source cannot be reconciled with the reported duplicate from this excerpt alone.
+- [ ] Once the tested revision is aligned, rerun the two existing fused Distinct tests and then full `go test ./... -json -timeout=300s`; keep CI ignored.
+- Current checked main: `3a19721a384074d74b0bdc1144b9e23884b77f0f`. GitHub-only session cannot run Go tests or gofmt; no pass claimed.
