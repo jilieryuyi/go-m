@@ -1,3 +1,12 @@
+### P10-3809 — Traverse all iterator adapters when locating LocalGroup handoff (2026-12-27)
+
+- [x] Re-read the three reported failures and trace the Source.Next-error path through LocalGroup, fused Distinct, and the public validating iterator.
+- [x] Found a structural traversal gap: `hasLocalGroupNextCloseHandoff` and its consuming counterpart did not descend through deferred, group-lazy, last-N, transform-columns, or expand-table/list iterator adapters, although the shared close-attempt traversal already recognizes those ownership edges.
+- [x] Extended both helpers across the same adapter chain, including both branches of expand-table and both source/inner branches of group-lazy. This lets the fused owner see and consume the actual LocalGroup marker instead of entering a wrapped child Close a second time.
+- [ ] Run the three reported Group/Filter/Project/Distinct tests and adjacent wrapped-source cleanup retry tests.
+- [ ] Run go test ./... and record actual results. Ignore CI.
+- Progress: 3/5 checkpoints (60%). Code and plan committed; tests remain unverified in this environment.
+
 ### P10-3808 — Preserve LocalGroup handoff during fused Next unwind (2026-12-27)
 
 - [x] Recorded the supplied validation result: 264 failures remain; the three reported Group/Filter/Project/Distinct cases still fail.
