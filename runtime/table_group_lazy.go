@@ -33,6 +33,10 @@ type groupLazyIterator struct {
 	nodeID       string
 	closed       bool
 	closeAttemptedFromNext bool
+	// closeCallFromNext marks only the active Next-to-Close call; unlike the
+	// durable closeAttemptedFromNext marker, it cannot leak into explicit retries.
+	closeCallFromNext bool
+	lastCloseWasNext bool
 	closeErr         error
 	terminalErr      error
 	pendingChildErr  error
@@ -930,7 +934,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// a later call with a live context.
 		if !it.active && !it.hasCandidate && it.retainedReservation == nil &&
 			it.candidateEquality == nil && !tableIteratorHasRetryableNextError(it.inner) {
-			it.closeAttemptedFromNext = true
+			it.closeCallFromNext = true
 		if closeErr := it.Close(); closeErr != nil {
 				it.closeAttemptedFromNext = true
 				return Value{}, false, errors.Join(err, closeErr)
@@ -972,7 +976,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// can re-enter iterator lifecycle code, so assigning only after Close
 		// risks losing the primary terminal cause during that transition.
 		it.terminalErr = operationErr
-		it.closeAttemptedFromNext = true
+		it.closeCallFromNext = true
 		closeErr := it.Close()
 		it.closeAttemptedFromNext = true
 		// Close is allowed to update cleanup diagnostics, but it must never
@@ -1014,7 +1018,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		if err := it.releaseCandidateKeyReservation(); err != nil { return Value{}, false, err }
 	}
 	if it.done {
-		it.closeAttemptedFromNext = true
+		it.closeCallFromNext = true
 		if closeErr := it.Close(); closeErr != nil {
 			it.closeAttemptedFromNext = true
 			return Value{}, false, closeErr
@@ -1027,7 +1031,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		if err := it.pullCandidate(context); err != nil { return Value{}, false, err }
 		if !it.hasCandidate {
 			it.done = true
-			it.closeAttemptedFromNext = true
+			it.closeCallFromNext = true
 		if closeErr := it.Close(); closeErr != nil {
 				it.closeAttemptedFromNext = true
 				return Value{}, false, closeErr
@@ -1098,7 +1102,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// EOF is already known: release the source before returning the final
 		// group. A close failure is reported on the following Next/Close so the
 		// successfully computed final row is not lost.
-		it.closeAttemptedFromNext = true
+		it.closeCallFromNext = true
 		_ = it.Close()
 		it.closeAttemptedFromNext = true
 	}
@@ -1153,7 +1157,8 @@ func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
 
 func (it *localGroupStreamingIterator) Close() error {
 	wasDeferredChildClose := it.deferredChildCloseOnce
-	wasCloseAttemptedFromNext := it.closeAttemptedFromNext
+	wasCloseCallFromNext := it.closeCallFromNext
+	it.closeCallFromNext = false
 	it.closeAttemptedFromNext = false
 	// The first explicit Close may have been consumed solely to defer a
 	// child that already closed itself from Next. On the following explicit
@@ -1162,10 +1167,14 @@ func (it *localGroupStreamingIterator) Close() error {
 	if wasDeferredChildClose {
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	}
+	// Remember the provenance of the close whose diagnostics a later closed
+	// Next may publish. The next explicit Close must not inherit this bit.
+	it.lastCloseWasNext = wasCloseCallFromNext
 	firstAttempt := !it.closed
 	// A closed-Next snapshot is an externally published cleanup diagnostic.
 	// Preserve its historical refund classification across an explicit retry.
-	if it.closedResultErr != nil && it.reservationReleaseEverFailed && !wasCloseAttemptedFromNext {
+	if it.closedResultErr != nil && it.reservationReleaseEverFailed &&
+		it.pendingChildErr != nil && !it.lastCloseWasNext {
 		// An explicit Close followed by closed Next publishes a durable
 		// refund diagnostic. A Next-triggered Close is different: its caller
 		// receives the completed row first, and the later closed-Next snapshot
