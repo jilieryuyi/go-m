@@ -1,3 +1,10 @@
+### P10-3719 — Expand optional missing nested-column continuation (2026-12-26)
+
+- [x] Add a regression with an omitted optional nested-table field followed by a valid nested table row.
+- [x] Assert the missing optional row is skipped and the subsequent row is emitted with its expanded value.
+- [ ] Run the focused Expand tests and adjacent iterator lifecycle regressions on the latest main checkout.
+- Status: 2/3 checkpoints (67%). The optional-absence branch now has direct continuation coverage; Go execution remains pending.
+
 ### P10-3718 — Verify NestedJoin synthesized outer values (2026-12-26)
 
 - [x] Assert unmatched-left rows retain a concrete left key while their nested right table is empty.
