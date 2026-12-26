@@ -6936,3 +6936,10 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Normalized import indentation in the two instrumented test files. No production behavior change and no new test file.
 - Targeted Go tests and gofmt remain unrun in this GitHub-only session; CI ignored and no pass claimed.
 - Follow-up 142 instrumentation coverage: 3/5 complete; exact-HEAD execution pending.
+
+
+## 2026-12-26 — P10-3609: recovered Group cleanup diagnostics
+
+- Updated LocalGroup explicit Close retry semantics: once the reservation is successfully refunded, retain only a stable `ErrTableRetainedResourceCleanup` history marker; do not replay the resolved byte-balance error or resolved child/source attempt errors.
+- Updated the GroupLazy close-failure fixture to explicitly report no pending cleanup. The parent can now drop the completed child reference while retaining its Close diagnostic for repeated closed Next.
+- The changes address the three newly reported assertions at the state-contract level. Focused tests, adjacent lifecycle tests, gofmt, and full suite have not been run in this environment. CI ignored; no pass claimed.
