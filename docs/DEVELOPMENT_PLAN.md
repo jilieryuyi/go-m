@@ -1,3 +1,10 @@
+### P10-3674 — Restore LocalGroup close provenance fields (2026-12-26)
+
+- [x] Trace the reported undefined selectors to the `localGroupStreamingIterator` declaration; similarly named fields existed on a different iterator type, not this struct.
+- [x] Add the missing per-LocalGroup invocation marker `closeCallFromNext` and published-snapshot marker `lastCloseWasNext`, keeping the existing durable `closeAttemptedFromNext` field distinct.
+- [ ] Run gofmt, compile `./runtime`, then rerun the three focused cleanup regressions and full Go suite against the exact main SHA.
+- Status: 2/3 checkpoints (66.7%). Source committed; local Go execution unavailable. No test pass claimed. CI ignored.
+
 ### P10-3673 — Align nested LocalGroup cleanup retry and recovered diagnostics (2026-12-26)
 
 - [x] Reconcile the three supplied failures with the current-main implementations and existing regression tests; keep coverage in the existing Group/iterator test files.
