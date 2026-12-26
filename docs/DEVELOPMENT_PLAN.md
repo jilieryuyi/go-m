@@ -292,7 +292,9 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Verify the latest commit only appends the P10-3753 reconciliation record; no subsequent source change removed the missing-return repair.
 - [x] Inspect existing regression coverage in `runtime/table_iterator_test.go`: nested Validating EOF retry, explicit retained-child retry, unknown Close-attempt provenance, and nested ownership detachment are already grouped in the existing test file; no additional test file is needed for this module.
 - [ ] Obtain the user's local `git rev-parse HEAD`, `git status --short`, and actual source lines around `validatingTableIterator.finish`; reconcile with remote main while preserving uncommitted changes.
-- [ ] Once local source is confirmed at the current main snapshot, run `go test ./runtime -run '^
+- [ ] Once local source is confirmed at the current main snapshot, run `go test ./runtime -run '^ run the focused Validating EOF and LocalGroup refund-recovery tests, adjacent runtime cleanup tests, and full `go test ./... -json -timeout=300s`.
+- [ ] Ignore CI results; record only local test output. Do not alter iterator retry semantics until local/remote source identity and package compilation are established.
+- Progress: 4/7 checkpoints (57%); remote source audit and static regression-coverage review complete, local checkout reconciliation and executable verification pending.
 `; then run the focused Validating EOF and LocalGroup refund-recovery tests, adjacent runtime cleanup tests, and full `go test ./... -json -timeout=300s`.
 - [ ] Ignore CI results; record only local test output. Do not alter iterator retry semantics until local/remote source identity and package compilation are established.
 - Progress: 4/7 checkpoints (57%); remote source audit and static regression-coverage review complete, local checkout reconciliation and executable verification pending.
