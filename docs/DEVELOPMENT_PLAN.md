@@ -1478,7 +1478,9 @@
 - [x] 修复 EOF cleanup-only 重试卡死：`deferChildCloseAfterAttempt` 在已有 `pendingChildErr` 时不再重置 `skipChildCloseOnce`，确保父层下一次独立 Close 能真正到达 child；`validatingTableIterator.next` 仅在 EOF 且 cleanup-state 仍 pending 时显式补做一次 Close retry，成功后清除延迟标记。
 - [x] 补齐窗口与视图迭代器的 cleanup-state 透传：Window、LastN、Condition、RemoveLastN、Table.View 和 FromRecords 均能显式报告仍持有的 child/source 或缓冲资源；窗口/视图 Close 改为通过 `closeTableIteratorOnceAttempt` 保留可重试 child，避免失败后提前丢弃所有权。
 - [x] 扩展现有 `TestIteratorWrappersRetainAndRetryFailedChildClose`，覆盖 Window、LastN、Condition、RemoveLastN、Table.View，并断言失败 Close 后 cleanup pending、成功重试后 cleanup complete；未新建测试文件。
+- [x] 补齐行变更/重排迭代器的 cleanup-state：MatchingRows 和 RemoveRows 保留 retryable child Close 诊断并在后续 Close 重试，ReverseRows 显式报告 child、reservation、source-row 与缓冲区仍被持有的状态。
+- [x] 将 `TestIteratorWrappersRetainAndRetryFailedChildClose` 扩展至 MatchingRows、RemoveRows、ReverseRows；新增 FromRecords source-release 状态测试，仍集中在现有 `table_iterator_test.go`。
 - [ ] 继续审查其余透明包装器的 cleanup-state 透传，逐类确认 Close 后的 child/resource 所有权；不以缺少接口的保守 pending 作为最终实现。
 - [ ] 在用户本地同步最新 main 后运行三个失败用例，确认 EOF retry 返回 clean EOF，FullOuter 在 Close retry 后恢复 RightTail，match reservation fault injection 在预期阶段失败。
 - [ ] 运行相邻 EOF probe close retry、right/full outer tail、reservation refund 定向测试；随后运行 Runtime 与 `go test ./... -json -timeout=300s`。仅采信本地结果，忽略 CI。
-- 状态：10/13（76.9%）。Join EOF cleanup retry 已补上嵌套 validator 的 Close 重试；pending-output 测试已调整为符合 Join 保留 lazy payload thunk 的契约；修复 transient normalization budget failure 下 schema index 的保留与 pending-row 跨 context 转移；本轮补齐窗口/视图迭代器 cleanup-state 透传和 Close retry，并扩展现有回归测试。其余透明包装器审查及本地 Go 测试仍未完成，不声称通过。
+- 状态：12/15（80%）。Join EOF cleanup retry 已补上嵌套 validator 的 Close 重试；pending-output 测试已调整为符合 Join 保留 lazy payload thunk 的契约；修复 transient normalization budget failure 下 schema index 的保留与 pending-row 跨 context 转移；本轮补齐窗口/视图、行变更与重排迭代器的 cleanup-state 透传和 Close retry，并扩展现有回归测试。其余透明包装器审查及本地 Go 测试仍未完成，不声称通过。
