@@ -1,3 +1,11 @@
+## 2026-12-26 — P10-3689: Remove obsolete Close snapshot provenance state
+
+- [x] Repository-wide code search and local source inspection found `lastCloseWasNext` had no read sites: it was declared on both lazy-group and LocalGroup iterator state, and LocalGroup only assigned it.
+- [x] Removed the dead fields and assignment so cleanup retry behavior is governed by the active `closeCallFromNext` marker and explicit retry state, not stale snapshot provenance metadata.
+- [x] Reworded the LocalGroup reservation-classification comment to describe the actual sticky recovery rule rather than the removed closed-Next snapshot behavior.
+- [ ] Run `gofmt` and the focused LocalGroup / fused pipeline regression tests, followed by `go test ./... -json -timeout=300s` on a Go runner. Ignore CI.
+- Status: 3/4 checkpoints complete (75%). This change is a state cleanup based on repository-wide reference inspection; no Go tests were executed and no passing result is claimed.
+
 ## 2026-12-26 — P10-3688: Reconcile fused pipeline EOF and terminal-error retry paths
 
 - [x] Re-read the two P10-2326/P10-2327 integration fixtures and the adjacent Group → Filter → Project → Distinct terminal-close fixture against the committed ownership changes.
