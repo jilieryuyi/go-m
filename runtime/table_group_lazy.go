@@ -1141,17 +1141,14 @@ func (it *localGroupStreamingIterator) tableIteratorRecoveredCloseDiagnostic() e
 }
 
 func (it *localGroupStreamingIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
-	if it.retainedReservation != nil || !it.reservationReleaseEverFailed {
+	if it.retainedReservation != nil || !it.reservationReleaseEverFailed || !it.reservationRecoveryDiagnosticRequired {
 		return nil
 	}
 	// Parent owners may have cached either the original failed refund attempt
 	// or the stable recovery marker returned by a later Close retry. Exclude
 	// both reservation-only diagnostics when this Group is detached, while
 	// leaving independent completed child/Equality diagnostics untouched.
-	if it.reservationRecoveryDiagnosticRequired {
-		return errors.Join(it.reservationReleaseHistoryErr, it.recoveredReservationReleaseDiagnostic())
-	}
-	return it.reservationReleaseHistoryErr
+	return errors.Join(it.reservationReleaseHistoryErr, it.recoveredReservationReleaseDiagnostic())
 }
 
 func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
@@ -1160,12 +1157,13 @@ func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
 
 func (it *localGroupStreamingIterator) Close() error {
 	wasCloseCallFromNext := it.closeCallFromNext
+	wasNextClose := it.closeAttemptedFromNext
 	it.closeCallFromNext = false
 	it.closeAttemptedFromNext = false
 	// A Next-triggered child Close is already the first cleanup attempt.
 	// The first caller-issued Close is the retry boundary, so clear descendant
 	// provenance before traversing the retained source owner below.
-	if !wasCloseCallFromNext && it.inner != nil && hasTableIteratorCloseAttempted(it.inner) {
+	if !wasCloseCallFromNext && !wasNextClose && it.inner != nil && hasTableIteratorCloseAttempted(it.inner) {
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	}
 	firstAttempt := !it.closed
@@ -1276,7 +1274,13 @@ func (it *localGroupStreamingIterator) Close() error {
 	// A child that still owns cleanup keeps its failure attempt-local so a
 	// later retry can succeed; a completed cleanup diagnostic is permanent.
 	if it.inner != nil {
-		if wasCloseCallFromNext && hasTableIteratorCloseAttempted(it.inner) {
+		if wasNextClose && !wasCloseCallFromNext {
+			// The source Close already ran while Next was publishing its
+			// terminal error. The first caller Close consumes LocalGroup's
+			// boundary but must not invoke the source a second time; leave the
+			// retained source attached for the following explicit retry.
+			childCleanupErr = errors.Join(childCleanupErr, it.pendingChildErr)
+		} else if wasCloseCallFromNext && hasTableIteratorCloseAttempted(it.inner) {
 			// A descendant may have closed itself while this Next was reaching
 			// EOF or propagating a source error. Do not consume the caller's
 			// first explicit-Close deferral boundary from inside that same Next.
