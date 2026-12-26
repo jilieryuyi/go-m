@@ -1,3 +1,11 @@
+### P10-3690 — Restore EOF cleanup diagnostics and traverse view-owned retry chains (2026-12-26)
+
+- [x] Keep a pending child attached across clean EOF while publishing ErrTableRetainedResourceCleanup when the child exposes pending ownership but no operation error.
+- [x] Include tableViewIterator in the owned-child Close-attempt provenance walk so TransformRows retries can clear stale markers through view adapters.
+- [x] Keep concurrent terminal-publication waiters on the stable producer diagnostic even when their serialized cleanup retry returns an attempt-local error.
+- [ ] Verify the three reported regressions, the repeated EOF source-close retry test, adjacent Table.View/TransformRows/validating-iterator retry tests, then the full local Go suite. Ignore CI.
+- Status: 3/4 checkpoints (75%). Source changes committed; local Go execution/gofmt still requires a Go-capable environment. No test pass claimed.
+
 ### P10-3689 — Preserve pending child Close ownership while unwinding clean EOF (2026-12-26)
 
 - [x] Reproduce the ownership mismatch from the existing TestValidatingIteratorDefersNextTriggeredChildCloseWithoutDetaching fixture: finish(nil) must not invoke a second child Close when the child already attempted Close and still owns cleanup.
