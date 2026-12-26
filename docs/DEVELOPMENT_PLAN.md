@@ -1,3 +1,11 @@
+### P10-3699 — Centralize Materialize EOF cleanup draining (2026-12-26)
+
+- [x] Recheck the persistent temporal conversion cleanup diagnostic against both Materialize EOF exits: cleanup-only Next errors and a clean `ok=false` result after an adapter has already performed its own EOF transition.
+- [x] Extract one bounded EOF cleanup routine that issues distinct Close attempts, probes retained ownership after every attempt, tolerates superseded attempt-local failures only when a later retry succeeds, and preserves completed Close/state diagnostics.
+- [x] Route both EOF exits through the same cleanup routine; keep the deferred Close as a final safety net rather than relying on it as the only retry.
+- [ ] Run focused temporal conversion tests, the nested EOF retry regression, adjacent iterator cleanup tests, and the full local Go suite. Ignore CI.
+- Status: 3/4 checkpoints (75%). Source committed; executable verification pending.
+
 ### P10-3698 — Drain multi-layer deferred cleanup at Materialize EOF (2026-12-26)
 
 - [x] Re-trace the remaining temporal conversion failures through the exact lazy shape: the source validator can retain a failed EOF Close, the Transform adapter propagates the cleanup-only marker, and the outer validator may itself defer its child Close.
