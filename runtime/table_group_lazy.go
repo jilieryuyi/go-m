@@ -1084,7 +1084,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 // iterator should not turn that recovered, now-complete child cleanup into a
 // permanent failure of the whole pipeline Close.
 func (it *localGroupStreamingIterator) recoveredReservationReleaseDiagnostic() error {
-	if it.retainedReservation != nil || it.reservationReleaseErr != nil || it.reservationReleaseHistoryErr == nil {
+	if it.retainedReservation != nil || it.reservationReleaseHistoryErr == nil {
 		return nil
 	}
 	return fmt.Errorf("%w: prior group retained reservation release recovered", ErrTableRetainedResourceCleanup)
