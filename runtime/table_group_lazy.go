@@ -1036,5 +1036,9 @@ func (it *localGroupStreamingIterator) Close() error {
 	// clear the pending diagnostic while preserving completed child-close
 	// diagnostics in closeErr.
 	it.reservationReleaseErr = reservationCleanupErr
+	// An explicit Close is a new cleanup attempt. Invalidate any closed-Next
+	// snapshot produced by the previous attempt so Next observes the current
+	// pending-refund state (or the stable historical diagnostics after repair).
+	it.closedResultErr = nil
 	return errors.Join(it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
 }
