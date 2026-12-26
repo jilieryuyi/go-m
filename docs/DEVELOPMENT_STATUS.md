@@ -6297,3 +6297,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Rechecked `materializeWithReservationAndStats`: on failed materialization it attempts rollback; if the refund itself fails, it deliberately returns the still-live reservation token alongside the error. The existing `TestMaterializePreservesReservationWhenRollbackRefundFails` proves this contract.
 - Identified seven internal call sites in `runtime/table.go` that immediately return on a materialization error; audit whether each preserves/retries a non-nil rollback token rather than dropping its ownership. NestedJoin has two independent materializations and must account for a failed right-side acquisition as well as the already-owned left snapshot.
 - No production change made in this audit step. P10-3597 tracks the call-site ownership fix and colocated regression coverage; local Go execution unavailable and CI ignored.
+
+
+## 2026-12-26 continuation — Iterator wrapper Close retry regression correction
+
+- Investigated the reported 235-failure run's three retained-child failures in matching-rows, remove-rows, and reverse-rows subtests. The first post-failure inspection switch covered all wrappers, but the post-success-retry switch omitted exactly those three concrete types. Because the local `retained` variable was not reset, it still held the child pointer from the first inspection and produced a false failure.
+- Verified `closeTableIteratorOnceAttempt` sets the wrapper's owned child pointer to nil when child Close succeeds. Added the three missing type cases to the second switch in the existing `runtime/table_iterator_test.go`; no production behavior changed and no new test file was added.
+- User-reported run: 235 failing tests, with the three retained-child reports among the retained excerpt. This correction addresses those three assertions only; it does not imply the other 232 failures are resolved. Local gofmt/focused/full Go tests were not run in this GitHub session. CI ignored.
+- P10-3598: 3/4 (75%), pending exact-main local verification.
