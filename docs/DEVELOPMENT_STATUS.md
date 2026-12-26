@@ -5864,3 +5864,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - 静态复核 `runtime/table_iterator.go`：`distinctTableIterator.Close` 每次显式调用都会重新执行 `releaseState`；成功退款会清空 `resourceReservation` 并将 `resourceReleaseErr` 置空，`cacheTableIteratorResult` 在新 attempt 无错误时也会清除旧快照。因此当前失败不能简单归因于 Distinct 不重试；需要 observer 证明 retry 时该 token 的真实 `before/after/err`，或确认错误来自上层缓存的旧诊断。
 - 未改生产退款顺序、token 所有权或测试断言。需要用户贴出从首次 `reservation Release phase=` 到 retry 结束的完整日志（不要只贴最后的 Close 错误）。
 - 本会话仅远程回读与静态审查；未运行 gofmt 或 Go 测试，CI 忽略。
+
+
+## 2026-12-26 continuation — make per-token refund trace survive test-output truncation
+
+- 复核用户上轮输出：observer 已安装，但前置的逐层 iterator budget 日志、嵌套 CountRows 日志、完整 reservation tree 快照和首次 Close 字段快照占据大量输出，用户提供的摘录在真正关键的 `reservation Release phase=` 之前被截断。
+- 精简现有 `TestJoinDistinctGroupCloseRetriesAllReservationRefunds`：该用例改为直接执行 iterator-owned Next，不再输出逐层 budget observer；嵌套 CountRows observer 改为 no-op；前/后账本快照只输出汇总 ledger 行；移除首次 Close 的冗长 wrapper 字段树。跨两次 Close 的 token Release observer 与 retry 后诊断仍保留。
+- 修改仅作用于该目标回归用例的诊断输出，不改生产逻辑、token 生命周期或断言；其他相邻测试的 budget trace 保留。
+- 提交：`294591ff`（初始输出精简）、`bd7ef84b` 与 `66ce8053`（收窄到目标测试并恢复相邻测试原有诊断）。
+- 下一步：用户同步最新 main，运行定向测试并提供所有 `reservation Release phase=` 行；本轮未运行 gofmt/Go tests，CI 忽略。
