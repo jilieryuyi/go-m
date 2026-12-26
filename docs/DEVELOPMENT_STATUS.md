@@ -5945,3 +5945,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - 已在 `runtime/table_stats.go` 为 `conditionTableIterator` 增加透明递归，仅继续读取 `it.inner`，不改变 terminal error 或 Close 调用行为。提交 `1463a675567debcd17a8aa901f4d7d4d7b0c0167`。
 - 这是静态 wrapper-coverage 补齐，尚未有用户提供的 Condition 专项失败日志；必须通过本地回归验证，不能视为已证实的用户故障修复。
 - 未运行 Go tests、gofmt、race 或 vet；CI 忽略。
+
+## 2026-12-26 continuation — predicate admission and cleanup ownership
+
+- 用户报告 247 个失败中的三项：`TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback`（bytes consumed 152，期望 0）、`TestValidatingIteratorTransfersSchemaOnNormalizedRowRetry`（schema token 未转移）、`TestWindowFilterProjectPreservesSourceAndCloseErrorChain`（CloseError 为空）。用户未提供本地 HEAD，以下修复基于当前远端 main 源码与相应测试断言。
+- `runtime/table_iterator.go`：fused Filter 之前在读取 source row 后才通过 callback helper 申请 predicate tuple，导致预算不足时 source 可能已推进并留下 retained bytes。现改为首次 predicate tuple 在 source Next 前预留，后续 predicate 各自在进入 callback 前预留；未进入 callback、source 失败/EOF 时回滚 pending token，进入 callback 后转为已提交 reservation。pending token 也加入跨 context transfer 和 Close cleanup。提交 `046f2670`、`7d29d613`。
+- `runtime/table_iterator.go`：恢复正常 normalized pending-row handoff 中 schema index 随 row 转移；同时保留“目的 context 曾拒绝过原子 transfer”这一状态，后续成功重试只移动 row token、schema cache 留在 origin，避免破坏 `TestValidatingIteratorRetriesRejectedPendingRowTransfer` 的失败后重试约束。提交 `046f2670`、`1f8719ca`。这使直接成功 handoff 与拒绝后重试走不同所有权路径。
+- `runtime/table_transform_columns_iterator.go` / `runtime/table_iterator.go` / `runtime/table_stats.go`：根因是 SelectColumns 在 Close 时 detach child，把 child aggregate 缓存到自己的 `closeErr`；此前 nested stats walker 只递归 `inner`，child 已 nil 时丢失 wrapper 自己缓存的错误。`finish` 现在在 Close 前捕获稳定的 innermost read cause；stable terminal walker 在 child detached 后回退到该 cause；nested stats walker 检查 SelectColumns 的缓存 `closeErr` 并剥离 read cause，保留独立 close cause。提交 `1ccbc248`、`4a56aa60`、`351f0acb`。
+- 本轮未运行 Go tests、gofmt、race 或 vet；不能宣称上述测试已通过。CI 忽略。最新代码与文档均在 main。
