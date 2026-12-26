@@ -1,3 +1,13 @@
+## 2026-12-26 — P10-3639: Strengthen recovered-refund retry regression assertions
+
+- Reviewed the P10-3638 fix against the existing focused tests on current `main`. The LocalGroup regression already requires a nil result after a repaired refund; the Distinct/ProjectDistinct table-driven regression also requires the original upstream Close error to remain.
+- Strengthened the existing Distinct/ProjectDistinct assertion to reject both the recovered-refund message and any remaining `ErrTableRetainedResourceCleanup` classification after a successful refund retry. This protects the semantic contract rather than depending only on rendered error text.
+- Reused `runtime/table_iterator_test.go`; no new test file.
+- Commit: `c2d3af86c62851079981c079532a5f9e78d1c317`.
+- P10-3639: test assertion change 1/1 (100%); focused tests, gofmt, and full `go test ./...` not executed in this GitHub-only session. CI ignored.
+- P10-3638 implementation remains committed; runtime verification is still pending. Do not interpret the prior user-reported 267 failures as a result for this updated HEAD.
+- Next: obtain a local test run against the latest main SHA; if focused regressions pass, continue with the newest failing cases from that exact checkout. Avoid speculative broad cleanup changes without a fresh failure signature.
+
 ## 2026-12-26 — P10-3638: Keep recovered refund history out of direct Close results
 
 - Reproduced both reported contracts against current-main source and existing regressions: LocalGroup's direct Close appended a stable "prior group retained reservation release recovered" marker after the token had been released; Distinct and ProjectDistinct appended a "retained resource release recovered" marker alongside an independent, completed upstream Close error.
