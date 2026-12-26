@@ -4824,3 +4824,10 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Strengthened P10-3698 with an ownership-chain test: materialized Table → validating iterator → ExpandTableColumn. The regression checks that the parent releases and detaches the validating wrapper on its first Close after the slice leaf releases its rows.
 - Reused runtime/table_expand_table_column_nested_eof_cleanup_test.go; no new test file. Existing three reported M-source tests remain end-to-end coverage.
 - Workstream progress: 3/4 checkpoints (75%); Go execution pending in a local Go environment. Overall project estimate unchanged; CI ignored.
+
+
+## 2026-12-26 — P10-3705: Avoid stale cleanup-only EOF after successful drain
+
+- Corrected validating EOF finalization so a successful retry clears the temporary retained-cleanup marker as well as the pending owner state. Without this, the iterator could release all resources and still return a cleanup-only EOF error.
+- Reused the existing nested-validator retry regression (two failed Close attempts, then success); no new test file.
+- Workstream progress: 3/4 checkpoints (75%); local Go execution and gofmt remain pending. Whole-project estimate unchanged; CI ignored.

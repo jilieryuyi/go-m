@@ -6570,3 +6570,12 @@
 - [x] Assert the first parent Close detaches the validating child and reports no pending cleanup. This exercises the actual ownership chain fixed by P10-3698, rather than testing the slice leaf in isolation.
 - [ ] Run gofmt, the focused Expand nested EOF tests, the three reported M-source NestedJoin/Expand cases, and go test ./... -json -timeout=300s on the exact resulting main SHA. Ignore CI.
 - Status: 3/4 checkpoints complete (75%). Integration-level ownership regression committed; Go execution remains pending.
+
+
+### P10-3705 — Clear superseded EOF cleanup marker after successful retry (2026-12-26)
+
+- [x] Trace a stale cleanup-only EOF result in validatingTableIterator.finish(nil): the branch that successfully drained deferred child cleanup cleared pending ownership but retained the temporary ErrTableRetainedResourceCleanup marker.
+- [x] Clear that attempt-local marker when retryTableIteratorEOFCleanup succeeds, allowing the completed EOF to return cleanly instead of reporting a false cleanup failure after resources have been released.
+- [x] Reuse the existing TestValidatingIteratorRetriesDeferredChildCleanupAtEOF regression, which forces two failed Close attempts followed by a successful third attempt and requires clean EOF.
+- [ ] Run the focused validator regression, all three reported NestedJoin/Expand tests, adjacent cleanup tests, and full go test ./... -json -timeout=300s. Ignore CI.
+- Status: 3/4 checkpoints (75%). Source fix committed; Go execution remains pending in a local Go environment.

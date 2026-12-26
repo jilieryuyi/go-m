@@ -7246,3 +7246,11 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - This complements P10-3698's slice-leaf state test and the existing M-source NestedJoin/Expand integration cases. No new test file.
 - Validation remains static only; gofmt and Go tests unavailable in this session. CI ignored.
 - P10-3699: 3/4 checkpoints (75%); exact-HEAD Go validation pending.
+
+
+## 2026-12-26 — P10-3705: Drop stale EOF cleanup marker after successful retry
+
+- Found a false-positive EOF cleanup diagnostic: validatingTableIterator.finish(nil) initialized deferredCleanupErr before retrying a pending child, then left that marker non-nil after retryTableIteratorEOFCleanup had successfully detached the child.
+- Cleared the temporary marker on successful retry. The existing TestValidatingIteratorRetriesDeferredChildCleanupAtEOF already exercises two failed attempts followed by success and asserts clean EOF; reused it rather than adding another test file.
+- Validation: static source review only; gofmt and Go tests unavailable in this GitHub-only session. CI ignored.
+- P10-3705: 3/4 checkpoints (75%); exact-HEAD Go verification pending.

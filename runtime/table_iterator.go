@@ -1044,6 +1044,10 @@ func (it *validatingTableIterator) finish(err error) error {
 			// here, before publishing a cleanup-only EOF marker.
 			deferredCleanupErr = fmt.Errorf("%w: child cleanup remains pending", ErrTableRetainedResourceCleanup)
 			if retryErr := retryTableIteratorEOFCleanup(it.inner, deferredCleanupErr); retryErr == nil {
+				// The initial retained-cleanup marker is attempt-local. Once
+				// the retry drains the child ownership chain, do not publish
+				// that superseded marker as a cleanup-only EOF error.
+				deferredCleanupErr = nil
 				it.skipChildCloseOnce = false
 				it.pendingChildErr = nil
 				clearTableIteratorCloseAttemptedFromNext(it.inner)
