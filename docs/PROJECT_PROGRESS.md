@@ -1,3 +1,13 @@
+## 2026-12-26 — P10-3687: Clear fused Close deferrals and retain refund recovery classification
+
+- [x] Used the three supplied failures to revisit the actual composed iterator path rather than relying on the previous isolated LocalGroup trace.
+- [x] Fixed `clearTableIteratorCloseAttemptedFromNext` to clear `skipChildCloseOnce` on both fused Filter/Project/Distinct owners before recursing. These owners had their own one-shot deferral state, so clearing only validating wrappers left the fused pipeline skipping the next explicit child Close.
+- [x] Made LocalGroup reservation recovery classification sticky when a prior refund failure coexists with a pending child diagnostic across an explicit Close retry. The classification no longer depends on a closed-Next snapshot provenance bit or on child ownership handles still being present after retry processing.
+- [x] Kept completed Equality diagnostics in `closeErr`; retryable Equality/source failures remain attempt-local, while the recovered reservation category remains independently observable.
+- [ ] Execute the three supplied regressions and confirm exact source Close counts, retry return values, and `errors.Is` results on a Go runner.
+- [ ] Run adjacent fused pipeline and LocalGroup lifecycle tests, then full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: 4/6 checkpoints complete (67%). Source fixes are committed; no Go test execution or passing result is claimed.
+
 ## 2026-12-26 — P10-3686: Verify nested Close retry boundaries against regression fixtures
 
 - [x] Traced P10-2326 through the public validating iterator: its Next-triggered EOF Close marker is cleared down to (but not through) LocalGroup; LocalGroup has no terminal operation error, so the first explicit Close reaches the child source instead of consuming the terminal-Next deferral.
