@@ -559,6 +559,17 @@ func closeValueEqualityPairTableIterators(pair *valueEqualityPair, completedErr 
 		err := invokeTableIteratorClose(iterator)
 		if err == nil {
 			*owner = nil
+			// A successful retry is the important recovered-cleanup path: the
+			// child may still expose its earlier refund failure so an enclosing
+			// owner can remove that exact cause from cached Close history.
+			if recovered, ok := iterator.(interface {
+				tableIteratorRecoveredCloseDiagnostic() error
+			}); ok {
+				if diagnostic := recovered.tableIteratorRecoveredCloseDiagnostic(); diagnostic != nil {
+					closeErr = removeTableIteratorCloseCause(closeErr, diagnostic)
+					*completedErr = removeTableIteratorCloseCause(*completedErr, diagnostic)
+				}
+			}
 			continue
 		}
 		closeErr = appendTableIteratorCloseError(closeErr, err)
