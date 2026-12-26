@@ -6118,3 +6118,12 @@
 - [x] Extend the existing LocalGroup close-error regression to assert that repeated recovery-diagnostic queries return the identical error value, and continue asserting that filtering does not discard an independent cleanup error sharing the public sentinel.
 - [ ] Run gofmt, the new focused regression, all three supplied Join/Equality regressions, adjacent Group cleanup tests, and full `go test ./... -json -timeout=300s` on the latest main SHA. Ignore CI.
 - Status: 4/5 checkpoints complete (80%). The identity-stability correction and regression are committed; runtime execution remains pending and no test pass is claimed.
+
+
+### P10-3633 — Preserve Distinct refund recovery classification (2026-12-26)
+
+- [x] Trace the three supplied failures to `distinctTableIterator.releaseState`: after a retained reservation refund succeeds on retry, the current release error was cleared entirely, so the second direct Close lost the required retained-resource cleanup classification even though the original low-level accounting failure must not be replayed.
+- [x] Introduce a stable Distinct-specific recovered-refund diagnostic that preserves `ErrTableRetainedResourceCleanup` without retaining the old byte-balance detail.
+- [x] Return that marker after successful refund repair and expose both the original failed attempt and recovery marker through the reservation-specific parent-filtering hook, guarded so no marker is reported when no refund failure occurred.
+- [ ] Run gofmt, `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics`, adjacent Distinct retry/cleanup tests, the prior Join/Equality regressions, and full `go test ./... -json -timeout=300s` on the latest main SHA. Ignore CI.
+- Status: 4/5 checkpoints complete (80%). Source correction is committed; runtime verification remains pending and no test pass is claimed.
