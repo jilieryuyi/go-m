@@ -5081,3 +5081,12 @@
 - [x] Remove the unused `cancelOnce` field from `groupEqualityBoundaryContext`; the closure-local `sync.Once` remains the sole cancellation gate. This avoids retaining redundant state in the shared test helper.
 - [ ] Run `gofmt` on `runtime/table_group_local_key_equality_retry_test.go`, focused Group cancellation/Close tests, adjacent Group/Equality tests, and full `go test ./... -json -timeout=300s` on synchronized HEAD. The container has `gofmt`, but GitHub DNS and direct outbound connection are unavailable, so the current remote source cannot be materialized for execution. No CI results are used.
 - Status: source lifecycle audit and helper cleanup complete (3/4, 75%); formatting and executable validation remain pending. Previous `583b493` performed limited manual layout cleanup only; it did not run `gofmt`. Whole-project completion estimate unchanged.
+
+
+### P10-3608 follow-up 60 — Group Next/Close checkpoint boundary audit (2026-12-26)
+
+- [x] Trace `localGroupStreamingIterator.Next` from cancellation checks through retained-reservation transfer, candidate key/equality checkpoints, group publication, EOF, and deferred Close diagnostics. Context-scoped failures return before terminal cleanup; completed Equality is committed only after the post-comparison context check; the next call consumes the cached result exactly once.
+- [x] Trace explicit Close after partial nested cleanup: child ownership remains attached while cleanup is pending; the retained reservation and upstream iterator are independently retryable; completed cleanup diagnostics and attempt-local refund diagnostics remain separate.
+- [x] Reconfirm the consolidated Group/Equality retry test inventory and the absence of the removed one-purpose test file. No new regression or production-code change is justified by this static audit.
+- [ ] Materialize the exact remote HEAD into a local checkout, run `gofmt` on the consolidated test file, then focused cancellation/Close tests, adjacent Group/Equality tests, and full `go test ./... -json -timeout=300s`. `go` and `gofmt` binaries exist in the container, but there is no checkout and `github.com` DNS resolution fails; therefore no source formatting or Go tests were executed. Ignore CI.
+- Status: Next/Close state-machine audit complete (3/4, 75%); synchronized executable verification remains blocked. Latest main HEAD before this documentation update: `72cdada391261b9535c9c118c1b4506fb846a55d`. Whole-project completion estimate unchanged.
