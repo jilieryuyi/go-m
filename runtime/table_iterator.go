@@ -607,6 +607,8 @@ func appendTableIteratorCloseError(current, next error) error {
 	return joinTableIteratorCloseErrors(current, next)
 }
 
+var errTableIteratorCleanupStateProbePanicked = errors.New("table iterator cleanup-state query panicked")
+
 // tableIteratorCleanupPendingSafely contains panics from optional cleanup-state
 // implementations. A panic is treated conservatively as pending: detaching an
 // iterator whose cleanup status cannot be established could leak its resources.
@@ -620,7 +622,7 @@ func tableIteratorCleanupPendingSafely(iterator TableRowIterator) (pending bool,
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			pending = true
-			err = fmt.Errorf("table iterator cleanup-state query panicked: %v", recovered)
+			err = fmt.Errorf("%w: %v", errTableIteratorCleanupStateProbePanicked, recovered)
 		}
 	}()
 	return cleanup.tableIteratorCleanupPending(), nil
@@ -637,6 +639,14 @@ func retainTableIteratorAfterCloseFailure(iterator TableRowIterator, closeErr er
 	// cleanup is pending: that optional probe may itself execute user code.
 	if isTableIteratorClosePanic(closeErr) {
 		return false, nil
+	}
+	// A nested cleanup-state probe may already have panicked while a child
+	// wrapper was deciding whether to retain its own source. Treat that result
+	// as conservatively pending all the way up the ownership chain; probing
+	// again from each parent would re-enter the same user implementation and
+	// duplicate side effects/panics during one Close attempt.
+	if errors.Is(closeErr, errTableIteratorCleanupStateProbePanicked) {
+		return true, nil
 	}
 	return tableIteratorCleanupPendingSafely(iterator)
 }
