@@ -221,6 +221,19 @@ func (it *demoteHeadersIterator) Close() error {
 	return it.inner.Close()
 }
 
+func (it *demoteHeadersIterator) tableIteratorCleanupPending() bool {
+	childPending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+	return childPending || stateErr != nil || it.hasPendingRow
+}
+
+// Header transformation wrappers retain the source iterator across repeated
+// traversals. Forward child cleanup state so an outer validating iterator can
+// distinguish a completed Close from a child that still owns EOF resources.
+func (it *renameTableRowsIterator) tableIteratorCleanupPending() bool {
+	childPending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+	return childPending || stateErr != nil || it.hasPendingRow
+}
+
 func formatHeaderNumber(value Value, culture string) (string, error) {
 	number, ok := value.Number()
 	if !ok { return "", fmt.Errorf("expected numeric header") }
