@@ -6822,3 +6822,10 @@ User-provided failures were traced to current-main source and existing regressio
 - Removed the unused iterator variable binding while preserving the localGroupStreamingIterator type assertion.
 - Exact-HEAD Go compilation, focused tests, and full suite remain pending; no pass claimed. CI ignored.
 - P10-3608 follow-up 72: source correction complete; executable validation pending. Base HEAD: e5613a2732c5d5579c8e58355dc66ea64d3a8208.
+
+
+## 2026-12-26 correction — Exact function-scoped unused binding
+
+- The previous edit matched a duplicate assertion in another test function and did not change the reported line. Corrected the exact failing function; its assertion now uses `_, ok = ...` with the existing `ok` variable.
+- Re-fetched main and confirmed the target function no longer declares `iterator`. Go compilation/tests remain unrun; no pass claimed. CI ignored.
+- P10-3608 follow-up 73: remote source verification complete; executable validation pending. Base HEAD: 18cfdb279192e7b0df0532172c25c5a9513a42f9.

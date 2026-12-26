@@ -5195,3 +5195,11 @@
 - [x] Keep the Local Group inner-iterator type assertion while dropping its unused variable binding in the public output-budget retry test.
 - [ ] Re-run compilation and focused Group retry tests from exact current main HEAD; then rerun the full Go test command. This session cannot execute Go tests; no pass claimed. Ignore CI.
 - Status: source-level compile blocker corrected (1/2); executable validation pending. Base HEAD: e5613a2732c5d5579c8e58355dc66ea64d3a8208. Whole-project estimate unchanged.
+
+
+### P10-3608 follow-up 73 — Correct the exact output-retry binding (2026-12-26)
+
+- [x] Re-edit the named TestLocalGroupOutputRetryKeepsCheckpointWhenNewContextCannotAdmitRetainedState function, changing its inner iterator assertion to reuse the already-declared ok variable and discard the unused iterator value.
+- [x] Re-fetch the exact main file and verify the target function no longer contains `iterator, ok := validating.inner.(*localGroupStreamingIterator)`.
+- [ ] Execute Go compilation and focused/full tests; this session has no Go execution environment, so no test pass is claimed. Ignore CI.
+- Status: exact source correction verified remotely (2/3); executable validation pending. Base HEAD: 18cfdb279192e7b0df0532172c25c5a9513a42f9.

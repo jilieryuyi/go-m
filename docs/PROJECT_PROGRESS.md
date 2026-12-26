@@ -4156,3 +4156,9 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 
 - Preserved the inner iterator type guard but changed the binding to the blank identifier to avoid Go's declared-and-not-used compile error.
 - P10-3608 follow-up 72: compile fix committed; Go test execution still pending and no pass is claimed.
+
+
+## 2026-12-26 — Exact compile-error location corrected
+
+- Corrected the target Local Group output retry function (not the duplicate assertion elsewhere in the file); remote verification confirms the unused iterator declaration is absent at the reported location.
+- Go tests not run. P10-3608 follow-up 73 remains pending executable validation.
