@@ -5291,3 +5291,14 @@
 - [x] Keep the regression with the existing Group module tests; no new test file and no speculative code change.
 - [ ] Run the focused source-read/Close test, adjacent Local Group cancellation/Close and GroupLazy diagnostic tests, gofmt, and full `go test ./... -json -timeout=300s` from a checkout whose `git rev-parse HEAD` equals this branch tip. This GitHub-only session still has no runnable local checkout; no Go test or formatting pass is claimed. Ignore CI.
 - Status: current-main test and lifecycle source audit complete (4/5 checkpoints, 80%); exact-HEAD executable validation remains outstanding. Whole-project estimate unchanged.
+
+
+### P10-3608 follow-up 84 — Preserve terminal Local Group errors across closed-Next replay (2026-12-26)
+
+- [x] Reconcile the three reported failures: `terminalErrorReported` caused closed Local Group Next to return EOF after a terminal operation error, dropping aggregation/read failures and independent cleanup diagnostics.
+- [x] Remove the one-shot suppression flag and always build closed-Next results from the retained terminal cause plus completed/pending cleanup diagnostics. A successful retryable Close clears its attempt-local cleanup state while leaving the terminal Next cause intact.
+- [x] Invalidate `closedResultErr` after attaching `terminalErr`: the terminal failure is assigned after `Close`, so any earlier closed-Next snapshot must be rebuilt to include both causes.
+- [x] Update the colocated `TestGroupLocalStreamingClosesSourceAfterReadFailure` expectation to require stable replay of both the read and Close causes. Keep tests in the existing Group test file.
+- [x] Re-fetch and inspect the aggregation replay test, retryable-Close recovery test, and independent read/Close test on current main; the expected semantics now agree with the implementation.
+- [ ] Run the three reported regressions, adjacent Local Group/GroupLazy close and cancellation tests, gofmt, and full `go test ./... -json -timeout=300s` on exact current main. This session has no executable local Go checkout; no test or formatting pass is claimed. Ignore CI.
+- Status: implementation and colocated expectation correction committed (4/5, 80%); exact-HEAD executable validation pending. Commits: runtime replay fix `8e60fbd0e4f38598cd2c1d080ab11327b05716cf`, terminal snapshot invalidation `49a708def93462356c8dd52a1da408a00135304a`, test expectation `39f34172e008be91c1ba0e652a5945016d094063`. Follow-up 84 supersedes follow-up 83's earlier EOF-only replay expectation.
