@@ -1,3 +1,13 @@
+### P10-3664 — Preserve published LocalGroup refund diagnostics without replaying source Close (2026-12-26)
+
+- [x] Re-read the three newly reported regressions and current LocalGroup lifecycle implementation from remote `main`.
+- [x] Confirm `reservationRecoveryDiagnosticRequired` is set for a published closed-Next snapshot and for a completed nested Equality diagnostic, but was not included in the direct `Close` result.
+- [x] Update LocalGroup direct Close to expose the stable recovered-refund marker only when that marker has already become part of the published diagnostic contract. A plain repaired reservation retry without a closed-Next snapshot or completed Equality diagnostic remains attempt-local and does not pollute direct Close.
+- [x] Commit the focused runtime correction; preserve all existing tests and assertions.
+- [ ] Trace why the Group → Filter → Project → Distinct source is closed twice during the first terminal-error propagation. Inspect each wrapper's Next/Close handoff and add coverage in the existing explicit-close error test file if a source-level correction is established.
+- [ ] Run the three reported regressions plus adjacent LocalGroup/Group/Distinct close-retry tests and full `go test ./... -json -timeout=300s` on the exact main SHA. Ignore CI.
+- Status: 4/6 checkpoints (66.7%). Two diagnostic regressions have a targeted source correction; the duplicate source-Close path remains under investigation. GitHub-only workspace cannot execute gofmt or Go tests; no test pass claimed.
+
 ### P10-3663 — Reconcile recovered-refund diagnostic failures against the exact runner source (2026-12-26)
 
 - [x] Re-fetch the reported LocalGroup implementation and all three existing regression tests from remote `main`.
