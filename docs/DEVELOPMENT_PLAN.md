@@ -8,8 +8,9 @@
 - [x] Preserve a terminal Next operation cause after successful explicit Close cleanup; Close retries must not erase the error that subsequent Next calls are required to replay.
 - [x] Preserve recovered-refund diagnostics alongside completed nested Equality diagnostics, but suppress recovered-refund history for a source-only sibling retry that completes cleanly.
 - [x] Classify completed Equality diagnostics immediately after its Close attempt, including when a different nested Equality cursor remains pending, so partial completion is not lost across retries.
+- [x] In LocalGroup child Close propagation, strip only the child's stable terminal Next cause from a joined Close result; do not subtract the entire LocalGroup terminal aggregate, which can itself contain the leaf Close diagnostic.
 - [ ] Run the three reported regressions plus adjacent Group/Distinct retry tests and the full Go suite on the exact updated main SHA. Keep tests in existing files; ignore CI.
-- Status: 8/9 checkpoints (89%). Source correction committed; Go execution/gofmt unavailable in this GitHub-only session. No test pass claimed.
+- Status: 9/10 checkpoints (90%). Source correction committed; Go execution/gofmt unavailable in this GitHub-only session. No test pass claimed.
 
 ### P10-3680 — Retry Group child cleanup on the first explicit Close (2026-12-26)
 
