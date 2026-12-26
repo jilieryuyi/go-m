@@ -451,6 +451,8 @@ func TestIteratorWrappersRetainChildWhenNilCloseStillPending(t *testing.T) {
 	}{
 		{"validating", func(child TableRowIterator) TableRowIterator { return &validatingTableIterator{inner: child} }},
 		{"filter", func(child TableRowIterator) TableRowIterator { return &filterTableIterator{inner: child} }},
+		{"rename-headers", func(child TableRowIterator) TableRowIterator { return &renameTableRowsIterator{inner: child} }},
+		{"demote-headers", func(child TableRowIterator) TableRowIterator { return &demoteHeadersIterator{inner: child} }},
 		{"fused-filter-project-distinct", func(child TableRowIterator) TableRowIterator {
 			return &filterThenProjectDistinctTableIterator{inner: child}
 		}},
