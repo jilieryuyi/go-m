@@ -1,3 +1,11 @@
+### P10-3678 — Cover final LocalGroup row with simultaneous cleanup failures (2026-12-26)
+
+- [x] Trace the final-row publication boundary: `Next` clears the completed group, attempts Next-triggered `Close`, and deliberately returns the already-computed row even when cleanup fails.
+- [x] Add a regression to the existing `runtime/table_group_local_streaming_dual_failure_test.go` that injects both a source Close diagnostic and a retained-reservation refund failure at EOF.
+- [x] Assert the final row is delivered exactly once, the subsequent closed `Next` preserves both independent cleanup classifications, the source is not closed twice, and the failed reservation remains owned for retry.
+- [ ] Run the focused regression, adjacent LocalGroup final-row/Close retry tests, then the full Go suite on the latest main SHA. Ignore CI.
+- Status: 3/4 checkpoints (75%). Regression committed; Go execution unavailable in this GitHub-only session. No test pass claimed.
+
 ### P10-3677 — Correct LocalGroup compile-failure diagnosis (2026-12-26)
 
 - [x] Compare the reported nine selector-use line numbers against the parent source of commit `36b18c6f41f3cb8d75a0b7c447302ed5e446c0be`; all nine references occur at the reported lines.
