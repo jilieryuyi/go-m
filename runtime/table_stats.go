@@ -652,33 +652,31 @@ type statsTableIterator struct {
 func (it *statsTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	it.stats.beginNext()
 	row, ok, err := it.inner.Next(context)
-	if err == nil && !ok {
-		// Some operators (notably LastN) reach durable source EOF while
-		// retaining an independent child-Close failure. A validating wrapper
-		// may defer that cleanup attempt and return clean EOF, but the stats
-		// boundary must not report a successful terminal read while a nested
-		// cleanup owner still holds a failure.
-		if closeErr := tableIteratorNestedStatsCloseError(it.inner); closeErr != nil {
-			err = closeErr
-		}
-	}
-	it.stats.recordNext(ok, err)
 	if err != nil && isTransientEvaluationError(err) {
 		// Budget, cancellation and deadline failures are retryable: the wrapped
 		// iterator keeps its checkpoint so the caller can resume it with a fresh
-	// context. Closing here would destroy that checkpoint before the retry.
+		// context. Closing here would destroy that checkpoint before the retry.
+		it.stats.recordNext(ok, err)
 		return row, ok, err
 	}
 	if err != nil || !ok {
-		// The validating iterator closes itself on every terminal path. Calling
-		// Close again is safe by contract and lets us observe a close failure
-		// separately from the primary iteration error.
+		// The validating iterator normally closes itself on every terminal path.
+		// Repeat Close at this boundary to give deferred child cleanup a final
+		// attempt before inspecting nested cleanup state: a Close failure can be
+		// created by this very call and must be visible as the EOF Next error.
 		_ = it.inner.Close()
+		if err == nil && !ok {
+			if closeErr := tableIteratorNestedStatsCloseError(it.inner); closeErr != nil {
+				err = closeErr
+			}
+		}
+		it.stats.recordNext(ok, err)
 		it.stats.finish(tableIteratorStatsCloseError(it.inner, err))
+		return row, ok, err
 	}
+	it.stats.recordNext(ok, err)
 	return row, ok, err
 }
-
 func (it *statsTableIterator) Close() error {
 	err := it.inner.Close()
 	it.stats.finish(tableIteratorStatsCloseError(it.inner, err))
