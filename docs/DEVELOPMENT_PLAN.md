@@ -241,3 +241,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Compare the local tracked runtime file list with `git ls-tree -r --name-only origin/main runtime`; restore missing tracked files from the intended branch rather than inventing replacement declarations.
 - [ ] Once the source set is reconciled, run `go test ./runtime -run '^$'` to establish package compilation, then resume the deferred-cleanup regressions and full suite. Do not change iterator ownership semantics while the package has unresolved baseline symbols.
 - Progress: 3/6 checkpoints (50%); remote source/commit audit complete, local checkout integrity is the blocking unknown. No Go test or compile success is claimed.
+
+### P10-3749 — Confirm unresolved runtime declarations are absent from remote main (2026-12-27)
+
+- [x] Verify the live `main` branch tip is `4ecb3e8fc265d64603fae21bece217cad39143c3`.
+- [x] Search the remote repository code index for `tableRecordsListState`, `distinctTableIterator`, `TableColumnTransform`, and `invokeTableIteratorNextObserved`; all four exact-symbol searches return zero results.
+- [x] Inspect the current `runtime/` tree and the referenced implementation files: the required declarations are not present in the checked source files. `runtime/table.go` also has no `Table.Materialize` or `Table.Iterate` method declarations, while callers still reference them.
+- [x] Confirm the repository history contains a restoration commit `094951d1c1f9` whose parent tree contains only six tracked files total (one under `runtime/`), while the restoration commit adds the broad source tree. This explains why comparing only the current local file list with `origin/main` is insufficient: the remote baseline itself needs source-integrity repair.
+- [ ] Identify the last complete pre-deletion tree in Git history and compare its runtime declarations with the restoration commit. Recover missing implementation files/methods from that exact historical source where compatible; do not fabricate stubs or weaken callers.
+- [ ] Restore the missing source set in a dedicated commit, then compile `go test ./runtime -run '^$'` before resuming iterator cleanup work.
+- Progress: 4/6 checkpoints (67%); remote-main corruption is now confirmed; locating a trustworthy complete historical source tree is the remaining prerequisite. No compile/test success is claimed.
