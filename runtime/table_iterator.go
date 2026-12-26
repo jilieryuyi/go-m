@@ -1259,18 +1259,6 @@ func (it *validatingTableIterator) finish(err error) error {
 		// not an instruction for this Next/finish stack to retry immediately.
 		// Preserve it for the caller's explicit Close boundary. Only a
 		// concrete cleanup failure is eligible for bounded EOF draining here.
-		// Preserve a synthetic handoff when a descendant has already
-		// crossed its Close boundary during this Next call. Retrying it here
-		// would consume the caller's distinct cleanup boundary and can turn a
-		// still-pending EOF into an incorrectly clean EOF.
-		if isOnlyTableIteratorDeferredCleanupError(err) && hasTableIteratorCloseAttempted(it.inner) {
-			// A nested validating owner is a distinct cleanup boundary. Its
-			// deferred EOF marker must be advanced here so the leaf receives
-			// the bounded retry sequence before this parent publishes EOF.
-			if _, nestedValidator := it.inner.(*validatingTableIterator); !nestedValidator {
-				return err
-			}
-		}
 		if cleanupErr := retryTableIteratorEOFCleanup(it, err); cleanupErr != nil {
 			return joinCleanupOnlyError{err: cleanupErr}
 		}
