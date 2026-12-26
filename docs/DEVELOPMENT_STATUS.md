@@ -1,3 +1,12 @@
+## 2026-12-27 — P10-3736: Complete EOF Close provenance traversal
+
+- Review found tableIteratorCloseAttemptStateKnown covered fewer ownership wrappers than hasTableIteratorCloseAttempted.
+- Added traversal for lastNTableIterator, transformColumnsTableIterator, expandListColumnIterator, expandTableColumnIterator (outer and nested), groupLazyIterator, and localGroupStreamingIterator.
+- This keeps known-unattempted state visible across the same adapter chain used for positive attempt detection; avoids legacy fallback caused solely by a missing wrapper case.
+- Commit: 3b8884a37f632a524e3ad266483c28a954be2a02. No CI result used. Local Go tests not executable through this connector; verification remains pending.
+
+---
+
 ## 2026-12-27 — P10-3735: Distinguish first EOF Close from unknown prior attempt
 
 - Current report: 295 failures; the three highlighted failures show nested validators/fused Distinct never invoking leaf Close on the first EOF boundary (calls=0, pending=true).
