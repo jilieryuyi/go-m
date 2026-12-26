@@ -26,6 +26,28 @@ func TestTableIteratorStatsCloseErrorStripsDetachedTerminalAggregate(t *testing.
 	}
 }
 
+func TestCloseHelperDoesNotCacheDetachedChildTerminalCause(t *testing.T) {
+	readErr := errors.New("close helper terminal read failure")
+	closeErr := errors.New("close helper independent close failure")
+	child := TableRowIterator(&validatingTableIterator{
+		terminalErr: readErr,
+		closeErr:    closeErr,
+	})
+	var cachedCloseErr error
+	if attemptErr := closeTableIteratorOnceAttemptWithNestedStats(&child, &cachedCloseErr); attemptErr != nil {
+		t.Fatalf("close attempt error = %v, want completed cleanup", attemptErr)
+	}
+	if child != nil {
+		t.Fatal("completed child was not detached")
+	}
+	if !errors.Is(cachedCloseErr, closeErr) {
+		t.Fatalf("cached CloseError = %v, want independent close error", cachedCloseErr)
+	}
+	if errors.Is(cachedCloseErr, readErr) {
+		t.Fatalf("cached CloseError = %v, unexpectedly includes terminal read error", cachedCloseErr)
+	}
+}
+
 func TestTableExecutionStatsFinishCapturesDeferredCloseError(t *testing.T) {
 	stats := newTableExecutionStats()
 	readErr := errors.New("deferred stats read failure")
