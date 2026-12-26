@@ -887,10 +887,15 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// replaying a cached snapshot that may predate terminal-error publication
 		// or a successful cleanup retry.
 		historyErr := it.reservationReleaseHistoryErr
+		terminalReservationErr := it.terminalReservationErr
 		if it.retainedReservation == nil && it.reservationReleaseErr == nil {
+			// Both reservation diagnostics describe an outstanding refund.
+			// Once the token is gone, neither the attempt-local terminal marker
+			// nor its historical counterpart may leak into closed Next.
 			historyErr = nil
+			terminalReservationErr = nil
 		}
-		err := aggregateTableIteratorClosedResult(it.terminalErr, it.terminalReservationErr, it.closeErr, it.pendingChildErr, errors.Join(it.reservationReleaseErr, historyErr))
+		err := aggregateTableIteratorClosedResult(it.terminalErr, terminalReservationErr, it.closeErr, it.pendingChildErr, errors.Join(it.reservationReleaseErr, historyErr))
 		if err == nil {
 			err = context.HostContext().Err()
 		}
@@ -1206,8 +1211,10 @@ func (it *localGroupStreamingIterator) Close() error {
 	// successfully returned that reservation, do not replay the recovered
 	// attempt as a fresh Close failure; permanent child diagnostics remain.
 	historyErr := it.reservationReleaseHistoryErr
+	terminalReservationErr := it.terminalReservationErr
 	if it.retainedReservation == nil && it.reservationReleaseErr == nil {
 		historyErr = nil
+		terminalReservationErr = nil
 	}
-	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, historyErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
+	return joinTableIteratorCloseErrors(terminalReservationErr, it.closeErr, historyErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
 }
