@@ -4986,3 +4986,13 @@
 - [x] Keep the change in the existing `runtime/table_group_lazy.go`; no new test file.
 - [ ] Validate with focused Group nested Equality cleanup/retry tests, `gofmt`, and full `go test ./... -json -timeout=300s` on a synchronized local checkout. Go 1.23.2 is installed, but this execution environment has no repository checkout and cannot resolve `github.com` for cloning; no local test or formatting result is available. Ignore CI.
 - Status: source/comment consistency audit and correction committed; executable acceptance pending (5/6 checkpoints, 83%).
+
+
+### P10-3608 follow-up 51 — repair Group equality retry regression fixtures (2026-12-26)
+
+- [x] Reconcile the latest failure report with current `main`; the reported second-Close historical-error expectation is stale. Current regression asserts the successful second Close returns nil, matching attempt-local refund and nested cleanup semantics.
+- [x] Fix both nested Equality/Group partial-handoff tests: their origin context budget was 256 bytes, but the fixture reserves 96 bytes for Group and 768 bytes for one Equality frame. Increase the fixture budget to 1024 so setup reaches the intended partial-handoff/Close path.
+- [x] Fix `TestGroupLocalStreamingResumesCompletedEqualityAfterCleanupCancellation`: its assertions require a distinct lookahead row and a group boundary, but the source had only the two equal nested-table rows. Add a third scalar-key row; the first two rows form the completed equal group and the third row becomes the retained lookahead boundary.
+- [x] Keep all regression changes in the existing `runtime/table_group_local_key_equality_retry_test.go`; no new test file and no runtime behavior changes.
+- [ ] Run the three focused tests, `gofmt`, and full `go test ./... -json -timeout=300s` on a synchronized checkout. The execution environment still has no local repository checkout and cannot resolve `github.com`; no local Go test or formatting result is available. Ignore CI.
+- Status: regression fixture defects corrected and committed; executable acceptance pending (5/6 checkpoints, 83%).
