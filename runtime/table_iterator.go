@@ -4397,11 +4397,16 @@ func (it *distinctTableIterator) releaseState() error {
 	return it.resourceReleaseErr
 }
 
-func (it *distinctTableIterator) recoveredReservationCloseDiagnostic(completedChildErr error) error {
+func (it *distinctTableIterator) recoveredReservationCloseDiagnostic(completedCloseErr error) error {
 	if it == nil || it.resourceReservation != nil || it.resourceReleaseHistoryErr == nil {
 		return nil
 	}
-	if completedChildErr != nil {
+	// The completed aggregate can itself contain only the historical
+	// reservation failure from an earlier Close attempt. That history is not
+	// an independent child diagnostic and must not cause a recovery marker to
+	// be published on an otherwise successful retry.
+	independentErr := removeTableIteratorCloseCause(completedCloseErr, it.resourceReleaseHistoryErr)
+	if independentErr != nil {
 		return errors.Join(it.resourceReleaseHistoryErr, errDistinctReservationReleaseRecovered)
 	}
 	return it.resourceReleaseHistoryErr
@@ -4416,7 +4421,12 @@ func (it *distinctTableIterator) tableIteratorRecoveredReservationCloseDiagnosti
 }
 
 func (it *distinctTableIterator) recoveredReservationReleaseCloseMarker(completedCloseDiagnostic error) error {
-	if it == nil || it.resourceReservation != nil || it.resourceReleaseHistoryErr == nil || completedCloseDiagnostic == nil {
+	if it == nil || it.resourceReservation != nil || it.resourceReleaseHistoryErr == nil {
+		return nil
+	}
+	// Do not classify the recovered reservation history itself as an
+	// independent completed child diagnostic.
+	if removeTableIteratorCloseCause(completedCloseDiagnostic, it.resourceReleaseHistoryErr) == nil {
 		return nil
 	}
 	return errDistinctReservationReleaseRecovered
