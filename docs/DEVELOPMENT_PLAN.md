@@ -1520,9 +1520,11 @@
 - [x] LastN 真正 read failure 分支不再把 Close failure 合并进 terminalErr，读错误与清理错误分开保存。
 - [x] LastN EOF finish 不再把 source Close failure 返回为 Next 错误；显式 Close 与 stats 独立读取清理诊断。
 - [x] LastN loaded retry 不再把历史 cleanup error 重复返回为 read result；Close 聚合使用 appendTableIteratorCloseError 按底层 cause 去重，避免同一 source Close failure 经多层包装重复计入。
+- [x] 修复 IterateWithStats 的 LastN CloseError 重复归因：LastN 的 closeErr 与 pendingChildErr 可能是同一 source cause 的不同上下文包装；统计层改用 appendTableIteratorCloseError 按底层 cause 去重，保留首个稳定诊断。
+
 - [ ] 本地运行 Window 组合管线与 LastN pending-child 测试，确认 CloseError 精确等于 source close cause，LastError 保持原错误链，且 retryable cleanup 所有权不丢失。
 - [ ] 运行 Window Close/EOF 两个定向测试与相关 stats close-error 测试，再执行 Runtime 和全仓测试；忽略 CI。
-- 状态：7/9（77.8%）。Window 与 LastN 的 pendingChildErr 均已纳入统计提取；LastN EOF cleanup-only 与真实 read error 分离，并对多层重复 Close cause 去重，尚待本地验证。
+- 状态：8/10（80%）。Window 与 LastN 的 pendingChildErr 均已纳入统计提取；LastN EOF cleanup-only 与真实 read error 分离，并对多层重复 Close cause 去重，尚待本地验证。
 
 
 #### P10-3526 — Lazy RenameColumns 失败退款与跨层 reservation 归属（2026-12-26）
@@ -1533,7 +1535,9 @@
 - [ ] 本地确认 first context 只保留 96-byte output schema；若仍有 128-byte 残留，根据 subtree 汇总进一步定位并修复。
 - [ ] 本地验证失败 context 只保留 96-byte output schema，retry context 能成功返回重命名行且不会重复消费 source。
 - [ ] 运行 RenameColumns/SelectColumns 相邻 budget、retry、close 测试及 Runtime/全仓 Go 测试；忽略 CI。
-- 状态：4/6（66.7%）。已在 transform source-row handoff 后清理 source subtree transient caches、补充递归 reservation 诊断，并完成 231-byte 预算失败路径的静态所有权核算；本地失败路径与跨 context 重试仍未复测。
+- [x] 修复 validating iterator transient-cache 释放条件：raw pending row 尚未归一化时释放其 schema index reservation，让失败 context 退款；normalized pending row 仍保留 index 与 checkpoint 一起迁移，避免重复计费。
+- [x] 修正 TransformColumns 多 context 生命周期测试的预算模型：源端是 counting iterator，只有 outer validator 持有 128-byte schema index；两字段 normalized output row 为 233 bytes，因此 retry balance 应为 361 bytes，而非错误假设的 368 bytes。
+- 状态：6/8（75%）。已修复 raw pending row 的 schema index 退款条件，并校正 TransformColumns 单 validator/233-byte 输出行的测试预算；RenameColumns 实际失败路径、跨 context 重试和本地测试仍待验证。
 
 #### P10-3525 — TransformColumns cancellation cache refund 与 Window Close identity（2026-12-26）
 - [x] 根据 TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches 的 361 vs 240 bytes，确认回调成功后取消时两层 schema cache 已由新增断言要求释放；额外 121 bytes 的实际 owner 仍待 callback-return 采样定位。
