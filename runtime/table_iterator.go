@@ -677,7 +677,19 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 		return joinTableIteratorCloseErrors(err, stateErr)
 	}
 	*inner = nil
-	*closeErr = appendTableIteratorCloseError(*closeErr, joinTableIteratorCloseErrors(err, stateErr))
+	completedErr := joinTableIteratorCloseErrors(err, stateErr)
+	*closeErr = appendTableIteratorCloseError(*closeErr, completedErr)
+	// Apply recovered-child filtering in the shared close primitive, not
+	// only in the nested-stats wrapper. Join and several other owners close
+	// children through this path directly. A child may keep its recovered
+	// diagnostic for direct callers, but once it is detached that historical
+	// attempt must not become a permanent parent Close diagnostic.
+	if recovered, ok := (*inner).(interface{ tableIteratorRecoveredCloseDiagnostic() error }); ok {
+		if diagnostic := recovered.tableIteratorRecoveredCloseDiagnostic(); diagnostic != nil {
+			*closeErr = removeTableIteratorCloseCause(*closeErr, diagnostic)
+			completedErr = removeTableIteratorCloseCause(completedErr, diagnostic)
+		}
+	}
 	return nil
 }
 
