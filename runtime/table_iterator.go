@@ -859,6 +859,29 @@ func closeTableIteratorOnce(inner *TableRowIterator, closed *bool, closeErr *err
 // retained by known cleanup owners. It is used when a parent observes only a
 // pending-state boolean during a Next-triggered Close unwind; the boolean alone
 // must not replace the concrete Close error already published by the child.
+func tableIteratorDeferredCleanupDiagnostic(iterator TableRowIterator) error {
+	if iterator == nil {
+		return nil
+	}
+	switch it := iterator.(type) {
+	case *filterThenProjectDistinctTableIterator:
+		if it.skipChildCloseOnce {
+			if it.pendingChildErr != nil {
+				return it.pendingChildErr
+			}
+			return tableIteratorDeferredCleanupError{}
+		}
+	case *filterProjectDistinctTableIterator:
+		if it.skipChildCloseOnce {
+			if it.pendingChildErr != nil {
+				return it.pendingChildErr
+			}
+			return tableIteratorDeferredCleanupError{}
+		}
+	}
+	return nil
+}
+
 func tableIteratorPendingCloseDiagnostic(iterator TableRowIterator) error {
 	if iterator == nil {
 		return nil
@@ -1243,6 +1266,20 @@ func (it *validatingTableIterator) finish(err error) error {
 		if it.terminalErr == nil {
 			it.terminalErr = err
 		}
+	}
+	// A fused Distinct child can already own the Next-triggered retry
+	// boundary. Do not call its Close again from this validator's finish:
+	// that would consume the fused handoff inside the same Next stack and
+	// either hide the concrete attempt error or advance the source twice.
+	if deferredErr := tableIteratorDeferredCleanupDiagnostic(it.inner); deferredErr != nil {
+		stableErr := tableIteratorStableTerminalError(it.inner)
+		it.terminalErr = stableErr
+		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, deferredErr)
+		it.closeAttemptedFromNext = true
+		if err != nil {
+			return joinTableIteratorCloseErrors(err, deferredErr)
+		}
+		return joinCleanupOnlyError{err: deferredErr}
 	}
 	// A nested validator may have already published a synthetic EOF
 	// handoff while retaining its leaf. Advance that distinct owner boundary
