@@ -81,7 +81,15 @@ func (it *windowTableIterator) finish(err error) error {
 		}
 		return nil
 	}
-	it.closeErr = closeErr
+	// A nil-but-incomplete Close is an attempt-local deferral, not a
+	// completed historical Close failure. Do not cache its synthetic marker
+	// in closeErr: the next explicit Close may complete cleanup and must then
+	// be able to return nil rather than replaying this stale diagnostic.
+	durableCloseErr := closeErr
+	if isTableIteratorDeferredCleanupError(pendingChildErr) {
+		durableCloseErr = removeTableIteratorCloseCause(durableCloseErr, pendingChildErr)
+	}
+	it.closeErr = durableCloseErr
 	if err != nil {
 		it.terminalErr = terminalErr
 		if it.terminalErr == nil {
