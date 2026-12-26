@@ -546,3 +546,44 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 		t.Fatalf("terminal Close replayed source work: Next=%d Close=%d", source.nextCalls, source.closeCalls)
 	}
 }
+
+
+type p103800NilClosePendingSource struct {
+	closeCalls int
+	pending    bool
+}
+
+func (it *p103800NilClosePendingSource) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p103800NilClosePendingSource) Close() error {
+	it.closeCalls++
+	if it.closeCalls >= 2 {
+		it.pending = false
+	}
+	return nil
+}
+
+func (it *p103800NilClosePendingSource) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func TestLocalGroupCloseRetainsChildWhenNilCloseStillPending(t *testing.T) {
+	source := &p103800NilClosePendingSource{pending: true}
+	iterator := &localGroupStreamingIterator{inner: source}
+
+	if err := iterator.Close(); err == nil || !errors.Is(err, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first Close=%v, want retained-cleanup diagnostic", err)
+	}
+	if source.closeCalls != 1 || iterator.inner == nil {
+		t.Fatalf("first Close detached pending child: calls=%d inner=%T", source.closeCalls, iterator.inner)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("retry Close=%v, want successful cleanup", err)
+	}
+	if source.closeCalls != 2 || iterator.inner != nil {
+		t.Fatalf("retry did not settle child: calls=%d inner=%T", source.closeCalls, iterator.inner)
+	}
+}
