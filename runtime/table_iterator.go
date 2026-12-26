@@ -1069,15 +1069,10 @@ func (it *validatingTableIterator) deferChildCloseAfterAttempt(err error) {
 		return
 	}
 	attempted, _ := tableIteratorCloseAttemptState(it.inner)
-	// An authoritative negative marker means this child has not crossed a
-	// Close boundary; pending resources must not defer the first attempt.
-	// Unknown legacy provenance remains conservative on clean EOF because
-	// older children may already have deferred their own Close without
-	// implementing the optional attempt-state contract.
-	// Pending cleanup state without positive Close-attempt provenance is
-	// only a published handoff. It must not arm a skip marker: the next
-	// explicit owner Close still needs to reach this child for its first
-	// actual cleanup attempt. finish handles the pending-state handoff.
+	// Only positive Close-attempt provenance can defer this wrapper's
+	// child Close. Unknown or negative provenance plus pending cleanup state
+	// is a handoff, not proof that Close ran; finish publishes that state and
+	// leaves the first explicit owner Close free to reach the child.
 	if !attempted {
 		return
 	}
