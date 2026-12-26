@@ -121,7 +121,7 @@ func (it *windowTableIterator) Close() error {
 	it.closed = true
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
-	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
 	result := joinTableIteratorCloseErrors(it.closeErr, it.pendingChildErr)
 	// Preserve the original error object when exactly one close cause is
 	// retained. cacheTableIteratorResult is only needed for a multi-cause
