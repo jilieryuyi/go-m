@@ -4232,3 +4232,5 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - The three latest failures shared one Close condition: reservation refund history was hidden only after source EOF, so explicit Close before EOF replayed a repaired byte-balance error.
 - Updated the condition to suppress the recovered reservation history whenever the retained token is detached and the current refund attempt succeeded. Active ownership failures and permanent child-close diagnostics are unaffected.
 - Runtime commit: `6f6ab15d4864a6fe1481897cb4803544dd5d1d2b`. Existing regression files reused; no new test file. Go tests/gofmt pending; CI ignored.
+
+- Follow-up: applied the recovered-token condition consistently in both closed-Next diagnostics and explicit Close return composition. Final runtime commit: `c111a8e798e7364f278cf478e5b41464b824dcbd`.
