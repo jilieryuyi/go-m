@@ -6390,3 +6390,11 @@ User-provided failures were traced to current-main source and existing regressio
 ## 2026-12-26 correction — P10-3599 fused Distinct Close contract superseded
 
 - Corrected the historical P10-3599 note: its statement that fused Distinct Close should include persistent `terminalErr` was superseded by P10-3600. Current source intentionally excludes `terminalErr` from Close because `fail()` already returns it; closed `Next` continues to replay it. This prevents duplicate rendering while preserving operation-cause identity.
+
+
+## 2026-12-26 continuation — repeated fused Distinct duplicate-cause report
+
+- User supplied the same three duplicate-cause failures for `TestFusedDistinctClosePreservesIndependentOperationAndChildCauses` and `TestFusedDistinctFailurePreservesRetryableChildCleanupError` (236 failures total).
+- Re-read current main `runtime/table_pipeline_fusion.go`: both fused Distinct `Close` methods call `aggregateTableIteratorClosedResult(nil, ...)`, and attempt to remove `terminalErr` from retained child diagnostics. Both `fail` methods preserve the operation error for the Next/closed-Next path and return it joined with the current Close cleanup result. The existing colocated tests still assert exactly-once operation and child causes.
+- The supplied excerpt omits the tested checkout SHA. The current source state therefore cannot be reconciled with the observed duplicate solely from this report. No speculative second production patch was applied; first compare the tested SHA against current main `3a19721a384074d74b0bdc1144b9e23884b77f0f` and confirm it includes the fix commit `734d43bacd5a13973d554a981c009f57d5304b11` and subsequent source state.
+- P10-3600 remains source-fixed but runtime verification pending. Go tests and gofmt were not run in this GitHub session. CI ignored; no test pass claimed.
