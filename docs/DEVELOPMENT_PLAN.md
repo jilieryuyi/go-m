@@ -1496,3 +1496,12 @@
 - [ ] 追踪并修复 TestValidatingIteratorTransfersSchemaReservationAcrossContexts 首次 Next 仅保留 152 bytes、缺少 iterator schema reservation 的问题；核对 LazyTable/validator 是否绕过 normalize/index 初始化。
 - [ ] 执行三个用例、相邻 validating iterator reservation/retry 测试、Runtime 全量及 go test ./... -json -timeout=300s；仅采信本地结果，忽略 CI。
 - 状态：3/6（50%）。已修正 root pending-row 与普通 cursor handoff 的索引迁移策略；第三个用例的首次 schema 计费缺失仍待归因，Go 测试未在 GitHub-only 环境执行。
+
+#### P10-3523 — Window iterator Close 诊断缓存与错误身份保持（2026-12-26）
+- [x] 对照三个失败用例读取当前 main 的 Window 实现与既有断言，确认 Close/EOF 结果通过 errors.Join 聚合，即使只有一个错误也会产生新的 join error，破坏测试要求的错误对象身份。
+- [x] 将 Window finish、closed Next 的单/多错误聚合统一改用 joinTableIteratorCloseErrors：单一 close cause 原样返回，多原因时才 Join；保留 source terminal 与 cleanup cause 的分离逻辑。
+- [x] 沿用 runtime/table_window_test.go 与 runtime/table_pipeline_composition_acceptance_test.go 的既有用例，不新增测试文件。
+- [ ] 验证 Next after Close 与 EOF Next 的 close error identity，以及重复 Close 仍只调用 source Close 一次。
+- [ ] 追踪 TestWindowFilterProjectPreservesSourceAndCloseErrorChain 的 stats CloseError 为空：重点核对 Window pendingChildErr 是否经 stats/observer 边界被记录，确保不会把 retryable cleanup 错误错误缓存成永久 closeErr。
+- [ ] 执行三个 Window 定向用例、Window/Filter/Project close-error chain 邻近测试、Runtime 与全仓 Go 测试；忽略 CI。
+- 状态：3/6（50%）。已修正单错误 Join 导致的错误身份变化；pipeline stats CloseError 丢失仍需继续定位；未执行本地 Go 测试。
