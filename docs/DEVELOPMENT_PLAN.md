@@ -4667,3 +4667,13 @@
 - [ ] Run focused Group retry/lookahead/schema-budget tests, adjacent Group/Distinct/Join ownership and cleanup tests, `gofmt`, and full `go test ./... -json -timeout=300s` against exact main. Go execution is unavailable in this GitHub-only session; no runtime pass is claimed. Ignore CI.
 - Status: source audit and second stale assertion correction committed; the schema-index term is conditional because transient-cache cleanup may already have released it on the canceled attempt. Runtime verification remains pending (3/4 checkpoints complete, 75%).
 - Commit: `d9def9afc99c6820074e271153ff4d4b822cfca6`.
+
+
+### P10-3608 follow-up 19 — account for persistent validator schema caches and full nested schema cost (2026-12-26)
+
+- [x] Use the reported post-output balance (328 bytes) to distinguish the released Group retained-row token from the public validator's reusable output-schema index. Assert the Group token is released, the index remains owned by the retry context, and Close refunds it.
+- [x] Correct the lookahead test's ownership expectation: the Local Group root validator's reusable schema index remains with the first context that built it; only Group rows/lookahead transfer to the next context. Verify the retained balance equals that index token and final Close releases both contexts.
+- [x] Reconcile the extended nested-schema fixture: the Local Group input snapshot is 380 bytes (64 outer column slots plus the nested type graph) and the output schema is independently 48 bytes, totaling 428. Move the rollback test budget to 427 so input admission succeeds and output-schema admission fails, exercising rollback of the already-reserved input snapshot.
+- [ ] Run focused Group retry/lookahead/schema-budget tests, adjacent Group/Distinct/Join ownership and cleanup tests, `gofmt`, and full `go test ./... -json -timeout=300s` against exact main. Go execution is unavailable in this GitHub-only session; no runtime pass is claimed. Ignore CI.
+- Status: all three reported assertions have been reconciled with their distinct reservation owners and schema allocation sizes; runtime verification remains pending (3/4 checkpoints complete, 75%).
+- Commits: `e0c94715dc40fe4ef293a6bb3edcc296d5ce8c4f`, `3a5fc26a58395a9ba859ac730e2458dc88850f0b`.
