@@ -4189,7 +4189,7 @@
 ### P10-3583 — Materialize multi-row cumulative result-slot peak (2026-12-26)
 
 - [x] Extend the Materialize budget regression to two rows using the same lazy source shape.
-- [x] Assert the second row increases the peak by one retained 24-byte result slot, while normalized-row and staging allocations are reused/released per row.
+- [x] Assert the exact peaks: 240 bytes for one row and 264 bytes for two rows. Normalization staging is refunded before row publication, so it does not overlap Materialize's retained result slots.
 - [x] Cover exact two-row peak success, final retained schema-plus-two-slots balance, and one-byte-under failure with complete rollback.
 - [ ] Run gofmt, focused Materialize budget/limit/close tests, iterator lifecycle tests, and `go test ./...` on exact main SHA. Not run in this GitHub-only session; no pass claimed. CI ignored.
 - Status: 3/4 checkpoints complete (75%); local verification pending.
@@ -4292,3 +4292,12 @@
 - [x] Keep the regression in the existing `runtime/table_iterator_test.go`; no new test file and no production runtime change.
 - [ ] Verify the exact updated `main` revision with `gofmt`, the focused Materialize test, and `go test ./...` locally. Ignore CI.
 - Status: 3/4 checkpoints complete (75%). Source-level compile error is corrected; runtime verification remains pending.
+
+
+### P10-3596 — 固化 Materialize 单行/双行精确峰值预算（2026-12-26）
+
+- [x] 交叉核对 `Table.Materialize`、`validatingTableIterator.Next` 与 `normalizeTableRowWithIndexes`：归一化 staging 在行发布前退款，故不与 Materialize 输出行槽位重叠。
+- [x] 在既有 `runtime/table_iterator_test.go` 中增加独立峰值总额断言：单行 240 bytes、双行 264 bytes；保留精确预算成功、少 1 byte 失败及失败回滚断言。
+- [x] 修订 P10-3583 中已过时的预算描述，以当前资源生命周期为准；未增加测试文件、未修改生产代码。
+- [ ] 对最新 main SHA 执行 gofmt、目标测试和完整 `go test ./... -json -timeout=300s`。本 GitHub 会话无法执行 Go；不宣称测试通过，忽略 CI。
+- Status: 3/4 checkpoints complete (75%); source-level accounting cross-check complete, local verification pending.
