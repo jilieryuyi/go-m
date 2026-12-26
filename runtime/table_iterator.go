@@ -1387,7 +1387,7 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 				if nested, ok := it.inner.(*validatingTableIterator); ok &&
 					(nested.skipChildCloseOnce || hasTableIteratorCloseAttempted(nested)) &&
 					nested.pendingChildErr != nil &&
-					(!isOnlyTableIteratorDeferredCleanupError(nested.pendingChildErr) || nested.skipChildCloseOnce) {
+					!isOnlyTableIteratorDeferredCleanupError(nested.pendingChildErr) {
 					if retryErr := retryTableIteratorEOFCleanup(nested, err); retryErr == nil {
 						it.pendingChildErr = nil
 						it.skipChildCloseOnce = false
