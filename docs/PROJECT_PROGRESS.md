@@ -1,3 +1,13 @@
+## 2026-12-26 — P10-3688: Reconcile fused pipeline EOF and terminal-error retry paths
+
+- [x] Re-read the two P10-2326/P10-2327 integration fixtures and the adjacent Group → Filter → Project → Distinct terminal-close fixture against the committed ownership changes.
+- [x] Confirmed the fused iterators arm `skipChildCloseOnce` only when a descendant already attempted Close and still reports pending cleanup; their Close methods consume that flag exactly once, while the explicit ancestor retry now clears it before entering the fused owner.
+- [x] Confirmed LocalGroup remains the semantic boundary in the marker-clearing traversal: an ancestor does not erase LocalGroup's own Next-close marker, and LocalGroup handles its deferred-child boundary internally.
+- [x] Audited every `reservationRecoveryDiagnosticRequired` write and read in `table_group_lazy.go`. It is sticky for the lifetime of the closed iterator, is exposed only after the retained reservation is released, and does not merge completed Equality diagnostics into the reservation-only suppression hook.
+- [ ] Re-run the three supplied failures after P10-3687; in particular confirm source Close counts 1→2→3 for EOF retries and 1→2 for the terminal Next failure case.
+- [ ] Run the LocalGroup Equality/reservation lifecycle fixture and full Go suite on an available Go runner. Ignore CI.
+- Status: 4/6 checkpoints complete (67%). This was a source and fixture audit only; no Go tests were executed and no passing result is claimed.
+
 ## 2026-12-26 — P10-3687: Clear fused Close deferrals and retain refund recovery classification
 
 - [x] Used the three supplied failures to revisit the actual composed iterator path rather than relying on the previous isolated LocalGroup trace.
