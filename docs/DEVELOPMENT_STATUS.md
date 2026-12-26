@@ -411,3 +411,8 @@
 - No production patch was made because the current remote implementation statically satisfies both assertions; changing it without the exact local checkout/assertion would be speculative. No new test file was created.
 - Next: compare local `HEAD` with `origin/main`, capture the exact failing assertion, run the focused Join provenance and adjacent cleanup tests, then the full local Go suite. Ignore CI.
 - Verification: GitHub source audit only; Go compiler/tests/gofmt were not run. No test pass claimed.
+
+
+### P10-3772 follow-up audit — 2026-12-27
+
+Inspected the exact test fixture and assertions in `runtime/table_join_cancel_close_retry_test.go`. The `distinct` case wraps the same StreamJoin fixture and both helper traversals reach the expected StreamJoin optional methods. Current `main` source and its test agree; the reported failure cannot be reproduced or explained from the remote snapshot alone. No production change or duplicate test was added. Remaining blocker is local checkout/test evidence: this GitHub editing interface cannot run Go tests or inspect local refs. Keep P10-3772 at 2/4 (50%) and do not claim verification.
