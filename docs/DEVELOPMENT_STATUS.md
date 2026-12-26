@@ -6008,3 +6008,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Added TestTableIteratorFinishPreservesNestedTerminalCause to the existing runtime/table_stats_test.go. It covers Filter, fused Filter, Filter→Project, Transform, Distinct, and LastN, checking that stable terminal diagnostics retain the read cause while nested CloseError contains only the independent close cause.
 - Commits: 874405103872eec12d44c3f67a1e06989cc51032 (operator wrappers), aec91a7d30fb69ca77cec9b95732933172666538 (LastN), ef0a71b644078d114752469ed4f29f0f90cfe443 (regression).
 - Tests/gofmt were not run in this GitHub-only workspace; no pass claimed. CI ignored.
+
+
+## 2026-12-26 continuation — Detached child Close aggregate contamination
+
+- The latest report exposed two stale logical-plan expectations: the Join→Project→Filter and Window→Filter→Project→Distinct tests expected Project, while the current public logical plan deliberately names the operation SelectColumns. Updated only those assertions; no runtime plan behavior changed.
+- Re-traced the persistent CloseError failure past Filter.finish. The actual shared boundary was closeTableIteratorOnceAttemptWithNestedStats: after a child completed Close and was detached, it cached the child's returned Close aggregate (which can replay terminal Next + independent Close) into the parent's closeErr, then appended the nested cleanup-only snapshot without removing the terminal read cause from the already-cached aggregate.
+- Fixed that boundary to remove tableIteratorStableTerminalError(child) from the cached close result before appending tableIteratorNestedStatsCloseError(child). This preserves the parent operator's separately captured terminal error while retaining only independent cleanup causes in CloseError.
+- Added TestCloseHelperDoesNotCacheDetachedChildTerminalCause to runtime/table_stats_test.go, exercising the exact completed-child detach/cache path. Existing TestWindowFilterProjectPreservesSourceAndCloseErrorChain remains the end-to-end regression.
+- Commits: f87cb0d5c5963b1a36e0a0bd6a57dc64e692d329 (production), 4d6ec7b96200a91f8ab37cc9dda5c615a23e5510 and e982eba5d0f5d881b4235e377d37c3ad002a1818 (plan assertions), 542e6d0168ce2bae31a83c9b49339cf83901420d (focused regression).
+- Go tests and gofmt were not executed here. Source changes are committed but not runtime-verified; CI ignored.
