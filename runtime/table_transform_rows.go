@@ -11,9 +11,6 @@ func tableIteratorCloseAlreadyAttempted(iterator TableRowIterator) bool {
 	return ok && owner.tableIteratorCloseAttempted()
 }
 
-// tableTransformRows implements Table.TransformRows as a memoized lazy list.
-// The source iterator is opened on first demand, not when the expression is
-// evaluated. Generator memoization makes indexed reads repeatable.
 func tableTransformRowsIteratorCloseDiagnostic(iterator TableRowIterator) error {
 	validator, ok := iterator.(*validatingTableIterator)
 	if !ok || validator == nil {
@@ -27,6 +24,9 @@ func tableTransformRowsIteratorCloseDiagnostic(iterator TableRowIterator) error 
 	)
 }
 
+// tableTransformRows implements Table.TransformRows as a memoized lazy list.
+// The source iterator is opened on first demand, not when the expression is
+// evaluated. Generator memoization makes indexed reads repeatable.
 func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 	if len(args) != 2 || args[0].Kind() != KindTable || args[1].Kind() != KindFunction {
 		return Value{}, fmt.Errorf("Table.TransformRows expects a table and a function: %w", ErrTypeMismatch)
