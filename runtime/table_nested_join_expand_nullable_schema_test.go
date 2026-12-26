@@ -41,14 +41,15 @@ func TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds(t *te
 		name string
 		kind JoinKind
 		leftSynthesized bool
+		wantOuterRows int
 		wantRows int
 	}{
 		{name: "inner", kind: JoinKindInner},
 		{name: "left outer", kind: JoinKindLeftOuter},
-		{name: "right outer", kind: JoinKindRightOuter, leftSynthesized: true, wantRows: 1},
-		{name: "full outer", kind: JoinKindFullOuter, leftSynthesized: true, wantRows: 1},
+		{name: "right outer", kind: JoinKindRightOuter, leftSynthesized: true, wantOuterRows: 1, wantRows: 1},
+		{name: "full outer", kind: JoinKindFullOuter, leftSynthesized: true, wantOuterRows: 2, wantRows: 1},
 		{name: "left anti", kind: JoinKindLeftAnti},
-		{name: "right anti", kind: JoinKindRightAnti, leftSynthesized: true, wantRows: 1},
+		{name: "right anti", kind: JoinKindRightAnti, leftSynthesized: true, wantOuterRows: 1, wantRows: 1},
 	}
 
 	for _, test := range tests {
@@ -60,11 +61,15 @@ func TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds(t *te
 			}
 			// NestedJoin is eager; assert its right-only row before expansion
 			// so a failure can be attributed to NestedJoin or Expand precisely.
-			if joined.RowCount() != test.wantRows {
-				t.Fatalf("nested join row count = %d, want %d", joined.RowCount(), test.wantRows)
+			if joined.RowCount() != test.wantOuterRows {
+				t.Fatalf("nested join outer row count = %d, want %d", joined.RowCount(), test.wantOuterRows)
 			}
 			if test.wantRows > 0 {
-				nestedValue, found, fieldErr := joined.rows[0].FieldWithContext("matches", NewEvaluationContext())
+				// Right-only rows are appended after left-side rows. For FullOuter,
+				// the first outer row is the unmatched left row with an empty
+				// nested table; inspect the final row that carries the right tail.
+				rightOnlyRow := joined.rows[joined.RowCount()-1]
+				nestedValue, found, fieldErr := rightOnlyRow.FieldWithContext("matches", NewEvaluationContext())
 				if fieldErr != nil { t.Fatalf("read nested join payload: %v", fieldErr) }
 				if !found { t.Fatal("nested join output is missing matches field") }
 				nestedTable, ok := nestedValue.Table()
