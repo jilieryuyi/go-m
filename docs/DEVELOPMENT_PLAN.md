@@ -540,3 +540,10 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Clear Next-close provenance for both nested table cursors retained by `valueEqualityState` when LocalGroup advances an explicit cleanup boundary.
 - [x] Extend the provenance regression test with a StreamJoin cursor retained inside `candidateEquality`.
 - [ ] Run targeted and full local Go tests; execution remains with the local checkout.
+
+
+### P10-3773 follow-up: nested Validator EOF handoff
+
+- [x] Correlate the reported nested Validator failure with the early cleanup-only return path in `validatingTableIterator.next`.
+- [x] When a non-deferred parent receives cleanup-only EOF from an already-closed nested Validator, advance that nested owner's bounded EOF cleanup retries before propagating the result.
+- [ ] Re-run the three reported regressions and the full local test suite; local execution remains outstanding.
