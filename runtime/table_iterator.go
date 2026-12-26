@@ -1074,16 +1074,12 @@ func (it *validatingTableIterator) deferChildCloseAfterAttempt(err error) {
 	// Unknown legacy provenance remains conservative on clean EOF because
 	// older children may already have deferred their own Close without
 	// implementing the optional attempt-state contract.
-	if attemptKnown && !attempted {
-		return
-	}
+	// Pending cleanup state without positive Close-attempt provenance is
+	// only a published handoff. It must not arm a skip marker: the next
+	// explicit owner Close still needs to reach this child for its first
+	// actual cleanup attempt. finish handles the pending-state handoff.
 	if !attempted {
-		if err != nil {
-			return
-		}
-		if _, ok := it.inner.(tableIteratorCleanupState); !ok {
-			return
-		}
+		return
 	}
 	pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 	if !pending && stateErr == nil {
