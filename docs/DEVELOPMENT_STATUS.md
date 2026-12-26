@@ -6166,3 +6166,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - The reported 64-byte request originates in `validatingTableIterator.next` when `normalizeRows` is true and `columnIndexes == nil`. The report's 384-byte existing charge must therefore be explained by the failing test's actual retry-context setup and retained state, not by assuming a second outer schema cache.
 - No runtime change made. Exact failing HEAD, complete test body, and dirty diff are still required to reproduce the 384+64 condition.
 - Go tests/gofmt unavailable in this GitHub-only session; no pass claimed. CI ignored.
+
+
+## 2026-12-26 continuation — stale handoff assertion and source-snapshot mismatch
+
+- User reported three failures. Compared each test against current main at `a1057a174d6aba6f811203cd054eacc69f8d6641`.
+- `TestDistinctFallbackIndexSurvivesContextTransferFailureAndRetry` existed on main but asserted the obsolete replacement-token model (`oldReservation.Bytes()==0`). The shared reservation transfer is identity-preserving: the same token remains installed, its Context changes, and its live Bytes remain positive. Updated the test to match the established contract and the neighboring cancellation/retry coverage.
+- The reported `TestStreamJoinTransfersIndependentReservationOwnersAndRetriesPartialHandoff` name is absent from current main. Main contains the atomic variant; the aggregate reservation set is 96 bytes and the destination limit is 40, so a failed handoff must leave source=32/destination=0 without partial transfer.
+- The checked-in `TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback` also differs from the reported failure setup: it uses a one-Value-slot retry budget and a pre-normalized slice iterator. It does not account for a retry context already holding 384 bytes. No runtime budget/cache change is justified without the exact failing source snapshot.
+- Test-only commit: `a1057a174d6aba6f811203cd054eacc69f8d6641`.
+- Go tests/gofmt unavailable in this GitHub-only session; no pass claimed. CI ignored.
