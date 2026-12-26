@@ -1084,10 +1084,12 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 // iterators use the reservation-specific hook to remove only this recovered
 // cause from their cached Close history after detaching the child.
 func (it *localGroupStreamingIterator) recoveredReservationReleaseDiagnostic() error {
-	if it.retainedReservation != nil {
+	if it.retainedReservation != nil || it.reservationReleaseHistoryErr == nil {
 		return nil
 	}
-	return it.reservationReleaseHistoryErr
+	// Keep the fact that cleanup recovered without replaying the low-level
+	// accounting failure that belonged only to the failed refund attempt.
+	return fmt.Errorf("%w: prior group retained reservation release recovered", ErrTableRetainedResourceCleanup)
 }
 
 // tableIteratorRecoveredCloseDiagnostic remains the general diagnostic
@@ -1231,5 +1233,5 @@ func (it *localGroupStreamingIterator) Close() error {
 	// after a successful refund retry. Parent owners suppress only the
 	// recovered reservation cause through the dedicated hook when detaching
 	// this child; independent completed Equality diagnostics remain visible.
-	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, it.reservationReleaseHistoryErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
+	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, it.recoveredReservationReleaseDiagnostic(), equalityCleanupErr, childCleanupErr, reservationCleanupErr)
 }
