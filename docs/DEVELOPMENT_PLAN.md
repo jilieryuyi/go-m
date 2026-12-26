@@ -4516,3 +4516,13 @@
 - [x] Confirm the corresponding production changes are present on current `main` in commits `0a391994d5fdb36dc76e7a1d5c9948e6078a8727` and `8aac69b42456da01a421175dfc24d93025f1688b`; latest plan-tracking commit observed: `83c434fe431a84799b058c8d8dc0952076121246`.
 - [ ] Re-run the three supplied tests and adjacent Group/Join lifecycle tests against that exact main revision, then run full `go test ./... -json -timeout=300s`; run gofmt if source changes are needed. This GitHub-only workspace cannot execute Go or gofmt, so the supplied failure output is not treated as evidence that the post-fix main revision still fails. No pass is claimed. Ignore CI.
 - Status: source inspection complete; runtime verification pending (3/4 checkpoints, 75%). Do not change assertions or create additional Group test files.
+
+### P10-3608 follow-up 2 — separate lazy Group thunk memoization from cursor commit (2026-12-26)
+
+- [x] Reconcile the current TestLocalGroupDoesNotCommitLazyCandidateKeyWhenEvaluationCancels assertions with localGroupStreamingIterator.prepareCandidateKeys: the candidate key cursor must remain unchanged when cancellation is observed, even though a successfully returned lazy thunk value must be memoized.
+- [x] Identify the cause: ordinary Value.FieldWithContext uses Thunk.Force, which deliberately leaves a successful callback retryable if its host context was canceled during evaluation. That makes the one-shot lazy key producer run again on retry.
+- [x] Change only the Local Group read boundary to fieldWithContextCommitCallbackResult. Check host cancellation before writing candidateKeys[index] and incrementing candidateKeyIndex. This independently commits the successful thunk value while preserving the Group cursor at the pre-cancellation position.
+- [x] Keep the regression in the existing runtime/table_group_source_cancel_retry_test.go; no new test file and no weakened assertion.
+- [ ] Run TestLocalGroupDoesNotCommitLazyCandidateKeyWhenEvaluationCancels, adjacent Local Group cancellation/retry tests, all three P10-3608 supplied regressions, Group/Join cleanup tests, gofmt, and full go test ./... -json -timeout=300s against current main. The GitHub-only workspace has no Go execution facility; no runtime pass is claimed. Ignore CI.
+- Status: source correction committed and statically reviewed; runtime verification pending (4/5 checkpoints, 80%).
+- Commit: 48553dd3abd25e88d121d2fe6c92995f836337ff.
