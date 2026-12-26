@@ -1,3 +1,12 @@
+### P10-3801 — LocalGroup must retain children after nil-but-pending Close (2026-12-27)
+
+- [x] Identified a second concrete ownership bug in `localGroupStreamingIterator.Close`: its child-close branch detached `it.inner` whenever `invokeTableIteratorClose` returned nil, without consulting the optional cleanup-state contract. A wrapper can legitimately return nil while still retaining a descendant cleanup obligation, so this discarded the only retry path.
+- [x] Changed LocalGroup to run `retainTableIteratorAfterCloseFailure` after every child Close result. It detaches only when Close is nil and the cleanup-state probe confirms completion; otherwise it retains the child and returns the concrete nested diagnostic plus a synthetic pending marker when needed.
+- [x] Added a regression in the existing Group explicit-close test file: a source returns nil from Close while pending on its first attempt, then clears pending on its second. The test asserts LocalGroup retains the child after attempt one and detaches only after attempt two.
+- [ ] Run the focused LocalGroup regression, nested-diagnostic regression, and the three reported pipeline/validator tests on latest `main`.
+- [ ] Run adjacent cleanup-retry tests and then `go test ./...`; verify source read counts do not change during cleanup retries. Ignore CI.
+- Progress: 3/5 checkpoints (60%). Production and regression-test changes are committed; no local Go test has been run or claimed passing.
+
 ### P10-3800 — Preserve nested concrete cleanup diagnostics across transparent wrappers (2026-12-27)
 
 - [x] Traced the shared nil-but-pending Close path in `closeTableIteratorOnceAttempt`. It previously inspected `pendingChildErr` only when the immediate child was one of four owner types. If a transparent wrapper (for example, Filter) sat between the current owner and the diagnostic-owning iterator, the concrete source Close failure was dropped and only the synthetic deferred-cleanup marker survived.
