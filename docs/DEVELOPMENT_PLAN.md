@@ -5118,3 +5118,12 @@
 - [x] Correct the cancellation-boundary reservation assertion. At the completed nested-equality checkpoint, the Group token owns 24 bytes for the active row, 24 for its active key vector, and 24 for the lookahead candidate key vector: 72 bytes total. This matches the adjacent `TestGroupLocalStreamingRetainedReservationTransfersAcrossRetry` contract. Updated the too-small transfer budget to 71 and the atomicity assertions to 72.
 - [ ] Run gofmt, the three supplied Group regressions, adjacent retained-reservation/equality retry tests, and full `go test ./... -json -timeout=300s` against exact HEAD. No local checkout is available in this environment; formatting and executable tests were not run. Ignore CI.
 - Status: stale failure reports reconciled and current reservation test expectation corrected (3/4, 75%); exact-HEAD executable validation pending. Latest main HEAD before this documentation update: `a9c5595342ec77baeded5ffc302d801188604e69`. Whole-project completion estimate unchanged.
+
+
+### P10-3608 follow-up 64 — Include nested Equality cursors in atomic subtree handoff (2026-12-26)
+
+- [x] Trace `valueEqualityState.pending` ownership: each frame may retain left/right table iterators, whose validator, callback, and nested operator reservations remain live across cancellation.
+- [x] Extend `transferTableIteratorRetainedReservations` with recursive Equality-state traversal. Group candidate equality, all Distinct equality checkpoints (including fused variants), and Join pending equality now contribute both nested table cursor branches to the same deduplicated `transferRetainedReservations` transaction as the equality-frame token.
+- [x] Add `TestTransferRetainedReservationsTraversesNestedEqualityIteratorsAtomically` covering Local Group, Distinct, and Join. Each case rejects an 80-byte aggregate in a 64-byte destination without moving either 32-byte frame or 48-byte child token, then retries successfully into an 80-byte destination and releases both.
+- [ ] Run gofmt, the new three-operator atomicity regression, Group/Distinct/Join nested-equality retry suites, adjacent reservation handoff tests, and full `go test ./... -json -timeout=300s` against exact HEAD. No local checkout is available; formatting and executable tests were not run. Ignore CI.
+- Status: implementation and regression coverage committed (3/4, 75%); exact-HEAD executable validation pending. Latest main HEAD before this documentation update: `93ebc49c4684c1ece5737fe29d939e379c630884`. Whole-project completion estimate unchanged.
