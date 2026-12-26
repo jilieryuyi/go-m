@@ -74,10 +74,20 @@ func TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds(t *te
 				if nestedTable == nil { t.Fatalf("matches at row %d contains nil table", rowIndex) }
 				return nestedTable.RowCount()
 			}
+			assertOuterFieldKind := func(rowIndex int, name string, want Kind) {
+				t.Helper()
+				value, found, fieldErr := joined.rows[rowIndex].FieldWithContext(name, NewEvaluationContext())
+				if fieldErr != nil { t.Fatalf("read outer field %q at row %d: %v", name, rowIndex, fieldErr) }
+				if !found { t.Fatalf("outer row %d is missing field %q", rowIndex, name) }
+				if got := value.Kind(); got != want {
+					t.Fatalf("outer field %q at row %d has kind %v, want %v", name, rowIndex, got, want)
+				}
+			}
 			switch test.kind {
 			case JoinKindLeftOuter, JoinKindLeftAnti:
 				// An unmatched left row remains in the outer table, while its
 				// nested right table is empty. Expand consequently emits no row.
+				assertOuterFieldKind(0, "id", KindNumber)
 				if got := readNestedRowCount(0); got != 0 {
 					t.Fatalf("unmatched-left nested table row count = %d, want 0", got)
 				}
@@ -90,10 +100,14 @@ func TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds(t *te
 				if got := readNestedRowCount(joined.RowCount()-1); got != 1 {
 					t.Fatalf("full-outer right-only nested table row count = %d, want 1", got)
 				}
+				assertOuterFieldKind(joined.RowCount()-1, "id", KindNull)
+				assertOuterFieldKind(joined.RowCount()-1, "leftPayload", KindNull)
 			case JoinKindRightOuter, JoinKindRightAnti:
 				if got := readNestedRowCount(joined.RowCount()-1); got != 1 {
 					t.Fatalf("right-only nested table row count = %d, want 1", got)
 				}
+				assertOuterFieldKind(joined.RowCount()-1, "id", KindNull)
+				assertOuterFieldKind(joined.RowCount()-1, "leftPayload", KindNull)
 			}
 			// Inspect the lazy expansion cursor separately from the eager
 			// wrapper, which materializes it. This identifies whether rows are
