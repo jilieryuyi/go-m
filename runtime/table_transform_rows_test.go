@@ -37,3 +37,23 @@ func TestTableTransformRowsRepeatedReadsAreStable(t *testing.T) {
 		t.Fatalf("TransformRows repeated reads = %s, want %s", got, want)
 	}
 }
+
+func TestTableTransformRowsDetectsNestedCloseAttemptThroughFusedIterator(t *testing.T) {
+	child := &p103704NilClosePendingIterator{pending: true}
+	validator := &validatingTableIterator{inner: child}
+	iterator := &filterThenProjectDistinctTableIterator{inner: validator}
+
+	if tableIteratorCloseAlreadyAttempted(iterator) {
+		t.Fatal("fresh nested iterator reports a Close attempt")
+	}
+
+	validator.skipChildCloseOnce = true
+	if !tableIteratorCloseAlreadyAttempted(iterator) {
+		t.Fatal("TransformRows did not observe the nested validator's deferred Close boundary")
+	}
+
+	clearTableIteratorCloseAttemptedFromNext(iterator)
+	if tableIteratorCloseAlreadyAttempted(iterator) {
+		t.Fatal("TransformRows still observes a Close attempt after the nested boundary was cleared")
+	}
+}
