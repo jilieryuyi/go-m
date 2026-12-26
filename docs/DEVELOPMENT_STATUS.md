@@ -5882,3 +5882,11 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - 修改目标测试：observer 改为将两个 phase 的事件缓存在内存，retry 完成后统一打印；删除 retry 后冗长的整棵 Close 诊断树输出。保留 token/owner 地址、bytes、before/after、err、owner-now 及现有断言。
 - 新提交：`4f5d0cdc37a1b4c58efe6902b60e053e94a312cc`。本轮未改生产退款代码，未运行 gofmt/Go tests，CI 忽略。
 - 下一步根据缓冲后的完整事件判断：若 retry 没有 token 事件，检查父子 Close 重试链是否提前 detach；若有事件，按余额变化定位具体重复退款或账本不一致。
+
+
+## 2026-12-26 continuation — assert exact-once retry for each retained token
+
+- 在 `TestJoinDistinctGroupCloseRetriesAllReservationRefunds` 中将 observer 从纯字符串缓存改为结构化事件，保留 phase、token/owner identity、bytes、余额前后值、错误及 owner-after。
+- retry 完成后逐事件输出，并新增测试断言：首次 Close 退款失败的每个 token 必须在 retry 中出现；retry 不得重复释放同一 token；每次余额变化必须与该 token bytes 精确一致；retry 累计退款必须等于首次 retained ledger，最终余额为 0。
+- 这些断言可区分“父子链未重试某 token”“token 重复退款/余额顺序错误”与“token 全部成功但 Close 诊断仍残留”三类问题。未改生产逻辑或放宽原有断言。
+- 提交：`6d6ee53a6bbebd14e95ec1f4fee5f20ec8629215`。本轮未运行 gofmt/Go tests，CI 忽略。
