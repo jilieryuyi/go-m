@@ -5908,3 +5908,13 @@
 - [ ] Run the three reported regressions against the latest main; inspect the expanded GroupLazy failure details if it persists.
 - [ ] Run adjacent Group/LocalGroup lifecycle tests, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: predicate correction and diagnostic test instrumentation committed (3/5); runtime verification pending.
+
+
+### P10-3612 — Reconcile latest Group lifecycle regressions with current main (2026-12-26)
+
+- [x] Re-audit the LocalGroup recovered-refund predicate after P10-3611: successful release clears `reservationReleaseErr`, while `reservationReleaseHistoryErr` remains the durable evidence; the corrected predicate now preserves the stable category.
+- [x] Trace `TestGroupLazyReplaysExplicitInnerCloseFailureOnNext` through the current Close path: its fixture reports cleanup complete, so the child is detached; all four plan references are cleared before Close returns. The test now reports each field and cleanup state if the previous failure reproduces.
+- [x] Confirm the test fixture's cleanup-state method name and pointer receiver match `tableIteratorCleanupState`.
+- [ ] Re-run the three reported tests against HEAD `5cbbfd9` (or newer) and capture the expanded GroupLazy failure message if any field remains.
+- [ ] Run adjacent lifecycle tests, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: static audit complete; runtime confirmation pending. No test pass claimed.
