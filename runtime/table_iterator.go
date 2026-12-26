@@ -1070,16 +1070,12 @@ func (it *validatingTableIterator) finish(err error) error {
 		}
 	}
 
-	// A clean EOF is the first reliable cleanup boundary unless the owned
-	// chain positively reports a prior Next-triggered Close. Pending resource
-	// state alone is not evidence that Close was attempted: legacy iterators
-	// may expose pending ownership before their first Close. Let Close make
-	// that first attempt and preserve its concrete diagnostic for retry.
-	if err == nil && it.inner != nil && hasTableIteratorCloseAttempted(it.inner) {
-		// deferChildCloseAfterAttempt above retained the already-attempted child;
-		// this EOF boundary must not repeat the same Close while unwinding.
-	}
-
+	// A clean EOF is the first reliable cleanup boundary unless
+	// deferChildCloseAfterAttempt above positively observed a prior
+	// Next-triggered Close. Pending resource state alone is not evidence that
+	// Close was attempted: legacy iterators may expose pending ownership before
+	// their first Close. Let Close make that first attempt and preserve its
+	// concrete diagnostic for retry.
 	closeErr := it.Close()
 	it.closeAttemptedFromNext = true
 	if err == nil && closeErr == nil {
