@@ -668,6 +668,43 @@ func TestJoinDistinctGroupClosePropagatesLeafErrorAndRefundsBudget(t *testing.T)
 // P10-1987: a failed reservation refund in a composed pipeline must not
 // discard ownership handles. Restoring the owner's ledger and closing again
 // must finish every layer's refund without reopening or reclosing leaf sources.
+func TestNestedStatsCloseErrorDoesNotPromoteRetryableDistinctRelease(t *testing.T) {
+	permanentErr := errors.New("completed nested Close diagnostic")
+	transientErr := errors.New("Distinct retained resource release")
+
+	t.Run("Distinct", func(t *testing.T) {
+		iterator := &distinctTableIterator{
+			closeErr: permanentErr,
+			resourceReleaseErr: transientErr,
+			resourceReservation: &retainedByteReservation{},
+		}
+		got := tableIteratorNestedStatsCloseError(iterator)
+		if !errors.Is(got, permanentErr) {
+			t.Fatalf("nested Close diagnostic=%v, want permanent error %v", got, permanentErr)
+		}
+		if errors.Is(got, transientErr) {
+			t.Fatalf("nested Close diagnostic=%v includes retryable resource-release error %v", got, transientErr)
+		}
+	})
+
+	t.Run("ProjectDistinct", func(t *testing.T) {
+		iterator := &projectDistinctTableIterator{
+			closeErr: permanentErr,
+			distinct: distinctTableIterator{
+				resourceReleaseErr: transientErr,
+				resourceReservation: &retainedByteReservation{},
+			},
+		}
+		got := tableIteratorNestedStatsCloseError(iterator)
+		if !errors.Is(got, permanentErr) {
+			t.Fatalf("nested Close diagnostic=%v, want permanent error %v", got, permanentErr)
+		}
+		if errors.Is(got, transientErr) {
+			t.Fatalf("nested Close diagnostic=%v includes retryable resource-release error %v", got, transientErr)
+		}
+	})
+}
+
 func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 	leftOpens, rightOpens, leftCloses, rightCloses := 0, 0, 0, 0
 	left, right := joinDistinctGroupPipelineTables(t, &leftOpens, &rightOpens, &leftCloses, &rightCloses)
