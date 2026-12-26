@@ -304,17 +304,10 @@ func tablePlanNodeHeader(t *Table) (TablePlanNode, []*Table) {
 	}
 	var sources []*Table
 	switch {
-	case t.projectionSource != nil:
-		// SelectColumns is the public logical operation. Project remains the
-		// physical iterator/statistics adapter name and is mapped separately.
-		// This must precede planOperation: NewLazyTable initializes the
-		// physical Project label, which must not shadow the logical projection.
-		node.Operation = "SelectColumns"
-		// Describe the logical output schema, not the physical source fields
-		// retained by lazy projection for row access.
-		node.Details = "columns=" + strings.Join(columns, ",")
-		sources = []*Table{t.projectionSource}
 	case t.planOperation != "":
+		// Explicit wrapper operations (for example, an eager snapshot of a
+		// lazy projection) describe the public node and take precedence over
+		// the projection metadata retained by the wrapped table.
 		node.Operation = t.planOperation
 		node.Details = t.planDetails
 		sources = append(sources, t.planSources...)
@@ -330,6 +323,14 @@ func tablePlanNodeHeader(t *Table) (TablePlanNode, []*Table) {
 		node.Operation = "Filter"
 		node.Details = fmt.Sprintf("predicates=%d", len(t.filterPredicates))
 		sources = []*Table{t.filterSource}
+	case t.projectionSource != nil:
+		// SelectColumns is the public logical operation. Project remains the
+		// physical iterator/statistics adapter name and is mapped separately.
+		node.Operation = "SelectColumns"
+		// Describe the logical output schema, not the physical source fields
+		// retained by lazy projection for row access.
+		node.Details = "columns=" + strings.Join(columns, ",")
+		sources = []*Table{t.projectionSource}
 	case t.renameSource != nil:
 		node.Operation = "Rename"
 		node.Details = fmt.Sprintf("columns=%d", len(t.renameNames))
