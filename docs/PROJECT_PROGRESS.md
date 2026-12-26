@@ -4396,3 +4396,11 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - The P10-3635 aggregate-based condition was still too broad: the aggregate can contain only the Distinct reservation's own historical release error. Treating any non-nil aggregate as an independent child diagnostic caused successful retries to return the recovery marker by itself and leaked that classification through Join/Group cleanup.
 - Updated `recoveredReservationCloseDiagnostic` and `recoveredReservationReleaseCloseMarker` to remove the exact historical reservation-release cause before deciding whether an independent completed diagnostic remains. The recovery marker is now emitted only for a surviving independent cause.
 - Runtime commit: `f37cd81be661bd77bc9d6e24c67142487611ccf1` (`runtime/table_iterator.go`). No new test file; existing Distinct and Join/Group regression tests are the validation targets. gofmt and Go tests not run here; CI ignored and no pass claimed.
+
+
+## 2026-12-26 — P10-3637: Detect independent Close causes beneath contextual wrappers
+
+- Remaining successful-refund retries could still publish `Distinct retained resource release recovered` because the completed Close aggregate sometimes contained the reservation history beneath contextual wrappers. `removeTableIteratorCloseCause` intentionally does not split such wrappers, so using its rewritten result as a boolean test misclassified a history-only wrapper as an independent diagnostic.
+- Added `tableIteratorHasIndependentCloseCause`, which traverses single- and multi-cause unwrap chains and returns true only when a leaf cause differs from the recovered reservation history. Kept the conservative removal helper unchanged; used the new predicate only for Distinct marker decisions and parent recovered-diagnostic classification.
+- Added focused coverage to the existing `runtime/table_iterator_test.go` for exact history, contextual history-only wrappers, joined independent errors, and nested contexts.
+- Runtime commit: `e99b3bf2ff75fe129909f5a0d7137041e00c05b8`; regression-test commit: `85d9f9c84ed7c5507ceca787b22f49a659878b49`. gofmt and Go tests not run here; CI ignored and no pass claimed.
