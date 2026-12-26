@@ -6145,3 +6145,11 @@
 - [x] Apply the same aggregate-based decision to standalone Distinct, Project-Distinct, and both fused Distinct wrappers. Parent hooks now inspect the same completed aggregate before exposing recovered reservation history.
 - [ ] Run gofmt, the five builder variants in `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics`, existing Distinct retry tests, nested filtering tests, and full `go test ./... -json -timeout=300s` on latest main. Ignore CI.
 - Status: 4/5 checkpoints complete (80%). Source committed; local runtime verification remains pending.
+
+
+### P10-3636 — Do not classify recovered reservation history as an independent child error (2026-12-26)
+
+- [x] Fix the retry regression where a successful Project-Distinct refund returned only `Distinct retained resource release recovered`. The marker trigger now removes the exact historical reservation-release cause from the completed Close aggregate and emits the marker only if an independent diagnostic remains.
+- [x] Apply the same exclusion in the recovered-reservation diagnostic hook used by parent cleanup owners, so Join/Group parents do not mistake the Distinct reservation's own retry history for an independent child failure.
+- [ ] Verify `TestDistinctIteratorCloseRetriesFailedResourceRefund`, `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics`, `TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently`, nested-close filtering, and full `go test ./... -json -timeout=300s` locally.
+- Status: 3/4 checkpoints complete (75%); source committed, runtime verification pending.
