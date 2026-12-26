@@ -1,3 +1,12 @@
+### P10-3718 — Empty-side outer Join row preservation (2026-12-26) — NestedJoin contract correction
+
+- [x] Inspect the eager NestedJoin unmatched-left and unmatched-right branches.
+- [x] Correct the regression's row-count model: FullOuter retains the unmatched left row with an empty nested table **and** appends the unmatched right row, so outer row count is 2 while ExpandTableColumn emits 1 row. RightOuter and RightAnti each retain one right-only outer row; expansion emits one row.
+- [x] Assert that the right-only outer row's nested table contains exactly one row before expansion.
+- [ ] Run the focused tests on the current main checkout and verify the lazy Join direct-iterator assertion.
+- [ ] Investigate and fix any remaining production behavior failure demonstrated by current tests; run adjacent and full local tests. Ignore CI.
+- Status: 3/5 checkpoints (60%). This is a test-contract correction; no production fix is claimed.
+
 ### P10-3718 — Empty-side outer Join row preservation (2026-12-26) — validation checkpoint
 
 - [x] Compare the supplied failure locations with the diagnostic assertions committed to the current remote `main`.
