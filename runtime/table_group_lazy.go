@@ -1136,6 +1136,11 @@ func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
 
 func (it *localGroupStreamingIterator) Close() error {
 	firstAttempt := !it.closed
+	// A closed-Next snapshot is an externally published cleanup diagnostic.
+	// Preserve its historical refund classification across an explicit retry.
+	if it.closedResultErr != nil && it.reservationReleaseEverFailed {
+		it.reservationRecoveryDiagnosticRequired = true
+	}
 	it.closed = true
 	// If the caller abandons a failed handoff by closing before Next can retry
 	// it, retain that diagnostic as completed cleanup history. A later
