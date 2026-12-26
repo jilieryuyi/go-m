@@ -1,12 +1,20 @@
+### P10-3682 — Separate Next-triggered cleanup deferrals from explicit Close retries (2026-12-26)
+
+- [x] In Distinct terminal-error handling, detect a descendant Close attempt during Next and defer a second child Close until the caller's explicit retry; retain only the independent cleanup diagnostic apart from the stable terminal read cause.
+- [x] Mark validator cleanup-only Next deferrals as Next-triggered close provenance, then clear the validator's one-shot skip and descendant provenance at the next explicit Close boundary so EOF cleanup can actually retry.
+- [x] Preserve LocalGroup's recovered reservation-refund history when the original refund failure was reported alongside a pending child cleanup, even after the child retry succeeds.
+- [ ] Re-run the three newly reported regressions, adjacent Distinct/Group lifecycle tests, and the full Go suite on the exact updated main SHA. Keep tests in existing files; ignore CI.
+- Status: 3/4 checkpoints (75%). Source fixes committed; Go execution/gofmt unavailable in this GitHub-only session. No test pass claimed.
+
 ### P10-3681 — Finalize recovered Group refund and child terminal-error lifecycle (2026-12-26)
 
 - [x] Reconcile the latest three reported regressions against current-main LocalGroup and fused Project/Filter/Distinct cleanup paths.
-- [x] When a retained Group reservation release succeeds, clear attempt-local errors; discard recovered-refund history only when a sibling child/Equality cleanup was pending in the same recovery sequence, while preserving the established historical diagnostic for an isolated reservation failure.
+- [x] When a retained Group reservation release succeeds, clear attempt-local errors while preserving the original refund diagnostic if that failure was published alongside a pending sibling child/Equality cleanup; retain the established historical diagnostic for an isolated reservation failure.
 - [x] During LocalGroup child Close retry, remove the terminal operation error already returned by Next from both pending and completed child-close diagnostics, without suppressing independent cleanup failures.
 - [x] Treat a pending nested Equality as a sibling cleanup owner when classifying a refund recovery; a successful retry of both owners must not replay the refund failure.
 - [x] Retain the exact recovered-refund cause for parent wrappers to remove already-cached historical diagnostics, while suppressing it from a successful direct Close retry.
 - [x] Preserve a terminal Next operation cause after successful explicit Close cleanup; Close retries must not erase the error that subsequent Next calls are required to replay.
-- [x] Preserve recovered-refund diagnostics alongside completed nested Equality diagnostics, but suppress recovered-refund history for a source-only sibling retry that completes cleanly.
+- [x] Preserve recovered-refund diagnostics after a source-only or nested-Equality sibling retry resolves when the original refund failure was published together with pending child cleanup.
 - [x] Classify completed Equality diagnostics immediately after its Close attempt, including when a different nested Equality cursor remains pending, so partial completion is not lost across retries.
 - [x] In LocalGroup child Close propagation, strip only the child's stable terminal Next cause from a joined Close result; do not subtract the entire LocalGroup terminal aggregate, which can itself contain the leaf Close diagnostic.
 - [x] Keep Join's typed EOF cleanup-only diagnostic out of Distinct terminal read state, and defer the next child Close attempt to the enclosing owner instead of retrying it inside the same Next call.
