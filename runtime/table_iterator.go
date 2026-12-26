@@ -3375,7 +3375,8 @@ func (it *transformTableIterator) finish(err error) error {
 	return it.Close()
 }
 func (it *transformTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.workingSet != nil || it.pendingSourceRowOwned
+	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
+	return childPending || childStateErr != nil || it.workingSet != nil || it.pendingSourceRowOwned
 }
 
 func (it *transformTableIterator) Close() error {
@@ -5005,7 +5006,8 @@ func (it *distinctTableIterator) tableIteratorRecoveredReservationCloseDiagnosti
 }
 
 func (it *distinctTableIterator) tableIteratorCleanupPending() bool {
-	return it.inner != nil || it.pendingSourceRowOwned || it.publishedRowOwned ||
+	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
+	return childPending || childStateErr != nil || it.pendingSourceRowOwned || it.publishedRowOwned ||
 		it.resourceReservation != nil || it.pendingEquality != nil || len(it.callbackArgumentReservations) > 0
 }
 
