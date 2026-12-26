@@ -5795,3 +5795,11 @@
 - [x] Keep all changes in `runtime/table_group_lazy.go`; reuse the existing consolidated lifecycle regression tests.
 - [ ] Run the three reported focused tests, the LocalGroup final-row/concurrent source-refund retry tests, adjacent GroupLazy lifecycle tests, gofmt, and full `go test ./... -json -timeout=300s` against exact current `main`. Ignore CI.
 - Status: production fix committed as `3568e617668c879b274d06a1e253f51c5298e11f`. Source-level diff review complete (5/6 checkpoints, 83.3%); Go execution, gofmt, and full-suite verification remain pending. No test pass is claimed.
+
+### P10-3608 follow-up 135 — Preserve pending refund diagnostics at EOF, suppress only recovered EOF refunds (2026-12-26)
+
+- [x] Tighten the reservation-history filter introduced in follow-up 134: suppress historical refund diagnostics only when source EOF is known **and** the retained reservation has actually been released with no current release error.
+- [x] Keep refund diagnostics visible while an EOF/final-row reservation is still owned and retryable; after a successful EOF cleanup retry, suppress the recovered refund history as required by final-row tests.
+- [x] Keep the early explicit-Close contract distinct: when source EOF has not been reached, a successful retry still returns the historical refund diagnostic, while omitting a resolved child failure.
+- [ ] Run the three reported LocalGroup/GroupLazy regressions, final-row reservation retry matrix, nested Equality/child Close tests, gofmt, and full `go test ./... -json -timeout=300s` on exact current `main`. Ignore CI.
+- Status: tightened both closed-Next and explicit-Close filters in `runtime/table_group_lazy.go`, committed as `7b9db575a23f6a2f788a55164a9c375b48212104`. Static condition review complete; runtime verification remains pending. No test pass is claimed.
