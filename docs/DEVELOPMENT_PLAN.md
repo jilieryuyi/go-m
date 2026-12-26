@@ -6055,3 +6055,12 @@
 - [ ] Obtain the failing runner's git rev-parse HEAD, git status --short, and the exact runtime/table_group_lazy.go / runtime/table_iterator_test.go versions. Require a clean checkout at this HEAD or a later descendant before treating the same output as a current regression.
 - [ ] Re-run the three named tests on that exact checkout. If the current source still fails, capture complete failure output and trace the concrete state transition before editing.
 - Status: source/test reconciliation complete (4/6 checkpoints, 66.7%); no new runtime/test changes. Go execution remains unavailable in this GitHub-only workspace; no test pass claimed. CI ignored.
+
+### P10-3626 — Preserve both original and recovered reservation diagnostics (2026-12-26)
+
+- [x] Reconcile the new failures against main `6cbe451ad26c78e7f630f074a0e04470c3e80a46`: the release observer confirms the refund retry succeeds, but the Distinct owner discarded recovery history when `resourceReservation` became nil.
+- [x] Preserve a stable `ErrTableRetainedResourceCleanup` marker in Distinct after successful retry, while keeping the original low-level failure out of the post-retry direct Close result.
+- [x] Make Distinct's reservation-specific hook expose both the original failed attempt and its stable recovery marker, allowing parent close helpers to remove either cached representation.
+- [x] Align LocalGroup's reservation-specific hook with the same two-representation contract; direct LocalGroup Close continues to return its stable marker.
+- [ ] Run the three supplied focused regressions plus adjacent Distinct/LocalGroup/Equality cleanup tests on the updated main SHA; then run gofmt and the full Go suite. Ignore CI.
+- Status: source fixes committed; static review complete (4/5 implementation checkpoints). Go execution remains unavailable in this GitHub-only workspace; no test pass claimed.
