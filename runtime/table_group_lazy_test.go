@@ -1272,5 +1272,13 @@ func TestLocalGroupTerminalNextErrorSurvivesRetryableCloseFailure(t *testing.T) 
 	if source.closeCalls != 2 {
 		t.Fatalf("Next after Close replayed source cleanup: calls=%d, want 2", source.closeCalls)
 	}
+
+	_, _, replayedErr := iterator.Next(NewEvaluationContext())
+	if !errors.Is(replayedErr, nextFailure) || errors.Is(replayedErr, closeFailure) {
+		t.Fatalf("repeated Next after cleanup = %v, want stable terminal cause without repaired Close failure", replayedErr)
+	}
+	if source.closeCalls != 2 {
+		t.Fatalf("repeated Next after Close replayed source cleanup: calls=%d, want 2", source.closeCalls)
+	}
 }
 
