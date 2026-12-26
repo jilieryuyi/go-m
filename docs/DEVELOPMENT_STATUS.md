@@ -5899,3 +5899,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - 修改 `runtime/table_iterator.go`：只有 child 已 detach 后才缓存 nested CloseError snapshot；仍 attached 的 child 错误保持 attempt-local，允许后续成功 Close 清除。
 - 提交：`4688a56d52a9667b89a0efa8e9fef80aee8de8ec`。本轮未运行 gofmt/Go tests，CI 忽略。
 - 下一步运行目标退款 retry 用例及相邻 nested Close lifecycle 测试，再跑用户提供的全仓命令；重点确认 retry Close 返回 nil，且历史永久诊断仍按原契约保留。
+
+## 2026-12-26 continuation — preserve LocalGroup schema owner and isolate nested CloseError
+
+- 最新已知失败包括 Join→LocalGroup 外层 schema index owner、Window→Filter→Project stats 的 CloseError 混入 read error，以及 ExpandList root/child index transfer 断言。
+- 在 `transferTableIteratorRetainedReservations` 中为直接包裹 `localGroupStreamingIterator` 的 outer validator 保留创建时 schema-index owner；Group retained checkpoint 仍正常迁移。提交 `b70afd59`。
+- 在 Filter、Transform、fused Project/Filter nested stats 中剥离各自稳定 terminal Next cause；随后进一步修正 validating stats 分支，从 validator cached closeErr 中剥离 terminalErr，保留独立 index/pending-row release failures。提交 `315d0095`、`49159c81`。
+- ExpandList/ExpandTable walker 已逐项静态复核：ExpandList 遍历 inner 与 pendingRowOwner，ExpandTable 遍历 outer/nested 及三个 pending owners；测试断言已拆分 root/child token owner。未发现可证明的遗漏，不做推测性修改。
+- 更新 `docs/DEVELOPMENT_PLAN.md` 的 P10-3537 至 7/8（87.5%）。
+- 本轮仅通过 GitHub 远程读取/提交；未运行 gofmt、Go 测试、race 或 vet，测试状态未验证。CI 忽略。
