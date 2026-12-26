@@ -4749,3 +4749,15 @@
 - [ ] Run the two existing Group transfer tests and the full Runtime suite on exact main HEAD after local Go execution becomes available. No test execution is possible in this GitHub-only session; CI ignored.
 - Status: lifecycle audit complete; no production change justified. Runtime verification pending (2/3 checkpoints complete, 67%).
 - Current main at audit: `39efe22ccdac08f9e58aaea38f81cc4fa34c11de`.
+
+
+### P10-3608 follow-up 28 — lazy Group reservation refund retry semantics (2026-12-26)
+
+- [x] Audit `groupLazyIterator.Close` for child, source iterator, source schema reservation, and materialized snapshot reservation cleanup.
+- [x] Fix source/materialized reservation refund failures to remain attempt-local while retaining the live token for another Close attempt. Completed child-close diagnostics remain historical and unchanged.
+- [x] Add regression coverage for both reservation owners in the existing `runtime/table_group_close_reservation_retry_test.go`; no new test file.
+- [x] Verify the source diff and test assertions through GitHub after both commits.
+- [ ] Run gofmt, the focused Group close reservation test, related Group close/retry tests, and `go test ./... -json -timeout=300s` locally. Go execution unavailable in this session; no test pass claimed. Ignore CI.
+- Status: implementation and regression test committed; local runtime verification pending (4/5 checkpoints complete, 80%).
+- Commits: `cb82fa8b6d14fc2d04901f468521139cbef581bc` (implementation), `dd659c9966009f45f6fe264e02bdb8b866d821bc` (tests).
+- Main HEAD at update: `dd659c9966009f45f6fe264e02bdb8b866d821bc`.
