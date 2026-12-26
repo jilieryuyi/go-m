@@ -218,10 +218,8 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				if isTransientEvaluationError(err) {
 					return Value{}, false, err
 				}
-				// EOF may arrive with a cleanup-only diagnostic from a child
-				// that already attempted Close. It is not an operation failure:
-				// preserve the retry boundary and let the validating owner retry
-				// cleanup explicitly instead of making this diagnostic terminal.
+				// Remaining errors are operation failures; cleanup-only EOF
+				// diagnostics have already been returned through the handoff above.
 				return Value{}, false, it.fail(err)
 			}
 			if !ok {
@@ -612,9 +610,8 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 				if isTransientEvaluationError(err) {
 					return Value{}, false, err
 				}
-				// Cleanup-only EOF is not a terminal operation failure. Keep
-				// an already-attempted child attached for the next explicit
-				// cleanup boundary instead of passing this through fail().
+				// Remaining errors are operation failures; cleanup-only EOF
+				// diagnostics have already been returned through the handoff above.
 				return Value{}, false, it.fail(err)
 			}
 			if !ok {
