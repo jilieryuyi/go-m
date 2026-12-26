@@ -1,3 +1,15 @@
+# P10-3750 — Preserve cleanup-only EOF classification on closed validating Next (2026-12-27)
+
+- [x] Reproduce the reported ownership shape from the trace: root validating and fused operator are closed, while a deferred wrapper still owns an already-closed/detached nested validator.
+- [x] Identify the classification loss in `validatingTableIterator.next`'s `it.closed` branch: it replayed the cached diagnostic without reattaching cleanup-only classification when transitive cleanup ownership remained.
+- [x] Restore `joinCleanupOnlyError` on closed Next only when there is still pending cleanup (or the cleanup-state probe fails) and no stable terminal read error exists. Preserve ordinary cached terminal errors unchanged.
+- [x] Add `TestClosedValidatingNextPreservesCleanupOnlyForPendingDeferredChild` to the existing `runtime/table_iterator_test.go`; assert the closed Next marker and that the standard EOF cleanup retry detaches the deferred owner.
+- [ ] Run the new regression, `TestMaterializeRetriesNestedEOFCleanupUntilOwnershipSettles`, seeds 137–139, adjacent fused/validating EOF cleanup tests, runtime package, and full `go test ./... -json -timeout=300s` locally. Ignore CI.
+- Status: 4/5 checkpoints (80%). Runtime change and grouped regression are committed to main; Go execution/gofmt unavailable through the current GitHub connection. No test pass claimed.
+- Constraints: main only; keep tests in existing iterator test module; no extra test file; ignore CI.
+
+---
+
 # P10-3749 — Drain nested cleanup-only EOF deferrals at the Materialize owner (2026-12-27)
 
 - [x] Re-read the exact failing randomized ownership trace: root validating → Filter/Project/Distinct fusion → deferred source → already-detached validating child.
