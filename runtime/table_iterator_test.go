@@ -7541,11 +7541,12 @@ func TestDistinctFallbackIndexSurvivesContextTransferFailureAndRetry(t *testing.
 	if len(iterator.fallback) != 2 {
 		t.Fatalf("fallback entries after second row=%d, want 2", len(iterator.fallback))
 	}
-	if iterator.resourceReservation == oldReservation || iterator.resourceReservation.Context() != retryContext {
-		t.Fatal("successful retry did not transfer fallback reservation")
-	}
-	if oldReservation.Bytes() != 0 {
-		t.Fatalf("old fallback reservation after retry=%d, want 0", oldReservation.Bytes())
+	// Reservation handoff preserves the token itself and changes its owner;
+	// the old pointer therefore reports the live balance under retryContext.
+	if iterator.resourceReservation != oldReservation ||
+		oldReservation.Context() != retryContext || oldReservation.Bytes() <= 0 {
+		t.Fatalf("fallback reservation handoff: token=%p current=%p owner=%p bytes=%d",
+			oldReservation, iterator.resourceReservation, oldReservation.Context(), oldReservation.Bytes())
 	}
 
 	if _, ok, err := iterator.Next(retryContext); err != nil || ok {
