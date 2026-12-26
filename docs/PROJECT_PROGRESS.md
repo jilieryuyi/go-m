@@ -1,3 +1,10 @@
+## 2026-12-26 — P10-3719: Expand missing optional nested-column continuation
+
+- Added a regression to the existing runtime/table_expand_table_column_test.go: an outer row omits an optional nested-table field, and a following row supplies a real nested table.
+- The test consumes the lazy iterator through EOF and verifies the absent row is skipped without preventing the later expanded row from being emitted.
+- This covers the !found && columnOptional path in expandTableColumnIterator.Next, distinct from the already-covered explicit-NULL and empty-table paths.
+- No production code was changed. Go tests remain unexecuted through GitHub access; CI is ignored.
+
 ## 2026-12-26 — P10-3718: Verify NestedJoin synthesized outer values
 
 - Extended the existing NestedJoin regression to check that unmatched-left rows retain their non-null left key, and that right-only rows in RightOuter, RightAnti, and FullOuter carry NULL in synthesized left-side fields.
