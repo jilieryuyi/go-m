@@ -521,3 +521,12 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Traced both assertions end-to-end: `hasTableIteratorCloseAttempted` matches `*distinctTableIterator` and recurses into `inner`, then StreamJoin's optional provenance method reads `leftCloseAttemptedFromNext`; `tableIteratorHasRetryableNextError` likewise recurses through Distinct and reaches StreamJoin's retryable-error method. The source and test are mutually consistent on current `main`.
 - [ ] Runtime reproduction remains blocked until the reported local checkout and exact failure output are available; this GitHub source-editing path cannot run `go test`, inspect a local `HEAD`, or compare it with local `origin/main`.
 - Progress remains 2/4 (50%): source/test audit complete; local revision reconciliation and executable verification remain open. Do not infer a code fix or test pass from this static audit.
+
+
+### P10-3773 — Clear LocalGroup Next-close provenance across explicit retry boundaries (2026-12-27)
+
+- [x] Correlate the three reported failures: nested Validator EOF cleanup never reaches the leaf (Close calls=0), LocalGroup provenance clearing leaves its own marker set, and the fused Group/Filter/Project/Distinct explicit Close retry remains stuck at a synthetic pending-child handoff.
+- [x] Fix `clearTableIteratorCloseAttemptedFromNext` for LocalGroup to clear its own `closeAttemptedFromNext` marker and recurse through its retained child chain. An ancestor invoking this helper is advancing a fresh explicit cleanup boundary; preserving the LocalGroup marker prevented that boundary from reaching nested Validators and the leaf.
+- [ ] Run `TestLocalGroupCloseAttemptProvenanceIsIndependentOfPendingDiagnostic`, `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF`, and `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` against this commit. Confirm leaf Close attempts are 3 and source Close attempts are 2, respectively.
+- [ ] Run adjacent LocalGroup/Validator/fused Distinct Close retry tests, then `gofmt` and `go test ./... -json -timeout=300s` locally. Ignore CI; record only commands actually executed.
+- Progress: 2/4 checkpoints (50%); targeted state-propagation fix committed, executable verification outstanding. No test pass is claimed.
