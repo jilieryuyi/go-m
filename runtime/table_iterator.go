@@ -1117,8 +1117,24 @@ func (it *validatingTableIterator) deferChildCloseAfterAttempt(err error) {
 	// the public Close first consumes the validator marker, then a later Close
 	// consumes the semantic owner's marker, delaying the actual source retry
 	// by one caller attempt. Leave the handoff with its authoritative owner.
-	switch it.inner.(type) {
-	case *filterThenProjectDistinctTableIterator, *filterProjectDistinctTableIterator, *localGroupStreamingIterator:
+	switch child := it.inner.(type) {
+	case *filterThenProjectDistinctTableIterator:
+		// The fused semantic owner keeps its own retry boundary. When it
+		// has already published that boundary, this validator must publish
+		// an outer boundary too: the caller's first Close consumes only the
+		// validator marker and leaves the fused marker for the next Close.
+		if child.skipChildCloseOnce {
+			it.skipChildCloseOnce = true
+			it.pendingChildErr = err
+		}
+		return
+	case *filterProjectDistinctTableIterator:
+		if child.skipChildCloseOnce {
+			it.skipChildCloseOnce = true
+			it.pendingChildErr = err
+		}
+		return
+	case *localGroupStreamingIterator:
 		return
 	}
 	attempted, _ := tableIteratorCloseAttemptState(it.inner)
@@ -1244,6 +1260,10 @@ func (it *validatingTableIterator) finish(err error) error {
 			// same Next stack. Concrete Close failures remain eligible for
 			// bounded nested EOF retries.
 			if errors.Is(err, ErrTableRetainedResourceCleanup) {
+				// Publish this validator's independent boundary before handing
+				// the retained-resource diagnostic to the caller. The nested
+				// validator has already attempted Close during its own Next.
+				it.deferChildCloseAfterAttempt(err)
 				return err
 			}
 			pending, stateErr := tableIteratorCleanupPendingSafely(nested)
@@ -1268,7 +1288,7 @@ func (it *validatingTableIterator) finish(err error) error {
 		// intentional ownership handoff, not a failed Close result that this
 		// Next stack may retry. Preserve it for the caller's explicit cleanup
 		// boundary; only concrete retained-resource failures are drained here.
-		if isOnlyTableIteratorDeferredCleanupError(err) {
+		if isOnlyTableIteratorDeferredCleanupError(err) || errors.Is(err, ErrTableRetainedResourceCleanup) {
 			return err
 		}
 		// A synthetic deferred marker is an intentional ownership handoff,
