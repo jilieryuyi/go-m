@@ -5271,3 +5271,11 @@
 - [x] Confirm the output-budget test in current `main` has moved the pre-consumed-budget setup to row limit 2 and its callback assertion is now at a later line (blob `417be9de6dc0296dda46d5e6d5294d4712911dcc`). The supplied line 51 / line 123 diagnostics match the prior version, not this current file layout.
 - [ ] Re-run all three focused tests from a clean checkout at `0644fa68570052f31386941aedee2655b7940587` or newer. Until the run reports its exact commit, treat the 274-failure result as stale/unattributed; do not change runtime code or further adjust budgets based on it. Then run adjacent Group/Equality and full Go tests. CI ignored.
 - Status: exact-source mismatch identified; validation blocked on test runner updating to current main. No additional runtime changes justified.
+
+### P10-3608 follow-up 82 — Fix Local Group terminal and cancellation lifecycle (2026-12-26)
+
+- [x] Fix `localGroupStreamingIterator.Next`: a terminal source-read failure is returned once with its Close diagnostic; later `Next` reports exhaustion instead of replaying the already-reported operation error.
+- [x] Close a fresh Local Group source when the first `Next` observes an already-canceled context and no retryable checkpoint exists. Preserve active/candidate/reservation/equality checkpoints on cancellation so a fresh context can still retry.
+- [x] Correct the fresh-context test's source-cache expectation: after source EOF, its validating iterator is closed and its schema-index reservation is released; only the Group lookahead reservation and detached public output charge remain relevant.
+- [ ] Run the three focused Local Group tests, adjacent Group/Equality tests, and `go test ./...` on current main; record exact `git rev-parse HEAD`. Execution remains unavailable from the GitHub-only workspace. CI ignored.
+- Commits: runtime `315b0d306bbe5440542c91c929c7a1e7366e351c`; tests `3d218062382f4e81629128e252838820afd0e2e8`.
