@@ -4265,21 +4265,20 @@ func (it *projectDistinctTableIterator) Close() error {
 		it.publishedRowOwned = false
 	}
 	resourceErr := it.distinct.releaseState()
-	if it.inner == nil {
-		resourceErr = appendTableIteratorCloseError(resourceErr, it.distinct.recoveredReservationReleaseCloseMarker(it.closeErr))
-	}
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
+	if it.inner == nil {
+		resourceErr = appendTableIteratorCloseError(resourceErr, it.distinct.recoveredReservationReleaseCloseMarker(aggregate))
+		aggregate = aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
+	}
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
 func (it *projectDistinctTableIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
-	if it == nil {
+	if it == nil || it.inner != nil {
 		return nil
 	}
-	if it.inner == nil {
-		return it.distinct.recoveredReservationCloseDiagnostic(it.closeErr)
-	}
-	return it.distinct.recoveredReservationCloseDiagnostic(nil)
+	completed := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, nil)
+	return it.distinct.recoveredReservationCloseDiagnostic(completed)
 }
 
 // reserveResource charges memory retained by this iterator and keeps an exact
@@ -4409,17 +4408,15 @@ func (it *distinctTableIterator) recoveredReservationCloseDiagnostic(completedCh
 }
 
 func (it *distinctTableIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
-	if it == nil {
+	if it == nil || it.inner != nil {
 		return nil
 	}
-	if it.inner == nil {
-		return it.recoveredReservationCloseDiagnostic(it.closeErr)
-	}
-	return it.recoveredReservationCloseDiagnostic(nil)
+	completed := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, nil)
+	return it.recoveredReservationCloseDiagnostic(completed)
 }
 
-func (it *distinctTableIterator) recoveredReservationReleaseCloseMarker(completedChildErr error) error {
-	if it == nil || it.resourceReservation != nil || it.resourceReleaseHistoryErr == nil || completedChildErr == nil {
+func (it *distinctTableIterator) recoveredReservationReleaseCloseMarker(completedCloseDiagnostic error) error {
+	if it == nil || it.resourceReservation != nil || it.resourceReleaseHistoryErr == nil || completedCloseDiagnostic == nil {
 		return nil
 	}
 	return errDistinctReservationReleaseRecovered
@@ -4465,10 +4462,11 @@ func (it *distinctTableIterator) Close() error {
 	}
 	// Retry a failed resource refund without invoking upstream Close twice.
 	resourceErr := it.releaseState()
-	if it.inner == nil {
-		resourceErr = appendTableIteratorCloseError(resourceErr, it.recoveredReservationReleaseCloseMarker(it.closeErr))
-	}
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
+	if it.inner == nil {
+		resourceErr = appendTableIteratorCloseError(resourceErr, it.recoveredReservationReleaseCloseMarker(aggregate))
+		aggregate = aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
+	}
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
