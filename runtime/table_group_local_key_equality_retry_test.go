@@ -198,8 +198,8 @@ func TestGroupClosePreservesCompletedEqualityDiagnosticAlongsideReservationRetry
 		t.Fatalf("repair context ledger: %v", err)
 	}
 	retryErr := iterator.Close()
-	if !errors.Is(retryErr, equalityCloseErr) || !errors.Is(retryErr, ErrTableRetainedResourceCleanup) {
-		t.Fatalf("recovered Close=%v, want both historical diagnostics", retryErr)
+	if !errors.Is(retryErr, equalityCloseErr) || errors.Is(retryErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("recovered Close=%v, want only the completed Equality diagnostic (the repaired refund error is attempt-local)", retryErr)
 	}
 	if iterator.retainedReservation != nil || reservation.Context() != nil ||
 		reservation.Bytes() != 0 || ctx.BytesConsumed() != 0 {
@@ -211,8 +211,8 @@ func TestGroupClosePreservesCompletedEqualityDiagnosticAlongsideReservationRetry
 			equalityIterator.closeCalls, source.closeCalls)
 	}
 	if err := iterator.Close(); !errors.Is(err, equalityCloseErr) ||
-		!errors.Is(err, ErrTableRetainedResourceCleanup) {
-		t.Fatalf("repeated Close=%v, want stable historical diagnostics", err)
+		errors.Is(err, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("repeated Close=%v, want only the stable completed Equality diagnostic", err)
 	}
 	if equalityIterator.closeCalls != 1 || source.closeCalls != 1 {
 		t.Fatalf("repeated Close replayed completed cleanup: equality=%d source=%d",
@@ -719,8 +719,8 @@ func TestGroupLocalStreamingResumesCompletedEqualityAfterCleanupCancellation(t *
 		t.Fatalf("group key=%v found=%t, want nested table", key, found)
 	}
 	if inner.candidateEquality != nil || inner.candidateCompareIndex != 1 ||
-		!inner.hasCandidate || !inner.groupBoundary {
-		t.Fatalf("completed comparison was not committed exactly once before terminal cleanup: equality=%p compareIndex=%d hasCandidate=%t boundary=%t",
+		!inner.hasCandidate || inner.groupBoundary {
+		t.Fatalf("completed comparison was not committed exactly once with its lookahead retained after group publication: equality=%p compareIndex=%d hasCandidate=%t boundary=%t",
 			inner.candidateEquality, inner.candidateCompareIndex, inner.hasCandidate, inner.groupBoundary)
 	}
 	if leftFactoryCalls != 1 || rightFactoryCalls != 1 ||
