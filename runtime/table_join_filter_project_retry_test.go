@@ -81,11 +81,11 @@ func TestJoinFilterProjectPipelineResumesAfterProjectedFieldCancellation(t *test
 	}
 
 	plan := projected.Plan()
-	if plan.Operation != "Filter" || len(plan.Children) != 1 ||
-		plan.Children[0].Operation != "SelectColumns" ||
+	if plan.Operation != "SelectColumns" || len(plan.Children) != 1 ||
+		plan.Children[0].Operation != "Filter" ||
 		len(plan.Children[0].Children) != 1 ||
 		plan.Children[0].Children[0].Operation != "Join" {
-		t.Fatalf("unexpected Filter -> SelectColumns -> Join plan: %#v", plan)
+		t.Fatalf("unexpected SelectColumns -> Filter -> Join plan: %#v", plan)
 	}
 
 	iterator, err := projected.Iterate()
