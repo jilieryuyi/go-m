@@ -1284,6 +1284,10 @@ func (it *validatingTableIterator) finish(err error) error {
 	// normal Close path. Cleanup-only EOF is handled above so its retry
 	// boundary remains distinct from this Next/finish stack.
 	it.deferChildCloseAfterAttempt(err)
+	// Mark this Close as part of Next before entering Close itself. This
+	// prevents the explicit-retry path from clearing descendant handoff markers
+	// while the current Next call is still unwinding.
+	it.closeAttemptedFromNext = true
 	closeErr := it.Close()
 	// Close consumes the marker at its entry, but this call is still part of
 	// Next's terminalization. Publish the attempt provenance after Close returns
@@ -2071,7 +2075,7 @@ func (it *validatingTableIterator) Close() error {
 	// validator's own skip boundary below without entering the child. Keep
 	// descendant provenance intact so a semantic owner such as fused Distinct
 	// retains its one-shot boundary for the following caller Close.
-	if !wasNextClose && !it.skipChildCloseOnce && (it.terminalErr != nil || it.pendingChildErr != nil) {
+	if !wasNextClose && !it.skipChildCloseOnce && (it.terminalErr != nil || it.pendingChildErr != nil || hasTableIteratorCloseAttempted(it.inner)) {
 		// A later explicit Close is a fresh retry boundary. Clear descendant
 		// Next-close provenance so the retained cleanup owner is reached now.
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
