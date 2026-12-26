@@ -4274,3 +4274,12 @@
 - [ ] 在最新 main HEAD 执行 gofmt、三个失败用例及完整 go test ./... -json -timeout=300s。当前会话无法运行 Go 命令；本轮仅依据用户提供的失败输出与远程源码修正测试，不宣称测试通过，忽略 CI。
 - Status: 3/4 checkpoints complete (75%); local compile/runtime verification pending.
 - Test commits: 111f2b7a2d8123405141b523900f225c2926cd85; 5549df7111be1c1103dc18b0ab294b2089edd538.
+
+### P10-3594 — 修复 GroupLazy source iterator Close 重试诊断（2026-12-26）
+
+- [x] 定位初始化前 sourceIterator 的 Close 失败虽保留所有权，但未写入 pendingChildErr，导致 closed Next 无法优先报告待重试清理错误。
+- [x] GroupLazy.Close 汇总 inner 与 source iterator 的 attempt-local cleanup error 后统一更新 pendingChildErr；通过 cacheTableIteratorResult 刷新 closedResultErr，使后续 Close 成功时清除已解决错误，同时保留永久 closeErr。
+- [x] 在 runtime/table_group_lazy_lifecycle_followup_test.go 增加 sourceIterator 首次 Close 失败、closed Next 稳定重放、Close 重试成功、后续 closed Next 仅观察调用方取消的回归测试。
+- [ ] 在最新 main HEAD 执行 gofmt、目标 GroupLazy 生命周期测试及完整 go test ./... -json -timeout=300s。当前会话无法执行 Go 命令；不宣称测试通过，忽略 CI。
+- Status: 3/4 checkpoints complete (75%); local compile/runtime verification pending.
+- Production commit: cb7eb8218fbff48ae575af8f17d66da31dd2b236; regression-test commit: e3b02d8495f73ca9ae49496423ec8a1e9ec5a16a.
