@@ -1174,6 +1174,40 @@ func TestTableIteratorNestedStatsCloseErrorCapturesDistinctCleanup(t *testing.T)
 	}
 }
 
+func TestFusedDistinctStatsRemoveNestedTerminalJoinCauses(t *testing.T) {
+	for _, name := range []string{"filter-project-distinct", "filter-then-project-distinct"} {
+		t.Run(name, func(t *testing.T) {
+			readErr := errors.New(name + " terminal read failure")
+			readContextErr := errors.New(name + " terminal read context")
+			closeErr := errors.New(name + " detached child close failure")
+			terminalErr := errors.Join(readErr, readContextErr)
+			pendingChildErr := errors.Join(readErr, readContextErr, closeErr)
+
+			var iterator TableRowIterator
+			switch name {
+			case "filter-project-distinct":
+				iterator = &filterProjectDistinctTableIterator{
+					terminalErr: terminalErr,
+					pendingChildErr: pendingChildErr,
+				}
+			case "filter-then-project-distinct":
+				iterator = &filterThenProjectDistinctTableIterator{
+					terminalErr: terminalErr,
+					pendingChildErr: pendingChildErr,
+				}
+			}
+
+			got := tableIteratorNestedStatsCloseError(iterator)
+			if !errors.Is(got, closeErr) {
+				t.Errorf("nested CloseError = %v, want detached child close error", got)
+			}
+			if errors.Is(got, readErr) || errors.Is(got, readContextErr) {
+				t.Errorf("nested CloseError = %v, unexpectedly includes a terminal read cause", got)
+			}
+		})
+	}
+}
+
 func TestTableIterateWithStatsCapturesLastNPendingChildCloseError(t *testing.T) {
 	closeErr := errors.New("LastN source close failed")
 	inner := &persistentCloseErrorStatsIterator{closeErr: closeErr}
