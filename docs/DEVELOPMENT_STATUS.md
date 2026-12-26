@@ -369,3 +369,14 @@
 - Commit: `dccdb12b2a0ea0eb1cde68c33a7be99b12720df0`.
 - Existing focused tests and assertions were retained; no new test file and no weakened assertions.
 - Progress: P10-3744 3/5 (60%). GitHub editing environment cannot run gofmt or Go tests; both fixes require local verification. CI ignored.
+
+
+## 2026-12-27 — P10-3745: reachable nested EOF drain and Equality isolation
+
+- Follow-up control-flow audit found the previous nested EOF retry branch was unreachable for the reported fixture. Parent `finish` enters with `err == nil`; the earlier unknown-provenance + pending cleanup-state branch returns a synthetic marker before execution can reach the later `cleanupOnly` nested-validator branch. This exactly matches the report where both validators are pending, parent pendingErr is nil, nested pendingErr is synthetic, and leaf Close calls remain zero.
+- Fixed `runtime/table_iterator.go`: the early branch now detects a nested validator holding a synthetic-only marker, consumes that nested validator's own one-shot skip/Next-close state, invokes bounded EOF cleanup retry, verifies cleanup ownership settled, then detaches the nested validator. The generic unknown-provenance handoff behavior remains unchanged for non-validator children.
+- Commit: `b66b159fb1192bd619034aa0ad321cc22e4ac04a`.
+- A second audit of the previous LocalGroup condition found that `pendingChildErr` is not synonymous with source cleanup: it can contain a still-pending Equality Close error when the source is already complete. Including it would reintroduce Equality-only refund pollution. Tightened the promotion condition to `it.inner != nil` only; source cleanup failures remain attached to `inner`, while Equality-only failures stay on their separate classification path.
+- Commit: `c8c49ac5500f2ff031ee8f558a59db6e1d54d023`.
+- No tests were weakened and no test files were added. Go test/gofmt cannot be executed in the GitHub editing environment; all fixes remain pending local verification. CI ignored.
+- Progress: P10-3745 3/5 (60%).
