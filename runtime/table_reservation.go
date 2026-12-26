@@ -432,13 +432,17 @@ func releaseReservationError(reservation *retainedByteReservation, operation str
  // even after a prior release fails and preserves all cleanup errors.
 func releaseRetainedReservations(reservations []*retainedByteReservation, operation string) error {
 	var cleanupErr error
-	for i := len(reservations)-1; i >= 0; i-- {
-		if reservations[i] == nil { continue }
+	pending := make([]*retainedByteReservation, 0)
+	for i := len(reservations) - 1; i >= 0; i-- {
+		if reservations[i] == nil {
+			continue
+		}
 		if err := reservations[i].Release(); err != nil {
+			pending = append(pending, reservations[i])
 			cleanupErr = errors.Join(cleanupErr, fmt.Errorf("%s reservation %d release: %w", operation, i, err))
 		}
 	}
-	return cleanupErr
+	return retainTableReservationCleanup(operation, cleanupErr, pending...)
 }
 
 
