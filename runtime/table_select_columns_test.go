@@ -426,7 +426,11 @@ func TestLazyRenameColumnsRetriesPendingRowAfterByteBudgetFailure(t *testing.T) 
 	if _, ok, err := iterator.Next(first); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("first Next = (ok=%t, err=%v), want transient byte-limit failure", ok, err)
 	}
-	if outer, outerOK := iterator.(*validatingTableIterator); outerOK {
+	outer, outerOK := iterator.(*validatingTableIterator)
+	if !outerOK {
+		t.Fatalf("RenameColumns iterator = %T, want validatingTableIterator", iterator)
+	}
+	{
 		transform, transformOK := outer.inner.(*transformTableIterator)
 		if !transformOK {
 			t.Fatalf("RenameColumns inner iterator = %T, want transformTableIterator", outer.inner)
@@ -437,6 +441,9 @@ func TestLazyRenameColumnsRetriesPendingRowAfterByteBudgetFailure(t *testing.T) 
 		}
 		if !source.hasPendingRow || source.pendingRowNormalized {
 			t.Fatalf("source retry checkpoint = (pending=%t normalized=%t), want retained raw pending row", source.hasPendingRow, source.pendingRowNormalized)
+		}
+		if source.pendingRowReservation != nil {
+			t.Fatalf("raw pending source retained row reservation %d bytes, want no normalized-row reservation", source.pendingRowReservation.Bytes())
 		}
 		if source.indexReservation != nil || source.columnIndexes != nil {
 			t.Fatalf("raw pending source retained schema cache: reservationPresent=%t indexes=%v, want both released", source.indexReservation != nil, source.columnIndexes)
