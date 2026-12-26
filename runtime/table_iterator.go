@@ -907,6 +907,8 @@ func tableIteratorPendingCloseDiagnostic(iterator TableRowIterator) error {
 		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
 	case *localGroupStreamingIterator:
 		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
+	case *streamJoinIterator:
+		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.left))
 	case *filterTableIterator:
 		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
 	case *projectFilterTableIterator:
@@ -1979,6 +1981,8 @@ func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
 		return it.closeAttemptedFromNext || it.skipChildCloseOnce || hasTableIteratorCloseAttempted(it.inner)
 	case *localGroupStreamingIterator:
 		return it.closeAttemptedFromNext || hasTableIteratorCloseAttempted(it.inner)
+	case *streamJoinIterator:
+		return it.leftCloseAttemptedFromNext || hasTableIteratorCloseAttempted(it.left)
 	case *conditionTableIterator:
 		return hasTableIteratorCloseAttempted(it.inner)
 	case *tableViewIterator:
@@ -2035,6 +2039,8 @@ func hasLocalGroupNextCloseHandoff(iterator TableRowIterator) bool {
 	switch it := iterator.(type) {
 	case *localGroupStreamingIterator:
 		return it.closeAttemptedFromNext
+	case *streamJoinIterator:
+		return hasLocalGroupNextCloseHandoff(it.left)
 	case *validatingTableIterator:
 		return hasLocalGroupNextCloseHandoff(it.inner)
 	case *filterThenProjectDistinctTableIterator:

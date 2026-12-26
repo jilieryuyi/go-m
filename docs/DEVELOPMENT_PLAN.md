@@ -1,3 +1,13 @@
+### P10-3817 — Include StreamJoin in nested Close provenance traversal (2026-12-27)
+
+- [x] Compared the pending-diagnostic, Close-attempt, LocalGroup-handoff, and clear-handoff walkers against the owned-child topology of `streamJoinIterator`.
+- [x] Found that StreamJoin owns a left/probe iterator and exposes `leftCloseAttemptedFromNext`, but three provenance walkers omitted that edge even though the handoff-clear walker already traversed it.
+- [x] Added StreamJoin traversal for pending Close diagnostics, nested Close-attempt detection, and LocalGroup Next-close handoff detection.
+- [x] Extended the existing adapter traversal regression with a StreamJoin-left wrapper case; no new test file.
+- [ ] Run the adapter traversal regression and StreamJoin/Group nested cleanup retry tests.
+- [ ] Run Runtime and full Go test suites; ignore CI.
+- Progress: 4/6 checkpoints (67%). Static ownership-path audit and regression update committed; local test execution remains blocked by GitHub DNS resolution failure.
+
 ### P10-3816 — Preserve LocalGroup's Next-owned Close attempt at the public validator boundary (2026-12-27)
 
 - [x] Analyzed the three latest failures: explicit Close returned nil after a successful second source Close, repeated-Close counts advanced to 2 on attempt 1, and the Next-failure case showed the same premature retry.

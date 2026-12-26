@@ -103,6 +103,7 @@ func TestPendingCloseDiagnosticTraversesIteratorAdapters(t *testing.T) {
 		{name: "transform-columns", wrap: func(inner TableRowIterator) TableRowIterator { return &transformColumnsTableIterator{inner: inner} }},
 		{name: "expand-list", wrap: func(inner TableRowIterator) TableRowIterator { return &expandListColumnIterator{inner: inner} }},
 		{name: "expand-table-outer", wrap: func(inner TableRowIterator) TableRowIterator { return &expandTableColumnIterator{outer: inner} }},
+		{name: "stream-join-left", wrap: func(inner TableRowIterator) TableRowIterator { return &streamJoinIterator{left: inner} }},
 		{name: "project-distinct", wrap: func(inner TableRowIterator) TableRowIterator { return &projectDistinctTableIterator{inner: inner} }},
 	}
 
