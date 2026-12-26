@@ -4060,3 +4060,9 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Kept the successful final retained balance at 88 bytes: detached schema plus one materialized row slot.
 - The Distinct and SelectRows failures in the latest report are stale-snapshot evidence; their current-main fixes are present in `556bc1d`.
 - P10-3581: 3/4 checkpoints (75%); exact-SHA gofmt, focused tests, and full suite pending. CI ignored.
+
+
+## 2026-12-26 — Materialize peak-budget rollback boundary
+
+- Added an under-budget boundary check at 263 bytes against the 264-byte exact peak. It asserts an evaluation byte-limit error, no partial snapshot, and complete rollback to zero retained bytes.
+- P10-3582: 2/3 checkpoints (67%); exact-SHA gofmt, focused tests, and full suite pending. CI ignored.

@@ -6243,3 +6243,12 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - The reported Distinct and SelectRows failures still show pre-`556bc1d` test source. Current main contains the identity-preserving Distinct assertion and the 560-byte SelectRows peak budget.
 - No production code changed. Local gofmt/tests/race detector unavailable; no pass claimed. CI ignored.
 - Tracking: P10-3581 is 3/4 (75%), pending exact-SHA local verification.
+
+
+## 2026-12-26 continuation — Materialize peak-budget rollback boundary
+
+- Added a one-byte-under-peak regression alongside the exact 264-byte peak case.
+- The failure path must return no partial snapshot and restore the caller context's retained byte balance to zero after schema, iterator index, normalized row, staging, and output-slot charges have been exercised.
+- No production code changed; this tightens the failure-atomicity contract around Materialize.
+- Local gofmt/focused tests/full suite/race detector were not run in this GitHub-only session; no pass claimed. CI ignored.
+- Tracking: P10-3582 is 2/3 (67%), pending exact-SHA local verification.

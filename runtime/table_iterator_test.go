@@ -5943,6 +5943,21 @@ func TestTableMaterializeBudgetsOwnedSchemaAndRowSlots(t *testing.T) {
 	if got := allowed.BytesConsumed(); got != materializedSchemaBytes+resultRowSlotBytes {
 		t.Fatalf("successful bytes consumed = %d, want %d for detached schema and one retained row slot", got, materializedSchemaBytes+resultRowSlotBytes)
 	}
+
+	// One byte below the full traversal peak must fail after intermediate
+	// iterator/schema/row reservations have been acquired, and the failed
+	// materialization must roll all of them back rather than leave a partial
+	// balance in the caller's context.
+	underBudget := NewEvaluationContextWithLimits(nil, 10, peakBudget-1)
+	if partial, err := table.Materialize(underBudget, 0); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Materialize with %d-byte peak budget = (%v, %v), want byte budget error", peakBudget-1, partial, err)
+	} else if partial != nil {
+		t.Fatalf("under-budget Materialize returned partial snapshot %v", partial)
+	}
+	if got := underBudget.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed after peak-budget rollback = %d, want 0", got)
+	}
+
 	value, found, err := materialized.rows[0].FieldWithContext("id", NewEvaluationContext())
 	if err != nil || !found || value.String() != "1" {
 		t.Fatalf("materialized row id = %v found=%t err=%v, want 1", value, found, err)

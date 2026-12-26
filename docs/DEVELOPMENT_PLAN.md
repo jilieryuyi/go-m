@@ -4176,3 +4176,11 @@
 - [x] Keep the post-return assertion focused on retained ownership: iterator-owned schema/row charges are released on Close; detached schema plus result slot remain (88 bytes).
 - [ ] Run gofmt, focused Materialize/SelectRows/Distinct regressions, adjacent iterator lifecycle tests, and `go test ./...` on exact main SHA. Not run in this GitHub-only session; no pass claimed. CI ignored.
 - Status: 3/4 checkpoints complete (75%); local verification pending.
+
+
+### P10-3582 — Materialize peak-budget rollback boundary (2026-12-26)
+
+- [x] Extend the exact-peak Materialize budget regression with a one-byte-under case.
+- [x] Assert the under-budget traversal fails with `ErrEvaluationByteLimit`, publishes no partial snapshot, and refunds every intermediate schema/iterator/row reservation to zero.
+- [ ] Run gofmt, focused Materialize budget/close/limit tests, iterator lifecycle tests, and `go test ./...` on exact main SHA. Not run in this GitHub-only session; no pass claimed. CI ignored.
+- Status: 2/3 checkpoints complete (67%); local verification pending.
