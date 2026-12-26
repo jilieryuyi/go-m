@@ -1,3 +1,10 @@
+## 2026-12-26 — P10-3718: Supplied test output predates diagnostic assertions
+
+- The latest supplied output still fails at the original final assertions: `table_join_zero_row_schema_conformance_test.go:153` reports `rows=0`, and `table_nested_join_expand_nullable_schema_test.go:90` reports `expanded row count = 0`.
+- Remote `main` contains the earlier diagnostic commits `49ca66f` and `2033885`. The current test sources add an assertion on the direct Join iterator before Materialize and an assertion on NestedJoin.RowCount before ExpandTableColumn, respectively. The supplied output does not show either diagnostic failure, so it cannot distinguish the underlying production boundary.
+- No speculative production-code change was made. The next actionable verification is to run the focused tests after synchronizing the local checkout to these commits, then fix the boundary actually reported.
+- CI remains ignored. The reported full-suite count (306 failures) is recorded as the user's supplied result, not an independently reproduced run.
+
 ## 2026-12-26 — P10-3718: Isolate empty-side outer Join row loss
 
 - [x] Extended the existing `table_join_zero_row_schema_conformance_test.go` test to inspect a fresh lazy Join iterator directly before Materialize. This will identify whether the missing row originates in Join's right-tail emission or in Materialize's ownership handoff.
