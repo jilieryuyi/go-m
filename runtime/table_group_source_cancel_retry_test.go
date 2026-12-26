@@ -165,9 +165,17 @@ func TestLocalGroupTransfersPartialLazyKeyCheckpointAcrossRetryContexts(t *testi
 			first.BytesConsumed(), second.BytesConsumed())
 	}
 	if keyCalls != 1 || keyThunk.Status() != ThunkCompleted ||
-		iterator.candidateKeyIndex != 0 || !iterator.candidateKeyValueReady {
-		t.Fatalf("lazy key checkpoint changed across handoff: calls=%d thunk=%v index=%d valueReady=%t",
-			keyCalls, keyThunk.Status(), iterator.candidateKeyIndex, iterator.candidateKeyValueReady)
+		!iterator.candidateKeysReady || iterator.candidateKeyIndex != len(iterator.keys) ||
+		iterator.candidateKeyValueReady {
+		t.Fatalf("lazy key checkpoint changed across handoff: calls=%d thunk=%v index=%d/%d valueReady=%t keysReady=%t",
+			keyCalls, keyThunk.Status(), iterator.candidateKeyIndex, len(iterator.keys),
+			iterator.candidateKeyValueReady, iterator.candidateKeysReady)
+	}
+	if len(iterator.candidateKeys) != 1 {
+		t.Fatalf("candidate key vector length=%d, want 1", len(iterator.candidateKeys))
+	}
+	if got, _ := iterator.candidateKeys[0].Text(); got != "A" {
+		t.Fatalf("retained candidate key=%q, want completed lazy value A", got)
 	}
 
 	third := NewEvaluationContext()
