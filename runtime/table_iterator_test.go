@@ -275,6 +275,36 @@ func (it *p103704NilClosePendingIterator) tableIteratorCleanupPending() bool {
 	return it.pending
 }
 
+func TestRetryTableIteratorEOFCleanupAdvancesFusedCloseDeferral(t *testing.T) {
+	builders := []struct {
+		name  string
+		build func(TableRowIterator) TableRowIterator
+	}{
+		{"filter-project-distinct", func(child TableRowIterator) TableRowIterator {
+			return &filterThenProjectDistinctTableIterator{inner: child, skipChildCloseOnce: true}
+		}},
+		{"project-filter-distinct", func(child TableRowIterator) TableRowIterator {
+			return &filterProjectDistinctTableIterator{inner: child, skipChildCloseOnce: true}
+		}},
+	}
+
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			child := &p103704NilClosePendingIterator{pending: true}
+			iterator := builder.build(child)
+			if err := retryTableIteratorEOFCleanup(iterator, nil); err != nil {
+				t.Fatalf("EOF cleanup retry=%v, want nil", err)
+			}
+			if child.calls != 1 || child.pending {
+				t.Fatalf("child Close calls=%d pending=%t, want 1/false", child.calls, child.pending)
+			}
+			if state := iterator.(tableIteratorCleanupState); state.tableIteratorCleanupPending() {
+				t.Fatal("fused iterator retained ownership after EOF cleanup completed")
+			}
+		})
+	}
+}
+
 func TestIteratorWrappersRetainChildWhenNilCloseStillPending(t *testing.T) {
 	builders := []struct {
 		name  string
