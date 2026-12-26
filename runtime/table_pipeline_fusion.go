@@ -365,14 +365,25 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 	}
 }
 func (it *filterProjectDistinctTableIterator) fail(err error) error {
-	it.terminalErr = err
+	// A child Next can return its stable operation failure joined with a
+	// cleanup failure produced while unwinding that same call. Keep only the
+	// stable operation cause in terminalErr; otherwise Close's terminal-cause
+	// filtering can erase the independent cleanup diagnostic as well.
+	stableChildErr := tableIteratorStableTerminalError(it.inner)
+	it.terminalErr = stableChildErr
+	if it.terminalErr == nil {
+		it.terminalErr = err
+	}
 	// A descendant may already have attempted Close while producing this
 	// terminal Next error. Defer that child's retry until the caller's next
 	// explicit Close so one Next propagation cannot consume two attempts.
 	if hasTableIteratorCloseAttempted(it.inner) {
 		if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
 			it.skipChildCloseOnce = true
-			it.pendingChildErr = err
+			it.pendingChildErr = removeTableIteratorCloseCause(err, stableChildErr)
+			if it.pendingChildErr == nil {
+				it.pendingChildErr = tableIteratorDeferredCleanupError{}
+			}
 		}
 	}
 	return joinTableIteratorCloseErrors(err, it.Close())
@@ -769,14 +780,25 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 	}
 }
 func (it *filterThenProjectDistinctTableIterator) fail(err error) error {
-	it.terminalErr = err
+	// A child Next can return its stable operation failure joined with a
+	// cleanup failure produced while unwinding that same call. Keep only the
+	// stable operation cause in terminalErr; otherwise Close's terminal-cause
+	// filtering can erase the independent cleanup diagnostic as well.
+	stableChildErr := tableIteratorStableTerminalError(it.inner)
+	it.terminalErr = stableChildErr
+	if it.terminalErr == nil {
+		it.terminalErr = err
+	}
 	// A descendant may already have attempted Close while producing this
 	// terminal Next error. Defer that child's retry until the caller's next
 	// explicit Close so one Next propagation cannot consume two attempts.
 	if hasTableIteratorCloseAttempted(it.inner) {
 		if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
 			it.skipChildCloseOnce = true
-			it.pendingChildErr = err
+			it.pendingChildErr = removeTableIteratorCloseCause(err, stableChildErr)
+			if it.pendingChildErr == nil {
+				it.pendingChildErr = tableIteratorDeferredCleanupError{}
+			}
 		}
 	}
 	return joinTableIteratorCloseErrors(err, it.Close())
