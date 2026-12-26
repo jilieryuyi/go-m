@@ -5,7 +5,6 @@
 - [x] Assert the right-only NestedJoin row contains the expected right payload before testing Expand.
 - [x] Retry Join probe cleanup after clearing stale Next-triggered deferrals at the new EOF demand boundary.
 - [x] Treat retained-resource cleanup sentinels as cleanup-only in Expand and advance nested Close deferrals between bounded retries.
-- [ ] Run the focused Join and NestedJoin/Expand tests on the latest main checkout; isolate any remaining eager/lazy materialization mismatch.
 - [x] Broaden the Join regression's cleanup-only retry classification to include the retained-resource-cleanup sentinel when an intermediate wrapper preserves the cause but not the private marker type.
 - [ ] Run focused tests on a local checkout and fix any remaining production iterator/Expand defects exposed by execution.
 - Status: 6/7 checkpoints (86%). Production retry paths are updated for both reported symptoms; execution remains unverified in this GitHub-only environment.
