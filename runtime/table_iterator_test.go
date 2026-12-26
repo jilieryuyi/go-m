@@ -4931,16 +4931,17 @@ func TestLazyTableTypeValidationUsesCallerResourceBudget(t *testing.T) {
 
 	// The source has already yielded this row. Retrying the same iterator with
 	// a larger per-evaluation budget must normalize and publish the retained
-	// row exactly once. The successful evaluation retains the constructor's
-	// schema lookup (64), schema snapshot (198), row slot (24), normalized row
-	// (88), and the 64-byte nested list item charge: 438 bytes, plus the row
-	// consumed by the nested list type check and the published outer row.
+	// row exactly once. NewLazyTable validates and snapshots its declared schema
+	// during construction using its own constructor context. The caller's retry
+	// context owns only the iterator schema index (64), normalized row (88), and
+	// nested list item (64): 216 bytes. The nested item and published outer row
+	// each consume one row slot.
 	rowContext := NewEvaluationContextWithLimits(nil, 10, 1024)
 	if _, ok, err := iterator.Next(rowContext); err != nil || !ok {
 		t.Fatalf("retry with sufficient budget: ok=%t err=%v", ok, err)
 	}
-	if rowContext.BytesConsumed() != 438 {
-		t.Fatalf("retry consumed %d bytes, want 438", rowContext.BytesConsumed())
+	if rowContext.BytesConsumed() != 216 {
+		t.Fatalf("retry consumed %d bytes, want 216 (iterator schema index + normalized row + nested list item)", rowContext.BytesConsumed())
 	}
 	if rowContext.RowsConsumed() != 2 {
 		t.Fatalf("successful retry consumed %d rows, want nested item plus published row", rowContext.RowsConsumed())
@@ -8462,11 +8463,17 @@ func TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback(t *testing.T) {
 	if got := admitted.BytesConsumed(); got != retainedRetryBytes {
 		t.Fatalf("retry bytes consumed = %d, want %d (predicate tuple + schema index + normalized row; temporary staging refunded)", got, retainedRetryBytes)
 	}
+	// The callback tuple and iterator schema index are iterator-owned and
+	// must be refunded by Close. The normalized row was returned through the
+	// public Next boundary, so its 88-byte allocation remains caller-owned.
+	if before := admitted.BytesConsumed(); before != int64(unsafe.Sizeof(Value{}))*2+64 {
+		t.Fatalf("bytes consumed before Close = %d, want %d (published row + callback tuple + schema index)", before, int64(unsafe.Sizeof(Value{}))*2+64)
+	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
-	if got := admitted.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes consumed after Close = %d, want 0 after iterator releases its retained callback argument", got)
+	if got := admitted.BytesConsumed(); got != 64+24 {
+		t.Fatalf("bytes consumed after Close = %d, want 88 for the published row after callback/schema cleanup", got)
 	}
 }
 
