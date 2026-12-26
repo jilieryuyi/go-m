@@ -966,13 +966,34 @@ func TestStreamJoinRetriesFinalRightTailRefundWithoutRepublishingRow(t *testing.
 
 
 type p3710PendingOutputEOFIterator struct {
-	pending bool
+	pending    bool
+	nextCalls  int
 	closeCalls int
 }
-func (it *p3710PendingOutputEOFIterator) Next(*EvaluationContext) (Value, bool, error) { return Value{}, false, nil }
-func (it *p3710PendingOutputEOFIterator) Close() error { it.closeCalls++; return nil }
-func (it *p3710PendingOutputEOFIterator) tableIteratorCleanupPending() bool { return it.pending }
-func (it *p3710PendingOutputEOFIterator) tableIteratorHasPendingOutput() bool { return it.pending }
+
+func (it *p3710PendingOutputEOFIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	switch it.nextCalls {
+	case 1:
+		// The source cursor reached EOF, but still has one committed tail row.
+		return Value{}, false, nil
+	case 2:
+		it.pending = false
+		return TextValue("tail"), true, nil
+	default:
+		return Value{}, false, nil
+	}
+}
+func (it *p3710PendingOutputEOFIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+func (it *p3710PendingOutputEOFIterator) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+func (it *p3710PendingOutputEOFIterator) tableIteratorHasPendingOutput() bool {
+	return it.pending
+}
 
 func TestValidatingIteratorPreservesOwnerWithPendingOutputAtEOF(t *testing.T) {
 	child := &p3710PendingOutputEOFIterator{pending: true}
@@ -984,5 +1005,39 @@ func TestValidatingIteratorPreservesOwnerWithPendingOutputAtEOF(t *testing.T) {
 	}
 	if iterator.closed || child.closeCalls != 0 {
 		t.Fatalf("validator closed=%t child Close calls=%d, want open/0", iterator.closed, child.closeCalls)
+	}
+}
+
+func TestValidatingIteratorNextPreservesPendingOutputAcrossEOF(t *testing.T) {
+	child := &p3710PendingOutputEOFIterator{pending: true}
+	iterator := &validatingTableIterator{inner: child}
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err == nil {
+		t.Fatalf("first Next = (ok=%t, err=%v), want cleanup-only EOF boundary", ok, err)
+	}
+	var cleanupOnlyErr joinCleanupOnlyError
+	if !errors.As(err, &cleanupOnlyErr) {
+		t.Fatalf("first Next error=%v, want cleanup-only EOF boundary", err)
+	}
+	if iterator.closed || child.closeCalls != 0 {
+		t.Fatalf("after EOF validator closed=%t child Close calls=%d, want open/0", iterator.closed, child.closeCalls)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("second Next = (ok=%t, err=%v), want pending tail row", ok, err)
+	}
+	if value, isText := row.Text(); !isText || value != "tail" {
+		t.Fatalf("second Next row=%v, want text tail", row)
+	}
+	if child.closeCalls != 0 {
+		t.Fatalf("child Close calls after tail publication=%d, want 0", child.closeCalls)
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
+		t.Fatalf("terminal Next = (ok=%t, err=%v), want clean EOF", ok, err)
+	}
+	if !iterator.closed || child.closeCalls != 1 {
+		t.Fatalf("after terminal EOF validator closed=%t child Close calls=%d, want closed/1", iterator.closed, child.closeCalls)
 	}
 }
