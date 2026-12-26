@@ -217,6 +217,9 @@ type streamJoinIterator struct {
 	// owned probe-row refund; nil means the child is detached and any completed
 	// Close diagnostic must be replayed before publishing the right-side tail.
 	leftCloseComplete  bool
+	// leftCloseAttemptedFromNext records probe Close initiated while
+	// servicing Next, including EOF cleanup diagnostics returned by a child.
+	leftCloseAttemptedFromNext bool
 	rightTailIndex     int
 	currentLeft        Value
 	leftKeyPending     bool
@@ -275,6 +278,13 @@ type streamJoinIterator struct {
 	// returned exactly once when Close drops that state.
 	indexReservation         *retainedByteReservation
 	matchTrackingReservation *retainedByteReservation
+}
+
+// tableIteratorCloseAttempted reports a probe Close initiated while
+// servicing Next. A completed EOF diagnostic remains cleanup provenance even
+// after the child itself has been detached.
+func (it *streamJoinIterator) tableIteratorCloseAttempted() bool {
+	return it != nil && it.leftCloseAttemptedFromNext
 }
 
 // resetPendingEquality drops the resumable comparison state after a candidate
@@ -909,6 +919,7 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 		// EOF is durable, but a failed child Close still belongs to this
 		// iterator. Retry pending cleanup before advancing into a right-side tail.
 		if it.left != nil {
+			it.leftCloseAttemptedFromNext = true
 			// This Next call is a new cleanup boundary. Clear deferrals left by
 			// the previous Next-triggered EOF Close so the retained child can
 			// advance its own cleanup instead of replaying the same no-op Close.
@@ -980,6 +991,7 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 		completedEOFSignal := hasTableIteratorCloseAttempted(it.left) &&
 			tableIteratorStableTerminalError(it.left) == nil
 		if errors.As(err, &cleanupOnlyErr) || completedEOFSignal {
+			it.leftCloseAttemptedFromNext = true
 			it.leftDone = true
 			it.pendingChildErr = err
 			pending, stateErr := tableIteratorCleanupPendingSafely(it.left)
@@ -1021,6 +1033,7 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 		// retryable child stays owned, while a completed cleanup diagnostic is
 		// cached in closeErr and replayed without invoking the child again.
 		if it.left != nil {
+			it.leftCloseAttemptedFromNext = true
 			attemptErr := closeTableIteratorOnceAttempt(&it.left, &it.closeErr)
 			if it.left == nil {
 				// A Close diagnostic can accompany completed cleanup. The shared
