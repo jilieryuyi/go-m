@@ -498,3 +498,38 @@ func TestWindowIteratorRecoversAcrossRepeatedCancellations(t *testing.T) {
 		t.Fatalf("final source state: reads=%d closes=%d; want 3/1", source.index, source.closeCalls)
 	}
 }
+
+
+type windowCleanupOnlyEOFIterator struct {
+	closeCalls int
+	pending bool
+}
+
+func (it *windowCleanupOnlyEOFIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, joinCleanupOnlyError{err: fmt.Errorf("%w: child cleanup remains pending", ErrTableRetainedResourceCleanup)}
+}
+func (it *windowCleanupOnlyEOFIterator) Close() error {
+	it.closeCalls++
+	it.pending = false
+	return nil
+}
+func (it *windowCleanupOnlyEOFIterator) tableIteratorCleanupPending() bool { return it.pending }
+
+func TestWindowRetriesCleanupOnlyEOFWithoutPromotingItToTerminalError(t *testing.T) {
+	child := &windowCleanupOnlyEOFIterator{pending: true}
+	iterator := &windowTableIterator{inner: child}
+
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || ok {
+		t.Fatalf("Window EOF = (ok:%t, err:%v), want clean EOF after successful cleanup retry", ok, err)
+	}
+	if child.closeCalls != 1 || child.pending {
+		t.Fatalf("child Close calls=%d pending=%t, want one successful cleanup attempt", child.closeCalls, child.pending)
+	}
+	if iterator.inner != nil {
+		t.Fatal("Window retained child after successful cleanup retry")
+	}
+	if iterator.terminalErr != nil || iterator.closeErr != nil {
+		t.Fatalf("Window retained terminal=%v close=%v after successful cleanup retry", iterator.terminalErr, iterator.closeErr)
+	}
+}
