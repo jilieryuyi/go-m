@@ -1218,12 +1218,10 @@ func (it *validatingTableIterator) finish(err error) error {
 		}
 	}
 	// A nested validating iterator may already have attempted its child's
-	// Close and retained it for retry. For cleanup-only EOF, this validator is
-	// itself an explicit owner boundary: drain its complete child chain before
-	// publishing EOF. Merely calling Close once can consume another nested
-	// Next-close deferral and leave the synthetic "child cleanup remains
-	// pending" marker stranded at the public iterator boundary.
-	it.deferChildCloseAfterAttempt(err)
+	// Close and retained it for retry. For cleanup-only EOF, resolve that
+	// distinct nested owner before publishing a new deferral on this parent.
+	// Arming the parent first can make its subsequent Close consume a skip
+	// marker while the nested leaf has never received a retry attempt.
 	if cleanupOnly {
 		// A nested validating child is a distinct cleanup owner. Advance that
 		// owner's retry boundary before deciding whether a pure synthetic
@@ -1245,6 +1243,10 @@ func (it *validatingTableIterator) finish(err error) error {
 				return nil
 			}
 		}
+		// No nested validating owner can advance this cleanup boundary.
+		// Preserve the ordinary one-shot deferral for wrappers whose child
+		// already attempted Close during the same Next demand.
+		it.deferChildCloseAfterAttempt(err)
 		// A pure synthetic marker with no nested validator owner is an
 		// intentional ownership handoff, not a failed Close result that this
 		// Next stack may retry. Preserve it for the caller's explicit cleanup
@@ -1264,6 +1266,7 @@ func (it *validatingTableIterator) finish(err error) error {
 	// Non-cleanup terminal errors and ordinary EOF still need the validator's
 	// normal Close path. Cleanup-only EOF is handled above so its retry
 	// boundary remains distinct from this Next/finish stack.
+	it.deferChildCloseAfterAttempt(err)
 	closeErr := it.Close()
 	// Close consumes the marker at its entry, but this call is still part of
 	// Next's terminalization. Publish the attempt provenance after Close returns
