@@ -373,6 +373,39 @@ func closeExpandOwnedIterator(owner *TableRowIterator, pending *bool, diagnostic
 }
 
 func (it *expandTableColumnIterator) finishCleanup(err error) error {
+	// A validating child can return a typed cleanup-only EOF marker after its
+	// own Next-triggered Close deliberately deferred one or more descendants.
+	// The Expand wrapper is now at a distinct EOF boundary, so keep advancing
+	// Close through the owned chain until that deferred cleanup settles. Do not
+	// apply this drain to arbitrary Close failures: those remain caller-retryable
+	// and retain their original diagnostics.
+	var cleanupOnlyErr joinCleanupOnlyError
+	if errors.As(err, &cleanupOnlyErr) {
+		const maxNestedEOFCleanupRetries = 64
+		var retryErr error
+		for attempt := 0; attempt < maxNestedEOFCleanupRetries; attempt++ {
+			retryErr = it.Close()
+			pending, stateErr := tableIteratorCleanupPendingSafely(it)
+			if stateErr != nil {
+				it.terminalErr = nil
+				return errors.Join(retryErr, fmt.Errorf("Table.ExpandTableColumn EOF cleanup state: %w", stateErr))
+			}
+			if !pending {
+				it.terminalErr = nil
+				// The original typed marker describes an attempt-local Close
+				// deferral, not a failed row read. Once a later explicit Close
+				// succeeds, publish the durable EOF without replaying that marker.
+				return retryErr
+			}
+			if attempt == maxNestedEOFCleanupRetries-1 {
+				it.terminalErr = nil
+				return errors.Join(
+					retryErr,
+					fmt.Errorf("Table.ExpandTableColumn EOF cleanup remains pending after %d retries", maxNestedEOFCleanupRetries),
+				)
+			}
+		}
+	}
 	closeErr := it.Close()
 	// EOF-driven child Close failures are cleanup-only. Preserve their full
 	// diagnostic in closeErr, never duplicate them in terminalErr.
