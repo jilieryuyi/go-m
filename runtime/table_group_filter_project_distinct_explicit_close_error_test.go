@@ -339,7 +339,7 @@ func TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF(t *testing.T) {
 
 	nextCallsAtFailure := source.nextCalls
 	if source.closeCalls != 1 {
-		t.Fatalf("source Close calls at EOF failure=%d, want 1", source.closeCalls)
+		t.Fatalf("source Close calls at EOF failure=%d, want 1 (source Next=%d iterator=%#v)", source.closeCalls, source.nextCalls, iterator)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close retry=%v, want successful EOF cleanup retry", err)
