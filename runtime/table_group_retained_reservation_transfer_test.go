@@ -168,8 +168,11 @@ func TestGroupLocalStreamingTransferRetriesAfterSourceLedgerMismatch(t *testing.
 			source.nextCalls, source.closeCalls)
 	}
 
-	if err := oldContext.consumeBytes(retainedBytes); err != nil {
-		t.Fatalf("repair source-context ledger: %v", err)
+	// Re-admit through the combined resource primitive used by retained
+	// reservations. consumeBytes only exercises the aggregate budget path and
+	// does not reconstruct the source reservation ledger used by transfer.
+	if err := oldContext.consumeResources(0, retainedBytes); err != nil {
+		t.Fatalf("repair source-context retained ledger: %v", err)
 	}
 	if got := oldContext.BytesConsumed(); got != retainedBytes {
 		t.Fatalf("source-context ledger repair balance=%d, want %d before retry", got, retainedBytes)
