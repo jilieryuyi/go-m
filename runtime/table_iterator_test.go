@@ -11211,3 +11211,52 @@ func TestNestedCloseSuppressesOnlyRecoveredReservationDiagnostic(t *testing.T) {
 		t.Fatalf("nested child state: inner=%v Close calls=%d, want detached/1", inner, child.calls)
 	}
 }
+
+ 
+// P10-3660: a validator that defers an EOF-triggered child Close must keep
+// returning a cleanup-pending diagnostic until a later explicit Close retries
+// the child. Returning nil at the deferral boundary lets the parent detach it.
+type p103660DeferredCloseChild struct {
+	calls   int
+	pending bool
+}
+
+func (it *p103660DeferredCloseChild) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *p103660DeferredCloseChild) Close() error {
+	it.calls++
+	it.pending = false
+	return nil
+}
+
+func (it *p103660DeferredCloseChild) tableIteratorCleanupPending() bool {
+	return it.pending
+}
+
+func (*p103660DeferredCloseChild) tableIteratorCloseAttempted() bool {
+	return true
+}
+
+func TestValidatingIteratorDefersNextTriggeredChildCloseWithoutDetaching(t *testing.T) {
+	child := &p103660DeferredCloseChild{calls: 1, pending: true}
+	iterator := &validatingTableIterator{inner: child}
+
+	firstErr := iterator.finish(nil)
+	if !errors.Is(firstErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("EOF finish=%v, want explicit deferred-cleanup diagnostic", firstErr)
+	}
+	if child.calls != 1 || iterator.inner != child || !iterator.tableIteratorCleanupPending() {
+		t.Fatalf("deferred child state: calls=%d inner=%T pending=%t, want retained without another Close",
+			child.calls, iterator.inner, iterator.tableIteratorCleanupPending())
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("explicit retry Close=%v, want successful cleanup", err)
+	}
+	if child.calls != 2 || child.pending || iterator.inner != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatalf("retried child state: calls=%d pending=%t inner=%T cleanupPending=%t, want closed/detached",
+			child.calls, child.pending, iterator.inner, iterator.tableIteratorCleanupPending())
+	}
+}
