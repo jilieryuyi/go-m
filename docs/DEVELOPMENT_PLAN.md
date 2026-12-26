@@ -5843,3 +5843,6 @@
 - [x] Reuse existing regressions in `runtime/table_group_local_key_equality_retry_test.go`, `runtime/table_group_streaming_refund_retry_test.go`, and `runtime/table_iterator_test.go`; no new test file.
 - [ ] Run the three supplied focused tests, adjacent Group/Equality/LocalGroup retry tests, gofmt, and full `go test ./... -json -timeout=300s` against the exact updated main HEAD. Ignore CI.
 - Status: production fix committed; static trace complete (4/5 checkpoints). Executable Go validation remains pending in this GitHub-only session; no pass claimed.
+
+
+- Implementation follow-up: the first edit updated the closed-Next snapshot gate; a second targeted edit also updated the corresponding explicit `Close` return gate. Both now suppress repaired reservation history whenever the token is detached and the current refund attempt succeeded. Final runtime commits: `6f6ab15`, `c111a8e`.
