@@ -10811,7 +10811,7 @@ func TestValidatingIteratorClosePreservesIndependentRowReleaseErrors(t *testing.
 	}
 
 	err := iterator.Close()
-	if !errors.Is(err, publishedErr) || !errors.Is(err, ErrEvaluationByteLimit) {
+	if !errors.Is(err, publishedErr) || !strings.Contains(err.Error(), "byte balance is smaller than retained reservation release") {
 		t.Fatalf("Close=%v, want both published-source and pending-row refund errors", err)
 	}
 	if !strings.Contains(err.Error(), "published row release") ||
