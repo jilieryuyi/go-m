@@ -11786,6 +11786,9 @@ func TestValidatingIteratorRetriesDeferredChildCleanupAtEOF(t *testing.T) {
 	if parent.tableIteratorCleanupPending() {
 		t.Fatal("parent retained cleanup ownership after clean EOF")
 	}
+	if parent.inner != nil || child.inner != nil {
+		t.Fatalf("nested validating ownership after clean EOF: parent child=%T, nested child=%T; want both detached", parent.inner, child.inner)
+	}
 }
 
 func TestMaterializeRetriesNestedEOFCleanupUntilOwnershipSettles(t *testing.T) {
