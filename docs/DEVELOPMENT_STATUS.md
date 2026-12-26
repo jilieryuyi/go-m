@@ -6329,3 +6329,15 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Did not apply a superficial second `Release` attempt or `Detach`: either can still lose a live token if the refund fails persistently, and detaching would preserve the charge rather than prove cleanup. A durable context-owned cleanup handoff needs a defined retry/lifecycle boundary before changing these APIs.
 - P10-3597 updated to 5/8 (63%): five call sites audited; durable handoff design, five regressions, and local verification remain.
 - The latest wrapper failure report still points to a different source line than current main; current main already has the three successful-retry type cases. No duplicate patch or production Close change made. CI ignored; Go commands not run.
+
+
+## 2026-12-26 continuation — Iterator cleanup diagnostic retry failures
+
+User-provided failures were traced to current-main source and existing regression tests.
+
+- `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics/local-group`: `localGroupStreamingIterator.Close` returned the failed retained-reservation refund but did not store it in `reservationReleaseErr`. Closed `Next` therefore omitted the pending refund and surfaced only the completed child-close diagnostic. Fixed by assigning the attempt-local error on every Close attempt; a successful Release assigns nil, while completed child diagnostics remain in `closeErr`.
+- `TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies`: the two fused wrappers `filterProjectDistinctTableIterator` and `filterThenProjectDistinctTableIterator` deliberately excluded `terminalErr` from their Close aggregate. Their Close retry consequently returned nil after cleanup completed, contrary to the shared regression contract. Both now include the persistent operation error while still recomputing pending cleanup errors per attempt.
+- Commits: `07c2fc743814ee0b7041494b41085006de064746` (local-group); `eb1f2d8a7e0057f27790c96cadb197bed161e69f` (fused iterators).
+- Readback confirmed both source changes on main. Existing tests already cover these cases; no test file added.
+- P10-3599 added at 3/4 (75%). gofmt and Go tests were not run in this GitHub session. CI ignored.
+- The other 229 earlier failures in the supplied 232-failure summary remain unclassified; no cause inferred from omitted output.
