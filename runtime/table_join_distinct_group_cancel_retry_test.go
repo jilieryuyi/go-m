@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"testing"
 )
 
@@ -701,11 +700,16 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 		t.Fatal("failed to inject owner ledger deficit")
 	}
 	releasePhase := "first-close-with-empty-ledger"
-	var releaseTrace []string
+	type phasedReleaseObservation struct {
+		phase string
+		observation retainedByteReservationReleaseObservation
+		ownerAfter int64
+	}
+	var releaseTrace []phasedReleaseObservation
 	restoreReleaseObserver := setRetainedByteReservationReleaseObserver(func(observation retainedByteReservationReleaseObservation) {
-		releaseTrace = append(releaseTrace, fmt.Sprintf("reservation Release phase=%s token=%p owner=%p bytes=%d balance=%d->%d err=%v owner-now=%d",
-			releasePhase, observation.reservation, observation.context, observation.bytes,
-			observation.before, observation.after, observation.err, owner.BytesConsumed()))
+		releaseTrace = append(releaseTrace, phasedReleaseObservation{
+			phase: releasePhase, observation: observation, ownerAfter: owner.BytesConsumed(),
+		})
 	})
 	defer restoreReleaseObserver()
 	firstCloseErr := iterator.Close()
@@ -726,7 +730,48 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 	releasePhase = "restored-ledger-retry"
 	t.Logf("begin retry token ledger=%d", owner.BytesConsumed())
 	retryCloseErr := iterator.Close()
-	t.Logf("reservation Release trace:\n%s", strings.Join(releaseTrace, "\n"))
+	var firstAttemptFailed = make(map[*retainedByteReservation]struct{})
+	var retryAttemptSeen = make(map[*retainedByteReservation]struct{})
+	var retryBytesReleased int64
+	var retryBalance int64 = retained
+	for _, event := range releaseTrace {
+		observation := event.observation
+		t.Logf("reservation Release phase=%s token=%p owner=%p bytes=%d balance=%d->%d err=%v owner-now=%d",
+			event.phase, observation.reservation, observation.context, observation.bytes,
+			observation.before, observation.after, observation.err, event.ownerAfter)
+		switch event.phase {
+		case "first-close-with-empty-ledger":
+			if observation.err != nil {
+				firstAttemptFailed[observation.reservation] = struct{}{}
+			}
+		case "restored-ledger-retry":
+			if _, duplicate := retryAttemptSeen[observation.reservation]; duplicate {
+				t.Errorf("retry released reservation token %p more than once", observation.reservation)
+			}
+			retryAttemptSeen[observation.reservation] = struct{}{}
+			if observation.err != nil {
+				t.Errorf("retry release token %p (%d bytes) failed at balance %d: %v",
+					observation.reservation, observation.bytes, observation.before, observation.err)
+			} else {
+				retryBytesReleased += observation.bytes
+			}
+			if observation.before != retryBalance || observation.after != retryBalance-observation.bytes {
+				t.Errorf("retry release token %p (%d bytes) balance=%d->%d, want %d->%d",
+					observation.reservation, observation.bytes, observation.before, observation.after,
+					retryBalance, retryBalance-observation.bytes)
+			}
+			retryBalance = observation.after
+		}
+	}
+	for token := range firstAttemptFailed {
+		if _, ok := retryAttemptSeen[token]; !ok {
+			t.Errorf("reservation token %p failed first Close but was not retried", token)
+		}
+	}
+	if retryBytesReleased != retained || retryBalance != 0 {
+		t.Errorf("retry refunded %d bytes and ended at balance %d, want %d bytes and zero balance",
+			retryBytesReleased, retryBalance, retained)
+	}
 	if retryCloseErr != nil {
 		t.Fatalf("Close after ledger restoration: %v", retryCloseErr)
 	}
