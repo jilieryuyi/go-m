@@ -5985,3 +5985,12 @@
 - [ ] Run the three reported retry tests and adjacent Equality/Group/Join cleanup tests against this exact main SHA; inspect `git rev-parse HEAD` alongside output.
 - [ ] Run gofmt and full `go test ./... -json -timeout=300s`; ignore CI.
 - Status: source correction committed (4/6 checkpoints, 66.7%). Go execution is not available from the GitHub-only workspace; no test pass claimed. The reported synthetic text `prior group retained reservation release recovered` does not occur in the current LocalGroup Close implementation, so a test run against this SHA is required to distinguish stale-checkout output from a remaining code path.
+
+
+### P10-3619 — Add Equality recovered-refund retry regression coverage (2026-12-26)
+
+- [x] Add a focused regression test beside the existing close-helper refund retry coverage in `runtime/table_stats_test.go`.
+- [x] Exercise `closeValueEqualityPairTableIterators` through a failed retained-reservation refund followed by a repaired, successful retry.
+- [x] Verify the recovered LocalGroup refund diagnostic is removed from Equality's completed-cleanup history while an independent Equality cleanup error remains, and verify the reservation is fully refunded.
+- [ ] Run the focused Equality/LocalGroup/parent-close retry tests and full `go test ./... -json -timeout=300s` on the resulting main SHA.
+- Status: regression coverage committed; source/test verification pending. No Go test pass claimed because this workspace cannot execute Go tests.
