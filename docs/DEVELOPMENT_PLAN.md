@@ -1,3 +1,15 @@
+# P10-3747 — Instrument randomized EOF cleanup ownership chain (2026-12-27)
+
+- [x] Recheck the reported seeds against current main source; P10-3746's deferred Close cache fix is present but does not resolve the end-to-end failure.
+- [x] Re-read Materialize's EOF cleanup retry loop, validating Close/finish behavior, fused Filter→Project→Distinct Close, deferred source Close, and Window Close.
+- [x] Extend the existing randomized differential test's failure output with a second deterministic traversal that reports each retained owner, cleanup-pending probe, Next-close/skip markers, pending child diagnostic, reservations, and nested ownership chain.
+- [ ] Obtain the new seed-137–139 trace from a local Go run and identify the exact owner that remains pending after retryTableIteratorEOFCleanup.
+- [ ] Fix that owner and add a narrow regression in the existing runtime test file; run focused seeds, adjacent EOF cleanup tests, runtime package, and full suite locally (ignore CI).
+- Status: 3/5 checkpoints (60%). This commit adds failure-only diagnostics, not a claimed functional fix. Local Go execution is unavailable in this session, so no test pass is claimed.
+- Constraints: continue on main; keep tests grouped in runtime/table_pipeline_randomized_differential_test.go; do not add a separate test file; ignore CI.
+
+---
+
 # P10-3746 — Fix stale Close result replay in deferred lazy pipeline source (2026-12-27)
 
 - [x] Trace the actual ownership chain: Materialize → validating root → Filter/Project/Distinct fused iterator → deferredTableIterator → Window → nested validating source.
