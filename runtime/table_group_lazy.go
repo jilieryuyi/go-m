@@ -1170,6 +1170,12 @@ func (it *localGroupStreamingIterator) Close() error {
 		clearTableIteratorCloseAttemptedFromNext(it.inner)
 	}
 	firstAttempt := !it.closed
+	// A completed nested Equality diagnostic is durable independently of
+	// retryable sibling cleanup. Remember its presence before Close can detach
+	// the Equality owner; it determines whether a recovered sibling refund
+	// remains part of the caller-visible diagnostic for this recovery sequence.
+	completedEqualityDiagnosticPending := it.candidateEquality != nil &&
+		(it.candidateEquality.cleanupErr != nil || it.candidateEquality.terminalErr != nil)
 	// Preserve refund history when an explicit Close observes a previously
 	// failed refund alongside a still-reported child cleanup failure.
 	if it.reservationReleaseEverFailed && !wasCloseCallFromNext &&
@@ -1265,15 +1271,12 @@ func (it *localGroupStreamingIterator) Close() error {
 			// the caller's retry is successful once both owners are released.
 			// Keep history only for an isolated reservation failure, whose
 			// terminal diagnostic remains part of the iterator's contract.
-			if it.reservationRecoveryDiagnosticRequired {
-				// Keep the original failure as an internal recovery token.
-				// Parent wrappers may already have cached it in closeErr and
-				// need this exact cause to remove that stale history when the
-				// child is detached. Clearing history here makes the recovery
-				// hook return nil too early, permanently poisoning parent Close.
-				// The flag is cleared so this successful direct Close returns
-				// nil; the retained history is exposed only to parent cleanup
-				// helpers through tableIteratorRecoveredReservationCloseDiagnostic.
+			if it.reservationRecoveryDiagnosticRequired && !completedEqualityDiagnosticPending {
+				// A source-only sibling retry has no completed Equality
+				// diagnostic to preserve, so the recovered refund is attempt
+				// history and must not make a successful Close fail. When a
+				// completed Equality diagnostic exists, keep the recovery
+				// classification so both independent diagnostics survive.
 				it.reservationRecoveryDiagnosticRequired = false
 			}
 		} else {
@@ -1352,15 +1355,9 @@ func (it *localGroupStreamingIterator) Close() error {
 	// clear the pending diagnostic while preserving completed child-close
 	// diagnostics in closeErr.
 	it.reservationReleaseErr = reservationCleanupErr
-	// The operation error has already been returned by Next. Once an explicit
-	// Close completes every cleanup owner, do not replay that terminal read
-	// error as a cleanup failure from Close; completed child diagnostics remain
-	// independently available through closeErr.
-	if !wasCloseCallFromNext && it.inner == nil && it.candidateEquality == nil &&
-		it.retainedReservation == nil && !it.candidateSourceRowPendingRelease &&
-		childCleanupErr == nil && reservationCleanupErr == nil {
-		it.terminalErr = nil
-	}
+	// Keep terminalErr after cleanup succeeds: explicit Close reports only
+	// cleanup diagnostics, but subsequent Next calls must still replay the
+	// original terminal operation failure.
 	// An explicit Close is a new cleanup attempt. Invalidate any closed-Next
 	// snapshot produced by the previous attempt so Next observes the current
 	// pending-refund state (or the stable historical diagnostics after repair).
