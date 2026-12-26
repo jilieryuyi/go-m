@@ -943,9 +943,9 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned bool) 
 	// remain charged to the caller's context. This field is retained only for
 	// compatibility with older in-flight iterator states.
 
-	// The public cursor's schema lookup index remains charged to its creating
-	// context; nested validator indexes and pending/published child rows follow
-	// the retained checkpoint so parent-held work is not stranded on handoff.
+	// Iterator-owned schema indexes and pending child reservations follow
+	// the active context during handoff. Already-published public row charges
+	// remain with the context that received those rows.
 	var row Value
 	if it.hasPendingRow {
 		row = it.pendingRow
