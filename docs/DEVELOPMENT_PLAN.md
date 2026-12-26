@@ -4996,3 +4996,14 @@
 - [x] Keep all regression changes in the existing `runtime/table_group_local_key_equality_retry_test.go`; no new test file and no runtime behavior changes.
 - [ ] Run the three focused tests, `gofmt`, and full `go test ./... -json -timeout=300s` on a synchronized checkout. The execution environment still has no local repository checkout and cannot resolve `github.com`; no local Go test or formatting result is available. Ignore CI.
 - Status: regression fixture defects corrected and committed; executable acceptance pending (5/6 checkpoints, 83%).
+
+
+
+### P10-3608 follow-up 52 — reconcile repeated Group retry failures with current main (2026-12-26)
+
+- [x] Re-fetch the current `main` test source before acting on the latest local failure report; current test blob is `809683c9b17345329288b71feb474edbf15f6f6a`.
+- [x] Verify both reported partial-Equality-handoff tests currently create their origin contexts with a 1024-byte budget. The reported 256-byte budget failure therefore comes from a local test source that does not match the current `main` blob; do not alter runtime reservation accounting or duplicate the fixture change.
+- [x] Verify `TestGroupLocalStreamingResumesCompletedEqualityAfterCleanupCancellation` currently includes a third scalar-key lookahead row. Its absence would explain the reported post-retry state (`sourceDone` followed by terminal Close, clearing `candidateCompareIndex`, `hasCandidate`, and `groupBoundary`); the reported result is consistent with a stale two-row fixture, not the current three-row source.
+- [x] Keep all changes in the existing Group/Equality test module; no new test file and no runtime behavior changes.
+- [ ] Re-run the three focused tests and the full suite from a clean checkout synchronized to current `main` (including test blob `809683c9b17345329288b71feb474edbf15f6f6a`), then run `gofmt`. This session still cannot clone because the execution container cannot resolve `github.com`; no local Go test or formatting result is available. Ignore CI.
+- Status: all three reported failures reconciled as stale-local-source indicators against current `main`; executable acceptance remains pending (5/6 checkpoints, 83%).
