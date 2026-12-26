@@ -1,3 +1,10 @@
+### P10-3684 — Fix terminal LocalGroup retry boundary and isolate Equality refund history (2026-12-26)
+
+- [x] Preserve LocalGroup's Next-close marker until its first caller-issued Close can report the pending terminal child cleanup without invoking the source Close a second time; allow the following explicit Close to perform the retry.
+- [x] Exclude a still-owned nested Equality retry from the recovered-refund history classification; Equality and the Group reservation are independent cleanup owners, so a repaired refund must not be replayed as a historical Close failure solely because Equality was pending.
+- [ ] Run the source-Next-failure fused Distinct close-count regression, the concurrent final-row source/refund cleanup regression, and the nested Equality/reservation partial-handoff regression; then run adjacent Group/Distinct lifecycle tests and the full Go suite on the exact main SHA. Ignore CI.
+- Status: 2/3 checkpoints (67%). Source changes committed; local Go/gofmt execution unavailable in this GitHub-only session. No test pass claimed.
+
 ### P10-3683 — Reconcile fused Close retry provenance and LocalGroup refund history (2026-12-26)
 
 - [x] Reproduce the reported expectations against the existing fused Project/Filter/Distinct and LocalGroup lifecycle paths; keep all regression coverage in the existing runtime test files.
