@@ -99,6 +99,7 @@ type filterProjectDistinctTableIterator struct {
 	closeErr                error
 	terminalErr             error
 	pendingChildErr         error
+	skipChildCloseOnce bool
 	closedResultErr         error
 	pendingRow              Value
 	hasPendingRow           bool
@@ -310,8 +311,15 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 }
 func (it *filterProjectDistinctTableIterator) fail(err error) error {
 	it.terminalErr = err
-	// Keep the execution failure on the Next path; Close reports only cleanup
-	// diagnostics so an explicit Close after a terminal Next error is clean.
+	// A descendant may already have attempted Close while producing this
+	// terminal Next error. Defer that child's retry until the caller's next
+	// explicit Close so one Next propagation cannot consume two attempts.
+	if hasTableIteratorCloseAttempted(it.inner) {
+		if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
+			it.skipChildCloseOnce = true
+			it.pendingChildErr = err
+		}
+	}
 	return joinTableIteratorCloseErrors(err, it.Close())
 }
 
@@ -353,7 +361,11 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		it.distinct.closed = true
 
 	}
-	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	if it.skipChildCloseOnce {
+		it.skipChildCloseOnce = false
+	} else {
+		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	}
 	// The operation failure is returned by fail and replayed by closed Next;
 	// Close reports only cleanup diagnostics so callers never receive it twice.
 	if it.terminalErr != nil {
@@ -390,6 +402,7 @@ type filterThenProjectDistinctTableIterator struct {
 	closeErr                error
 	terminalErr             error
 	pendingChildErr         error
+	skipChildCloseOnce bool
 	closedResultErr         error
 	pendingRow              Value
 	hasPendingRow           bool
@@ -611,8 +624,15 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 }
 func (it *filterThenProjectDistinctTableIterator) fail(err error) error {
 	it.terminalErr = err
-	// Keep the execution failure on the Next path; Close reports only cleanup
-	// diagnostics so an explicit Close after a terminal Next error is clean.
+	// A descendant may already have attempted Close while producing this
+	// terminal Next error. Defer that child's retry until the caller's next
+	// explicit Close so one Next propagation cannot consume two attempts.
+	if hasTableIteratorCloseAttempted(it.inner) {
+		if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
+			it.skipChildCloseOnce = true
+			it.pendingChildErr = err
+		}
+	}
 	return joinTableIteratorCloseErrors(err, it.Close())
 }
 
@@ -654,7 +674,11 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		it.distinct.closed = true
 
 	}
-	it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	if it.skipChildCloseOnce {
+		it.skipChildCloseOnce = false
+	} else {
+		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	}
 	// The operation failure is returned by fail and replayed by closed Next;
 	// Close reports only cleanup diagnostics so callers never receive it twice.
 	if it.terminalErr != nil {
