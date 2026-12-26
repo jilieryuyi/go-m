@@ -5354,3 +5354,13 @@
 - [x] Recheck execution environment: Go 1.23.2 exists, but there is no mounted `go.mod`/repository worktree; GitHub network access from the container is unavailable. GitHub connector source reads do not provide an executable checkout.
 - [ ] Obtain an exact-main worktree and execute the three supplied Group regressions plus adjacent cleanup/transfer tests, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
 - Status: Local Group checkpoint/cleanup source audit complete (6/7, 85.7%); executable verification remains blocked by absent worktree and unavailable network. No runtime change is justified by this static audit; do not infer test success.
+
+
+### P10-3608 follow-up 90 — Preserve final Local Group output across reservation handoff failures (2026-12-26)
+
+- [x] Reconcile `TestLocalGroupFinalRowSurvivesReservationReleaseRetry` and `TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures`: both construct a completed final group with source EOF and no lookahead, but the iterator attempted to transfer its retained reservation to a new consumer context before publishing the result.
+- [x] Change `localGroupStreamingIterator.Next` to skip that unnecessary transfer when `sourceDone && !hasCandidate`. The reservation remains with its original owner until final-group cleanup; a failed refund is reported after the completed row is returned, and ownership remains available for Close retry.
+- [x] Correct `TestGroupLocalStreamingCloseIsIdempotentAndStopsIteration`: after Close has completed with a stable source-close diagnostic, closed Next must remain exhausted while replaying that same diagnostic, consistent with the Local Group cleanup-diagnostic contract.
+- [x] Keep the regression tests in the existing Group test files; no additional test file created in this follow-up.
+- [ ] Run the two final-row reservation regressions, the Close idempotence regression, adjacent Local Group cleanup/transfer tests, gofmt, and full `go test ./... -json -timeout=300s` against exact current main. This session still has no mounted repository worktree and cannot resolve GitHub from the execution container; no executable test or formatting pass is claimed. Ignore CI.
+- Status: source correction and colocated assertion reconciliation committed (4/5, 80%); exact-HEAD execution remains the exit gate. Commits: runtime fix `0c1f02cee01c680122820dbf5b163ef409b50975`, Close diagnostic expectation `c8446aaac8a2df0cfa115f56f472e0c64792638b`.
