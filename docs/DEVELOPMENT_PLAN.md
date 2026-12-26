@@ -5535,3 +5535,12 @@
 - [x] Keep the existing nested-stats wrapper for terminal-error and nested-stats handling. No new test file.
 - [ ] Run `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics`, both nested-close regressions, `TestJoinRetainsGroupUntilRetainedReservationRefundCompletes`, `TestJoinGroupDistinctRetriesMultipleRetainedReservations`, `TestJoinDistinctGroupCloseRetriesAllReservationRefunds`, adjacent Join/Distinct/Group retry tests, gofmt, and full `go test ./... -json -timeout=300s` against exact main SHA. Ignore CI.
 - Status: shared close-path fix and focused regression update committed; Go execution and formatting remain unverified in this GitHub-only session. No test pass claimed.
+
+
+### P10-3608 follow-up 109 — Preserve permanent Group diagnostics across Join refund recovery (2026-12-26)
+
+- [x] Add an integration regression for Join→LocalGroup where the Group child has a completed permanent Close diagnostic and the Group retained-reservation refund fails once, then succeeds after ledger repair.
+- [x] Assert the first Join.Close reports both the permanent child diagnostic and retryable retained-resource failure; after repair, the second Join.Close must preserve the permanent diagnostic while omitting only the recovered refund failure.
+- [x] Assert the source Close is invoked once, Group detaches after successful retry, and evaluation-context bytes return to zero. Keep the regression in existing `runtime/table_join_group_reservation_handoff_test.go`.
+- [ ] Run this regression together with `TestJoinRetainsGroupUntilRetainedReservationRefundCompletes`, `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics`, both nested-close regressions, multi-reservation Join/Distinct/Group retries, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: integration regression committed; Go execution and formatting remain unverified in this GitHub-only session. No test pass claimed.
