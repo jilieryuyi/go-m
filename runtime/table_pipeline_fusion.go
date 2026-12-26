@@ -223,6 +223,10 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				if hasTableIteratorCloseAttempted(it.inner) {
 					if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
 						it.skipChildCloseOnce = true
+						// Close consumes only this deferral boundary. Its synthetic
+						// pending-child diagnostic is cleanup-only, not a terminal
+						// execution failure for the parent validator.
+						return Value{}, false, joinCleanupOnlyError{err: it.Close()}
 					}
 				}
 				return Value{}, false, it.Close()
