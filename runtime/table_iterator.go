@@ -1823,6 +1823,13 @@ type filterTableIterator struct {
 	closed          bool
 }
 
+func (it *filterTableIterator) tableIteratorHasPendingOutput() bool {
+	if it == nil || it.closed || it.inner == nil {
+		return false
+	}
+	return tableIteratorHasPendingOutput(it.inner)
+}
+
 func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	return it.next(context, false)
 }
@@ -1885,7 +1892,8 @@ func (it *filterTableIterator) next(context *EvaluationContext, ownSource bool) 
 				if refundErr := it.releasePendingCallbackArgument(); refundErr != nil {
 					err = errors.Join(err, refundErr)
 				}
-				if isTransientEvaluationError(err) {
+				var cleanupOnlyErr joinCleanupOnlyError
+				if errors.As(err, &cleanupOnlyErr) || isTransientEvaluationError(err) {
 					return Value{}, false, err
 				}
 				return Value{}, false, it.finish(err)
@@ -2369,6 +2377,13 @@ func (it *projectFilterTableIterator) addElapsed(name string, elapsed time.Durat
 	}
 }
 
+func (it *projectFilterTableIterator) tableIteratorHasPendingOutput() bool {
+	if it == nil || it.closed || it.inner == nil {
+		return false
+	}
+	return tableIteratorHasPendingOutput(it.inner)
+}
+
 func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	return it.next(context, false)
 }
@@ -2418,7 +2433,8 @@ func (it *projectFilterTableIterator) next(context *EvaluationContext, ownSource
 		if !it.hasPendingRow {
 			row, ok, err := invokeTableIteratorNextOwned(it.inner, context)
 			if err != nil {
-				if isTransientEvaluationError(err) {
+				var cleanupOnlyErr joinCleanupOnlyError
+				if errors.As(err, &cleanupOnlyErr) || isTransientEvaluationError(err) {
 					return Value{}, false, err
 				}
 				return Value{}, false, it.fail(err)
@@ -2667,6 +2683,13 @@ func (it *filterProjectTableIterator) addElapsed(name string, elapsed time.Durat
 	}
 }
 
+func (it *filterProjectTableIterator) tableIteratorHasPendingOutput() bool {
+	if it == nil || it.closed || it.inner == nil {
+		return false
+	}
+	return tableIteratorHasPendingOutput(it.inner)
+}
+
 func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	return it.next(context, false)
 }
@@ -2716,7 +2739,8 @@ func (it *filterProjectTableIterator) next(context *EvaluationContext, ownSource
 		if !it.hasPendingRow {
 			row, ok, err := invokeTableIteratorNextOwned(it.inner, context)
 			if err != nil {
-				if isTransientEvaluationError(err) {
+				var cleanupOnlyErr joinCleanupOnlyError
+				if errors.As(err, &cleanupOnlyErr) || isTransientEvaluationError(err) {
 					return Value{}, false, err
 				}
 				return Value{}, false, it.finish(err)
@@ -2959,6 +2983,13 @@ type transformTableIterator struct {
 	workingSetReleaseErr error
 	pendingSourceRowOwned bool
 	pendingSourceRowReleaseErr error
+}
+
+func (it *transformTableIterator) tableIteratorHasPendingOutput() bool {
+	if it == nil || it.closed || it.inner == nil {
+		return false
+	}
+	return tableIteratorHasPendingOutput(it.inner)
 }
 
 func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
