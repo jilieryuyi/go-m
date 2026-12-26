@@ -92,12 +92,11 @@ func (it *windowTableIterator) finish(err error) error {
 			return it.pendingChildErr
 		}
 		if it.inner == nil {
-			// The child has been detached: its Close failure is complete. When
-			// the nested stats snapshot and this attempt describe the same causes,
-			// prefer the Close result cached by the child owner so direct Next
-			// callers receive the original error object rather than a snapshot
-			// wrapper with identical text.
-			if it.closeErr != nil && sameTableIteratorCloseCauses(closeErr, it.closeErr) {
+			// The child has been detached: its Close attempt is complete.
+			// Prefer the exact result cached by the shared child-close helper;
+			// nested stats snapshots may contain a different aggregate shape
+			// even when they describe the same underlying failure.
+			if it.closeErr != nil {
 				return it.closeErr
 			}
 			return closeErr
