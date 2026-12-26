@@ -475,8 +475,21 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 				tableIteratorDeferredCleanupError{},
 			)
 		}
-		if !wasCloseCallFromNext {
-			consumeLocalGroupNextCloseHandoff(it.inner)
+		if wasCloseCallFromNext {
+			// Keep the LocalGroup handoff intact while this Next-owned Close
+			// unwinds. The first caller-issued Close is the retry boundary.
+		} else {
+			// LocalGroup itself owns the failed Next-triggered Close attempt.
+			// A caller-issued Close must advance that retained child now rather
+			// than consuming a second, fused-only deferral boundary.
+			clearTableIteratorCloseAttemptedFromNext(it.inner)
+			attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+			if !pending && stateErr == nil {
+				it.pendingChildErr = nil
+			} else {
+				it.pendingChildErr = errors.Join(attemptErr, stateErr)
+			}
 		}
 	} else if it.skipChildCloseOnce {
 		if wasCloseCallFromNext {
@@ -942,8 +955,21 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 				tableIteratorDeferredCleanupError{},
 			)
 		}
-		if !wasCloseCallFromNext {
-			consumeLocalGroupNextCloseHandoff(it.inner)
+		if wasCloseCallFromNext {
+			// Keep the LocalGroup handoff intact while this Next-owned Close
+			// unwinds. The first caller-issued Close is the retry boundary.
+		} else {
+			// LocalGroup itself owns the failed Next-triggered Close attempt.
+			// A caller-issued Close must advance that retained child now rather
+			// than consuming a second, fused-only deferral boundary.
+			clearTableIteratorCloseAttemptedFromNext(it.inner)
+			attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+			if !pending && stateErr == nil {
+				it.pendingChildErr = nil
+			} else {
+				it.pendingChildErr = errors.Join(attemptErr, stateErr)
+			}
 		}
 	} else if it.skipChildCloseOnce {
 		if wasCloseCallFromNext {
