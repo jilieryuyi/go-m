@@ -1088,12 +1088,23 @@ func (it *validatingTableIterator) finish(err error) error {
 		}
 	}
 
-	// A clean EOF is the first reliable cleanup boundary unless
-	// deferChildCloseAfterAttempt above positively observed a prior
-	// Next-triggered Close. Pending resource state alone is not evidence that
-	// Close was attempted: legacy iterators may expose pending ownership before
-	// their first Close. Let Close make that first attempt and preserve its
-	// concrete diagnostic for retry.
+	// A pending child with no authoritative Close-attempt marker is
+	// ambiguous: legacy iterators may have performed a Next-triggered Close
+	// without exposing provenance. Preserve ownership for the first explicit
+	// Close rather than risking a duplicate child Close. An explicit false
+	// marker, in contrast, proves this is the first attempt and must be called.
+	if err == nil && it.inner != nil {
+		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+		_, known := tableIteratorCloseAttemptState(it.inner)
+		if pending && stateErr == nil && !known && it.pendingChildErr == nil {
+			it.skipChildCloseOnce = true
+			it.pendingChildErr = tableIteratorDeferredCleanupError{}
+			return joinCleanupOnlyError{err: it.pendingChildErr}
+		}
+	}
+	// A clean EOF is a cleanup boundary when no prior attempt is known or
+	// conservatively deferred above. Explicit no-attempt provenance permits
+	// the first Close; known prior attempts are handled by deferChildCloseAfterAttempt.
 	closeErr := it.Close()
 	it.closeAttemptedFromNext = true
 	if err == nil && closeErr == nil {
@@ -1451,6 +1462,53 @@ func (it *validatingTableIterator) tableIteratorCloseAttempted() bool {
 	// propagating that result; expose the nested attempt to the parent so it
 	// does not immediately retry the same child Close in this Next call.
 	return it != nil && (it.closeAttemptedFromNext || hasTableIteratorCloseAttempted(it.inner))
+}
+
+// tableIteratorCloseAttemptState reports whether an owned iterator chain
+// exposes authoritative Close-attempt provenance. A missing marker is
+// unknown, not equivalent to an explicit report that no Close was attempted.
+func tableIteratorCloseAttemptState(iterator TableRowIterator) (attempted bool, known bool) {
+	if iterator == nil {
+		return false, true
+	}
+	if owner, ok := iterator.(interface{ tableIteratorCloseAttempted() bool }); ok {
+		return owner.tableIteratorCloseAttempted(), true
+	}
+	switch it := iterator.(type) {
+	case *conditionTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *tableViewIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *windowTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *filterTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *transformTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *projectFilterTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *filterProjectTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *fusedFilterTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *lastNTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *deferredTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *transformColumnsTableIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *expandListColumnIterator:
+		return tableIteratorCloseAttemptState(it.inner)
+	case *expandTableColumnIterator:
+		a, ak := tableIteratorCloseAttemptState(it.outer)
+		b, bk := tableIteratorCloseAttemptState(it.nested)
+		return a || b, ak && bk
+	case *groupLazyIterator:
+		a, ak := tableIteratorCloseAttemptState(it.sourceIterator)
+		b, bk := tableIteratorCloseAttemptState(it.inner)
+		return it.closeAttemptedFromNext || a || b, ak && bk
+	}
+	return false, false
 }
 
 func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
