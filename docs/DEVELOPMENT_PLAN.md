@@ -5039,3 +5039,15 @@
 - [x] No additional source-level defect was established in these adjacent paths; do not change runtime behavior or weaken tests without a reproducible counterexample.
 - [ ] Executable acceptance is still outstanding: focused tests, `gofmt`, and full `go test ./... -json -timeout=300s` must run locally against synchronized current `main`. This environment still lacks a checkout and cannot resolve `github.com` for cloning; no test or formatting pass is claimed. Ignore CI.
 - Status: cross-operator static audit complete; executable acceptance blocked on local checkout (5/6 checkpoints, 83%).
+
+
+
+### P10-3608 follow-up 56 — reconcile Group Close and completed-equality cancellation assertions (2026-12-26)
+
+- [x] Reconcile the supplied three failures against current `main`. The reported 256-byte origin fixture is stale: current `TestGroupLocalStreamingRetriesPartialTransferAcrossNestedEqualityReservation` reserves 96 + 768 bytes under a 1024-byte origin budget.
+- [x] Correct `TestGroupClosePreservesCompletedEqualityDiagnosticAlongsideReservationRetry`: the completed Equality cleanup diagnostic is stable, but a successfully repaired Group reservation refund is attempt-local and must not be replayed by the successful retry or subsequent Close.
+- [x] Correct `TestGroupLocalStreamingResumesCompletedEqualityAfterCleanupCancellation`: after the completed first group is published, `clearActiveGroup` intentionally resets the transient `groupBoundary` flag. The committed comparison cursor and retained lookahead (`candidateCompareIndex == 1`, `hasCandidate == true`) are the durable assertions; requiring `groupBoundary == true` after publication was incorrect.
+- [x] Keep both assertion corrections in the existing `runtime/table_group_local_key_equality_retry_test.go`; no runtime behavior change and no new test file.
+- [x] Commit test corrections to `main` as `a01d40202921223300cb4e27942d542c119c54b5`.
+- [ ] Run the three focused Group/Equality regressions, `gofmt`, and full `go test ./... -json -timeout=300s` on a synchronized checkout. The remote source has been updated, but this execution environment still has no local checkout and cannot resolve `github.com` for cloning; no local test or formatting result is available. Ignore CI.
+- Status: two incorrect retry assertions corrected; the 256-byte report reconciled as stale source; executable acceptance remains pending (5/6 checkpoints, 83%).
