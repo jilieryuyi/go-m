@@ -5408,3 +5408,13 @@
 - [x] Verify the existing Join/Distinct/Group budget-transfer test records unique reservation tokens by identity and compares reachable token bytes with each context's actual balance, avoiding false conclusions from equal-sized tokens at different layers.
 - [ ] Execute the composed cancellation, budget-transfer, EOF cleanup, and Close retry tests against exact current main; run gofmt and full `go test ./... -json -timeout=300s`. This session has GitHub source access but no mounted repository worktree and no GitHub network from the execution container, so executable validation remains unavailable. Ignore CI.
 - Status: composed-pipeline source/test audit complete (6/7, 85.7%); no concrete production defect established, so no speculative runtime edit or redundant test file. Exact-main executable validation remains the acceptance gate.
+
+### P10-3608 follow-up 95 — Preserve Local Group cleanup history and reconcile EOF source ownership (2026-12-26)
+
+- [x] Re-fetch exact main and verify all three reported LocalGroup regressions are present in the existing runtime/table_group_lazy_lifecycle_followup_test.go; no duplicate test file is needed.
+- [x] Trace the two final-row tests to localGroupStreamingIterator.Close: the reservation token is retained after a failed refund, but the implementation previously discarded the first ErrTableRetainedResourceCleanup after a successful retry, contradicting both tests' historical-diagnostic contract.
+- [x] Update Close to move the first retained-reservation refund failure into permanent closeErr history while keeping the live token reachable for retry. A successful later retry clears ownership but does not erase the fact that cleanup previously failed.
+- [x] Confirm the EOF source fake explicitly reports pending cleanup after its first failed Close, and the generic cleanup helper is designed to retain that owner. The reported owner-loss assertion cannot be explained by the current source branch statically; do not weaken the test or detach the child speculatively.
+- [ ] Run the three supplied tests against exact post-change main, especially TestLocalGroupEOFPreservesRetryableSourceCleanup, and inspect the first EOF Close transition if it still loses inner.
+- [ ] Run adjacent LocalGroup EOF/Close retry, nested equality cleanup, retained-reservation transfer, and final-row publication tests; run gofmt and full go test ./... -json -timeout=300s. This session has GitHub source access but no mounted Go worktree, so no executable validation or formatting pass is claimed. Ignore CI.
+- Status: reservation diagnostic contract correction committed (4/6, 66.7%); EOF owner-loss root cause and executable acceptance remain open. No new test file. Commit: 11bf2a18217e93b131afbb3ac8ccb64e8de6d917.
