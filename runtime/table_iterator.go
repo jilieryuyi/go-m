@@ -2047,6 +2047,18 @@ func hasLocalGroupNextCloseHandoff(iterator TableRowIterator) bool {
 		return hasLocalGroupNextCloseHandoff(it.inner)
 	case *windowTableIterator:
 		return hasLocalGroupNextCloseHandoff(it.inner)
+	case *lastNTableIterator:
+		return hasLocalGroupNextCloseHandoff(it.inner)
+	case *deferredTableIterator:
+		return hasLocalGroupNextCloseHandoff(it.inner)
+	case *transformColumnsTableIterator:
+		return hasLocalGroupNextCloseHandoff(it.inner)
+	case *expandListColumnIterator:
+		return hasLocalGroupNextCloseHandoff(it.inner)
+	case *expandTableColumnIterator:
+		return hasLocalGroupNextCloseHandoff(it.outer) || hasLocalGroupNextCloseHandoff(it.nested)
+	case *groupLazyIterator:
+		return hasLocalGroupNextCloseHandoff(it.sourceIterator) || hasLocalGroupNextCloseHandoff(it.inner)
 	}
 	return false
 }
@@ -2095,6 +2107,22 @@ func consumeLocalGroupNextCloseHandoff(iterator TableRowIterator) bool {
 		return consumeLocalGroupNextCloseHandoff(it.inner)
 	case *windowTableIterator:
 		return consumeLocalGroupNextCloseHandoff(it.inner)
+	case *lastNTableIterator:
+		return consumeLocalGroupNextCloseHandoff(it.inner)
+	case *deferredTableIterator:
+		return consumeLocalGroupNextCloseHandoff(it.inner)
+	case *transformColumnsTableIterator:
+		return consumeLocalGroupNextCloseHandoff(it.inner)
+	case *expandListColumnIterator:
+		return consumeLocalGroupNextCloseHandoff(it.inner)
+	case *expandTableColumnIterator:
+		consumedOuter := consumeLocalGroupNextCloseHandoff(it.outer)
+		consumedNested := consumeLocalGroupNextCloseHandoff(it.nested)
+		return consumedOuter || consumedNested
+	case *groupLazyIterator:
+		consumedSource := consumeLocalGroupNextCloseHandoff(it.sourceIterator)
+		consumedInner := consumeLocalGroupNextCloseHandoff(it.inner)
+		return consumedSource || consumedInner
 	}
 	return false
 }
