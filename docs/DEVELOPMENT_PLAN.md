@@ -5757,3 +5757,14 @@
 - [x] Verify the shared `tableIteratorClosedNextResult` returns an existing cached diagnostic before consulting caller cancellation, while cleanly closed iterators still observe cancellation.
 - [ ] Run the three focused regressions, adjacent GroupLazy/LocalGroup cleanup tests, gofmt, and full `go test ./... -json -timeout=300s` against exact current main. Ignore CI.
 - Status: source/test-contract audit complete; no further code edit justified without fresh runtime failure evidence. Go compilation, test execution, and gofmt remain unverified in this GitHub-only session.
+
+
+### P10-3608 follow-up 131 — Reconcile fresh closed-Next identity failures with current main (2026-12-26)
+
+- [x] Pin the review to current `main` HEAD `39fb2f6caf15b9e2d944c4813ab9821b9764f992`; the preceding commit records the Group closed-result lifecycle audit.
+- [x] Re-read the existing regressions in `runtime/table_group_lazy_lifecycle_followup_test.go`. The three reported cases are already present in the consolidated Group lifecycle test file; no additional test file is needed.
+- [x] Re-read `groupLazyIterator.Next/Close` in `runtime/table_group_lazy.go`: `closedBeforeInitialization` is retained separately from `terminalErr`, and closed Next appends the sentinel before passing through the shared cached-result helper. Explicit Close therefore remains nil when no cleanup failed.
+- [x] Re-read `localGroupStreamingIterator.Next/Close` and `tableIteratorClosedNextResult`: closed Next checks `closedResultErr` before context cancellation; explicit Close invalidates the snapshot for the next cleanup attempt; repeated Next without an intervening Close should replay the cached error object.
+- [ ] Investigate why the supplied run reports a clean-EOF result for the pre-initialization Group case and a different error identity on repeated LocalGroup Next despite the above implementation being present on current main. First verify the test process is built from exact HEAD `39fb2f6caf15b9e2d944c4813ab9821b9764f992`; then run the three focused tests and inspect the first cache mutation/Close boundary if failures reproduce.
+- [ ] Run adjacent GroupLazy/LocalGroup cleanup retry tests, gofmt, and full `go test ./... -json -timeout=300s` against that exact source revision. Ignore CI.
+- Status: source and test-contract audit complete (4/6 checkpoints, 66.7%); supplied failure behavior is not explained by the current source path, so no speculative production edit or weakened assertion was made. GitHub-only editing cannot execute Go or gofmt; no test pass is claimed.
