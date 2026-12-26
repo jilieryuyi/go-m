@@ -1784,6 +1784,17 @@ func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource b
 		defer func() { stats.addOperatorElapsedAtNode("Filter", nodeIDs["Filter"], time.Since(started)) }()
 	}
 	for {
+		// Admit the first predicate's callback tuple before asking the source
+		// for a row. Source validators may reserve schema/index bytes while
+		// producing that row; a tuple-budget rejection must happen first so a
+		// failed admission consumes no upstream budget and invokes no callback.
+		if !it.hasPendingRow && it.pendingCallbackArgumentReservation == nil && len(it.predicates) > 0 {
+			reservation := newRetainedByteReservation(context)
+			if err := reservation.Reserve(int64(unsafe.Sizeof(Value{}))); err != nil {
+				return Value{}, false, fmt.Errorf("Table.SelectRows predicate arguments: %w", err)
+			}
+			it.pendingCallbackArgumentReservation = reservation
+		}
 		if !it.hasPendingRow {
 			var row Value
 			var ok bool
