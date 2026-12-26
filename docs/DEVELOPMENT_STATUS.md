@@ -7377,3 +7377,9 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - `runtime/table_iterator_test.go` commit `1393b8fc653beb69a91a0be99a722b060da59118`: `transientCacheReleaseRetryTableIterator` explicitly reports no pending cleanup after its successful Close. This matches the production helper's conservative contract for iterators that do not implement cleanup-state reporting.
 - `TestStreamJoinRetriesPendingProbeCloseAfterCancellationRecovery` has not been patched speculatively. Its expected first EOF failure should propagate through the probe validator and Join cleanup-only path; the unchanged local failure needs a checkout SHA and focused rerun to distinguish stale code from a remaining propagation defect.
 - No local Go test/gofmt execution available; CI ignored; no test pass claimed.
+
+## 2026-12-26 — P10-3722: Cover EOF cleanup without Close-attempt provenance
+
+- Added `TestValidatingIteratorRetainsEOFChildWithoutCloseAttemptMarker` and its minimal child fixture in `runtime/table_iterator_test.go` (code/test commit `43e055c8b8c10e67922cbe33163c326a4bcef355`). It verifies cleanup-state alone is sufficient to prevent EOF detachment and that the next explicit Close retries and detaches exactly once.
+- P10-3721 also updated the Transform fixture to report `tableIteratorCleanupPending() == false` after successful Close. Therefore the earlier three-failure report must be checked against the latest main checkout before it is treated as a current regression; no new local result was supplied in this turn.
+- No local Go test/gofmt execution; CI ignored; no pass claimed.
