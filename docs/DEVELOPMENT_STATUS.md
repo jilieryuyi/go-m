@@ -357,3 +357,15 @@
 - The two LocalGroup failures also reappear in the user report. Current main source contains the prior recovery-history implementation: failed refund records `reservationReleaseHistoryErr`; the source-coupled path sets `reservationRecoveryDiagnosticRequired`; after token release direct Close includes the stable recovered marker, and completed Equality diagnostics are cached in `closeErr`. The supplied assertions (missing refund marker in both cases) do not reconcile with this source path. Do not stack another speculative patch; compare the tested checkout's HEAD and confirm it includes `fdb800ce791c075c90448061a867e9e5d723c1a6` and the later LocalGroup lifecycle source changes.
 - Focused test `TestValidatingIteratorRetriesDeferredChildCleanupAtEOF` already exists in `runtime/table_iterator_test.go`; no new test file and no weakened assertions.
 - Progress: P10-3743 2/5 (40%). GitHub editing environment cannot run gofmt or Go tests. The EOF source fix is committed but unverified; LocalGroup discrepancy is not yet source-actionable without tested HEAD. CI ignored.
+
+
+## 2026-12-27 — P10-3744: refund recovery scope and nested EOF skip boundary
+
+- Latest user-local run reports 289 failures. The LocalGroup cases now expose an over-broad promotion: the recovery flag was set when `it.inner != nil || it.candidateEquality == nil`, before/without requiring source cleanup to remain pending. This incorrectly made a repaired standalone active-group refund and an independently repaired refund beside a completed child diagnostic appear as durable direct-Close failures.
+- Fixed `runtime/table_group_lazy.go`: promote the refund into the same recovery sequence only when the source child remains attached/pending or `pendingChildErr` remains. If Equality itself remains pending, keep the narrower Equality-only recovery classification. A completed source Close diagnostic no longer promotes the refund.
+- Commit: `6bc76c16f245510f8bf73ae98bdf957605fda156`.
+- The nested EOF test still reports leaf Close calls=0. The synthetic handoff retry was being routed to nested `validatingTableIterator.Close` while its own `skipChildCloseOnce` was armed; Close consumed that skip marker and returned without invoking the leaf. The earlier retry helper clears descendant provenance, but not the nested validator's own skip boundary.
+- Fixed `runtime/table_iterator.go`: before the parent advances a nested validator's synthetic EOF handoff, it explicitly consumes the nested validator's own `skipChildCloseOnce` and `closeAttemptedFromNext`, then invokes the bounded cleanup retry and verifies ownership is settled before detaching.
+- Commit: `dccdb12b2a0ea0eb1cde68c33a7be99b12720df0`.
+- Existing focused tests and assertions were retained; no new test file and no weakened assertions.
+- Progress: P10-3744 3/5 (60%). GitHub editing environment cannot run gofmt or Go tests; both fixes require local verification. CI ignored.
