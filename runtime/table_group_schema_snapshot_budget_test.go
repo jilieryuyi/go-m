@@ -51,18 +51,18 @@ func TestGroupOperatorsRetainCorrectSchemaBudget(t *testing.T) {
 		if _, err := source.GroupLocalStreamingWithContext(ctx, []string{"payload"}, nil); err != nil {
 			t.Fatal(err)
 		}
-		if got := ctx.BytesConsumed(); got != 176 {
-			t.Fatalf("GroupLocalStreaming retained %d bytes, want 176 for captured input and output schemas", got)
+		if got := ctx.BytesConsumed(); got != 364 {
+			t.Fatalf("GroupLocalStreaming retained %d bytes, want 364 for retained input slots, nested type graph, and output schema", got)
 		}
 	})
 }
 
-// The input schema reservation succeeds at 128 bytes, then the independent
-// output schema reservation must fail at 48 bytes. The constructor must roll
+// The input schema reservation succeeds at 316 bytes (64 outer slots plus
+// the detached nested type graph), then the independent 48-byte output schema fails. The constructor must roll
 // back the already-admitted input snapshot instead of leaking its token.
 func TestGroupLocalStreamingRollsBackInputSchemaWhenOutputBudgetFails(t *testing.T) {
 	source := newExtendedSchemaSnapshotTable(t, nil)
-	ctx := NewEvaluationContextWithLimits(nil, 100, 175)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 363)
 	if _, err := source.GroupLocalStreamingWithContext(ctx, []string{"payload"}, nil); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("GroupLocalStreaming with 175-byte budget error = %v, want byte limit", err)
 	}
