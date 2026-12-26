@@ -938,28 +938,28 @@ func TestTransferRetainedReservationsTraversesJoinGroupDistinctChain(t *testing.
 		retainedReservation: groupRetained,
 	}
 	join := &streamJoinIterator{
-		left:                              group,
-		indexReservation:                  joinIndex,
-		matchTrackingReservation:          joinMatchTracking,
+		left:                         group,
+		indexReservation:             joinIndex,
+		matchTrackingReservation:     joinMatchTracking,
 		fallbackLeftKeyValuesReservation: joinFallbackKeys,
-		outputReservation:                 joinOutput,
-		publishedOutputReservation:       joinPublishedOutput,
+		outputReservation:             joinOutput,
+		publishedOutputReservation:   joinPublishedOutput,
 	}
 
 	if err := transferTableIteratorRetainedReservations(join, destination); err != nil {
 		t.Fatalf("Join -> Group -> Distinct subtree transfer: %v", err)
 	}
 	tokens := map[string]*retainedByteReservation{
-		"Join index": joinIndex,
-		"Join match tracking": joinMatchTracking,
-		"Join fallback keys": joinFallbackKeys,
-		"Join output": joinOutput,
+		"Join index":                    joinIndex,
+		"Join match tracking":            joinMatchTracking,
+		"Join fallback keys":             joinFallbackKeys,
+		"Join output":                    joinOutput,
 		"Join parent-held published row": joinPublishedOutput,
-		"Group retained checkpoint": groupRetained,
-		"Distinct index": distinctIndex,
-		"Distinct comparer": distinctComparer,
-		"Distinct callback": distinctCallback,
-		"leaf callback": leafCallback,
+		"Group retained checkpoint":      groupRetained,
+		"Distinct index":                 distinctIndex,
+		"Distinct comparer":              distinctComparer,
+		"Distinct callback":              distinctCallback,
+		"leaf callback":                  leafCallback,
 	}
 	var wantBytes int64
 	for name, token := range tokens {
