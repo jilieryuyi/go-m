@@ -10437,11 +10437,14 @@ func TestValidatingIteratorTransfersSchemaReservationAcrossContexts(t *testing.T
 	}
 	schemaReservation := rootValidator.indexReservation
 	if schemaReservation == nil || schemaReservation.Bytes() != 64 || schemaReservation.Context() != firstContext {
+		var schemaBytes int64
+		var schemaOwner *EvaluationContext
+		if schemaReservation != nil {
+			schemaBytes = schemaReservation.Bytes()
+			schemaOwner = schemaReservation.Context()
+		}
 		t.Fatalf("initial schema reservation=%p bytes=%d owner=%p, want 64 bytes owned by first context",
-			schemaReservation, reservationBytes(schemaReservation), func() *EvaluationContext {
-				if schemaReservation == nil { return nil }
-				return schemaReservation.Context()
-			}())
+			schemaReservation, schemaBytes, schemaOwner)
 	}
 
 	secondContext := NewEvaluationContext()
