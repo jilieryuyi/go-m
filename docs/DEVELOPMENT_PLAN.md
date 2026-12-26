@@ -1,3 +1,10 @@
+### P10-3718 — NestedJoin Expand iterator/materialization boundary (2026-12-26)
+
+- [x] Extend the existing NestedJoin regression to consume the raw lazy ExpandTableColumn iterator through EOF before calling the eager ExpandTableColumn wrapper.
+- [ ] Run the focused regression and compare raw lazy expansion row count with eager materialized row count.
+- [ ] Fix the demonstrated stage only; run adjacent and full local runtime tests. Ignore CI.
+- Status: 5/7 checkpoints (71%). Both Join and NestedJoin/Expand now have independent stream/materialization boundary assertions; execution remains pending.
+
 ### P10-3718 — Empty-side outer Join stream exhaustion check (2026-12-26)
 
 - [x] Strengthen the existing empty-side Join regression to consume the complete lazy iterator through EOF and compare its emitted row count with the expected count, before separately checking Materialize.
