@@ -152,6 +152,22 @@ func TestFusedDistinctCleanupPendingReflectsChildStateNotOwnership(t *testing.T)
 				t.Fatalf("completed deferred child cleanup state = (pending=%t, err=%v), want false/nil", pending, stateErr)
 			}
 
+			completedOwners := []struct {
+				name string
+				iter TableRowIterator
+			}{
+				{"window", &windowTableIterator{inner: &sliceTableIterator{}}},
+				{"condition", &conditionTableIterator{inner: &sliceTableIterator{}}},
+				{"last-n", &lastNTableIterator{inner: &sliceTableIterator{}}},
+				{"unpivot", &unpivotTableIterator{inner: &sliceTableIterator{}}},
+			}
+			for _, owner := range completedOwners {
+				pending, stateErr = tableIteratorCleanupPendingSafely(owner.iter)
+				if stateErr != nil || pending {
+					t.Errorf("%s completed child cleanup state = (pending=%t, err=%v), want false/nil", owner.name, pending, stateErr)
+				}
+			}
+
 			pendingChild := &sliceTableIterator{rows: []Value{}}
 			iterator = builder.build(pendingChild)
 			pending, stateErr = tableIteratorCleanupPendingSafely(iterator)
