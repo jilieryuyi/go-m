@@ -4225,3 +4225,10 @@
 - [x] 将派生预算从 `const` 改为短变量声明，保留原有预算计算与测试语义；未拆分或新增测试文件。
 - [ ] 在当前 main SHA 上执行 gofmt、目标测试及完整 `go test ./... -json -timeout=300s`；当前 GitHub 工具会话无法运行 Go 命令，不声称通过。忽略 CI。
 - Status: 2/3 checkpoints complete (67%); compile/runtime verification pending. Commit: `e70d42ec523c906a1bf073656c4ee79c2ec17f2b`.
+
+### P10-3588 — 进一步消除 Materialize 派生预算常量表达式歧义（2026-12-26）
+
+- [x] 复核 main 当前 `runtime/table_iterator_test.go`：派生预算已是变量，但用户随后报告的编译错误仍指向同一表达式；为避免旧检出或表达式上下文造成误判，将加法拆成变量初始化与独立的 `+=` 语句。
+- [x] 保留两行/多行 Materialize 峰值预算的数值和原有测试语义，不增加测试文件。
+- [ ] 请在包含本提交的 main HEAD 上重新拉取后执行 gofmt、目标测试及完整 `go test ./... -json -timeout=300s`。当前工具会话无法执行 Go；不宣称通过，忽略 CI。
+- Status: 2/3 checkpoints complete (67%); local compile/runtime verification pending. Commit: `9027db43632cf608487290e927f41ef9963375f4`.
