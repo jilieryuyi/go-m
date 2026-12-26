@@ -1403,7 +1403,6 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 				// synthetic nil-but-pending marker. Non-validator leaves keep
 				// their marker for the caller's explicit Close boundary.
 				if nested, ok := it.inner.(*validatingTableIterator); ok &&
-					(nested.skipChildCloseOnce || nested.closeAttemptedFromNext) &&
 					nested.pendingChildErr != nil {
 					if retryErr := retryTableIteratorEOFCleanup(nested, err); retryErr == nil {
 						// The bounded retry owns and completes the nested
