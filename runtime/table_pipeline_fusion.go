@@ -363,21 +363,20 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
 	resourceErr := errors.Join(it.distinct.releaseState(), callbackErr)
-	if it.inner == nil {
-		resourceErr = appendTableIteratorCloseError(resourceErr, it.distinct.recoveredReservationReleaseCloseMarker(it.closeErr))
-	}
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
+	if it.inner == nil {
+		resourceErr = appendTableIteratorCloseError(resourceErr, it.distinct.recoveredReservationReleaseCloseMarker(aggregate))
+		aggregate = aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
+	}
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
 func (it *filterProjectDistinctTableIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
-	if it == nil {
+	if it == nil || it.inner != nil {
 		return nil
 	}
-	if it.inner == nil {
-		return it.distinct.recoveredReservationCloseDiagnostic(it.closeErr)
-	}
-	return it.distinct.recoveredReservationCloseDiagnostic(nil)
+	completed := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, nil)
+	return it.distinct.recoveredReservationCloseDiagnostic(completed)
 }
 
 // filterThenProjectDistinctTableIterator fuses Filter -> Project -> Distinct.
@@ -669,19 +668,18 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
 	resourceErr := errors.Join(it.distinct.releaseState(), callbackErr)
-	if it.inner == nil {
-		resourceErr = appendTableIteratorCloseError(resourceErr, it.distinct.recoveredReservationReleaseCloseMarker(it.closeErr))
-	}
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
+	if it.inner == nil {
+		resourceErr = appendTableIteratorCloseError(resourceErr, it.distinct.recoveredReservationReleaseCloseMarker(aggregate))
+		aggregate = aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
+	}
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
 func (it *filterThenProjectDistinctTableIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
-	if it == nil {
+	if it == nil || it.inner != nil {
 		return nil
 	}
-	if it.inner == nil {
-		return it.distinct.recoveredReservationCloseDiagnostic(it.closeErr)
-	}
-	return it.distinct.recoveredReservationCloseDiagnostic(nil)
+	completed := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, nil)
+	return it.distinct.recoveredReservationCloseDiagnostic(completed)
 }
