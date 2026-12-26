@@ -1079,20 +1079,21 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 	return result, true, nil
 }
 
-// tableIteratorRecoveredCloseDiagnostic identifies the reservation failure
-// that remains visible to direct callers after a successful retry. A parent
-// iterator should not turn that recovered, now-complete child cleanup into a
-// permanent failure of the whole pipeline Close.
+// recoveredReservationReleaseDiagnostic identifies the reservation failure
+// that remains visible to direct callers after a successful retry. Parent
+// iterators use the reservation-specific hook to remove only this recovered
+// cause from their cached Close history after detaching the child.
 func (it *localGroupStreamingIterator) recoveredReservationReleaseDiagnostic() error {
 	if it.retainedReservation != nil {
 		return nil
 	}
-	// Return the original completed refund failure so a parent that cached
-	// that exact Close attempt can remove it after this child is detached.
-	// Direct Close callers do not replay recovered history as a new failure.
 	return it.reservationReleaseHistoryErr
 }
 
+// tableIteratorRecoveredCloseDiagnostic remains the general diagnostic
+// accessor used by LocalGroup lifecycle assertions. Parent close helpers use
+// the narrower reservation-specific hook below so completed Equality
+// diagnostics are never mistaken for recovered reservation failures.
 func (it *localGroupStreamingIterator) tableIteratorRecoveredCloseDiagnostic() error {
 	return it.recoveredReservationReleaseDiagnostic()
 }
@@ -1225,16 +1226,10 @@ func (it *localGroupStreamingIterator) Close() error {
 	// pending-refund state (or the stable historical diagnostics after repair).
 	it.closedResultErr = nil
 	// terminalErr can contain a cleanup failure discovered while publishing
-	// the final group (clearActiveGroup runs before Close). Include it in every
-	// explicit Close result so a later successful refund does not make the
-	// recovered cleanup look as though the first attempt was clean.
-	// A historical refund failure is observable while the reservation is
-	// still owned and cleanup remains retryable. Once a later Close has
-	// successfully returned that reservation, do not replay the recovered
-	// attempt as a fresh Close failure; permanent child diagnostics remain.
-	// Direct Close callers retain the original refund diagnostic even after
-	// the reservation is successfully released on retry. Parent owners use
-	// the dedicated recovered-reservation diagnostic hook below to suppress
-	// only this recovered child cause after detaching the child.
+	// the final group (clearActiveGroup runs before Close). Preserve terminal
+	// and completed refund diagnostics in direct Close results, including
+	// after a successful refund retry. Parent owners suppress only the
+	// recovered reservation cause through the dedicated hook when detaching
+	// this child; independent completed Equality diagnostics remain visible.
 	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, it.reservationReleaseHistoryErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
 }
