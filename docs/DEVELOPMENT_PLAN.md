@@ -4256,3 +4256,12 @@
 - [ ] 在最新 main HEAD 执行 gofmt、`TestTransformIteratorCloseClearsResolvedSourceCacheReleaseError`、相邻 Transform/Close 重试测试及完整 `go test ./... -json -timeout=300s`。当前会话无法运行 Go 命令，验证待本地执行；忽略 CI。
 - Status: 3/4 checkpoints complete (75%); local compile/runtime verification pending.
 - Production commit: `29439875d6d5fb07e181a3269479cbabc563da84`; regression-test commit: `a588d0242e6c6c7346af3b3a31d7305962a5e723`.
+
+### P10-3592 — 保留 ValidatingIterator Close 的全部独立释放错误（2026-12-26）
+
+- [x] 定位 validatingTableIterator.Close 的错误覆盖：published source-row reservation 释放失败后，pending normalized-row reservation 再次失败时，后一个赋值覆盖前一个诊断。
+- [x] 使用 errors.Join 聚合两个独立释放错误；reservation token 仍按原逻辑保留，供后续 Close 重试。
+- [x] 在 runtime/table_iterator_test.go 增加双重退款失败回归，断言两个错误均可通过 errors.Is 和错误文本观察，pending-row token 未丢失，child release/Close 不重复。
+- [ ] 在最新 main HEAD 执行 gofmt、TestValidatingIteratorClosePreservesIndependentRowReleaseErrors、相邻 validating Close 重试测试及完整 go test ./... -json -timeout=300s。当前会话无法运行 Go 命令，验证待本地执行；忽略 CI。
+- Status: 3/4 checkpoints complete (75%); local compile/runtime verification pending.
+- Production commit: 35759f7d860d79e80535481d1140c344f1c4fd59; regression-test commit: b3d653c9da63c3c9b3c7aedd93eba336b5186703.
