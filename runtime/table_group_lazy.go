@@ -424,6 +424,7 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if len(keys) == 0 { return nil, fmt.Errorf("Table.GroupLocalStreaming requires at least one key column") }
 	// The streaming plan retains an independent input-column slice and a
 	// detached semantic schema snapshot for aggregation subtables. Account
 	// the outer column slots and nested type graph separately from the
@@ -1145,5 +1146,5 @@ func (it *localGroupStreamingIterator) Close() error {
 	// snapshot produced by the previous attempt so Next observes the current
 	// pending-refund state (or the stable historical diagnostics after repair).
 	it.closedResultErr = nil
-	return errors.Join(it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
+	return joinTableIteratorCloseErrors(it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
 }
