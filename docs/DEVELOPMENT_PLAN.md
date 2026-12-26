@@ -4902,3 +4902,12 @@
 - [x] Clarify the transfer-walker comment so “published row” does not conflate parent-owned internal rows with detached public Next results. No runtime behavior changed.
 - [ ] Validate the comment-only change with gofmt and focused owned-row handoff tests on a synchronized local checkout; run the full suite after focused tests. This session cannot execute Go; no pass claimed. Ignore CI.
 - Status: ownership distinction traced and documented; synchronized runtime verification pending (4/5, 80%).
+
+
+### P10-3608 follow-up 43 — parent-held row transfer and cleanup coverage (2026-12-26)
+
+- [x] Trace `validatingTableIterator.next`: before resuming a retained checkpoint, it invokes the subtree transfer walker, because a parent may retry without calling the child iterator's `Next` again.
+- [x] Verify the walker includes validator `pendingRowReservation`, `publishedRowReservation`, legacy `returnedRowReservation`, and recursively visits the live child chain; public rows detached at publication are no longer in these iterator-owned slots.
+- [x] Review existing focused tests for owned-row propagation, release idempotence, retryable reservation transfer, independent published-row/schema-index Close failures, and retryable nested child cleanup. No confirmed runtime defect emerged from static review.
+- [ ] Add/adjust an end-to-end regression test only if a synchronized local run reproduces a parent-held row handoff defect; run focused tests, gofmt, and the full suite after syncing main. Go is unavailable in this session; no test pass claimed. Ignore CI.
+- Status: transfer and cleanup paths reviewed; local validation/reproduction remains pending (4/5, 80%).
