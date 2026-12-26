@@ -285,6 +285,9 @@ func TestIteratorWrappersRetainChildWhenNilCloseStillPending(t *testing.T) {
 		{"fused-filter-project-distinct", func(child TableRowIterator) TableRowIterator {
 			return &filterThenProjectDistinctTableIterator{inner: child}
 		}},
+		{"fused-project-filter-distinct", func(child TableRowIterator) TableRowIterator {
+			return &filterProjectDistinctTableIterator{inner: child}
+		}},
 	}
 
 	for _, builder := range builders {
@@ -311,6 +314,33 @@ func TestIteratorWrappersRetainChildWhenNilCloseStillPending(t *testing.T) {
 				t.Fatal("wrapper still reports pending cleanup after child completed")
 			}
 		})
+	}
+}
+
+func TestNestedIteratorWrappersRetainNilClosePendingCleanup(t *testing.T) {
+	child := &p103704NilClosePendingIterator{pending: true}
+	middle := &filterTableIterator{inner: child}
+	outer := &validatingTableIterator{inner: middle}
+	root := &filterThenProjectDistinctTableIterator{inner: outer}
+
+	if err := root.Close(); !errors.Is(err, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first root Close=%v, want retained-cleanup diagnostic", err)
+	}
+	if root.inner != outer || outer.inner != middle || middle.inner != child {
+		t.Fatal("first Close detached a still-pending nested owner")
+	}
+	if state := TableRowIterator(root).(tableIteratorCleanupState); !state.tableIteratorCleanupPending() {
+		t.Fatal("root did not expose nested pending cleanup")
+	}
+
+	if err := root.Close(); err != nil {
+		t.Fatalf("retry root Close=%v, want nil after nested cleanup completes", err)
+	}
+	if child.calls != 2 || child.pending {
+		t.Fatalf("leaf Close calls=%d pending=%t, want 2/false", child.calls, child.pending)
+	}
+	if root.inner != nil || outer.inner != nil || middle.inner != nil {
+		t.Fatal("completed nested ownership chain was not detached")
 	}
 }
 
