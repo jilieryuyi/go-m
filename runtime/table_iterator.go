@@ -920,12 +920,19 @@ func tableIteratorClosedError(terminalErr, closeErr error) error {
 // through the validating boundary. Blocking consumers such as Materialize must
 // not interpret a cleanup-only EOF diagnostic as permission to Close a child
 // that still has rows to publish.
+func tableIteratorHasPendingOutput(iterator TableRowIterator) bool {
+	if iterator == nil {
+		return false
+	}
+	tail, ok := iterator.(interface{ tableIteratorHasPendingOutput() bool })
+	return ok && tail.tableIteratorHasPendingOutput()
+}
+
 func (it *validatingTableIterator) tableIteratorHasPendingOutput() bool {
 	if it == nil || it.closed || it.inner == nil {
 		return false
 	}
-	tail, ok := it.inner.(interface{ tableIteratorHasPendingOutput() bool })
-	return ok && tail.tableIteratorHasPendingOutput()
+	return tableIteratorHasPendingOutput(it.inner)
 }
 
 type validatingTableIterator struct {
