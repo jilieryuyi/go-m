@@ -862,6 +862,20 @@ func (it *p1976RetryCloseIterator) Close() error {
 // P10-1976: wrappers must retain a child after failed Close and retry it when
 // Close is called again. The original error remains observable, but ownership
 // is released once the child confirms cleanup.
+func TestRecordsTableIteratorReportsSourceCleanupState(t *testing.T) {
+	iterator := &recordsTableIterator{
+		records: TextValue("retained source"),
+		columns: []TableColumn{{Name: "id"}},
+	}
+	if pending, err := tableIteratorCleanupPendingSafely(iterator); err != nil || !pending {
+		t.Fatalf("initial cleanup state = (pending=%t, err=%v), want pending", pending, err)
+	}
+	iterator.releaseSource()
+	if pending, err := tableIteratorCleanupPendingSafely(iterator); err != nil || pending {
+		t.Fatalf("released cleanup state = (pending=%t, err=%v), want complete", pending, err)
+	}
+}
+
 func TestIteratorWrappersRetainAndRetryFailedChildClose(t *testing.T) {
 	builders := []struct {
 		name string
