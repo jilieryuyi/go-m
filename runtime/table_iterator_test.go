@@ -11358,6 +11358,9 @@ func TestFusedDistinctIteratorsExposeRetryablePendingRows(t *testing.T) {
 			if err := outer.Close(); err != nil {
 				t.Fatalf("Close() error = %v", err)
 			}
+			if pending := iterator.(tableIteratorCleanupState).tableIteratorCleanupPending(); pending {
+				t.Fatal("fusion iterator retained its source-row checkpoint after successful Close")
+			}
 		})
 	}
 }
