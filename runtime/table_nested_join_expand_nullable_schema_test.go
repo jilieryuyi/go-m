@@ -79,6 +79,42 @@ func TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds(t *te
 					t.Fatalf("right-only nested table row count = %d, want 1", nestedTable.RowCount())
 				}
 			}
+			// Inspect the lazy expansion cursor separately from the eager
+			// wrapper, which materializes it. This identifies whether rows are
+			// lost by the expansion iterator or by its materialization boundary.
+			expandContext := NewEvaluationContext()
+			lazyValue, lazyErr := tableExpandTableColumn([]Value{
+				TableValue(joined),
+				TextValue("matches"),
+				ListValue(TextValue("rightPayload")),
+				ListValue(TextValue("rightPayload")),
+			}, expandContext)
+			if lazyErr != nil { t.Fatalf("create lazy expansion: %v", lazyErr) }
+			lazyExpanded, ok := lazyValue.Table()
+			if !ok || lazyExpanded == nil { t.Fatal("lazy expansion did not return a table") }
+			expandIterator, iterateErr := lazyExpanded.Iterate()
+			if iterateErr != nil { t.Fatalf("open lazy expansion: %v", iterateErr) }
+			lazyRows := 0
+			for {
+				_, rowOK, nextErr := expandIterator.Next(NewEvaluationContext())
+				if nextErr != nil {
+					_ = expandIterator.Close()
+					t.Fatalf("lazy expansion Next after %d rows: %v", lazyRows, nextErr)
+				}
+				if !rowOK { break }
+				lazyRows++
+				if lazyRows > test.wantRows {
+					_ = expandIterator.Close()
+					t.Fatalf("lazy expansion emitted more than %d rows", test.wantRows)
+				}
+			}
+			if closeErr := expandIterator.Close(); closeErr != nil {
+				t.Fatalf("lazy expansion Close: %v", closeErr)
+			}
+			if lazyRows != test.wantRows {
+				t.Fatalf("lazy expansion rows = %d, want %d", lazyRows, test.wantRows)
+			}
+
 			expanded, expandErr := joined.ExpandTableColumn(NewEvaluationContext(),
 				"matches", []string{"rightPayload"}, []string{"rightPayload"})
 			if expandErr != nil {
