@@ -26,16 +26,18 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 
 	host, cancel := context.WithCancel(context.Background())
 	leftCalls, rightCalls := 0, 0
+	callbackBytesAtReturn := int64(0)
 	leftTransform := FunctionValue(&NativeFunction{
 		Name:       "TransformLeftThenCancel",
 		Parameters: []NativeParameter{{Name: "value"}},
-		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+		Contextual: func(args []Value, callbackContext *EvaluationContext) (Value, error) {
 			leftCalls++
 			number, ok := args[0].Number()
 			if !ok {
 				return Value{}, ErrTypeMismatch
 			}
 			cancel()
+			callbackBytesAtReturn = callbackContext.BytesConsumed()
 			return NumberFromInt64(number.Num().Int64() + 1), nil
 		},
 	})
@@ -116,7 +118,8 @@ func TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches(t *te
 	// callback argument slot are temporary and must be refunded.
 	const normalizedSourceRowBytes int64 = 240
 	if got := canceledOwner.BytesConsumed(); got != normalizedSourceRowBytes {
-		t.Fatalf("canceled context retained %d bytes, want %d for the normalized source row only", got, normalizedSourceRowBytes)
+		t.Fatalf("canceled context retained %d bytes, want %d for the normalized source row only (callback bytes at return=%d, callback delta=%d)",
+			got, normalizedSourceRowBytes, callbackBytesAtReturn, callbackBytesAtReturn-normalizedSourceRowBytes)
 	}
 	if got := canceledOwner.RowsConsumed(); got != 1 {
 		t.Fatalf("canceled context consumed %d rows, want 1 published source row", got)
