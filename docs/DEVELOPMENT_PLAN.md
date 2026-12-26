@@ -1,3 +1,10 @@
+### P10-3691 — Preserve EOF deferred-cleanup diagnostics and unwrap View terminal causes (2026-12-26)
+
+- [x] At validating EOF finish, explicitly publish a retained-cleanup diagnostic when Close is deferred and the child still reports pending ownership, even if the child exposes only a pending-state bit.
+- [x] Include Table.View in stable terminal-cause traversal; strip its separately tracked Close diagnostic so concurrent TransformRows waiters receive the source-read cause without a recovered attempt-local Close error.
+- [ ] Verify the reported validating EOF and both TransformRows follow-up tests, including exact source Close retry counts; then run adjacent View/TransformRows/iterator lifecycle tests and full local Go tests. Ignore CI.
+- Status: 2/3 checkpoints (67%). Source changes committed; local Go execution/gofmt unavailable in this session. No test pass claimed.
+
 ### P10-3690 — Restore EOF cleanup diagnostics and traverse view-owned retry chains (2026-12-26)
 
 - [x] Keep a pending child attached across clean EOF while publishing ErrTableRetainedResourceCleanup when the child exposes pending ownership but no operation error.
