@@ -905,6 +905,10 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		operationErr := resultErr
 		closeErr := it.Close()
 		it.terminalErr = operationErr
+		// Close may have populated a closed-Next snapshot before the terminal
+		// operation cause was attached. Force the next closed Next to rebuild
+		// the snapshot with both independent diagnostics.
+		it.closedResultErr = nil
 		if closeErr != nil {
 			resultErr = errors.Join(operationErr, fmt.Errorf("group iterator close: %w", closeErr))
 		}
