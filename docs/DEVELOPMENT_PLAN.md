@@ -1,3 +1,12 @@
+### P10-3807 — Let public Validator delegate LocalGroup handoff to fused owner (2026-12-27)
+
+- [x] Re-read current main after P10-3806 and trace the complete public Close stack.
+- [x] Identified an outer interception: validatingTableIterator.Close consumed its generic skipChildCloseOnce without delegating when its child chain still contained a LocalGroup-owned Next-close handoff. This hid the fused owner's retained cleanup diagnostic and delayed the semantic handoff by an extra caller Close.
+- [x] Changed the Validator Close branch to delegate exactly once when a LocalGroup handoff is present. The fused owner consumes the LocalGroup marker and returns the pending diagnostic without retrying the source; the following explicit Close clears descendant provenance and performs one retry.
+- [ ] Run the three reported Group/Filter/Project/Distinct tests, including the source-Next-failure case, plus adjacent nested Validator EOF retry tests.
+- [ ] Run go test ./... and record actual results. Ignore CI.
+- Progress: 3/5 checkpoints (60%). Code and plan committed; tests remain unverified in this environment.
+
 ### P10-3806 — Make fused Distinct consume LocalGroup handoff without retrying child (2026-12-27)
 
 - [x] Re-recorded user result: 264 failures; the three visible LocalGroup/Filter-Project-Distinct tests remain unchanged after P10-3805.
