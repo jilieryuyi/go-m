@@ -1510,6 +1510,13 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 			var cleanupOnlyErr joinCleanupOnlyError
 			if errors.As(err, &cleanupOnlyErr) && it.leftDone &&
 				it.left == nil && it.leftCloseComplete && it.pendingChildErr == nil {
+				// The validating probe may have completed its own Close and
+				// detached itself before returning this cleanup-only diagnostic.
+				// In that case Join's closeErr is still empty, so Close alone
+				// would lose the only durable copy when cleanupOnlyResult's defer
+				// rebuilds the closed diagnostic snapshot. Promote the completed
+				// child diagnostic into Join's stable Close history first.
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
 				_ = it.Close()
 				cleanupOnlyResult = true
 			}
