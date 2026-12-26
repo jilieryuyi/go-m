@@ -101,16 +101,16 @@ func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, er
 	return row, true, nil
 }
 
+func (it *windowTableIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil
+}
+
 func (it *windowTableIterator) Close() error {
-	if it.closed { return it.closeErr }
 	it.closed = true
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
-	if it.inner != nil {
-		it.closeErr = it.inner.Close()
-		it.inner = nil
-	}
-	return it.closeErr
+	attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	return joinTableIteratorCloseErrors(it.closeErr, attemptErr)
 }
 
 
@@ -268,17 +268,17 @@ func (it *lastNTableIterator) finish(err error) error {
 	return it.closeErr
 }
 
+func (it *lastNTableIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil || it.retainedBytes > 0 || len(it.rows) > 0
+}
+
 func (it *lastNTableIterator) Close() error {
-	if it.closed { return it.closeErr }
 	it.closed = true
 	it.releaseRows()
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
-	if it.inner != nil {
-		it.closeErr = it.inner.Close()
-		it.inner = nil
-	}
-	return it.closeErr
+	attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	return joinTableIteratorCloseErrors(it.closeErr, attemptErr)
 }
 
 // Rows retained by LastN have already crossed the source table's validating
@@ -499,18 +499,19 @@ func (it *conditionTableIterator) Next(context *EvaluationContext) (Value, bool,
 	}
 }
 
+func (it *conditionTableIterator) tableIteratorCleanupPending() bool {
+	return it.inner != nil
+}
+
 func (it *conditionTableIterator) Close() error {
-	if it.closed { return it.closeErr }
 	it.closed = true
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.pendingPredicateResult = Value{}
 	it.hasPendingPredicateResult = false
-	if it.inner != nil {
-		it.closeErr = it.inner.Close()
-		it.inner = nil
-	}
-	return it.closeErr
+	it.predicate = Value{}
+	attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+	return joinTableIteratorCloseErrors(it.closeErr, attemptErr)
 }
 
 // FirstNRowsByCondition is the eager Go API counterpart to FirstNRowsByConditionLazy.
