@@ -1,3 +1,11 @@
+### P10-3677 — Correct LocalGroup compile-failure diagnosis (2026-12-26)
+
+- [x] Compare the reported nine selector-use line numbers against the parent source of commit `36b18c6f41f3cb8d75a0b7c447302ed5e446c0be`; all nine references occur at the reported lines.
+- [x] Inspect the parent declaration: the two fields exist on `groupLazyIterator`, but are absent from `localGroupStreamingIterator`. The compiler error is a genuine missing-field defect in that revision, not proof of a stale worktree.
+- [x] Verify the fix commit adds both fields to `localGroupStreamingIterator`; current main retains them at the correct declaration and preserves the separate fields on `groupLazyIterator`.
+- [ ] Run compile-only and focused LocalGroup close/retry tests against current main; if diagnostics persist, capture the exact local HEAD and worktree diff.
+- Status: 3/4 checkpoints (75%). Diagnosis corrected and current source verified; local Go execution remains unavailable. No test pass claimed. CI ignored.
+
 ### P10-3676 — Advance LocalGroup source revision after repeated stale compile report (2026-12-26)
 
 - [x] Reconfirm current main contains both required fields in the exact `localGroupStreamingIterator` declaration and all nine references resolve to those fields.
@@ -5,13 +13,13 @@
 - [ ] Re-run compile-only tests against the new main HEAD and report the exact checked-out SHA if the old undefined-field diagnostics persist.
 - Status: 2/3 checkpoints (66.7%). Source revision advanced; Go execution remains unavailable here. No test pass claimed. CI ignored.
 
-### P10-3675 — Pinpoint stale LocalGroup test checkout (2026-12-26)
+### P10-3675 — Verify LocalGroup close provenance field placement (2026-12-26)
 
-- [x] Compare every reported compiler-error line with the current `main` version of `runtime/table_group_lazy.go`; all nine locations are exactly four lines earlier in the supplied output.
-- [x] Verify commit `36b18c6f41f3cb8d75a0b7c447302ed5e446c0be` adds exactly the two comments and two fields missing from the reported source, and that this commit is on current `main` ancestry.
-- [x] Confirm the current `localGroupStreamingIterator` declaration contains both fields; do not add duplicate declarations or alter runtime behavior to mask a stale checkout.
-- [ ] Validate the test runner is at or beyond `36b18c6f41f3cb8d75a0b7c447302ed5e446c0be`, has no stale working-tree copy, then compile `./runtime` and resume focused/full tests.
-- Status: 3/4 checkpoints (75%). Root cause narrowed to test checkout/source mismatch; local checkout cannot be inspected from this GitHub-only session. No test pass claimed. CI ignored.
+- [x] Compare reported selector-use locations with the parent source of the field-restoration commit.
+- [x] Confirm the parent source had the fields on `groupLazyIterator`, not on `localGroupStreamingIterator`; the reported errors were genuine for that revision.
+- [x] Confirm commit `36b18c6f41f3cb8d75a0b7c447302ed5e446c0be` adds the fields to the correct LocalGroup declaration and is an ancestor of current main.
+- [ ] Compile and run focused tests on current main; inspect the exact test workspace only if diagnostics persist.
+- Status: 3/4 checkpoints (75%). The earlier stale-checkout-only diagnosis was too strong and is superseded by P10-3677. Local Go execution unavailable; no test pass claimed. CI ignored.
 
 ### P10-3674 — Restore LocalGroup close provenance fields (2026-12-26)
 
