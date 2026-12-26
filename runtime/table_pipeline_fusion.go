@@ -444,13 +444,14 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		if it.pendingChildErr != nil {
 			clearTableIteratorCloseAttemptedFromNext(it.inner)
 		}
-		var cleanupOnlyPending joinCleanupOnlyError
-		if it.inner != nil && errors.As(it.pendingChildErr, &cleanupOnlyPending) {
-			// The EOF handoff has already been consumed by the previous
-			// explicit Close. Drain the retained child's cleanup boundary now:
-			// wrappers may each need to pass their own one-shot marker before
-			// the leaf's retry is reached.
-			retryErr := retryTableIteratorEOFCleanup(it.inner, it.pendingChildErr)
+		if it.inner != nil && it.pendingChildErr != nil {
+			// A retained child diagnostic is attempt-local until its cleanup
+			// owner is retried. Do not require a joinCleanupOnlyError wrapper:
+			// closed descendants can publish the retained-resource sentinel
+			// directly while the fused owner keeps it in pendingChildErr.
+			// Retry from a clean boundary so a settled child does not replay
+			// that earlier diagnostic as a completed Close failure.
+			retryErr := retryTableIteratorEOFCleanup(it.inner, nil)
 			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 			if !pending && stateErr == nil {
 				it.inner = nil
@@ -842,13 +843,14 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		if it.pendingChildErr != nil {
 			clearTableIteratorCloseAttemptedFromNext(it.inner)
 		}
-		var cleanupOnlyPending joinCleanupOnlyError
-		if it.inner != nil && errors.As(it.pendingChildErr, &cleanupOnlyPending) {
-			// The EOF handoff has already been consumed by the previous
-			// explicit Close. Drain the retained child's cleanup boundary now:
-			// wrappers may each need to pass their own one-shot marker before
-			// the leaf's retry is reached.
-			retryErr := retryTableIteratorEOFCleanup(it.inner, it.pendingChildErr)
+		if it.inner != nil && it.pendingChildErr != nil {
+			// A retained child diagnostic is attempt-local until its cleanup
+			// owner is retried. Do not require a joinCleanupOnlyError wrapper:
+			// closed descendants can publish the retained-resource sentinel
+			// directly while the fused owner keeps it in pendingChildErr.
+			// Retry from a clean boundary so a settled child does not replay
+			// that earlier diagnostic as a completed Close failure.
+			retryErr := retryTableIteratorEOFCleanup(it.inner, nil)
 			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 			if !pending && stateErr == nil {
 				it.inner = nil
