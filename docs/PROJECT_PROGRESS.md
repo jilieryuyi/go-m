@@ -4073,3 +4073,9 @@ P10-3382: fused Predicate retained-budget correction committed (`468e6ec2`, `e41
 - Added a two-row exact-peak case: 288 bytes peak, 112 bytes retained after success.
 - Added a 287-byte failure case requiring no partial snapshot and zero remaining byte consumption.
 - P10-3583: 3/4 checkpoints (75%); exact-SHA gofmt, focused tests, and full suite pending. CI ignored.
+
+
+## 2026-12-26 — Materialize row-limit rollback
+
+- Added zero-retained-byte assertions to maxRows early exit and maxRows-plus-Close-error coverage.
+- P10-3584: 2/3 checkpoints (67%); exact-SHA gofmt, focused tests, and full suite pending. CI ignored.

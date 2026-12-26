@@ -3936,9 +3936,13 @@ func TestTableMaterializeLimitDoesNotReadPastLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = table.Materialize(NewEvaluationContext(), 1)
+	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
+	_, err = table.Materialize(ctx, 1)
 	if !errors.Is(err, ErrTableMaterializationLimit) {
 		t.Fatalf("Materialize error = %v, want materialization limit", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("retained bytes after partial materialization limit = %d, want complete rollback", got)
 	}
 	if source == nil {
 		t.Fatal("iterator factory was not called")
@@ -3966,7 +3970,8 @@ func TestTableMaterializeLimitJoinsIteratorCloseError(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = table.Materialize(NewEvaluationContext(), 1)
+	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
+	_, err = table.Materialize(ctx, 1)
 	if !errors.Is(err, ErrTableMaterializationLimit) {
 		t.Fatalf("Materialize error = %v, want row limit", err)
 	}
@@ -3975,6 +3980,9 @@ func TestTableMaterializeLimitJoinsIteratorCloseError(t *testing.T) {
 	}
 	if source == nil || !source.closed {
 		t.Fatal("source iterator must be closed even when Close returns an error")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("retained bytes after limit and close errors = %d, want complete rollback", got)
 	}
 }
 

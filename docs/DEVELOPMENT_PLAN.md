@@ -4193,3 +4193,11 @@
 - [x] Cover exact two-row peak success, final retained schema-plus-two-slots balance, and one-byte-under failure with complete rollback.
 - [ ] Run gofmt, focused Materialize budget/limit/close tests, iterator lifecycle tests, and `go test ./...` on exact main SHA. Not run in this GitHub-only session; no pass claimed. CI ignored.
 - Status: 3/4 checkpoints complete (75%); local verification pending.
+
+
+### P10-3584 — Materialize row-limit rollback and close-error accounting (2026-12-26)
+
+- [x] Strengthen the existing maxRows early-exit test to use a budgeted context and assert that a partially built snapshot leaves zero retained bytes.
+- [x] Strengthen the limit-plus-Close-error test to assert the joined errors do not prevent reservation rollback.
+- [ ] Run gofmt, focused Materialize limit/close/budget tests, iterator lifecycle tests, and `go test ./...` on exact main SHA. Not run in this GitHub-only session; no pass claimed. CI ignored.
+- Status: 2/3 checkpoints complete (67%); local verification pending.
