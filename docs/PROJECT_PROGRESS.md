@@ -1,3 +1,13 @@
+## 2026-12-26 — P10-3638: Keep recovered refund history out of direct Close results
+
+- Reproduced both reported contracts against current-main source and existing regressions: LocalGroup's direct Close appended a stable "prior group retained reservation release recovered" marker after the token had been released; Distinct and ProjectDistinct appended a "retained resource release recovered" marker alongside an independent, completed upstream Close error.
+- Updated `runtime/table_group_lazy.go` so LocalGroup direct Close reports current/pending cleanup and independent completed diagnostics, but does not surface its reservation-recovery marker as a new Close failure. The dedicated recovered-reservation diagnostic hooks remain intact for parent owners to filter historical child causes.
+- Updated `runtime/table_iterator.go` so Distinct and ProjectDistinct direct Close no longer append the recovered-reservation marker. Their parent-facing recovered-reservation hooks remain unchanged, preserving the ability to distinguish history from independent child errors.
+- Reused existing focused regressions: `TestLocalGroupStreamingCloseRetriesActiveGroupRefund` in `runtime/table_group_streaming_refund_retry_test.go`, and `TestDistinctIteratorCloseJoinsAndRetriesIndependentCleanup` in `runtime/table_iterator_test.go`. No new test file.
+- Commits: LocalGroup `b451c764e7d5240761c3ab4e8ba5c143e65ff3b9`; Distinct/ProjectDistinct `80ebcf87891e9df8fb4f8d0ce29ba8922cbb63e7`.
+- P10-3638: source changes 2/2 (100%); exact-main focused Go tests, gofmt, and full `go test ./...` remain unrun in this GitHub-only session. User-provided run still reports 267 failures; this change has not been claimed as passing. CI ignored.
+- Next: reconcile the next exact-main local test report against the updated HEAD; then continue reducing the remaining retained-resource cleanup retry failures by root cause, not by suppressing independent diagnostics.
+
 ## 2026-12-26 — Exact-main Group retry validation gate
 
 - Current remote `main` was confirmed at `62252ed364c7a886804d9444aa61fc7a52988a00`; plan/status reconciliation commits are `91f4e6be59080abd8553bc002a769daf4763ba92` and the immediately following status commit.
