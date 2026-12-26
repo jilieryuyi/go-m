@@ -1598,6 +1598,7 @@
 - [x] 最新 254-failure 输出表明 retry 错误仍定位为 `Distinct retained resource release`；测试恢复 owner 1026 bytes 后仍失败，reservation token 快照仍为完整 1026 bytes。
 - [x] 静态复核 `distinctTableIterator.Close` / `releaseState`：每次显式 Close 都会重新尝试资源 token；成功时清空 token 与 `resourceReleaseErr`，关闭结果缓存也会在新 attempt 无错误时清除。因此不能仅凭最终错误断定 Distinct 未重试。
 - [x] 将 reservation Release observer 前移到首次 Close 之前，并使用 phase 标签分别记录注入空账本时的首次 Close、恢复账本后的 retry；每条记录包含 token/owner identity、bytes、余额前后值及 owner 即时余额。
+- [x] 精简该回归用例的 Next/budget 与首次 Close 快照日志，避免前置输出截断 observer 记录；保留 token/owner identity、逐次余额及 Close retry diagnostics。
 - [ ] 取得完整 `reservation Release phase=` 日志，核对 retry 阶段 298-byte token 的 before/after/err 与 token/owner identity；确认是否有重复退款、余额被其他 token 消耗，或上层重放旧诊断，再修复真实路径。
 - 状态：2/4（50%）。双阶段 observer 已接入，Close 重试路径已静态核对；仍缺逐 token 实际执行顺序及本地 Go 验证。
 
