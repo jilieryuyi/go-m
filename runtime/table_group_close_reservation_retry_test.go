@@ -1060,3 +1060,25 @@ func TestGroupLazyCloseRetriesReservationRefundWithoutHistoricalError(t *testing
 		})
 	}
 }
+
+
+// A closed LocalGroup can retain both the current refund attempt and an older
+// refund failure. Repeated Next calls must report both diagnostics without
+// requiring a second cleanup attempt.
+func TestGroupLocalClosedNextPreservesBothReservationDiagnostics(t *testing.T) {
+	currentFailure := errors.New("current LocalGroup reservation refund failure")
+	historicalFailure := errors.New("historical LocalGroup reservation refund failure")
+	iterator := &localGroupStreamingIterator{
+		closed: true,
+		reservationReleaseErr: currentFailure,
+		reservationReleaseHistoryErr: historicalFailure,
+	}
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		_, ok, err := iterator.Next(NewEvaluationContext())
+		if ok || !errors.Is(err, currentFailure) || !errors.Is(err, historicalFailure) {
+			t.Fatalf("closed Next #%d=(ok=%t, err=%v), want both current and historical refund diagnostics",
+				attempt, ok, err)
+		}
+	}
+}
