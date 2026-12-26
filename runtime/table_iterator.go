@@ -1157,10 +1157,22 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 			if errors.As(err, &cleanupOnlyErr) {
 				it.deferChildCloseAfterAttempt(err)
 				if it.skipChildCloseOnce {
-					// This cleanup attempt originated below us during Next.
-					// Let the next explicit Close consume the deferral and retry
-					// the still-attached child rather than skipping it again.
-					it.closeAttemptedFromNext = true
+					// The child already crossed its own EOF Close boundary. This
+					// validator is now a distinct owner boundary, so advance the
+					// child's retained cleanup here instead of returning an EOF
+					// diagnostic to a public consumer that has no parent wrapper
+					// to issue the retry. A successful retry is followed by this
+					// validator's own finish(nil), which detaches the completed
+					// child and publishes clean EOF.
+					if retryErr := retryTableIteratorEOFCleanup(it.inner, err); retryErr == nil {
+						it.skipChildCloseOnce = false
+						it.pendingChildErr = nil
+						clearTableIteratorCloseAttemptedFromNext(it.inner)
+						return Value{}, false, it.finish(nil)
+					} else {
+						it.closeAttemptedFromNext = true
+						err = joinCleanupOnlyError{err: retryErr}
+					}
 				}
 			}
 			if errors.As(err, &cleanupOnlyErr) || isTransientEvaluationError(err) || tableIteratorHasRetryableNextError(it.inner) {
