@@ -1684,3 +1684,13 @@
 - [ ] 修正 stats close-cause 提取，使 CloseError 仅包含清理原因、LastError 保留 read + close 组合；覆盖 Window→Filter→Project 嵌套链。
 - [ ] 运行 ExpandList/ExpandTable、Join→LocalGroup、Window stats 相邻用例与 Runtime 全量，再运行 go test ./... -json -timeout=300s。忽略 CI。
 - 状态：4/8（50%）。三处失败已映射到具体 owner/diagnostic 路径并增强现有测试诊断；生产修复与 Go 执行仍待本地结果支持。
+
+#### P10-3537 implementation follow-up（2026-12-26）
+
+- [x] Join→LocalGroup：在 reservation walker 中识别 outer validating iterator 直接包裹 localGroupStreamingIterator 的情况，保留 outer schema index 的创建 context；仍遍历 Group 子树并迁移 Group checkpoint。提交：b70afd59。
+- [x] Window→Filter→Project stats：在 filter、transform、fused Project/Filter wrappers 的 nested CloseError snapshot 中剥离各自稳定 terminal Next cause，避免 read failure 混入 CloseError；工作集释放错误仍单独保留。提交：315d0095。
+- [x] 保留 ExpandList/ExpandTable 现有 root 与 child schema index 迁移遍历分支；诊断断言已拆分，但当前 GitHub-only 环境无法执行测试以确定最初失败的具体 token。未据此做推测性生产改动。
+- [ ] 在本地同步到最新 main 后重跑 Join→LocalGroup 与 Window stats 用例，确认新修复；若仍失败，使用 owner/LastError 诊断继续定位。
+- [ ] 重跑 ExpandList transfer 测试；若仍失败，补充 transfer 前后每个 token 的 owner 与 group-transfer 错误诊断，再决定是否修改遍历。
+- [ ] 执行相关相邻用例、Runtime 全量和 go test ./... -json -timeout=300s。忽略 CI。
+- 状态：6/8（75%）。两处有明确静态根因的生产修复已提交；ExpandList 的历史失败仍待同步 checkout 的定向测试结果确认。Go 测试/gofmt 未执行，不声称通过。
