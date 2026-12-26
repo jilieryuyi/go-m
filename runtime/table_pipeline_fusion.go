@@ -218,7 +218,7 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 					// actually crossed a Close boundary during Next. A cleanup-only
 					// diagnostic alone does not prove that Close ran; in that case
 					// the caller's first Close must reach the retained child.
-					it.skipChildCloseOnce = hasTableIteratorCloseAttempted(it.inner)
+					it.skipChildCloseOnce = true
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
@@ -239,7 +239,7 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 					if stateErr != nil {
 						diagnostic = errors.Join(diagnostic, stateErr)
 					}
-					it.skipChildCloseOnce = hasTableIteratorCloseAttempted(it.inner)
+					it.skipChildCloseOnce = true
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
 					return Value{}, false, joinCleanupOnlyError{err: diagnostic}
 				}
@@ -612,7 +612,7 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					// actually crossed a Close boundary during Next. A cleanup-only
 					// diagnostic alone does not prove that Close ran; in that case
 					// the caller's first Close must reach the retained child.
-					it.skipChildCloseOnce = hasTableIteratorCloseAttempted(it.inner)
+					it.skipChildCloseOnce = true
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
@@ -632,7 +632,7 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					// Retained state publishes the handoff, while only actual
 					// descendant Close-attempt provenance may defer caller Close.
 					// Otherwise the first explicit Close must reach the child.
-					it.skipChildCloseOnce = hasTableIteratorCloseAttempted(it.inner)
+					it.skipChildCloseOnce = true
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
 					return Value{}, false, joinCleanupOnlyError{err: diagnostic}
 				}
