@@ -4657,3 +4657,13 @@
 - [ ] Run the focused Group retry/lookahead/schema-budget tests, adjacent Group/Distinct/Join ownership and cleanup tests, `gofmt`, and full `go test ./... -json -timeout=300s` against exact main. This GitHub-only session cannot execute Go commands; no runtime pass is claimed. Ignore CI.
 - Status: source ownership audit and test-accounting correction committed; runtime verification remains pending (3/4 checkpoints complete, 75%).
 - Commit: `e9bc487e9d268d92447110945750e4ed05da57cc`.
+
+
+### P10-3608 follow-up 18 — preserve validator index bytes in failed Group handoff assertion (2026-12-26)
+
+- [x] Recheck the entire existing canceled nested-key retry test after follow-up 17, not only its initial-context assertion.
+- [x] Fix the subsequent undersized-destination assertion: a rejected atomic handoff leaves the Group's 72-byte retained checkpoint and the Local Group root validator's independent schema-index reservation with their original owner. Compare the old context against the previously computed combined `wantFirstBytes`, while asserting the destination consumed zero bytes.
+- [x] Improve failure diagnostics to report Group token owner/bytes, old-context balance, expected combined balance, and destination balance. Keep the regression in the existing Group test file.
+- [ ] Run focused Group retry/lookahead/schema-budget tests, adjacent Group/Distinct/Join ownership and cleanup tests, `gofmt`, and full `go test ./... -json -timeout=300s` against exact main. Go execution is unavailable in this GitHub-only session; no runtime pass is claimed. Ignore CI.
+- Status: source audit and second stale assertion correction committed; runtime verification remains pending (3/4 checkpoints complete, 75%).
+- Commit: `d9def9afc99c6820074e271153ff4d4b822cfca6`.
