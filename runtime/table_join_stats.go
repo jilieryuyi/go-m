@@ -77,6 +77,7 @@ func CollectTableJoinStatistics(table *Table, relationName string, keyVectors []
 	}
 	var rows uint64
 	var scanErr error
+	scanEOF := false
 	cleanupRetries := 0
 	for {
 		if err := context.HostContext().Err(); err != nil {
@@ -107,6 +108,7 @@ func CollectTableJoinStatistics(table *Table, relationName string, keyVectors []
 			break
 		}
 		if !ok {
+			scanEOF = true
 			break
 		}
 		cleanupRetries = 0
@@ -140,6 +142,16 @@ func CollectTableJoinStatistics(table *Table, relationName string, keyVectors []
 		}
 	}
 	closeErr := iterator.Close()
+	if scanEOF && closeErr != nil {
+		var cleanupOnly joinCleanupOnlyError
+		if errors.As(closeErr, &cleanupOnly) || errors.Is(closeErr, ErrTableRetainedResourceCleanup) {
+			// Some validators publish EOF before their final child Close retry
+			// is observable at the caller's explicit Close boundary. EOF is
+			// durable here, so advance that retained cleanup before failing the
+			// statistics scan; ordinary completed diagnostics remain observable.
+			closeErr = retryTableIteratorEOFCleanup(iterator, closeErr)
+		}
+	}
 	if scanErr != nil {
 		if closeErr != nil {
 			return result, fmt.Errorf("%w (statistics iterator close: %v)", scanErr, closeErr)
