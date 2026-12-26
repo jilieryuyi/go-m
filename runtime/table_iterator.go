@@ -1693,6 +1693,10 @@ func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
 		return hasTableIteratorCloseAttempted(it.inner)
 	case *tableViewIterator:
 		return hasTableIteratorCloseAttempted(it.inner)
+	case *renameTableRowsIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
+	case *demoteHeadersIterator:
+		return hasTableIteratorCloseAttempted(it.inner)
 	case *windowTableIterator:
 		return hasTableIteratorCloseAttempted(it.inner)
 	case *filterTableIterator:
