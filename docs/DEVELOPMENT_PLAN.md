@@ -4619,3 +4619,12 @@
 - [ ] Run the two reported Group schema-budget tests, source-ledger retry and explicit-Close retry tests, adjacent Group/Join reservation lifecycle tests, gofmt, and full `go test ./... -json -timeout=300s` on exact main. This GitHub-only session cannot run Go; CI ignored.
 - Status: 4/5 checkpoints complete (80%). Source and colocated regression changes are committed; local Go verification remains pending and no test pass is claimed.
 - Commits: `ee2958a44733274a16f116eacb4b94d5ded5c905` (schema); `82b60777842ed322806730a4e939e5f1808a5992` (attempt-local transfer); `a01817bf1f5109641829327f0341c87b405eeda9` (abandoned-handoff Close diagnostic); `cd4307c97f52dbdb21eb421786e4d88ef96d4b03` (repair assertion).
+
+### P10-3608 follow-up 14 — cover Local Group partial schema rollback and repaired-handoff diagnostics (2026-12-26)
+
+- [x] Add a 175-byte Local Group schema-budget case: the 128-byte input snapshot is admitted, the independent 48-byte output schema is rejected, and deferred rollback must return the context balance to zero.
+- [x] Extend the existing source-ledger mismatch retry test to assert successful retry clears both `pendingTransferErr` and `closeErr`, in addition to releasing the token and reaching clean EOF.
+- [x] Keep both regression additions in their existing module test files; no new test file and no relaxed expectations.
+- [ ] Run the Group schema-budget and retained-reservation retry tests, adjacent Group/Distinct/Join cleanup-chain tests, gofmt, and full `go test ./... -json -timeout=300s` on exact main. Go execution is unavailable in this GitHub-only session; CI ignored.
+- Status: 3/4 checkpoints complete (75%). Test coverage is committed; runtime verification remains pending and no pass is claimed.
+- Test commits: `1a7384225e3eb24a720bd959dc10f3ec9664cefc` (schema rollback); `8f27434305b066d2511eff4e9418707cbde39c5c` (stale diagnostic assertion).
