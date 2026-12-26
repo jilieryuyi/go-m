@@ -1287,26 +1287,27 @@ func (it *validatingTableIterator) finish(err error) error {
 	// nested validator's skip marker makes provenance positive, but must not
 	// prevent the parent EOF boundary from reaching the leaf retry sequence.
 	if err == nil {
-		if nested, ok := it.inner.(*validatingTableIterator); ok &&
-			nested.pendingChildErr != nil &&
-			isTableIteratorDeferredCleanupError(nested.pendingChildErr) {
-			// A nested validator has already published a synthetic EOF
-			// handoff. This parent is the next distinct owner boundary, so
-			// advance that handoff now rather than returning it unchanged;
-			// otherwise the leaf can remain permanently behind two validators.
-			nested.skipChildCloseOnce = false
-			nested.closeAttemptedFromNext = false
-			diagnostic := nested.pendingChildErr
-			if cleanupErr := retryTableIteratorEOFCleanup(nested, diagnostic); cleanupErr != nil {
-				return joinCleanupOnlyError{err: cleanupErr}
+		if nested, ok := it.inner.(*validatingTableIterator); ok && nested.pendingChildErr != nil {
+			// A nested validator may retain a concrete Close failure rather
+			// than the synthetic deferred marker. Both represent an already
+			// attempted child cleanup boundary; if ownership is still pending,
+			// this parent is the next distinct owner and must advance it now.
+			pending, stateErr := tableIteratorCleanupPendingSafely(nested)
+			if pending || stateErr != nil {
+				diagnostic := nested.pendingChildErr
+				nested.skipChildCloseOnce = false
+				nested.closeAttemptedFromNext = false
+				if cleanupErr := retryTableIteratorEOFCleanup(nested, diagnostic); cleanupErr != nil {
+					return joinCleanupOnlyError{err: cleanupErr}
+				}
+				if pending, stateErr = tableIteratorCleanupPendingSafely(nested); stateErr != nil || pending {
+					return joinCleanupOnlyError{err: errors.Join(diagnostic, stateErr)}
+				}
+				it.inner = nil
+				it.pendingChildErr = nil
+				it.skipChildCloseOnce = false
+				return nil
 			}
-			if pending, stateErr := tableIteratorCleanupPendingSafely(nested); stateErr != nil || pending {
-				return joinCleanupOnlyError{err: errors.Join(diagnostic, stateErr)}
-			}
-			it.inner = nil
-			it.pendingChildErr = nil
-			it.skipChildCloseOnce = false
-			return nil
 		}
 	}
 	// Pending cleanup without positive Close-attempt provenance is not a
