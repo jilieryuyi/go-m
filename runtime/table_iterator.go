@@ -1260,13 +1260,13 @@ func (it *validatingTableIterator) finish(err error) error {
 			// same Next stack. Concrete Close failures remain eligible for
 			// bounded nested EOF retries.
 			if errors.Is(err, ErrTableRetainedResourceCleanup) &&
-				!isOnlyTableIteratorDeferredCleanupError(err) {
-				// A concrete retained-resource sentinel means Close returned nil
-				// while ownership remained pending. Preserve that diagnostic for
-				// the caller's explicit retry. A pure synthetic marker, however,
-				// represents a published Close boundary that this EOF owner must
-				// advance; treating it as a concrete retained-resource result
-				// strands nested validators without ever retrying their leaf.
+				!isOnlyTableIteratorDeferredCleanupError(nested.pendingChildErr) {
+				// Classify the nested owner's retained diagnostic, not the
+				// propagated Next aggregate. The aggregate may also contain
+				// wrapper-level cleanup history; that must not turn the nested
+				// owner's pure synthetic handoff into a concrete Close failure.
+				// A concrete retained-resource diagnostic remains caller-retryable,
+				// while the nested synthetic marker must advance to its leaf now.
 				it.deferChildCloseAfterAttempt(err)
 				return err
 			}
