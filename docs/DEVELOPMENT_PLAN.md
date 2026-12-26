@@ -513,3 +513,11 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Reconcile the local test checkout with current `origin/main` before interpreting the reported `TestHasTableIteratorCloseAttemptedTraversesJoinPipelineWrappers/distinct` failure; capture `git rev-parse HEAD`, `git rev-parse origin/main`, and the exact assertion message.
 - [ ] Run the focused Join provenance test and adjacent LocalGroup/Fused Distinct cleanup retry tests locally, then `go test ./... -json -timeout=300s`. Ignore CI; record only local execution results.
 - Status: source-level remote audit complete; no local Go execution is available through the GitHub editing interface. Progress: 2/4 checkpoints (50%); no test pass claimed.
+
+
+#### P10-3772 follow-up audit (2026-12-27)
+
+- [x] Inspected the exact shared test body. Its `distinct` case wraps the same StreamJoin fixture as the other wrappers; the fixture explicitly sets `leftCloseAttemptedFromNext=true`, `leftDone=true`, and a non-nil `pendingChildErr`.
+- [x] Traced both assertions end-to-end: `hasTableIteratorCloseAttempted` matches `*distinctTableIterator` and recurses into `inner`, then StreamJoin's optional provenance method reads `leftCloseAttemptedFromNext`; `tableIteratorHasRetryableNextError` likewise recurses through Distinct and reaches StreamJoin's retryable-error method. The source and test are mutually consistent on current `main`.
+- [ ] Runtime reproduction remains blocked until the reported local checkout and exact failure output are available; this GitHub source-editing path cannot run `go test`, inspect a local `HEAD`, or compare it with local `origin/main`.
+- Progress remains 2/4 (50%): source/test audit complete; local revision reconciliation and executable verification remain open. Do not infer a code fix or test pass from this static audit.
