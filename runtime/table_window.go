@@ -84,6 +84,11 @@ func (it *windowTableIterator) finish(err error) error {
 		return appendTableIteratorCloseError(err, closeErr)
 	}
 	if closeErr != nil {
+		if it.inner == nil {
+			// The child has been detached: its Close failure is complete and
+			// must remain the original error for direct Next callers.
+			return closeErr
+		}
 		// A clean source EOF followed by an incomplete child Close is still
 		// durable EOF with a retryable cleanup diagnostic, not a terminal read
 		// failure. Preserve that distinction for every parent pipeline wrapper.
