@@ -136,11 +136,34 @@ func TestFusedDistinctCleanupPendingReflectsChildStateNotOwnership(t *testing.T)
 				t.Fatalf("completed child detached during state probe: got %T, want retained child", inner)
 			}
 
+			// Completed descendants must remain non-pending through every
+			// ownership wrapper, not just when the fused child is a leaf.
+			wrappedChild := &validatingTableIterator{inner: &sliceTableIterator{}}
+			iterator = builder.build(wrappedChild)
+			pending, stateErr = tableIteratorCleanupPendingSafely(iterator)
+			if stateErr != nil || pending {
+				t.Fatalf("completed nested child cleanup state = (pending=%t, err=%v), want false/nil", pending, stateErr)
+			}
+
+			deferredChild := &deferredTableIterator{inner: &sliceTableIterator{}}
+			iterator = builder.build(deferredChild)
+			pending, stateErr = tableIteratorCleanupPendingSafely(iterator)
+			if stateErr != nil || pending {
+				t.Fatalf("completed deferred child cleanup state = (pending=%t, err=%v), want false/nil", pending, stateErr)
+			}
+
 			pendingChild := &sliceTableIterator{rows: []Value{}}
 			iterator = builder.build(pendingChild)
 			pending, stateErr = tableIteratorCleanupPendingSafely(iterator)
 			if stateErr != nil || !pending {
 				t.Fatalf("pending child cleanup state = (pending=%t, err=%v), want true/nil", pending, stateErr)
+			}
+
+			pendingNestedChild := &validatingTableIterator{inner: &sliceTableIterator{rows: []Value{}}}
+			iterator = builder.build(pendingNestedChild)
+			pending, stateErr = tableIteratorCleanupPendingSafely(iterator)
+			if stateErr != nil || !pending {
+				t.Fatalf("pending nested child cleanup state = (pending=%t, err=%v), want true/nil", pending, stateErr)
 			}
 		})
 	}
