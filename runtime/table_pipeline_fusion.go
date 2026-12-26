@@ -371,19 +371,26 @@ func (it *filterProjectDistinctTableIterator) fail(err error) error {
 	// filtering can erase the independent cleanup diagnostic as well.
 	stableChildErr := tableIteratorStableTerminalError(it.inner)
 	it.terminalErr = stableChildErr
-	if it.terminalErr == nil {
+	// At EOF, LocalGroup can return its source Close failure directly from
+	// Next after the source has already reached EOF. That is a cleanup result,
+	// not a terminal read error. When the child still owns cleanup and exposes
+	// no stable terminal operation cause, keep the returned error solely in
+	// pendingChildErr so a later successful Close retry can clear it.
+	pendingChildCleanup := false
+	if hasTableIteratorCloseAttempted(it.inner) {
+		pendingChildCleanup, _ = tableIteratorCleanupPendingSafely(it.inner)
+	}
+	if it.terminalErr == nil && !pendingChildCleanup {
 		it.terminalErr = err
 	}
 	// A descendant may already have attempted Close while producing this
 	// terminal Next error. Defer that child's retry until the caller's next
 	// explicit Close so one Next propagation cannot consume two attempts.
-	if hasTableIteratorCloseAttempted(it.inner) {
-		if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
-			it.skipChildCloseOnce = true
-			it.pendingChildErr = removeTableIteratorCloseCause(err, stableChildErr)
-			if it.pendingChildErr == nil {
-				it.pendingChildErr = tableIteratorDeferredCleanupError{}
-			}
+	if hasTableIteratorCloseAttempted(it.inner) && pendingChildCleanup {
+		it.skipChildCloseOnce = true
+		it.pendingChildErr = removeTableIteratorCloseCause(err, stableChildErr)
+		if it.pendingChildErr == nil {
+			it.pendingChildErr = tableIteratorDeferredCleanupError{}
 		}
 	}
 	return joinTableIteratorCloseErrors(err, it.Close())
@@ -786,19 +793,26 @@ func (it *filterThenProjectDistinctTableIterator) fail(err error) error {
 	// filtering can erase the independent cleanup diagnostic as well.
 	stableChildErr := tableIteratorStableTerminalError(it.inner)
 	it.terminalErr = stableChildErr
-	if it.terminalErr == nil {
+	// At EOF, LocalGroup can return its source Close failure directly from
+	// Next after the source has already reached EOF. That is a cleanup result,
+	// not a terminal read error. When the child still owns cleanup and exposes
+	// no stable terminal operation cause, keep the returned error solely in
+	// pendingChildErr so a later successful Close retry can clear it.
+	pendingChildCleanup := false
+	if hasTableIteratorCloseAttempted(it.inner) {
+		pendingChildCleanup, _ = tableIteratorCleanupPendingSafely(it.inner)
+	}
+	if it.terminalErr == nil && !pendingChildCleanup {
 		it.terminalErr = err
 	}
 	// A descendant may already have attempted Close while producing this
 	// terminal Next error. Defer that child's retry until the caller's next
 	// explicit Close so one Next propagation cannot consume two attempts.
-	if hasTableIteratorCloseAttempted(it.inner) {
-		if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
-			it.skipChildCloseOnce = true
-			it.pendingChildErr = removeTableIteratorCloseCause(err, stableChildErr)
-			if it.pendingChildErr == nil {
-				it.pendingChildErr = tableIteratorDeferredCleanupError{}
-			}
+	if hasTableIteratorCloseAttempted(it.inner) && pendingChildCleanup {
+		it.skipChildCloseOnce = true
+		it.pendingChildErr = removeTableIteratorCloseCause(err, stableChildErr)
+		if it.pendingChildErr == nil {
+			it.pendingChildErr = tableIteratorDeferredCleanupError{}
 		}
 	}
 	return joinTableIteratorCloseErrors(err, it.Close())
