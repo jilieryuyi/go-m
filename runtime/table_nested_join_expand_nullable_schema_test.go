@@ -64,19 +64,35 @@ func TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds(t *te
 			if joined.RowCount() != test.wantOuterRows {
 				t.Fatalf("nested join outer row count = %d, want %d", joined.RowCount(), test.wantOuterRows)
 			}
-			if test.wantRows > 0 {
-				// Right-only rows are appended after left-side rows. For FullOuter,
-				// the first outer row is the unmatched left row with an empty
-				// nested table; inspect the final row that carries the right tail.
-				rightOnlyRow := joined.rows[joined.RowCount()-1]
-				nestedValue, found, fieldErr := rightOnlyRow.FieldWithContext("matches", NewEvaluationContext())
-				if fieldErr != nil { t.Fatalf("read nested join payload: %v", fieldErr) }
-				if !found { t.Fatal("nested join output is missing matches field") }
+			readNestedRowCount := func(rowIndex int) int {
+				t.Helper()
+				nestedValue, found, fieldErr := joined.rows[rowIndex].FieldWithContext("matches", NewEvaluationContext())
+				if fieldErr != nil { t.Fatalf("read nested join payload at row %d: %v", rowIndex, fieldErr) }
+				if !found { t.Fatalf("nested join output row %d is missing matches field", rowIndex) }
 				nestedTable, ok := nestedValue.Table()
-				if !ok { t.Fatalf("matches has kind %v, want table", nestedValue.Kind()) }
-				if nestedTable == nil { t.Fatal("matches contains nil table") }
-				if nestedTable.RowCount() != 1 {
-					t.Fatalf("right-only nested table row count = %d, want 1", nestedTable.RowCount())
+				if !ok { t.Fatalf("matches at row %d has kind %v, want table", rowIndex, nestedValue.Kind()) }
+				if nestedTable == nil { t.Fatalf("matches at row %d contains nil table", rowIndex) }
+				return nestedTable.RowCount()
+			}
+			switch test.kind {
+			case JoinKindLeftOuter, JoinKindLeftAnti:
+				// An unmatched left row remains in the outer table, while its
+				// nested right table is empty. Expand consequently emits no row.
+				if got := readNestedRowCount(0); got != 0 {
+					t.Fatalf("unmatched-left nested table row count = %d, want 0", got)
+				}
+			case JoinKindFullOuter:
+				// FullOuter preserves the unmatched left row first, then adds
+				// the right-only row with one nested right record.
+				if got := readNestedRowCount(0); got != 0 {
+					t.Fatalf("full-outer unmatched-left nested table row count = %d, want 0", got)
+				}
+				if got := readNestedRowCount(joined.RowCount()-1); got != 1 {
+					t.Fatalf("full-outer right-only nested table row count = %d, want 1", got)
+				}
+			case JoinKindRightOuter, JoinKindRightAnti:
+				if got := readNestedRowCount(joined.RowCount()-1); got != 1 {
+					t.Fatalf("right-only nested table row count = %d, want 1", got)
 				}
 			}
 			// Inspect the lazy expansion cursor separately from the eager
