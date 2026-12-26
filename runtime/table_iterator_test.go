@@ -11125,6 +11125,10 @@ func (it *transientCacheReleaseRetryTableIterator) Close() error {
 	return nil
 }
 
+func (*transientCacheReleaseRetryTableIterator) tableIteratorCleanupPending() bool {
+	return false
+}
+
 func TestTransformIteratorCloseClearsResolvedSourceCacheReleaseError(t *testing.T) {
 	inner := &transientCacheReleaseRetryTableIterator{}
 	iterator := &transformTableIterator{
