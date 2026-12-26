@@ -5466,3 +5466,10 @@
 - [x] Kept the change in the existing Join/Distinct/Group retry test file; no new test file or relaxed assertion.
 - [ ] Re-run the focused pipeline retry test and LocalGroup historical-diagnostic regressions on the current main SHA, then adjacent cleanup tests, gofmt, and full Go tests. No local Go workspace is available in this session, so execution is unverified. Ignore CI.
 - Status: diagnostic instrumentation committed; runtime behavior remains unverified pending the test output.
+
+### P10-3608 follow-up 101 — Pin recovered-refund filtering at the nested-close boundary (2026-12-26)
+
+- [x] Added `TestNestedCloseSuppressesRecoveredReservationDiagnostic` to the existing `runtime/table_iterator_test.go`. It verifies that a completed child may return a contextual historical refund error to direct callers while the parent nested-close helper detaches it without caching that recovered diagnostic.
+- [x] The test checks both the attempt-local and cached parent errors, and confirms the child is closed exactly once and detached.
+- [ ] Run this focused helper regression together with `TestJoinDistinctGroupCloseRetriesAllReservationRefunds`, LocalGroup reservation-history tests, adjacent wrapper cleanup tests, gofmt, and the full Go suite. This session still has no executable Go workspace; no test pass is claimed. Ignore CI.
+- Status: regression contract added and committed; runtime execution remains pending.
