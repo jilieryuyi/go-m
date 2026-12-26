@@ -1652,3 +1652,12 @@
 - [ ] 使用新增日志确认第一次 Close 后哪些 token 已成功释放、哪些 token owner/balance 发生变化；再修正具体 owner handoff / 重复退款路径，不改变退款断言或跳过 Join build/index token。
 - [ ] 在精确同步的 `main` 上运行该 Close retry 用例、相邻 Join/Distinct/Group retained-resource cleanup tests，再运行 `go test ./... -json -timeout=300s`。忽略 CI。
 - 状态：2/4 检查点完成（50%）。已补足逐 token owner 诊断（`62c97bbd`）；用户本轮仍未包含新增的首次 Close 后及 ledger restoration 后余额快照，且报错格式与诊断补丁前一致，需在同步最新 main 后重跑以确认 Join token owner/余额变化。Join refund 根因与本地测试验证仍待完成。
+
+
+#### P10-3535 — Do not promote retryable nested Close failures to permanent parent diagnostics（2026-12-26）
+
+- [x] 根据最新逐 token trace 确认：恢复 1026-byte ledger 后，112、128、48、176、264、298 bytes 的六个非零 reservation 均按序成功退款，最终 owner balance 为 0；token ownership/retry 本身正常。
+- [x] 定位残留错误来源：`closeTableIteratorOnceAttemptWithNestedStats` 在 child 仍因 retryable cleanup 而保持 attached 时，仍将 child 的 nested CloseError snapshot 写入 parent 的永久 `closeErr`。该 snapshot 包含本次尝试的 `Distinct retained resource release`，导致后续退款成功后 root validating Close 仍返回首次失败。
+- [x] 修改为仅在 child 已 detach（cleanup attempt 已完成）时提升 nested CloseError snapshot；child 仍 attached 时保留 attempt-local 错误，由下一次 Close 重算并清除。
+- [ ] 在用户同步的最新 main 上运行 `TestJoinDistinctGroupCloseRetriesAllReservationRefunds`、相关 nested Close retry 用例及 `go test ./... -json -timeout=300s`，确认错误清除且无回归。
+- 状态：3/4（75%）；生产修复已提交，等待本地 Go 验证。
