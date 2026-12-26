@@ -408,3 +408,31 @@ func TestFusedDistinctFailurePreservesRetryableChildCleanupError(t *testing.T) {
 		})
 	}
 }
+
+
+func TestFusedDistinctIteratorsDoNotPromoteCleanupOnlyEOFToTerminalFailure(t *testing.T) {
+	t.Run("filter-project-distinct", func(t *testing.T) {
+		child := &windowCleanupOnlyEOFIterator{pending: true}
+		iterator := &filterProjectDistinctTableIterator{inner: child}
+		_, ok, err := iterator.Next(NewEvaluationContext())
+		var cleanupOnly joinCleanupOnlyError
+		if ok || !errors.As(err, &cleanupOnly) {
+			t.Fatalf("fused EOF = (ok:%t, err:%v), want cleanup-only diagnostic", ok, err)
+		}
+		if iterator.terminalErr != nil {
+			t.Fatalf("cleanup-only EOF promoted to terminal error: %v", iterator.terminalErr)
+		}
+	})
+	t.Run("filter-then-project-distinct", func(t *testing.T) {
+		child := &windowCleanupOnlyEOFIterator{pending: true}
+		iterator := &filterThenProjectDistinctTableIterator{inner: child}
+		_, ok, err := iterator.Next(NewEvaluationContext())
+		var cleanupOnly joinCleanupOnlyError
+		if ok || !errors.As(err, &cleanupOnly) {
+			t.Fatalf("fused EOF = (ok:%t, err:%v), want cleanup-only diagnostic", ok, err)
+		}
+		if iterator.terminalErr != nil {
+			t.Fatalf("cleanup-only EOF promoted to terminal error: %v", iterator.terminalErr)
+		}
+	})
+}
