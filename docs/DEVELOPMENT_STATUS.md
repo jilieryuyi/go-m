@@ -60,3 +60,11 @@
 - Follow-up source review verified that both fused iterator implementations use the same clean-EOF pending-cleanup guard and that the randomized test comment now accurately describes both orders. No additional runtime changes were justified by this review. The focused and full Go suites remain unexecuted in this environment.
 
 - Latest local test report reproduced three EOF classification failures (two fused cleanup-only-error cases and the randomized plain-EOF pending-state case). Root cause: fused Next retried concrete cleanup-only child diagnostics immediately, consuming the explicit Close boundary; the clean-EOF guard also required Close-attempt provenance even when the child's cleanup-state probe already reported pending. Both fused orders now return child cleanup-only diagnostics unchanged and defer plain EOF whenever pending state is true or its probe fails. Commit: `3b782d10afa761b344c651a8626617e8d6724460`. Focused/full Go tests remain unexecuted here.
+
+
+## 2026-12-27 — P10-3729: fused EOF cleanup-state provenance regression
+
+- Reviewed the latest main fix 3b782d10afa761b344c651a8626617e8d6724460: both fused Filter/Project/Distinct orders now preserve a cleanup-only child EOF diagnostic and defer plain EOF whenever the descendant cleanup-state probe reports pending (or cannot be read), without requiring Close-attempt provenance.
+- The existing randomized regression only modeled tableIteratorCloseAttempted() == true, so it did not protect the newly broadened contract. Extended the existing test group in runtime/table_pipeline_randomized_differential_test.go (no new test file) to cover both provenance states (false and true) for both fusion orders. It asserts Next does not call Close, keeps the child attached while pending, and explicit Close releases it exactly once.
+- Test-only commit: bbc52e9614451dc7ff68994d1ebbbb85e1246d81.
+- P10-3729 remains 4/5 (80%): the final checkpoint is still local Go formatting, focused regression execution, adjacent cleanup/window tests, and the full Go suite. This GitHub-only session cannot run gofmt or Go tests; no pass is claimed. CI results remain ignored.
