@@ -140,11 +140,11 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 				// Concurrent readers that were already waiting for terminal
 				// publication observe the stable source failure, not the
 				// attempt-local Close failure that a serialized retry may recover.
-				stableSourceErr := fmt.Errorf("Table.TransformRows row %d: %w", index, tableIteratorStableTerminalError(iterator))
-				if tableIteratorStableTerminalError(iterator) == nil {
-					stableSourceErr = fmt.Errorf("Table.TransformRows row %d: %w", index, nextErr)
+				stableSourceCause := tableIteratorStableTerminalError(iterator)
+				if stableSourceCause == nil {
+					stableSourceCause = nextErr
 				}
-				generator.retryCleanupStableError = stableSourceErr
+				generator.retryCleanupStableError = fmt.Errorf("Table.TransformRows row %d: %w", index, stableSourceCause)
 				return Value{}, false, terminalErr
 			}
 			if !ok {
