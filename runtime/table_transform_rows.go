@@ -124,6 +124,14 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 				// child Next error and performs the first Close attempt before
 				// returning that error. Do not retry the same cleanup in this
 				// demand; listGenerator.retryCleanup owns the later retry.
+				// Capture the stable source/read cause before adding any Close
+				// diagnostic. If an adapter does not expose a stable-terminal
+				// hook, the raw Next error is still the correct fallback; the
+				// mutable aggregate below may gain an attempt-local Close failure.
+				stableSourceCause := tableIteratorStableTerminalError(iterator)
+				if stableSourceCause == nil {
+					stableSourceCause = nextErr
+				}
 				// Snapshot a Close diagnostic already retained by the iterator
 				// before a second boundary can recover and clear that attempt-local
 				// failure. The Next-attempt marker is useful for avoiding a
@@ -137,13 +145,6 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 				}
 				wrapped = fmt.Errorf("Table.TransformRows row %d: %w", index, nextErr)
 				terminalErr = wrapped
-				// Concurrent readers that were already waiting for terminal
-				// publication observe the stable source failure, not the
-				// attempt-local Close failure that a serialized retry may recover.
-				stableSourceCause := tableIteratorStableTerminalError(iterator)
-				if stableSourceCause == nil {
-					stableSourceCause = nextErr
-				}
 				generator.retryCleanupStableError = fmt.Errorf("Table.TransformRows row %d: %w", index, stableSourceCause)
 				return Value{}, false, terminalErr
 			}
