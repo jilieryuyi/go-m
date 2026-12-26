@@ -1600,6 +1600,7 @@
 - [x] 将 reservation Release observer 前移到首次 Close 之前，并使用 phase 标签分别记录注入空账本时的首次 Close、恢复账本后的 retry；每条记录包含 token/owner identity、bytes、余额前后值及 owner 即时余额。
 - [x] 精简该回归用例的 Next/budget 与首次 Close 快照日志，避免前置输出截断 observer 记录；保留 token/owner identity、逐次余额及 Close retry diagnostics。
 - [x] 将两次 Close 的 observer 事件暂存到内存，待 retry 完成后一次性输出；移除 retry 后冗长的整棵 iterator Close 字段树，确保首次失败与恢复账本后的 token 释放事件连续可见。
+- [x] 将 observer 记录保留为结构化事件，并在现有回归测试中校验每个首次退款失败的 token 都在 retry 中恰好释放一次、无余额跳变/重复扣款，最终累计退款 1026 bytes 且 owner balance 为 0。
 - [ ] 取得完整 `reservation Release phase=` 日志，核对 retry 阶段 298-byte token 的 before/after/err 与 token/owner identity；确认是否有重复退款、余额被其他 token 消耗，或上层重放旧诊断，再修复真实路径。
 - 状态：2/4（50%）。双阶段 observer 已接入，Close 重试路径已静态核对；仍缺逐 token 实际执行顺序及本地 Go 验证。
 
