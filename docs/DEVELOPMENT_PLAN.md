@@ -4535,3 +4535,13 @@
 - [ ] Run the focused cancellation test, all P10-3608 Group regressions, adjacent Group/Join cleanup tests, gofmt, and full go test ./... -json -timeout=300s. Runtime execution is unavailable in this GitHub-only session; no test pass is claimed. Ignore CI.
 - Status: regression contract strengthened and committed; runtime verification pending (3/4 checkpoints, 75%).
 - Commit: 781c78964877e46bac9678dc2cfdda0a09647303.
+
+### P10-3608 follow-up 4 — repair captured schema budget and resumable Group key extraction (2026-12-26)
+
+- [x] Reproduce the schema-budget mismatch from the supplied result: GroupLocalStreaming charged only the 48-byte output schema while retaining a shared source schema without a corresponding snapshot charge.
+- [x] Restore an independently owned input schema snapshot, reserve its full semantic schema graph before cloning, reserve output schema bytes in the same rollback-capable token, and detach the combined reservation only after plan publication.
+- [x] Add a per-key value-ready checkpoint so a successful key extraction is retained even when cancellation prevents candidateKeyIndex from advancing.
+- [x] Preserve the cursor invariant (candidateKeyIndex remains unchanged on cancellation) and retain the same candidate value for retry; do not weaken assertions or add a test file.
+- [ ] Resolve Join EOF cleanup-only diagnostic propagation through nested Join/validator wrappers, then run focused Group/Join tests, gofmt, and full go test ./... -json -timeout=300s. Runtime execution is unavailable in this GitHub-only session; no runtime pass is claimed. Ignore CI.
+- Status: two of three reported regressions have targeted source corrections committed; Join EOF remains under investigation; runtime verification pending.
+- Commits: bd7f1ef418d4b585def2526780587578e9752b76; d60e99425970760ccae4d4538e7f8e402ff1ccbe.
