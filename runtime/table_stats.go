@@ -722,8 +722,12 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 		)
 		child = it.inner
 	case *windowTableIterator:
+		// Window.finish already removes its stable source terminal cause from
+		// closeErr. Trust that dedicated cleanup field here: filtering it a
+		// second time can erase the source Close cause when the propagated
+		// terminal diagnostic is itself a multi-cause wrapper.
 		local = joinTableIteratorCloseErrors(
-			removeTableIteratorCloseCause(it.closeErr, it.terminalErr),
+			it.closeErr,
 			removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
 		)
 		child = it.inner
