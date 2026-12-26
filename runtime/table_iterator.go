@@ -2278,7 +2278,7 @@ func (it *filterTableIterator) tableIteratorCleanupPending() bool {
 	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
 	// Keep the child owner visible until Close has detached it; a leaf may
 	// report no internal cleanup state while still requiring its owner Close.
-	return it.inner != nil || childPending || childStateErr != nil || it.pendingCallbackArgumentCharged || len(it.callbackArgumentReservations) > 0
+	return childPending || childStateErr != nil || it.pendingCallbackArgumentCharged || len(it.callbackArgumentReservations) > 0
 }
 
 func (it *filterTableIterator) Close() error {
@@ -2572,7 +2572,7 @@ func (it *fusedFilterTableIterator) tableIteratorCleanupPending() bool {
 	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
 	// The wrapper owns the child reference until Close detaches it, even when
 	// the child's own probe says that it has no internal cleanup work.
-	return it.inner != nil || childPending || childStateErr != nil || it.pendingSourceRowOwned || it.publishedRowOwned ||
+	return childPending || childStateErr != nil || it.pendingSourceRowOwned || it.publishedRowOwned ||
 		it.pendingCallbackArgumentReservation != nil || len(it.callbackArgumentReservations) > 0
 }
 
@@ -2871,7 +2871,7 @@ func (it *projectFilterTableIterator) releasePublishedRowReservation() error {
 
 func (it *projectFilterTableIterator) tableIteratorCleanupPending() bool {
 	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
-	return it.inner != nil || childPending || childStateErr != nil || it.workingSet != nil || it.pendingSourceRowOwned || it.publishedRowOwned || len(it.callbackArgumentReservations) > 0
+	return childPending || childStateErr != nil || it.workingSet != nil || it.pendingSourceRowOwned || it.publishedRowOwned || len(it.callbackArgumentReservations) > 0
 }
 
 func (it *projectFilterTableIterator) Close() error {
@@ -3190,7 +3190,7 @@ func (it *filterProjectTableIterator) releasePublishedRowReservation() error {
 
 func (it *filterProjectTableIterator) tableIteratorCleanupPending() bool {
 	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
-	return it.inner != nil || childPending || childStateErr != nil || it.workingSet != nil || it.pendingSourceRowOwned || it.publishedRowOwned || len(it.callbackArgumentReservations) > 0
+	return childPending || childStateErr != nil || it.workingSet != nil || it.pendingSourceRowOwned || it.publishedRowOwned || len(it.callbackArgumentReservations) > 0
 }
 
 func (it *filterProjectTableIterator) Close() error {
@@ -3477,7 +3477,7 @@ func (it *transformTableIterator) finish(err error) error {
 }
 func (it *transformTableIterator) tableIteratorCleanupPending() bool {
 	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
-	return it.inner != nil || childPending || childStateErr != nil || it.workingSet != nil || it.pendingSourceRowOwned
+	return childPending || childStateErr != nil || it.workingSet != nil || it.pendingSourceRowOwned
 }
 
 func (it *transformTableIterator) Close() error {
@@ -4917,7 +4917,7 @@ func (it *projectDistinctTableIterator) fail(err error) error {
 
 func (it *projectDistinctTableIterator) tableIteratorCleanupPending() bool {
 	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
-	return it.inner != nil || childPending || childStateErr != nil || it.pendingSourceRowOwned || it.publishedRowOwned ||
+	return childPending || childStateErr != nil || it.pendingSourceRowOwned || it.publishedRowOwned ||
 		it.distinct.resourceReservation != nil || it.distinct.pendingEquality != nil || len(it.distinct.callbackArgumentReservations) > 0
 }
 
@@ -5108,7 +5108,7 @@ func (it *distinctTableIterator) tableIteratorRecoveredReservationCloseDiagnosti
 
 func (it *distinctTableIterator) tableIteratorCleanupPending() bool {
 	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
-	return it.inner != nil || childPending || childStateErr != nil || it.pendingSourceRowOwned || it.publishedRowOwned ||
+	return childPending || childStateErr != nil || it.pendingSourceRowOwned || it.publishedRowOwned ||
 		it.resourceReservation != nil || it.pendingEquality != nil || len(it.callbackArgumentReservations) > 0
 }
 
