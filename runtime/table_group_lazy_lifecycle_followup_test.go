@@ -25,8 +25,17 @@ func (it *groupCloseFailureIterator) tableIteratorCleanupPending() bool {
 }
 
 type groupSiblingRetryCloseIterator struct {
-	calls int
-	cause error
+	calls                 int
+	cause                 error
+	closeAttemptedFromNext bool
+}
+
+func (it *groupSiblingRetryCloseIterator) tableIteratorCloseAttempted() bool {
+	return it.closeAttemptedFromNext
+}
+
+func (it *groupSiblingRetryCloseIterator) tableIteratorClearCloseAttemptedFromNext() {
+	it.closeAttemptedFromNext = false
 }
 
 func (it *groupSiblingRetryCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
@@ -43,6 +52,36 @@ func (it *groupSiblingRetryCloseIterator) Close() error {
 
 func (it *groupSiblingRetryCloseIterator) tableIteratorCleanupPending() bool {
 	return it.calls == 1
+}
+
+// P10-3811 ensures LocalGroup's first caller Close clears stale descendant
+// Next-close provenance when LocalGroup itself already attempted EOF cleanup.
+func TestLocalGroupExplicitRetryClearsDescendantNextCloseMarker(t *testing.T) {
+	cleanupErr := errors.New("descendant source cleanup pending")
+	source := &groupSiblingRetryCloseIterator{
+		calls:                  1,
+		cause:                  cleanupErr,
+		closeAttemptedFromNext: true,
+	}
+	iterator := &localGroupStreamingIterator{
+		inner:                 source,
+		closed:                true,
+		closeAttemptedFromNext: true,
+		pendingChildErr:       cleanupErr,
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close retry=%v, want successful descendant cleanup", err)
+	}
+	if source.calls != 2 {
+		t.Fatalf("source Close calls=%d, want 2 after one explicit retry", source.calls)
+	}
+	if source.closeAttemptedFromNext {
+		t.Fatal("explicit LocalGroup retry left descendant Next-close marker set")
+	}
+	if iterator.inner != nil || iterator.tableIteratorCleanupPending() {
+		t.Fatal("successful explicit retry retained descendant cleanup ownership")
+	}
 }
 
 func TestLocalGroupDoesNotPromoteEqualityOnlyRetryToReservationHistory(t *testing.T) {
