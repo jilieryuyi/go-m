@@ -99,7 +99,7 @@ type filterProjectDistinctTableIterator struct {
 	closeErr                error
 	terminalErr             error
 	pendingChildErr         error
-	skipChildCloseOnce bool
+	skipChildCloseOnce      bool
 	closedResultErr         error
 	pendingRow              Value
 	hasPendingRow           bool
