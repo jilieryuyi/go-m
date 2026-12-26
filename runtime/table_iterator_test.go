@@ -701,6 +701,7 @@ func TestFilterCleanupStateIncludesRetainedRowsAndCallbackReservation(t *testing
 	for _, builder := range builders {
 		t.Run(builder.name, func(t *testing.T) {
 			child := &p101965PendingCloseIterator{}
+			ctx := NewEvaluationContext()
 			iterator := builder.build(child)
 			state := iterator.(tableIteratorCleanupState)
 
@@ -716,11 +717,14 @@ func TestFilterCleanupStateIncludesRetainedRowsAndCallbackReservation(t *testing
 					t.Fatal("filter did not report published-row ownership")
 				}
 				it.publishedRowOwned = false
-				it.pendingCallbackArgumentReservation = newRetainedByteReservation(NewEvaluationContext())
+				it.pendingCallbackArgumentReservation = newRetainedByteReservation(ctx)
+				if err := it.pendingCallbackArgumentReservation.Reserve(8); err != nil {
+					t.Fatalf("reserve filter callback arguments: %v", err)
+				}
+				it.pendingCallbackArgumentCharged = true
 				if !state.tableIteratorCleanupPending() {
 					t.Fatal("filter did not report pending callback reservation")
 				}
-				it.pendingCallbackArgumentReservation = nil
 			case *fusedFilterTableIterator:
 				it.pendingSourceRowOwned = true
 				if !state.tableIteratorCleanupPending() {
@@ -732,17 +736,25 @@ func TestFilterCleanupStateIncludesRetainedRowsAndCallbackReservation(t *testing
 					t.Fatal("fused filter did not report published-row ownership")
 				}
 				it.publishedRowOwned = false
-				it.pendingCallbackArgumentReservation = newRetainedByteReservation(NewEvaluationContext())
+				it.pendingCallbackArgumentReservation = newRetainedByteReservation(ctx)
+				if err := it.pendingCallbackArgumentReservation.Reserve(8); err != nil {
+					t.Fatalf("reserve fused-filter callback arguments: %v", err)
+				}
 				if !state.tableIteratorCleanupPending() {
 					t.Fatal("fused filter did not report pending callback reservation")
 				}
-				it.pendingCallbackArgumentReservation = nil
+			}
+			if got := ctx.BytesConsumed(); got != 8 {
+				t.Fatalf("callback reservation charged bytes = %d, want 8", got)
 			}
 			if err := iterator.Close(); err != nil {
 				t.Fatalf("Close() = %v", err)
 			}
 			if state.tableIteratorCleanupPending() {
 				t.Fatal("filter wrapper retained cleanup ownership after Close")
+			}
+			if got := ctx.BytesConsumed(); got != 0 {
+				t.Fatalf("Close left callback reservation charged: %d bytes", got)
 			}
 		})
 	}
