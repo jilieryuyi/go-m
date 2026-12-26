@@ -722,10 +722,14 @@ func TestGroupLocalStreamingAggregationFailureJoinsSourceCloseError(t *testing.T
 	closeErr := errors.New("group source cleanup failed")
 	row := mustRecord(t, RecordField{Name: "key", Value: TextValue("a")})
 	source := &eofClosingGroupIterator{rows: []Value{row}, closeErr: closeErr}
+	aggregationCalls := 0
 	aggregation := FunctionValue(&NativeFunction{
 		Name: "FailGroupAggregation",
 		Parameters: []NativeParameter{{Name: "group"}},
-		Implementation: func([]Value) (Value, error) { return Value{}, aggregationErr },
+		Implementation: func([]Value) (Value, error) {
+			aggregationCalls++
+			return Value{}, aggregationErr
+		},
 	})
 	iterator := &localGroupStreamingIterator{
 		inner: source,
@@ -743,6 +747,14 @@ func TestGroupLocalStreamingAggregationFailureJoinsSourceCloseError(t *testing.T
 	_, _, replayed := iterator.Next(NewEvaluationContext())
 	if !errors.Is(replayed, aggregationErr) || !errors.Is(replayed, closeErr) {
 		t.Fatalf("replayed error = %v, want both causes", replayed)
+	}
+	p1973AssertSingleCause(t, replayed, aggregationErr, "replayed aggregation cause")
+	p1973AssertSingleCause(t, replayed, closeErr, "replayed source-close cause")
+	if aggregationCalls != 1 {
+		t.Fatalf("aggregation calls after terminal replay = %d, want exactly 1", aggregationCalls)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls after terminal replay = %d, want exactly 1", source.closeCalls)
 	}
 }
 
