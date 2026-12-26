@@ -115,3 +115,70 @@ func TestLocalGroupDoesNotCommitLazyCandidateKeyWhenEvaluationCancels(t *testing
 		t.Fatalf("lazy key calls after retry = %d, want exactly 1", keyCalls)
 	}
 }
+
+
+func TestLocalGroupTransfersPartialLazyKeyCheckpointAcrossRetryContexts(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	keyCalls := 0
+	keyThunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		keyCalls++
+		cancel()
+		return TextValue("A"), nil
+	})
+	row := lazyRecordValue([]LazyRecordField{{Name: "key", Thunk: keyThunk}})
+	source := &sliceTableIterator{rows: []Value{row}}
+	iterator := &localGroupStreamingIterator{
+		inner: source,
+		inputColumns: []TableColumn{{Name: "key"}},
+		keys: []string{"key"},
+	}
+
+	first := NewEvaluationContextWithContext(host)
+	if _, ok, err := iterator.Next(first); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want cancellation during lazy key extraction", ok, err)
+	}
+	if iterator.retainedReservation == nil || iterator.candidateKeyBytes == 0 ||
+		iterator.retainedReservation.Context() != first ||
+		first.BytesConsumed() != iterator.candidateKeyBytes {
+		t.Fatalf("first checkpoint: token=%v key bytes=%d owner=%p context bytes=%d",
+			iterator.retainedReservation, iterator.candidateKeyBytes,
+			iterator.retainedReservation.Context(), first.BytesConsumed())
+	}
+
+	// The key checkpoint transfers before candidate-row admission. Leave just
+	// enough room for the key vector so the row-slot reservation fails after
+	// the handoff; the checkpoint must remain owned by this second context.
+	second := NewEvaluationContextWithLimits(nil, 10, iterator.candidateKeyBytes)
+	if _, ok, err := iterator.Next(second); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("undersized second-context retry = (ok=%t, err=%v), want byte-limit error", ok, err)
+	}
+	if iterator.retainedReservation.Context() != second ||
+		iterator.retainedReservation.Bytes() != iterator.candidateKeyBytes ||
+		first.BytesConsumed() != 0 || second.BytesConsumed() != iterator.candidateKeyBytes {
+		t.Fatalf("after second-context rejection: owner=%p bytes=%d old/new=%d/%d, want transferred key checkpoint only",
+			iterator.retainedReservation.Context(), iterator.retainedReservation.Bytes(),
+			first.BytesConsumed(), second.BytesConsumed())
+	}
+	if keyCalls != 1 || keyThunk.Status() != ThunkCompleted ||
+		iterator.candidateKeyIndex != 0 || !iterator.candidateKeyValueReady {
+		t.Fatalf("lazy key checkpoint changed across handoff: calls=%d thunk=%v index=%d valueReady=%t",
+			keyCalls, keyThunk.Status(), iterator.candidateKeyIndex, iterator.candidateKeyValueReady)
+	}
+
+	third := NewEvaluationContext()
+	if _, ok, err := iterator.Next(third); err != nil || !ok {
+		t.Fatalf("healthy third-context retry = (ok=%t, err=%v), want grouped row", ok, err)
+	}
+	if keyCalls != 1 {
+		t.Fatalf("lazy key calls after healthy retry = %d, want exactly 1", keyCalls)
+	}
+	if iterator.retainedReservation != nil || first.BytesConsumed() != 0 ||
+		second.BytesConsumed() != 0 || third.BytesConsumed() != 0 {
+		t.Fatalf("checkpoint after publication: token=%v old/second/third=%d/%d/%d, want all released",
+			iterator.retainedReservation, first.BytesConsumed(), second.BytesConsumed(), third.BytesConsumed())
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
