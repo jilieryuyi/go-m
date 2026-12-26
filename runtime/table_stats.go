@@ -761,6 +761,20 @@ func tableIteratorNestedStatsCloseError(iterator TableRowIterator) error {
 			removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
 		)
 		child = it.inner
+	case *distinctTableIterator:
+		local = joinTableIteratorCloseErrors(
+			removeTableIteratorCloseCause(it.closeErr, it.terminalErr),
+			removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
+			it.resourceReleaseErr,
+		)
+		child = it.inner
+	case *projectDistinctTableIterator:
+		local = joinTableIteratorCloseErrors(
+			removeTableIteratorCloseCause(it.closeErr, it.terminalErr),
+			removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr),
+			it.distinct.resourceReleaseErr,
+		)
+		child = it.inner
 	case *lastNTableIterator:
 		// LastN stores source cleanup diagnostics in dedicated fields. They
 		// remain CloseError causes even when Next surfaces the same failure as
