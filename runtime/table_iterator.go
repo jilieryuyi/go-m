@@ -1225,22 +1225,12 @@ func (it *validatingTableIterator) finish(err error) error {
 	// pending" marker stranded at the public iterator boundary.
 	it.deferChildCloseAfterAttempt(err)
 	if cleanupOnly {
-		// A pure synthetic marker is an ownership handoff, not a failed Close
-		// result that this Next stack may retry. Preserve it for the caller's
-		// explicit cleanup boundary; only concrete retained-resource failures
-		// are eligible for bounded EOF draining below.
-		if isOnlyTableIteratorDeferredCleanupError(err) {
-			return err
-		}
-		// A nested validating child has already performed its own EOF Close
-		// attempt. Advance that child's retry boundary directly before this
-		// parent publishes EOF; retrying the parent would consume the parent's
-		// skip marker first and strand the leaf behind two validator layers.
+		// A nested validating child is a distinct cleanup owner. Advance that
+		// owner's retry boundary before deciding whether a pure synthetic
+		// marker should be handed to the public caller. Returning the marker
+		// first strands the leaf behind the nested validator: neither validator
+		// has a caller-visible Close boundary that can reach it during EOF.
 		if nested, nestedValidator := it.inner.(*validatingTableIterator); nestedValidator {
-			// A nested validator is a separate cleanup owner. Advance that
-			// owner whenever it still retains cleanup state, regardless of
-			// whether its diagnostic is a typed synthetic marker or a wrapped
-			// cleanup-only error published by a closed descendant.
 			pending, stateErr := tableIteratorCleanupPendingSafely(nested)
 			if pending || stateErr != nil || nested.pendingChildErr != nil {
 				if cleanupErr := retryTableIteratorEOFCleanup(nested, err); cleanupErr != nil {
@@ -1254,6 +1244,13 @@ func (it *validatingTableIterator) finish(err error) error {
 				it.skipChildCloseOnce = false
 				return nil
 			}
+		}
+		// A pure synthetic marker with no nested validator owner is an
+		// intentional ownership handoff, not a failed Close result that this
+		// Next stack may retry. Preserve it for the caller's explicit cleanup
+		// boundary; only concrete retained-resource failures are drained here.
+		if isOnlyTableIteratorDeferredCleanupError(err) {
+			return err
 		}
 		// A synthetic deferred marker is an intentional ownership handoff,
 		// not an instruction for this Next/finish stack to retry immediately.
