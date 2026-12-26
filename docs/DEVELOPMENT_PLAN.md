@@ -4465,3 +4465,13 @@
 - [ ] Run the focused reservation transfer tests (including multi-owner atomic failure, callback duplicate-token, TransferAndReserve, and concurrent transfer/release), gofmt, and full `go test ./... -json -timeout=300s` on current main. Go execution unavailable in this GitHub-only session; no pass claimed. Ignore CI.
 - Status: mixed-owner/idempotency regression committed; runtime verification pending.
 - Commit: `c819ac4e01c96895c36fc099f1688f5482fc1fba`.
+
+
+### P10-3605 — Correct stale runtime regression expectations and fixtures (2026-12-26)
+
+- [x] Fix lease token expectation to derive from task class: only reclaimed expired-* leases advance to token 2; newly claimed ready tasks retain token 1. Do not infer token from output position.
+- [x] Change the audit digest-conflict fixture by appending a character to the final sorted operation key. This changes serialized content while preserving non-empty, strictly increasing operation-key order and all report counts.
+- [x] Make the AggregateTableColumn rollback fixture construct its one-element aggregation slice explicitly and assert its function value is KindFunction before calling the API, so the regression setup cannot silently pass an empty aggregation list.
+- [ ] Run the three focused tests and the full go test ./... -json -timeout=300s; run gofmt. This GitHub-only session cannot execute Go commands; test status remains unverified and no pass is claimed.
+- Status: test-source corrections committed; verify against the exact updated main checkout before interpreting remaining failures.
+- Commits: 40683733e0a28f3ed1476c077156be9e3a7dc623, 6f163f9b8294403102f9e4ebea9dbda8dce393fd, bb96a236b98c12fec6dab130826822ade93aa1fa.
