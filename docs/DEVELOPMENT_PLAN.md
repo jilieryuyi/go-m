@@ -601,3 +601,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF`, the fused Distinct EOF/Close retry tests, and adjacent LocalGroup/Validator cleanup tests locally.
 - [ ] Run `gofmt` and `go test ./... -json -timeout=300s` locally. Ignore CI; record only commands actually executed.
 - Progress: 3/5 checkpoints (60%); both fused EOF handoff branches corrected in commit `6607e37dbfb177b4b8f62435ae94bfd3a7304406`. The existing regression test remains in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; no new test file was added. Go execution remains outstanding; no test pass is claimed.
+
+
+### P10-3776 — Preserve nested Validator EOF cleanup handoffs (2026-12-27)
+
+- [x] Trace the new failures in `TestFusedDistinctEOFRetryReachesNestedValidatingSource` (both fusion orders) and `TestValidatingEOFRetryReachesNestedRetainedSource`.
+- [x] Stop an outer validating iterator from recursively spending a nested validator's EOF cleanup retry budget while propagating the same `Next` result. Preserve the cleanup-only diagnostic and leave retry ownership to explicit Close / EOF cleanup.
+- [x] Make fused cleanup-only EOF handoff conditional: retain the one-shot boundary when the immediate child is a validating wrapper with positive Close-attempt provenance; do not add a phantom boundary for semantic children whose failed Close diagnostic has already been returned.
+- [ ] Run the two reported tests, both fused handoff/retry regressions, adjacent LocalGroup/Validator cleanup tests, and the full local suite.
+- [ ] Run `gofmt` locally. Ignore CI; record only local commands actually executed.
+- Progress: 3/5 checkpoints (60%). Source commits: `705b51143676691ddaa3c84569eccbcf3921ddfc`, `a2b2a598d31f62e609e49d37633a91e7f049533c`. Go tests and gofmt remain unverified in this environment.
