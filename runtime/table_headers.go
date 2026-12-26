@@ -173,7 +173,7 @@ func (it *renameTableRowsIterator) Next(ctx *EvaluationContext) (Value, bool, er
 func (it *renameTableRowsIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
-	return it.inner.Close()
+	return closeHeaderTransformIterator(it.inner)
 }
 
 type demoteHeadersIterator struct {
@@ -218,7 +218,23 @@ func (it *demoteHeadersIterator) Next(ctx *EvaluationContext) (Value, bool, erro
 func (it *demoteHeadersIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
-	return it.inner.Close()
+	return closeHeaderTransformIterator(it.inner)
+}
+
+func closeHeaderTransformIterator(inner TableRowIterator) error {
+	if inner == nil {
+		return nil
+	}
+	closeErr := inner.Close()
+	pending, stateErr := tableIteratorCleanupPendingSafely(inner)
+	if pending || stateErr != nil {
+		diagnostic := error(tableIteratorDeferredCleanupError{})
+		if stateErr != nil {
+			diagnostic = joinTableIteratorCloseErrors(diagnostic, stateErr)
+		}
+		return joinTableIteratorCloseErrors(closeErr, diagnostic)
+	}
+	return closeErr
 }
 
 func (it *demoteHeadersIterator) tableIteratorCleanupPending() bool {
