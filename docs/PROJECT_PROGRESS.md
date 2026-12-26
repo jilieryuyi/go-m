@@ -1,3 +1,11 @@
+## 2026-12-26 — P10-3657: Restore compilation of lazy Group Close
+
+- [x] Reproduced the package-level compile error from the supplied report by inspecting current `runtime/table_group_lazy.go`: `groupLazyIterator.Close` referenced `reservationReleaseEverFailed` and `reservationRecoveryDiagnosticRequired`, fields owned only by `localGroupStreamingIterator`.
+- [x] Removed only the misplaced closed-Next recovery-classification block from `groupLazyIterator.Close`; retained the same block in `localGroupStreamingIterator.Close`, where both fields and the reservation-recovery state machine exist.
+- [x] Re-read both Close implementations after the edit to confirm the lazy Group path no longer references LocalGroup-only fields and LocalGroup behavior remains intact.
+- [ ] Run `gofmt`, `go test ./runtime`, and the two P10-3656 focused regressions on the exact resulting revision; then run the full suite if focused tests pass.
+- Status: 3/4 checkpoints complete (75%). Source-level compile blocker removed and committed; no local Go compiler/test runner is available in this workspace, so compilation is not yet claimed. CI ignored.
+
 ## 2026-12-26 — P10-3656: Preserve cleanup diagnostics across Join → Distinct → Group retries
 
 - [x] Confirmed both newly reported regressions already exist on current `main`: `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` in `runtime/table_join_distinct_group_budget_transfer_test.go`, and `TestJoinDistinctGroupCloseRetriesAllReservationRefunds` in `runtime/table_join_distinct_group_cancel_retry_test.go`.
