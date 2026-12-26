@@ -1178,24 +1178,17 @@ func (it *validatingTableIterator) deferChildCloseAfterAttempt(err error) {
 	// the public Close first consumes the validator marker, then a later Close
 	// consumes the semantic owner's marker, delaying the actual source retry
 	// by one caller attempt. Leave the handoff with its authoritative owner.
-	switch child := it.inner.(type) {
-	case *filterThenProjectDistinctTableIterator:
-		// The fused semantic owner keeps its own retry boundary. When it
-		// has already published that boundary, this validator must publish
-		// an outer boundary too: the caller's first Close consumes only the
-		// validator marker and leaves the fused marker for the next Close.
-		if child.skipChildCloseOnce {
-			it.skipChildCloseOnce = true
-			it.pendingChildErr = err
-		}
-		return
-	case *filterProjectDistinctTableIterator:
-		if child.skipChildCloseOnce {
-			it.skipChildCloseOnce = true
-			it.pendingChildErr = err
-		}
+	switch it.inner.(type) {
+	case *filterThenProjectDistinctTableIterator, *filterProjectDistinctTableIterator:
+		// Fused Distinct is the semantic owner of its published retry
+		// boundary. Do not mirror its skip marker on this validator: the
+		// validator's first explicit Close clears descendant Next-close
+		// provenance before delegation, allowing that one caller boundary to
+		// reach LocalGroup instead of being consumed once per wrapper layer.
 		return
 	case *localGroupStreamingIterator:
+		// LocalGroup owns the source retry boundary and must remain the sole
+		// publisher while this Next stack unwinds.
 		return
 	}
 	attempted, _ := tableIteratorCloseAttemptState(it.inner)
