@@ -1172,7 +1172,8 @@ func (it *validatingTableIterator) finish(err error) error {
 	// prevent the parent EOF boundary from reaching the leaf retry sequence.
 	if err == nil {
 		if nested, ok := it.inner.(*validatingTableIterator); ok &&
-			nested.pendingChildErr != nil && isOnlyTableIteratorDeferredCleanupError(nested.pendingChildErr) {
+			nested.pendingChildErr != nil &&
+			(isOnlyTableIteratorDeferredCleanupError(nested.pendingChildErr) || errors.Is(nested.pendingChildErr, ErrTableRetainedResourceCleanup)) {
 			nested.skipChildCloseOnce = false
 			nested.closeAttemptedFromNext = false
 			diagnostic := nested.pendingChildErr
