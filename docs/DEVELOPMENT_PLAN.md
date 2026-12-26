@@ -1,3 +1,13 @@
+P10-3737 — Preserve provenance certainty for multi-child Expand ownership (2026-12-27)
+
+- [x] Review the multi-child ExpandTableColumn ownership chain separately from unary wrappers.
+- [x] Treat a missing child as vacuously known and require both live outer/nested branches to expose provenance before declaring aggregate state known.
+- [ ] Add focused regression coverage for mixed known/unknown outer and nested child provenance.
+- [ ] Run relevant ExpandTableColumn and EOF cleanup tests locally; ignore CI.
+- Status: 2/4 checkpoints (50%). Implementation committed; focused test and local execution remain pending.
+
+---
+
 P10-3736 — Complete EOF Close provenance traversal across iterator wrappers (2026-12-27)
 
 - [x] Review the provenance traversal against the full owned-child chain in hasTableIteratorCloseAttempted.
