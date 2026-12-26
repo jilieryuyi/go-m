@@ -255,3 +255,13 @@
 - Added `TestConditionDrainsSyntheticNestedEOFDeferral` to the existing `runtime/table_window_test.go`, reusing the Window deferred-EOF fixture; no new test file and no weakened assertions.
 - Commits: `e6c63e2f0cff31fa903d018d480806a7f39e6c35` (initial Condition owner-boundary fix), `34b526fb58d2c31bc18b0f4fea617ca324cd4b32` (preserve non-deferred diagnostics), `bad3d8efdac964c405972c3447a8ae75ad19f790` (clear only the synthetic deferred handoff after successful retry), and `5afb9140c33c4596a890ecbb1c5cc63f0139b046` (regression test).
 - Source was reviewed after the final correction. This GitHub-only session cannot run gofmt or Go tests; the new regression and adjacent Window/Condition EOF tests remain unverified. P10-3729 remains 5/6 (83%) pending local executable verification. CI results are ignored.
+
+
+## 2026-12-27 — P10-3729 regression repair: deferred ownership probe and detached stats cause
+
+- User-local full-suite output reported 298 failures; the two supplied focused regressions identified independent defects.
+- `runtime/table_pipeline_fusion.go`: corrected `deferredTableIterator.tableIteratorCleanupPending` to forward the child's actual pending state instead of treating any retained `inner` pointer as pending. The deferred wrapper may retain a pointer to an already-completed child; the probe must not convert that reference into outstanding cleanup. The existing fused-distinct matrix already exercises this through a deferred child.
+- `runtime/table_stats.go`: in the validating-wrapper branch of `tableIteratorNestedStatsCloseError`, preserve `it.terminalErr` as the exclusion key when `tableIteratorStableTerminalError` returns nil after subtracting the detached pending aggregate. This allows a detached `errors.Join(readErr, closeErr)` to contribute only `closeErr` to Stats.CloseError while LastError retains the read failure.
+- Existing regression tests remain authoritative and unchanged: `TestFusedDistinctCleanupPendingReflectsChildStateNotOwnership` and `TestTableIteratorStatsCloseErrorStripsDetachedTerminalAggregate`. No new test files, no weakened assertions.
+- Commits: `0787499dba240058c509ae639a3e57e9fb72fc77` (deferred cleanup-state probe), `db011145d95b92f4ff640f3b3b2e42f460e7fd17` (detached stats terminal-cause filtering).
+- Both changed source files were fetched again from main and reviewed. This environment cannot run gofmt or Go tests; the two reported regressions and full suite remain unverified locally. Keep P10-3729 at 5/6 pending local verification; ignore CI results.
