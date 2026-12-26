@@ -5680,3 +5680,13 @@
 - [x] Follow-up review of the two final-row tests: after the successful refund retry, closed `Next` must also stop replaying the recovered reservation/source cleanup diagnostics and return clean EOF. Updated both post-retry terminal assertions accordingly; the pre-repair closed-Next assertions still require the pending diagnostics.
 - [ ] Re-run focused tests and full suite after this additional assertion correction.
 - Additional test correction committed as `cdf16abd80db282eabb1c82a80662697c3e68a3a`; execution remains unverified.
+
+
+### P10-3608 follow-up 123 — Audit recovered-diagnostic filtering across shared Close ownership (2026-12-26)
+
+- [x] Re-fetch exact `main` sources for `localGroupStreamingIterator.Close`, `tableIteratorRecoveredCloseDiagnostic`, `closeTableIteratorOnceAttempt`, and `closeTableIteratorOnceAttemptWithNestedStats`.
+- [x] Verify a LocalGroup refund diagnostic is exposed as recovered only after the reservation owner is detached and no refund attempt remains pending; pending refunds remain attached and attempt-local.
+- [x] Verify the shared helper removes the exact recovered child diagnostic from a parent's joined Close history while preserving unrelated parent/child causes; completed child diagnostics remain in durable `closeErr`, not the attempt-local return.
+- [x] Recheck the three supplied regressions against the updated checked-in assertions: both final-row tests retain pre-repair diagnostics and require clean Close/closed-Next after successful refund; nested Close requires nil attempt error and preserves the independent completed diagnostic in parent `closeErr`.
+- [ ] Obtain a fresh local test run on exact `main` HEAD `823c9fbaa068cd11ade4cef5d5afbf8f1063d057`: run the three supplied tests first, then adjacent LocalGroup refund, shared Close-helper, Window, Join/Distinct cleanup retry tests, gofmt, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: source/contract audit complete (4/5 checkpoints, 80%); no additional production edit justified without exact-HEAD Go execution. The GitHub editing session cannot run Go tests or gofmt; no pass is claimed.
