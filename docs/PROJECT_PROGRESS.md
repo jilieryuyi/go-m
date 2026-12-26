@@ -4189,3 +4189,10 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Rechecked the current-main output-budget retry tests at HEAD `790d186a79434aa850a4a214728db0975603dca9`; the scoped inner iterator assertion and public Group iterator path are present.
 - Reviewed callback idempotency, retained normalized output, checkpoint release, and schema-cache ownership assertions. No further production edit or extra test file is warranted without a fresh reproducible failure.
 - Exact-head gofmt and Go tests remain pending; no test pass claimed. CI ignored.
+
+
+## 2026-12-26 — Follow-up 79: Group/Equality partial-handoff audit
+
+- Confirmed the designed two-token transfer order and the retry boundary: Group checkpoint reservation may move before nested Equality frame reservation; failed second transfer preserves Equality's original owner and is retried later.
+- Reviewed existing same-file coverage for successful retry, Close after partial transfer, nested child cleanup retry, dual cleanup failures, and pre-transfer cancellation. No new test file or unsupported runtime edit.
+- Local clone remains blocked by DNS resolution for `github.com`; focused/full Go execution and gofmt remain pending. CI ignored.
