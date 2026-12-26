@@ -1,3 +1,12 @@
+## 2026-12-26 — P10-3696: Retry deferred child cleanup at Materialize EOF
+
+- The new temporal conversion failures all surface from `Materialize` after lazy `TransformColumnTypes` iteration reaches EOF. The diagnostic is the typed cleanup-only EOF marker (`child cleanup remains pending`), not a temporal conversion error.
+- Updated `runtime/table_iterator.go`: when Materialize receives that specific marker, it advances one explicit iterator Close retry. If cleanup succeeds, EOF is accepted and the complete snapshot is returned; if retry fails, both diagnostics remain visible. Other Next errors are unchanged.
+- Reused the existing cases in `runtime/temporal_conversion_context_test.go`; no new test file and no weakened assertions.
+- Commit: `a770d0e7a7a03e78f48ff0e2a21d5f043978f48a`.
+- Local Go tests/gofmt cannot be executed from this GitHub-only workspace. The reported 1,449 failures are not treated as verified fixed; focused temporal tests and the full local suite remain required. CI ignored.
+- Status: 3/4 checkpoints (75%); source committed, executable verification pending.
+
 ## 2026-12-26 — P10-3671: Separate active Next-close provenance from persistent retry markers
 
 - The previous marker was overloaded: `closeAttemptedFromNext` is intentionally left set after Next returns so parent wrappers can defer child cleanup. Reading it in a later explicit Close therefore misclassified an explicit retry as Next-triggered (or vice versa).
