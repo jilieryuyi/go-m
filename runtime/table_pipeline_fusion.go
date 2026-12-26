@@ -126,6 +126,17 @@ type filterProjectDistinctTableIterator struct {
 }
 
 
+// tableIteratorCleanupPending reports source, row-checkpoint, callback, and
+// Distinct-index ownership independently of the fused wrapper's closed flag.
+func (it *filterProjectDistinctTableIterator) tableIteratorCleanupPending() bool {
+	if it == nil {
+		return false
+	}
+	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
+	return childPending || childStateErr != nil || it.pendingSourceRowOwned ||
+		len(it.callbackArgumentReservations) > 0 || it.distinct.tableIteratorCleanupPending()
+}
+
 func (it *filterProjectDistinctTableIterator) addOperator(name string, delta TableOperatorStats) {
 	if it.stats != nil {
 		it.stats.addOperatorAtNode(name, it.nodeIDs[name], delta)
@@ -521,6 +532,19 @@ type filterThenProjectDistinctTableIterator struct {
 // The projection is a subset/reordering of that input schema, so the outer
 // Table.Iterate validator must not normalize and charge the same row again.
 func (it *filterThenProjectDistinctTableIterator) tableRowsAlreadyNormalized() {}
+
+// tableIteratorCleanupPending exposes the fused owner's complete retained
+// cleanup state to parent validators. Without this contract, a parent must
+// conservatively treat even a successfully closed fused iterator as pending,
+// producing a synthetic "child cleanup remains pending" error on every retry.
+func (it *filterThenProjectDistinctTableIterator) tableIteratorCleanupPending() bool {
+	if it == nil {
+		return false
+	}
+	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
+	return childPending || childStateErr != nil || it.pendingSourceRowOwned ||
+		len(it.callbackArgumentReservations) > 0 || it.distinct.tableIteratorCleanupPending()
+}
 
 func (it *filterThenProjectDistinctTableIterator) addOperator(name string, delta TableOperatorStats) {
 	if it.stats != nil {
