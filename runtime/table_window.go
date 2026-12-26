@@ -85,8 +85,14 @@ func (it *windowTableIterator) finish(err error) error {
 	}
 	if closeErr != nil {
 		if it.inner == nil {
-			// The child has been detached: its Close failure is complete and
-			// must remain the original error for direct Next callers.
+			// The child has been detached: its Close failure is complete. When
+			// the nested stats snapshot and this attempt describe the same causes,
+			// prefer the Close result cached by the child owner so direct Next
+			// callers receive the original error object rather than a snapshot
+			// wrapper with identical text.
+			if it.closeErr != nil && sameTableIteratorCloseCauses(closeErr, it.closeErr) {
+				return it.closeErr
+			}
 			return closeErr
 		}
 		// A clean source EOF followed by an incomplete child Close is still
