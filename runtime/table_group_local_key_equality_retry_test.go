@@ -44,7 +44,12 @@ func (it *groupRetryKeyIterator) Close() error {
 	return err
 }
 
-func (it *groupRetryKeyIterator) tableIteratorCleanupPending() bool { return false }
+func (it *groupRetryKeyIterator) tableIteratorCleanupPending() bool {
+	// A one-shot Close error models an interrupted cleanup attempt. Keep the
+	// iterator owned until the retry consumes that error; a successful Close
+	// (or a non-retryable fixture) reports completed cleanup.
+	return it.closeErrOnce && it.closeErr != nil
+}
 
 func TestGroupLocalStreamingResumesNestedKeyEqualityAfterCancellation(t *testing.T) {
 	nestedRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
