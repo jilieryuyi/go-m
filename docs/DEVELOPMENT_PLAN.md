@@ -4313,7 +4313,7 @@
 - [x] Extend the existing `runtime/table_materialize_reservation_rollback_test.go` with a NestedJoin regression that observes the same failed rollback token being retried by the outer cleanup stack; no new test file.
 - [ ] Add regressions for all five remaining call-site shapes after the durable handoff is designed; keep them in existing table reservation/operator test files.
 - [ ] Run gofmt, focused tests, adjacent blocking-operator lifecycle tests, and full `go test ./... -json -timeout=300s` on exact main SHA. Go execution unavailable in this GitHub session; do not claim a pass. Ignore CI.
-- Status: 5/8 checkpoints complete (63%); NestedJoin is fixed and all remaining unsafe error paths are mapped. Durable ownership handoff, regressions, and local verification remain.
+- Status: 6/8 checkpoints complete (75%); NestedJoin's first retry and all five remaining unsafe error paths are mapped, and the durable error-owned handoff contract is defined. Implementation, regressions, and local verification remain.
 
 
 ### P10-3598 — 修正包装器 Close 重试回归测试的 child 状态检查（2026-12-26）
