@@ -4866,3 +4866,12 @@
 - [x] Keep all regressions in their existing module test files; no new test file and no speculative runtime behavior change.
 - [ ] Run the three supplied focused tests, adjacent Group/Join retry and ownership tests, gofmt, and full `go test ./... -json -timeout=300s` on the synchronized main checkout. Go execution is unavailable in this GitHub-only session; no pass claimed. Ignore CI.
 - Status: all three reported assertions reconciled in existing tests; local runtime verification pending (5/6 checkpoints, 83%). Test commits: `798cfd1580708f3afec777353dba73a2dff557e0`, `82415ec04be6d12213c808b12329f42be60c0e68`.
+
+
+### P10-3608 follow-up 39 — align nested Group handoff documentation and assertions (2026-12-26)
+
+- [x] Remove the stale P10-1899 test comment that described prefix/partial success (outer token moves before inner rejection); the implementation and test now specify same-owner atomic subtree admission.
+- [x] Convert the first/second nested Group key assertions from quoted `Value.String()` comparisons to semantic `Value.Text()` comparisons, matching the Join/Filter/Group regression test.
+- [x] Re-read `transferTableIteratorRetainedReservations`: it walks the complete live iterator subtree, collects validator/Group/Join and parent-held row reservations, and delegates same-owner-set atomic admission; rejected transfer returns before iterator resumes.
+- [ ] Validate all modified tests with Go on a synchronized main checkout; run gofmt and the full suite. This GitHub-only session cannot execute Go. Do not infer test success and ignore CI.
+- Status: source/comment consistency audit complete; runtime verification pending (3/4 checkpoints, 75%). Test commit: `2f4dd5a9595c5575d1a680cb5635ec476ca9bd1a`.
