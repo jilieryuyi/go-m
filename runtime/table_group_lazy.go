@@ -1326,19 +1326,25 @@ func (it *localGroupStreamingIterator) Close() error {
 	// A child that still owns cleanup keeps its failure attempt-local so a
 	// later retry can succeed; a completed cleanup diagnostic is permanent.
 	if it.inner != nil {
-		preserveNextCloseHandoff := wasNextClose && !wasCloseCallFromNext && it.pendingChildErr == nil
+		preserveNextCloseHandoff := wasNextClose && !wasCloseCallFromNext
 		if preserveNextCloseHandoff {
-			// A Next-triggered Close may publish a boundary without leaving a
-			// retryable child diagnostic. Preserve that one-shot handoff only
-			// when the child now proves cleanup is complete. A child can retain
-			// retryable cleanup without publishing pendingChildErr (for example,
-			// when a composed EOF Close returned an attempt-local source error);
-			// in that case the caller's first explicit Close is the real retry.
+			// LocalGroup may have attempted EOF cleanup while publishing the
+			// final group row. The first caller Close reports that attempt; it
+			// must not immediately retry the same source from this boundary.
+			// Consume the LocalGroup handoff here and leave the retained child
+			// attached. The next explicit Close is the retry boundary.
 			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-			preserveNextCloseHandoff = !pending && stateErr == nil
-		}
-		if preserveNextCloseHandoff {
-			childCleanupErr = errors.Join(childCleanupErr, it.pendingChildErr)
+			if pending || stateErr != nil {
+				childCleanupErr = errors.Join(
+					childCleanupErr,
+					it.pendingChildErr,
+					tableIteratorPendingCloseDiagnostic(it.inner),
+					stateErr,
+					tableIteratorDeferredCleanupError{},
+				)
+			} else {
+				childCleanupErr = errors.Join(childCleanupErr, it.pendingChildErr)
+			}
 		} else if (wasCloseCallFromNext || preserveDescendantNextClose) && hasTableIteratorCloseAttempted(it.inner) {
 			// A descendant may have closed itself while this Next was reaching
 			// EOF or propagating a source error. Do not consume the caller's
