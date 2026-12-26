@@ -7480,3 +7480,10 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Commits: `6d12a384d755f4f7d80775ca200483d13f9aa078` (adapter propagation), `bb18cdbca1915ca8900417a5dad855e0a704a251` (shared probe helper).
 - No new test was added in this pass; the existing Join zero-row-schema regression remains the direct Materialize coverage. Add wrapper-composition regressions and run the focused Join tests plus full local suite on the latest main.
 - Go tests/gofmt are not executable in this GitHub-only environment; CI ignored. No test pass claimed. P10-3725: implementation committed; static inspection complete; executable validation pending (3/4 checkpoints, 75%).
+
+
+## 2026-12-26 — P10-3725 regression coverage
+
+- Added `TestJoinMaterializePreservesRightTailThroughProjection` to the existing Join schema-conformance test file.
+- The regression composes a zero-row left input with a one-row right input, then applies lazy `SelectColumns` before `Materialize`. It checks RightOuter, FullOuter, and RightAnti output rows and values, covering the Transform adapter's pending-output forwarding.
+- Test is committed but not executed in this environment. Run the focused test and the original zero-row Join regression on local main; then run the runtime package and full suite. CI remains ignored.
