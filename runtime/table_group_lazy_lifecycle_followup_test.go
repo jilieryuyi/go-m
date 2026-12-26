@@ -60,8 +60,8 @@ func TestLocalGroupDoesNotPromoteEqualityOnlyRetryToReservationHistory(t *testin
 		t.Fatal("failed to inject retained reservation ledger deficit")
 	}
 	iterator := &localGroupStreamingIterator{
-		candidateEquality: state,
-		resourceContext: reservationContext,
+		candidateEquality:   state,
+		resourceContext:     reservationContext,
 		retainedReservation: reservation,
 	}
 
