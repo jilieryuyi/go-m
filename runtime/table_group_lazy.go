@@ -1343,6 +1343,13 @@ func (it *localGroupStreamingIterator) Close() error {
 	// history. The reservation and Equality are independent owners; a repaired
 	// refund remains attempt-local unless an already-published child diagnostic
 	// was explicitly retained by the earlier Close snapshot.
+	// A refund failure and a retryable child failure published by the same
+	// explicit Close form one recovery sequence. Record that relationship now:
+	// pendingChildErr was empty at the beginning of this first Close, so
+	// classifying only at the next retry boundary loses the historical refund.
+	if reservationCleanupErr != nil && childCleanupErr != nil && !wasCloseCallFromNext {
+		it.reservationRecoveryDiagnosticRequired = true
+	}
 	// Keep only the current refund attempt here. A successful retry must
 	// clear the pending diagnostic while preserving completed child-close
 	// diagnostics in closeErr.
