@@ -214,13 +214,12 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				// cleanup explicitly instead of making this diagnostic terminal.
 				var cleanupOnlyErr joinCleanupOnlyError
 				if errors.As(err, &cleanupOnlyErr) {
-					// Cleanup-only EOF already publishes a deferred cleanup boundary.
-					// Do not require optional Close-attempt provenance: the fused
-					// owner retains the child, lets the caller consume this handoff,
-					// and retries the child on the following explicit Close.
-					if hasTableIteratorCloseAttempted(it.inner) {
-						it.skipChildCloseOnce = true
-					}
+					// Cleanup-only EOF is itself a published cleanup boundary.
+					// The first caller-driven Close consumes that handoff; the next
+					// explicit Close retries the retained child. Do not infer this
+					// boundary from optional child Close-attempt provenance: some
+					// cleanup-state owners publish the handoff without that marker.
+					it.skipChildCloseOnce = true
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
@@ -616,13 +615,12 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 				// cleanup boundary instead of passing this through fail().
 				var cleanupOnlyErr joinCleanupOnlyError
 				if errors.As(err, &cleanupOnlyErr) {
-					// Cleanup-only EOF already publishes a deferred cleanup boundary.
-					// Do not require optional Close-attempt provenance: the fused
-					// owner retains the child, lets the caller consume this handoff,
-					// and retries the child on the following explicit Close.
-					if hasTableIteratorCloseAttempted(it.inner) {
-						it.skipChildCloseOnce = true
-					}
+					// Cleanup-only EOF is itself a published cleanup boundary.
+					// The first caller-driven Close consumes that handoff; the next
+					// explicit Close retries the retained child. Do not infer this
+					// boundary from optional child Close-attempt provenance: some
+					// cleanup-state owners publish the handoff without that marker.
+					it.skipChildCloseOnce = true
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
