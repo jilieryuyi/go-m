@@ -1164,6 +1164,10 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 	// Keep this retry ahead of the ordinary output loop so right-tail and
 	// zero-tail joins share the same one-attempt-per-demand behavior.
 	if it.leftDone && it.left != nil && it.pendingChildErr != nil {
+		// This is the retry boundary reached before loadLeft's leftDone
+		// branch. Clear stale Next-triggered deferrals here as well, otherwise
+		// the retained child can repeatedly report pending without advancing.
+		clearTableIteratorCloseAttemptedFromNext(it.left)
 		attemptErr := closeTableIteratorOnceAttempt(&it.left, &it.closeErr)
 		if attemptErr != nil {
 			it.pendingChildErr = attemptErr
