@@ -526,3 +526,13 @@ The latest regression showed that the first explicit Close after a cleanup-only 
 Updated `validatingTableIterator.Close` to make the first explicit Close acknowledge its own published handoff only: it clears its local one-shot marker while preserving `pendingChildErr` and does not re-enter the child. The following explicit Close is the fresh retry boundary; the existing pre-Close provenance clearing lets it advance the retained descendant cleanup owner.
 
 Commit: `364c54607bf2db45970e4e1a11e985ce68d7f468`. P10-3777 is 3/5 (60%). This interface cannot execute gofmt or Go tests. The reported focused tests and full local suite remain outstanding. CI is ignored; no test pass is claimed.
+
+
+
+## 2026-12-27 — P10-3778: Reconcile latest EOF cleanup retry reports with current main
+
+Refreshed the authoritative remote snapshot at `826d6317e3e8a4ffb829b69d330ef1b7f125eace`. The source history now includes the successive fixes for fused cleanup-only EOF retry boundaries, nested Validator handoffs, the Validator's first explicit EOF handoff, and descendant EOF handoff advancement on explicit Close (commit `4c055f7115c3aa7c537392796ab2265c8badd537`).
+
+Static inspection confirms both fused Filter/Project/Distinct Close implementations use the same retained-child retry protocol. The Validator now marks Next-triggered Close provenance before entering Close and clears descendant provenance on a later explicit retry when required. Existing regression tests remain grouped in the existing runtime test file; no new test file was created.
+
+The reported local 284-failure run is not yet attributable to this remote snapshot because its local HEAD and complete first failing stack/output are not available here. Next: reconcile local HEAD/origin HEAD and worktree status, then reproduce the first deterministic failure at the exact current main revision before making another lifecycle change. This GitHub editing interface cannot run gofmt or Go tests; no local validation pass is claimed. CI remains ignored.
