@@ -6148,3 +6148,13 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - Current main at investigation start: `3fb09744d6c52803613689f20e71d0178dad2964`; no runtime code changed in this investigation.
 - Test/documentation commit for the preceding Distinct assertion correction: `3fb09744d6c52803613689f20e71d0178dad2964`.
 - Go tests/gofmt unavailable in this GitHub-only session; no pass claimed. CI ignored.
+
+
+## 2026-12-26 continuation — atomic StreamJoin handoff regression
+
+- Latest supplied failure set includes a StreamJoin partial-handoff expectation mismatch. Current implementation deliberately transfers the full retained-token set atomically: it locks/deduplicates tokens, preflights aggregate bytes by source owner, invokes one `transferBytesFromMany`, and changes token owners only after that succeeds.
+- The existing regression had expected a partial 32-byte build-token transfer into a destination limited to 40 bytes, despite the full token set totaling 96 bytes. Corrected the existing test to require source=32/destination=0 after rejection, then retain the successful 96-byte retry assertions. No runtime behavior was changed.
+- The reported Distinct failure still references the old `Bytes()==0` expectation; current main already checks identity-preserving token transfer and the new owner. This is evidence the test output came from a stale/different worktree.
+- The SelectRows failure still does not match the current checked-in test body (current retry budget is one Value slot and source rows are pre-normalized); exact failing HEAD/test source remains necessary before changing runtime code.
+- Test change commit: `e5d466289fef1d989c1b73f8ee5909b85cf9babb`.
+- Go tests/gofmt unavailable in this GitHub-only session; no pass claimed. CI ignored.
