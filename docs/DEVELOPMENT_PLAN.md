@@ -5,7 +5,7 @@
 - [x] During LocalGroup child Close retry, remove the terminal operation error already returned by Next from both pending and completed child-close diagnostics, without suppressing independent cleanup failures.
 - [x] Treat a pending nested Equality as a sibling cleanup owner when classifying a refund recovery; a successful retry of both owners must not replay the refund failure.
 - [ ] Run the three reported regressions plus adjacent Group/Distinct retry tests and the full Go suite on the exact updated main SHA. Keep tests in existing module files; ignore CI.
-- Status: 3/4 checkpoints (75%). Source correction committed; Go execution/gofmt unavailable in this GitHub-only session. No test pass claimed.
+- Status: 4/5 checkpoints (80%). Source correction committed; Go execution/gofmt unavailable in this GitHub-only session. No test pass claimed.
 
 ### P10-3680 — Retry Group child cleanup on the first explicit Close (2026-12-26)
 
