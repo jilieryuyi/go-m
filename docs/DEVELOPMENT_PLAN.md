@@ -4845,3 +4845,13 @@
 - [x] Confirm the focused regression remains colocated in the existing Group lifecycle test file; no new test file and no speculative production change.
 - [ ] Obtain the exact newest local failure text and synchronize the local checkout to remote main before changing behavior; then run this test, the adjacent partial-transfer/Group Close retry tests, gofmt, and full `go test ./... -json -timeout=300s`. Go execution is unavailable in this GitHub-only session; no runtime or formatting pass is claimed. Ignore CI.
 - Status: current-main test and implementation re-audit complete; exact failing assertion and local runtime verification remain outstanding (4/5 checkpoints, 80%). Base HEAD inspected: `b4b3dd7d792554cc367b971c53f067f31567b45a`.
+
+
+### P10-3608 follow-up 37 — audit partial nested handoff and Close retry coverage (2026-12-26)
+
+- [x] Re-read `TestThreeNestedLocalGroupsRecoverFromPartialBudgetTransfer` in the existing `runtime/table_group_nested_close_lifecycle_test.go`: it verifies outer token admission, middle-layer rejection without ownership mutation, recovery into a fresh context, and complete cleanup.
+- [x] Re-read `TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure`: it injects aggregate-ledger deficit, verifies nested ownership links survive failed Close, restores the ledger, and verifies repeated Close refunds all Group/schema reservations while closing the leaf source exactly once.
+- [x] Re-read `TestThreeNestedLocalGroupsReleaseIndependentOwnersAroundRefundFailure` and adjacent lifecycle cases; retain all same-module cases in the existing file.
+- [x] Inspect `transferTableIteratorRetainedReservations` and `validatingTableIterator.next`: the transfer walk intentionally excludes LocalGroup-root schema cache, previously rejected schema token, and normalized pending-row schema cache; pending row tokens remain independently transferable. No production change is justified without a reproducible mismatch.
+- [ ] Synchronize local checkout and run the focused nested Group lifecycle tests, gofmt, and full Go suite; capture the exact failing assertion if any. This session has no Go execution environment, so no test pass is claimed. Ignore CI.
+- Status: source/test coverage audit complete; runtime validation pending (4/5 checkpoints, 80%). Main source inspected: test blob `6a83a51e5f9df7cabea8dff738273e7f34ebc13d`, implementation blob `d3cdd6b770240569bc38de11d2482bc2b97fbfe1`, validator blob `e7ac1e54433e84f801b1342b344016059c754b0c`.
