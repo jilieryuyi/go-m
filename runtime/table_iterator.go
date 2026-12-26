@@ -1331,11 +1331,11 @@ func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
 	return ok && owner.tableIteratorCloseAttempted()
 }
 
-// clearTableIteratorCloseAttemptedFromNext starts a new explicit cleanup
-// attempt throughout an owned iterator chain. A Next-triggered Close has
-// already consumed its one-shot child deferral before publishing this marker;
-// leaving descendant markers set makes each ancestor defer the same explicit
-// retry again, so retained reservations are never reached.
+// clearTableIteratorCloseAttemptedFromNext advances an owned iterator chain
+// to its next explicit cleanup boundary. Semantic owners retain their marker
+// through the first caller Close after terminal Next, then clear it when an
+// ancestor begins the following explicit retry so the actual child cleanup
+// is reached exactly once.
 func clearTableIteratorCloseAttemptedFromNext(iterator TableRowIterator) {
 	if iterator == nil { return }
 	switch it := iterator.(type) {
