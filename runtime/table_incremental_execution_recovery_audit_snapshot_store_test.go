@@ -83,7 +83,8 @@ func TestFileStoreAuditSnapshotRejectsDifferentContentForExistingDigest(t *testi
 	// Keep the report structurally valid while changing content under the
 	// same immutable digest; otherwise validation rejects it before the
 	// existing-digest conflict check is reached.
-	conflicting.Tasks[0].OperationKeys[len(conflicting.Tasks[0].OperationKeys)-1] = "zz-conflicting-operation"
+	last := len(conflicting.Tasks[0].OperationKeys) - 1
+	conflicting.Tasks[0].OperationKeys[last] += "!"
 	if err := store.SaveAuditSnapshot(conflicting); err == nil || !strings.Contains(err.Error(), "different content") {
 		t.Fatalf("conflicting digest save error = %v", err)
 	}
