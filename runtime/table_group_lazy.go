@@ -432,11 +432,11 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 			result = nil
 		}
 	}()
-	// cloneTableColumns copies the outer TableColumn slice while semantic
-	// Type descriptors are immutable shared references. Charge only the
-	// independently owned outer column slots here; charging the reachable
-	// semantic graph would double-count storage that this plan does not clone.
-	if err := inputSchemaReservation.ReserveSchema(int64(len(t.columns)), "Table.GroupLocalStreaming input schema snapshot"); err != nil { return nil, err }
+	// The captured input schema remains live for the lifetime of the streaming
+	// plan, including its semantic type descriptors. Charge the complete
+	// deterministic schema snapshot before cloning/publishing it, just like
+	// other operators that retain an independent TableColumn schema.
+	if err := reserveTableColumnsSchema(inputSchemaReservation, t.columns, "Table.GroupLocalStreaming input schema snapshot"); err != nil { return nil, err }
 	inputColumns := cloneTableColumns(t.columns)
 	if err := context.HostContext().Err(); err != nil { return nil, err }
 	seen := make(map[string]struct{}, len(keys)+len(aggregations))
