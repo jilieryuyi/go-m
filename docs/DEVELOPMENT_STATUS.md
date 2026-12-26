@@ -1,3 +1,13 @@
+## 2026-12-27 — P10-3741: Unknown Close provenance and fused first-retry boundary
+
+- Latest user run still showed fused Distinct first explicit Close returning nil, plus a regression where `finish(nil)` immediately closed a child that exposed pending ownership but no Close-attempt marker.
+- Added tri-state `tableIteratorCloseAttemptState`: explicit false provenance permits the first Close; absent provenance is unknown. At clean EOF, a pending child with unknown provenance is retained and receives a synthetic retryable diagnostic instead of a possibly duplicate Close. Nested validating wrappers now propagate unknown provenance rather than converting it into authoritative false.
+- Both fused Filter/Project/Distinct Close methods now consume the first explicit EOF Close as a deferral boundary, preserving the child and diagnostic; the following explicit Close reaches the retained child. This removes the prior behavior that treated the first caller Close as the retry itself.
+- Commits: `0186cf4322480b3097f6ed778d72818ee22ef0cb` (tri-state pending child ownership), `8a1d449984c8a7fb3ee95a55049327ab54b51558` (fused first-close deferral), `9be768cd602580166df2f8efea528f623e69b354` (propagate unknown provenance through nested wrappers).
+- No local Go tests executed; CI ignored. User-side regression verification remains pending.
+
+---
+
 ## 2026-12-27 — P10-3740: Preserve the first explicit EOF Close boundary
 
 - Follow-up trace of `TestFusedDistinctEOFRetryReachesNestedValidatingSource` found that `validatingTableIterator.Close` eagerly cleared its own and all descendant Next-close deferral markers when `closeAttemptedFromNext` was set. That caused the first caller-issued Close to reach the leaf immediately; a fused wrapper could then return nil after the leaf's Close returned nil while ownership remained pending.
