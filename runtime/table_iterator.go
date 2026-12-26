@@ -181,6 +181,21 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 		}
 	}
 	var visit func(TableRowIterator)
+	var visitEquality func(*valueEqualityState)
+	visitEquality = func(state *valueEqualityState) {
+		if state == nil { return }
+		add(state.pendingReservation)
+		// A structural equality frame can own live nested table cursors.
+		// Those cursors may themselves retain validator, callback, and
+		// operator reservations while the parent retries the comparison.
+		// Include both branches in the same atomic handoff as the equality
+		// stack token; otherwise a partial migration can strand child charges.
+		for index := range state.pending {
+			pair := &state.pending[index]
+			visit(pair.leftTableIterator)
+			visit(pair.rightTableIterator)
+		}
+	}
 	visit = func(current TableRowIterator) {
 		switch it := current.(type) {
 		case *validatingTableIterator:
@@ -277,7 +292,7 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			// parent-held child row cannot strand the Group charge in its old
 			// EvaluationContext.
 			add(it.retainedReservation)
-			if it.candidateEquality != nil { add(it.candidateEquality.pendingReservation) }
+			visitEquality(it.candidateEquality)
 			visit(it.inner)
 		case *filterThenProjectDistinctTableIterator:
 			// The fused Filter callback tuples and Distinct comparer tuples
@@ -285,7 +300,7 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			addAll(it.callbackArgumentReservations)
 			add(it.distinct.resourceReservation)
 			addAll(it.distinct.callbackArgumentReservations)
-			if it.distinct.pendingEquality != nil { add(it.distinct.pendingEquality.pendingReservation) }
+			visitEquality(it.distinct.pendingEquality)
 			visit(it.inner)
 		case *filterProjectDistinctTableIterator:
 			// Keep the fused Filter callback tuples with the same checkpoint
@@ -293,16 +308,16 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			addAll(it.callbackArgumentReservations)
 			add(it.distinct.resourceReservation)
 			addAll(it.distinct.callbackArgumentReservations)
-			if it.distinct.pendingEquality != nil { add(it.distinct.pendingEquality.pendingReservation) }
+			visitEquality(it.distinct.pendingEquality)
 			visit(it.inner)
 		case *projectDistinctTableIterator:
 			add(it.distinct.resourceReservation)
-			if it.distinct.pendingEquality != nil { add(it.distinct.pendingEquality.pendingReservation) }
+			visitEquality(it.distinct.pendingEquality)
 			addAll(it.distinct.callbackArgumentReservations)
 			visit(it.inner)
 		case *distinctTableIterator:
 			add(it.resourceReservation)
-			if it.pendingEquality != nil { add(it.pendingEquality.pendingReservation) }
+			visitEquality(it.pendingEquality)
 			addAll(it.callbackArgumentReservations)
 			visit(it.inner)
 		case *streamJoinIterator:
@@ -319,7 +334,7 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			add(it.outputReservation)
 			add(it.publishedOutputReservation)
 			add(it.returnedOutputReservation)
-			if it.pendingEquality != nil { add(it.pendingEquality.pendingReservation) }
+			visitEquality(it.pendingEquality)
 			visit(it.left)
 		}
 	}
