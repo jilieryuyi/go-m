@@ -1202,12 +1202,16 @@ func (it *localGroupStreamingIterator) Close() error {
 	var childCleanupErr error
 	if it.candidateEquality != nil {
 		equalityCleanupErr = it.candidateEquality.Close()
+		// Equality can complete one nested cursor with a durable diagnostic
+		// while retaining a different cursor for retry. Capture that completed
+		// diagnostic before deciding whether the Equality state stays attached.
+		completedEqualityDiagnosticPending = equalityCleanupErr != nil ||
+			it.candidateEquality.cleanupErr != nil || it.candidateEquality.terminalErr != nil
 		if !it.candidateEquality.hasPendingCleanup() {
 			// Completed nested iterator diagnostics survive alongside sibling
 			// retryable cleanup. Close() returns only the current attempt error,
 			// while cleanupErr/terminalErr retain already-completed failures.
 			completedEqualityErr := errors.Join(equalityCleanupErr, it.candidateEquality.cleanupErr, it.candidateEquality.terminalErr)
-			completedEqualityDiagnosticPending = completedEqualityErr != nil
 			it.candidateEquality = nil
 			it.closeErr = appendTableIteratorCloseError(it.closeErr, completedEqualityErr)
 			equalityCleanupErr = nil
