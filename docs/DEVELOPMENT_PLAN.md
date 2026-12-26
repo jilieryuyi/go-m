@@ -1525,9 +1525,10 @@
 - [x] 按当前回归契约修复 LastN EOF 传播：`finish(nil)` 返回 `Close()` 的 cleanup error，不再吞掉源迭代器 Close failure；真实 read error 仍优先返回，不被 cleanup error 覆盖。
 - [x] 在 `statsTableIterator.Next` 的 EOF 边界检查嵌套 cleanup owner；若 inner wrapper 把 LastN 的 pending source Close error 延后到 stats/Close 状态，仍将其作为 EOF 的 Next error 返回，并用同一 nested stats traversal 填充 CloseError。
 - [x] 修正 stats EOF 检查时序：先执行最终 `inner.Close()` 尝试，再读取嵌套 cleanup owner，并在 `recordNext` 前把该 Close failure 作为 EOF 的 Next error 记录；避免 CloseError 已捕获但 Next 仍报告 clean EOF。
+- [x] 补齐 stats nested cleanup traversal 对 `distinctTableIterator` 与 `projectDistinctTableIterator` 的覆盖，纳入两者独立的 `closeErr`、`pendingChildErr` 及 Distinct `resourceReleaseErr`；在既有 `table_stats_test.go` 添加对应错误链回归断言。
 - [ ] 本地运行 Window 组合管线与 LastN pending-child 测试，确认 CloseError 精确等于 source close cause，LastError 保持原错误链，且 retryable cleanup 所有权不丢失。
 - [ ] 运行 Window Close/EOF 两个定向测试与相关 stats close-error 测试，再执行 Runtime 和全仓测试；忽略 CI。
-- 状态：11/13（84.6%）。Window 与 LastN 的 pendingChildErr 均已纳入统计提取；LastN EOF cleanup-only 与真实 read error 分离，并对多层重复 Close cause 去重，尚待本地验证。
+- 状态：12/14（85.7%）。Window 与 LastN 的 pendingChildErr 均已纳入统计提取；LastN EOF cleanup-only 与真实 read error 分离，并对多层重复 Close cause 去重，尚待本地验证。
 
 
 #### P10-3526 — Lazy RenameColumns 失败退款与跨层 reservation 归属（2026-12-26）
