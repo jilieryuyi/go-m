@@ -6899,3 +6899,12 @@ The latest remote source at the reported line contained `_, ok = ...` (assignmen
 - Tests remain grouped in `runtime/table_group_lazy_lifecycle_followup_test.go`; no new test file.
 - Validation: Go tests and gofmt not run (no local checkout/executable in this session). CI ignored; no pass claimed.
 - Workstream P10-3608 follow-up 138: 4/6 checkpoints (66.7%). Whole-project estimate unchanged; no new conformance evidence warrants revising it.
+
+
+## 2026-12-26 — P10-3608 follow-up 139: repaired LocalGroup refund history
+
+- Fixed `localGroupStreamingIterator.Close`: after a retained reservation is successfully released, its historical retryable refund failure is no longer returned merely because the source has not reached EOF. Pending ownership/current refund failures remain visible; completed nested child diagnostics remain permanent.
+- Root cause covered the three supplied failures: nested Equality + Group refund after partial handoff, active-group refund retry, and the LocalGroup branch of historical Close diagnostics.
+- Existing grouped tests reused; no new test files. Runtime commit: `6f6ab15d4864a6fe1481897cb4803544dd5d1d2b`.
+- Go tests and gofmt not run in this GitHub-only session. CI ignored; no pass claimed.
+- P10-3608 follow-up 139: 4/5 checkpoints (80%); executable validation pending.
