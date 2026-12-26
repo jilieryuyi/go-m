@@ -4272,3 +4272,9 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 
 - Fixed the recovered reservation diagnostic predicate: successful retry clears the current attempt error, so that field cannot be part of the predicate for preserving historical recovery status.
 - Expanded the existing GroupLazy lifecycle failure message to identify the exact retained reference and cleanup state. Runtime verification is pending; no test pass claimed. CI ignored.
+
+
+## 2026-12-26 — Lifecycle state audit
+
+- Confirmed statically that the LocalGroup recovered diagnostic now survives a successful refund retry, and GroupLazy's completed-child Close path detaches the child and clears plan references. The expanded test failure message will distinguish a stale test result from a remaining ownership bug.
+- Latest targeted runtime results are still needed. Go tests and gofmt have not been run in this environment; no pass claimed. CI ignored.
