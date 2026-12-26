@@ -5634,3 +5634,14 @@
 - [x] Inspect existing regressions in `table_iterator_test.go`, `table_stats_test.go`, and `table_window_test.go`; the LocalGroup retry matrix already covers Distinct variants and LocalGroup, and the Close-helper/Window tests assert non-duplicated stable diagnostics.
 - [ ] Run the targeted runtime regressions and full `go test ./... -json -timeout=300s`, plus gofmt, against the exact latest `main` SHA. Ignore CI.
 - Status: source-level call-site audit completed. No additional runtime change was justified by the current source; Go compilation and tests remain unverified in this GitHub-only session.
+
+
+
+### P10-3608 follow-up 119 — Verify current refund retry and shared Close ownership (2026-12-26)
+
+- [x] Re-fetch current `main` source and verify `localGroupStreamingIterator.Next` passes exactly four arguments to `aggregateTableIteratorClosedResult`; reservation diagnostics are grouped into `localErr`.
+- [x] Review `localGroupStreamingIterator.Close` end-to-end: failed refund retains the reservation and records attempt/history diagnostics; a successful retry clears current reservation ownership and suppresses recovered refund history from subsequent closed-`Next`/Close aggregation.
+- [x] Review the shared child-close primitive and its direct callers (including Distinct and record-list ownership) alongside the nested-stats wrapper. Retryable child errors remain attempt-local; completed child diagnostics are cached; recovered LocalGroup refund diagnostics are filtered when ownership is detached.
+- [x] Confirm the existing `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics` matrix covers Distinct, Project-Distinct, Filter-Project-Distinct, Filter-Then-Project-Distinct, and LocalGroup, including repaired refund followed by closed `Next`.
+- [ ] Run the targeted regression set, full `go test ./... -json -timeout=300s`, and gofmt against the fetched `main`; ignore CI.
+- Status: source review completed with no further runtime edit justified. Go compiler/test execution is unavailable in this GitHub-only session.
