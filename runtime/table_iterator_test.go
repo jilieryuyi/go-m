@@ -275,6 +275,10 @@ func (it *p103704NilClosePendingIterator) tableIteratorCleanupPending() bool {
 	return it.pending
 }
 
+// Explicitly report that no Close has yet been attempted: pending ownership
+// alone must not suppress the first EOF Close boundary.
+func (*p103704NilClosePendingIterator) tableIteratorCloseAttempted() bool { return false }
+
 func TestRetryTableIteratorEOFCleanupAdvancesFusedCloseDeferral(t *testing.T) {
 	builders := []struct {
 		name  string
