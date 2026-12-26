@@ -396,10 +396,13 @@ func (it *expandTableColumnIterator) finishCleanup(err error) error {
 	// apply this drain to arbitrary Close failures: those remain caller-retryable
 	// and retain their original diagnostics.
 	var cleanupOnlyErr joinCleanupOnlyError
-	if errors.As(err, &cleanupOnlyErr) {
+	if errors.As(err, &cleanupOnlyErr) || errors.Is(err, ErrTableRetainedResourceCleanup) {
 		const maxNestedEOFCleanupRetries = 64
 		var retryErr error
 		for attempt := 0; attempt < maxNestedEOFCleanupRetries; attempt++ {
+			// Each Close is a distinct retry boundary. Clear Next-triggered
+			// deferrals throughout the nested chain before asking it to close.
+			clearTableIteratorCloseAttemptedFromNext(it)
 			retryErr = it.Close()
 			pending, stateErr := tableIteratorCleanupPendingSafely(it)
 			if stateErr != nil {
