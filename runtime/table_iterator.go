@@ -1112,6 +1112,15 @@ func (it *validatingTableIterator) deferChildCloseAfterAttempt(err error) {
 	if it.pendingChildErr != nil || it.inner == nil {
 		return
 	}
+	// Semantic owners publish and consume their own retry boundary. Copying
+	// that provenance into this validator creates two sequential skip markers:
+	// the public Close first consumes the validator marker, then a later Close
+	// consumes the semantic owner's marker, delaying the actual source retry
+	// by one caller attempt. Leave the handoff with its authoritative owner.
+	switch it.inner.(type) {
+	case *filterThenProjectDistinctTableIterator, *filterProjectDistinctTableIterator, *localGroupStreamingIterator:
+		return
+	}
 	attempted, _ := tableIteratorCloseAttemptState(it.inner)
 	// Only positive Close-attempt provenance can defer this wrapper's
 	// child Close. Unknown or negative provenance plus pending cleanup state
