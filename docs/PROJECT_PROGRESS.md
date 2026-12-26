@@ -4,7 +4,7 @@
 - [x] Separate direct Close results from parent-side recovery metadata. LocalGroup, standalone Distinct, ProjectDistinct, and both fused Distinct wrappers now return only the current cleanup attempt plus completed independent diagnostics; reservation recovery history and stable markers remain exposed through the dedicated parent-facing hooks.
 - [x] Reuse the existing `TestGroupClosePreservesCompletedEqualityDiagnosticAlongsideReservationRetry`, `TestDistinctIteratorCloseJoinsAndRetriesIndependentCleanup`, and `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics` in their existing module test files. No new test file.
 - [ ] Run the focused Group/Distinct retry matrix, adjacent parent-detachment/recovered-diagnostic tests, and full `go test ./... -json -timeout=300s`; ignore CI.
-- Status: 3/4 checkpoints complete (75%). Source/test changes prepared on `main`; executable Go validation is not available through the GitHub-only workspace. No test-pass claim.
+- Status: 3/4 checkpoints complete (75%). Runtime and existing-test changes are committed on `main`; executable Go validation is not available through the GitHub-only workspace. No test-pass claim.
 
 ## 2026-12-26 — P10-3647: Verify fused Distinct recovery classification parity
 
