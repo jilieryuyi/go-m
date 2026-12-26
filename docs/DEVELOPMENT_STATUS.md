@@ -5961,3 +5961,9 @@ The previous report repeated `undefined: tableIteratorCloseAttempted` even thoug
 - `runtime/table_iterator.go`：`validatingTableIterator.finish` 之前把 child 已经组合的 Next+Close aggregate 整体写入 `terminalErr`。随后 stats 用 stable terminal cause 剥离 CloseError 时可能把独立 close cause 一并去掉。现在在 Close/detach child 前，从 `tableIteratorStableTerminalError(it.inner)` 捕获 innermost read cause，仅在不存在时回退到 `err`。提交 `2632442e`。
 - 对 normalized schema reservation 测试重新静态走查：初次 `origin` row-budget pause 时 index 和 row token 都在 origin；在无 transfer failure 的后续 destination handoff 中，walker 应把二者放入同一个 owner group 原子转移。现有 main 代码的静态控制流无法解释用户仍见失败，可能是本地未同步或运行了不同 HEAD；在取得 `git rev-parse HEAD` 前不再猜测性修改 transfer 语义。
 - 本轮未运行 Go tests/gofmt/race/vet；adaptive Windows gate 的实现只保证同进程互斥，不等于跨进程 gate。CI 忽略。
+
+## 2026-12-26 continuation — SelectColumns physical attribution ambiguity
+
+- Extended the colocated regression in runtime/table_stats_test.go: a single SelectColumns logical node maps exactly to the Project physical adapter; a nested plan with two SelectColumns nodes must report ambiguous, preserve both candidate IDs, and summarize Project as ambiguous rather than choosing by traversal order.
+- No production behavior changed and no test file was added. Commit: ef717a87e715142917056f7407a8702ec2662bb9.
+- Updated DEVELOPMENT_PLAN.md as P10-3548 (3/4 checkpoints, 75%). Local gofmt and Go tests have not been executed in this GitHub-only workspace; CI is ignored.
