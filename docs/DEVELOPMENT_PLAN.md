@@ -420,3 +420,12 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run `TestLocalStreamingGroupPublishesFinalGroupBeforeJoinEOFCloseFailure` and adjacent LocalGroup/Join EOF cleanup tests from latest main; verify the probe Close count remains exactly one and the final group is returned first.
 - [ ] Re-run nested Validator deferred EOF retry and both Fused Distinct cleanup-only EOF subtests; then run `gofmt` and full `go test ./... -json -timeout=300s` locally. Ignore CI and report only executed tests.
 - Progress: 3/5 checkpoints (60%); provenance and Group propagation changes committed, local execution outstanding. No test pass is claimed.
+
+
+### P10-3765 — Preserve fused cleanup-only EOF handoffs before transient classification (2026-12-27)
+
+- [x] Compare the two reported Fused Distinct failures with the current main implementation. Both fusion orders already publish an unconditional one-shot owner handoff when clean EOF leaves descendant cleanup pending; the reported `skip=false` state is inconsistent with that current branch and indicates the test must be rerun against the exact latest main revision.
+- [x] Fix the independently reachable cleanup-only error path: classify `joinCleanupOnlyError` before `isTransientEvaluationError` in both fused Next implementations. The broad transient retained-resource check must not bypass publication of `skipChildCloseOnce` and `pendingChildErr` for a cleanup-only EOF diagnostic.
+- [ ] Re-run `TestFusedDistinctIteratorsDoNotPromoteCleanupOnlyEOFToTerminalFailure` and `TestRandomizedFilterThenProjectDistinctPreservesDeferredEOFCleanupOnly` against the latest main HEAD. Confirm both fusion orders preserve the handoff with and without child Close-attempt provenance.
+- [ ] Run adjacent fused Close retry / EOF tests, then `gofmt` and full `go test ./... -json -timeout=300s` locally. No local test execution or pass is claimed in this commit.
+- Progress: 2/4 checkpoints (50%); classification-order fix committed, regression verification outstanding.
