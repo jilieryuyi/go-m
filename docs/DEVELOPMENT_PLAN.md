@@ -1661,3 +1661,14 @@
 - [x] 修改为仅在 child 已 detach（cleanup attempt 已完成）时提升 nested CloseError snapshot；child 仍 attached 时保留 attempt-local 错误，由下一次 Close 重算并清除。
 - [ ] 在用户同步的最新 main 上运行 `TestJoinDistinctGroupCloseRetriesAllReservationRefunds`、相关 nested Close retry 用例及 `go test ./... -json -timeout=300s`，确认错误清除且无回归。
 - 状态：3/4（75%）；生产修复已提交，等待本地 Go 验证。
+
+
+#### P10-3536 — Pinpoint validating root schema reservation handoff accounting（2026-12-26）
+
+- [x] 对照 TestValidatingIteratorTransfersSchemaReservationAcrossContexts 与当前 validatingTableIterator.next：一列 normalized row 应为 88 bytes，root validator 的 iterator-owned schema index 应额外持有 64 bytes；第二次 Next 切换 context 时，必须迁移同一个 schema token，而不是复制/重建 token。
+- [x] 静态核对 transferTableIteratorRetainedReservations：root validatingTableIterator.indexReservation 已纳入 token 集合；public row reservation 在发布时 Detach，不应随 cursor handoff 迁移。
+- [x] 在现有 runtime/table_iterator_test.go 加强同一个回归用例：首次 Next 精确断言 88+64 bytes、schema token owner/identity；第二次 Next 精确断言 token identity 不变且 owner 转至第二 context，同时核对两侧余额。未新增测试文件。提交：a49e9727。
+- [ ] 在精确同步的 main 上运行 TestValidatingIteratorTransfersSchemaReservationAcrossContexts 与 TestValidatingIteratorRetriesRejectedPendingRowTransfer，收集新的 token identity/owner/bytes 诊断；确认失败点是首次 schema index 建立、handoff 迁移，还是 row 计费。
+- [ ] 若定向用例复现，依据新的精确断言定位唯一生产路径后再修改；不得放宽 88-byte public row 或 64-byte schema reservation 契约。
+- [ ] 运行相邻 validating iterator reservation/retry 测试、Runtime 全量与 go test ./... -json -timeout=300s；只记录本地结果，忽略 CI。
+- 状态：3/6（50%）。root token 的静态路径已确认，测试已增强到 token identity 与精确余额级别；当前 GitHub-only 环境不能执行 Go 测试，生产根因仍待最新本地诊断确认。
