@@ -425,10 +425,15 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		// its iterator; retry the row release before child Close next time.
 		it.skipChildCloseOnce = false
 		it.pendingChildErr = sourceRowErr
-	} else {
-		// Close is a distinct caller-owned cleanup boundary. Consume any
-		// Next-published handoff marker, then retry the retained child now.
+	} else if it.skipChildCloseOnce {
+		// Next already published this cleanup boundary to the caller. The
+		// first explicit Close consumes that handoff without re-entering the
+		// child; a subsequent Close is the retry attempt.
 		it.skipChildCloseOnce = false
+		if it.pendingChildErr == nil {
+			it.pendingChildErr = tableIteratorDeferredCleanupError{}
+		}
+	} else {
 		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	}
 
@@ -790,10 +795,15 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		// its iterator; retry the row release before child Close next time.
 		it.skipChildCloseOnce = false
 		it.pendingChildErr = sourceRowErr
-	} else {
-		// Close is a distinct caller-owned cleanup boundary. Consume any
-		// Next-published handoff marker, then retry the retained child now.
+	} else if it.skipChildCloseOnce {
+		// Next already published this cleanup boundary to the caller. The
+		// first explicit Close consumes that handoff without re-entering the
+		// child; a subsequent Close is the retry attempt.
 		it.skipChildCloseOnce = false
+		if it.pendingChildErr == nil {
+			it.pendingChildErr = tableIteratorDeferredCleanupError{}
+		}
+	} else {
 		it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	}
 
