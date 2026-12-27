@@ -10,6 +10,22 @@ import (
 // Table -> nested Table -> List adapter chain. Each Next call uses a fresh
 // EvaluationContext, so retained cursor charges must follow the active
 // consumer while emitted rows remain charged to the context that received them.
+func assertNestedListExpandTableStageReadable(t *testing.T, table *Table) {
+	t.Helper()
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatalf("ExpandTable stage Iterate: %v", err)
+	}
+	row, ok, nextErr := iterator.Next(NewEvaluationContext())
+	closeErr := invokeTableIteratorClose(iterator)
+	if nextErr != nil || !ok {
+		t.Fatalf("ExpandTable stage Next=(row=%v, hasRow=%v, err=%v), Close=%v; want one row", row, ok, nextErr, closeErr)
+	}
+	if closeErr != nil {
+		t.Fatalf("ExpandTable stage Close: %v", closeErr)
+	}
+}
+
 func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T) {
 	generator := &listGeneratorData{}
 	generatorCalls := 0
@@ -56,6 +72,7 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 	if !ok {
 		t.Fatal("Table.ExpandTableColumn did not return a table")
 	}
+	assertNestedListExpandTableStageReadable(t, expandedTable)
 	expandedListValue, err := tableExpandListColumn([]Value{
 		TableValue(expandedTable), TextValue("items"),
 	}, NewEvaluationContext())
@@ -255,6 +272,7 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 		t.Fatal(err)
 	}
 	expandedTable, _ := expandedTableValue.Table()
+	assertNestedListExpandTableStageReadable(t, expandedTable)
 	expandedListValue, err := tableExpandListColumn([]Value{
 		TableValue(expandedTable), TextValue("items"),
 	}, NewEvaluationContext())
