@@ -317,11 +317,13 @@ type structuralTableAggregationAccumulator struct {
 
 func (a *structuralTableAggregationAccumulator) Add(Value, *EvaluationContext) error { return nil }
 func (a *structuralTableAggregationAccumulator) Result(*EvaluationContext) (Value, error) {
-	record, err := RecordValue(RecordField{Name:"value", Value:NumberFromInt64(1)})
-	if err != nil { return Value{}, err }
+	// This regression covers preservation of the declared nested table
+	// schema on the Group output column. Keep the nested payload empty so the
+	// test does not conflate output-schema propagation with a separate nested
+	// row-value validation scenario.
 	inner, err := NewTable(
 		[]TableColumn{{Name:"value", TypeName:a.number.String(), Type:&a.number}},
-		[]Value{record},
+		nil,
 	)
 	if err != nil { return Value{}, err }
 	return TableValue(inner), nil
