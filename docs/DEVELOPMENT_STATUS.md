@@ -4,7 +4,7 @@
 - The nested EOF assertion location establishes the key transition: the fused handoff is correctly published by Next; the outer validating iterator's first Close then delegates to fused.Close, which consumes that independent marker. This causes an extra public Close boundary before the retained nested leaf can be retried.
 - Updated `validatingTableIterator.Close` with an explicit `fusedCloseHandoffPublished` state. The first public Close now surfaces the fused owner's retained cleanup diagnostic without invoking fused.Close or consuming its marker. The next public Close clears descendant one-shot provenance and advances the fused child cleanup.
 - The same owner-boundary correction also protects a fused handoff over LocalGroup: the first public Close reports the Next-owned cleanup attempt without incrementing source Close; the following Close performs the retry.
-- Kept all regression coverage in the existing Runtime test files; no new test file added.
+- Kept all regression coverage in the existing Runtime test files; no new test file added. Added explicit assertions for the outer validator marker and `fusedCloseHandoffPublished` before/after the second public Close, so the intermediate handoff transfer is now part of the regression contract.
 - Validation: no gofmt or Go tests were executable through GitHub file access. The 266-failure report is the pre-fix baseline; no post-fix test pass is claimed. CI ignored.
 - P10-3830: 5/6 checkpoints (83%); local focused and broader validation remains outstanding.
 - HEAD before this production correction: `7e0210c96021cf15f96c681b097afb95a51298de`.
