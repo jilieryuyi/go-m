@@ -1550,6 +1550,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// attached until a later Close successfully finishes cleanup.
 	var equalityCleanupErr error
 	var childCleanupErr error
+	var completedPriorChildRetryDiagnostic error
 	priorPendingChildErr := it.pendingChildErr
 	priorPublishedHandoffErr := it.pendingCloseHandoffErr
 	priorPendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
@@ -1856,8 +1857,22 @@ func (it *localGroupStreamingIterator) Close() error {
 					// has no parent diagnostic cache to reconcile, so its concrete
 					// attempt history remains durable. A completed child diagnostic
 					// is retained even when Close also replays a terminal read cause.
-					priorDiagnostic := priorPendingChildErr
-					completedAttemptErr := cleanupAttemptErr
+\t\t\t\t\tif cleanupAttemptErr != nil && priorPendingChildErr != nil {
+\t\t\t\t\t\tcompletedPriorChildRetryDiagnostic = priorPendingChildErr
+\t\t\t\t\t\tif !childOwnsRetryHistoryAtClose {
+\t\t\t\t\t\t\tcompletedPriorChildRetryDiagnostic = removeTableIteratorRetryAttemptCause(
+\t\t\t\t\t\t\t\tcompletedPriorChildRetryDiagnostic, priorPendingAttemptDiagnostic,
+\t\t\t\t\t\t\t)
+\t\t\t\t\t\t}
+\t\t\t\t\t\tcompletedPriorChildRetryDiagnostic = removeTableIteratorCloseCause(
+\t\t\t\t\t\t\tcompletedPriorChildRetryDiagnostic, tableIteratorDeferredCleanupError{},
+\t\t\t\t\t\t)
+\t\t\t\t\t\tcompletedPriorChildRetryDiagnostic = removeTableIteratorCleanupStateProbeError(
+\t\t\t\t\t\t\tcompletedPriorChildRetryDiagnostic,
+\t\t\t\t\t\t)
+\t\t\t\t\t}
+\t\t\t\t\tpriorDiagnostic := priorPendingChildErr
+\t\t\t\t\tcompletedAttemptErr := cleanupAttemptErr
 					if tableIteratorHasComposedCloseDiagnostics(it.inner) {
 						// Reconcile both the prior handoff cached by this
 						// LocalGroup and the descendant-owned attempt snapshot.
@@ -2070,8 +2085,12 @@ func (it *localGroupStreamingIterator) Close() error {
 			)
 			it.closeErr = removeTableIteratorCleanupStateProbeError(it.closeErr)
 		}
-		it.pendingCloseHandoffErr = nil
-	} else if childCleanupErr != nil {
+\t\tit.pendingCloseHandoffErr = nil
+\t\t// Keep a completed retry's independent prior child cause outside the
+\t\t// attempt/handoff filters above. It is durable only when this retry also
+\t\t// reports a concrete diagnostic; a clean retry still retires the attempt.
+\t\tit.closeErr = appendTableIteratorCloseError(it.closeErr, completedPriorChildRetryDiagnostic)
+\t} else if childCleanupErr != nil {
 		// Preserve the full handoff as published to parent wrappers. The
 		// descendant's own attempt/completed accessors may not reconstruct
 		// probe panics or retained-resource markers on a later retry.
