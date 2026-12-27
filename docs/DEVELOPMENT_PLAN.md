@@ -16364,3 +16364,14 @@ P10-3888 one-shot reporting refinement:
 - **Verification:** awaiting focused rerun of `TestLocalGroupExplicitRetryClearsDescendantNextCloseMarker`, `TestJoinPermanentBuildInitializationFailureClosesAndReleasesState`, `TestJoinPermanentHashIndexKeyFailureClosesAndReleasesState`, and the StreamJoin terminal replay regressions. No Go test or gofmt execution is available in this editing session; no pass is claimed.
 
 - **Replay classification refinement:** the two build/index initialization regressions require repeated `Next()` to replay `terminalErr` exactly, excluding the independent probe Close failure that was joined only into the first public return. `terminalResultErr` therefore snapshots `terminalErr` when `initErr` marks a permanent build initialization failure; permanent probe/read failures snapshot the full first aggregate so their completed probe Close diagnostic remains replayable. Follow-up commit: `d349ed92d603c457fc7fdebb165ee8f9b41b74c0`.
+
+
+#### P10-3970 — Preserve wrapped cancellation across lazy list-slicing adapters
+
+- [x] **Root-cause extension:** the iterator and RemoveLastN fixes already introduced `isTransientTableIteratorError`, but the lazy list slicing implementation still classified wrapped source/predicate errors with `isTransientEvaluationError`. Errors such as `fmt.Errorf("predicate context: %w", context.Canceled)` could therefore be memoized as permanent by LastN/RemoveLastN and neighboring slicing adapters.
+- [x] **Implementation:** updated all 19 transient-error classification sites in `runtime/stdlib_list_slices.go` to use the shared context-aware iterator classifier. This covers source reads, length discovery, and predicate callbacks across the FirstN/LastN/Skip/RemoveFirstN/RemoveLastN slice adapters.
+- [x] **Regression coverage:** added `TestListLastNAdaptersRetryWrappedCancellation` to the existing `runtime/stdlib_list_lastn_retry_test.go`, covering both LastN and RemoveLastN predicate callbacks that return wrapped cancellation. No new test file created.
+- **Commits:** implementation `a2f8f67a22af571fde6e2cbab123407279695d97`; tests `8e530a0bd7e57e3ce97e06a28c12c51ef30ede19`.
+- [ ] **Validation:** run the new regression and adjacent LastN/RemoveLastN cancellation tests, then `go test ./runtime -count=1`, `go test ./... -json -timeout=300s`, `go test -race ./...`, and `go vet ./...`. Formatting must also be checked with `gofmt`. This GitHub-only editing session cannot execute Go commands; no pass is claimed.
+- **Workstream progress:** implementation 1/1 and regression addition 1/1 committed; execution/format validation 0/1. Keep this item open until exact-HEAD test results are supplied.
+- **Overall project estimate:** unchanged at 43–53% (central estimate 48%, low confidence); this retry-hardening work does not materially change the capability inventory.
