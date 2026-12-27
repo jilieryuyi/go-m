@@ -242,6 +242,11 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 					// by the child. Consume the direct LocalGroup handoff so the first
 					// caller Close reaches its retry; a nested validator keeps its
 					// independent caller-visible boundary.
+					// Capture descendant provenance before consuming LocalGroup's
+					// semantic handoff. Consumption clears the LocalGroup marker;
+					// reading it afterwards loses the evidence that Next already
+					// attempted Close and makes the first public Close repeat it.
+					descendantCloseAttempted := hasTableIteratorCloseAttempted(it.inner)
 					nestedValidator := tableIteratorNestedValidatingChild(it.inner)
 					if nestedValidator == nil {
 						consumeLocalGroupNextCloseHandoff(it.inner)
@@ -252,7 +257,7 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 					// a nested validating wrapper. Preserve the fused caller boundary
 					// whenever any descendant already attempted Close and still owns
 					// cleanup; otherwise the first public Close repeats that attempt.
-					it.skipChildCloseOnce = hasTableIteratorCloseAttempted(it.inner) || nestedPendingDiagnostic
+					it.skipChildCloseOnce = descendantCloseAttempted || nestedPendingDiagnostic
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
@@ -767,6 +772,11 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					// by the child. Consume the direct LocalGroup handoff so the first
 					// caller Close reaches its retry; a nested validator keeps its
 					// independent caller-visible boundary.
+					// Capture descendant provenance before consuming LocalGroup's
+					// semantic handoff. Consumption clears the LocalGroup marker;
+					// reading it afterwards loses the evidence that Next already
+					// attempted Close and makes the first public Close repeat it.
+					descendantCloseAttempted := hasTableIteratorCloseAttempted(it.inner)
 					nestedValidator := tableIteratorNestedValidatingChild(it.inner)
 					if nestedValidator == nil {
 						consumeLocalGroupNextCloseHandoff(it.inner)
@@ -777,7 +787,7 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					// a nested validating wrapper. Preserve the fused caller boundary
 					// whenever any descendant already attempted Close and still owns
 					// cleanup; otherwise the first public Close repeats that attempt.
-					it.skipChildCloseOnce = hasTableIteratorCloseAttempted(it.inner) || nestedPendingDiagnostic
+					it.skipChildCloseOnce = descendantCloseAttempted || nestedPendingDiagnostic
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
