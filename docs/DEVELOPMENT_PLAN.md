@@ -2086,4 +2086,5 @@ P10-3888 one-shot reporting refinement:
 - [ ] Fix only the proven ownership transition, retaining the existing colocated tests in the two LocalGroup lifecycle/refund test files; avoid another test file.
 - [ ] Run the three focused regressions, adjacent LocalGroup refund/source/Equality retry tests, gofmt, go test ./runtime, and full local go test ./... -json -timeout=300s. Ignore CI.
 - Progress: 2/5 checkpoints (40%); exact-main source/test inspection complete; local reproduction and validation pending. No test pass claimed.
-- Baseline: main 4cd59304ab04290e7be8c2ef18dc8a278bc63586.
+- Code baseline: 4cd59304ab04290e7be8c2ef18dc8a278bc63586; current main head after the three documentation-only commits is b7b3308b792cfb499ea39473aabff89791ee59a2.
+- Static control-flow audit: clearActiveGroup sets completed-group provenance on failed partial refund; successful Close recovery moves that original diagnostic into reservationReleaseHistoryErr and sets reservationGroupCompletionHistoryRequired; closed Next joins current and historical refund channels; source-coupled recovery snapshots the prior source/history state and pending-child diagnostic before retry cleanup. These paths appear to satisfy the three reported assertions on current main, but this is not runtime verification.
