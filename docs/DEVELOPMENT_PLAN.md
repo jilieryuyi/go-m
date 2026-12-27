@@ -6149,3 +6149,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] Continue investigating `TestGroupIncrementalPreservesStructuralAggregationType` and `TestGroupIncrementalRefundsAccumulatorMemoryShrinkage`; the latest M type-check scratch refund change has not yet been verified by a test run.
 - [ ] Run gofmt and focused/runtime/full Go tests locally when a checkout is available. CI ignored; no test pass is claimed.
 - Progress remains P10-3938 7/8 (88%) pending exact-head validation.
+
+
+## 2026-12-27 — P10-3938: retain diagnostics completed during partial child cleanup
+
+- [x] Corrected the remaining permanent-diagnostic loss in `streamJoinIterator.Close`. The prior pending-child branch replaced the child's post-Close completed-diagnostic channel with a pre-Close snapshot whenever the child remained attached. That discarded a permanent leaf Close diagnostic newly completed during the same attempt when a separate reservation refund remained pending. Join now reads the post-Close completed channel even while the child remains attached, then removes only the pre-call attempt-only snapshot and synthetic cleanup-state probe errors. This preserves independent completed history while still retiring retryable failures.
+- [ ] Re-run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`, `TestJoinRetainsPermanentGroupCloseDiagnosticAfterRefundRetry`, and `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` on exact current main.
+- [ ] The GroupIncremental structural type mismatch and 392-byte temporary budget failure remain open pending test evidence. Run gofmt and focused/runtime/full Go tests when a local checkout is available. CI ignored; no pass is claimed.
+- Progress remains P10-3938 7/8 (88%) pending exact-head validation.
