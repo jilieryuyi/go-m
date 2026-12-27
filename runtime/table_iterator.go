@@ -2522,8 +2522,14 @@ func (it *validatingTableIterator) Close() error {
 		if nestedValidator != nil {
 			var nestedCleanupOnly joinCleanupOnlyError
 			var nestedDeferred tableIteratorDeferredCleanupError
-			nestedValidatorHandoff = errors.As(nestedValidator.pendingChildErr, &nestedCleanupOnly) ||
-				errors.As(nestedValidator.pendingChildErr, &nestedDeferred)
+			// The error wrapper alone does not establish an independent
+			// caller-visible boundary: joinCleanupOnlyError can wrap a concrete
+			// source Close failure that this outer fused owner must retry now.
+			// Preserve the nested boundary only when the nested Validator has
+			// actually armed its own one-shot child-close deferral.
+			nestedValidatorHandoff = nestedValidator.skipChildCloseOnce &&
+				(errors.As(nestedValidator.pendingChildErr, &nestedCleanupOnly) ||
+					errors.As(nestedValidator.pendingChildErr, &nestedDeferred))
 		}
 		fusedCleanupOnlyEOF = (errors.As(pendingErr, &cleanupOnly) || errors.As(pendingErr, &deferredCleanup)) &&
 			skip && !nestedValidatorHandoff && !hasNonCleanupCause &&
