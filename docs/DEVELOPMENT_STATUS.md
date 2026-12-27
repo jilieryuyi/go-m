@@ -1943,3 +1943,11 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - The ownership protocol contains separate LocalGroup, fused-owner, and public-validator one-shot markers. Without the actual first failed assertion and `t.Logf` output, the incorrect transition cannot be safely isolated; no speculative production patch was made.
 - Next evidence: local focused command `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v`. Keep tests in the existing runtime file. CI results ignored.
 - P10-2327 remains 2/4 (50%), behavior not accepted. No local Go test/gofmt/race/vet pass claimed. Detailed checkpoint: `docs/P10-2327.md`.
+
+
+## 2026-12-28 — P10-2327 concrete cleanup diagnostic fix
+
+- Focused user-provided trace isolated the loss: Next returned the source-read failure plus a generic pending marker, while the actual LocalGroup source-Close diagnostic remained in `completedChildCloseErr`.
+- Updated `filterThenProjectDistinctTableIterator.fail` to carry LocalGroup's independently completed child/equality Close diagnostics through the fused pending-close handoff discovered behind deferred wrappers. It deliberately does not copy the joined LocalGroup terminal aggregate, which contains the source-read failure already published by Next.
+- Production commit: `a8fcff19cefe3f8ad245a8006cfb9c5a1a9cd689`.
+- Focused and full local tests still need execution; no pass is claimed. CI results ignored. P10-2327 remains behaviorally unaccepted pending the exact 1/2 source-call and explicit Close retry assertions.
