@@ -177,7 +177,11 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 								return Value{}, false, fmt.Errorf("nested iterator close: %w", closeErr)
 							}
 						}
-						return Value{}, false, fmt.Errorf("nested iterator close: %w", firstCloseErr)
+						// The nested owner has completed, but its EOF Close failed.
+						// Publish that failure as the terminal cause and run the
+						// iterator-wide cleanup so the independently owned outer
+						// cursor is closed and its diagnostic is joined as well.
+						return Value{}, false, it.finish(fmt.Errorf("nested iterator close: %w", firstCloseErr))
 					}
 				// EOF means this outer row has no nested output. This must
 					// advance the outer cursor whether Close succeeded immediately
