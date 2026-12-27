@@ -4398,9 +4398,13 @@ func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource b
 				if ownSource && tableIteratorStableTerminalError(it.inner) == nil {
 					completedCloseErr := tableIteratorCompletedCloseDiagnostic(it.inner)
 					if completedCloseErr != nil && removeTableIteratorCloseCause(err, completedCloseErr) == nil {
-						pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-						if !pending && stateErr == nil {
-							return Value{}, false, joinCleanupOnlyError{err: completedCloseErr}
+						// The Filter is consuming an owned child row. A completed
+						// source Close diagnostic belongs to the outer owner even if
+						// the child retains a separate cleanup obligation; do not
+						// convert that completed diagnostic into a Next failure.
+						_, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+						if stateErr == nil {
+							return Value{}, false, nil
 						}
 					}
 				}
