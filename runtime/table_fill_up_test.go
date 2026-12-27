@@ -340,6 +340,7 @@ func TestTableFillUpReverseScratchBudgetTransfersOnRetry(t *testing.T) {
 		t.Fatalf("small-context Next = (ok=%v, err=%v), want reverse scratch budget failure", ok, err)
 	}
 	if sourceIterator.index != 1 || sourceIterator.nextCalls != 2 || sourceIterator.closeCalls != 1 {
+		t.Logf("FillUp first budget failure: err=%v context-bytes=%d", err, small.BytesConsumed())
 		var dump func(TableRowIterator, int)
 		dump = func(current TableRowIterator, depth int) {
 			if current == nil || depth > 12 { return }
