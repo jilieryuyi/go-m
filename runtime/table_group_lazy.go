@@ -584,10 +584,11 @@ type localGroupStreamingIterator struct {
 	// terminal Next diagnostics after the retained token has been refunded.
 	terminalReservationErr error
 	// terminalReservationErrFromGroupCompletion distinguishes a refund
-	// failure already surfaced by clearActiveGroup from a refund failure first
-	// encountered by explicit Close. After successful recovery, the former is
-	// moved to reservationReleaseHistoryErr for parent diagnostic hooks; it is
-	// no longer a terminal Next/ordinary Close error. The latter is attempt-local.
+	// failure already surfaced by clearActiveGroup from one first encountered
+	// by explicit Close. After recovery, the original cause remains available
+	// to parent diagnostic hooks. Midstream completed-group refunds retain a
+	// direct-Close recovery classification; final-EOF refunds are Next-owned
+	// and are kept out of successful direct-Close results.
 	terminalReservationErrFromGroupCompletion bool
 	// Final EOF refunds are reported by Next and must not be replayed by direct Close.
 	terminalReservationErrFromFinalGroupCompletion bool
