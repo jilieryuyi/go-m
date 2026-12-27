@@ -436,6 +436,26 @@ func TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF(t *testing.T) {
 	if source.closeCalls != 1 {
 		t.Fatalf("source Close calls at EOF failure=%d, want 1 (source Next=%d iterator=%#v)", source.closeCalls, source.nextCalls, iterator)
 	}
+	// The fused owner consumes LocalGroup's semantic marker while returning
+	// cleanup-only EOF, but must retain its own one-shot handoff. The public
+	// Close path must recognize this owner-level state rather than requiring
+	// the already-consumed LocalGroup marker to remain visible.
+	if outer, ok := iterator.(*validatingTableIterator); ok {
+		switch fused := outer.inner.(type) {
+		case *filterThenProjectDistinctTableIterator:
+			var cleanupOnly joinCleanupOnlyError
+			if !fused.skipChildCloseOnce || !errors.As(fused.pendingChildErr, &cleanupOnly) {
+				t.Fatalf("fused EOF handoff missing: skip=%t pendingErr=%v", fused.skipChildCloseOnce, fused.pendingChildErr)
+			}
+		case *filterProjectDistinctTableIterator:
+			var cleanupOnly joinCleanupOnlyError
+			if !fused.skipChildCloseOnce || !errors.As(fused.pendingChildErr, &cleanupOnly) {
+				t.Fatalf("fused EOF handoff missing: skip=%t pendingErr=%v", fused.skipChildCloseOnce, fused.pendingChildErr)
+			}
+		default:
+			t.Fatalf("unexpected public iterator child %T", outer.inner)
+		}
+	}
 	t.Logf("before EOF cleanup retry: source Next=%d Close=%d iterator=%#v", source.nextCalls, source.closeCalls, iterator)
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close retry=%v, want successful EOF cleanup retry (source Next=%d Close=%d iterator=%#v)", err, source.nextCalls, source.closeCalls, iterator)
