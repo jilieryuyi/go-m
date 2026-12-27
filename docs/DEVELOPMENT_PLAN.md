@@ -7472,3 +7472,12 @@ P10-3888 one-shot reporting refinement:
 - **Commits:** `a6b1e3d7d3a990e04863a48593ff9dd6224b73a4`, `1d20ff4bbf57ece0a6d484d58d2da30ade999f8c`.
 - [ ] **P10-39413 / Confirm the invalid outer snapshot.** Run the three focused tests on this main revision. If `pendingOuterKind=1` while `hasNested=true` and `hasPendingNestedRow=true`, inspect the recorded owner flags and trace the exact path that cleared the snapshot. If the kind is a record, follow the new value/error boundary instead of assuming a null-state bug.
 - **Validation:** No local Go test or gofmt execution is available in this GitHub editing session. CI ignored.
+
+### 2026-12-28 follow-up — kind-1 failure reproduced with the new diagnostic build
+
+- [x] Latest local report now includes the current `(kind 1)` wrapper, confirming the test ran against a revision containing the earlier outer-kind diagnostic.
+- [x] Both failing test families still terminate at the same ExpandTable outer-field materialization boundary; the wrapper validator has detached its child during terminal cleanup, which explains why its post-failure probe cannot print the ExpandTable struct.
+- [x] Added an in-error state snapshot at the materialization boundary in `runtime/table_expand_table_column.go`: pending source/nested row kinds, all three owner-presence flags, and nested/outer iterator types. This snapshot is captured before `fail()` invokes `Close()` and clears the fields.
+- **Commit:** `7fb6f28298d22502b464b4dec02ba8880d959ffb`.
+- [ ] **P10-39414 / Trace the null snapshot origin.** Use the new in-error snapshot to distinguish (a) a null outer row returned by the source iterator, (b) a lost/reset pendingOuter while a nested row is pending, and (c) an inconsistent nested-row/owner state. Do not change row normalization or weaken the record type guard until that state is identified.
+- **Validation:** No local Go test or gofmt execution in this GitHub editing session. CI ignored.
