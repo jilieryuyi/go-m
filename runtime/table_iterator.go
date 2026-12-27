@@ -2491,6 +2491,7 @@ func (it *validatingTableIterator) Close() error {
 	// caller-visible boundary and must still publish before its child retries.
 	fusedCloseHandoff := false
 	fusedCleanupOnlyEOF := false
+	nestedValidatorHandoff := false
 	switch child := it.inner.(type) {
 	case *filterThenProjectDistinctTableIterator, *filterProjectDistinctTableIterator:
 		var pendingErr error
@@ -2518,7 +2519,6 @@ func (it *validatingTableIterator) Close() error {
 		// only when the nested Validator itself carries a cleanup-only/deferred
 		// handoff of its own.
 		nestedValidator := tableIteratorNestedValidatingChild(inner)
-		nestedValidatorHandoff := false
 		if nestedValidator != nil {
 			var nestedCleanupOnly joinCleanupOnlyError
 			var nestedDeferred tableIteratorDeferredCleanupError
@@ -2626,7 +2626,7 @@ func (it *validatingTableIterator) Close() error {
 		// A nested validator carries an independent caller-visible
 		// handoff. Let the fused Close consume that boundary before an
 		// ancestor clears the nested validator's marker.
-		if tableIteratorNestedValidatingChild(it.inner) == nil {
+		if !nestedValidatorHandoff {
 			// The fused owner is now advancing the retry after the public
 			// validator already published the source-Next failure boundary.
 			// Consume LocalGroup's matching Next-owned marker as part of this

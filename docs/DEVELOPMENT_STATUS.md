@@ -1,3 +1,11 @@
+## 2026-12-27 — P10-3854: Align retry consumption with nested handoff ownership
+
+- Static review of P10-3853 found a second, downstream over-broad check in `validatingTableIterator.Close`: although cleanup-only EOF classification now distinguishes a nested source Validator carrying a concrete Close failure from an independent nested EOF handoff, the retry branch still preserved descendant provenance whenever *any* nested Validator existed.
+- Changed the retry branch to use the already-computed `nestedValidatorHandoff` classification. A nested Validator with a concrete source Close failure no longer blocks consuming the matching LocalGroup marker and clearing Next-close provenance; a nested Validator carrying its own cleanup-only/deferred marker retains its independent boundary.
+- Existing tests in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go` cover the EOF retry and source-Next failure contracts. No new test file added.
+- Validation: static source review only. This environment cannot run gofmt, compile Go, or execute tests. Exact-HEAD local tests remain required; CI is ignored and no pass is claimed.
+- P10-3854 progress: 3/4 (75%).
+
 ## 2026-12-27 — P10-3852: restore immediate retry for cleanup-only EOF without nested Validator
 
 - Latest user-supplied full local test report: 265 failures. `TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF` and `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF` show that the first explicit Close after cleanup-only EOF did not retry Source.Close; source Close remained 1.

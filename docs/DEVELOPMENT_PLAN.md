@@ -1,3 +1,11 @@
+### P10-3854 — Consume only independent nested EOF handoffs during fused retry (2026-12-27)
+
+- [x] Re-read P10-3853's exact-main Close path and existing P10-2325/P10-2326 assertions. The cleanup-only EOF classifier can correctly recognize a nested source Validator with a concrete Close failure, but the later retry branch still used the mere presence of any nested Validator to preserve its handoff.
+- [x] Align retry consumption with the refined classification: preserve the descendant boundary only when the nested Validator itself owns a cleanup-only/deferred handoff; otherwise consume LocalGroup's matching marker and clear Next-close provenance so the first explicit EOF Close reaches the retained source.
+- [x] Reuse the existing colocated EOF retry and source-Next regressions; no new test file.
+- [ ] Run focused EOF retry tests, source-Next failure regression, both nested-validator fusion orders, repeated-close cases, adjacent P10-2323–P10-2327 tests, Runtime package, and full suite locally. Ignore CI.
+- Progress: 3/4 checkpoints (75%). Static control-flow correction only; Go formatting, compilation, and tests remain unverified.
+
 ### P10-3853 — Distinguish nested source Validator from nested EOF handoff (2026-12-27)
 
 - [x] Reconcile the latest local report (264 failing tests) against main at c687003255497211ecda7c0e9320428455fb7710. Both EOF cleanup retry regressions still show the outer Validator publishing a synthetic handoff instead of reaching the fused Distinct Close.
