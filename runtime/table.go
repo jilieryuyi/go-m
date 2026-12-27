@@ -940,6 +940,9 @@ func newTableAdoptingRowsWithContextMode(columns []TableColumn, rows []Value, co
 		return nil, err
 	}
 	lookupBytes := int64(len(columns)) * 64
+	if err := reservation.Reserve(lookupBytes); err != nil {
+		return nil, fmt.Errorf("Table row adoption schema lookup: %w", err)
+	}
 	if err := reserveTableColumnsSchema(reservation, columns, "Table row adoption schema snapshot"); err != nil {
 		return nil, err
 	}
@@ -953,11 +956,8 @@ func newTableAdoptingRowsWithContextMode(columns []TableColumn, rows []Value, co
 		}
 		indexes[column.Name] = index
 	}
-	// Match the regular table constructor's retained schema-lookup charge.
-	// Both constructors account for the lookup while building the detached
-	// schema; keeping the same charge makes adopted output tables budget-
-	// equivalent to normalized output tables.
-	_ = lookupBytes
+	// The temporary lookup is discarded after schema validation; its charge
+	// remains part of the detached table's retained schema accounting.
 	indexes = nil
 	if err := reserveTableResultSlotsWithReservation(reservation, int64(len(rows)), "Table row adoption rows"); err != nil {
 		return nil, err
@@ -1301,9 +1301,11 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		rightKeySet[name] = struct{}{}
 	}
 	for index := range rightForMaterialization.columns {
-		if _, isKey := rightKeySet[rightForMaterialization.columns[index].Name]; !isKey {
-			rightForMaterialization.columns[index].Type = nil
-		}
+		// Any typed column makes the generic row normalizer materialize the
+		// entire lazy record. Clear every type in this execution-only schema so
+		// non-key payload thunks remain deferred; key types are checked explicitly
+		// after key access has forced only the key fields.
+		rightForMaterialization.columns[index].Type = nil
 	}
 	rightMaterialized, rightSnapshotReservation, err := rightForMaterialization.materializeWithReservation(context, 0)
 	// The right-side failure is independent of the already-owned left
@@ -1315,6 +1317,31 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	for i := range leftKeys {
 		if tableColumnIndex(left.columns, leftKeys[i]) < 0 { return nil, fmt.Errorf("unknown left join key column %q", leftKeys[i]) }
 		if tableColumnIndex(rightMaterialized.columns, rightKeys[i]) < 0 { return nil, fmt.Errorf("unknown right join key column %q", rightKeys[i]) }
+	}
+	// The execution-only schema above deliberately omits all type metadata to
+	// preserve lazy payloads. Validate right key columns here, forcing only the
+	// fields required to construct the invocation-local index.
+	for rowIndex, row := range rightMaterialized.rows {
+		for _, name := range rightKeys {
+			column := right.columns[tableColumnIndex(right.columns, name)]
+			if column.Type == nil {
+				continue
+			}
+			value, found, fieldErr := row.FieldWithContext(name, context)
+			if fieldErr != nil {
+				return nil, fmt.Errorf("Table.NestedJoin right row %d column %q: %w", rowIndex, name, fieldErr)
+			}
+			if !found {
+				return nil, fmt.Errorf("Table.NestedJoin right row %d is missing key column %q", rowIndex, name)
+			}
+			matches, typeErr := valueMatchesType(value, *column.Type, context)
+			if typeErr != nil {
+				return nil, fmt.Errorf("Table.NestedJoin right row %d column %q: %w", rowIndex, name, typeErr)
+			}
+			if !matches {
+				return nil, fmt.Errorf("Table.NestedJoin right row %d column %q: value does not conform to %s: %w", rowIndex, name, column.Type.String(), ErrTypeMismatch)
+			}
+		}
 	}
 	for _, column := range left.columns {
 		if column.Name == newColumn { return nil, fmt.Errorf("join output column %q already exists", newColumn) }
