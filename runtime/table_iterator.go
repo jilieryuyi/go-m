@@ -1302,9 +1302,22 @@ func tableIteratorPendingCloseAttemptDiagnostic(iterator TableRowIterator) error
 		// excluded from this attempt-only snapshot. A Close result may replay
 		// that history alongside a retryable child/refund failure; subtract the
 		// completed left-child snapshot before exposing the attempt channel.
+		var equalityAttempt error
+		if it.pendingEquality != nil {
+			equalityAttempt = it.pendingEquality.pendingCloseAttemptDiagnostic()
+		}
 		return appendTableIteratorCloseError(
-			tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it),
-			tableIteratorPendingCloseAttemptDiagnostic(it.left),
+			appendTableIteratorCloseError(
+				appendTableIteratorCloseError(
+					tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it),
+					it.closeCleanupErr,
+				),
+				it.resourceCleanupErr,
+			),
+			appendTableIteratorCloseError(
+				tableIteratorPendingCloseAttemptDiagnostic(it.left),
+				equalityAttempt,
+			),
 		)
 	case *filterTableIterator:
 		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
