@@ -1,10 +1,14 @@
 ## Continuation checkpoint — 2026-12-27 (latest supplied local test report)
 
-- Latest supplied local run reports `go test ./... -json -timeout=300s` failed with 253 failing tests; the retained sample includes `runtime.TestGroupLazyCloseDeduplicatesRepeatedChildDiagnostics`. CI results are intentionally excluded.
-- Re-read the exact current `main` sources for `groupLazyIterator.Close` and the colocated regression in `runtime/table_group_close_error_retry_test.go`. The current implementation persists concrete errors from direct leaf children while cleanup is pending, deduplicates them in `closeErr`, and reconciles the prior attempt diagnostic when cleanup completes. The existing regression already covers three pending attempts, the completing retry, and repeated Close; no new test file is needed.
-- Current remote `main` tip observed: `0243a7ceaf87b90d0a8440e41fa6c63e3c46bbbb`. The supplied local test report does not include its tested `git rev-parse HEAD` or `git status --short`, so it cannot yet be attributed to this exact source snapshot.
-- No speculative runtime edit made: the current source path statically matches the regression's intended behavior, and the reported excerpt does not identify which of the 253 failures remain after synchronizing to this main tip. The next step is to compare the failing checkout's HEAD/worktree with this exact tip, then use the complete focused output to isolate the first reproducible failure before changing production code.
-- Existing P10-3908 and earlier Group cleanup tasks remain implementation-complete with local Go verification pending; do not mark tests passed based on CI. No additional test file introduced.
+- Latest exact supplied local run: `go test ./... -json -timeout=300s` failed (exit 1), 253 failing tests; only the latest three were retained. CI results are intentionally ignored.
+- Retained failures:
+  - `TestGroupLazyCloseDeduplicatesRepeatedChildDiagnostics`, `runtime/table_group_close_error_retry_test.go:35`: `successful retry=<nil>`, expected the earlier child cleanup diagnostic.
+  - `TestLocalGroupCloseDeduplicatesRepeatedChildDiagnostics`, same file line 50: `successful retry=<nil>`, expected the earlier child cleanup diagnostic.
+  - `TestGroupIteratorsObserveCancellationAfterClose/lazy`, same file line 74: Next after Close returned `Table.Group iterator closed before initialization` instead of the caller's context cancellation.
+- Re-read current remote `main`: `groupLazyIterator.Close` and `localGroupStreamingIterator.Close` both contain explicit pending-child diagnostic reconciliation; GroupLazy also checks caller cancellation before the synthetic closed-before-initialization diagnostic. The colocated tests already exercise these cases; no new test file is warranted.
+- Current remote `main` tip observed before this checkpoint: `0243a7ceaf87b90d0a8440e41fa6c63e3c46bbbb`. The supplied run omitted `git rev-parse HEAD` and `git status --short`; despite matching test names/line locations, it is not yet proven to have executed this exact runtime source. Obtain those two values and the complete focused output before changing production logic.
+- No speculative runtime edit made. The existing current-main paths appear to implement the expected behavior; first establish whether the failing checkout is behind or has local modifications. Then rerun the three focused regressions against exact main, followed by adjacent Group/LocalGroup lifecycle tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Do not use CI results.
+- Existing P10-3908 and earlier Group cleanup tasks remain implementation-complete with local Go verification pending. Tests are not marked passed, and no additional test file was introduced.
 
 ### P10-3908 — Reconcile LocalGroup leaf diagnostics and isolate EOF retry fixture (2026-12-27)
 
