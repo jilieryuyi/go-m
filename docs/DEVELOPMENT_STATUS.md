@@ -1885,3 +1885,13 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - **Validation pending:** no local Go test, gofmt, race, or vet execution is available in this editing session. Do not mark the regression passed. CI ignored.
 - **Separate unresolved case:** `TestRemoveLastNResumesAfterTransientReadError` still requires root-cause isolation. `removeLastNTableIterator.Next` already classifies wrapped cancellation with `isTransientTableIteratorError`; continue at the nested Validator EOF/Close handoff rather than duplicating that change.
 - P10-3972 implementation 1/1; regression update 1/1; exact-HEAD verification 0/1. Overall project estimate remains 43–53% (central 48%, low confidence).
+
+
+## 2026-12-28 — P10-3973: preserve read cause in deferred cleanup handoff
+
+- Fixed `validatingTableIterator.finish`: its deferred-cleanup branch saved the stable child operation error in `terminalErr` but returned only the cleanup handoff when the child's immediate Next result contained only the synthetic deferred marker. This exactly matches the supplied P10-2327 snapshot: `terminalErr` held the source-read failure, while the public Next result exposed only `child cleanup remains pending`.
+- The branch now merges the original Next error, stable operation cause, and deferred cleanup diagnostic using the iterator close-error normalizer, and marks the stable cause as already reported so explicit Close does not replay it.
+- Existing regression `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go` covers exact-once publication of both Next causes, cleanup-only first Close, successful second Close, and source call counts 1 Next / 2 Close. No new test file.
+- Commit: `9cdc4bc827c94d6efc478879afbca62eac993a44`.
+- **Validation pending:** no Go tests, gofmt, race, or vet executed in this GitHub-only session. The user-provided 244-failure run predates this commit; no pass or failure reduction is claimed. CI ignored.
+- P10-3973 implementation 1/1 committed; regression exists 1/1; exact-HEAD validation 0/1. Overall project estimate unchanged at 43–53% (central 48%, low confidence).
