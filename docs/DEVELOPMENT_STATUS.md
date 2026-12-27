@@ -1,3 +1,11 @@
+## 2026-12-27 — P10-3875: Filter recovered refund markers from all direct Close channels
+
+- Latest supplied report retained three failures after P10-3874. Static path tracing confirmed that omitting the marker from the final Close argument list is insufficient if a prior cleanup handoff already placed that marker inside `closeErr`, an Equality result, or a pending-child aggregate.
+- Updated `localGroupStreamingIterator.Close` to obtain the recovered reservation marker once and remove that exact cause from every direct-return channel immediately before joining the result. Independent child and Equality diagnostics remain intact; current failed refunds remain visible because the recovered marker is unavailable while the reservation token is still retained.
+- Reused existing regressions in `table_group_local_key_equality_retry_test.go`, `table_group_streaming_refund_retry_test.go`, and `table_iterator_test.go`; no new test file and no weakened assertions.
+- Commit: `c4683581ecae742751a4d68e4d2fe746868b291c`.
+- Validation: GitHub editing environment cannot run gofmt or Go tests. Focused tests, Runtime tests, and full suite remain unverified. CI ignored; no pass claimed.
+
 ## 2026-12-27 — P10-3874: Keep recovered LocalGroup refund history parent-only
 
 - Latest supplied local report: 263 failing tests. The three retained failures all include `prior group retained reservation release recovered` after the retained reservation has already been refunded.
