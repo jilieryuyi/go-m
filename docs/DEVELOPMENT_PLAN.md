@@ -4639,3 +4639,16 @@ P10-3888 one-shot reporting refinement:
 - Progress: 4/6 checkpoints (67%); detach-state audit fix committed, local formatting and test verification pending. No test pass claimed.
 - Implementation commit: `19ac81fe356a65805ee2635af3cd51419cc9028b`.
 - Parent handoff fix: `74b853a38c6df1aa1365407a4ae45847aca1a47c`.
+
+
+### P10-3912 — Treat LocalGroup as a composed cleanup-diagnostic owner (2026-12-27)
+
+- [x] Trace the repeated schema-index/published-row diagnostics in the Join → Distinct → LocalGroup chain to the parent diagnostic-owner classifier.
+- [x] Identify the missing semantic owner: `localGroupStreamingIterator` owns a retryable child chain, maintains attempt-local `pendingChildErr`, and reconciles diagnostics when child cleanup completes.
+- [x] Classify LocalGroup as a composed close-diagnostic owner so ancestors trust its completing Close result instead of permanently promoting its failed child refund/probe attempt.
+- [x] Reuse the existing Join/Distinct/Group retry regressions; no new test file and no assertion weakening.
+- [ ] Run `gofmt` and the three reported focused regressions against exact main.
+- [ ] Run adjacent Join/Distinct/Group cleanup retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 4/6 checkpoints (67%); classifier correction committed, local formatting and test verification pending. No test pass claimed.
+- Implementation commit: `f132b5dba901550de151c7233764d098d198e061`.
+- Related classifier recursion commits: `438f3c7be6ae038e39582690a358a730a2a92e1e`, `23f97504c8a2e7a509072fafe72b0bc62d4f2f5c`.
