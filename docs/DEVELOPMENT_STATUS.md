@@ -852,5 +852,10 @@ Updated the collector for Filter, Project/Filter, Filter/Project, fused Filter, 
 
 P10-3865 progress: 4/5 (80%). Commit is on `main`; gofmt, focused tests, Runtime tests, and the full suite have not been executed in this environment. CI remains ignored; no test pass is claimed.
 
+## 2026-12-27 — P10-3877 exact-main provenance audit
 
-
+- Reconciled the supplied 260-failure report with the newer remote `main`: the Equality-only/source-coupled refund classification fixes (P10-3876) and the follow-up source-Close-outcome gate (P10-3877) are now present on the branch after that reported run.
+- Re-read `localGroupStreamingIterator.Close`, the recovered-reservation diagnostic hooks, and their parent close-helper consumers. Equality-only refund recovery is intentionally excluded from generic recovered-close diagnostics; its reservation-specific history hook remains available so parent owners can remove only the recovered refund component from cached aggregates.
+- Confirmed the regression `TestLocalGroupDoesNotPromoteEqualityOnlyRetryToReservationHistory` remains in the existing `runtime/table_group_lazy_lifecycle_followup_test.go`; no additional test file is needed. The P10-3877 source-close-success regression is colocated there as well.
+- No additional production change is justified without reproducing a failure on this exact HEAD. The current execution environment has no checked-out repository/Go toolchain, so `gofmt`, focused Go tests, Runtime tests, and `go test ./... -json -timeout=300s` were not run. No test pass is claimed. CI is ignored.
+- Branch before this documentation update: `9085ea7739b5cc4d87bc370dea784191794d43ee`. This entry records static source/test reconciliation only; it does not mark the pending validation checkpoints complete.

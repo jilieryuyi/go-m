@@ -3,9 +3,10 @@
 - [x] Identify the remaining provenance gap: a source handle existing at the refund-failure boundary does not prove source cleanup itself remained pending.
 - [x] Move source-coupled refund classification until after the source Close attempt; require the source owner to remain attached.
 - [x] Add a colocated regression where the source closes successfully while the reservation refund fails; verify the repaired refund is not replayed as source-close history.
+- [x] Re-audit the exact-main direct-Close and parent-hook paths: Equality-only refund recovery remains distinct from source-coupled history, and the regression remains colocated in the existing LocalGroup lifecycle test file.
 - [ ] Run the new regression plus the three P10-3876 cases and adjacent LocalGroup refund/Equality/source retry tests; run gofmt and Runtime tests.
 - [ ] Run full local `go test ./... -json -timeout=300s`; classify remaining failures. Ignore CI.
-- Progress: 3/5 checkpoints (60%); production change and regression committed, exact-main Go validation outstanding. No test pass is claimed.
+- Progress: 4/6 checkpoints (67%); production change, regression, and exact-main provenance audit complete; exact-main Go validation outstanding. No test pass is claimed.
 - Production commit: `b1576df9e7e3550f5d73759a716e25c1dcc193c7`.
 - Regression commit: `df9df3fafdcb18f6df1f5b2b26cf99b740293b7b`.
 
