@@ -44,6 +44,13 @@ func TestDistinctSortCompositionDoesNotLeakTemporaryWorkingSet(t *testing.T) {
 }
 
 func TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets(t *testing.T) {
+	var releaseEvents []string
+	restoreReleaseObserver := setRetainedByteReservationReleaseObserver(func(event retainedByteReservationReleaseObservation) {
+		releaseEvents = append(releaseEvents, fmt.Sprintf("token=%p owner=%p bytes=%d balance=%d->%d err=%v",
+			event.reservation, event.context, event.bytes, event.before, event.after, event.err))
+	})
+	defer restoreReleaseObserver()
+
 	source, err := TableFromRecords([]Value{
 		mustRecord(t,
 			RecordField{Name:"id", Value:NumberFromInt64(7)},
@@ -109,7 +116,8 @@ func TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets(t *testing.
 			preNextOwnerSnapshots, ownersBeforeOutputRelease, p10802CompositionReservationOwners(iterator))
 	}
 	if rows != 4 { t.Fatalf("composed row count=%d, want 4", rows) }
-	t.Logf("after composed pipeline EOF: bytes=%d rows=%d", ctx.BytesConsumed(), ctx.RowsConsumed())
+	t.Logf("after composed pipeline EOF: bytes=%d rows=%d; reservation Release observations: %s",
+		ctx.BytesConsumed(), ctx.RowsConsumed(), strings.Join(releaseEvents, " | "))
 	// ExpandListColumn retains its two-column lazy output schema reservation
 	// (48 bytes per column) for the lifetime of the returned table. The
 	// iterator's temporary working sets and owned rows must be gone at EOF,
@@ -693,7 +701,7 @@ func p10802CompositionReservationOwners(iterator TableRowIterator) string {
 	add := func(label string, token *retainedByteReservation) {
 		if token == nil || seenTokens[token] { return }
 		seenTokens[token] = true
-		parts = append(parts, fmt.Sprintf("%s={bytes:%d owner:%p}", label, token.Bytes(), token.Context()))
+		parts = append(parts, fmt.Sprintf("%s={bytes:%d token:%p owner:%p}", label, token.Bytes(), token, token.Context()))
 	}
 	var visit func(string, TableRowIterator)
 	visit = func(label string, current TableRowIterator) {
