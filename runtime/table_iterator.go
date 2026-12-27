@@ -1205,6 +1205,64 @@ func tableIteratorPendingCloseAttemptDiagnostic(iterator TableRowIterator) error
 	return nil
 }
 
+// tableIteratorCompletedCloseDiagnostic returns only durable Close history.
+// Retryable pendingChildErr/cleanup snapshots are intentionally excluded: a
+// parent must not promote a failed attempt or cleanup-state probe panic after
+// the child completes a later retry. Completed child diagnostics remain visible
+// even when the child's final retry returns nil.
+func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
+	if iterator == nil {
+		return nil
+	}
+	switch it := iterator.(type) {
+	case *validatingTableIterator:
+		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
+	case *localGroupStreamingIterator:
+		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
+	case *streamJoinIterator:
+		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.left))
+	case *filterTableIterator:
+		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
+	case *projectFilterTableIterator:
+		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
+	case *filterProjectTableIterator:
+		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
+	case *fusedFilterTableIterator:
+		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
+	case *distinctTableIterator:
+		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
+	case *projectDistinctTableIterator:
+		return appendTableIteratorCloseError(it.distinct.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
+	case *windowTableIterator:
+		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
+	case *transformTableIterator:
+		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
+	case *lastNTableIterator:
+		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
+	case *transformColumnsTableIterator:
+		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
+	case *renameTableRowsIterator:
+		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
+	case *demoteHeadersIterator:
+		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
+	case *groupLazyIterator:
+		return appendTableIteratorCloseError(
+			it.closeErr,
+			appendTableIteratorCloseError(
+				tableIteratorCompletedCloseDiagnostic(it.sourceIterator),
+				tableIteratorCompletedCloseDiagnostic(it.inner),
+			),
+		)
+	case *deferredTableIterator:
+		return tableIteratorCompletedCloseDiagnostic(it.inner)
+	case *tableViewIterator:
+		return tableIteratorCompletedCloseDiagnostic(it.inner)
+	case *conditionTableIterator:
+		return tableIteratorCompletedCloseDiagnostic(it.inner)
+	}
+	return nil
+}
+
 func tableIteratorPendingCloseDiagnostic(iterator TableRowIterator) error {
 	if iterator == nil {
 		return nil
@@ -1371,9 +1429,7 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 		// finish cleanup with a nil retry result while retaining an independent
 		// Close diagnostic in their durable diagnostic channel.
 		*closeErr = removeTableIteratorCloseCause(*closeErr, priorPendingDiagnostic)
-		completedDiagnostic := removeTableIteratorCloseCause(
-			tableIteratorPendingCloseDiagnostic(child), priorPendingDiagnostic,
-		)
+		completedDiagnostic := tableIteratorCompletedCloseDiagnostic(child)
 		*closeErr = appendTableIteratorCloseError(*closeErr, completedDiagnostic)
 		// A child can complete successfully on a retry while still exposing
 		// a recovered diagnostic for direct callers. Remove that history from
