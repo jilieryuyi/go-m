@@ -1782,3 +1782,13 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - Static review of `localGroupStreamingIterator.Close`, `validatingTableIterator.Close`, `streamJoinIterator.Close`, and the completed/stable diagnostic accessors found several explicit history-preservation paths, but did not prove which state transition causes the user's observed nil Close or changed pointer. No production patch is justified until the new trace is run on this exact head.
 - **Progress:** existing Join/Filter trace 4/4 complete; StreamJoin boundary trace 1/1 complete; current-head reproduction 0/1; root-cause fixes 0/2; local verification 0/1. CI ignored.
 - **Current main at this update:** `75a8aac7dfb26a596efee70ba4415f9f8ecb1d9d`. Go tests and gofmt were not run in this GitHub-only environment; no pass is claimed.
+
+
+## 2026-12-28 — P10-3956: distinguish completed Close history from retry attempts
+
+- [x] **P10-3956o / Enrich the existing Join → Distinct → Group trace.** Extended `logJoinDistinctGroupCloseDiagnostics` in `runtime/table_join_distinct_group_cancel_retry_test.go` to emit dynamic error types/pointer identities plus each layer's completed-history and pending-attempt diagnostic snapshots. This directly tests the handoff implicated by the latest report: the source Close error is already completed once, while multiple reservation refunds remain retryable.
+- Commit: `b5e621bb9237f6dd864e16133b719945ff76f9ee`.
+- **Evidence from the supplied first-Close trace:** the source Close ran once and returned `P10-801`; root Validator had nil `closeErr` but retained a pending child handoff; LocalGroup had `P10-801` in its completed Close channel while child cleanup/refunds remained pending; the nested Validator and Distinct retained separate pending channels. This is a mixed completed-leaf / retryable-refund state, not a source double-close.
+- The supplied excerpt ends before the complete post-retry per-layer trace. The exact boundary that drops the stable leaf error therefore remains unproven. The new trace now prints completed and attempt-only snapshots at each wrapper so the retry's first divergent transition can be identified without conflating the two channels.
+- **Progress:** Join/Distinct/Group completed-vs-attempt trace 1/1; root-cause production fix 0/1; Filter/Group root-cause fix 0/1; StreamJoin identity reproduction pending; exact-head local verification 0/1. No production code changed in this step. CI ignored.
+- **Current main at this update:** `b5e621bb9237f6dd864e16133b719945ff76f9ee`. GitHub source inspection only; Go tests and gofmt were not run, so no pass is claimed.
