@@ -2174,6 +2174,27 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 	// one-shot descendant marker.
 	completedCloseAtFinish := tableIteratorCompletedCloseDiagnostic(it.inner)
 	cleanupPendingAtFinish, cleanupStateErrAtFinish := tableIteratorCleanupPendingSafely(it.inner)
+	// Some transparent wrappers detach their semantic child while returning
+	// a joined Next+Close error. The completed diagnostic may then contain the
+	// whole aggregate, so it is not safe to use that snapshot as a Close-only
+	// discriminator. Recover the operation cause from the exact child Next
+	// result by subtracting only independently exposed pending Close channels.
+	stableOperationAtFinish := tableIteratorStableTerminalError(it.inner)
+	if stableOperationAtFinish == nil && it.lastInnerNextErr != nil {
+		knownPendingClose := joinTableIteratorCloseErrors(
+			tableIteratorPendingCloseDiagnostic(it.inner),
+			tableIteratorPendingCloseAttemptDiagnostic(it.inner),
+		)
+		stableOperationAtFinish = removeTableIteratorCloseCause(
+			it.lastInnerNextErr, knownPendingClose,
+		)
+	}
+	// errors.As(cleanupOnly) also matches a joined read+cleanup aggregate.
+	// If an independent operation cause remains, this is not cleanup-only EOF:
+	// it must stay replayable through Next while Close retains its own cause.
+	if cleanupOnly && stableOperationAtFinish != nil {
+		cleanupOnly = false
+	}
 	if completedCloseAtFinish != nil &&
 		removeTableIteratorCloseCause(err, completedCloseAtFinish) == nil &&
 		hasLocalGroupNextCloseHandoff(it.inner) &&
@@ -2201,19 +2222,7 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		// cause before this validator closes/detaches the child; otherwise
 		// stats later mistake the joined aggregate for the terminal cause and
 		// strip the real cleanup error from CloseError.
-		it.terminalErr = tableIteratorStableTerminalError(it.inner)
-		if it.terminalErr == nil && it.lastInnerNextErr != nil && completedCloseAtFinish != nil {
-			// A transparent child can detach its semantic diagnostic owner while
-			// returning a joined read+Close error. Recover the operation-only
-			// portion from the exact immediate Next result before the completed
-			// Close accessor disappears with that child.
-			knownCloseCauses := joinTableIteratorCloseErrors(
-				completedCloseAtFinish,
-				tableIteratorPendingCloseDiagnostic(it.inner),
-				tableIteratorPendingCloseAttemptDiagnostic(it.inner),
-			)
-			it.terminalErr = removeTableIteratorCloseCause(it.lastInnerNextErr, knownCloseCauses)
-		}
+		it.terminalErr = stableOperationAtFinish
 		// LocalGroup deliberately owns a replayable source-Close diagnostic
 		// when a terminal probe/read failure and source cleanup failure are
 		// published together. Some fused/deferred chains expose the combined
