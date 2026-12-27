@@ -264,7 +264,17 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 	}()
 	for rowIndex := 0; ; rowIndex++ {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
-		row, ok, nextErr := iterator.Next(context)
+		var row Value
+		var ok bool
+		var nextErr error
+		if validating, isValidating := iterator.(*validatingTableIterator); isValidating {
+			// GroupIncremental charges published group rows, not each source
+			// row it scans. Keep schema normalization and byte reservations,
+			// but do not spend the caller's output-row budget on hidden input.
+			row, ok, nextErr = validating.nextUnbudgeted(context)
+		} else {
+			row, ok, nextErr = iterator.Next(context)
+		}
 		if nextErr != nil { return nil, nextErr }
 		// A source may cancel the consumer while returning either a row or EOF.
 		// This eager operator aborts the invocation rather than publishing a
@@ -318,12 +328,11 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			if chargeErr != nil { return nil, chargeErr }
 			// Ownership identity maps/ranges and the cleanup-owner slice retain
 			// one entry per accumulator for the lifetime of this invocation.
-			// Reserve their deterministic metadata estimate before any factory
-			// runs, alongside the group descriptor and accumulator state.
+			// Charge that metadata with accumulator-owned state rather than the
+			// group descriptor so GroupRetainedBytes remains the group-state
+			// estimate and GroupAccumulatorBytes includes its ownership ledger.
 			ownershipBytes, ownershipErr := incrementalAccumulatorOwnershipBytes(len(aggregations))
 			if ownershipErr != nil { return nil, ownershipErr }
-			groupChargeBytes, chargeErr = addIncrementalGroupReservationBytes(groupChargeBytes, ownershipBytes)
-			if chargeErr != nil { return nil, chargeErr }
 
 			// Pre-compute every slice reservation needed by this group. The
 			// group descriptor and its hash-index entry are admitted as one
@@ -363,7 +372,9 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			// the new group's descriptor and reserve the remaining descriptor,
 			// index, and accumulator state as one transaction.
 			if groupChargeBytes < keyVectorBytes { return nil, fmt.Errorf("incremental group key-vector reservation accounting underflow") }
-			if err := reserveIncrementalGroupWorkingSet(workingSet, stats, groupChargeBytes-keyVectorBytes, hashChargeBytes, declaredInitialBytes); err != nil { return nil, err }
+			accumulatorChargeBytes, chargeErr := addIncrementalGroupReservationBytes(ownershipBytes, declaredInitialBytes)
+			if chargeErr != nil { return nil, chargeErr }
+			if err := reserveIncrementalGroupWorkingSet(workingSet, stats, groupChargeBytes-keyVectorBytes, hashChargeBytes, accumulatorChargeBytes); err != nil { return nil, err }
 			stats.addOperator("GroupIncremental", TableOperatorStats{GroupRetainedBytes:uint64(keyVectorBytes)})
 
 			var legacyInitialBytes int64
