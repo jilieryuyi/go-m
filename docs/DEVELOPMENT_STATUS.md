@@ -1,3 +1,10 @@
+## 2026-12-27 — P10-3938: current-main report reconciliation
+
+- Confirmed current `TestGroupIncrementalRefundsAccumulatorMemoryAfterResult` expects the independently reconstructed output-only budget, not zero. A reported 528-byte residual against a zero expectation is from a stale local test revision; caller-visible output ownership must remain charged.
+- Confirmed GroupIncremental currently adds source-iterator-close context when its validating iterator returns the typed recovered Close-panic error. No brittle string matching or speculative code change was made.
+- The remaining concrete regression is `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` in `runtime/table_join_distinct_group_budget_transfer_test.go`. Second Close must equal only the completing retry diagnostic; third Close must be idempotent.
+- Exact current-head local test output and Go execution are unavailable in this GitHub editing session. No test pass claimed; CI ignored; no new test file added.
+
 ## 2026-12-27 — P10-3938 continuation: reconcile 240-failure report
 
 - Re-synced `main` at `aa52ccae7ada6201c3e193d6820566307e764b32`. The latest checkpoint contains the GroupIncremental recovered source-Close panic context fix and validator completed-cache retirement fix.
