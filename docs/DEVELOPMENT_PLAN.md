@@ -1,3 +1,11 @@
+# 2026-12-27 continuation — correct ExpandTableColumn pending-row variable scopes
+
+- [x] **P10-3938k / Align the nested-row snapshot names with their lifetimes** — The latest user build found `nestedRow` declared but unused at the nested `Next` call, `retainedNestedRow` undefined when publishing the freshly read row, and `nestedRow` undefined when restoring a row after outer-row reservation refund failure. Corrected the two mismatched references: the fresh row is published from `nestedRow`; the retained snapshot is restored from `retainedNestedRow`. No iterator ownership, retry, or reservation logic changed. Commit: `c359eaeef5099e4959df11af2b8bcd88cf16c03d`.
+- [ ] **Verification pending** — Re-run `gofmt -w runtime/table_expand_table_column.go`, `go test ./runtime -run 'ExpandTableColumn' -count=1`, then `go test ./... -json -timeout=300s`. This repository-editing session cannot execute local Go tooling; no test pass is claimed.
+- Existing ExpandTableColumn tests remain in their current runtime test file; no new test file. Ignore CI results.
+
+---
+
 # 2026-12-27 continuation — remove extra ExpandTableColumn brace
 
 - [x] **P10-3938j / Correct the Next function's trailing brace count** — The latest compiler error at line 416 was caused by an extra closing brace immediately after the `for` loop and `expandTableColumnIterator.Next` function. Removed only the surplus brace; retained the loop and function closures. Commit: `9978c5f59ce599f0c49b09a90ec5942285430046`.
