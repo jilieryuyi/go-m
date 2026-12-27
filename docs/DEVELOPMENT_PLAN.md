@@ -1,3 +1,12 @@
+# 2026-12-27 follow-up — narrow the nested payload validation boundary
+
+- [x] **P10-3939m / Separate first NestedJoin payload validity from second NestedJoin revalidation** — Extended `TestMSourceNestedJoinMultiExpandStageBoundary` with a `first-join-nested-payloads` stage. The first join is now consumed independently before the test evaluates the second join, so a bad payload produced by the first join is distinguishable from a mismatch introduced when the second join rebuilds its outer rows.
+- [x] **P10-3939n / Trace the second NestedJoin materialization boundary** — `materializeWithReservationAndStats` copies already-published rows into its snapshot without re-normalizing their fields. The second `Table.NestedJoin` subsequently calls `newTableWithContext` for its output, which validates all copied left columns—including the first join's nested-table column—while deferring only the new `rightRows` payload. Therefore, if `first-join-nested-payloads` passes but `second-join-nested-payloads` fails, the first concrete boundary is the nested table type check while rebuilding the second join's left-side columns, not the Expand iterator's Close path. Await the focused local result before changing validation semantics.
+- [ ] **P10-3939o / Run the expanded stage diagnostic and original regressions on exact main HEAD** — Go execution is unavailable in this GitHub editing session; no test pass is claimed.
+- **P10-3939 status: 7/14 checkpoints complete (50%).** The two new checkpoints are a test-stage refinement and source-level boundary trace, not a production fix or verification.
+- **Commits:** first stage test `61b6ba9cabb37a98a8e366ca2a92843ba0605118`.
+
+---
 # 2026-12-27 follow-up — isolate the first failing NestedJoin/Expand iterator stage
 
 - [x] **P10-3939i / Add a stage-by-stage regression in the existing NestedJoin test file** — Added `TestMSourceNestedJoinMultiExpandStageBoundary` beside the existing end-to-end case. It separately consumes the second NestedJoin result and each nested table payload, the first Expand result while retaining the second nested table, and the final second Expand result. Failures now identify the earliest failing stage, row, nested column, and nested cursor boundary. No additional test file.
