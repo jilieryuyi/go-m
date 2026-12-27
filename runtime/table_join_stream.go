@@ -2131,7 +2131,9 @@ func (it *streamJoinIterator) Close() error {
 	priorLeftCompletedDiagnostic := tableIteratorCompletedCloseDiagnostic(it.left)
 	var priorEqualityCompletedDiagnostic error
 	if it.pendingEquality != nil {
-		priorEqualityCompletedDiagnostic = it.pendingEquality.cleanupErr
+		priorEqualityCompletedDiagnostic = appendTableIteratorCloseError(
+			it.pendingEquality.cleanupErr, it.pendingEquality.terminalErr,
+		)
 	}
 	if !it.closed {
 		it.closed = true
