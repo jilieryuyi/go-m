@@ -331,11 +331,11 @@ func TestTableFillUpReverseScratchBudgetTransfersOnRetry(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	defer iterator.Close()
 	// The retained row and carry-state fit, but the reverse working set does not.
-	// 400 bytes admits the source validator's second schema-index probe
-	// (after the retained FillUp row and backing slot are charged), but not
-	// the reverse carry-state plus per-row scratch peak. A 300-byte limit
-	// fails before the EOF probe and therefore tests row admission instead.
-	small := NewEvaluationContextWithLimits(nil, 10, 400)
+	// 512 bytes admits the source validator's EOF probe and the minimal
+	// one-slot FillUp buffer after the retained row is charged, but not
+	// the reverse carry-state plus per-row scratch peak. A smaller limit
+	// fails before EOF and therefore tests row admission instead.
+	small := NewEvaluationContextWithLimits(nil, 10, 512)
 	_, firstOK, firstErr := iterator.Next(small)
 	if firstOK || !errors.Is(firstErr, ErrEvaluationByteLimit) {
 		t.Fatalf("small-context Next = (ok=%v, err=%v), want reverse scratch budget failure", firstOK, firstErr)
