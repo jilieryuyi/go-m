@@ -5765,3 +5765,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run focused LocalGroup/Join regressions and inspect any runtime failures.
 - Status: current-main compile defects identified in source are fixed; no local compilation or tests executed here. P10-3938 remains 7/8 (88%).
 - Validation: GitHub source inspection only; no gofmt, compiler, Go tests, race, or vet ran. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3938: audit LocalGroup refund ownership transitions
+
+- [x] Re-audited the complete current-main localGroupStreamingIterator.Close refund/source transition, from reservation release through source detach, marker retirement, recovered-history filtering, and final direct-Close return aggregation.
+- [x] Confirmed the intended ownership split is explicit: reservationReleaseErr is the current retry attempt; reservationReleaseHistoryErr / reservationReleaseEverFailed remain available to parent reconciliation; source-coupled and standalone direct-Close history use separate markers; completed-group refunds are excluded from source-coupled classification.
+- [x] Re-checked the current Join regression: it now emits the recursive ownership state snapshot on the second-Close assertion, and the invalid interface-field accesses are absent.
+- [ ] Runtime evidence is still required before changing Join/Distinct diagnostic reconciliation. The current report contains no failure-state dump, so it cannot identify whether the stale cause is retained by the Join, fused-Distinct, validator, or Group owner.
+- Status: source-level audit complete; no speculative production change made. P10-3938 remains 7/8 (88%) pending focused runtime verification and Join reconciliation.
+- Validation: GitHub source inspection only; no gofmt, compiler, Go tests, race, or vet ran. CI ignored; no pass claimed.
