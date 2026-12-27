@@ -407,6 +407,12 @@ func TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes(t *testing.
 	// schema/payload mismatch is distinguishable from expansion-row validation.
 	joinedColumns := joined.Columns()
 	joinedRows := joined.Rows()
+	if len(joinedColumns) != 2 {
+		t.Fatalf("NestedJoin columns=%+v, want id and matches", joinedColumns)
+	}
+	if joinedColumns[1].Type == nil {
+		t.Fatalf("NestedJoin matches column has no declared type: %+v", joinedColumns[1])
+	}
 	if len(joinedRows) != 1 {
 		t.Fatalf("NestedJoin rows=%d, want one row; columns=%+v", len(joinedRows), joinedColumns)
 	}
