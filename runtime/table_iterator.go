@@ -1934,10 +1934,13 @@ func closeTableIteratorOnceAttemptWithNestedStats(inner *TableRowIterator, close
 		// with the independent cleanup failure. The parent has already
 		// snapshotted the child's stable terminal cause at its finish boundary;
 		// never cache that read cause as part of the parent's CloseError.
-		*closeErr = removeTableIteratorCloseCause(
-			*closeErr,
-			tableIteratorStableTerminalError(child),
-		)
+		stableTerminalErr := tableIteratorStableTerminalError(child)
+		*closeErr = removeTableIteratorCloseCause(*closeErr, stableTerminalErr)
+		// The detached child's Close result can replay the same terminal Next
+		// cause alongside a cleanup failure. The parent already exposed that
+		// operation error through Next; do not let it turn a successful explicit
+		// cleanup retry into a second failure. Keep independent Close causes.
+		attemptErr = removeTableIteratorCloseCause(attemptErr, stableTerminalErr)
 		if nestedErr := tableIteratorNestedStatsCloseError(child); nestedErr != nil {
 			*closeErr = appendTableIteratorCloseError(*closeErr, nestedErr)
 		}
