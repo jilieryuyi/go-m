@@ -1364,7 +1364,16 @@ func (it *localGroupStreamingIterator) Close() error {
 			// Only a refund failure published while completing a group is
 			// durable across successful Close recovery. Explicit-Close refund
 			// failures remain scoped to the attempt that raised them.
-			if !it.terminalReservationErrFromGroupCompletion {
+			if it.terminalReservationErrFromGroupCompletion {
+				// The completed group already reported this refund failure from
+				// Next. Preserve a stable recovery marker for direct Close callers
+				// and parent wrappers, while retaining the original terminal cause
+				// for the closed-Next API.
+				it.reservationRecoveryDiagnosticRequired = true
+				it.reservationReleaseHistoryErr = appendTableIteratorCloseError(
+					it.reservationReleaseHistoryErr, it.terminalReservationErr,
+				)
+			} else {
 				it.terminalReservationErr = nil
 			}
 			it.retainedReservation = nil
