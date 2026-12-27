@@ -1208,6 +1208,11 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 		return nil
 	}
 	child := *inner
+	// Snapshot the child's retryable diagnostic before invoking Close. A
+	// successful retry completes that pending attempt; its earlier failure or
+	// cleanup-state probe panic must be removed from any parent history that
+	// was populated by an intermediate wrapper during the handoff.
+	priorPendingDiagnostic := tableIteratorPendingCloseDiagnostic(child)
 	err := invokeTableIteratorClose(child)
 	if err == nil {
 		// Close may deliberately defer one child boundary (for example, after
@@ -1231,6 +1236,10 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 			return errors.Join(diagnostic, stateErr)
 		}
 		*inner = nil
+		// The previous pending snapshot is attempt-local once ownership ends.
+		// Remove it from the parent's permanent history before considering
+		// recovered reservation metadata or completed child diagnostics.
+		*closeErr = removeTableIteratorCloseCause(*closeErr, priorPendingDiagnostic)
 		// A child can complete successfully on a retry while still exposing
 		// a recovered diagnostic for direct callers. Remove that history from
 		// any parent diagnostic cached by an earlier cleanup attempt.
@@ -1254,7 +1263,11 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 		)
 	}
 	*inner = nil
-	completedErr := joinTableIteratorCloseErrors(err, stateErr)
+	completedErr := joinTableIteratorCloseErrors(
+		removeTableIteratorCloseCause(err, priorPendingDiagnostic),
+		removeTableIteratorCloseCause(stateErr, priorPendingDiagnostic),
+	)
+	*closeErr = removeTableIteratorCloseCause(*closeErr, priorPendingDiagnostic)
 	*closeErr = appendTableIteratorCloseError(*closeErr, completedErr)
 	// Apply recovered-child filtering in the shared close primitive, not
 	// only in the nested-stats wrapper. Join and several other owners close
