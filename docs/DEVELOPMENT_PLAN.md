@@ -1,3 +1,14 @@
+### P10-3877 — Classify refund history after source cleanup outcome (2026-12-27)
+
+- [x] Identify the remaining provenance gap: a source handle existing at the refund-failure boundary does not prove source cleanup itself remained pending.
+- [x] Move source-coupled refund classification until after the source Close attempt; require the source owner to remain attached.
+- [x] Add a colocated regression where the source closes successfully while the reservation refund fails; verify the repaired refund is not replayed as source-close history.
+- [ ] Run the new regression plus the three P10-3876 cases and adjacent LocalGroup refund/Equality/source retry tests; run gofmt and Runtime tests.
+- [ ] Run full local `go test ./... -json -timeout=300s`; classify remaining failures. Ignore CI.
+- Progress: 3/5 checkpoints (60%); production change and regression committed, exact-main Go validation outstanding. No test pass is claimed.
+- Production commit: `b1576df9e7e3550f5d73759a716e25c1dcc193c7`.
+- Regression commit: `df9df3fafdcb18f6df1f5b2b26cf99b740293b7b`.
+
 ### P10-3876 — Scope recovered refund history to source-coupled LocalGroup cleanup (2026-12-27)
 
 - [x] Reconcile the latest three failures: Equality-only refund retries were incorrectly marked source-coupled; source-plus-refund retries lost the original refund classification after the token was released.
