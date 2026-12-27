@@ -3429,7 +3429,7 @@ func (it *validatingTableIterator) Close() error {
 	// completed cache even after their live pending/attempt channels are clear.
 	// Filter it from completed-history snapshots without touching diagnostics
 	// that were completed before this retry boundary.
-	if priorPendingDiagnostic != nil && it.pendingChildErr == nil &&
+	if childWasAttachedAtCloseStart && it.inner == nil && priorPendingDiagnostic != nil &&
 		errors.Is(priorPendingDiagnostic, errTableIteratorCleanupStateProbePanicked) {
 		it.completedCloseHandoffErr = appendTableIteratorCloseError(
 			it.completedCloseHandoffErr, priorPendingDiagnostic,
