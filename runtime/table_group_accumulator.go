@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"io"
 	"reflect"
 	"strings"
 	"time"
@@ -283,6 +284,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			result = nil
 		}
 	}()
+	var sourceIterationCloseErr error
 	for rowIndex := 0; ; rowIndex++ {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		var row Value
@@ -297,10 +299,14 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			row, ok, nextErr = iterator.Next(context)
 		}
 		if nextErr != nil {
-			// EOF cleanup is performed by the validating source iterator while
-			// advancing Next. Preserve the source-Close context when that cleanup
-			// panic is recovered at the iterator boundary, just as for the
-			// explicit final Close below.
+			// EOF may be joined with a source Close diagnostic by a validating
+			// iterator. EOF ends input consumption, but it must not bypass
+			// aggregation Result callbacks or the common cleanup join below.
+			if errors.Is(nextErr, io.EOF) && nextErr != io.EOF {
+				sourceIterationCloseErr = nextErr
+				break
+			}
+			// Preserve non-EOF source failures and recovered Close panics.
 			if isTableIteratorClosePanic(nextErr) {
 				return nil, fmt.Errorf("Table.GroupIncremental source iterator close: %w", nextErr)
 			}
@@ -602,7 +608,7 @@ aggregationResults:
 	// boundary makes its retained charge independent of temporary refunds.
 	// Source Close runs first because it owns published input rows; then the
 	// temporary Group reservation is refunded before user accumulator callbacks.
-	sourceCloseErr := closeSourceIterator()
+	sourceCloseErr := joinTableIteratorCloseErrors(sourceIterationCloseErr, closeSourceIterator())
 	if sourceCloseErr != nil {
 		sourceCloseErr = fmt.Errorf("Table.GroupIncremental source iterator close: %w", sourceCloseErr)
 	}
