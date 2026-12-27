@@ -152,7 +152,12 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 					if err := ctx.HostContext().Err(); err != nil {
 						return Value{}, false, err
 					}
-				} else {
+				} else if !it.hasPendingNestedRow {
+					// The nested cursor can report EOF only for the state observed
+					// when Next began. If a row was committed while that call was
+					// in flight (for example by an unsupported reentrant consumer),
+					// that accepted row takes precedence over the stale EOF result:
+					// never close its owner or clear the outer snapshot underneath it.
 					if closeErr := it.closeNested(); closeErr != nil {
 						// Preserve the first EOF Close diagnostic for this Next call.
 						// A later retry may release the nested owner, but cannot make
