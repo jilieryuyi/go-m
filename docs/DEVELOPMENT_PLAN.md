@@ -1,3 +1,15 @@
+### P10-3906 follow-up — Preserve EOF across GroupLazy source Close retries (2026-12-27)
+
+- [x] Reproduced the EOF cleanup ownership gap by tracing `materializeSource`: it previously called Close after EOF and discarded the source iterator on nil without consulting cleanup state.
+- [x] Added durable `sourceExhausted` state so a pending Close retry resumes at the cleanup boundary and never calls source `Next` again after EOF.
+- [x] Route EOF Close through `retainTableIteratorAfterCloseFailure`; nil-but-pending keeps the source iterator and emits the deferred-cleanup diagnostic.
+- [x] Detach the source iterator once cleanup state confirms ownership is complete, including the completed-with-diagnostic case, avoiding duplicate Close during terminal parent cleanup.
+- [x] Add `TestGroupLazyMaterializeSourceRetriesEOFChildCloseWithoutNext` to the existing Group cleanup retry test file. It asserts one Next call, a pending first Close, and a successful second Close.
+- [ ] Run the focused regression, GroupLazy lifecycle/retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 5/6 checkpoints (83%). Source and test changes are committed; tests have not been executed in this environment.
+- Production commits: `28b5f62d0a3c9d08ee217b3a0d9d79c68ff12c68`, `8118572ea6cd059f89ed6094ce31878bf6cc13fb`.
+- Regression commit: `eeb23d58b65f8869c6843458d6739f216660fc4b`.
+
 ### P10-3906 — Retain GroupLazy source iterator after nil-but-pending Close (2026-12-27)
 
 - [x] Audit the second GroupLazy ownership slot (`sourceIterator`) independently from the materialized output child (`inner`).
