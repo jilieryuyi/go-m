@@ -1561,14 +1561,15 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 		// child's durable completed-close history. Some composed wrappers
 		// finish cleanup with a nil retry result while retaining an independent
 		// Close diagnostic in their durable diagnostic channel.
-		*closeErr = removeTableIteratorCloseCauseFromCleanupOnly(*closeErr, priorPendingDiagnostic)
+		*closeErr = removeTableIteratorRetryAttemptCause(*closeErr, priorPendingDiagnostic)
 		completedDiagnostic := tableIteratorCompletedCloseDiagnostic(child)
 		// A wrapper may have copied a failed in-flight Close attempt or the
 		// synthetic cleanup-state probe panic into its durable view while the
 		// child was pending. Once ownership completes, neither belongs in
 		// completed history: preserve only diagnostics independent of the
-		// attempt that this retry just resolved.
-		completedDiagnostic = removeTableIteratorCloseCauseFromCleanupOnly(completedDiagnostic, priorPendingDiagnostic)
+		// attempt that this retry just resolved. The retry-specific remover
+		// descends through the cleanup-only/context wrappers in these caches.
+		completedDiagnostic = removeTableIteratorRetryAttemptCause(completedDiagnostic, priorPendingDiagnostic)
 		completedDiagnostic = removeTableIteratorCleanupStateProbeError(completedDiagnostic)
 		*closeErr = appendTableIteratorCloseError(*closeErr, completedDiagnostic)
 		// A child can complete successfully on a retry while still exposing
