@@ -1647,3 +1647,13 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - Join failure excerpt remains truncated before the final assertion; do not infer the failing owner from budget deltas alone.
 - No local Go toolchain is available in this editing session. The 512-byte threshold and plan update are committed but unverified. No local Go tests, gofmt, race, or vet are claimed. CI remains intentionally ignored.
 - P10-3938 remains 7/8 (88%); Group/Join handoff regressions and local verification remain open. Overall project estimate remains 43–53% (central estimate 48%, low confidence), unchanged.
+
+
+## 2026-12-27 — exact-main reconciliation (HEAD 2cd5206)
+
+- Verified the live `main` branch with GitHub compare: `2cd5206d4b849c6fd910f0fa2461247ff7914cf0`. Commit `a87796465a24f0b2e2c731222294dea758251ad5` is an ancestor and main is 13 commits ahead; regression output from that earlier checkout is not evidence for current main.
+- Current FillUp test source is at the 512-byte threshold (not the earlier 400-byte threshold) and logs the first error/context byte balance plus recursive wrapper-chain diagnostics on the source-call mismatch. The historical 512-byte failure with source Next=1/Close=0 remains a lead, not a current-main diagnosis.
+- Historical Join report included an injected owner-ledger deficit around 1266 bytes and a nil retry result despite the expected stable leaf source-Close diagnostic. It predates the current main head; verify against current source before further changes.
+- This session re-read the current FillUp admission path: after obtaining a row it adopts the validator's published-row token, releases the source row checkpoint, reserves the one-slot backing array, then requests EOF. The exact first error and context BytesConsumed are required to distinguish which admission rejects the current budget. No speculative production change made.
+- No local Go toolchain/test execution is available here. No focused/full tests, gofmt, race, or vet are claimed. CI remains ignored.
+- P10-3938 remains 7/8 (88%); FillUp boundary, Group/Join retry diagnostics, and exact-head local verification remain open. Overall project estimate remains 43–53% (central 48%, low confidence), unchanged.
