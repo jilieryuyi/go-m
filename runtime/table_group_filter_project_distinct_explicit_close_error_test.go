@@ -630,9 +630,15 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 	if outer, ok := iterator.(*validatingTableIterator); ok {
 		switch fused := outer.inner.(type) {
 		case *filterThenProjectDistinctTableIterator:
+			if !fused.skipChildCloseOnce {
+				t.Fatal("fused iterator did not retain descendant Next-owned Close handoff")
+			}
 			pending, stateErr := tableIteratorCleanupPendingSafely(fused.inner)
 			t.Logf("before first Close fused: skip=%t pendingErr=%v terminalErr=%v closeErr=%v closeCallFromNext=%t outerSkip=%t outerPublished=%t inner=%T closeAttempted=%t localGroupHandoff=%t childPending=%t childStateErr=%v", fused.skipChildCloseOnce, fused.pendingChildErr, fused.terminalErr, fused.closeErr, fused.closeCallFromNext, outer.skipChildCloseOnce, outer.fusedCloseHandoffPublished, fused.inner, hasTableIteratorCloseAttempted(fused.inner), hasLocalGroupNextCloseHandoff(fused.inner), pending, stateErr)
 		case *filterProjectDistinctTableIterator:
+			if !fused.skipChildCloseOnce {
+				t.Fatal("fused iterator did not retain descendant Next-owned Close handoff")
+			}
 			pending, stateErr := tableIteratorCleanupPendingSafely(fused.inner)
 			t.Logf("before first Close fused: skip=%t pendingErr=%v inner=%T closeAttempted=%t localGroupHandoff=%t childPending=%t childStateErr=%v", fused.skipChildCloseOnce, fused.pendingChildErr, fused.inner, hasTableIteratorCloseAttempted(fused.inner), hasLocalGroupNextCloseHandoff(fused.inner), pending, stateErr)
 		}
