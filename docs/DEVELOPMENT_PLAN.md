@@ -6,7 +6,7 @@
 - [x] In the validator's combined handoff branch, consume only the LocalGroup semantic marker after publishing the diagnostic; do not close the child again in that same caller operation.
 - [ ] Re-run `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`, `TestFusedDistinctEOFRetryReachesNestedValidatingSource`, and the existing successful-row/repeated-EOF retry regressions.
 - [ ] Run Runtime and full `go test ./...`; ignore CI.
-- Progress: 4/6 checkpoints (67%). Static fix committed as `9da9ca0e`; local Go execution remains pending.
+- Progress: 4/6 checkpoints (67%). Static fix committed as `9da9ca0e` (format/comment follow-up `44aaa303`); local Go execution remains pending.
 
 P10-3824 — Isolate the remaining repeated-Close regression before changing retry ownership (2026-12-27)
 
