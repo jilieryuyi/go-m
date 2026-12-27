@@ -1812,6 +1812,11 @@ func (it *localGroupStreamingIterator) Close() error {
 					completedChildDiagnostic = tableIteratorCompletedCloseDiagnostic(it.inner)
 				}
 				it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPendingAttemptDiagnostic)
+				// A completed child's stable terminal diagnostic is independent
+				// of the reservation refund being retried by this owner. The child
+				// may detach its source during Close and expose no completed-history
+				// channel for that terminal cause; capture the pre-Close snapshot.
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, stableChildTerminalErr)
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
 				it.inner = nil
 				it.descendantNextCloseHandoffPublished = false
