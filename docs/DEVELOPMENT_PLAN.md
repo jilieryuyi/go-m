@@ -5,7 +5,9 @@
 - [x] Add a regression beside the existing aggregation tests in `runtime/table_iterator_test.go` for distinct contextual cleanup steps sharing one classification cause; retain the same-message/different-identity regression.
 - [ ] Run the three supplied tests plus the new contextual-wrapper regression on the exact updated main checkout; then adjacent validating-iterator cleanup tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
 - [ ] Reassess P10-3900 LocalGroup cleanup regressions and update their validation state only from local Go results.
-- Progress: 3/5 checkpoints (60%); production change and colocated regression committed. Exact-HEAD Go execution remains pending; no passing result claimed. CI ignored.
+- [x] Static-review the final aggregation path: distinct plain errors are compared by concrete identity, independently-created contextual wrappers are not collapsed through a shared classification sentinel, and exact repeated wrapper instances remain retry-deduplicable. Existing same-message regression and new sibling-context regression remain colocated in `runtime/table_iterator_test.go`.
+- Progress: 4/6 checkpoints (67%); production change, colocated regressions, and static aggregation audit complete. Exact-HEAD Go execution and P10-3900 regression reassessment remain pending; no passing result claimed. CI ignored.
+- Validation environment note: this session has no repository checkout and cannot resolve GitHub from the local shell, so Go tests/gofmt were not executed here.
 - Production commit: `fb6acd49b2d160bba9d183c361c906221c3843ce`.
 - Regression commit: `386699fc37bd0d8119dfa6c527c26497ea9f12cd`.
 
