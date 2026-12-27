@@ -16488,3 +16488,12 @@ P10-3888 one-shot reporting refinement:
 - **Regression coverage:** Reuses `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; no new test file added.
 - **Validation:** Pending exact-HEAD focused regression, runtime package tests, full `go test ./... -json -timeout=300s`, gofmt, race, and vet. CI results remain intentionally ignored.
 - **Progress:** Targeted implementation 1/1 committed; regression assertions already present; execution validation 0/1. Do not mark P10-2327 complete until the focused regression and broader runtime tests pass.
+
+### P10-2327 follow-up — filter replayed terminal Next cause from detached retry result
+
+- Latest regression output confirms the first caller Close publishes the pending LocalGroup cleanup handoff without advancing source Close (source calls remain Next=1 / Close=1).
+- The retry path detaches the child after cleanup, but `closeTableIteratorOnceAttemptWithNestedStats` previously removed the child's stable terminal Next cause only from the parent's cached `closeErr`, not from the returned `attemptErr`.
+- A nested validating child can replay its already-reported source-read terminal cause from Close. That stale operation error can make an otherwise successful cleanup retry appear to fail.
+- Update: when the child is detached, compute its stable terminal cause once and remove it from both the parent's cached Close history and the returned attempt result. Independent cleanup/Close causes remain intact.
+- Validation: not run in this GitHub-only editing environment. Re-run `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` first, then runtime tests. CI status remains intentionally ignored.
+
