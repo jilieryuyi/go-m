@@ -203,6 +203,10 @@ func TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries(t *tes
 	if !iterator.reservationRecoveryDiagnosticRequired {
 		t.Fatal("first Close did not retain reservation recovery classification alongside pending source ownership")
 	}
+	if !iterator.reservationSourceCloseHistoryRequired || !errors.Is(iterator.reservationReleaseHistoryErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first Close lost source-coupled refund history: required=%t history=%v",
+			iterator.reservationSourceCloseHistoryRequired, iterator.reservationReleaseHistoryErr)
+	}
 	if !errors.Is(firstErr, ErrTableRetainedResourceCleanup) {
 		t.Fatalf("first Close error=%v, want retained reservation cleanup diagnostic", firstErr)
 	}
