@@ -1,3 +1,15 @@
+## Continuation checkpoint — 2026-12-27 (GroupIncremental cleanup error composition)
+
+- [x] The latest 237-failure report exposes two GroupIncremental finalization defects. The successful-result path refunded the working set before invoking user accumulator Close callbacks, so a Close callback that affected the shared accounting ledger could hide the independent working-set refund failure. Finalization now closes accumulators first and refunds the working set afterward.
+- [x] Aggregation Result errors previously returned before the explicit finalization join. Although deferred cleanup still ran, this split the primary Result failure from source/accumulator cleanup diagnostics and made the full cleanup contract depend on several independent defers. The Result failure is now retained as the named operation error, remaining group result callbacks stop, and source Close, accumulator Close, and working-set refund failures are joined at the same finalization boundary.
+- [x] Code commit: `f0a0d3bcd8342c91f130191feb6f6e9a15b7b122`.
+- [ ] Re-run `TestGroupIncrementalJoinsAccumulatorAndWorkingSetCleanupFailures`; require both accumulator Close cause and working-set release diagnostic.
+- [ ] Re-run `TestGroupIncrementalJoinsResultAccumulatorAndSourceCloseFailures`; require aggregation Result, accumulator Close, and source Close causes together, exactly-once Close calls, and zero remaining temporary bytes.
+- [ ] Re-run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`; stable leaf diagnostic must survive refund retry, with all owner bytes returned.
+- [ ] Re-run adjacent GroupIncremental accumulator close/panic/result-memory tests, Group/Join/Distinct cleanup regressions, `go test ./runtime`, and `go test ./... -json -timeout=300s`. CI ignored.
+- Status: source change committed; local Go compiler/test execution is unavailable in this editing session. No test pass claimed.
+- Progress: P10-3938 remains 7/8 (88%); exact-current-main validation remains open.
+
 ## Continuation checkpoint — 2026-12-27 (direct-leaf retry history)
 
 - [x] The repeated 241-failure report still shows the same three diagnostic assertions; the supplied run predates this checkpoint's source change and is not evidence about the updated HEAD.
