@@ -5357,3 +5357,8 @@ Both target budget assertions now include the context-filtered Release event lis
 ## 2026-12-27 — reservation lifecycle trace
 
 The existing context-filtered observer now records successful Reserve, Detach, and final Release operations, including token identity and budget snapshots. Both focused test failure messages include the lifecycle trace. This makes detached-but-still-charged bytes distinguishable from active tokens that were never released. Awaiting a focused rerun against latest main; no production iterator behavior changed, no tests/gofmt run here, CI ignored. P10-3938 remains 7/8 (88%). Commits: `10b0da146d2143872340785c7bcf48a1d8bf9cc6`, `b43080f021b2574659e7f1b58d219a615c5eda77`, `cd73811e3dff2438df5a8bc6e2050b29d72e10ff`, `05c42b6f343de3d8d253297f0ee59fcf01266d7b`.
+
+
+## 2026-12-27 — partial reservation lifecycle visibility
+
+Added diagnostic events for ReleaseBytes and DetachBytes so partial budget mutations are visible alongside Reserve, Detach and Release. User-provided Join trace confirms the 128-byte left-validator index token did successfully release; it is not the remaining 128-byte balance. Their trace lacks operation labels and therefore predates the latest operation-labelled source. Awaiting focused rerun on current main. No iterator behavior changed; no tests/gofmt run here; CI ignored. P10-3938 remains 7/8 (88%). Commit: `02f00eedee4f9566f65c31464b4ba36e39f131e6`.
