@@ -17,9 +17,24 @@ func assertNestedListExpandTableStageReadable(t *testing.T, table *Table) Value 
 		t.Fatalf("ExpandTable stage Iterate: %v", err)
 	}
 	row, ok, nextErr := iterator.Next(NewEvaluationContext())
+	// Capture the concrete expansion state before Close mutates ownership fields.
+	// This is diagnostic-only: it helps distinguish an outer-row, nested-row,
+	// and output-row validation failure without advancing either cursor again.
+	cursorState := fmt.Sprintf("cursor=%T", iterator)
+	if validation, valid := iterator.(*validatingTableIterator); valid {
+		cursorState += fmt.Sprintf(" inner=%T", validation.inner)
+		if expand, expanded := validation.inner.(*expandTableColumnIterator); expanded {
+			cursorState += fmt.Sprintf(
+				" expand{column=%q fields=%v outputNames=%v hasSource=%v hasNested=%v nested=%T outer=%T}",
+				expand.column, expand.fields, expand.outputNames,
+				expand.hasPendingSourceRow, expand.hasPendingNestedRow,
+				expand.nested, expand.outer,
+			)
+		}
+	}
 	closeErr := invokeTableIteratorClose(iterator)
 	if nextErr != nil || !ok {
-		t.Fatalf("ExpandTable stage Next=(row=%v, hasRow=%v, err=%v), Close=%v; schema=%+v; want one row", row, ok, nextErr, closeErr, table.Columns())
+		t.Fatalf("ExpandTable stage Next=(row=%v, hasRow=%v, err=%v), Close=%v; schema=%+v; %s; want one row", row, ok, nextErr, closeErr, table.Columns(), cursorState)
 	}
 	if closeErr != nil {
 		t.Fatalf("ExpandTable stage Close: %v; schema=%+v; row=%s", closeErr, table.Columns(), row.String())
