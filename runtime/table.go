@@ -1290,10 +1290,11 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		return nil, err
 	}
 	// NestedJoin needs eager right-side keys and stable row membership, but
-	// must not force unrelated lazy payload columns. Use a shallow validation
-	// schema that keeps key types (needed by key extraction) and defers every
-	// non-key field's type validation until the nested payload is consumed.
-	// The source Table and its published schema remain untouched.
+	// must not force unrelated lazy payload columns. Use an execution-only
+	// schema with all structural types cleared: the generic row normalizer
+	// otherwise materializes every field when even a key column is typed.
+	// Validate key types explicitly after key access; defer non-key validation
+	// until the nested payload is consumed. The source schema remains untouched.
 	rightForMaterialization := *right
 	rightForMaterialization.columns = cloneTableColumns(right.columns)
 	for index := range rightForMaterialization.columns {
