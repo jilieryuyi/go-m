@@ -19,6 +19,7 @@ type expandTableColumnIterator struct {
 	optionalFields map[string]bool
 	outerColumnCount int
 	pendingOuter Value
+	pendingOuterState string // diagnostic provenance for the retained outer snapshot
 	pendingSourceRow Value
 	pendingSourceOwner TableRowIterator
 	pendingOuterOwner TableRowIterator
@@ -71,6 +72,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 			}
 			it.pendingOuterOwner = nil
 			it.pendingOuter = NullValue()
+			it.pendingOuterState = "nested EOF reservation retry"
 		}
 		if it.nested != nil {
 			if !it.hasPendingNestedRow {
@@ -120,6 +122,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 									it.pendingSourceOwner = nil
 								}
 								it.pendingOuter = NullValue()
+								it.pendingOuterState = "nested cleanup retry"
 								break
 							}
 							if attempt == maxNestedEOFCleanupRetries-1 {
@@ -202,6 +205,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 							it.pendingOuterOwner = nil
 						}
 					it.pendingOuter = NullValue()
+					it.pendingOuterState = "nested EOF cleanup"
 					if it.pendingSourceOwner != nil {
 						if releaseErr := releaseOwnedTableIteratorRow(it.pendingSourceOwner); releaseErr != nil {
 							return Value{}, false, errors.Join(
@@ -224,6 +228,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 						it.pendingOuterOwner = nil
 					}
 					it.pendingOuter = NullValue()
+					it.pendingOuterState = "nested EOF"
 					if it.pendingSourceOwner != nil {
 						if releaseErr := releaseOwnedTableIteratorRow(it.pendingSourceOwner); releaseErr != nil {
 							return Value{}, false, fmt.Errorf("source row reservation release: %w", releaseErr)
@@ -267,8 +272,8 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 			outerFields, err := it.pendingOuter.fieldsWithContextCommitCallbackResults(ctx)
 			if err != nil {
 				return Value{}, false, it.fail(fmt.Errorf(
-					"Table.ExpandTableColumn outer row fields (kind %d; hasSource=%t sourceKind=%d sourceOwner=%t hasNested=%t nestedRowKind=%d nestedOwner=%t outerOwner=%t nested=%T outer=%T): %w",
-					it.pendingOuter.Kind(), it.hasPendingSourceRow, it.pendingSourceRow.Kind(), it.pendingSourceOwner != nil,
+					"Table.ExpandTableColumn outer row fields (kind %d; outerState=%q; hasSource=%t sourceKind=%d sourceOwner=%t hasNested=%t nestedRowKind=%d nestedOwner=%t outerOwner=%t nested=%T outer=%T): %w",
+					it.pendingOuter.Kind(), it.pendingOuterState, it.hasPendingSourceRow, it.pendingSourceRow.Kind(), it.pendingSourceOwner != nil,
 					it.hasPendingNestedRow, it.pendingNestedRow.Kind(), it.pendingNestedOwner != nil, it.pendingOuterOwner != nil,
 					it.nested, it.outer, err))
 			}
@@ -409,6 +414,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 				it.pendingSourceRow = NullValue()
 				it.hasPendingSourceRow = false
 				it.pendingOuter = NullValue()
+				it.pendingOuterState = "optional source missing"
 				continue
 			}
 			return Value{}, false, it.finish(fmt.Errorf("source row is missing required column %q", it.column))
@@ -423,6 +429,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 			it.pendingSourceRow = NullValue()
 			it.hasPendingSourceRow = false
 			it.pendingOuter = NullValue()
+			it.pendingOuterState = "null nested source"
 			continue
 		}
 		if nestedValue.Kind() != KindTable {
@@ -582,6 +589,7 @@ func (it *expandTableColumnIterator) Close() error {
 		it.pendingSourceRow = Value{}
 		it.hasPendingSourceRow = false
 		it.pendingOuter = Value{}
+		it.pendingOuterState = "iterator close"
 		it.fields = nil
 		it.outputNames = nil
 		it.optionalFields = nil
