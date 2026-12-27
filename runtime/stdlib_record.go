@@ -714,7 +714,8 @@ func recordFromTable(args []Value, context *EvaluationContext) (result Value, re
 // schema columns. It deliberately inspects names only and never forces a lazy
 // Value thunk.
 type recordFromTableRequiredFieldsIterator struct {
-	inner TableRowIterator
+	inner   TableRowIterator
+	closeErr error
 }
 
 func (it *recordFromTableRequiredFieldsIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -756,12 +757,10 @@ func (it *recordFromTableRequiredFieldsIterator) Next(context *EvaluationContext
 }
 
 func (it *recordFromTableRequiredFieldsIterator) Close() error {
-	if it == nil || it.inner == nil {
+	if it == nil {
 		return nil
 	}
-	inner := it.inner
-	it.inner = nil
-	return invokeTableIteratorClose(inner)
+	return closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 }
 
 func (it *recordFromTableRequiredFieldsIterator) tableIteratorCleanupPending() bool {
