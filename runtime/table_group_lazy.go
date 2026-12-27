@@ -1659,16 +1659,6 @@ func (it *localGroupStreamingIterator) Close() error {
 					completedChildDiagnostic = tableIteratorCompletedCloseDiagnostic(it.inner)
 				}
 				it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
-				if _, childOwnsRetryHistory := it.inner.(*groupLazyIterator); childOwnsRetryHistory && childCloseErr != nil {
-					// GroupLazy preserves the first concrete failure when its
-					// child explicitly remained pending and the completing retry
-					// also returned an independent error. Keep that first cause
-					// at this parent boundary too, even if a nested wrapper's
-					// completed-diagnostic accessor exposes only the final one.
-					earlier := removeTableIteratorCloseCause(priorPendingChildErr, tableIteratorDeferredCleanupError{})
-					earlier = removeTableIteratorCloseCause(earlier, errTableIteratorCleanupStateProbePanicked)
-					it.closeErr = appendTableIteratorCloseError(it.closeErr, earlier)
-				}
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
 				it.inner = nil
 				it.descendantNextCloseHandoffPublished = false
@@ -1743,7 +1733,18 @@ func (it *localGroupStreamingIterator) Close() error {
 						// Probe panics are synthetic retry-boundary diagnostics, not
 						// child Close history. They can be cached by an ancestor even
 						// though the child itself completed successfully on retry.
+						it.closeErr = removeTableIteratorCloseCauseFromCleanupOnly(it.closeErr, errTableIteratorCleanupStateProbePanicked)
 						it.closeErr = removeTableIteratorCloseCause(it.closeErr, errTableIteratorCleanupStateProbePanicked)
+						// GroupLazy owns its completed retry history. Preserve the
+						// earlier concrete handoff at this parent boundary as well:
+						// wrappers around GroupLazy may expose only the final child
+						// error through their completed-diagnostic accessor.
+						if _, childOwnsRetryHistory := it.inner.(*groupLazyIterator); childOwnsRetryHistory && childCloseErr != nil {
+							earlier := removeTableIteratorCloseCause(priorPendingChildErr, tableIteratorDeferredCleanupError{})
+							earlier = removeTableIteratorCloseCauseFromCleanupOnly(earlier, errTableIteratorCleanupStateProbePanicked)
+							earlier = removeTableIteratorCloseCause(earlier, errTableIteratorCleanupStateProbePanicked)
+							it.closeErr = appendTableIteratorCloseError(it.closeErr, earlier)
+						}
 						it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
 					} else {
 						// A direct leaf has no internal history cache. If the
