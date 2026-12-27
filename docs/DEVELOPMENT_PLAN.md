@@ -1,3 +1,13 @@
+### 2026-12-28 follow-up — keep LastN EOF cleanup out of terminal-read state
+
+- [x] **P10-3953f / Distinguish LastN's EOF Close-only Next result from a terminal read error.** The first LastN fix prevented the generic "completed Close already published" flag, but the validator's fallback still copied the same EOF Close error into `terminalErr`. The stats walker correctly subtracts terminal errors from `CloseError`, so that misclassification still erased the LastN cleanup diagnostic. When the child is LastN and its completed Close diagnostic fully accounts for the Next result, leave the validator's terminal-read channel empty and retain the failure in the independent Close channel.
+- [ ] **P10-3953d / Verify NestedJoin retained-byte accounting and iterator Close/replay locally.** Run `TestNestedJoinReleasesInvocationLocalIndexAfterSuccess`, `TestLazyTableSchemaValidationFailureClosesAndReplays`, `TestTableIterateWithStatsCapturesLastNPendingChildCloseError`, plus neighboring NestedJoin/LastN/schema/stats tests.
+- [ ] **P10-3953e / Re-run broad local validation.** Run `go test ./runtime` and `go test ./... -json -timeout=300s`; ignore CI.
+- **Commit:** LastN EOF Close-only classification `7500a02d968b01a1f05e30c1b27d4c7d58a7d1d8`.
+- **Validation:** Source update is committed to `main`; local Go tests and gofmt remain unavailable because this session has no checked-out repository and outbound GitHub DNS failed. No test pass is claimed. The latest supplied report still has 252 failures; verify the three reported regressions against the new HEAD before interpreting that baseline. CI ignored.
+
+---
+
 ### 2026-12-28 follow-up — NestedJoin retained output accounting and terminal-close replay
 
 - [x] **P10-3953a / Charge NestedJoin's retained nested rows independently of input snapshots.** The nested output used `newTableAdoptingRowsWithContext`, which charged the nested schema and row slice but did not charge the adopted Record payloads after the right input snapshot reservation was refunded. The independently reconstructed expected output uses `newTableWithContext`; switch both matched and right-only nested-table construction sites to that constructor so output rows receive their own retained reservation.
