@@ -4,9 +4,10 @@
 - [x] Re-read the current `main` implementations of both fused Distinct Close paths, LocalGroup Close, and validating iterator Close. The successful-row handoff and cleanup-only EOF handoff intentionally follow different retry boundaries; do not merge them with a broad marker-clearing rule.
 - [x] Confirmed the existing regression is already in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; no new test file is warranted.
 - [ ] Obtain the complete local failure assertion (attempt number, returned error, source Next/Close counters, and iterator state) for the retained test; the test name/count alone do not distinguish a skipped handoff from a lost concrete diagnostic.
-- [ ] Apply the smallest owner-boundary correction in the existing iterator implementation and add/adjust assertions in the same existing test file.
+- [x] Located the duplicated one-shot boundary: the public validating iterator consumed its own `skipChildCloseOnce` but left the nested LocalGroup semantic handoff for fused Distinct to consume on the next Close, causing two consecutive diagnostic-only Close boundaries.
+- [x] Updated `validatingTableIterator.Close` to consume the LocalGroup handoff at the same public boundary where it publishes the retained diagnostic. The next caller Close can now clear descendant provenance and reach the source retry; no new test file was added because the existing repeated-Close regression already covers the path.
 - [ ] Re-run the repeated-Close test, the adjacent source-Next-failure and EOF retry tests, then Runtime and full `go test ./...`; ignore CI.
-- Progress: 3/6 checkpoints (50%). Current-main ownership audit completed; no speculative production change made while the exact local assertion is unavailable.
+- Progress: 5/6 checkpoints (83%). Minimal owner-boundary correction committed as `d501503c`; execution remains pending because no local Go test runner is available in this session.
 
 ### P10-3823 — Unify cleanup-only EOF retry ownership at fused Distinct boundary (2026-12-27)
 
