@@ -2109,16 +2109,26 @@ func (it *validatingTableIterator) finish(err error) error {
 				it.terminalErr = err
 			}
 			it.terminalErrReportedToClose = true
-		} else if !completedCloseIsLastNCloseOnly &&
-			it.terminalErr == nil && !hasTableIteratorCloseAttempted(it.inner) {
-			// Preserve an unclassified child Next result as the stable terminal
-			// diagnostic. It may contain an independent read/validation failure
-			// beside a Close failure; Close keeps its own channel, so do not mark
-			// the whole Next result as already consumed by the caller.
-			// LastN is the exception when its EOF Next result consists solely of
-			// a completed source Close diagnostic: keep that cause in the cleanup
-			// channel so Close and stats can report it independently.
-			it.terminalErr = err
+		} else if !completedCloseIsLastNCloseOnly && it.terminalErr == nil {
+			// Preserve any independent read/validation cause even when a child
+			// has already attempted Close while unwinding Next. In that case the
+			// aggregate may contain both the operation failure and the child's
+			// cleanup diagnostic; subtract only the independently identified
+			// cleanup causes before assigning the stable terminal channel.
+			closeCauses := joinTableIteratorCloseErrors(
+				completedChildClose,
+				tableIteratorPendingCloseDiagnostic(it.inner),
+				tableIteratorPendingCloseAttemptDiagnostic(it.inner),
+			)
+			readErr := removeTableIteratorCloseCause(err, closeCauses)
+			if readErr != nil {
+				it.terminalErr = readErr
+			} else if !hasTableIteratorCloseAttempted(it.inner) {
+				// A pure Close diagnostic with no known attempt provenance is
+				// retained as a terminal fallback. With positive provenance it
+				// remains exclusively in the cleanup channel.
+				it.terminalErr = err
+			}
 		}
 	}
 	// EOF is not a close boundary while the child still has committed output.
