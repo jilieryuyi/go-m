@@ -432,7 +432,6 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			accumulatorChargeBytes, chargeErr := addIncrementalGroupReservationBytes(ownershipBytes, declaredInitialBytes)
 			if chargeErr != nil { return nil, chargeErr }
 			if err := reserveIncrementalGroupWorkingSet(workingSet, stats, groupChargeBytes-keyVectorBytes, hashChargeBytes, accumulatorChargeBytes, declaredInitialBytes); err != nil { return nil, err }
-			stats.addOperator("GroupIncremental", TableOperatorStats{Groups:1})
 			match = len(groups)
 			if len(groups) == cap(groups) {
 				grown := make([]groupState, len(groups), nextGroupCapacity)
@@ -518,6 +517,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 					unhashableGroups = append(unhashableGroups, match)
 				}
 			}
+			stats.addOperator("GroupIncremental", TableOperatorStats{Groups: 1})
 		} else if keyVectorReserved {
 			// Existing groups already own their key vectors; refund a candidate
 			// vector only on paths that needed to reserve one for comparison.
