@@ -4,10 +4,11 @@
 - [x] Re-read the current `main` implementations of both fused Distinct Close paths, LocalGroup Close, and validating iterator Close. The successful-row handoff and cleanup-only EOF handoff intentionally follow different retry boundaries; do not merge them with a broad marker-clearing rule.
 - [x] Confirmed the existing regression is already in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; no new test file is warranted.
 - [x] Reconciled the retained failure detail from the latest supplied test run: after the second explicit Close, source Close calls remain at 1 instead of advancing to 2, while source Next must remain at 1; this identifies a skipped retry boundary rather than source-read replay.
-- [x] Located the duplicated one-shot boundary: the public validating iterator consumed its own `skipChildCloseOnce` but left the nested LocalGroup semantic handoff for fused Distinct to consume on the next Close, causing two consecutive diagnostic-only Close boundaries.
-- [x] Updated `validatingTableIterator.Close` to consume the LocalGroup handoff at the same public boundary where it publishes the retained diagnostic. The next caller Close can now clear descendant provenance and reach the source retry; no new test file was added because the existing repeated-Close regression already covers the path.
+- [x] Reconciled the new local failures: consuming LocalGroup's marker in every validating Close can expose LocalGroup.Close to the fused child too early and advance Source.Next; the cleanup-only EOF path also must not add a second validator-owned skip after fused Distinct has already returned its cleanup diagnostic.
+- [x] Removed the over-broad LocalGroup marker consumption from `validatingTableIterator.Close`; retained the successful-row semantic handoff for the fused owner to consume at its own boundary.
+- [x] Changed the fused-EOF diagnostic path in `validatingTableIterator.finish` to publish Next-close provenance without setting another `skipChildCloseOnce`. The first caller-issued Close now reaches the retained fused cleanup owner instead of being spent on a duplicate outer skip.
 - [ ] Re-run the repeated-Close test, the adjacent source-Next-failure and EOF retry tests, then Runtime and full `go test ./...`; ignore CI.
-- Progress: 6/7 checkpoints (86%). Minimal owner-boundary correction committed as `d501503c`; execution remains pending because no local Go test runner is available in this session.
+- Progress: 6/7 checkpoints (86%). Correction committed as `1176316a`; local execution remains pending because no Go test runner is available in this session.
 
 ### P10-3823 — Unify cleanup-only EOF retry ownership at fused Distinct boundary (2026-12-27)
 
