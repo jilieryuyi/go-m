@@ -1,3 +1,13 @@
+## Continuation checkpoint — 2026-12-27 (retire nested validator handoff and align output-budget regression)
+
+- [x] Updated `TestGroupIncrementalRefundsAccumulatorMemoryAfterResult`: its result table is caller-visible and retains its own budget. The assertion now reconstructs the output-only budget in a fresh EvaluationContext, matching the already-updated accumulator-shrinkage test. This distinguishes leaked temporary accumulator/working-set reservations from legitimate result ownership. Commit: `d6bcb6705c2c3ab917f8804276ec5066fbc6d91c`.
+- [x] Retained LocalGroup's retired handoff as a permanent exclusion snapshot after clearing its live pending marker. Its completed-diagnostic accessor now excludes both live and retired handoffs, preventing the old contextual aggregate from reappearing through `closeErr`. Commit: `778efde25f064d9ab045f33e3a3ae39b3e88bb0d`; accessor update: `40051b5f3ff49ea39c0567824037502060e7bde4`.
+- [x] Corrected the outer validating iterator's retirement condition. A public wrapper can remain attached to LocalGroup after LocalGroup has detached its leaf; retirement now keys off the child's pending-attempt diagnostic becoming empty, rather than requiring the wrapper pointer itself to become nil. This avoids another cleanup-state probe and preserves the exact completing retry diagnostic. Commit: `a3733413e7b9d4e7ccdbfc212b301650fdddea4d`.
+- [ ] Re-run `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`; verify second Close is exactly the completing retry diagnostic and third Close is idempotent.
+- [ ] Re-run `TestGroupIncrementalRefundsAccumulatorMemoryAfterResult`, `TestGroupIncrementalRefundsAccumulatorMemoryShrinkage`, and adjacent result-phase growth/rejection tests on the current head. Then run `go test ./runtime` and `go test ./... -json -timeout=300s`. CI remains ignored.
+- Status: fixes and regression assertion updates are committed; no local Go test pass is claimed because this environment has no repository checkout.
+- Progress: P10-3938 remains 7/8 (88%); current-head local test validation remains the acceptance gate.
+
 ## Continuation checkpoint — 2026-12-27 (persist LocalGroup's exact published Close handoff)
 
 - [x] Revisited the Join → Distinct → LocalGroup failure after the validator-only retirement correction. The durable stale aggregate was actually retained by `localGroupStreamingIterator.closeErr`; the public validating wrapper remained attached to the LocalGroup wrapper even after the LocalGroup had detached its leaf, so the validator's `inner == nil` retirement condition was not the ownership transition that mattered.
