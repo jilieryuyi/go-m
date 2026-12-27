@@ -801,6 +801,82 @@ func TestLocalGroupClosedNextPreservesNestedEqualityAndSourceDiagnostics(t *test
 
 
 
+
+type groupRepeatedCloseFailureIterator struct {
+	calls       int
+	failures    int
+	cause       error
+}
+
+func (it *groupRepeatedCloseFailureIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *groupRepeatedCloseFailureIterator) Close() error {
+	it.calls++
+	if it.calls <= it.failures {
+		return it.cause
+	}
+	return nil
+}
+
+func (it *groupRepeatedCloseFailureIterator) tableIteratorCleanupPending() bool {
+	return it.calls <= it.failures
+}
+
+// P10-3881 keeps source-coupled refund history visible only until the source
+// owner completes its independent cleanup retries.
+func TestLocalGroupRecoveredRefundRemainsDiagnosticUntilSourceCleanupCompletes(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(24); err != nil {
+		t.Fatalf("reserve retained checkpoint: %v", err)
+	}
+	if !ctx.releaseBytes(24) {
+		t.Fatal("failed to inject retained reservation refund fault")
+	}
+	sourceErr := errors.New("LocalGroup source cleanup remains pending")
+	source := &groupRepeatedCloseFailureIterator{failures: 2, cause: sourceErr}
+	iterator := &localGroupStreamingIterator{
+		inner: source,
+		resourceContext: ctx,
+		retainedReservation: reservation,
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, sourceErr) || !errors.Is(firstErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first Close=%v, want source and reservation cleanup failures", firstErr)
+	}
+	if iterator.inner != source || iterator.retainedReservation != reservation {
+		t.Fatal("first Close lost independently retryable cleanup owners")
+	}
+	if err := ctx.consumeBytes(24); err != nil {
+		t.Fatalf("restore reservation ledger: %v", err)
+	}
+
+	secondErr := iterator.Close()
+	if !errors.Is(secondErr, sourceErr) || !errors.Is(secondErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("second Close=%v, want current source failure and source-coupled refund history", secondErr)
+	}
+	if iterator.inner != source || iterator.retainedReservation != nil || reservation.Bytes() != 0 {
+		t.Fatal("second Close did not independently recover the reservation while retaining source ownership")
+	}
+	if recovered := iterator.tableIteratorRecoveredReservationCloseDiagnostic(); !errors.Is(recovered, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("parent recovery diagnostic=%v, want retained refund history while source remains attached", recovered)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("third Close=%v, want success after source cleanup completes without replaying recovered refund", err)
+	}
+	if iterator.inner != nil || iterator.tableIteratorCleanupPending() || source.calls != 3 {
+		t.Fatalf("final cleanup state: source=%p pending=%t calls=%d, want nil/false/3",
+			iterator.inner, iterator.tableIteratorCleanupPending(), source.calls)
+	}
+	if recovered := iterator.tableIteratorRecoveredReservationCloseDiagnostic(); !errors.Is(recovered, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("final parent recovery diagnostic=%v, want durable refund history after source detach", recovered)
+	}
+}
+
 // P10-2449 verifies that LocalGroup EOF keeps a retryable source cleanup
 // owner attached until an explicit Close retry completes it.
 func TestLocalGroupEOFPreservesRetryableSourceCleanup(t *testing.T) {
