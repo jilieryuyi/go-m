@@ -426,11 +426,25 @@ type tableIteratorCleanupState interface {
 // treating a shared classification sentinel or matching error text as identity.
 // Contextual multi-errors remain opaque because their children can include
 // broad sentinels shared by independent cleanup steps.
+func sameTableIteratorCloseErrorIdentity(left, right error) bool {
+	if left == nil || right == nil {
+		return false
+	}
+	leftValue, rightValue := reflect.ValueOf(left), reflect.ValueOf(right)
+	return leftValue.IsValid() && rightValue.IsValid() &&
+		leftValue.Type() == rightValue.Type() && leftValue.Type().Comparable() &&
+		leftValue.Interface() == rightValue.Interface()
+}
+
 func containsEquivalentIteratorCloseError(current, candidate error) bool {
 	if current == nil || candidate == nil {
 		return false
 	}
-	if sameTableIteratorCloseCauseIdentities(current, candidate) {
+	// The exact same wrapper is a retry duplicate. Two independently-created
+	// contextual wrappers are not equivalent merely because they wrap the same
+	// broad classification sentinel: each wrapper identifies a distinct cleanup
+	// step and must remain visible in the aggregate.
+	if sameTableIteratorCloseErrorIdentity(current, candidate) {
 		return true
 	}
 	if isTableIteratorJoinedError(current) {
@@ -441,9 +455,6 @@ func containsEquivalentIteratorCloseError(current, candidate error) bool {
 		}
 		return false
 	}
-	if one, ok := current.(interface{ Unwrap() error }); ok {
-		return containsEquivalentIteratorCloseError(one.Unwrap(), candidate)
-	}
 	if isTableIteratorJoinedError(candidate) {
 		for _, child := range candidate.(interface{ Unwrap() []error }).Unwrap() {
 			if containsEquivalentIteratorCloseError(current, child) {
@@ -452,8 +463,18 @@ func containsEquivalentIteratorCloseError(current, candidate error) bool {
 		}
 		return false
 	}
-	if one, ok := candidate.(interface{ Unwrap() error }); ok {
-		return containsEquivalentIteratorCloseError(current, one.Unwrap())
+	currentWrapped, currentHasWrapper := current.(interface{ Unwrap() error })
+	candidateWrapped, candidateHasWrapper := candidate.(interface{ Unwrap() error })
+	// Do not unwrap both sides: doing so erases distinct operation context and
+	// collapses sibling refunds that share a classification cause.
+	if currentHasWrapper && candidateHasWrapper {
+		return false
+	}
+	if currentHasWrapper {
+		return containsEquivalentIteratorCloseError(currentWrapped.Unwrap(), candidate)
+	}
+	if candidateHasWrapper {
+		return containsEquivalentIteratorCloseError(current, candidateWrapped.Unwrap())
 	}
 	return false
 }
