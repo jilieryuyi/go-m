@@ -1373,13 +1373,11 @@ func tableIteratorPendingCloseAttemptDiagnostic(iterator TableRowIterator) error
 	case *demoteHeadersIterator:
 		return tableIteratorPendingCloseAttemptDiagnostic(it.inner)
 	case *groupLazyIterator:
-		completed := appendTableIteratorCloseError(
-			it.closeErr,
-			appendTableIteratorCloseError(
-				tableIteratorCompletedCloseDiagnostic(it.sourceIterator),
-				tableIteratorCompletedCloseDiagnostic(it.inner),
-			),
-		)
+		// Use the reconciled completed-history view. Building this snapshot
+		// directly from closeErr can include a cached pending child handoff,
+		// causing the exclusion below to hide the very attempt a parent must
+		// retire after a successful retry.
+		completed := tableIteratorCompletedCloseDiagnostic(it)
 		return appendTableIteratorCloseError(
 			tableIteratorPendingAttemptExcludingDiagnostic(it.pendingChildErr, completed),
 			appendTableIteratorCloseError(
