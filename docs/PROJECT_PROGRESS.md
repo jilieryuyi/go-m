@@ -1,3 +1,11 @@
+## 2026-12-28 — P10-3940t/u: narrow mismatch to a lazy outer-record field
+
+- The newest local output includes `Table.ExpandTableColumn outer row fields: M value type mismatch`, confirming the error originates while materializing all fields of the retained outer record via `fieldsWithContextCommitCallbackResults`.
+- Added a field-name wrapper around each lazy field's `Thunk.ForceWithCallbackCompletion` failure: `record field %q: %w`. The original error remains discoverable through `errors.Is`/`errors.As`; no evaluation or retry semantics were changed.
+- Commit: `0ca0b4e6c45b056261ac51cec524bc195a849a89`.
+- Next: rerun the focused three tests and capture the complete error. The new message should name the failing lazy outer field, after which trace its thunk producer and expected type.
+- No local Go tests or gofmt were run here. CI ignored.
+
 ## 2026-12-28 — P10-3940r/s: reconcile unchanged mismatch report
 
 - The newest user report still contains the bare `M value type mismatch` at the independent NestedJoin ExpandTable probe and both NestedList ExpandTable probes. It contains none of the field-operation prefixes introduced in P10-3940p.
