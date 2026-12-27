@@ -487,8 +487,19 @@ func TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently(t *testin
 		t.Fatalf("restore aggregate ledger: %v", err)
 	}
 	logJoinDistinctGroupReservations(t, "leaf-retry-after-second-close", iterator, owner, nil, nil, nil)
-	if err := iterator.Close(); err != nil {
-		t.Fatalf("third Close after ledger repair=%v", err)
+	// Record the exact token-release order and context balance during recovery.
+	// The ownership-tree snapshot above proves which tokens remain reachable;
+	// this observer distinguishes an unexpected duplicate release from a
+	// release attempted against an unexpectedly depleted aggregate balance.
+	restoreReleaseObserver := setRetainedByteReservationReleaseObserver(func(observation retainedByteReservationReleaseObservation) {
+		t.Logf("recovery token release: token=%p context=%p bytes=%d before=%d after=%d err=%v",
+			observation.reservation, observation.context, observation.bytes,
+			observation.before, observation.after, observation.err)
+	})
+	thirdCloseErr := iterator.Close()
+	restoreReleaseObserver()
+	if thirdCloseErr != nil {
+		t.Fatalf("third Close after ledger repair=%v", thirdCloseErr)
 	}
 	balance, reachable, untracked := logJoinDistinctGroupReservations(t, "leaf-retry-after-recovery", iterator, owner, nil, nil, nil)
 	if balance != 0 {
