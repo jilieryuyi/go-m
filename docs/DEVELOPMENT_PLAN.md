@@ -1,3 +1,12 @@
+# 2026-12-28 follow-up — P10-3956co preserve replay identity
+
+- [x] P10-3956co-1 Keep StreamJoin's rebuilt terminal aggregate in the stable result cache, replacing any earlier Close-only snapshot while preserving error identity on subsequent repeated Next calls.
+- [ ] P10-3956co-2 Verify the LocalGroup explicit retry and both StreamJoin terminal replay regressions on latest main.
+- [ ] P10-3956co-3 Run broader Runtime/full tests and gofmt.
+
+Commit: `5a4246fb95a7b91bec0f6ddffc22424e09fc2b02`.
+
+Static inspection only; Go tests and gofmt unavailable in this session. No pass claimed; CI ignored.
 # 2026-12-28 follow-up — P10-3956cn LocalGroup explicit retry and Join replay channel repair
 
 Latest supplied run: 247 failures. The new LocalGroup regression exposed that its own Next-close marker incorrectly suppressed clearing descendant markers on the first explicit retry. Two Join replay regressions also persist because closed Next trusted a cached Close-only snapshot created before the terminal operation cause was attached.
