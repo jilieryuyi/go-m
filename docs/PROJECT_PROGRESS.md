@@ -5291,3 +5291,13 @@ Expand → Unpivot → Combine now logs live reservation owner chains around eve
 - [ ] Correct the proven ownership transition and verify focused/runtime/full local tests.
 - Progress remains 7/8 (88%); diagnosis is more specific, but production fixes and local verification remain open. No local Go/gofmt execution; CI ignored.
 - Follow-up commit: `0206d1010aa91f6dddf926d6b4c529a70230c8e6`.
+
+
+## 2026-12-27 — P10-3938: validator handoff state in Join Close snapshot
+
+- [x] Extend the Join reservation-owner diagnostic with each validating wrapper's `closed`, `skipChildCloseOnce`, `closeAttemptedFromNext`, `schemaReservationTransferRejected`, index-token context, and retained terminal/pending-child errors. This identifies whether the surviving 128-byte left schema token is behind an unconsumed Close handoff, a completed wrapper, or a rejected context transfer.
+- [x] Preserve the existing Join-level `leftCloseComplete` / `leftAttached` checkpoint and token before/after balance snapshots.
+- [ ] Execute focused tests on exact main HEAD `212a689` or newer and inspect the new validator state. The supplied log still omits fields already present in that HEAD, so it is not evidence from the current diagnostic test source.
+- [ ] Fix the confirmed detach/refund transition, then run focused and full local Go tests.
+- Progress remains 7/8 (88%). No production behavior changed, no local Go/gofmt execution or pass claim; CI ignored.
+- Diagnostic commit: `d822daf99a8248dccab215ccf55b0a0a06696e8e`.
