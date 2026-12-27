@@ -6119,3 +6119,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] Re-run Join→Distinct→Group cleanup-state-probe panic regression. Its stale cache may be held by LocalGroup below Join; exact handoff retirement is now applied at that owner boundary. If it persists, inspect owner snapshots on the exact test HEAD before changing shared error-tree semantics.
 - [ ] Run gofmt, go test ./runtime, and go test ./... -json -timeout=300s locally. CI ignored. This environment has no checkout or Go toolchain access; no test pass is claimed.
 - Progress remains P10-3938 7/8 (88%) pending exact-head local validation.
+
+
+## 2026-12-27 — P10-3938: close remaining M value type-check scratch leaks
+
+- [x] Traced the unchanged 392-byte GroupIncremental result to the M value checker rather than the structural validator alone. `valueMatchesTypeAtDepthWithAbsence` charged record-type scratch maps and `valueMatchesTableTypeAtDepth` charged table schema maps with direct consumeBytes calls, but neither path refunded those temporary maps. Both now use scoped retained-byte reservations and join any refund failure into the checker result, preserving the budget admission behavior and cancellation policy.
+- [ ] Re-run GroupIncremental structural aggregation and memory-shrinkage tests on exact main. The structural fixture's nested table row still fails the M type predicate; inspect that independently rather than masking it with an empty-table fixture.
+- [ ] Re-run Join→Distinct→Group cleanup-state-probe retry. The previous LocalGroup exact-cache comparison did not clear the aggregate observed in the latest output; inspect completed-diagnostic propagation at the LocalGroup/validating boundary before changing generic error matching.
+- [ ] Run gofmt and targeted/full local Go tests when a checkout is available. CI ignored; no test pass is claimed.
+- Progress remains P10-3938 7/8 (88%) pending exact-head validation.
