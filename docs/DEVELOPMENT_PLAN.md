@@ -6,7 +6,7 @@
 - [x] Fix `TestGroupLazyMaterializeSourceRetriesEOFChildCloseWithoutNext` setup by initializing its source schema reservation in the same evaluation context; the test now isolates EOF Close retry rather than entering an unrelated reservation-transfer path.
 - [ ] Run the LocalGroup/GroupLazy close retry tests, nested Filter/Distinct lifecycle regressions, focused EOF retry test, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
 - Progress: 4/5 checkpoints (80%). Runtime and fixture updates are committed; local Go tests and gofmt are unavailable in this execution environment, so no passing result is claimed.
-- Runtime commits: `4f2b61b33d4bb16ab51154c4938ff4ec52664497`, `d662ce6cc261a3b69aeb3fe529cab3df9f095a9f`, `284eb540b8e532dd4f64c1f606f2dfa2d904534f`, `387e5323932504e495884ec95a381b220a9619f0`, `db81c91d1b2748cc95baa8287a53a9b80fb1dc06`, `c9f7e546c1ac4c1f5decdd7ab5571b4a2e44459a`.
+- Runtime commits: `4f2b61b33d4bb16ab51154c4938ff4ec52664497`, `d662ce6cc261a3b69aeb3fe529cab3df9f095a9f`, `284eb540b8e532dd4f64c1f606f2dfa2d904534f`, `387e5323932504e495884ec95a381b220a9619f0`, `db81c91d1b2748cc95baa8287a53a9b80fb1dc06`, `c9f7e546c1ac4c1f5decdd7ab5571b4a2e44459a`, `f46a73586e3065aba2f855655e54efa81da6d1fe`.
 - Test fixture commit: `e4171dd5a2baf8cf413b37f9972d52f976e104dd`.
 
 ### P10-3907 — Filter replayed pending diagnostics after GroupLazy child cleanup completes (2026-12-27)
