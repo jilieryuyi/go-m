@@ -1559,6 +1559,11 @@ func (it *localGroupStreamingIterator) Close() error {
 	priorPendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
 	priorCompletedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.inner)
 	completedPriorChildRetryDiagnostic = priorCompletedChildDiagnostic
+	// Snapshot the stable terminal cause before child Close can detach the
+	// nested chain. This is independent of the retryable refund handoff and
+	// must survive even when the first Close was triggered from Next.
+	stableChildTerminalErr := tableIteratorStableTerminalError(it.inner)
+	it.completedChildCloseErr = appendTableIteratorCloseError(it.completedChildCloseErr, stableChildTerminalErr)
 	_, childOwnsRetryHistoryAtClose := it.inner.(*groupLazyIterator)
 	if it.candidateEquality != nil {
 		equalityCleanupErr = it.candidateEquality.Close()
@@ -1802,6 +1807,7 @@ func (it *localGroupStreamingIterator) Close() error {
 			// CloseError can be the LocalGroup terminalErr while still being
 			// an independent cleanup diagnostic that outer owners must retain.
 			stableChildTerminalErr := tableIteratorStableTerminalError(it.inner)
+			it.completedChildCloseErr = appendTableIteratorCloseError(it.completedChildCloseErr, stableChildTerminalErr)
 			childCloseErr := invokeTableIteratorClose(it.inner)
 			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, childCloseErr)
 			if childCloseErr == nil && !pending && stateErr == nil {
