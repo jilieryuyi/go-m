@@ -1347,6 +1347,10 @@ func (it *localGroupStreamingIterator) Close() error {
 	// also completes below; later idempotent Close calls must not replay it.
 	sourceWasAttachedAtCloseStart := it.inner != nil
 	sourceRefundHistoryAtCloseStart := it.reservationSourceCloseHistoryRequired
+	// A closed Next call publishes the refund history to the caller. Preserve
+	// that diagnostic for the subsequent explicit Close retry even if this
+	// retry also finishes and detaches the child owner.
+	closedNextWasObservedAtCloseStart := it.closedNextObserved
 	// Keep source-coupled refund history eligible for the retry that actually
 	// repairs the reservation, whether or not the caller separately observed
 	// closed Next between the failed and successful Close attempts. The history
@@ -1639,11 +1643,13 @@ func (it *localGroupStreamingIterator) Close() error {
 		recoveredSourceReservationErr = it.reservationReleaseHistoryErr
 	} else if reservationRecoveredThisAttempt &&
 		sourceWasAttachedAtCloseStart && sourceRefundHistoryAtCloseStart &&
-		it.retainedReservation == nil && it.inner != nil {
-		// Keep recovered source-coupled history in the direct Close result only
-		// while the source still owns unfinished cleanup. If this retry repairs
-		// both the reservation and the source/child chain, the refund history is
-		// parent-reconciliation metadata, not a failure of the successful retry.
+		it.retainedReservation == nil &&
+		(it.inner != nil || closedNextWasObservedAtCloseStart) {
+		// If closed Next already published the source-coupled refund history,
+		// the following explicit Close must report that historical refund once
+		// even when it also completes child cleanup. Without that observation,
+		// a retry that repairs both owners is a successful Close; history remains
+		// available only to parent reconciliation.
 		recoveredSourceReservationErr = it.reservationReleaseHistoryErr
 	}
 	var recoveredDirectCloseErr error
