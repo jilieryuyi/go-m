@@ -592,11 +592,13 @@ func (it *p10JoinGroupProbePanicSource) Close() error {
 }
 
 func (it *p10JoinGroupProbePanicSource) tableIteratorCleanupPending() bool {
+	// This fixture targets probes made after the first failed Close. Earlier
+	// ownership observations are unrelated to the cleanup boundary under test.
+	if it.closeCalls == 0 {
+		return false
+	}
 	it.probeCalls++
-	// This fixture targets a panic while deciding whether a failed Close
-	// retained ownership. Earlier non-Close observations are legitimate and
-	// must not consume the one-shot failure before the cleanup boundary.
-	if it.closeCalls > 0 && !it.probePanicked {
+	if !it.probePanicked {
 		it.probePanicked = true
 		panic("transient cleanup-state probe panic")
 	}
