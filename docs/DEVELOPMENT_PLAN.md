@@ -5144,3 +5144,15 @@ P10-3888 one-shot reporting refinement:
 - Progress: 3/8 checkpoints (38%). Confirmed diagnostic boundaries and added owner-token failure output; production leak locations remain unproven and local Go verification is pending.
 - Validation: GitHub source review and test-diagnostic edit only. No Go command/gofmt executed; no tests claimed to pass. CI ignored.
 - Implementation commit: `ccdec377fb42bb82de787aee9fc25f938785dd09`.
+
+
+## 2026-12-27 — P10-3938 follow-up: transfer nested Expand/Unpivot ownership across contexts
+
+- [x] Extend `transferTableIteratorRetainedReservations` to include `expandListColumnIterator.workingSet`, both Unpivot working-set tokens, Unpivot's child and pending-row owner, and the active input subtree held by `tableCombineIterator`. This closes a concrete traversal gap: a parent resuming a composed pipeline in a new EvaluationContext previously skipped Unpivot's retained per-source-row working set.
+- [x] Add `TestExpandUnpivotCombineTransfersRetainedWorkingSetsAcrossContexts` to the existing `runtime/table_pipeline_resource_composition_test.go`. It asserts first-context refund, second-context ownership, terminal refund, and preservation of the 96-byte Expand schema charge.
+- [ ] Re-run this new handoff regression and `TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets` locally. The reported 1312-byte same-context EOF residue is not yet proven to be caused by this transfer gap; use the new test result and per-owner snapshots before claiming that issue fixed.
+- [ ] Re-run Join EOF/Close budget regressions against current `main`. Current source already includes owner/token suffixes at the reported assertions; the latest supplied output lacks those suffixes, indicating it was produced from a checkout predating the diagnostic commit. Capture the full current output before editing Join cleanup.
+- [ ] Once exact owner snapshots are available, fix the specific Join reservation owner; then run adjacent lifecycle tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` locally.
+- Progress: 5/8 checkpoints (63%). Missing reservation traversal and a same-module regression are now committed. Same-context EOF leak and both Join budget failures remain unverified/open.
+- Validation: GitHub source review and commits only. No local Go/gofmt command executed; no test pass claimed. CI ignored.
+- Follow-up commits: `6aa62e0a5288dba20155807cb5c485747548f2af` and `f6053deff2b88e5d0e0c51ab549247aa5c1318cd`.
