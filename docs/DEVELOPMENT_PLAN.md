@@ -1990,3 +1990,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 
 
 P10-3888 refinement: split the transition into `completeGroupReservationRefund` (clears recovered group diagnostics while preserving a still-live shared token) and `completeGroupReservationRelease` (also clears token ownership). The incremental `ReleaseBytes` success path now retires stale per-group failure state even when a lookahead reservation remains for the next group. Production commit: `0b113e66bd7d63f405a20a432f22baeb6881a7b6`. Tests remain pending.
+
+
+P10-3888 parent-history follow-up:
+
+- [x] Cover the case where clearActiveGroup publishes a refund failure, the ledger is repaired before the first Close retry, and that Close succeeds immediately.
+- [x] Set `reservationReleaseEverFailed` on every successful recovery of a previously published completed-group refund, so the parent reservation-specific diagnostic hook remains enabled.
+- [x] Add `TestLocalGroupCloseRecoveryPreservesParentRefundHistoryAfterGroupFailure` to the existing streaming refund retry test file.
+- [ ] Run gofmt, the four targeted LocalGroup refund tests, adjacent cleanup tests, Runtime suite, and full local Go suite; CI ignored.
+- Progress: 6/9 checkpoints (67%) across the combined P10-3888 follow-up; code and regression committed, execution pending.
+- Commits: `a151cba4b93c9dbab9fdefafac2fd7cbe15ff51a`, `55f49cc15bd648cb414fd79c9e220df4b900b133`.
