@@ -1136,9 +1136,11 @@ func tableIteratorPendingCloseAttemptDiagnostic(iterator TableRowIterator) error
 			tableIteratorPendingCloseAttemptDiagnostic(it.inner),
 		)
 	case *streamJoinIterator:
-		// closeCleanupErr records completed child Close diagnostics. It is
-		// intentionally excluded from the retry-attempt snapshot so a parent
-		// can preserve it when subtracting the prior pending attempt.
+		// closeErr is durable completed-child history and is intentionally
+		// excluded from this attempt-only snapshot. closeCleanupErr describes
+		// Join-owned reservation/resource cleanup; the enclosing Close result
+		// carries it into the parent's pending handoff, while this snapshot
+		// tracks only the retryable child-close attempt.
 		return appendTableIteratorCloseError(
 			it.pendingChildErr,
 			tableIteratorPendingCloseAttemptDiagnostic(it.left),
