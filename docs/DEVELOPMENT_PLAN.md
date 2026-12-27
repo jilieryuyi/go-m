@@ -1,3 +1,11 @@
+### 2026-12-28 follow-up — snapshot Group diagnostics before child Close
+
+- [x] **P10-3955a / Capture completed source-close history before invoking child Close.** Group now snapshots the source iterator's completed diagnostic before the Close call, then merges it with the post-call view and the current attempt result. This protects durable errors from composed children that detach descendants or reconcile diagnostic state during Close.
+- [ ] **P10-3955b / Re-run the Group pipeline regression on the synchronized checkout.** Required revision: `0bce4c7675aaabb9be22ee6b1cbd63c3d2473ce5` or later. Also verify the StreamJoin and NestedJoin fixes from `03415d40c40785753ee9537583b593917c1bb918` remain effective.
+- **Progress:** 1/2 items complete (50%); Go validation remains open. CI ignored.
+- **Commits:** `0bce4c7675aaabb9be22ee6b1cbd63c3d2473ce5` (snapshot Group source diagnostic before Close).
+- **Validation:** Static source review only. No local Go runtime is available in this session.
+
 ### 2026-12-28 follow-up — reconcile Group diagnostics, StreamJoin replay, and NestedJoin budget
 
 - [x] **P10-3954a / Preserve completed Group source Close diagnostics.** When the source iterator has already terminalized itself during Next, Group's later explicit Close can return nil. Before dropping that source owner, Group now copies its completed-close diagnostic into its own durable close history.
