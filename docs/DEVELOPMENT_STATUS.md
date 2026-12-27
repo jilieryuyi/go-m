@@ -1,3 +1,13 @@
+## 2026-12-28 — P10-3971: discard recovered transient Next diagnostics at successful EOF
+
+- User-provided full test output: 338 failing cases; latest three are two TransformColumns retry tests and RemoveLastN retry. Each fails only at the final EOF assertion with the original context.Canceled resurfacing after a successful retry.
+- Reconciled the common path: the public validatingTableIterator stores the immediate child error in lastInnerNextErr for finish-time diagnosis. On a later successful child Next, including EOF, the previous attempt was still left in this field. finish(nil) then used the stale error as stableOperationAtFinish, poisoning terminalErr.
+- Fixed runtime/table_iterator.go: clear lastInnerNextType and lastInnerNextErr immediately after a successful child Next. Errors remain recorded through the failing call and are still available to genuine terminal-error finish paths.
+- Added TestValidatingIteratorDoesNotPromoteRecoveredTransientNextErrorAtEOF to existing runtime/table_iterator_test.go. It verifies transient cancellation, successful row retry, clean EOF, and exactly one source Close. No new test file; existing TransformColumns/RemoveLastN regressions unchanged.
+- Commits: source 1764d794d020a369edbd74a0d7c0fabafecc20c1; regression 467ad80ae25cbd4e8614fd3aaeaa1fac7634cc01.
+- **Validation:** not run in this GitHub-only editing session. Need gofmt, new focused test, all three supplied tests, go test ./runtime -count=1, go test ./... -json -timeout=300s, race, and vet. Do not infer success from the code change. CI ignored.
+- **Progress:** diagnosis/implementation/regression committed; exact-HEAD validation pending (3/4, 75%). Project estimate unchanged at 43–53% (central 48%, low confidence).
+
 ## Continuation checkpoint — 2026-12-27 (GroupIncremental EOF cleanup handoff)
 
 - [x] The prior cleanup aggregation change still missed an important control-flow boundary: a validating source iterator can return EOF joined with a source-Close diagnostic. Treating every non-nil Next error as an immediate return skipped accumulator Result callbacks and prevented the Result cause from joining source/accumulator cleanup diagnostics.
