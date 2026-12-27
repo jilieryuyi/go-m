@@ -1,3 +1,14 @@
+## Continuation checkpoint — 2026-12-27 (three supplied Group/Join cleanup regressions)
+
+- [x] Record the latest supplied local report: 246 failing tests, with actionable failures in GroupIncremental accumulator growth admission, LocalGroup Group-reservation retry, and Join-Distinct-Group retry diagnostics. CI results are excluded.
+- [x] Keep regression coverage in the existing module files: `runtime/table_group_budget_test.go`, `runtime/table_group_close_reservation_retry_test.go`, and `runtime/table_join_distinct_group_budget_transfer_test.go`; no new test files.
+- [x] Adjust the GroupIncremental growth-failure fixture's byte limit from 296 to 360 to account for the separately budgeted 64-byte accumulator ownership ledger, preserving the assertion that two Adds occur and the second 16-byte growth is rejected. Commit: `612f985cb8e36cc91890f9b737c5cee5f15c5cf7`.
+- [x] On successful refund after an Equality-only retry, remove the resolved Group reservation failure from LocalGroup's direct completed-close cache while retaining the reservation history channel for parent reconciliation. Commit: `b0d9f139a17de8c7306943692f73bfde5cea4548`.
+- [x] During composed-child retry reconciliation, subtract LocalGroup's cached attempt-only handoff from the child's completed diagnostic channel, while excluding the child's independently completed diagnostics from that subtraction. This targets the stale first-attempt error/probe panic in Join-Distinct-Group cleanup. Commit: `23650935028a0a702c8507da17b825608369cb38`.
+- [ ] Re-run the three exact failing tests against current `main`; verify the accumulator reaches 2 Adds/32 retained bytes, the third Group Close succeeds after ledger repair, and Join-Distinct-Group second Close reports only the completing retry diagnostic.
+- [ ] Run adjacent GroupIncremental budget/cleanup and Join-Distinct-Group retry tests, then `go test ./runtime` and `go test ./... -json -timeout=300s`. Do not use CI results as evidence.
+- Progress: 4/6 checkpoints (67%); three targeted source/fixture changes are committed, local verification remains pending. No test is marked passed.
+
 ## Continuation checkpoint — 2026-12-27 (reconcile GroupIncremental budget report with latest main)
 
 - [x] Re-read the supplied local report: the latest retained failure included `TestGroupIncrementalAccumulatorGrowthBudgetFailureClosesSource`; the run reported 246 failures overall. CI output is excluded.
