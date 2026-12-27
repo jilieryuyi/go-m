@@ -2467,7 +2467,20 @@ func (it *validatingTableIterator) Close() error {
 	// validator's own skip boundary below without entering the child. Keep
 	// descendant provenance intact so a semantic owner such as fused Distinct
 	// retains its one-shot boundary for the following caller Close.
-	if !wasNextClose && !it.skipChildCloseOnce && !hasLocalGroupNextCloseHandoff(it.inner) &&
+	// A fused Distinct wrapper is a semantic cleanup owner in its own
+	// right. When it has already published a one-shot handoff, the first
+	// caller Close must reach that owner so it can report the Next-owned
+	// attempt without retrying its child. Clearing the whole descendant
+	// chain here would erase that boundary and make the fused Close enter
+	// LocalGroup again, potentially replaying source work in the same call.
+	fusedCloseHandoff := false
+	switch child := it.inner.(type) {
+	case *filterThenProjectDistinctTableIterator:
+		fusedCloseHandoff = child.skipChildCloseOnce
+	case *filterProjectDistinctTableIterator:
+		fusedCloseHandoff = child.skipChildCloseOnce
+	}
+	if !wasNextClose && !it.skipChildCloseOnce && !fusedCloseHandoff && !hasLocalGroupNextCloseHandoff(it.inner) &&
 		(it.terminalErr != nil || it.pendingChildErr != nil || hasTableIteratorCloseAttempted(it.inner)) {
 		// A later explicit Close is a fresh retry boundary. Preserve a
 		// LocalGroup-owned EOF handoff for its first caller Close; otherwise
