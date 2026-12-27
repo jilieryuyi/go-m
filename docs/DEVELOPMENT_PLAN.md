@@ -6043,3 +6043,20 @@ P10-3888 one-shot reporting refinement:
 - Status: regression assertions committed; runtime validation remains outstanding. No test pass is claimed.
 - Progress: P10-3938 remains 7/8 (88%); final exact-head local validation is still the remaining checkpoint.
 - Validation: reviewed both GitHub commit diffs and current source. No repository working copy is mounted in this execution environment, so local gofmt, compilation, and tests could not be run. CI ignored.
+
+
+
+## 2026-12-27 — P10-3938: address accumulator-finalization and Group Close retry regressions
+
+- [x] Recorded the supplied exact failure summary: 244 failing tests, with the retained failures in accumulator-Close cancellation budget rollback, GroupLazy stale pending handoff removal, and Join → Distinct → LocalGroup completed-diagnostic reconciliation. CI is excluded.
+- [x] Changed eager table construction to support a finalization callback while its constructor reservation is still attached. GroupIncremental now closes all created accumulators after row normalization but before detaching/publishing the result reservation; a Close callback that cancels the host context causes constructor rollback instead of leaking the unpublished result's retained bytes.
+- [x] Kept accumulator cleanup idempotent across the normal-success finalization path and early-error deferred cleanup: ownership is transferred out of the deferred cleanup list before invoking Close, so callbacks are not replayed.
+- [x] Changed GroupLazy's clean direct-child retry path to retire the complete prior pending handoff from its parent cache when the child has no separate completed-diagnostic channel.
+- [x] Changed LocalGroup to snapshot the child's completed diagnostic before invoking Close. A child wrapper that copies an in-flight failed Close into its completed channel while still pending can no longer cause that attempt to be promoted as durable history.
+- [x] On a completed composed-child retry, subtract the full parent-published pending handoff from the child's post-retry completed and returned diagnostics, while retaining completed history captured before the retry.
+- [x] Kept changes and regression coverage in existing runtime files; no new test file introduced.
+- [ ] Run the supplied regressions: `TestGroupIncrementalRejectsAccumulatorCloseThatCancelsContext`, `TestGroupLazyCleanRetryRemovesPendingHandoffFromRetainedCloseError`, and `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`.
+- [ ] Run adjacent Group / Join / Distinct Close-retry and accumulator lifecycle tests, then `go test ./runtime` and `go test ./... -json -timeout=300s` locally. Ignore CI entirely.
+- Status: three targeted code paths updated and committed; exact-head compilation and runtime behavior remain unverified. No test pass is claimed.
+- Progress: P10-3938 remains 7/8 (88%) until exact-current-main local validation passes.
+- Validation: reviewed the four runtime commit diffs and current source through GitHub. This execution container has no mounted go-m working tree, and GitHub DNS is unavailable from the container, so local gofmt, compilation, and tests could not be run. CI ignored.
