@@ -156,20 +156,20 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 						// Close can report a retryable nested EOF cleanup failure
 						// even when Next returned a clean EOF. Keep this boundary
 						// local to the nested row; do not close the outer expansion.
-						pending, stateErr := tableIteratorCleanupPendingSafely(it.nested)
-						if stateErr != nil {
-							return Value{}, false, errors.Join(fmt.Errorf("nested iterator close: %w", closeErr), stateErr)
+						pendingAfterClose, stateAfterCloseErr := tableIteratorCleanupPendingSafely(it.nested)
+						if stateAfterCloseErr != nil {
+							return Value{}, false, errors.Join(fmt.Errorf("nested iterator close: %w", closeErr), stateAfterCloseErr)
 						}
-						if pending {
+						if pendingAfterClose {
 							const maxNestedEOFCleanupRetries = 64
-							for attempt := 0; attempt < maxNestedEOFCleanupRetries && pending; attempt++ {
+							for attempt := 0; attempt < maxNestedEOFCleanupRetries && pendingAfterClose; attempt++ {
 								clearTableIteratorCloseAttemptedFromNext(it.nested)
 								closeErr = it.closeNested()
-								pending, stateErr = tableIteratorCleanupPendingSafely(it.nested)
-								if stateErr != nil {
-									return Value{}, false, errors.Join(closeErr, stateErr)
+								pendingAfterClose, stateAfterCloseErr = tableIteratorCleanupPendingSafely(it.nested)
+								if stateAfterCloseErr != nil {
+								return Value{}, false, errors.Join(closeErr, stateAfterCloseErr)
 								}
-								if attempt == maxNestedEOFCleanupRetries-1 && pending {
+								if attempt == maxNestedEOFCleanupRetries-1 && pendingAfterClose {
 									return Value{}, false, errors.Join(closeErr, fmt.Errorf("nested EOF cleanup remains pending after %d retries", maxNestedEOFCleanupRetries))
 								}
 							}
