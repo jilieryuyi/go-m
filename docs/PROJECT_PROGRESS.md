@@ -5235,3 +5235,11 @@ P10-3896 implementation follow-up:
 - The two Join-Distinct-Group failures remain unresolved: cleanup-state probe panic/first leaf Close error are duplicated after retry, and a stable leaf Close diagnostic is lost after reservation recovery. These are tracked separately from the now-confirmed Validator test-fixture issue.
 - No new test file; no assertion weakened. Local Go execution is not available in this GitHub editing session. No test pass claimed; CI ignored.
 - P10-3937: 2/7 (29%).
+
+
+## 2026-12-27 — P10-3938: Resource leak triage
+
+- Added owner/token snapshots to the existing Join → Filter → Project → Distinct EOF and explicit-Close budget assertions so the next local run can attribute the 192/128-byte residue to a concrete reservation owner.
+- Traced the second reported failure family to the Expand → Unpivot → Combine composition; 1312 bytes remain after EOF versus the documented 96-byte retained Expand schema charge. The owning temporary reservation has not yet been identified, so no production behavior was changed speculatively.
+- Keep existing test files and preserve all current byte/row assertions. Local Go execution remains unavailable through the GitHub editing interface; no tests claimed to pass; CI ignored.
+- P10-3938: 3/8 (38%).
