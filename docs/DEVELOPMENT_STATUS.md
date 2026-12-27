@@ -1895,3 +1895,13 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - Commit: `9cdc4bc827c94d6efc478879afbca62eac993a44`.
 - **Validation pending:** no Go tests, gofmt, race, or vet executed in this GitHub-only session. The user-provided 244-failure run predates this commit; no pass or failure reduction is claimed. CI ignored.
 - P10-3973 implementation 1/1 committed; regression exists 1/1; exact-HEAD validation 0/1. Overall project estimate unchanged at 43–53% (central 48%, low confidence).
+
+
+## 2026-12-28 — P10-3974: wrapped cancellation in table LastN
+
+- Static audit found four retry classifications in `lastNTableIterator.load/Next` still using `isTransientEvaluationError`. Wrapped cancellation from a source iterator could be treated as permanent and trigger terminal cleanup, unlike the shared iterator retry contract.
+- Replaced the four LastN-local checks with `isTransientTableIteratorError`; unrelated Window classification was not changed.
+- Strengthened the existing `TestLastNResumesSourceAfterTransientReadError` in `runtime/table_iterator_test.go` to use an opt-in source fixture that returns a wrapped `context.Canceled`. It still verifies suffix order and exactly one source Close. No new test file.
+- Commits: implementation `c4a3721d90fa8fec2a3407539ad91033c0081408`; regression `1c1128032daa18d1078fea3017bb0c9a9e6158eb`.
+- **Validation pending:** no local Go test, gofmt, race, or vet execution is available in this session. Focused exact-HEAD test and broader suite remain required. No pass claimed; CI ignored.
+- P10-3974 implementation 1/1 and regression update 1/1 committed; execution validation 0/1. P10-3973 remains separately unverified. Overall project estimate unchanged at 43–53% (central 48%, low confidence).
