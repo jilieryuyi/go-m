@@ -11,6 +11,8 @@
 - [x] Resolve the repeated regression diagnostic `Fatalf` vet mismatch by reducing the diagnostic to the 14 stable format operands and removing the two redundant provenance arguments; verify the committed call has exactly 14 format verbs and 14 arguments.
 - [ ] Run the supplied ClosedNext and explicit-recovery regressions, adjacent LocalGroup/Group reservation retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
 - Progress: 9/10 checkpoints (90%); production fix and colocated regression updates committed. Exact-HEAD Go execution remains pending; no passing result claimed. CI ignored.
+- Exact-main static review: verified the closed-Next publication marker is captured at the explicit-Close retry boundary and source-coupled refund history is emitted only under its recorded ownership conditions. Current main HEAD reviewed: `9ac19e2b87fef4f89f46bb27a8a7d9000541662b`.
+- Local validation environment: Go 1.23.2 is installed, but no repository checkout is mounted and outbound GitHub access is unavailable; `go test` and `gofmt` cannot be executed here. CI remains ignored.
 - Initial diagnostic instrumentation commit: `fbe5e5f6c439a7ddc6760f993308f0afdac754fd`; follow-up correction after the repeated vet report: `c535b0df542b405552bf74e0bbeb6a0d0c41992a` (14 format verbs / 14 arguments).
 - Latest production commit: `703547c86b0b88dde6f554543a7a2e5de2135548`.
 - Follow-up plan note: `b94fa6244620cfd13fda8fdc9b8b27ad194e3b73`.
