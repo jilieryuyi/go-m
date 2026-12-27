@@ -504,6 +504,20 @@ func (it *filterProjectDistinctTableIterator) fail(err error) error {
 	}
 	if closeAttempted {
 		it.pendingChildErr = removeTableIteratorCloseCause(err, stableChildErr)
+		// A deferred pipeline can publish only the generic cleanup-pending
+		// sentinel from its Next boundary while LocalGroup retains the concrete
+		// source Close failure in completedChildCloseErr. Recover that
+		// independently-owned Close diagnostic here; otherwise the public
+		// Next result loses the actual cleanup cause even though the semantic
+		// LocalGroup handoff and its retry state remain reachable.
+		if group, ok := tableIteratorLocalGroupFromDeferredPipeline(it.inner); ok {
+			it.pendingChildErr = appendTableIteratorCloseError(
+				it.pendingChildErr, group.completedChildCloseErr,
+			)
+			it.pendingChildErr = appendTableIteratorCloseError(
+				it.pendingChildErr, group.completedEqualityCloseErr,
+			)
+		}
 		if pendingChildCleanup {
 			it.skipChildCloseOnce = true
 			if it.pendingChildErr == nil {
