@@ -1,3 +1,11 @@
+## 2026-12-27 — P10-3866 follow-up: Clear resolved terminal refund while retaining parent history
+
+- Further review identified two distinct consumers of refund failure state: direct Close/closed-Next must stop reporting a refund once the reservation token is released, while parent wrappers still need a stable history marker to reconcile cached errors.
+- Successful Release now always clears `terminalReservationErr`; for a failure already published by group completion, the original cause is first moved into `reservationReleaseHistoryErr` and the parent recovery classification remains available.
+- Direct Close includes the recovered cleanup classification only when an independent durable child/Equality `closeErr` is already present. Reservation-only recovery returns nil; retryable Source errors that resolve are not replayed. This preserves the existing completed-Equality regression contract.
+- Extended `TestLocalGroupFinalRowSurvivesReservationReleaseRetry` in the existing test file to verify the parent-visible recovery marker remains inspectable after direct Close succeeds. No new test file.
+- Validation remains pending on exact main HEAD; run focused LocalGroup refund/Equality/Source tests, Runtime package, and full Go suite locally. Ignore CI.
+
 ## 2026-12-27 — P10-3866 follow-up: Align comments with recovered-refund ownership semantics
 
 - Audited the post-fix Close and diagnostic hooks. Recovered reservation history is retained for closed-Next reporting and parent-wrapper cache reconciliation, but is not part of a successful direct Close retry.
