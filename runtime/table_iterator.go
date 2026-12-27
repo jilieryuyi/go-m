@@ -600,7 +600,7 @@ func sameTableIteratorCloseCauses(left, right error) bool {
 			// Using errors.Is here is unsafe: a custom multi-error wrapper is
 			// intentionally kept as one diagnostic cause, but errors.Is(wrapper,
 			// terminal) would make the whole wrapper look removable.
-			if leftCause == rightCause || leftCause.Error() == rightCause.Error() {
+			if sameTableIteratorCloseErrorIdentity(leftCause, rightCause) || leftCause.Error() == rightCause.Error() {
 				matchedRight[index] = true
 				matched = true
 				break
