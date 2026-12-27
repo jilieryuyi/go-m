@@ -47,6 +47,11 @@ func TestGroupLocalCloseRetainsReservationAfterRefundFailure(t *testing.T) {
 	if source.closeCalls != 1 {
 		t.Fatalf("upstream Close calls after first Close = %d, want 1", source.closeCalls)
 	}
+	if !iterator.reservationDirectCloseHistoryRequired || iterator.reservationReleaseHistoryErr == nil {
+		t.Fatalf("first direct Close did not retain its provenance/history: directRequired=%t history=%v terminalReservationErr=%v closeCallFromNext=%t closeAttemptedFromNext=%t",
+			iterator.reservationDirectCloseHistoryRequired, iterator.reservationReleaseHistoryErr,
+			iterator.terminalReservationErr, iterator.closeCallFromNext, iterator.closeAttemptedFromNext)
+	}
 
 	// Restore the aggregate balance. A repeated Close retries only the local
 	// reservation refund; it must not invoke upstream Close a second time.
