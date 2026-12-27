@@ -1385,9 +1385,16 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 		completed = removeTableIteratorCleanupStateProbeError(completed)
 		return appendTableIteratorCloseError(closeErr, completed)
 	case *localGroupStreamingIterator:
-		// LocalGroup may publish a pending child handoff in closeErr while
-		// retaining the source. Do not promote that in-flight attempt into the
-		// completed channel observed by an ancestor on a later retry.
+		// Once every LocalGroup cleanup owner has detached, closeErr is the
+		// reconciled durable history. Do not reclassify that completed result
+		// using the now-retired child handoff: it may contain a permanent leaf
+		// Close diagnostic that was first published alongside a refund failure.
+		if it.inner == nil && it.pendingChildErr == nil &&
+			it.retainedReservation == nil && it.candidateEquality == nil {
+			return appendTableIteratorCloseError(it.closeErr, it.completedEqualityCloseErr)
+		}
+		// While any owner remains pending, exclude the live handoff and expose
+		// only independently completed diagnostics.
 		attempt := tableIteratorPendingAttemptExcludingDiagnostic(
 			removeTableIteratorCleanupStateProbeError(it.pendingChildErr),
 			tableIteratorCompletedCloseDiagnostic(it.inner),
