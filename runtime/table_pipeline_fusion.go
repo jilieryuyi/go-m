@@ -508,6 +508,20 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		// its iterator; retry the row release before child Close next time.
 		it.skipChildCloseOnce = false
 		it.pendingChildErr = sourceRowErr
+	} else if wasCloseCallFromNext && hasTableIteratorCloseAttempted(it.inner) {
+		// A descendant (often a validating wrapper immediately above the
+		// source) already spent its one cleanup attempt while this fused
+		// iterator's Next was unwinding. Do not enter that child again from
+		// this same Next stack, even when the semantic LocalGroup marker is
+		// hidden behind the validator. Publish a fused handoff for the caller.
+		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+		diagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
+		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
+		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, stateErr)
+		if pending || stateErr != nil {
+			it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, tableIteratorDeferredCleanupError{})
+			it.skipChildCloseOnce = true
+		}
 	} else if hasLocalGroupNextCloseHandoff(it.inner) {
 		// LocalGroup already spent a Close attempt while its Next stack was
 		// unwinding. Both a Next-owned Close and the first caller-issued Close
@@ -1048,6 +1062,20 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		// its iterator; retry the row release before child Close next time.
 		it.skipChildCloseOnce = false
 		it.pendingChildErr = sourceRowErr
+	} else if wasCloseCallFromNext && hasTableIteratorCloseAttempted(it.inner) {
+		// A descendant (often a validating wrapper immediately above the
+		// source) already spent its one cleanup attempt while this fused
+		// iterator's Next was unwinding. Do not enter that child again from
+		// this same Next stack, even when the semantic LocalGroup marker is
+		// hidden behind the validator. Publish a fused handoff for the caller.
+		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+		diagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
+		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
+		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, stateErr)
+		if pending || stateErr != nil {
+			it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, tableIteratorDeferredCleanupError{})
+			it.skipChildCloseOnce = true
+		}
 	} else if hasLocalGroupNextCloseHandoff(it.inner) {
 		// LocalGroup already spent a Close attempt while its Next stack was
 		// unwinding. Both a Next-owned Close and the first caller-issued Close
