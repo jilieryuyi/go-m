@@ -1,3 +1,18 @@
+#### P10-3956d4 — preserve stable source causes across cleanup-only handoffs and retire duplicate Join Close history
+
+- **ExpandTable → ExpandList:** the corrected diagnostic showed 392 bytes consumed before the upstream ExpandTableColumn working-set reservation failed; the list generator was never reached. The 550-byte budget left only 158 bytes, below the upstream reservation. Raise the fixture to 680 bytes: enough for the inferred 192-byte upstream reservation, but below the combined 144-byte ExpandList output working set after that reservation. The assertion still checks that the generator was called exactly once and that the retry publishes the retained item. Commit: `99b515bd950a7dd8af296d5c726356c055d4bb82`.
+- **FillUp → Join duplicate Close:** when Join's terminal Next result already contains the same completed child Close cause, a later explicit Close must not replay that same cause. In `streamJoinIterator.Close`, retire `closeErr` only when the complete cached terminal result already contains it; independent completed child history remains preserved. Commit: `39fc4868adb3abe591d22b882c70a6c98ff79892`.
+- **Group/Filter/Project/Distinct source failure:** the new `stableChild` diagnostic proves the fused iterator can see `P10-2327 pipeline source read failure`, but the outer validator's cleanup-only fast path returned before merging that stable operation cause. Snapshot and join the stable child cause into the cleanup-only result before the early return; keep the cleanup-only wrapper so Close retry semantics remain intact. Commit: `2035221c950b57271e902b862d037d806f84a7eb`.
+- [x] Raise nested expansion budget beyond the measured 392-byte upstream footprint and retain the post-generator failure assertion.
+- [x] Suppress a Join Close cause only when its full diagnostic is already represented in the terminal Next result.
+- [x] Preserve stable source/read causes when a validator propagates a cleanup-only handoff.
+- [ ] Re-run the three focused regressions on current main; include `git rev-parse HEAD` and complete diagnostics.
+- [ ] Run `go test ./runtime`, full `go test ./... -json -timeout=300s`, and gofmt.
+- **Progress:** 6/8 checkpoints complete (75%); three targeted source/test changes committed, runtime verification pending.
+- **Validation/environment:** GitHub source audit and commits only; no executable local Go checkout/test runner. No test or gofmt pass is claimed. CI ignored. The latest user report has current `stableChild` diagnostics but predates the three commits in this entry; no tested SHA was supplied.
+
+---
+
 #### P10-3956d3 — handle completed Close-only history through Filter and repair budget-test diagnostics
 
 - **FillUp → Filter → Join handoff:** the previous suppression only set `completedCloseOnlyReportedToClose` for a direct `*fillUpTableIterator`. The failing plan uses a transparent Filter wrapper, so the public validator cached the pure completed Close event but left the completed-history accessor eligible to replay it. Generalize the marker to every pure completed child-Close result, while preserving LocalGroup's explicit semantic replay exception. Commit: `2d7270f076c560347a154adf47c845c140758067`.
