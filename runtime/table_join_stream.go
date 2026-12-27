@@ -2196,8 +2196,8 @@ func (it *streamJoinIterator) Close() error {
 		// The first pending attempt may already have been copied into Join's
 		// own durable cache while the child was still attached. Retire that
 		// exact handoff before recording the completing retry's diagnostics.
-		it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorLeftPendingChildErr)
-		it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorLeftPendingDiagnostic)
+		it.closeErr = removeTableIteratorCloseCauseFromCleanupOnly(it.closeErr, priorLeftPendingChildErr)
+		it.closeErr = removeTableIteratorCloseCauseFromCleanupOnly(it.closeErr, priorLeftPendingDiagnostic)
 		// The child can still be pending after Close returns an error or its
 		// cleanup-state probe panics. Its completed-diagnostic view may include
 		// a cached copy of that in-flight attempt through a nested wrapper.
