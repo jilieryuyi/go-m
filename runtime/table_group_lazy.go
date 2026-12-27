@@ -1557,7 +1557,10 @@ func (it *localGroupStreamingIterator) Close() error {
 				// can defer cleanup while retaining the source. Only detach after
 				// the cleanup-state contract confirms that the whole child chain
 				// has relinquished its resources.
-				it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorPendingChildErr)
+				// The child has now relinquished ownership, but failures
+				// already reported by earlier Close attempts remain durable.
+				// Keep them once without replaying completed cleanup.
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, priorPendingChildErr)
 				it.inner = nil
 				it.candidateSourceRowPendingRelease = false
 			} else {
