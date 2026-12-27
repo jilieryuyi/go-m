@@ -4919,3 +4919,13 @@ P10-3888 one-shot reporting refinement:
 - Current main source commits: `111d0df8b5a3dfacb0c107ed2e69dc38cfd4c22a`, `04427529b20eeaac7e135893f6f700a209906c32`, `e9b39834364129115ccb4e05e883eeb344f1a914`.
 - Test file: `runtime/table_group_capacity_budget_test.go`, `runtime/table_group_close_error_retry_test.go`; no new test file created.
 - Constraint: Ignore CI results; acceptance requires local Go test execution.
+
+### P10-3924 — Separate Group metrics from ownership charges and reconcile child Close history (2026-12-27)
+
+- [x] Keep accumulator ownership-ledger metadata in the atomic GroupIncremental working-set reservation, but report only declared accumulator bytes in `GroupAccumulatorBytes`. The reservation helper now separates charged accumulator bytes from the accumulator metric.
+- [x] On a child Close that completes with a nil retry result, copy the child's remaining durable completed-close diagnostic into the parent before detaching it; remove the prior attempt snapshot first.
+- [x] On a still-pending child Close, avoid re-adding child diagnostics or cleanup-state probe causes already represented by the Close result, preventing duplicate failure text as the handoff crosses wrapper boundaries.
+- [ ] Run `TestGroupIncrementalPreflightsDeclaredBytesForEachGroup`, `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`, and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` locally, then run the full Go suite.
+- Progress: 3/4 implementation checkpoints (75%); source changes are committed, but local Go execution is not available in this environment. No test pass is claimed; ignore CI as requested.
+- Source commits: `33326088226e7ce7bd58a332179576828727b6f0`, `0b74bc61c8f19e6185f40428d20428bbee59a677`.
+- Existing regression tests retained without weakening assertions: `runtime/table_group_preflight_per_group_test.go`, `runtime/table_join_distinct_group_budget_transfer_test.go`, `runtime/table_join_distinct_group_cancel_retry_test.go`.
