@@ -220,7 +220,10 @@ func TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries(t *tes
 
 	secondErr := iterator.Close()
 	if !errors.Is(secondErr, completedFailure) || !errors.Is(secondErr, ErrTableRetainedResourceCleanup) {
-		t.Fatalf("retry Close error=%v, want preserved Equality and reservation diagnostics", secondErr)
+		t.Fatalf("retry Close error=%v, want preserved Equality and reservation diagnostics (sourceHistoryRequired=%t reservationHistory=%v retainedReservation=%p innerAttached=%t equalityAttached=%t closeErr=%v pendingChildErr=%v recoveredReservation=%v)",
+			secondErr, iterator.reservationSourceCloseHistoryRequired, iterator.reservationReleaseHistoryErr,
+			iterator.retainedReservation, iterator.inner != nil, iterator.candidateEquality != nil,
+			iterator.closeErr, iterator.pendingChildErr, iterator.recoveredReservationReleaseDiagnostic())
 	}
 	if iterator.retainedReservation != nil || reservation.Bytes() != 0 || reservationContext.BytesConsumed() != 0 {
 		t.Fatalf("successful retry retained byte reservation: token=%v owned=%d ledger=%d",
@@ -705,6 +708,11 @@ func TestLocalGroupClosedNextPreservesReservationAndPendingChildDiagnostics(t *t
 	if iterator.inner != child || iterator.retainedReservation != reservation {
 		t.Fatal("failed Close lost pending child or reservation ownership")
 	}
+	if !iterator.reservationSourceCloseHistoryRequired ||
+		!errors.Is(iterator.reservationReleaseHistoryErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first Close did not classify refund as source-coupled history: required=%t history=%v",
+			iterator.reservationSourceCloseHistoryRequired, iterator.reservationReleaseHistoryErr)
+	}
 
 	host, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -728,7 +736,10 @@ func TestLocalGroupClosedNextPreservesReservationAndPendingChildDiagnostics(t *t
 	}
 	retryCloseErr := iterator.Close()
 	if !errors.Is(retryCloseErr, ErrTableRetainedResourceCleanup) || errors.Is(retryCloseErr, childFailure) {
-		t.Fatalf("retry Close() = %v, want historical refund diagnostic without resolved child failure", retryCloseErr)
+		t.Fatalf("retry Close() = %v, want historical refund diagnostic without resolved child failure (sourceHistoryRequired=%t reservationHistory=%v retainedReservation=%p innerAttached=%t closeErr=%v pendingChildErr=%v recoveredReservation=%v)",
+			retryCloseErr, iterator.reservationSourceCloseHistoryRequired, iterator.reservationReleaseHistoryErr,
+			iterator.retainedReservation, iterator.inner != nil, iterator.closeErr, iterator.pendingChildErr,
+			iterator.recoveredReservationReleaseDiagnostic())
 	}
 	if iterator.inner != nil || iterator.retainedReservation != nil ||
 		reservation.Bytes() != 0 || reservationContext.BytesConsumed() != 0 {
