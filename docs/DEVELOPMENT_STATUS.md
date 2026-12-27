@@ -1,3 +1,15 @@
+## Continuation checkpoint — 2026-12-27 (direct-leaf retry history)
+
+- [x] The repeated 241-failure report still shows the same three diagnostic assertions; the supplied run predates this checkpoint's source change and is not evidence about the updated HEAD.
+- [x] Found a concrete classification bug in LocalGroup: when a direct leaf's first Close failed while pending and its completing retry returned a second independent error, the parent treated the leaf's entire prior attempt snapshot as disposable. Direct leaves have no composed completed-history channel, so this erased the first concrete failure. LocalGroup now removes the attempt snapshot only for composed children that own a separate attempt/completed diagnostic split; direct leaves retain the prior failure when the completing retry also reports an error. Commit: `c032d2dce9a852f1fde459eb697a431ba6007e3d`.
+- [ ] Re-run `TestGroupCloseRetainsEarlierDiagnosticWhenRetryCompletesWithError/local_streaming_with_GroupLazy_child`; confirm GroupLazy's own completed-history channel and LocalGroup's published handoff both retain the first failure alongside the second.
+- [ ] Re-run `TestGroupCloseCachesChildRetryDiagnosticAcrossReservationRecovery`; direct leaf first failure must remain, while recovered reservation-release failure must disappear.
+- [ ] Re-run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`; stable source leaf Close cause must remain visible after refund recovery and owner bytes must return to zero.
+- [ ] If either composed-child regression remains, trace validator -> LocalGroup -> GroupLazy/Join completed-diagnostic accessors; do not broaden error filtering or weaken assertions without a demonstrated ownership invariant.
+- [ ] Re-run adjacent Group/Join/Distinct cleanup tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. CI ignored.
+- Status: source fix committed; local Go compiler/test execution is unavailable in this editing session. No test pass claimed.
+- Progress: P10-3938 remains 7/8 (88%); exact-current-main validation remains open.
+
 ## Continuation checkpoint — 2026-12-27 (preserve completed history across retry filters)
 
 - [x] Follow-up review found the prior-child carry-forward must include the completed-diagnostic snapshot taken at Close entry even when the completing child Close returns nil. This matters for nested Join/Distinct pipelines where the stable source leaf cause was completed before the reservation refund retry, while the current retry itself is clean.
