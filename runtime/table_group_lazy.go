@@ -1610,7 +1610,14 @@ func (it *localGroupStreamingIterator) Close() error {
 				// Preserve its concrete attempt-local diagnostic as well as the
 				// synthetic ownership marker: the state probe is only a boolean
 				// and cannot recover the source Close error on its own.
-				childDiagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
+				childDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
+				// Completed child Close history is durable independently of this
+				// pending ownership handoff. Cache it separately so a later retry
+				// can clear the attempt without replaying transient leaf failures.
+				completedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.inner)
+				completedChildDiagnostic = removeTableIteratorCloseCauseFromCleanupOnly(completedChildDiagnostic, errTableIteratorCleanupStateProbePanicked)
+				completedChildDiagnostic = removeTableIteratorCloseCause(completedChildDiagnostic, errTableIteratorCleanupStateProbePanicked)
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
 				childCleanupErr = errors.Join(childCleanupErr, it.pendingChildErr, childDiagnostic, stateErr, tableIteratorDeferredCleanupError{})
 				if preserveDescendantNextClose {
 					it.descendantNextCloseHandoffPublished = true
