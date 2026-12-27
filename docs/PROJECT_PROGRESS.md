@@ -5342,3 +5342,8 @@ The latest pasted failure output does not contain the diagnostics already presen
 ## 2026-12-27 — P10-3938 composition trace
 
 The existing Expand -> Unpivot -> Combine EOF regression now logs retained-byte Release events and exact reservation token identities in owner snapshots. This should distinguish tokens that were successfully refunded from reservations left outside the visible iterator tree. Diagnostic commit: `5cae8f95b3f07e854a64b10dbf99ce99c02992f6`. Awaiting focused local run on synchronized main; no production change or test pass claimed; CI ignored.
+
+
+## 2026-12-27 — context-scoped reservation traces
+
+The release observer is process-global, so both target regressions now install it only after creating their EvaluationContext and record events only when the event context pointer matches that exact context. This prevents unrelated concurrent test releases from contaminating the diagnostic output. Commits: `d7ff51e707b4cf92d284e16339949dcba1f054ce`, `c5e4d2553f1a67116101d7c874646736b53b68f0`. Focused tests remain to be run locally; no test pass claimed; CI ignored.
