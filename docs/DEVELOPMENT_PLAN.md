@@ -1736,4 +1736,4 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run gofmt and the three reported focused regressions on the exact latest main commit; verify both Close diagnostics and LocalGroup type mismatch behavior.
 - [ ] Run adjacent Group reservation/Close retry and aggregation type tests, then Runtime and full repository tests. Ignore CI.
 - Progress: 4/6 checkpoints (67%). Source changes are committed; local Go execution remains outstanding.
-- Production commits: 02d8f788f5829efc0ad06ec974aea2f47bdef434, ed108f014daf2295fcfefec143267f6bff059e17, 16e28ee141bf3da8e575a0893cf3e3015fae599a.
+- Production commits: 02d8f788f5829efc0ad06ec974aea2f47bdef434, ed108f014daf2295fcfefec143267f6bff059e17, 16e28ee141bf3da8e575a0893cf3e3015fae599a, 4b24aa616d6883ec02cb4eeffeb6d8ccf11eaf60.
