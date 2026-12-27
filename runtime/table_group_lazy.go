@@ -2025,30 +2025,14 @@ func (it *localGroupStreamingIterator) Close() error {
 					it.completedChildCloseErr = appendTableIteratorCloseError(
 						it.completedChildCloseErr, completedChildDiagnostic,
 					)
-					// A composed child may have published a mixed handoff that
-					// contained a completed leaf Close diagnostic and an
-					// independent retryable refund. On the successful retry its
-					// completed channel is authoritative when populated, but some
-					// transparent wrappers expose only the final child snapshot.
-					// Recover the durable portion from the prior handoff by
-					// subtracting only the child's attempt-local snapshot. Never
-					// subtract the whole handoff: that would erase the leaf error
-					// together with the repaired refund.
-					priorStableHandoff := removeTableIteratorRetryAttemptCause(
-						priorPendingChildErr, priorPendingAttemptDiagnostic,
-					)
-					priorStableHandoff = removeTableIteratorCloseCause(
-						priorStableHandoff, tableIteratorDeferredCleanupError{},
-					)
-					priorStableHandoff = removeTableIteratorCleanupStateProbeError(
-						priorStableHandoff,
-					)
-					it.completedChildCloseErr = appendTableIteratorCloseError(
-						it.completedChildCloseErr, priorStableHandoff,
-					)
-					completedChildDiagnostic = appendTableIteratorCloseError(
-						completedChildDiagnostic, priorStableHandoff,
-					)
+					// The child's completed-history snapshot was captured before
+					// retry and already copied above after excluding its pending
+					// attempt. Do not reconstruct completed history from the parent
+					// handoff: transparent wrappers can leave a retryable cleanup
+					// failure in that aggregate even when their attempt accessor has
+					// normalized it away. Re-promoting that residual would make a
+					// successful retry permanently report the old pending failure.
+
 				}
 				it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPendingAttemptDiagnostic)
 				// A completed child's stable terminal diagnostic is independent
