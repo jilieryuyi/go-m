@@ -1286,7 +1286,8 @@ func TestLocalGroupExplicitCloseRefundRecoveryIsReportedOnce(t *testing.T) {
 		t.Fatalf("recovery Close=%v (reservation context=%p want=%p bytes=%d context ledger=%d release attempts=%#v terminalReservationErr=%v reservationReleaseErr=%v reservationHistory=%v closeErr=%v pendingChildErr=%v terminalErr=%v sourceHistoryRequired=%t directCloseHistoryRequired=%t recoveryDiagnosticRequired=%t innerAttached=%t), want successful cleanup after child and reservation retries",
 			secondErr, reservation.Context(), ctx, reservation.Bytes(), ctx.BytesConsumed(), releaseObservationsSnapshot(),
 			iterator.terminalReservationErr, iterator.reservationReleaseErr, iterator.reservationReleaseHistoryErr,
-			iterator.closeErr, iterator.pendingChildErr, iterator.terminalErr, iterator.reservationSourceCloseHistoryRequired, iterator.inner != nil)
+			iterator.closeErr, iterator.pendingChildErr, iterator.terminalErr, iterator.reservationSourceCloseHistoryRequired,
+			iterator.reservationDirectCloseHistoryRequired, iterator.reservationRecoveryDiagnosticRequired, iterator.inner != nil)
 	}
 	if iterator.inner != nil || iterator.retainedReservation != nil {
 		t.Fatal("successful retry retained child or reservation ownership")
