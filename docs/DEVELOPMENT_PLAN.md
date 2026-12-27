@@ -6570,3 +6570,7 @@ P10-3888 one-shot reporting refinement:
 - [ ] Re-run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` and the three GroupIncremental ownership/Result tests on exact HEAD. Also run gofmt, `go test ./runtime`, and `go test ./... -json -timeout=300s`.
 - Status: source-level reconciliation updated; no local Go compiler/test runner is available in this GitHub editing session, so compilation and runtime results remain unverified. Do not treat this as a passing validation.
 - P10-3938 remains 7/8 (88%); final validation stays open.
+
+
+- [x] Follow-up hardening: filter the pre-retry completed snapshot only against the retry-only portion of the pending diagnostic, and apply that same narrow exclusion when removing stale history from the parent cache. This prevents a previously completed leaf diagnostic from being classified as an attempt merely because a wrapper replayed it inside a mixed handoff.
+- [ ] Exact-HEAD validation remains outstanding; no test pass is claimed.
