@@ -975,14 +975,14 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// an explicit Close retry invalidates that snapshot before refreshing it.
 		historyErr := it.reservationReleaseHistoryErr
 		terminalReservationErr := it.terminalReservationErr
-		if it.retainedReservation == nil && it.reservationReleaseErr == nil {
-			// A successful explicit Close retry resolves the deferred refund
-			// failure for closed-Next callers regardless of whether the completed
-			// group was final. Keep the original failure only in the recovered
-			// reservation diagnostic channel used by parent owners; replaying it
-			// here would report stale cleanup after all owned bytes were released.
+		if it.retainedReservation == nil {
+			// The reservation token is the ownership authority. Once it is gone,
+			// no reservation cleanup remains pending, even if an earlier Close
+			// attempt left an attempt-local error field populated. Keep historical
+			// refund diagnostics on the parent recovery hook, not closed Next.
 			historyErr = nil
 			terminalReservationErr = nil
+			it.reservationReleaseErr = nil
 		}
 		localErr := errors.Join(terminalReservationErr, it.reservationReleaseErr, historyErr)
 		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, localErr, &it.closedResultErr)
@@ -1538,11 +1538,12 @@ func (it *localGroupStreamingIterator) Close() error {
 	// contextual child diagnostics.
 	recoveredReservationErr := it.recoveredReservationReleaseDiagnostic()
 	var recoveredSourceReservationErr error
-	if it.reservationSourceCloseHistoryRequired && it.retainedReservation == nil && it.inner != nil {
-		// The recovered refund history remains a direct-Close diagnostic only
-		// while the source cleanup that made it source-coupled is still pending.
-		// Once the child has also relinquished ownership, keep the history for
-		// parent-cache reconciliation but do not replay it as a stale Close error.
+	if it.reservationSourceCloseHistoryRequired && it.retainedReservation == nil {
+		// This history was promoted only after a refund failure overlapped a
+		// still-attached source owner. Report it on Close retries even when that
+		// same retry completes the source: callers must observe the recovered
+		// refund diagnostic independently of the resolved child attempt. The
+		// parent recovery hook retains the same history for cache reconciliation.
 		recoveredSourceReservationErr = it.reservationReleaseHistoryErr
 	}
 	return joinTableIteratorCloseErrors(
