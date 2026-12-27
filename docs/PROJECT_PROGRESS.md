@@ -5168,3 +5168,9 @@ P10-3888 test refinement: strengthened the new refund recovery regression to ass
 P10-3896 implementation follow-up:
 - Fixed one verified publication-boundary mismatch: source-coupled refund history was replayed on successful Close retry based only on `priorPendingChildErr`, even when the first Close had already returned the refund failure and no closed-Next call had observed it. Close now snapshots the prior closed-Next result cache and gates this one-shot replay on that observation.
 - Commit: `38e92fb55215879d2d670e7b8fcdab836a0fec1c`. No test execution or pass claimed; active-group clean-EOF and completed-group history expectations remain under investigation.
+
+
+## 2026-12-27 — P10-3904 recovery trace consistency
+
+- Corrected the existing colocated regression's explanation so it agrees with its eight-token ownership snapshot and expected recovery callback order. Root validator reservations are still live after the first two failed refund attempts; they are not excluded from the third-Close observer.
+- No production change or additional test file. P10-3904 remains 4/6 checkpoints (67%); production root-cause identification and exact-HEAD Go validation are still pending. Overall project estimate is unchanged because this diagnostic clarification does not complete a capability milestone. CI ignored.

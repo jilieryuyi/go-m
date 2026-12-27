@@ -1075,3 +1075,10 @@ P10-3896 implementation follow-up:
 - Removed unconditional completed-group replay promotion during successful Close recovery. The replay marker is established at the failed group-refund boundary only for the no-row checkpoint; when a completed row was present, recovered history remains available to parent diagnostic hooks without leaking into closed Next.
 - This addresses the state distinctions in the supplied tests without deleting parent recovery history or weakening their assertions.
 - Commit: `a9b0e37d9f00a525a56e90895e4692443026d786`. Static source review only; Go tests have not been run. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3904 follow-up: Align recovery trace explanation with retained ownership
+
+- Reconciled the existing Join/Distinct/LocalGroup regression's observer scope with the ownership snapshots: after the two intentionally failed refund attempts, all eight tokens (including the root validator's 112-byte published-row and 128-byte schema-index tokens) remain attached and must be observed by the third, post-repair Close.
+- Corrected the misleading inline test comment in `runtime/table_join_distinct_group_budget_transfer_test.go`; the eight-token expected order remains unchanged. This is test-comment clarification only; no production behavior or test expectations changed, and no new test file was created.
+- Static source review only. This GitHub editing session cannot execute the local Go toolchain; focused/runtime/full tests remain pending. CI ignored; no passing result claimed.

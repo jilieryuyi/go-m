@@ -504,10 +504,10 @@ func TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently(t *testin
 	if thirdCloseErr != nil {
 		t.Fatalf("third Close after ledger repair=%v", thirdCloseErr)
 	}
-	// The observer is installed only for the recovery Close: the root
-	// validator's 112-byte published-row and 128-byte index reservations
-	// were already released by the preceding Close attempts. Assert the
-	// remaining ownership chain in its actual child-before-parent order.
+	// The observer is installed only for the recovery Close. The preceding
+	// Close attempts could not refund the root validator's 112-byte published-row
+	// and 128-byte schema-index tokens while the aggregate ledger was depleted;
+	// those tokens remain attached and are included in this full recovery trace.
 	wantReleaseBytes := []int64{112, 128, 48, 112, 128, 176, 264, 298}
 	if len(releaseObservations) != len(wantReleaseBytes) {
 		t.Fatalf("recovery release observations=%d, want %d (%v)", len(releaseObservations), len(wantReleaseBytes), wantReleaseBytes)
