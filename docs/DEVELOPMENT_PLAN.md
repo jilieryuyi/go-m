@@ -1,3 +1,21 @@
+#### P10-3956cx — Address three retained regressions from 241-failure report
+
+- **User-run result:** `go test ./... -json -timeout=300s` failed with 241 cases. The three retained failures:
+  1. `TestExpandTableColumnPreservesAcceptedNestedRowWhenEOFBecomesStale`: Next returned EOF after nested EOF Close committed a final row.
+  2. `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce`: explicit Close replayed the already-published FillUp source Close error; source Close count remained exactly once.
+  3. `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`: fused pipeline Next exposed only the retained-cleanup sentinel, losing the stable source read failure; first Next/Close attempt counts were 1/1.
+- **P10-3956cx-1 — source correction committed:** `runtime/table_expand_table_column.go` now enters the pending nested-row publication path when either the nested cursor remains attached OR an accepted nested row is pending. This handles the documented EOF-Close race: Close can detach the cursor after committing the final row, and cursor nil must not suppress publication. Existing regression remains in `runtime/table_expand_table_column_test.go`; no new test file created. Commit: `672a6ae10c9681935cb4d0ea1652a49785199f1a`.
+- **P10-3956cx-2 — FillUp/validator replay diagnosis:** FillUp deliberately excludes its terminal Close-only result from completed-child history once `terminalErr` is set. The public validator therefore must distinguish an already-published FillUp terminal Close result from an independent stable read failure, while retaining unrelated cleanup retry errors. The current report proves the public Close boundary still returns the FillUp cause. No speculative change made until the validator's first Close handoff is traced against a runnable reproduction.
+- **P10-3956cx-3 — fused Group/Filter/Project/Distinct diagnosis:** LocalGroup's source-read terminal cause and the pending child-cleanup sentinel occupy separate channels, but the outer fused Next result exposes only the latter. The required fix must preserve both causes without converting the retryable cleanup handoff into a permanent terminal failure, and without consuming the caller's first explicit Close retry. Existing regression already logs root validator, fused iterator, LocalGroup, and source call counts. No speculative change made.
+- [x] Source-side ExpandTableColumn EOF/pending-row gate corrected.
+- [ ] Reproduce and fix FillUp completed-Close replay at the public validator Close boundary.
+- [ ] Reproduce and fix fused pipeline source-read cause loss while retaining retryable cleanup.
+- [ ] Run the three focused regressions, `go test ./runtime`, and `go test ./... -json -timeout=300s`; gofmt changed Go files.
+- **Progress:** 1/4 checkpoints complete (25%); the source correction is committed but not yet runtime-verified. The other two failures remain open.
+- **Validation/environment:** source and existing tests inspected on GitHub `main`; no local Go checkout/test runner available in this session. No test or gofmt pass is claimed. CI ignored.
+
+---
+
 #### P10-3956cw — Reconcile LocalGroup EOF history, owned Filter handoff, and Join cleanup on current main
 
 - **Revision:** inspected current `main` at `2f02c5d4f3d64e81b09d45cd16373e930ec022dd`; relevant source blobs: `runtime/table_group_lazy.go` (`ca83beebf63461a40d1de2eb1f2c3951c32d60b1`), `runtime/table_join_stream.go` (`a7a4914158fd2ec2dd30e765b93fe4f6bb38090f`), `runtime/table_group_local_streaming_close_error_test.go` (`859df2353ac8450b7532efcda78297cf8e5b1530`), and `runtime/table_join_group_pipeline_test.go` (`e5351bb4f664d48f94c3a641ddd86050bbe72fb8`).
