@@ -1653,11 +1653,22 @@ func (it *localGroupStreamingIterator) Close() error {
 					// panics are created at this boundary and therefore cannot
 					// appear in the child's own snapshot.
 					priorDiagnostic = joinTableIteratorCloseErrors(
-						priorPendingChildErr, priorPendingAttemptDiagnostic,
+						tableIteratorPendingAttemptOnlyDiagnostic(priorPendingChildErr, it.inner),
+						priorPendingAttemptDiagnostic,
 					)
 					completedChildDiagnostic = tableIteratorCompletedCloseDiagnostic(it.inner)
 				}
 				it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
+				if _, childOwnsRetryHistory := it.inner.(*groupLazyIterator); childOwnsRetryHistory && childCloseErr != nil {
+					// GroupLazy preserves the first concrete failure when its
+					// child explicitly remained pending and the completing retry
+					// also returned an independent error. Keep that first cause
+					// at this parent boundary too, even if a nested wrapper's
+					// completed-diagnostic accessor exposes only the final one.
+					earlier := removeTableIteratorCloseCause(priorPendingChildErr, tableIteratorDeferredCleanupError{})
+					earlier = removeTableIteratorCloseCause(earlier, errTableIteratorCleanupStateProbePanicked)
+					it.closeErr = appendTableIteratorCloseError(it.closeErr, earlier)
+				}
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
 				it.inner = nil
 				it.descendantNextCloseHandoffPublished = false
