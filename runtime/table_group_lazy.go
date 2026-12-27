@@ -845,6 +845,7 @@ func (it *localGroupStreamingIterator) completeGroupReservationRefund() {
 		// A retry may complete from clearActiveGroup itself, without passing
 		// through Close. Preserve the published failure for parent reconciliation
 		// before retiring the completed-group provenance and pending diagnostic.
+		it.reservationReleaseEverFailed = true
 		it.reservationRecoveryDiagnosticRequired = true
 		it.reservationReleaseHistoryErr = appendTableIteratorCloseError(
 			it.reservationReleaseHistoryErr, it.terminalReservationErr,
@@ -1410,6 +1411,7 @@ func (it *localGroupStreamingIterator) Close() error {
 				// the recovered-history channel before clearing the retryable
 				// terminal field: closed Next must become clean after the token is
 				// released, while parent owners can still reconcile cached errors.
+				it.reservationReleaseEverFailed = true
 				it.reservationRecoveryDiagnosticRequired = true
 				it.reservationReleaseHistoryErr = appendTableIteratorCloseError(
 					it.reservationReleaseHistoryErr, it.terminalReservationErr,
