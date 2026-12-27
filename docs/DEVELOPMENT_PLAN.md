@@ -5643,3 +5643,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Execute the existing Join-Distinct-Group regression and the LocalGroup candidate-key refund retry regression on a synchronized checkout. Then run adjacent Group/Join/Distinct Close-retry tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`; race and vet follow. Ignore CI results.
 - Status: source-level ownership audit complete; no additional production patch is justified without an executed failing assertion. P10-3938 remains 7/8 (88%); execution-based acceptance is still the blocker.
 - Validation: GitHub source inspection only. A local clone attempt failed because this execution environment cannot resolve github.com; no Go test, gofmt, race, or vet command ran. No pass claimed.
+
+
+## 2026-12-27 — P10-3938: reconcile three reported Close-retry failures
+
+- [x] Fixed LocalGroup refund classification: an outstanding refund is no longer classified as independent direct-Close history when a source owner existed at Close entry and completed successfully during that same Close attempt. The source's presence at entry is now an explicit exclusion from the direct-history predicate.
+- [x] Fixed the public validating iterator's completed-retry reconciliation: snapshot the pending child handoff at Close entry; when the child detaches, remove that resolved attempt and synthetic cleanup-state probe panic from validator-owned completed history, while retaining the completing attempt's independent diagnostic.
+- [x] Strengthened `TestGroupCloseRetriesNestedEqualityAndGroupReservationIndependently` to assert that the repaired aggregate balance is exactly 64 and that the retained token still points at the repaired Group context before the third Close. This distinguishes a bad test repair/setup from a Release/token ownership defect.
+- [ ] Run the three reported tests. In particular, if the new precondition assertions pass but the third Group Close still fails, trace the token/context balance transition in `retainedByteReservation.Release` and EvaluationContext's `releaseBytesWithBalance` implementation before changing reservation semantics.
+- [ ] Verify the Join → Distinct → Group second-Close diagnostic now contains only the completing leaf diagnostic; verify the source Close/probe call counts and zero retained bytes. Then run adjacent LocalGroup/Group close retry tests and the runtime package suite.
+- Status: two production corrections and one diagnostic test assertion committed; all remain unverified by local Go execution. P10-3938 remains 7/8 (88%) until the targeted and full acceptance suite passes.
+- Validation: GitHub source inspection only. No Go compiler, gofmt, runtime tests, race, or vet ran in this environment. CI ignored; no pass claimed.
