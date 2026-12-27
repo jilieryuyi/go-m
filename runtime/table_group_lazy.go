@@ -1500,28 +1500,9 @@ func (it *localGroupStreamingIterator) Close() error {
 	// snapshot produced by the previous attempt so Next observes the current
 	// pending-refund state (or the stable historical diagnostics after repair).
 	it.closedResultErr = nil
-	// Direct Close reports terminal failures, completed independent child
-	// diagnostics, and only the current refund attempt. A recovered reservation
-	// is historical metadata for parent owners, not a current cleanup failure;
-	// expose it only through the reservation-specific diagnostic hook so a
-	// successful retry cannot pollute the caller's Close result.
-	// Only a refund failure that was published together with a pending child
-	// cleanup remains a durable direct-Close classification. A completed
-	// Equality diagnostic by itself does not make an independently repaired
-	// refund failure part of the caller's later Close result.
-	// Recovered reservation failures remain available through the
-	// reservation-specific diagnostic hook for parent-cache reconciliation.
-	// They are historical metadata, not failures of this Close attempt: once
-	// the token has been released, direct Close must report only current
-	// cleanup errors and independently completed child diagnostics.
-	// A refund that failed alongside retryable source cleanup remains part of
-	// this LocalGroup recovery sequence even after a later Close successfully
-	// returns the reservation. Direct callers must still see the recovered
-	// resource-cleanup classification, while resolved child-attempt errors
-	// remain attempt-local and are intentionally absent from this result.
-	var recoveredReservationErr error
-	if it.reservationRecoveryDiagnosticRequired {
-		recoveredReservationErr = it.recoveredReservationReleaseDiagnostic()
-	}
-	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr, recoveredReservationErr)
+	// A recovered reservation failure is historical metadata for parent
+	// cache reconciliation, not a failure of this Close attempt. Keep it
+	// available through the reservation-specific diagnostic hooks above, but
+	// never replay it from Close after the token has been released.
+	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
 }
