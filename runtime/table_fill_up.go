@@ -262,6 +262,13 @@ func (it *fillUpTableIterator) Close() error {
 	// later explicit Close. A still-failing reservation/source cleanup remains
 	// attempt-local and is returned until its owner is successfully released.
 	if it.terminalErr != nil {
+		// The terminal Next result already includes every completed source
+		// Close diagnostic captured by finish/EOF. Retire that historical
+		// Close channel now: ancestors may inspect pending/completed cleanup
+		// state after this call, and must not mistake the already-published
+		// source failure for a new Close obligation. Keep only this attempt's
+		// reservation/source retry failures observable from Close.
+		it.closeErr = nil
 		return it.closeRetryErr
 	}
 	return joinTableIteratorCloseErrors(it.closeErr, it.closeRetryErr)
