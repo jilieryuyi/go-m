@@ -3709,6 +3709,9 @@ func (it *validatingTableIterator) Close() error {
 		// source a second time in this same caller operation.
 		it.skipChildCloseOnce = false
 		diagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
+		if localGroupCloseHistoryMustReplay {
+			diagnostic = appendTableIteratorCloseError(diagnostic, tableIteratorCompletedCloseDiagnostic(it.inner))
+		}
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 		if pending || stateErr != nil {
 			it.pendingChildErr = errors.Join(
@@ -3958,6 +3961,15 @@ func (it *filterTableIterator) next(context *EvaluationContext, ownSource bool) 
 			if err != nil {
 				if refundErr := it.releasePendingCallbackArgument(); refundErr != nil {
 					err = errors.Join(err, refundErr)
+				}
+				if ownSource && tableIteratorStableTerminalError(it.inner) == nil {
+					completedCloseErr := tableIteratorCompletedCloseDiagnostic(it.inner)
+					if completedCloseErr != nil && removeTableIteratorCloseCause(err, completedCloseErr) == nil {
+						pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+						if !pending && stateErr == nil {
+							return Value{}, false, joinCleanupOnlyError{err: completedCloseErr}
+						}
+					}
 				}
 				var cleanupOnlyErr joinCleanupOnlyError
 				if errors.As(err, &cleanupOnlyErr) || isTransientEvaluationError(err) {
@@ -4238,6 +4250,15 @@ func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource b
 			if err != nil {
 				if releaseErr := it.releasePendingCallbackArgument(); releaseErr != nil {
 					err = errors.Join(err, releaseErr)
+				}
+				if ownSource && tableIteratorStableTerminalError(it.inner) == nil {
+					completedCloseErr := tableIteratorCompletedCloseDiagnostic(it.inner)
+					if completedCloseErr != nil && removeTableIteratorCloseCause(err, completedCloseErr) == nil {
+						pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+						if !pending && stateErr == nil {
+							return Value{}, false, joinCleanupOnlyError{err: completedCloseErr}
+						}
+					}
 				}
 				if isTransientEvaluationError(err) {
 					return Value{}, false, err
