@@ -1188,3 +1188,10 @@ P10-3896 implementation follow-up:
 - Audited the cleanup-state panic conversion, both LocalGroup source Close paths, and both current Join regression fixtures. Probe panic is represented as pending plus an attempt-local state error; LocalGroup's ordinary composed-child retry removes the prior pending handoff and imports only completed child diagnostics. The refund test independently restores the owner ledger before retry and requires stable leaf Close history.
 - No source/test modification: the two current Join assertions need exact local reproduction before a responsible patch can be selected. Request local `HEAD`, `git status --short`, and full focused test output.
 - P10-3932: 5/8 (62.5%). Static source/test inspection only; no Go tests/gofmt/race/vet. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3933 GroupIncremental hash-hit lookup
+
+- Updated the global GroupIncremental hash path: an exact canonical scalar-key bucket hit now reuses its candidate directly instead of re-running semantic equality for each repeated source row. Composite/unhashable keys retain the semantic fallback. Existing repeated-key regression remains the validation target.
+- Source commit: `ae963629ee39b1b3488afea0d23ca92c0b761a10`.
+- P10-3933: 6/8 (75%). Two Join cleanup retry failures remain unresolved. No Go tests/gofmt/race/vet run in this GitHub-only session; CI ignored and no pass claimed.
