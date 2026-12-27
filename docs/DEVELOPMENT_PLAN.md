@@ -1,3 +1,15 @@
+### P10-3873 — Separate final-EOF refund recovery from midstream and explicit-Close history (2026-12-27)
+
+- [x] Reconcile the latest 259-failure report: repeated recovered-refund diagnostics arise from distinct ownership paths and must not share one permanent direct-Close replay gate.
+- [x] Track final-group EOF refund provenance separately from other completed-group refunds. A refund first published while returning the final row remains a Next-owned cleanup result; successful explicit Close must return nil while the stable parent diagnostic hook remains available.
+- [x] Make a refund failure first encountered by caller-issued Close replay its recovered classification once, on the successful repair Close, then stop replaying it on later idempotent Close calls.
+- [x] Add colocated coverage in the existing `runtime/table_group_lazy_lifecycle_followup_test.go`; no new test file and no weakened assertions.
+- [ ] Run the three reported Group refund/child retry regressions plus the existing final-row refund retry and Equality/source independence cases on exact main; run gofmt and the Runtime package tests.
+- [ ] Run full `go test ./... -json -timeout=300s` locally, classify remaining failures, and update this plan. Ignore CI.
+- Progress: 4/6 checkpoints (67%); provenance correction and colocated regression committed, exact-HEAD local Go validation outstanding. No test pass is claimed.
+- Production commit: `72ab7b6a92bbac057917ce11c9ad6e2596c8428f`.
+- Regression commit: `1c3d35036374ca0e011e3a6665f460c2119086d4`.
+
 ### P10-3866 — Keep recovered LocalGroup refund diagnostics out of successful Close retries (2026-12-27)
 
 - [x] Reconcile the 262-failure report: three final-row/active-group refund retry tests all failed because `Close()` appended `errLocalGroupReservationReleaseRecovered` after the retained token had been successfully released.
@@ -497,8 +509,7 @@ P10-3824 — Isolate the remaining repeated-Close regression before changing ret
 
 ### P10-3816 — Preserve LocalGroup's Next-owned Close attempt at the public validator boundary (2026-12-27)
 
-- [x] Analyzed the three latest failures: explicit Close returned nil after a successful second source Close, repeated-Close counts advanced to 2 on attempt 1, and the Next-failure case showed the same premature retry.
-- [x] Traced the duplicate attempt to `validatingTableIterator.Close`: when its child chain contained a LocalGroup Next-close handoff, it called `closeTableIteratorOnceAttemptWithNestedStats` immediately. That entered fused Distinct, whose caller-issued Close correctly advanced the retained LocalGroup source; however, this was still the *first* public Close and prematurely consumed the retry.
+- [x] Analyzed the three latest failures: explicit Close returned nil after a successful second source Close, repeated-Close counts advanced to 2 on attempt 1, and the Next-failure case showed the same premature retry.- [x] Traced the duplicate attempt to `validatingTableIterator.Close`: when its child chain contained a LocalGroup Next-close handoff, it called `closeTableIteratorOnceAttemptWithNestedStats` immediately. That entered fused Distinct, whose caller-issued Close correctly advanced the retained LocalGroup source; however, this was still the *first* public Close and prematurely consumed the retry.
 - [x] Changed the validator's first explicit Close to publish the descendant's retained diagnostic and pending marker without invoking child Close. The next explicit Close is the retry boundary that advances the child exactly once.
 - [ ] Re-run the three supplied tests: `TestGroupFilterProjectDistinctRetriesTransientSourceClose`, `TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures`, and `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`.
 - [ ] Run neighboring Group/Filter/Project/Distinct EOF, nested Validator, and Runtime package tests. Ignore CI.
@@ -997,8 +1008,7 @@ P10-3824 — Isolate the remaining repeated-Close regression before changing ret
 P10-3729 — Investigate repeated cancellation in Window → Filter → Project → Distinct composition (2026-12-27)
 
 - [x] Confirm current `main` HEAD and inspect the Window iterator implementation plus the existing Filter → Project → Distinct repeated-cancellation regression group.
-- [x] Keep related regression coverage in the existing module test files (`runtime/table_pipeline_composition_acceptance_test.go` and `runtime/table_pipeline_fusion_test.go`); no additional test file is needed.
-- [x] Reconcile the reported tests with `runtime/table_pipeline_composition_acceptance_test.go`; the repeated-cancellation and order/demand regressions are already grouped in that module's acceptance test file. The independent fusion EOF regression is in the existing `runtime/table_pipeline_fusion_test.go`.
+- [x] Keep related regression coverage in the existing module test files (`runtime/table_pipeline_composition_acceptance_test.go` and `runtime/table_pipeline_fusion_test.go`); no additional test file is needed.- [x] Reconcile the reported tests with `runtime/table_pipeline_composition_acceptance_test.go`; the repeated-cancellation and order/demand regressions are already grouped in that module's acceptance test file. The independent fusion EOF regression is in the existing `runtime/table_pipeline_fusion_test.go`.
 - [x] Add fused Filter/Project/Distinct EOF cleanup retry in `runtime/table_pipeline_fusion.go` (first pass; user rerun showed this alone was insufficient).
 - [x] Fix the lower ownership boundary in `validatingTableIterator.finish`: cleanup-only EOF now drains that validator's complete child cleanup chain through bounded `retryTableIteratorEOFCleanup` before returning clean EOF. This prevents a validator's one-shot Close from consuming a nested deferral and leaking the synthetic pending marker to the public iterator.
 - [x] Correct the cleanup-only classification binding in `finish` (`cleanupOnly := errors.As(...)`) so the new branch is defined before it is tested; this was caught by source review before local compilation.
@@ -1497,7 +1507,6 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 
 
 ### P10-3778 — Reconcile latest EOF cleanup retry reports with current main (2026-12-27)
-
 - [x] Refresh the authoritative branch snapshot: current `main` HEAD before this plan update is `826d6317e3e8a4ffb829b69d330ef1b7f125eace`.
 - [x] Confirm the latest implementation history includes the fused cleanup-only EOF retry fixes (P10-3775), nested Validator EOF handoff preservation (P10-3776), first explicit Validator EOF handoff preservation (P10-3777), and descendant EOF handoff advancement on explicit Close (source commit `4c055f7115c3aa7c537392796ab2265c8badd537`).
 - [x] Reinspect both fused Filter/Project/Distinct Close implementations: both use the same retained-child retry protocol and keep their existing tests in the existing runtime test file.
