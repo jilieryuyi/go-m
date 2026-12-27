@@ -1,3 +1,15 @@
+## Continuation checkpoint — 2026-12-27 (FillUp budget checkpoint instrumentation)
+
+- [x] Extended the existing `TestTableFillUpReverseScratchBudgetTransfersOnRetry` failure diagnostics in place (no new test file): when the source call counts show the EOF probe was not reached, the test now logs FillUp's sourceDone/pending-row/reservation/row-capacity/reverse-cursor checkpoint and the source validator's token/child state.
+- Commit: `226c9ec2d7ec0280d5a7ecb6e219791b46deb203` (`test: expose FillUp budget failure checkpoint`).
+- This is diagnostic instrumentation only. The 400-byte budget failure remains unresolved until the next run reports the exact checkpoint; do not classify it as a reverse-scratch failure.
+- The preceding three production commits remain unverified locally:
+  - `e665455925f8e2b6bfca4e4839ba65e27226e9e2` (FillUp stable terminal classification).
+  - `f4e851309e0a409665f83e357d68c8682c9882ca` (preserve completed Join child Close diagnostics).
+  - `f5de4992b503841cb55f23b8a052080f8df9c1d3` (transfer FillUp retained subtree).
+- Validation: no local Go test runner available; no test pass claimed. Ignore CI.
+- Progress remains P10-3938 7/8 (88%).
+
 ## Continuation checkpoint — 2026-12-27 (FillUp/Join diagnostic reconciliation)
 
 - [x] Corrected the previous FillUp stable-terminal branch: `tableIteratorStableTerminalError(*fillUpTableIterator)` now subtracts the FillUp owner's already-completed `closeErr` from its terminal aggregate. A source Close error that was returned by Next is not reclassified as a stable read error by parent validators; independent read causes remain.
