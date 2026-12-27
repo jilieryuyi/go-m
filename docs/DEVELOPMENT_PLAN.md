@@ -1921,12 +1921,14 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 
 
 
-### P10-3881 — Clear direct-Close refund replay after source cleanup completes (2026-12-27)
+### P10-3881 — Clear recovered LocalGroup refund diagnostics after cleanup (2026-12-27)
 
-- [x] Trace the two reported retry failures to the final LocalGroup Close aggregation boundary: a recovered source-coupled refund history was replayed as a direct Close error even after the retained source had also completed cleanup.
-- [x] Keep the recovered refund history available through the parent diagnostic hook, but include it in direct Close results only while the source cleanup owner is still attached.
-- [x] Reuse the existing final-row/concurrent-cleanup and explicit-Close refund regressions; no new test file or assertion weakening.
-- [ ] Run gofmt and the three reported LocalGroup refund-recovery regressions against exact main.
+- [x] Trace the final-row and explicit-Close retry failures to the final LocalGroup Close aggregation boundary: a recovered source-coupled refund history was replayed as a direct Close error after the source had also completed cleanup.
+- [x] Keep recovered refund history available through the parent diagnostic hook, but include it in direct Close results only while the source cleanup owner remains attached.
+- [x] Trace the streaming active-group failure to the closed-Next branch, which continued replaying a deferred non-final-group refund after explicit Close had successfully released the token.
+- [x] Suppress terminal/history refund errors from closed Next once no retained reservation or release attempt remains; preserve parent-facing recovery history independently.
+- [x] Reuse the existing final-row/concurrent-cleanup, explicit-Close refund, and streaming refund-retry tests; no new test file or assertion weakening.
+- [ ] Run gofmt and all three reported LocalGroup refund-recovery regressions against exact main.
 - [ ] Run adjacent LocalGroup cleanup/retry tests, Runtime tests, and full local `go test ./... -json -timeout=300s`. Ignore CI.
-- Progress: 3/5 checkpoints (60%). Production correction committed; local Go formatting and test execution remain outstanding.
-- Production commit: 919712074b0b08b63eb38fe0601c74b9d5d292fd.
+- Progress: 5/7 checkpoints (71%). Both production corrections are committed; local Go formatting and test execution remain outstanding.
+- Production commits: 919712074b0b08b63eb38fe0601c74b9d5d292fd, b0f60b111cc5d0af471653c46facb39184ce6304.
