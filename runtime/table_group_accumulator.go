@@ -420,7 +420,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 				declared := aggregation.InitialRetainedBytes
 				if declared > maxInt64-declaredInitialBytes { return nil, fmt.Errorf("incremental group accumulator reservation overflow") }
 				declaredInitialBytes += declared
-				groups[match].accountedAccumulatorBytes[i] = declared
+				state.accountedAccumulatorBytes[i] = declared
 			}
 			// Declared initial state is admitted before any factory can allocate
 			// it. Group descriptor, index entry, and all declared accumulator
@@ -442,9 +442,6 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			groups = append(groups, state)
 			newGroupCreated = true
 			stats.addOperator("GroupIncremental", TableOperatorStats{GroupRetainedBytes:uint64(keyVectorBytes)})
-
-tats.addOperator("GroupIncremental", TableOperatorStats{GroupRetainedBytes:uint64(keyVectorBytes)})
-
 			for i, aggregation := range aggregations {
 				groups[match].accumulators[i], err = invokeTableAccumulatorFactory(aggregation.NewAccumulator)
 				if err != nil {
