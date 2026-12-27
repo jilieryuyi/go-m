@@ -5279,3 +5279,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run the focused composition regression on synchronized main and reconcile every pre-EOF token with its Release event and the 1312-byte post-EOF balance.
 - No production code changed; no local test or gofmt execution claimed. CI ignored. P10-3938 remains 7/8 (88%).
 - Diagnostic commit: `5cae8f95b3f07e854a64b10dbf99ce99c02992f6`.
+
+
+## 2026-12-27 — scope release diagnostics to the tested context
+
+- [x] Review found the release observer is process-global. The new Join and composition diagnostics initially recorded releases from any concurrently running test context, which could pollute traces and introduce cross-test data races.
+- [x] Move observer installation until after each target EvaluationContext is created, and filter observations by exact context pointer. The trace now records only releases belonging to the context under test.
+- [ ] Run the two focused regressions on the synchronized main checkout and inspect token-to-release matches.
+- No production code changed; tests and gofmt have not been run in this environment. CI ignored. P10-3938 remains 7/8 (88%).
+- Diagnostic commits: `d7ff51e707b4cf92d284e16339949dcba1f054ce`, `c5e4d2553f1a67116101d7c874646736b53b68f0`.
