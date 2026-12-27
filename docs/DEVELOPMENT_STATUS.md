@@ -895,3 +895,10 @@ P10-3865 progress: 4/5 (80%). Commit is on `main`; gofmt, focused tests, Runtime
 - The reported active-group assertion still expects the removed text `want cached historical refund diagnostic`; current main expects successful retry (nil) and separately asserts the post-close Next diagnostic.
 - The reported final-row and explicit-Close messages still omit the committed context/token/ledger diagnostics. Current main includes those diagnostics in the corresponding retry failure messages.
 - No production change is justified by this report because it is not evidence from the current committed test revision. Request the local HEAD and working-tree status, then rerun only after updating to origin/main. Go tests and gofmt remain unexecuted here; CI ignored.
+
+## 2026-12-27 — P10-3880 static Close-order analysis
+
+- Re-read `localGroupStreamingIterator.Close` at exact HEAD `158e7c03440993ba69bd6cd54ad592ad98645f79`.
+- The retained group reservation is released before the child iterator Close attempt. Therefore the child cleanup call in the same Close invocation cannot be the operation that depleted the reservation owner's aggregate ledger before that Release.
+- In both instrumented regressions, a fresh run should first establish that the reservation context pointer, token byte count, and aggregate ledger are equal immediately before retry. If those assertions pass but Release still fails, investigate an intervening/concurrent ledger mutation or a mismatch between the test binary/source revision and exact main. Do not relax `releaseBytes` balance validation.
+- No production change made; local Go execution and gofmt unavailable here. CI ignored.
