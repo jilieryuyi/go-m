@@ -2178,7 +2178,6 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		hasLocalGroupNextCloseHandoff(it.inner) {
 		it.localGroupCloseHistoryMustReplay = true
 	}
-	_, streamJoinCleanupHistoryMustReplay := it.inner.(*streamJoinIterator)
 	if cleanupOnly && completedCloseAtFinish != nil &&
 		removeTableIteratorCloseCause(err, completedCloseAtFinish) == nil &&
 		!hasLocalGroupNextCloseHandoff(it.inner) {
