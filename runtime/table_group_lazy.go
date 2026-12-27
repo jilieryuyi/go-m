@@ -1372,12 +1372,10 @@ func (it *localGroupStreamingIterator) Close() error {
 		if err := it.retainedReservation.Release(); err == nil {
 			// A refund failure recorded while publishing a completed group is
 			// durable history for parent-cache reconciliation even when this
-			// retry repairs the token. A failure first encountered by Close itself
-			// is attempt-local unless it was part of an independently pending
-			// child cleanup sequence.
-			// Only a refund failure published while completing a group is
-			// durable across successful Close recovery. Explicit-Close refund
-			// failures remain scoped to the attempt that raised them.
+			// retry repairs the token. A refund failure first encountered by an
+			// explicit Close is also durable for direct Close callers, but only
+			// when that caller-issued Close actually failed; Next-owned cleanup
+			// recovered by Close remains attempt-local.
 			if it.terminalReservationErrFromGroupCompletion {
 				// Next already published the failed refund. Move that cause into
 				// the recovered-history channel before clearing the retryable
@@ -1395,9 +1393,9 @@ func (it *localGroupStreamingIterator) Close() error {
 			it.retainedReservation = nil
 			// The reservation token is now released, so no retryable refund
 			// work remains. A previously published terminal reservation failure
-			// is exposed through the recovered-reservation hook; a refund failure
-			// first encountered by this Close remains attempt-local when a child
-			// cleanup retry is also in progress.
+			// is exposed through the recovered-reservation hook. A failure from an
+			// earlier explicit Close is replayed by the direct-Close marker below;
+			// a failure first encountered during Next-owned cleanup is not.
 			it.reservationReleaseErr = nil
 		} else {
 			// A retained reservation remains owned and retryable after a failed
