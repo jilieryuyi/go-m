@@ -5189,3 +5189,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Use current pre-cleanup token evidence to fix the production owner lifecycle, then run focused, runtime-wide, and full local Go tests.
 - Progress remains 7/8 checkpoints (88%); diagnostic coverage was extended, but the production leaks are unresolved. No local Go/gofmt execution or passing-test claim. CI ignored.
 - Follow-up commit: `49d0df34bcb9d3acab74ccb4a9bd035479b99dee`.
+
+
+## 2026-12-27 — P10-3938: first concrete orphan-token evidence
+
+- [x] Consume the latest Join Close diagnostic: the pre-Close chain contains a 128-byte `root.inner.inner.inner.inner.left.index` reservation; its token balance remains `128→128` after Close even though the iterator owner chain is detached. The other listed Distinct, callback, Join-index, and published-row tokens are released. This narrows the Join leak to a left-validator schema-index token whose owner is lost during the composed Close path.
+- [x] Extend the existing composition test to print reservation owner chains before/after every row Next and before/after output-row release, including the EOF-producing Next. This will associate the persistent byte deltas with the exact live operator token rather than only aggregate context totals.
+- [ ] Trace why the left validator schema token survives a nil Close while its wrapper chain is detached; add a regression for that exact owner transition and fix the authoritative detach/cleanup boundary.
+- [ ] Run the four focused regressions on current main, then adjacent runtime tests and the full local Go suite.
+- Progress remains 7/8 (88%); concrete Join token identified, composition token attribution still pending, and no production fix has yet been verified. No local Go/gofmt execution; CI ignored.
+- Follow-up commit: `c946fae6c9350f25f2f31ef745fd580e4f2b5c63`.
