@@ -683,6 +683,7 @@ func TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic(t *testing.T) {
 
 	secondErr := iterator.Close()
 	if !errors.Is(secondErr, retryDiagnostic) || errors.Is(secondErr, closeFailure) ||
+		errors.Is(secondErr, ErrTableRetainedResourceCleanup) ||
 		strings.Contains(secondErr.Error(), "cleanup-state query panicked") {
 		t.Fatalf(
 			"second Close=%v, want only completed retry diagnostic; ownership state=%s",
@@ -694,6 +695,9 @@ func TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic(t *testing.T) {
 	}
 	if owner.BytesConsumed() != 0 {
 		t.Fatalf("owner bytes after recovery=%d, want 0", owner.BytesConsumed())
+	}
+	if got := secondErr.Error(); got != retryDiagnostic.Error() {
+		t.Fatalf("second Close diagnostic=%q, want only %q", got, retryDiagnostic)
 	}
 	thirdErr := iterator.Close()
 	if !errors.Is(thirdErr, retryDiagnostic) || source.closeCalls != 2 || source.probeCalls != 2 {
