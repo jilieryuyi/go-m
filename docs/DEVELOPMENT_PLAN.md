@@ -1,3 +1,14 @@
+### 2026-12-28 follow-up — preserve mixed validation/cleanup diagnostics and stats Close
+
+- [x] **P10-3953g / Preserve a read/validation cause when a child already attempted Close.** The previous fallback only copied an unclassified Next error into the stable terminal channel when no child Close-attempt marker existed. A nested validating source can already have attempted Close while returning a joined validation + source-Close error; the marker suppressed the entire aggregate and closed-Next replay then lost the validation cause. The validator now subtracts independently identified completed/pending Close causes and retains the remaining read cause.
+- [x] **P10-3953h / Surface retained semantic-owner Close diagnostics from stats iterator Close.** The stats wrapper now merges a semantic owner's nested cleanup diagnostic into the explicit Close result, and captures a non-nil Close result during its terminal Next cleanup attempt instead of discarding it.
+- [ ] **P10-3953d / Verify NestedJoin retained-byte accounting and iterator Close/replay locally.** Run `TestNestedJoinReleasesInvocationLocalIndexAfterSuccess`, `TestLazyTableSchemaValidationFailureClosesAndReplays`, `TestTableIterateWithStatsCapturesLastNPendingChildCloseError`, plus neighboring NestedJoin/LastN/schema/stats tests.
+- [ ] **P10-3953e / Re-run broad local validation.** Run `go test ./runtime` and `go test ./... -json -timeout=300s`; ignore CI.
+- **Commits:** mixed terminal/cleanup preservation `f4f7ea2059239ce0feb1b298519a4ef6c5d2c1bb`; stats Close propagation `30d10dab03e3de2c7a28d8b25ca5d0cf79b35a46`.
+- **Validation:** Source changes are committed to `main`; local Go tests/gofmt remain unavailable because the session has no checked-out repository and outbound GitHub DNS failed. No test pass is claimed. Latest user report lists 264 failures. The repeated NestedJoin 723-vs-875 discrepancy remains unresolved against a known test HEAD; confirm the exact tested `git rev-parse HEAD` before making another memory-accounting change, because the current main source already constructs nested rows with `newTableWithContext`. CI ignored.
+
+---
+
 ### 2026-12-28 follow-up — keep LastN EOF cleanup out of terminal-read state
 
 - [x] **P10-3953f / Distinguish LastN's EOF Close-only Next result from a terminal read error.** The first LastN fix prevented the generic "completed Close already published" flag, but the validator's fallback still copied the same EOF Close error into `terminalErr`. The stats walker correctly subtracts terminal errors from `CloseError`, so that misclassification still erased the LastN cleanup diagnostic. When the child is LastN and its completed Close diagnostic fully accounts for the Next result, leave the validator's terminal-read channel empty and retain the failure in the independent Close channel.
