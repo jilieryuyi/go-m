@@ -1,3 +1,14 @@
+#### P10-3956cu — Restore runtime test compilation after misplaced diagnostic
+
+- **Latest user-run result:** package compilation failed before tests ran. The compiler identified a Join-specific diagnostic accidentally inserted into `TestGroupLazyPermanentInitializationFailureClosesAndReleasesState`, where `firstErr`, `terminalResultErr`, and `closeCleanupErr` do not exist on `groupLazyIterator`.
+- **Cause:** a previous test-instrumentation edit matched the wrong repeated-Next assertion and placed a Join log in the GroupLazy test. This is a test-only instrumentation defect, not a production iterator defect.
+- **Fix committed:** removed the misplaced Join diagnostic from the GroupLazy test while retaining the correctly scoped logs in the Join Build and Join Hash Index Key tests. Commit: `f104ab0ff2e12a7e81944811154c3d6df43cdd31`.
+- **Validation status:** source-level correction only; no local Go compiler/test runner is available in this session, so compilation is not claimed. CI ignored.
+- **Next gate:** rerun `go test ./... -json -timeout=300s` to confirm compilation resumes; then use the newest runtime failures rather than relying on older diagnostics.
+- **Progress:** misplaced diagnostic removed; latest full-suite result has 0 test failures because compilation stopped before tests, not because the suite passed.
+
+---
+
 #### P10-3956ct — Route LocalGroup handoffs through completed-history-aware fused Close
 
 - **Latest user-run verification:** `go test ./... -json -timeout=300s` failed with 243 cases. The retained failures are:
