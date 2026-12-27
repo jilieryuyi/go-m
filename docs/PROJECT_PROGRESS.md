@@ -5227,3 +5227,11 @@ P10-3896 implementation follow-up:
 - Reviewed the fused Filter/Project/Distinct completed-diagnostic traversal added in commit `0c70a1e722f75e60e835ca3927aeda2b6151354d`, and the Join child-detach gate that separates durable leaf history from a still-pending cleanup-state probe attempt.
 - No new user-visible M capability is completed by this lifecycle reconciliation. Whole-project completion estimate remains **43–53% (central estimate 48%, low confidence)**; this is a runtime correctness/verification workstream, not a reason to inflate the project-wide estimate.
 - P10-3936: 6/8 checkpoints (75%); exact-HEAD focused Go tests, full suite, race, vet, and formatting remain unverified. CI is excluded by user instruction.
+
+
+## 2026-12-27 — P10-3937: Validator injection fix; Join retry failures remain open
+
+- Corrected the Validator regression setup in the existing `runtime/table_iterator_test.go`: Go short-circuit evaluation previously skipped the schema-index ledger deficit after successfully injecting the published-row deficit. The injections are now independent.
+- The two Join-Distinct-Group failures remain unresolved: cleanup-state probe panic/first leaf Close error are duplicated after retry, and a stable leaf Close diagnostic is lost after reservation recovery. These are tracked separately from the now-confirmed Validator test-fixture issue.
+- No new test file; no assertion weakened. Local Go execution is not available in this GitHub editing session. No test pass claimed; CI ignored.
+- P10-3937: 2/7 (29%).
