@@ -35,7 +35,7 @@ func logJoinDistinctGroupReservations(t *testing.T, label string, iterator Table
 		if _, exists := seenTokens[token]; !exists {
 			seenTokens[token] = path
 		}
-		t.Logf("%s %s: bytes=%d owner=%s(%p)", label, path, token.Bytes(), ownerName(token.Context()), token.Context())
+		t.Logf("%s %s: token=%p bytes=%d owner=%s(%p)", label, path, token, token.Bytes(), ownerName(token.Context()), token.Context())
 	}
 	var visit func(string, TableRowIterator)
 	visit = func(path string, current TableRowIterator) {
