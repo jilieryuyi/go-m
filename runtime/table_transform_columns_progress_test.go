@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 )
 
@@ -41,7 +42,7 @@ func TestTransformColumnsMultiCellRetryDoesNotReplayCompletedCells(t *testing.T)
 		Parameters: []NativeParameter{{Name: "value"}},
 		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
 			secondCalls++
-			if secondCalls == 1 { return Value{}, context.Canceled }
+			if secondCalls == 1 { return Value{}, fmt.Errorf("second cell callback: %w", context.Canceled) }
 			n, ok := args[0].Number()
 			if !ok { return Value{}, ErrTypeMismatch }
 			return NumberFromInt64(n.Num().Int64() + 20), nil
