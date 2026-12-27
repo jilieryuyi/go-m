@@ -1128,3 +1128,14 @@ P10-3896 implementation follow-up:
 
 - Reduced diagnostic noise for the `leaf-retry-*` snapshots in the shared ownership-tree helper. The helper still computes identical token/balance totals, but no longer emits the large per-node dump for this regression, allowing the third-Close observer summary to survive output truncation. Other tests retain verbose snapshots.
 - P10-3904 remains 4/6 (67%). No production change; Go tests not run locally; CI ignored.
+
+
+## 2026-12-27 — P10-3927: Reconcile GroupIncremental preflight regression against exact main
+
+- Confirmed remote `main` at `f4f6f1c62850c1353d5f1bd2b4e5efc53346d387` before this documentation update.
+- Re-read `runtime/table_group_preflight_per_group_test.go`. The existing regression requires: second-group admission fails with `ErrEvaluationByteLimit`; the accumulator factory is called once; all working-set bytes are released; one group is counted; and `GroupAccumulatorBytes` remains 40.
+- Current plan/source already contain the intended accumulator metric classification, GroupIncremental unbudgeted source-scan path, and LocalGroup completed-retry diagnostic work. The latest supplied report says 256 failures and retains this test name, but does not include the failing assertion values or the other retained test output. A runtime patch without that evidence risks repeating an already-committed fix or masking a stale checkout.
+- No production code or test assertions changed. Reused existing Group preflight and retry test files; no new test file created.
+- P10-3927: 4/7 (57%). Remote source/test review is complete; exact local checkout identity, full focused failure output, gofmt, and local Go execution remain pending.
+- Validation: GitHub repository reads/writes only. No Go tests or gofmt executed in this environment. CI ignored; no pass claimed.
+- Documentation commit: `648766add5e80d4431da1760f4d0aade42b5bd8a`.
