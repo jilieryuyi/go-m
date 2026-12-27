@@ -886,10 +886,11 @@ func TestNestedExpandTableThenListRetainsAcquiredItemAfterOutputBudgetFailure(t 
 	if err != nil { t.Fatal(err) }
 
 	// The nested source and both table schema indexes remain charged while
-	// ExpandTableColumn builds its detached output. Leave enough room for that
-	// upstream peak, but not the later ExpandListColumn output working set; the
-	// failure must occur only after the list generator has acquired its item.
-	tooSmall := NewEvaluationContextWithLimits(nil, 100, 550)
+	// ExpandTableColumn builds its detached output. A 550-byte budget fails
+	// during that upstream working set (before the list generator is reached).
+	// Allow that peak, but leave less than ExpandListColumn's 144-byte output
+	// working set so the failure occurs only after the generator acquires its item.
+	tooSmall := NewEvaluationContextWithLimits(nil, 100, 680)
 	_, nextOK, nextErr := iterator.Next(tooSmall)
 	if nextOK || !errors.Is(nextErr, ErrEvaluationByteLimit) {
 		t.Fatalf("budget-limited Next = (ok=%v, err=%v, bytes=%d), want byte limit", nextOK, nextErr, tooSmall.BytesConsumed())
