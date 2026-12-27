@@ -1926,3 +1926,11 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - **Validation:** no local Go test, `gofmt`, race, or vet execution is available in this GitHub-only session. No pass is claimed. CI results are ignored as requested.
 - **Progress:** P10-2327 implementation attempts remain unverified; behavioral acceptance 2/4 (50%). Overall project estimate unchanged at 43–53% (central 48%, low confidence).
 - **Current main after this documentation update:** `c7842018512587d8c2cf3cbf8af47c96f99d53c3`.
+
+
+## 2026-12-28 — P10-2327 focused diagnosis gate
+
+- Re-reviewed the current-main source and the complete existing end-to-end regression. The regression already logs the root/fused/LocalGroup state at Next, pre-Close, post-first-Close, and post-retry boundaries, and asserts exact-once diagnostics plus source Next/Close counts of 1/2.
+- No speculative production change or additional test file was added: the latest supplied failure report still omits the first failed assertion and the existing `t.Logf` output needed to distinguish which one-shot handoff is being consumed incorrectly.
+- Next local command (not CI): `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v`. Use its complete output to make one owner-layer correction; keep the existing assertions and test grouping.
+- Updated `docs/P10-2327.md`. Behavioral acceptance remains 2/4 (50%); no local Go test/gofmt/race/vet pass is claimed. CI results ignored.
