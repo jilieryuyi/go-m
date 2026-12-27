@@ -408,9 +408,6 @@ func (it *groupLazyIterator) Close() error {
 		it.closeErr == nil && childCleanupErr == nil && reservationCleanupErr == nil {
 		it.closedBeforeInitialization = true
 	}
-	if it.done {
-		it.aggregationIndex = it.completedAggregationIndex
-	}
 	return cacheTableIteratorResult(&it.closedResultErr, tableIteratorClosedError(it.terminalErr, joinTableIteratorCloseErrors(it.closeErr, childCleanupErr, reservationCleanupErr)))
 }
 
