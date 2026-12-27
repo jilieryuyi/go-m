@@ -355,6 +355,10 @@ func contextBytesConsumed(context *EvaluationContext) int64 {
 // retainedByteReservationCallsite identifies the allocation site for a new token.
 // It is captured only when the diagnostic observer is installed.
 func retainedByteReservationCallsite() string {
+	retainedByteReservationReleaseObserver.RLock()
+	observed := retainedByteReservationReleaseObserver.fn != nil
+	retainedByteReservationReleaseObserver.RUnlock()
+	if !observed { return "" }
 	var pcs [1]uintptr
 	if stdRuntime.Callers(3, pcs[:]) == 0 { return "unknown" }
 	fn := stdRuntime.FuncForPC(pcs[0])
