@@ -1,5 +1,16 @@
 ### 2026-12-28 follow-up — lazy NestedJoin payloads and stable StreamJoin replay
 
+- [x] **P10-3953o / Preserve lazy non-key right payloads in NestedJoin.** The execution-only right snapshot schema now clears all structural types, because even one typed key column makes generic lazy-row normalization materialize every field. NestedJoin validates original right key types explicitly after materialization, forcing only the key fields; non-key payload thunks remain deferred.
+- [x] **P10-3953p / Normalize the StreamJoin closed-result cache after terminal cleanup.** The terminal Next boundary replaces any pre-normalized Close snapshot with the conservative single-underlying-cause result, so repeated Next calls can replay the exact factory error object while independent cleanup failures remain joined.
+- [x] **P10-3953q / Align adopted-table schema accounting with regular construction.** The adopted-row constructor now reserves the 64-byte-per-column schema lookup charge as well as the detached schema snapshot and row payload, matching regular construction and correcting the 64-byte-per-table NestedJoin accounting gap.
+- [ ] **P10-3953r / Focused verification.** Run `TestStreamJoinInitializationErrorIsStable`, `TestNestedJoinReleasesInvocationLocalIndexAfterSuccess`, `TestNestedJoinThenExpandPreservesLazyRightPayload`, and `TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes`.
+- [ ] **P10-3953s / Broad local validation.** Run `go test ./runtime` and `go test ./... -json -timeout=300s`; ignore CI.
+- **Commits:** Lazy NestedJoin payload and schema accounting corrections `946456d2637c436d9f30192c3cf11bdded8966ab`, obsolete key-set staging cleanup `dcaba4dbc7517f6ddad31077a9bb4deb55905514`; prior StreamJoin terminal cache normalization `6d22a676d09fba246674ca1f0357fa4c52acc44e`.
+- **Validation:** Source changes committed to `main`. The current session has no local checkout, so Go tests and gofmt have not been run; no pass is claimed. The supplied report still identifies a StreamJoin error-identity mismatch that needs reconciliation against the current checked-in test (which presently compares against the original `right source unavailable` error). CI ignored.
+
+---
+
+
 - [x] **P10-3953o / Preserve lazy non-key right payloads in NestedJoin.** Build the right-side snapshot through a shallow validation schema that retains key types but defers non-key type validation. Sparse optional restoration and adopted-row payload accounting now inspect lazy field-vector metadata without forcing payload thunks; the published nested table retains the original complete right schema.
 - [x] **P10-3953p / Normalize the StreamJoin closed-result cache after terminal cleanup.** The terminal Next boundary now replaces any pre-normalized Close snapshot with the conservative single-underlying-cause result, so repeated Next calls can replay the exact factory error object while independent cleanup failures remain joined.
 - [x] **P10-3953q / Align adopted-table schema accounting with regular construction.** Adopted nested tables retain the same schema-lookup reservation charge as regular normalized tables, fixing the 64-byte per-table accounting discrepancy in the invocation-local NestedJoin output check.
