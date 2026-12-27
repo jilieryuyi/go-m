@@ -1,3 +1,13 @@
+## Continuation checkpoint — 2026-12-27 (header wrapper diagnostic propagation)
+
+- [x] Inspect `renameTableRowsIterator` and `demoteHeadersIterator` Close implementations in `runtime/table_headers.go`.
+- [x] Confirm both wrappers cache completed child Close diagnostics in their own `closeErr` via `closeHeaderTransformIterator`, while attempt-only snapshots correctly expose only the nested retryable attempt.
+- [x] Add both wrappers to `tableIteratorHasComposedCloseDiagnostics` and expose their durable `closeErr` through `tableIteratorPendingCloseDiagnostic`.
+- [x] Leave `tableIteratorPendingCloseAttemptDiagnostic` unchanged to preserve the stable-vs-attempt-local boundary.
+- [ ] Inspect the condition iterator's concrete implementation and add an equivalent change only if it independently caches durable Close diagnostics.
+- [ ] Run existing header transformation and composed cleanup regressions, the Join-Distinct-Group regressions, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Local Go execution remains unavailable in this session; no test pass is claimed. CI remains excluded.
+- Implementation commit: `6577459fdd7dbb145beaa2728df8fb997ae0ee80`.
+
 ## Continuation checkpoint — 2026-12-27 (completed diagnostics through transparent wrappers)
 
 - [x] Extend the diagnostic-propagation audit beyond Join to wrappers that cache completed child Close errors: Window, LastN, and TransformColumns.
