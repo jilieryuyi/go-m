@@ -2101,13 +2101,18 @@ func (it *localGroupStreamingIterator) Close() error {
 		recoveredSourceReservationErr = it.reservationReleaseHistoryErr
 	}
 	var recoveredDirectCloseErr error
-	if (it.reservationRecoveryDiagnosticRequired || it.reservationCandidateKeyHistoryRequired) && it.retainedReservation == nil && it.inner == nil {
+	if recoveredSourceReservationErr == nil &&
+		(it.reservationRecoveryDiagnosticRequired || it.reservationCandidateKeyHistoryRequired) &&
+		it.retainedReservation == nil && it.inner == nil {
 		// A refund failure published by Next (for example, candidate-key
 		// release) remains a stable diagnostic after its token is repaired,
-		// even when the source completes during the subsequent Close.
+		// even when the source completes during the subsequent Close. If the
+		// same history is already being returned through the source-coupled
+		// channel above, do not append it a second time.
 		recoveredDirectCloseErr = it.reservationReleaseHistoryErr
 	}
-	if it.reservationDirectCloseHistoryRequired && it.retainedReservation == nil && it.inner == nil {
+	if recoveredSourceReservationErr == nil && it.reservationDirectCloseHistoryRequired &&
+		it.retainedReservation == nil && it.inner == nil {
 		// This marker is set only after the original direct-Close attempt has
 		// detached every source owner while leaving the independent reservation
 		// refund pending. Once that token is repaired, replay its stable history
