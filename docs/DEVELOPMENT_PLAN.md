@@ -1928,6 +1928,7 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Trace the streaming active-group failure to the closed-Next branch, which continued replaying a deferred non-final-group refund after explicit Close had successfully released the token.
 - [x] Suppress terminal/history refund errors from closed Next whenever the retained reservation token is gone; stale attempt-local release fields no longer override the ownership state.
 - [x] Preserve source-coupled refund history on Close retries after the refund token is recovered, including the retry that also detaches the previously pending source; resolved child-attempt errors remain filtered.
+- [x] Strengthen the Equality/source overlap regression to assert the source-coupled history flag and retained refund cause are established on the first failed Close, before the successful retry checks direct diagnostics.
 - [x] Reuse the existing final-row/concurrent-cleanup, explicit-Close refund, and streaming refund-retry tests; strengthen parent-history assertions and add a repeated-source-failure regression in the existing lifecycle test file. No new test file or assertion weakening.
 - [ ] Run gofmt and all three reported LocalGroup refund-recovery regressions against exact main.
 - [ ] Run adjacent LocalGroup cleanup/retry tests, Runtime tests, and full local `go test ./... -json -timeout=300s`. Ignore CI.
