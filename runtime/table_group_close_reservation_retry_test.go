@@ -985,8 +985,19 @@ func TestGroupCloseRetriesNestedEqualityAndGroupReservationIndependently(t *test
 		t.Fatalf("Group reservation owner after ledger repair=(%p,%d), want (%p,64)",
 			groupReservation.Context(), groupReservation.Bytes(), groupContext)
 	}
+	var groupReleaseEvents []string
+	restoreReleaseObserver := setRetainedByteReservationReleaseObserver(func(event retainedByteReservationReleaseObservation) {
+		if event.context != groupContext {
+			return
+		}
+		groupReleaseEvents = append(groupReleaseEvents, fmt.Sprintf(
+			"op=%s token=%p bytes=%d balance=%d->%d err=%v",
+			event.operation, event.reservation, event.bytes, event.before, event.after, event.err,
+		))
+	})
+	defer restoreReleaseObserver()
 	if err := iterator.Close(); err != nil {
-		t.Fatalf("third Close after Group ledger repair=%v", err)
+		t.Fatalf("third Close after Group ledger repair=%v; Group-context reservation events: %v", err, groupReleaseEvents)
 	}
 	if iterator.retainedReservation != nil || groupReservation.Bytes() != 0 ||
 		groupReservation.Context() != nil || groupContext.BytesConsumed() != 0 ||
