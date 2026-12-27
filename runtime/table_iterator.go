@@ -1504,9 +1504,12 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 		// and the cleanup-state probe error. Add only causes not represented in
 		// that result, otherwise each owner boundary duplicates the same
 		// failure as it propagates through Join -> Distinct -> Group.
-		childDiagnostic := removeTableIteratorCloseCause(
-			tableIteratorPendingCloseDiagnostic(child), err,
-		)
+		// The child may replay completed Close history alongside its pending
+		// attempt. Propagate only retryable attempt state here; completed child
+		// diagnostics have their own durable channel and must not be promoted
+		// into this handoff (or replayed after a successful retry).
+		childDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(child)
+		childDiagnostic = removeTableIteratorCloseCause(childDiagnostic, err)
 		stateErr = removeTableIteratorCloseCause(stateErr, err)
 		return joinTableIteratorCloseErrors(err, childDiagnostic, stateErr)
 	}
