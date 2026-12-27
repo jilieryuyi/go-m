@@ -976,8 +976,14 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		historyErr := it.reservationReleaseHistoryErr
 		terminalReservationErr := it.terminalReservationErr
 		if it.retainedReservation == nil && it.reservationReleaseErr == nil {
-			historyErr = nil
-			if !it.terminalReservationErrFromGroupCompletion {
+			// A non-final completed group has already returned its row. Its
+			// refund failure was deferred to the next demand and remains that
+			// demand's terminal diagnostic even if an explicit Close repairs
+			// the token in the meantime. Final-group EOF is different: after
+			// the final row has been published and its reservation recovered,
+			// the next call is clean EOF.
+			if it.terminalReservationErrFromFinalGroupCompletion || !it.terminalReservationErrFromGroupCompletion {
+				historyErr = nil
 				terminalReservationErr = nil
 			}
 		}

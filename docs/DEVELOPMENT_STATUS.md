@@ -915,3 +915,10 @@ P10-3865 progress: 4/5 (80%). Commit is on `main`; gofmt, focused tests, Runtime
 - Kept releaseBytes behavior and its boolean contract unchanged by delegating it to a new balance-reporting primitive. retainedByteReservation.Release uses the atomic result; insufficient-balance failures still preserve the exact token and byte count.
 - Synchronized the two test-local observation collectors so concurrent attempts cannot race while appending or formatting diagnostics.
 - No test assertions were weakened. Go tests and gofmt remain unexecuted in this environment; CI ignored.
+
+## 2026-12-27 — P10-3880 preserve deferred non-final group diagnostic
+
+- The newly supplied active-group failure was reproducible by static control-flow inspection on exact main: Close moved the original completed-group refund error into reservationReleaseHistoryErr, but closed Next discarded all history whenever the token had been released. This contradicted the colocated test's contract that the already-published non-final group's deferred refund diagnostic remains observable on the next demand.
+- Changed closed Next to distinguish non-final group completion from final-group EOF. A recovered non-final group keeps its original history diagnostic; a recovered final group still produces clean EOF. Explicit Close continues to return nil after a successful retry.
+- The two other supplied failures do not match the exact-main test diagnostics: current test assertions include per-token release-attempt snapshots, which are absent from the report. Their local run therefore still appears to use an older test revision; no production accounting change was inferred from those messages.
+- Go tests and gofmt remain unexecuted here; CI ignored.
