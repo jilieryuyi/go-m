@@ -7481,3 +7481,10 @@ P10-3888 one-shot reporting refinement:
 - **Commit:** `7fb6f28298d22502b464b4dec02ba8880d959ffb`.
 - [ ] **P10-39414 / Trace the null snapshot origin.** Use the new in-error snapshot to distinguish (a) a null outer row returned by the source iterator, (b) a lost/reset pendingOuter while a nested row is pending, and (c) an inconsistent nested-row/owner state. Do not change row normalization or weaken the record type guard until that state is identified.
 - **Validation:** No local Go test or gofmt execution in this GitHub editing session. CI ignored.
+
+### 2026-12-28 follow-up — latest report does not include the pre-Close state snapshot
+
+- [x] Rechecked the reported error against the current diagnostic introduced in `7fb6f282`: the supplied line still contains only `outer row fields (kind 1)`, and omits `hasSource`, `sourceKind`, `hasNested`, owner flags, and iterator types.
+- [x] Audited every current write to `pendingOuter`: it is reset on nested-EOF/cleanup and null-or-absent-source branches, set from `outerRow` only after nested iterator creation, and cleared by `Close`. No statically proven path was found that resets it while retaining a pending nested row.
+- [ ] **P10-39414 remains blocked on a run containing the new snapshot.** Confirm the local checkout includes `7fb6f28298d22502b464b4dec02ba8880d959ffb` or later, then rerun the three focused tests. Do not infer that the new diagnostic failed merely because the supplied output lacks its fields.
+- **Production change:** none this round; no proven state transition yet. CI ignored.
