@@ -142,10 +142,36 @@ func TestGroupFilterProjectDistinctRetriesTransientSourceClose(t *testing.T) {
 	// Cleanup must not advance beyond the count already observed after the
 	// successfully published row.
 	nextCallsAfterFirstRow := source.nextCalls
-
-	t.Logf("before first explicit Close: source Next=%d Close=%d iterator=%#v", source.nextCalls, source.closeCalls, iterator)
+	root, rootOK := iterator.(*validatingTableIterator)
+	if !rootOK {
+		t.Fatalf("root iterator type=%T, want *validatingTableIterator", iterator)
+	}
+	fused, fusedOK := root.inner.(*filterThenProjectDistinctTableIterator)
+	if !fusedOK {
+		t.Fatalf("root child type=%T, want *filterThenProjectDistinctTableIterator", root.inner)
+	}
+	group, groupOK := fused.inner.(*localGroupStreamingIterator)
+	if !groupOK {
+		t.Fatalf("fused child type=%T, want *localGroupStreamingIterator", fused.inner)
+	}
+	logCleanupOwners := func(boundary string, err error) {
+		sourceValidator, sourceValidatorOK := group.inner.(*validatingTableIterator)
+		t.Logf("%s: source Next=%d Close=%d err=%v root(skip=%t fusedPublished=%t pending=%v) fused(skip=%t pending=%v) group(nextClose=%t pending=%v) sourceValidator(ok=%t closed=%t nextClose=%t skip=%t pending=%v closeErr=%v)",
+			boundary, source.nextCalls, source.closeCalls, err,
+			root.skipChildCloseOnce, root.fusedCloseHandoffPublished, root.pendingChildErr,
+			fused.skipChildCloseOnce, fused.pendingChildErr,
+			group.closeAttemptedFromNext, group.pendingChildErr,
+			sourceValidatorOK,
+			func() bool { if sourceValidatorOK { return sourceValidator.closed }; return false }(),
+			func() bool { if sourceValidatorOK { return sourceValidator.closeAttemptedFromNext }; return false }(),
+			func() bool { if sourceValidatorOK { return sourceValidator.skipChildCloseOnce }; return false }(),
+			func() error { if sourceValidatorOK { return sourceValidator.pendingChildErr }; return nil }(),
+			func() error { if sourceValidatorOK { return sourceValidator.closeErr }; return nil }(),
+		)
+	}
+	logCleanupOwners("before first explicit Close", nil)
 	firstCloseErr := iterator.Close()
-	t.Logf("after first explicit Close: source Next=%d Close=%d err=%v iterator=%#v", source.nextCalls, source.closeCalls, firstCloseErr, iterator)
+	logCleanupOwners("after first explicit Close", firstCloseErr)
 	if firstCloseErr == nil || !strings.Contains(firstCloseErr.Error(), "P10-2323 transient pipeline source cleanup failure") {
 		t.Fatalf("first Close=%v, want transient source cleanup failure (source Next=%d Close=%d iterator=%#v)", firstCloseErr, source.nextCalls, source.closeCalls, iterator)
 	}
@@ -153,11 +179,12 @@ func TestGroupFilterProjectDistinctRetriesTransientSourceClose(t *testing.T) {
 		t.Fatalf("source Close calls after first attempt=%d, want 1 (source Next=%d iterator=%#v)", source.closeCalls, source.nextCalls, iterator)
 	}
 
-	t.Logf("before retry Close: source Next=%d Close=%d iterator=%#v", source.nextCalls, source.closeCalls, iterator)
-	if err := iterator.Close(); err != nil {
-		t.Fatalf("Close retry=%v, want successful source cleanup (source Next=%d Close=%d iterator=%#v)", err, source.nextCalls, source.closeCalls, iterator)
+	logCleanupOwners("before retry Close", nil)
+	retryErr := iterator.Close()
+	logCleanupOwners("after retry Close", retryErr)
+	if retryErr != nil {
+		t.Fatalf("Close retry=%v, want successful source cleanup (source Next=%d Close=%d iterator=%#v)", retryErr, source.nextCalls, source.closeCalls, iterator)
 	}
-	t.Logf("after retry Close: source Next=%d Close=%d iterator=%#v", source.nextCalls, source.closeCalls, iterator)
 	if source.closeCalls != 2 {
 		t.Fatalf("source Close calls after retry=%d, want 2 (source Next=%d iterator=%#v)", source.closeCalls, source.nextCalls, iterator)
 	}
