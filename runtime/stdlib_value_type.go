@@ -103,13 +103,6 @@ func checkValueTypeContext(context *EvaluationContext, checkCancellation bool) e
 	return nil
 }
 
-func consumeValueTypeBytes(context *EvaluationContext, count int64, checkCancellation bool) error {
-	if checkCancellation {
-		return context.consumeBytes(count)
-	}
-	return context.consumeBytesWithoutCancellation(count)
-}
-
 // valueTypeCheckField reads a record member for a type check without letting the
 // host cancellation check in FieldWithContext defeat a completion-boundary
 // validation. Materialized records need no evaluation at all.
