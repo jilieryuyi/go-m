@@ -584,3 +584,78 @@ func TestCombineCleanupOnlyEOFAdvancesToNextInput(t *testing.T) {
 		t.Fatalf("terminal Next = (ok=%t, err=%v), want clean EOF", hasRow, nextErr)
 	}
 }
+
+
+func TestExpandUnpivotCombineTransfersRetainedWorkingSetsAcrossContexts(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(17)},
+			RecordField{Name: "items", Value: ListValue(TextValue("a"), TextValue("b"))},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	constructionContext := NewEvaluationContextWithLimits(nil, 1000, 1<<20)
+	expandedValue, err := tableExpandListColumn([]Value{TableValue(source), TextValue("items")}, constructionContext)
+	if err != nil {
+		t.Fatalf("ExpandListColumn: %v", err)
+	}
+	expanded, ok := expandedValue.Table()
+	if !ok {
+		t.Fatal("ExpandListColumn did not return a table")
+	}
+	unpivoted, err := expanded.UnpivotLazy([]string{"items"}, "attribute", "value", false)
+	if err != nil {
+		t.Fatalf("Unpivot: %v", err)
+	}
+	combinedValue, err := tableCombine([]Value{ListValue(TableValue(unpivoted), TableValue(unpivoted))}, constructionContext)
+	if err != nil {
+		t.Fatalf("Combine: %v", err)
+	}
+	combined, ok := combinedValue.Table()
+	if !ok {
+		t.Fatal("Combine did not return a table")
+	}
+	iterator, err := combined.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	firstContext := NewEvaluationContext()
+	if _, ok, err := invokeTableIteratorNextOwned(iterator, firstContext); err != nil || !ok {
+		t.Fatalf("first-context Next: ok=%t err=%v, want first composed row", ok, err)
+	}
+	if err := releaseOwnedTableIteratorRow(iterator); err != nil {
+		t.Fatalf("release first composed row: %v", err)
+	}
+	if got := firstContext.BytesConsumed(); got == 0 {
+		t.Fatal("first context owns no retained Unpivot working set after first output")
+	}
+
+	secondContext := NewEvaluationContext()
+	if _, ok, err := invokeTableIteratorNextOwned(iterator, secondContext); err != nil || !ok {
+		t.Fatalf("second-context Next: ok=%t err=%v, want second composed row", ok, err)
+	}
+	if err := releaseOwnedTableIteratorRow(iterator); err != nil {
+		t.Fatalf("release second composed row: %v", err)
+	}
+	if got := firstContext.BytesConsumed(); got != 0 {
+		t.Fatalf("first context retained %d bytes after subtree handoff, want 0", got)
+	}
+	if got := secondContext.BytesConsumed(); got == 0 {
+		t.Fatal("second context owns no retained composed iterator state after handoff")
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if got := firstContext.BytesConsumed(); got != 0 {
+		t.Fatalf("first context retained %d bytes after Close, want 0", got)
+	}
+	if got := secondContext.BytesConsumed(); got != 0 {
+		t.Fatalf("second context retained %d bytes after Close, want 0", got)
+	}
+	if got, want := constructionContext.BytesConsumed(), int64(len(expanded.columns)*48); got != want {
+		t.Fatalf("construction context bytes=%d after iterator Close, want retained Expand schema %d", got, want)
+	}
+}
