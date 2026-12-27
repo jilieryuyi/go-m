@@ -909,15 +909,12 @@ func TestGroupClearActiveGroupRetainsReservationAfterRefundFailure(t *testing.T)
 
 func TestGroupCloseRetriesNestedEqualityAndGroupReservationIndependently(t *testing.T) {
 	groupContext := NewEvaluationContextWithLimits(nil, 10, 256)
-	var groupReleaseEvents []string
+	var groupReleaseEvents []retainedByteReservationReleaseObservation
 	restoreReleaseObserver := setRetainedByteReservationReleaseObserver(func(event retainedByteReservationReleaseObservation) {
 		if event.context != groupContext {
 			return
 		}
-		groupReleaseEvents = append(groupReleaseEvents, fmt.Sprintf(
-			"op=%s token=%p bytes=%d balance=%d->%d err=%v callsite=%s",
-			event.operation, event.reservation, event.bytes, event.before, event.after, event.err, event.callsite,
-		))
+		groupReleaseEvents = append(groupReleaseEvents, event)
 	})
 	defer restoreReleaseObserver()
 	groupReservation := newRetainedByteReservation(groupContext)
@@ -998,7 +995,27 @@ func TestGroupCloseRetriesNestedEqualityAndGroupReservationIndependently(t *test
 			groupReservation.Context(), groupReservation.Bytes(), groupContext)
 	}
 	if err := iterator.Close(); err != nil {
-		t.Fatalf("third Close after Group ledger repair=%v; Group-context reservation events: %v", err, groupReleaseEvents)
+		t.Fatalf("third Close after Group ledger repair=%v; Group-context reservation events: %+v", err, groupReleaseEvents)
+	}
+	if len(groupReleaseEvents) != 4 {
+		t.Fatalf("Group reservation event count=%d, want Reserve + two failed Release attempts + successful Release: %+v", len(groupReleaseEvents), groupReleaseEvents)
+	}
+	for i, event := range groupReleaseEvents {
+		if event.reservation != groupReservation || event.bytes != 64 {
+			t.Fatalf("Group reservation event %d changed token/byte ownership: %+v", i, event)
+		}
+	}
+	if reserve := groupReleaseEvents[0]; reserve.operation != "reserve" || reserve.before != 0 || reserve.after != 64 || reserve.err != nil {
+		t.Fatalf("initial Group reservation event=%+v, want reserve 0->64", reserve)
+	}
+	for i := 1; i <= 2; i++ {
+		event := groupReleaseEvents[i]
+		if event.operation != "release" || event.before != 0 || event.after != 0 || event.err == nil {
+			t.Fatalf("failed Group release event %d=%+v, want failed 64-byte refund at balance 0", i, event)
+		}
+	}
+	if release := groupReleaseEvents[3]; release.operation != "release" || release.before != 64 || release.after != 0 || release.err != nil {
+		t.Fatalf("recovered Group release event=%+v, want successful 64->0", release)
 	}
 	if iterator.retainedReservation != nil || groupReservation.Bytes() != 0 ||
 		groupReservation.Context() != nil || groupContext.BytesConsumed() != 0 ||
