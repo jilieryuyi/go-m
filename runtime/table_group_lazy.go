@@ -818,6 +818,7 @@ func (it *localGroupStreamingIterator) pullCandidate(context *EvaluationContext)
 			// final group can be published without issuing another Close.
 			it.closeErr = appendTableIteratorCloseError(it.closeErr, err)
 			it.inner = nil
+			it.descendantNextCloseHandoffPublished = false
 			return nil
 		}
 		return err
@@ -1687,6 +1688,7 @@ func (it *localGroupStreamingIterator) Close() error {
 						it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAttemptErr)
 					}
 					it.inner = nil
+					it.descendantNextCloseHandoffPublished = false
 					it.candidateSourceRowPendingRelease = false
 				}
 			}
