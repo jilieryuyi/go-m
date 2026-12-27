@@ -5378,8 +5378,7 @@ func (t *Table) materializeWithReservationAndStats(context *EvaluationContext, m
 			// that its Next-triggered child cleanup was deferred. Materialize
 			// owns the cursor and can advance that cleanup boundary immediately;
 			// do not fail a completed snapshot for a retryable EOF-only marker.
-			var cleanupOnlyErr joinCleanupOnlyError
-			if errors.As(err, &cleanupOnlyErr) {
+			if isOnlyTableIteratorCleanupHandoffError(err) {
 				// A cleanup-only diagnostic can be reported after the probe side
 				// has reached EOF while a Join still owns committed right-tail
 				// rows. Those rows remain part of the materialized result: advance
@@ -5468,8 +5467,7 @@ func (t *Table) CountRows(context *EvaluationContext) (count int64, resultErr er
 			// EOF cleanup diagnostics are retryable ownership signals, not
 			// row-read failures. Match Materialize's EOF handling, including
 			// committed output tails that must be drained before closing.
-			var cleanupOnlyErr joinCleanupOnlyError
-			if errors.As(err, &cleanupOnlyErr) {
+			if isOnlyTableIteratorCleanupHandoffError(err) {
 				if tail, ok := iterator.(interface{ tableIteratorHasPendingOutput() bool }); ok && tail.tableIteratorHasPendingOutput() {
 					continue
 				}
