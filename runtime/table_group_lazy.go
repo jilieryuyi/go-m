@@ -1719,8 +1719,7 @@ func (it *localGroupStreamingIterator) Close() error {
 						// descendant may have copied that synthetic attempt marker
 						// into its durable view during an earlier handoff; never
 						// promote it when the retry finally completes ownership.
-						completedChildDiagnostic = removeTableIteratorCloseCauseFromCleanupOnly(completedChildDiagnostic, errTableIteratorCleanupStateProbePanicked)
-						completedChildDiagnostic = removeTableIteratorCloseCause(completedChildDiagnostic, errTableIteratorCleanupStateProbePanicked)
+						completedChildDiagnostic = removeTableIteratorCleanupStateProbeError(completedChildDiagnostic)
 						// Only the child's attempt-local snapshot can be stale inside
 						// its completed-diagnostic channel. priorDiagnostic also
 						// includes this LocalGroup's handoff, which may contain a
@@ -1741,8 +1740,7 @@ func (it *localGroupStreamingIterator) Close() error {
 						// Probe panics are synthetic retry-boundary diagnostics, not
 						// child Close history. They can be cached by an ancestor even
 						// though the child itself completed successfully on retry.
-						it.closeErr = removeTableIteratorCloseCauseFromCleanupOnly(it.closeErr, errTableIteratorCleanupStateProbePanicked)
-						it.closeErr = removeTableIteratorCloseCause(it.closeErr, errTableIteratorCleanupStateProbePanicked)
+						it.closeErr = removeTableIteratorCleanupStateProbeError(it.closeErr)
 						// GroupLazy owns its completed retry history. Preserve the
 						// earlier concrete handoff at this parent boundary as well:
 						// wrappers around GroupLazy may expose only the final child
