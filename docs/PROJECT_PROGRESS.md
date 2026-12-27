@@ -1,3 +1,9 @@
+## 2026-12-28 — P10-3940: report failing expansion boundary details
+
+- The latest supplied line 431 maps to `t.Fatal(err)` immediately after `joined.ExpandTableColumn`; the test's explicit NestedJoin payload `valueMatchesType` check occurs before it and passes. This points the NestedJoin regression at the ExpandTableColumn operation/iteration boundary rather than the initial deferred payload declaration check.
+- The nested-list regressions still fail at the first ExpandList cursor `Next`, with `Table.ExpandListColumn iterator close` appended. The independent ExpandTable stage probe is executed before ExpandList construction; the latest failure summary did not include its `t.Log` output.
+- Enhanced NestedJoin failure output with joined/nested schemas and nested rows (`fc797a3427b8abdf3ec9e44ce668da70e1e5d62a`). Enhanced nested-list failure output with the independent ExpandTable probe row, both schemas, and generator call count (`e007a8afdf5f041a3a2e808c83513a64e6a4eed5`).
+- Awaiting focused test output from this updated HEAD. No production code was changed and no passing test is claimed.
 ## 2026-12-28 — P10-3940: report concrete Expand stage schemas
 
 - Enhanced `assertNestedListExpandTableStage` to log the complete ExpandTable output schema and first emitted row, and to include schema/row details in probe failures.
