@@ -518,10 +518,14 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		diagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
 		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
 		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, stateErr)
-		if pending || stateErr != nil {
-			it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, tableIteratorDeferredCleanupError{})
-			it.skipChildCloseOnce = true
+		if it.pendingChildErr == nil {
+			it.pendingChildErr = tableIteratorDeferredCleanupError{}
 		}
+		// Even when cleanup has completed, this Next stack must not spend a
+		// second Close call merely to rediscover the completed diagnostic.
+		// The caller's first explicit Close consumes this publication boundary.
+		it.skipChildCloseOnce = true
+		_ = pending
 	} else if hasLocalGroupNextCloseHandoff(it.inner) {
 		// LocalGroup already spent a Close attempt while its Next stack was
 		// unwinding. Both a Next-owned Close and the first caller-issued Close
@@ -1072,10 +1076,14 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		diagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
 		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
 		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, stateErr)
-		if pending || stateErr != nil {
-			it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, tableIteratorDeferredCleanupError{})
-			it.skipChildCloseOnce = true
+		if it.pendingChildErr == nil {
+			it.pendingChildErr = tableIteratorDeferredCleanupError{}
 		}
+		// Even when cleanup has completed, this Next stack must not spend a
+		// second Close call merely to rediscover the completed diagnostic.
+		// The caller's first explicit Close consumes this publication boundary.
+		it.skipChildCloseOnce = true
+		_ = pending
 	} else if hasLocalGroupNextCloseHandoff(it.inner) {
 		// LocalGroup already spent a Close attempt while its Next stack was
 		// unwinding. Both a Next-owned Close and the first caller-issued Close
