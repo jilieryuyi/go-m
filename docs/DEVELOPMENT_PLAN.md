@@ -1,3 +1,11 @@
+### P10-3833 — Align cleanup diagnostic closure signatures and call sites (2026-12-27)
+
+- [x] Re-read the latest `main` test source after the fmt-only cleanup. Static call-site inspection found two independent signature mismatches in the same existing file: P10-2323 declared `logCleanupOwners(boundary, attempt, err)` but all four call sites supplied two arguments; P10-2324 declared `logCleanupOwners(boundary, err)` but its retry loop supplied three.
+- [x] Correct P10-2323 to use the two-argument closure actually required by its before/after first/retry snapshots; retain P10-2324's attempt number in both its three-argument closure and diagnostic log. No runtime source changed and no test file was added. Commit: `990932fd616b626da38b6136fd34944c79c9ab05`.
+- [x] Re-fetch current `main` test blob `8e50cd7eff71eedccde4e6b2153ef4d5f4356dfb` and verify both closure declarations match all six call sites by argument count.
+- [ ] Synchronize local checkout to current `origin/main`; run `gofmt`, compile the Runtime package, and execute P10-2323/P10-2324/P10-2327 focused tests. Then run adjacent cleanup regressions, Runtime tests, and local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 3/4 checkpoints (75%). Static signature/call-site mismatch is corrected and remotely rechecked; Go formatting, compilation, and behavioral tests remain unverified because this GitHub-only execution path cannot run Go commands.
+
 ### P10-3832 follow-up — Remove fmt dependency from cleanup diagnostics (2026-12-27)
 
 - [x] Reconfirm the current `main` HEAD before editing: `8c1aa85358c44ffd6f1bd431066054b1d0525f5a`; re-fetch the existing explicit-close test and plan blobs before writes.
