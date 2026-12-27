@@ -1391,7 +1391,8 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 		// Close diagnostic that was first published alongside a refund failure.
 		if it.inner == nil && it.pendingChildErr == nil &&
 			it.retainedReservation == nil && it.candidateEquality == nil {
-			return appendTableIteratorCloseError(it.closeErr, it.completedEqualityCloseErr)
+			completed := appendTableIteratorCloseError(it.completedEqualityCloseErr, it.completedChildCloseErr)
+			return appendTableIteratorCloseError(it.closeErr, completed)
 		}
 		// While any owner remains pending, exclude the live handoff and expose
 		// only independently completed diagnostics.
@@ -1405,8 +1406,11 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 		attempt = appendTableIteratorCloseError(attempt, tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 		closeErr := removeTableIteratorRetryAttemptCause(it.closeErr, attempt)
 		closeErr = removeTableIteratorCleanupStateProbeError(closeErr)
-		closeErr = appendTableIteratorCloseError(closeErr, it.completedEqualityCloseErr)
-		return appendTableIteratorCloseError(closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
+		completed := tableIteratorCompletedCloseDiagnostic(it.inner)
+		completed = appendTableIteratorCloseError(completed, it.completedChildCloseErr)
+		completed = appendTableIteratorCloseError(completed, it.completedEqualityCloseErr)
+		closeErr = appendTableIteratorCloseError(closeErr, completed)
+		return closeErr
 	case *streamJoinIterator:
 		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.left))
 	case *filterThenProjectDistinctTableIterator:
