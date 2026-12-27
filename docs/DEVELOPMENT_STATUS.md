@@ -1,3 +1,11 @@
+## 2026-12-27 — P10-3866: Separate recovered refund history from direct Close result
+
+- Latest local report: 262 failures, with three independent regressions failing at the same post-repair boundary: `TestLocalGroupFinalRowSurvivesReservationReleaseRetry`, `TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures`, and `TestLocalGroupStreamingCloseRetriesActiveGroupRefund`.
+- Root cause: after `retainedReservation.Release()` succeeded, `Close()` still appended the stable `prior group retained reservation release recovered` marker whenever `reservationRecoveryDiagnosticRequired` was set. This made a successful cleanup retry return a cleanup error.
+- Fix: direct `Close()` now reports only current cleanup failures and durable independent child diagnostics. Recovered refund history remains exposed through `tableIteratorRecoveredCloseDiagnostic` / `tableIteratorRecoveredReservationCloseDiagnostic` for parent-cache reconciliation, without contaminating the direct retry result.
+- Reused existing tests; no new test file and no assertions weakened. Validation pending on exact commit: focused refund recovery + independent source retry + Equality-only recovery + fused EOF/Source.Next regressions, Runtime package, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- P10-3866: 3/5 checkpoints (60%); production change and regression mapping complete, local execution outstanding.
+
 ## 2026-12-27 — P10-3865: Reconcile completed fused EOF Close diagnostics and LocalGroup refund assertions
 
 - Latest local report before the fixture correction: 261 failing tests; the retained setup failure was `TestGroupCloseRetriesNestedEqualityAndGroupReservationIndependently`, whose isolated 256-byte evaluation ledger could not reserve the 768-byte Equality frame. This was a test-fixture budget mismatch, not evidence of a production cleanup regression.
