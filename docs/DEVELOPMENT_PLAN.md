@@ -1,3 +1,13 @@
+# 2026-12-27 follow-up — NestedJoin concurrent consumer diagnostics
+
+- [x] **P10-3939f / Remove a test-harness deadlock that masks iterator failures** — In the existing `runtime/m_source_nested_join_multi_expand_select_group_test.go`, increased the concurrent-consumer error channel capacity from one report per consumer to two. Each consumer can report one failing `Next` and a second deferred `Close` failure; the previous capacity could block a goroutine while the test waited for its WaitGroup, turning the useful iterator error into a 5-minute test timeout. Assertions and production behavior are unchanged.
+- [ ] **P10-3939g / Re-run the concurrent regression and capture the unmasked first Next/Close errors** — Local Go execution is unavailable in this GitHub editing session; require a local run on this exact main commit before claiming the deadlock is resolved.
+- [ ] **P10-3939h / Continue root-cause tracing for the nested table type mismatch and independent consumer poisoning** — Inspect the precise failing validation boundary and nested table schema/value identity; do not change iterator cleanup semantics without evidence.
+- **P10-3939 progress: 3/8 checkpoints (38%).** The earlier 2/5 diagnostic checkpoints remain complete; this follow-up adds one test-harness correction. Production root cause and local verification remain open. Latest user baseline: 90 failures; concurrent regression timed out at 5m; CI ignored.
+- **Commit:** d3df02028cb9b47d8a7d656cda561fd2f211014a
+
+---
+
 # 2026-12-27 continuation — isolate NestedJoin nested-table type mismatch across repeated Expand consumers
 
 - [x] **P10-3939a / Classify the three current NestedJoin→Expand regressions** — Recorded the latest local report (89 failing tests; full run exceeded 5m15s) and grouped the three visible failures by common boundary: nested table value/type validation during multi-stage expansion, outer iterator cleanup after the nested cursor fails, and independent Expand consumers after sibling cancellation. The current regression cases are already colocated in `runtime/m_source_nested_join_multi_expand_select_group_test.go`; retain that file rather than creating more test files.
