@@ -134,3 +134,33 @@ func TestRemoveTableIteratorRetryAttemptCausePreservesIndependentDiagnostic(t *t
 		t.Fatalf("filtered diagnostic=%q, want only %q", got, permanentErr)
 	}
 }
+
+
+func TestRemoveTableIteratorRetryAttemptCauseDropsRetiredCleanupClassification(t *testing.T) {
+	retryErr := errors.New("retryable retained reservation refund")
+	probeErr := errors.New("transient cleanup-state probe panic")
+	priorAttempt := errors.Join(retryErr, probeErr)
+
+	t.Run("only retry attempt remains", func(t *testing.T) {
+		completed := fmt.Errorf("%w: retained cleanup wrapper: %w", ErrTableRetainedResourceCleanup, retryErr)
+		got := removeTableIteratorRetryAttemptCause(completed, priorAttempt)
+		if got != nil {
+			t.Fatalf("filtered diagnostic=%v, want nil after the only retry attempt was retired", got)
+		}
+	})
+
+	t.Run("cleanup marker does not survive beside completed diagnostic", func(t *testing.T) {
+		permanentErr := errors.New("completed child diagnostic")
+		completed := fmt.Errorf("%w: retained cleanup wrapper: %w", ErrTableRetainedResourceCleanup, errors.Join(retryErr, permanentErr))
+		got := removeTableIteratorRetryAttemptCause(completed, priorAttempt)
+		if !errors.Is(got, permanentErr) {
+			t.Fatalf("filtered diagnostic=%v, want completed child diagnostic", got)
+		}
+		if errors.Is(got, ErrTableRetainedResourceCleanup) || errors.Is(got, retryErr) || errors.Is(got, probeErr) {
+			t.Fatalf("filtered diagnostic retained retired cleanup state: %v", got)
+		}
+		if got.Error() != permanentErr.Error() {
+			t.Fatalf("filtered diagnostic=%q, want only %q", got, permanentErr)
+		}
+	})
+}
