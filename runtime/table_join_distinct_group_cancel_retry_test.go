@@ -135,7 +135,7 @@ func joinDistinctGroupReservationSnapshot(iterator TableRowIterator, owner *Eval
 			addCallbacks("distinct-standalone", it.callbackArgumentReservations)
 			visit(it.inner)
 		case *localGroupStreamingIterator:
-			entries = append(entries, fmt.Sprintf("group(closed=%t, child=%T, source-row-pending=%t)", it.closed, it.inner, it.candidateSourceRowPendingRelease))
+			entries = append(entries, fmt.Sprintf("group(closed=%t, child=%T, source-row-pending=%t, closeErr=%v, completedChildCloseErr=%v, pendingChildErr=%v, pendingHandoff=%v, terminalErr=%v, childCompleted=%v, childTerminal=%v)", it.closed, it.inner, it.candidateSourceRowPendingRelease, it.closeErr, it.completedChildCloseErr, it.pendingChildErr, it.pendingCloseHandoffErr, it.terminalErr, tableIteratorCompletedCloseDiagnostic(it.inner), tableIteratorStableTerminalError(it.inner)))
 			add("group", "retained", it.retainedReservation)
 			visitEquality("group", it.candidateEquality)
 			visit(it.inner)
@@ -922,6 +922,7 @@ func TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures(t *testing.T) {
 	if source.closeCalls != 1 {
 		t.Fatalf("source Close calls after first attempt=%d, want exactly one", source.closeCalls)
 	}
+	t.Logf("Close state after first attempt: %v", joinDistinctGroupReservationSnapshot(iterator, owner))
 
 	// Restore the aggregate ledger. The source is already closed, but every
 	// failed reservation must remain reachable and be refunded by Close retry.
