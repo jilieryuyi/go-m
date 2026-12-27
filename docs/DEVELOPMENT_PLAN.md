@@ -4979,3 +4979,19 @@ P10-3888 one-shot reporting refinement:
 - Commits: `54ae1ed978b8f7f267b69ab2c01445ddb7a5b23f` (LocalGroup completed-diagnostic snapshot); `ddfcc7465a704a7536dd146bf15e2f3373fd922d` (direct-leaf history assertion aligned with existing retry contract).
 - Next: run exact focused regressions on this HEAD; if #2 or #3 remains, inspect the complete child ownership/diagnostic snapshot at the LocalGroup detach boundary before changing other wrappers.
 - Constraint: ignore CI results.
+
+
+## Continuation checkpoint — 2026-12-27 (P10-3929: exact-checkout gate for repeated Close failures)
+
+- [x] Re-read remote `main` and confirm HEAD `5d6d8299947451352203a0fc0a4ee023f981346c`.
+- [x] Compare the supplied first failure text with the current committed regression. The supplied report says `second Close() retained transient failures`; current `runtime/table_group_close_reservation_retry_test.go:455` says `second Close() lost completed child history or retained reservation failure`.
+- [x] Confirm the revised assertion is present in commit `ddfcc7465a704a7536dd146bf15e2f3373fd922d` (the commit changes that exact test file). This proves the supplied test output was produced from a checkout predating that commit, or from a different source tree; it is not a valid verification result for current HEAD.
+- [x] Confirm the completed-diagnostic helper substitutions are present in current `runtime/table_group_lazy.go` at both LocalGroup completion branches.
+- [ ] Obtain the local checkout's `git rev-parse HEAD`, `git status --short`, and run the three focused regressions with `-count=1` after synchronizing to current main. Preserve the complete untruncated output.
+- [ ] If any regression still fails on exact HEAD, inspect that failure against the exact current source before changing behavior; then run adjacent Group/Join tests and the full suite.
+- Progress: 4/6 (67%) for this exact-revision reconciliation. The mismatch is demonstrated for the first retained failure; the other two failure records still require rerun on exact HEAD.
+- Validation: GitHub source/commit inspection only. No local Go tests or gofmt executed; no test pass claimed. CI ignored.
+- Current main HEAD: `5d6d8299947451352203a0fc0a4ee023f981346c`.
+- No production or test changes in this checkpoint; no new test files.
+- Next action: synchronize local main to the exact HEAD above, then rerun the focused tests. Do not patch Runtime based on stale output.
+- Constraint: ignore CI.
