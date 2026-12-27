@@ -6781,3 +6781,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Trace the LocalGroup/validator completed-vs-attempt channel on the stable leaf Close + refund retry test; current retry still refunds to zero but loses the leaf diagnostic.
 - Status: FillUp token adoption committed; not locally tested. Join replay and stable leaf diagnostic remain open. No test pass claimed.
 - Progress: P10-3938 remains 7/8 (88%).
+
+
+### 2026-12-27 follow-up — terminal cleanup wrapper reconciliation
+
+- [x] Followed the FillUp source-close diagnostic through Join's EOF preflight. The probe Close can publish a `joinCleanupOnlyError` handoff; Join's terminal Next aggregate then includes that wrapper. The later explicit Close used the generic cause remover on `pendingChildErr`, which conservatively retained the entire cleanup-only wrapper even when its payload was already part of the reported terminal aggregate.
+- [x] Changed Join's reported-terminal cleanup path to use `removeTableIteratorCloseCauseFromCleanupOnly` for the pending child handoff. This filters the already-reported terminal cause inside the explicit cleanup wrapper while preserving any independent payload cause.
+- [ ] Verify `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce` and adjacent cleanup-only EOF cases on the exact checkout.
+- [ ] Resolve the LocalGroup/validator completed-vs-attempt history mismatch: retry refunds all 1266 bytes, but the stable `errP10801SourceClose` is not exposed after the child ownership chain detaches. The next inspection target is the validator's completed-diagnostic accessor during a child Close that completes the leaf but leaves its published-row/index refund pending.
+- Status: FillUp token adoption and Join cleanup-wrapper filtering committed; neither has local test verification. Stable leaf diagnostic remains open. No test pass claimed.
+- Progress: P10-3938 remains 7/8 (88%).
