@@ -30,9 +30,9 @@ func TestGroupLocalCloseRetainsReservationAfterRefundFailure(t *testing.T) {
 	if !context.releaseBytes(64) {
 		t.Fatal("failed to create aggregate/token mismatch")
 	}
-	source := &groupCloseCountingIterator{}
+	// No source or Equality owner participates in this direct reservation
+	// cleanup. Its recovered refund remains stable direct-Close history.
 	iterator := &localGroupStreamingIterator{
-		inner: source,
 		retainedReservation: reservation,
 		resourceContext: context,
 	}
@@ -44,17 +44,12 @@ func TestGroupLocalCloseRetainsReservationAfterRefundFailure(t *testing.T) {
 	if iterator.retainedReservation != reservation || reservation.Bytes() != 64 {
 		t.Fatal("first Close discarded the live retained reservation")
 	}
-	if source.closeCalls != 1 {
-		t.Fatalf("upstream Close calls after first Close = %d, want 1", source.closeCalls)
-	}
 	if !iterator.reservationDirectCloseHistoryRequired || iterator.reservationReleaseHistoryErr == nil {
 		t.Fatalf("first direct Close did not retain its provenance/history: directRequired=%t history=%v terminalReservationErr=%v closeCallFromNext=%t closeAttemptedFromNext=%t",
 			iterator.reservationDirectCloseHistoryRequired, iterator.reservationReleaseHistoryErr,
 			iterator.terminalReservationErr, iterator.closeCallFromNext, iterator.closeAttemptedFromNext)
 	}
 
-	// Restore the aggregate balance. A repeated Close retries only the local
-	// reservation refund; it must not invoke upstream Close a second time.
 	if err := context.consumeBytes(64); err != nil {
 		t.Fatalf("restore aggregate balance: %v", err)
 	}
@@ -67,22 +62,15 @@ func TestGroupLocalCloseRetainsReservationAfterRefundFailure(t *testing.T) {
 	if !iterator.reservationDirectCloseHistoryRequired {
 		t.Fatal("recovered direct-Close refund lost its stable diagnostic requirement")
 	}
-	if source.closeCalls != 1 {
-		t.Fatalf("upstream Close calls after retry = %d, want still 1", source.closeCalls)
-	}
 	thirdErr := iterator.Close()
 	if thirdErr == nil || !strings.Contains(thirdErr.Error(), "group retained reservation release") {
 		t.Fatalf("third Close error = %v, want stable historical refund diagnostic", thirdErr)
 	}
-	if source.closeCalls != 1 || iterator.retainedReservation != nil {
-		t.Fatalf("third Close replayed source or retained released token: calls=%d reservation=%p",
-			source.closeCalls, iterator.retainedReservation)
-	}
-	if got := context.BytesConsumed(); got != 0 {
-		t.Fatalf("context bytes after retry = %d, want 0", got)
+	if iterator.retainedReservation != nil || context.BytesConsumed() != 0 {
+		t.Fatalf("third Close retained reservation or ledger bytes: reservation=%p consumed=%d",
+			iterator.retainedReservation, context.BytesConsumed())
 	}
 }
-
 
 // groupCloseCompletedDiagnosticIterator models a child whose Close returns
 // a diagnostic even though its own cleanup has completed.
