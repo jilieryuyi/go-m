@@ -15487,3 +15487,10 @@ P10-3888 one-shot reporting refinement:
 - [ ] **P10-3952u / Validate all three regressions and broader suites.** Run the three focused tests, then runtime/full suite. This session can update GitHub source but cannot execute local Go tests or gofmt; CI ignored.
 - **Progress:** iterator-mode assertions 2/2; production diagnosis/fix 0/1; delayed Buffer verification 0/1; focused/broad validation 0/1. Overall: 2/5 checkpoints (40%).
 - **Validation:** test-only assertions committed; no Go tests or gofmt executed. Latest user-provided run remains failing (133 failures, 5m15s timeout). The production cleanup classification change remains unverified. CI ignored.
+
+
+### 2026-12-28 follow-up — expose retry diagnostic channels
+
+- [x] **P10-3956e / Log the target iterator's diagnostic ownership tree at both Close boundaries.** The exact regression now logs the first Close error and the existing per-layer Close diagnostic trace, then logs the retry error and the post-retry trace. This distinguishes a missing leaf diagnostic from a still-attached reservation owner without changing production behavior or assertions.
+- [ ] **P10-3956f / Verify second-Close behavior and repair the confirmed owner boundary.** Obtain the focused test output from the current main revision; only modify production code after the retry trace identifies the layer retaining bytes or dropping the leaf error.
+- **Progress:** existing source-contract audit and diagnostic improvements complete; retry evidence/root-cause repair/validation remain open. No Go test, gofmt, race, or vet execution is available in this GitHub-only session; CI ignored.
