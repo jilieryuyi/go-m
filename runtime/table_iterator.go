@@ -2406,6 +2406,12 @@ func (it *validatingTableIterator) finish(err error) error {
 		// Closing a source after a terminal Next failure is cleanup, not a
 		// replacement for the read result. In particular, a successful Close
 		// must never turn a permanent source-read failure into successful EOF.
+		// Cache the exact value published by this first terminal Next. Rebuilding
+		// it from terminalErr on the next call can change both wrapper type and
+		// identity (for example, Join initialization's contextual aggregate).
+		if err != nil {
+			it.closedResultErr = err
+		}
 		return err
 	}
 	// A failed Close that explicitly retains cleanup ownership is not a
@@ -2432,9 +2438,15 @@ func (it *validatingTableIterator) finish(err error) error {
 	// Preserve independent terminal-read and Close failures. A composed
 	// child Close can return an aggregate that already contains the terminal
 	// Next cause; subtract that cause before joining at this validator boundary
-	// so the first terminal result matches the later cached replay.
+	// so the first terminal result does not duplicate the operation failure.
 	closeErr = removeTableIteratorCloseCause(closeErr, err)
-	return joinTableIteratorCloseErrors(err, closeErr)
+	result := joinTableIteratorCloseErrors(err, closeErr)
+	if result != nil {
+		// Keep the exact first terminal result for repeated Next calls. Explicit
+		// Close starts a fresh cleanup attempt and invalidates this snapshot.
+		it.closedResultErr = result
+	}
+	return result
 }
 
 // Restored missing table iterator declarations from complete historical source.
