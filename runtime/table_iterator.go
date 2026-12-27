@@ -2510,8 +2510,23 @@ func (it *validatingTableIterator) Close() error {
 		}
 		cleanupDiagnostic := tableIteratorPendingCloseDiagnostic(inner)
 		hasNonCleanupCause := removeTableIteratorCloseCause(cleanupCause, cleanupDiagnostic) != nil
+		// A Validator immediately below a deferred adapter is not always an
+		// independent EOF handoff. In the Group -> Filter -> Project -> Distinct
+		// pipeline it wraps LocalGroup's source and retains the concrete source
+		// Close failure already returned by Next; the fused owner's first public
+		// Close must advance that retry. Preserve the extra publication boundary
+		// only when the nested Validator itself carries a cleanup-only/deferred
+		// handoff of its own.
+		nestedValidator := tableIteratorNestedValidatingChild(inner)
+		nestedValidatorHandoff := false
+		if nestedValidator != nil {
+			var nestedCleanupOnly joinCleanupOnlyError
+			var nestedDeferred tableIteratorDeferredCleanupError
+			nestedValidatorHandoff = errors.As(nestedValidator.pendingChildErr, &nestedCleanupOnly) ||
+				errors.As(nestedValidator.pendingChildErr, &nestedDeferred)
+		}
 		fusedCleanupOnlyEOF = (errors.As(pendingErr, &cleanupOnly) || errors.As(pendingErr, &deferredCleanup)) &&
-			skip && tableIteratorNestedValidatingChild(inner) == nil && !hasNonCleanupCause &&
+			skip && !nestedValidatorHandoff && !hasNonCleanupCause &&
 			tableIteratorStableTerminalError(inner) == nil
 		if fusedCleanupOnlyEOF {
 			switch fused := child.(type) {

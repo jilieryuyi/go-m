@@ -673,3 +673,12 @@ Updated `runtime/table_iterator.go` (commit `88bf0a6c1d09aa5d5ca3b06535a0b47ccfa
 - Remove a Close cause from `pendingChildErr` when that same cause is already retained in `closeErr` before aggregating validating Close results.
 
 The targeted tests and gofmt have not been run in this environment. CI remains ignored.
+
+
+## 2026-12-27 — P10-3853: Distinguish source Validator from nested EOF handoff
+
+The latest local report (264 failures) reproduced the same two EOF retry regressions after P10-3852. The previous condition treated any Validator found through a deferred adapter as an independent caller-visible EOF boundary. In this pipeline that Validator can instead be the wrapper around LocalGroup's source; it retains the concrete source Close failure already returned by Next, and the fused owner's first explicit Close must retry it.
+
+Updated `validatingTableIterator.Close` to inspect the nested Validator's own `pendingChildErr`. The extra publication boundary is retained only when that nested owner itself carries a cleanup-only or synthetic deferred handoff. A concrete source Close failure no longer blocks the cleanup-only EOF retry classification. Existing tests remain in their current files; no new test file was added.
+
+P10-3853 progress: 3/4 (75%). This GitHub editing interface cannot run gofmt, compile Go, or execute tests. The reported regressions and full suite remain unverified; CI is ignored and no pass is claimed.

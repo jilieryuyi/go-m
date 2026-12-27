@@ -1,3 +1,11 @@
+### P10-3853 — Distinguish nested source Validator from nested EOF handoff (2026-12-27)
+
+- [x] Reconcile the latest local report (264 failing tests) against main at c687003255497211ecda7c0e9320428455fb7710. Both EOF cleanup retry regressions still show the outer Validator publishing a synthetic handoff instead of reaching the fused Distinct Close.
+- [x] Trace the false negative in P10-3852: `tableIteratorNestedValidatingChild` also finds the Validator directly wrapping LocalGroup's source behind the deferred adapter. Its presence alone does not prove an independent nested EOF handoff.
+- [x] Refine the topology check: preserve the extra caller-visible boundary only when that nested Validator's own `pendingChildErr` is a `joinCleanupOnlyError` or synthetic deferred-cleanup marker. A concrete source Close failure remains retryable on the first explicit Close.
+- [ ] Run the two EOF retry regressions, source-Next failure regression, both nested-validator fusion orders, repeated-close cases, adjacent P10-2323–P10-2327 tests, Runtime package, and full suite locally. Ignore CI.
+- Progress: 3/4 checkpoints (75%). This is a targeted static correction; Go compilation, gofmt, and tests remain unverified.
+
 ### P10-3852 — Restore direct retry for fused cleanup-only EOF without nested Validator (2026-12-27)
 
 - [x] Reconcile the latest local report (265 failing tests) against main at 4d45dfa9500ce9c8fc159a6bba134af0556b2f65. The retained failures `TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF` and `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF` show Source.Close remains at 1 after the expected first EOF cleanup retry.
