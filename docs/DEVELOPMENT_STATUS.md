@@ -1,3 +1,8 @@
+## 2026-12-27 — P10-3938 continuation: reconcile 240-failure report
+
+- Re-synced `main` at `aa52ccae7ada6201c3e193d6820566307e764b32`. The latest checkpoint contains the GroupIncremental recovered source-Close panic context fix and validator completed-cache retirement fix.
+- Remaining acceptance tests are `TestGroupIncrementalRecoversSourceClosePanicAndClosesAccumulators` and `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`. The supplied 240-failure count alone does not identify a current-head defect; require the exact assertion/stack from the synchronized checkout before changing ownership logic.
+- No local Go tests or CI results are claimed/used. CI ignored. Related tests remain consolidated in existing runtime test files.
 ## 2026-12-27 — P10-3882: Correct LocalGroup release observer scope
 
 - The supplied compiler output exposed the exact scope mismatch: `releaseObservationsSnapshot` was declared but unused in the single reservation-release test, while the concurrent source-plus-reservation test referenced it without a declaration.
