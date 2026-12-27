@@ -1,3 +1,12 @@
+### P10-3832 — Consume LocalGroup handoff at the outer fused retry boundary (2026-12-27)
+
+- [x] Update baseline from the latest local run: 266 failing tests (up from 265); `TestGroupFilterProjectDistinctRetriesTransientSourceClose` remains failing. After the first public Close, the root validator has `fusedCloseHandoffPublished=true`; the retry still returns the original P10-2323 diagnostic and source Close remains 1.
+- [x] Reassess P10-3831: clearing descendant Next-close provenance alone did not advance the semantic LocalGroup handoff on the observed runtime path. Do not mark P10-3831 validated; its code change remains in history but is not sufficient.
+- [x] Add an explicit `consumeLocalGroupNextCloseHandoff(it.inner)` at the outer validator's already-published fused retry boundary, immediately before delegating Close. This makes the ownership transition explicit at the caller boundary instead of relying solely on generic marker clearing. Change committed on `main`: `c9091421009158be4b24fc2b437517a4d4eb6c4d`.
+- [ ] Re-run the exact transient source Close retry and repeated Close-failure tests first; then source-Next-failure handoff, both nested-validator EOF orderings, adjacent LocalGroup cleanup tests, Runtime tests, and full local suite. Ignore CI.
+- [ ] If source Close still remains 1, instrument/restructure the retained owner chain rather than adding another conditional marker exception. Keep regression coverage in the existing explicit-close test file.
+- Progress: 3/5 checkpoints (60%). Targeted ownership adjustment committed; local validation and broader regression checks remain outstanding.
+
 ### P10-3831 — Advance nested LocalGroup retry after fused-owner handoff (2026-12-27)
 
 - [x] Record the latest user-provided local baseline: 265 failing tests; the retained visible regression is `TestGroupFilterProjectDistinctRetriesTransientSourceClose`. The first explicit root Close correctly reports the source cleanup error, but the next Close still returns `ErrTableRetainedResourceCleanup` while the source Close count remains 1.
