@@ -1528,6 +1528,20 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 		completed := appendTableIteratorCloseError(
 			it.closeErr, tableIteratorCompletedCloseDiagnostic(it.left),
 		)
+		// When EOF Close completed and Next already published a cleanup-only
+		// result consisting solely of that completed probe Close diagnostic,
+		// it is consumed history, not a second Close result for the parent.
+		// Keep ordinary completed Close history (including independent
+		// diagnostics) and every still-pending cleanup attempt unchanged.
+		if it.closed && it.leftCloseComplete && it.left == nil &&
+			it.pendingChildErr == nil && it.closeCleanupErr == nil &&
+			it.resourceCleanupErr == nil {
+			var cleanupOnly joinCleanupOnlyError
+			if errors.As(it.closedResultErr, &cleanupOnly) &&
+				removeTableIteratorCloseCause(cleanupOnly.err, it.closeErr) == nil {
+				completed = removeTableIteratorCloseCause(completed, it.closeErr)
+			}
+		}
 		if it.pendingEquality != nil {
 			completed = appendTableIteratorCloseError(
 				completed, it.pendingEquality.cleanupErr,
