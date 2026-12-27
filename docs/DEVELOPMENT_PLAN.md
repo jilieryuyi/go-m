@@ -4906,3 +4906,16 @@ P10-3888 one-shot reporting refinement:
 - Implementation commits: `ae10e2c57658a6ef88e6dda78cf8c1cb93d87464`, `34e9962e5924e1a8f14f04419fef9f3fecf329ec`, `91657a69030f1d675ee69518cfb78c4c998d1782`, `aecc69fd89e3b3d7a20b47f93c524e2ec7a4f949`, `8a90f5903013611be82d673ab0d5de3d3b78a9bb`, `3d5e762bbd8fafaf6f918a587fe527582080fd84`, `51c572b881f78d3b0353377a0916486ee97dfe1a`, `6074b40e3bcc67dce92d6f84029206807d91963a`, `77e662b1ec7651e04f40736bce53d6718fc7211f`.
 - Test files reused: `runtime/table_group_lazy_lifecycle_followup_test.go`, `runtime/table_group_close_error_retry_test.go`; no new test file created.
 - Constraint: CI results are excluded from acceptance.
+
+### P10-3923 — Reconcile repeated GroupIncremental regression report with current main (2026-12-27)
+
+- [x] Re-read the exact assertions in `runtime/table_group_capacity_budget_test.go`: rejected third-group growth must not publish its capacity charge; repeated equal keys must scan all 1,024 source rows under a 100-row output budget while publishing one group.
+- [x] Re-read `runtime/table_group_close_error_retry_test.go`: a direct leaf that remains pending after its first Close and returns a distinct error while completing its second Close must preserve both concrete causes in LocalGroup and GroupLazy history.
+- [x] Verify the current `main` source contains the corresponding targeted changes: failed group-capacity reservation accounting in `table_group_accumulator.go`; `validatingTableIterator.nextUnbudgeted` for GroupIncremental source scanning; and direct-leaf completed-retry history reconciliation in `table_group_lazy.go`.
+- [x] Verify the source commits are present in the current main history: `111d0df8b5a3dfacb0c107ed2e69dc38cfd4c22a`, `04427529b20eeaac7e135893f6f700a209906c32`, and `e9b39834364129115ccb4e05e883eeb344f1a914`.
+- [ ] Establish that the repeated local failure report was produced from a checkout containing these commits; capture local `git rev-parse HEAD` and rerun the three focused tests after syncing `origin/main`.
+- [ ] If any focused failure reproduces on the synchronized source, inspect its fresh stack and runtime counters before changing the implementation; do not reapply the already-present patches or weaken the assertions.
+- Progress: 4/6 checkpoints (67%); current remote source and tests were inspected, but no local Go runner or local checkout identity is available here. The repeated test output is not treated as evidence that the current main fixes failed, and no test pass is claimed.
+- Current main source commits: `111d0df8b5a3dfacb0c107ed2e69dc38cfd4c22a`, `04427529b20eeaac7e135893f6f700a209906c32`, `e9b39834364129115ccb4e05e883eeb344f1a914`.
+- Test file: `runtime/table_group_capacity_budget_test.go`, `runtime/table_group_close_error_retry_test.go`; no new test file created.
+- Constraint: Ignore CI results; acceptance requires local Go test execution.
