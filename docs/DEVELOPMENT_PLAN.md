@@ -1,3 +1,12 @@
+### P10-3905 follow-up — Drop recovered pending-child diagnostics (2026-12-27)
+
+- [x] Analyzed the reported failures in `TestGroupFilterDistinctNestedCleanupSurvivesRepeatedFailures`, `TestGroupLazyCloseReleasesPlanWhileRetainingRetryableChild`, and `TestGroupLazyReleasesPlanAcrossRepeatedChildCleanupFailures`.
+- [x] Root cause: when a later child Close returned nil and cleanup state became complete, GroupLazy still promoted the previous attempt-local `pendingChildErr` into durable `closeErr`, so a successful third/second retry returned stale errors.
+- [x] Updated GroupLazy to discard prior pending-attempt diagnostics when the completing Close is clean; preserve earlier diagnostics only if the completing Close itself still returns a concrete error or cleanup-state probe error.
+- [ ] Re-run the three reported regressions, related Group cleanup tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` on the exact latest main checkout. CI remains ignored.
+- Progress: 5/6 checkpoints (83%). Production fix committed; tests not run in this execution environment.
+- Production commit: `543785987a99f146d61abcfe639ed260df4d6847`.
+
 ### P10-3905 — Retain GroupLazy children after nil-but-pending Close (2026-12-27)
 
 - [x] Audit the GroupLazy child Close boundary against the shared cleanup-state contract. Found that GroupLazy detached its child whenever `Close()` returned nil, without consulting `tableIteratorCleanupPending()`; LocalGroup already probes the state.
