@@ -112,6 +112,7 @@ func TestGroupIteratorsRetainNilButPendingChildCleanup(t *testing.T) {
 		name string
 		iterator TableRowIterator
 		child *p1985RetryingCloseIterator
+		sourceIterator bool
 	}{
 		{
 			name: "lazy",
@@ -121,9 +122,15 @@ func TestGroupIteratorsRetainNilButPendingChildCleanup(t *testing.T) {
 			name: "local streaming",
 			child: &p1985RetryingCloseIterator{pendingCalls: 1},
 		},
+		{
+			name: "lazy source iterator",
+			child: &p1985RetryingCloseIterator{pendingCalls: 1},
+			sourceIterator: true,
+		},
 	}
 	cases[0].iterator = &groupLazyIterator{inner: cases[0].child}
 	cases[1].iterator = &localGroupStreamingIterator{inner: cases[1].child}
+	cases[2].iterator = &groupLazyIterator{sourceIterator: cases[2].child}
 
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
@@ -136,8 +143,10 @@ func TestGroupIteratorsRetainNilButPendingChildCleanup(t *testing.T) {
 			}
 			switch iterator := test.iterator.(type) {
 			case *groupLazyIterator:
-				if iterator.inner != test.child {
-					t.Fatalf("first Close detached pending child: %T", iterator.inner)
+				owned := iterator.inner
+				if test.sourceIterator { owned = iterator.sourceIterator }
+				if owned != test.child {
+					t.Fatalf("first Close detached pending child: %T", owned)
 				}
 			case *localGroupStreamingIterator:
 				if iterator.inner != test.child {
@@ -153,8 +162,10 @@ func TestGroupIteratorsRetainNilButPendingChildCleanup(t *testing.T) {
 			}
 			switch iterator := test.iterator.(type) {
 			case *groupLazyIterator:
-				if iterator.inner != nil {
-					t.Fatalf("completed retry retained child: %T", iterator.inner)
+				owned := iterator.inner
+				if test.sourceIterator { owned = iterator.sourceIterator }
+				if owned != nil {
+					t.Fatalf("completed retry retained child: %T", owned)
 				}
 			case *localGroupStreamingIterator:
 				if iterator.inner != nil {
