@@ -1,3 +1,11 @@
+### P10-3830 follow-up — Publish nested pending and Next-owned fused Close handoffs
+
+- [x] Nested cleanup-only EOF now publishes the fused owner's one-shot handoff when an immediate nested validator retains `pendingChildErr`, even if the leaf does not expose detectable Close-attempt provenance.
+- [x] Both fused Filter/Project/Distinct Close implementations now publish their own one-shot handoff when a Close invoked during Next discovers pending child cleanup for the first time. This prevents the first public Close from immediately repeating the just-failed attempt.
+- [x] Kept both changes in `runtime/table_pipeline_fusion.go`; no new test file added. Existing nested EOF and Group source-Next-failure regressions remain the focused validation targets.
+- [ ] Run focused regressions, adjacent Group/EOF cleanup tests, `gofmt`, and the full local suite on this exact main revision. GitHub file access cannot execute Go commands; CI remains ignored.
+- Progress: P10-3830 remains 5/6 (83%) until local runtime validation is received.
+
 ### P10-3830 — Isolate the remaining Group Next-failure and nested-validator EOF retry boundaries (2026-12-27)
 
 - [x] Record the latest user-provided local baseline: 265 failures. The newly visible signatures are (a) source Close advances from 1 to 2 during the first caller Close after terminal source Next failure, returning nil instead of the retained cleanup failure; (b) both fused Distinct orderings still return ErrTableRetainedResourceCleanup on the second explicit Close through a nested validating source.

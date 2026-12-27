@@ -1,3 +1,10 @@
+## 2026-12-27 — P10-3830 follow-up: Publish missing fused cleanup boundaries
+
+- Nested cleanup-only EOF now treats a nested validator's retained `pendingChildErr` as sufficient evidence to publish the fused owner's one-shot handoff, even when the leaf has no detectable Close-attempt marker.
+- Both fused Filter/Project/Distinct Close paths now publish a one-shot handoff when a Close initiated during Next itself discovers pending child cleanup. This covers the case where cleanup was not yet pending at the initial provenance check but the Next-owned Close attempt fails and retains the child.
+- Production changes committed in `runtime/table_pipeline_fusion.go`: `19219f6af8715b744f56554b5898eb8e0aabc080` and `a962cebe75e97168cf81c96b287c9346fa92b907`.
+- Static review only. No `gofmt` or Go tests were run here; local focused and full-suite validation remain outstanding. CI ignored.
+
 ## 2026-12-27 — P10-3830: Correct the outer-validator/fused-owner Close boundary
 
 - User supplied the latest local result: 266 failing tests. The Group source-Next-failure regression still advances source Close from 1 to 2 during the first public Close and returns nil. Both nested EOF fusion orderings fail at the assertion immediately after the first public Close: the fused `skipChildCloseOnce` marker was true after EOF Next, then became false too early.
