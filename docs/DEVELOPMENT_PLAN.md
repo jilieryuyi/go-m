@@ -1699,3 +1699,16 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - Progress: 4/6 checkpoints (67%). Source and regression changes are committed; local Go execution remains outstanding.
 - Production commit: `61c682aa8540ad5307636becbea2a9a0a35f939b`.
 - Regression assertion commit: `6e1c0965aad35df07c452a0fc8f33851a1b53732`.
+
+
+### P10-3868 — Preserve completed LocalGroup Close diagnostics at fused Distinct handoff (2026-12-27)
+
+- [x] Re-traced the remaining `TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure` path through both fused Distinct Close implementations.
+- [x] Found the missing branch: when LocalGroup had completed its Next-owned source Close with a concrete error, the fused wrapper saw no cleanup pending and therefore did not copy the child's durable diagnostic into its own Close history.
+- [x] Updated both fused Distinct Close implementations to retain the concrete diagnostic in `closeErr` when the LocalGroup handoff is complete; retryable/pending handoffs remain in `pendingChildErr`.
+- [x] Added a table-driven regression for both fused wrapper orderings in the existing Group close-error test file, covering Next-owned Close and the first explicit Close boundary.
+- [ ] Run gofmt and the focused Group fused Close regression plus the new two-order handoff regression on the exact main commit.
+- [ ] Run adjacent fused EOF/Close retry tests, Group reservation retry tests, Runtime tests, and the full local suite. Ignore CI.
+- Progress: 4/6 checkpoints (67%). Production and regression changes are committed; local Go execution remains outstanding.
+- Production commit: `0f093cbce5408f530cfcc22e05d8cb13d33ad992`.
+- Regression commit: `cc331cb51bebdbbf1f4f485b4e3593027a789d36`.
