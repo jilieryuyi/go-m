@@ -5315,3 +5315,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] Latest supplied output still lacks operation labels (it prints only `token=`), so it predates the operation-labelled observer source. Sync latest main and rerun the two focused tests to capture Reserve/Detach/ReleaseBytes/DetachBytes/Release by token.
 - No iterator production behavior changed. Diagnostic only; no local tests or gofmt executed here; CI ignored. P10-3938 remains 7/8 (88%).
 - Commit: `02f00eedee4f9566f65c31464b4ba36e39f131e6`.
+
+
+## 2026-12-27 — trace reservation context handoffs
+
+- [x] Extend the reservation observer to report successful `Transfer` and `TransferAndReserve` operations as context-scoped `transfer-out` / `transfer-in` events (or `reserve-via-transfer` for same-context growth). Each event includes the same token pointer, byte amount, and before/after balance, so the diagnostic can follow one token across contexts.
+- [ ] Re-run focused Join and Expand/Unpivot/Combine regressions on latest main. The user-provided Join trace shows the 128-byte left index token was refunded successfully; the remaining 128 bytes must be matched against all other tokens and transfer events. Composition EOF residue likewise requires token-by-token accounting, including detached ownership.
+- No iterator cleanup behavior changed. Diagnostic only; no local tests/gofmt executed here; CI ignored. P10-3938 remains 7/8 (88%).
+- Commit: `59624c5866058e291208c2878906acd91fea313f`.
