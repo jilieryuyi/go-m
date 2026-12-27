@@ -598,6 +598,27 @@ func (it *p10JoinGroupProbePanicSource) tableIteratorCleanupPending() bool {
 	return false
 }
 
+
+func p10JoinGroupCloseState(iterator TableRowIterator) string {
+	if iterator == nil { return "<nil>" }
+	switch it := iterator.(type) {
+	case *validatingTableIterator:
+		return fmt.Sprintf("validating{close=%v pending=%v attempt=%v completed=%v inner=%s}", it.closeErr, it.pendingChildErr, tableIteratorPendingCloseAttemptDiagnostic(it), tableIteratorCompletedCloseDiagnostic(it), p10JoinGroupCloseState(it.inner))
+	case *localGroupStreamingIterator:
+		return fmt.Sprintf("localGroup{close=%v pending=%v attempt=%v completed=%v inner=%s}", it.closeErr, it.pendingChildErr, tableIteratorPendingCloseAttemptDiagnostic(it), tableIteratorCompletedCloseDiagnostic(it), p10JoinGroupCloseState(it.inner))
+	case *streamJoinIterator:
+		return fmt.Sprintf("join{close=%v cleanup=%v pending=%v attempt=%v completed=%v left=%s}", it.closeErr, it.closeCleanupErr, it.pendingChildErr, tableIteratorPendingCloseAttemptDiagnostic(it), tableIteratorCompletedCloseDiagnostic(it), p10JoinGroupCloseState(it.left))
+	case *filterThenProjectDistinctTableIterator:
+		return fmt.Sprintf("fusedDistinct{close=%v distinctClose=%v pending=%v attempt=%v completed=%v inner=%s}", it.closeErr, it.distinct.closeErr, it.pendingChildErr, tableIteratorPendingCloseAttemptDiagnostic(it), tableIteratorCompletedCloseDiagnostic(it), p10JoinGroupCloseState(it.inner))
+	case *filterProjectDistinctTableIterator:
+		return fmt.Sprintf("fusedDistinct2{close=%v distinctClose=%v pending=%v attempt=%v completed=%v inner=%s}", it.closeErr, it.distinct.closeErr, it.pendingChildErr, tableIteratorPendingCloseAttemptDiagnostic(it), tableIteratorCompletedCloseDiagnostic(it), p10JoinGroupCloseState(it.inner))
+	case *distinctTableIterator:
+		return fmt.Sprintf("distinct{close=%v pending=%v release=%v attempt=%v completed=%v inner=%s}", it.closeErr, it.pendingChildErr, it.resourceReleaseErr, tableIteratorPendingCloseAttemptDiagnostic(it), tableIteratorCompletedCloseDiagnostic(it), p10JoinGroupCloseState(it.inner))
+	default:
+		return fmt.Sprintf("%T", iterator)
+	}
+}
+
 // P10-2361 verifies that a cleanup-state probe panic in the Join -> Distinct ->
 // streaming Group leaf is treated as pending, then resolved by a later Close.
 // The completed retry diagnostic remains stable without replaying cleanup.
@@ -663,7 +684,13 @@ func TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic(t *testing.T) {
 	secondErr := iterator.Close()
 	if !errors.Is(secondErr, retryDiagnostic) || errors.Is(secondErr, closeFailure) ||
 		strings.Contains(secondErr.Error(), "cleanup-state query panicked") {
-		t.Fatalf("second Close=%v, want only completed retry diagnostic", secondErr)
+		t.Fatalf(
+			"second Close=%v, want only completed retry diagnostic; outer close=%v pending=%v attempt=%v completed=%v inner=%s",
+			secondErr, iterator.closeErr, iterator.pendingChildErr,
+			tableIteratorPendingCloseAttemptDiagnostic(iterator.inner),
+			tableIteratorCompletedCloseDiagnostic(iterator.inner),
+			p10JoinGroupCloseState(iterator.inner),
+		)
 	}
 	if source.closeCalls != 2 || source.probeCalls != 2 {
 		t.Fatalf("recovered cleanup calls: Close=%d probe=%d, want 2/2", source.closeCalls, source.probeCalls)
