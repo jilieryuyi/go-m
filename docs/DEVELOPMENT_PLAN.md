@@ -1,3 +1,20 @@
+#### P10-3956e7 — publish completed Join EOF cleanup once; retain fused LocalGroup Close cause
+
+- **Latest user-run result (2026-12-28):** full suite still fails with 244 cases. The retained failures remain:
+  - `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce`: explicit Close replays a FillUp source Close error already returned by Next.
+  - `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`: Next returns the source read failure plus only a generic retained-cleanup marker; the LocalGroup's concrete cleanup failure is available in its diagnostic state but is not published at the fused handoff boundary.
+  - `TestJoinGroupPipelinePreservesProbeAndCleanupErrors`: explicit Close returns nil instead of the independently completed probe Close error after a probe read failure.
+- [x] **Join completed cleanup publication:** mark the three completed EOF/preflight cleanup-result return paths as reported-to-Close and cache the exact cleanup-only result in `terminalResultErr`.
+- [x] **Join duplicate suppression:** suppress `closeErr` / left completed history only when it is the same diagnostic snapshot as the published cleanup-only result. Do not suppress independent causes beside a read failure.
+- [x] **Fused handoff publication:** when the public validator detects a Next-owned LocalGroup handoff, join the semantic owner's pending Close diagnostic into the same Next result instead of returning only the generic handoff marker.
+- [x] **Focused diagnostics:** added LocalGroup handoff provenance (marker, completed diagnostic, close origin) to the existing Group/Filter/Project/Distinct test. No new test files.
+- [ ] Re-run the three focused tests against current main; verify FillUp explicit Close is nil, Group first Next includes the concrete cleanup error, and Join→Group explicit Close retains the independent probe Close error.
+- [ ] Fix any remaining owner-specific discrepancy, then run runtime/full Go tests and gofmt.
+- **Progress:** 4/6 checkpoints complete (67%). Production commits: `2ab0b7c4`, `322484c3`, `967fc5cb`; diagnostic commit: `1d7e482b`.
+- **Validation:** no local Go checkout/test runner is available in this session. No Go test or gofmt pass is claimed. User-provided full-suite result remains failed (244 cases); CI ignored.
+
+---
+
 #### P10-3956e6 — retain independent probe Close diagnostics and snapshot stable causes after cleanup handoff
 
 - **Latest supplied full-suite result (2026-12-28):** `go test ./... -json -timeout=300s` failed with 244 cases. The retained failures were FillUp→Join completed-Close replay, fused Group first-Next stable source-cause loss, and Join→Group explicit Close losing the independent probe Close error. No newer test result or tested SHA has been supplied since the two runtime commits below.
