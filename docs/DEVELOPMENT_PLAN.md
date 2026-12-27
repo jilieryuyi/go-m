@@ -1,4 +1,13 @@
-- [ ] **P10-39410 / Identify the ExpandTable outer row kind at the failing materialization boundary** — Added a narrow diagnostic to include `pendingOuter.Kind()` when `fieldsWithContextCommitCallbackResults` fails. This bypasses ambiguity from missing nested error text and will distinguish a non-record outer row from context/embedded-export failures. Await exact local test output after syncing.
+# 2026-12-28 follow-up — reconcile latest ExpandTable diagnostics with the reported local failures
+
+- [x] **P10-39411 / Audit the current-main diagnostic path and test placement** — Confirmed `runtime/table_expand_table_column.go` wraps `fieldsWithContextCommitCallbackResults` failures with the pending outer value kind and ownership/state snapshot; `runtime/value.go` additionally distinguishes a non-record value, context cancellation, invalid embedded-document exports, and lazy-field errors. The existing regression/probe remains grouped in `runtime/table_nested_join_zero_row_schema_test.go`; no new test file is needed.
+- [ ] **P10-39412 / Re-run the three focused ExpandTable/NestedJoin regressions against the exact current `main` checkout and capture the complete first error** — The supplied 314-failure report predates or does not expose the newest diagnostic text, so it cannot establish the current failing boundary. Record `git rev-parse HEAD` and include the full `NestedJoin ExpandTable probe Next` / `Table.ExpandTableColumn outer row fields (kind …)` diagnostic. Do not change runtime type acceptance or reservation ownership until this evidence identifies the producer/consumer mismatch.
+- **Current main commit observed:** `0ad057e3a86b2021a8a1f17a7bf9526768218feb`.
+- **Progress:** diagnostic audit complete; production root cause unresolved; focused local verification pending. CI ignored; no test pass claimed.
+
+---
+
+- [x] **P10-39410 / Identify the ExpandTable outer row kind at the failing materialization boundary** — Added a narrow diagnostic to include `pendingOuter.Kind()` when `fieldsWithContextCommitCallbackResults` fails. This bypasses ambiguity from missing nested error text and will distinguish a non-record outer row from context/embedded-export failures. Await exact local test output after syncing.
 - **Latest runtime diagnostic commit:** `75ed1f032e038be2340e7546d00611e391ddd254`.
 - **CI ignored; no local tests or gofmt run here.**
 
