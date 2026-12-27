@@ -2130,10 +2130,6 @@ func (it *streamJoinIterator) Close() error {
 	// completed channel while publishing the handoff; importing that post-call
 	// view would permanently promote a retryable failure into Join.closeErr.
 	priorLeftCompletedDiagnostic := tableIteratorCompletedCloseDiagnostic(it.left)
-	priorLeftPendingDiagnostic := joinTableIteratorCloseErrors(
-		priorLeftPendingChildErr,
-		priorLeftPendingAttemptDiagnostic,
-	)
 	if !it.closed {
 		it.closed = true
 		// Drop retained data references immediately, but keep reservation
