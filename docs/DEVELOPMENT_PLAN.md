@@ -5531,3 +5531,14 @@ P10-3888 one-shot reporting refinement:
 - P10-3938 remains 7/8 (88%) pending execution-based acceptance.
 - Implementation/test commits: `7803f4452f8cb2881b0e4b9e0fb20feb9b36e179`, `6139055b713aae5bc1c21eef1a22e12883cef0cf`, `099bb5b5abb74e05948dae3a9aed014e021f16f0`, `b85e0e9ce4630e3cc10db75807097c090d344d8d`, `512c4536005a774e87c1f63f6b1698c6e1287211`.
 - Validation in this turn: GitHub source inspection only; no local checkout or Go test execution.
+
+
+## 2026-12-27 — P10-3938: close-boundary refund history and probe filtering
+
+- [x] Standalone candidate-key refund history is now classified after source cleanup. If a source was attached at Close entry but completed and detached in that same call, a still-pending independent reservation refund is retained as direct-Close history and reported when the refund is repaired.
+- [x] The source-row refund regression now precharges the Group candidate checkpoint and marks it charged before draining the aggregate context ledger. This prevents chargeCandidate's own 24-byte reservation from masking the deliberately failed child-row refund.
+- [x] Pending child handoffs use attempt-only diagnostics; completed child diagnostics filter the synthetic cleanup-state probe through single-cause wrappers. The filter recursively handles genuine errors.Join nodes and preserves contextual wrappers containing independent causes.
+- [ ] Re-run candidate-key Close retry, source-row refund retry, Join-Distinct-Group probe-panic retry, GroupLazy two-error retry, and adjacent cleanup tests.
+- [ ] Run gofmt, focused tests, `go test ./runtime`, full `go test ./... -json -timeout=300s`, race, and vet on exact HEAD. No execution result is available in this turn; no pass claimed.
+- P10-3938 remains 7/8 (88%) pending execution-based acceptance. CI ignored.
+- Implementation/test commits: `25197d7682ab810a11a99ada0aa7cdf6ce13130f`, `a9898da35fcdf288a140cd9f70795134bd740345`, `85f87635ff971a54dcde1de51df808a82fa396c3`.
