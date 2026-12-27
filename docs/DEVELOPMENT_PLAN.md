@@ -4,7 +4,9 @@
 - [x] Move direct-refund history classification to the post-child-cleanup boundary. A refund is durable direct-Close history only when the completed attempt has no child diagnostic, no pending child owner, no Equality owner, and no completed Equality diagnostic.
 - [x] Strengthen existing regressions in `table_iterator_test.go` and `table_group_local_key_equality_retry_test.go` to assert that a refund concurrent with completed-child or pending-Equality cleanup is not promoted to direct-Close history. No new test file; preserve all recovery assertions.
 - [ ] Run the three reported regressions plus standalone LocalGroup refund-history cases on exact main; then adjacent LocalGroup lifecycle tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
-- Progress: 3/4 checkpoints (75%); post-cleanup classification and colocated assertions committed, exact-HEAD Go validation pending. No test pass claimed.
+- [x] Re-audit the final Close aggregation boundary: recovered direct history is emitted only when its provenance flag is set and the token is gone; completed child diagnostics remain in `closeErr`, pending child diagnostics remain attempt-local, and parent-only refund history stays outside direct Close results.
+- [x] Confirm the three target regression shapes exercise distinct guards: completed Equality diagnostic (`closeErr`), pending nested Equality owner (`candidateEquality`/child attempt), and completed ordinary child diagnostic (`closeErr`). The standalone refund case remains eligible for durable direct-Close history.
+- Progress: 5/6 checkpoints (83%); static control-flow audit complete and colocated assertions committed, exact-HEAD Go validation pending. No test pass claimed.
 
 ### P10-3899 — Keep recovered LocalGroup refunds attempt-local beside completed child diagnostics (2026-12-27)
 
