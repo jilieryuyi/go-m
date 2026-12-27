@@ -1,3 +1,11 @@
+### P10-3840 — Route fused cleanup-only EOF handoff into the retry branch (2026-12-27)
+
+- [x] Reconcile the new local report with remote `main`: the reported explicit-Close assertion still expects the obsolete `Next=1/Close=1`; current `main` already documents and asserts `Next=2/Close=1` because LocalGroup performs its EOF probe after the final row. Treat that one failure as a stale-checkout/test result until the caller confirms the tested HEAD.
+- [x] Trace the EOF retry failure: root validator retains `skipChildCloseOnce=true` and Next-close provenance; fused child retains cleanup-only EOF plus its own one-shot marker. The previous predicate cleared the fused marker, then recomputed `fusedCloseHandoff` as false, so the root validator consumed its own skip marker instead of entering `closeTableIteratorOnceAttemptWithNestedStats`.
+- [x] Preserve the EOF retry classification in the branch selector: set `fusedCloseHandoff = fusedCleanupOnlyEOF || child.skipChildCloseOnce` for both fusion orders. This routes the already-published cleanup-only EOF boundary into the retry branch, which clears descendant provenance and calls the retained child Close without replaying Next. Commit: `4d8ec2185641f0f68fa57f61e2351eebc762e22f`.
+- [ ] Verify on a checkout at the latest `main` HEAD: focused `TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF` and `TestGroupFilterProjectDistinctPropagatesExplicitCloseFailure`; then adjacent fused/LocalGroup EOF and repeated-Close regressions, Runtime tests, and `go test ./... -json -timeout=300s`. Ignore CI. Preserve local changes before reset.
+- Progress: 3/4 checkpoints (75%). The branch-selection fix is committed and statically inspectable; Go behavior remains unverified.
+
 ### P10-3839 — Detect consumed LocalGroup EOF handoff at fused owner (2026-12-27)
 
 - [x] Trace the P10-3838 predicate against the fused Next path. Cleanup-only EOF consumes the descendant LocalGroup semantic marker before returning, while retaining `skipChildCloseOnce` and the `joinCleanupOnlyError` in the fused owner. Therefore checking `hasLocalGroupNextCloseHandoff(child.inner)` in public Close is stale: it is already false for the exact retry case.
