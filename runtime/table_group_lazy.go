@@ -1365,16 +1365,19 @@ func (it *localGroupStreamingIterator) Close() error {
 			// durable across successful Close recovery. Explicit-Close refund
 			// failures remain scoped to the attempt that raised them.
 			if it.terminalReservationErrFromGroupCompletion {
-				// The completed group already reported this refund failure from
-				// Next. Preserve a stable recovery marker for parent wrappers while
-				// retaining the original terminal cause for the closed-Next API.
+				// Next already published the failed refund. Move that cause into
+				// the recovered-history channel before clearing the retryable
+				// terminal field: closed Next must become clean after the token is
+				// released, while parent owners can still reconcile cached errors.
 				it.reservationRecoveryDiagnosticRequired = true
 				it.reservationReleaseHistoryErr = appendTableIteratorCloseError(
 					it.reservationReleaseHistoryErr, it.terminalReservationErr,
 				)
-			} else {
-				it.terminalReservationErr = nil
 			}
+			// A successful Release resolves the reservation failure regardless
+			// of whether it originated in Next or explicit Close. Preserve only
+			// the separate historical marker above for parent reconciliation.
+			it.terminalReservationErr = nil
 			it.retainedReservation = nil
 			// The reservation token is now released, so no retryable refund
 			// work remains. A previously published terminal reservation failure
@@ -1500,8 +1503,13 @@ func (it *localGroupStreamingIterator) Close() error {
 	// pending-refund state (or the stable historical diagnostics after repair).
 	it.closedResultErr = nil
 	// A recovered reservation failure is historical metadata for parent
-	// cache reconciliation, not a failure of this Close attempt. Keep it
-	// available through the reservation-specific diagnostic hooks above, but
-	// never replay it from Close after the token has been released.
-	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
+	// cache reconciliation, not a failure of this Close attempt. When an
+	// independent completed child/Equality diagnostic is already durable,
+	// retain the public cleanup classification alongside that diagnostic;
+	// reservation-only recovery must still return nil.
+	var recoveredReservationErr error
+	if it.closeErr != nil && it.reservationRecoveryDiagnosticRequired {
+		recoveredReservationErr = it.recoveredReservationReleaseDiagnostic()
+	}
+	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr, recoveredReservationErr)
 }
