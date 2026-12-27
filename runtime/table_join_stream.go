@@ -2116,6 +2116,11 @@ func (it *streamJoinIterator) Close() error {
 	// nested wrappers. The child's completed channel is independent history
 	// and must survive a sibling reservation-refund retry.
 	priorLeftPendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.left)
+	// Preserve completed child history across retries even if a nested owner
+	// detaches its internal source and clears the live diagnostic path while
+	// repairing a sibling reservation. This snapshot is kept separate from
+	// the attempt-only channel so it cannot be retired with a retry handoff.
+	priorLeftCompletedDiagnostic := tableIteratorCompletedCloseDiagnostic(it.left)
 	if !it.closed {
 		it.closed = true
 		// Drop retained data references immediately, but keep reservation
@@ -2207,6 +2212,13 @@ func (it *streamJoinIterator) Close() error {
 			tableIteratorPendingCloseAttemptDiagnostic(it.left),
 		)
 		completedChildDiagnostic = removeTableIteratorCleanupStateProbeError(completedChildDiagnostic)
+		// Filter only the post-call view: the pre-call snapshot is already
+		// known completed history and must not be removed even if a nested
+		// wrapper's attempt snapshot overlaps its cached permanent diagnostic.
+		completedChildDiagnostic = appendTableIteratorCloseError(
+			completedChildDiagnostic,
+			priorLeftCompletedDiagnostic,
+		)
 		it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
 		if child == nil {
 			it.leftCloseComplete = true
