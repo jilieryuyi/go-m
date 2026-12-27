@@ -72,8 +72,25 @@ func (it *fillUpTableIterator) initialize(ctx *EvaluationContext) error {
 				if value, ok := field.Value.Text(); ok { retainedBytes += int64(len(value)) }
 			}
 			if !it.pendingRowReserved {
-				if err := it.reserveRetainedBytes(ctx, retainedBytes); err != nil { return err }
-				it.pendingRowReserved = true
+				// A validating source already owns a published-row token for
+				// this exact value. Adopt that token instead of charging a second
+				// copy while both parent and child temporarily retain the row.
+				// The validator detaches it only after destination admission
+				// succeeds; on failure the source remains the budget owner.
+				if adopter, ok := it.sourceIterator.(interface {
+					adoptPublishedRowReservation(*EvaluationContext, int64) (*retainedByteReservation, bool, error)
+				}); ok && it.reservation == nil {
+					token, adopted, err := adopter.adoptPublishedRowReservation(ctx, retainedBytes)
+					if err != nil { return err }
+					if adopted {
+						it.reservation = token
+						it.pendingRowReserved = true
+					}
+				}
+				if !it.pendingRowReserved {
+					if err := it.reserveRetainedBytes(ctx, retainedBytes); err != nil { return err }
+					it.pendingRowReserved = true
+				}
 			}
 			// The FillUp buffer now owns an independent retained-byte charge
 			// for this row. Release the validating source's published-row
