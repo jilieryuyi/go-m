@@ -1,3 +1,9 @@
+- [ ] **P10-39410 / Identify the ExpandTable outer row kind at the failing materialization boundary** — Added a narrow diagnostic to include `pendingOuter.Kind()` when `fieldsWithContextCommitCallbackResults` fails. This bypasses ambiguity from missing nested error text and will distinguish a non-record outer row from context/embedded-export failures. Await exact local test output after syncing.
+- **Latest runtime diagnostic commit:** `75ed1f032e038be2340e7546d00611e391ddd254`.
+- **CI ignored; no local tests or gofmt run here.**
+
+---
+
 # 2026-12-28 follow-up — reconcile unchanged materialization diagnostic
 
 - [x] **P10-3940y / Compare the latest local error text with current-main diagnostics** — Current `main` is `e914e3df3914ba9309487b4f152127ea79bfd042`; `runtime/value.go` contains both the lazy-field wrapper (`record field %q`) and pre-thunk boundary wrappers (`record field materialization context`, `embedded document exports`, and `cannot materialize record fields from value kind %d`). The latest supplied output still renders only `Table.ExpandTableColumn outer row fields: M value type mismatch`, with none of those inner messages.
