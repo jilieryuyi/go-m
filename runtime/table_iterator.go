@@ -793,6 +793,18 @@ func removeTableIteratorCloseCause(result, excluded error) error {
 		}
 	}
 	if !isTableIteratorJoinedError(result) {
+		// Contextual single-cause wrappers (for example
+		// "Table.FillUp iterator close: <source Close error>") add useful
+		// provenance, but do not represent an independent cleanup obligation.
+		// When the wrapped cause was already included in the terminal result
+		// published by Next, retire the wrapper too; otherwise an outer
+		// validator replays the same completed source Close on explicit Close.
+		if wrapped, ok := result.(interface{ Unwrap() error }); ok {
+			if child := wrapped.Unwrap(); child != nil &&
+				removeTableIteratorCloseCause(child, excluded) == nil {
+				return nil
+			}
+		}
 		return result
 	}
 	var filtered error
