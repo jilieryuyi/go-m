@@ -1,3 +1,10 @@
+## 2026-12-27 — P10-3872: Separate explicit-Close refund history from Next-owned recovery
+
+- Latest local report: 258 failures, with three distinct regressions showing the same missing provenance distinction. A failed caller-issued Close must preserve the refund cleanup classification across a later successful retry; a refund recovered by the first explicit Close after Next-owned EOF cleanup must not be replayed as a direct Close error.
+- Added `reservationReleaseFailedDuringExplicitClose`, set only when a reservation Release fails during a caller-issued Close. The recovered direct-Close marker is now gated by this provenance or an independent completed Equality diagnostic.
+- This also restores the intended behavior for completed-group refund history and for a pending child that resolves on a later Close: the retry reports the historical refund category without replaying the resolved child cause.
+- No test assertions were weakened and no test files were added. Exact-main local Go validation remains outstanding; CI is ignored.
+
 ## 2026-12-27 — P10-3871 follow-up: Clarify completed-group refund history ownership
 
 - Audited the provenance bit against the final-row retry regression: successful reservation recovery must leave direct Close successful and closed Next at clean EOF. The original completed-group failure is moved to `reservationReleaseHistoryErr` and remains visible only through parent diagnostic hooks.
