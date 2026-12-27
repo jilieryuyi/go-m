@@ -1712,3 +1712,16 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - Progress: 4/6 checkpoints (67%). Production and regression changes are committed; local Go execution remains outstanding.
 - Production commit: `0f093cbce5408f530cfcc22e05d8cb13d33ad992`.
 - Regression commit: `cc331cb51bebdbbf1f4f485b4e3593027a789d36`.
+
+
+### P10-3869 — Enforce aggregation result types in LocalGroup streaming (2026-12-27)
+
+- [x] Rechecked the two previously reported reservation failures against current `main`: the reservation assertion now targets `terminalReservationErr`, and LocalGroup's deferred-refund `Next` branch calls `Close()` before returning the cleanup diagnostic. The supplied failure messages still match the pre-fix test/source state; local checkout synchronization remains to be confirmed.
+- [x] Traced the new `TestGroupAggregationTypeMismatchIsRejected/local-streaming` failure to `prepareGroupResult`: unlike blocking Group's `newTableWithContext` output boundary, LocalGroup committed aggregation callback values directly into its result record.
+- [x] Added explicit structural type validation for each successful LocalGroup aggregation result before committing it to `aggregationFields`. The successful callback value remains in the pending checkpoint while validation runs, so transient validation failures do not replay user aggregation code.
+- [x] Strengthened the existing Group type-mismatch regression to assert exactly one aggregation callback per lazy execution path.
+- [ ] Run gofmt and the focused type-mismatch test, including lazy and local-streaming subtests, on the exact main commit.
+- [ ] After syncing `main`, rerun the two reservation regressions and the fused Distinct Close regression; then run adjacent Group cleanup/type tests, Runtime tests, and the full repository suite. Ignore CI.
+- Progress: 4/6 checkpoints (67%). Code and regression changes are committed; local Go execution remains outstanding.
+- Production commit: `cfef25004c3e0c4a7ee4a545b8956115efbee648`.
+- Regression commit: `35c26fd126a9740f384432a2c13428d4ebde2905`.
