@@ -1,3 +1,13 @@
+# 2026-12-27 continuation — Group terminal history filtering
+
+- Current source change: `runtime/table_iterator.go` now filters the validator's already-reported `terminalErr` out of the descendant completed-close snapshot before restoring that snapshot into `closeErr`. This closes a specific reintroduction path: LocalGroup records its stable Next terminal cause as completed child history, and the validator previously removed that cause from direct close channels only to append it again from the saved completed-history snapshot.
+- The filter is applied only to the terminal cause already published by this validator; distinct completed leaf Close diagnostics remain in the snapshot. Commit: `8d1dd57efd8f3340f0f151548290b056c8b2e946`.
+- User's FillUp log reports limit 400 / requested 384. Current main's existing test uses 512 and emits wrapper diagnostics at that boundary. This confirms the submitted output was produced from an older or locally modified test source; do not alter current main's 512 boundary based on it. The current 512 boundary is still unverified locally.
+- The Join failure output is truncated before the assertion; no owner/accounting change is justified from the available evidence.
+- No local Go toolchain/test execution is available here. The Group change is source-reasoned, not test-verified. CI ignored. P10-3938 remains 7/8 (88%).
+
+---
+
 # 2026-12-27 exact-main checkpoint — stale regression report reconciliation
 
 - Verified live `main` by GitHub compare: HEAD is `2cd5206d4b849c6fd910f0fa2461247ff7914cf0`. The previously referenced `a87796465a24f0b2e2c731222294dea758251ad5` is an ancestor; `main` is 13 commits ahead. Treat test output associated with a877 or earlier as historical evidence, not verification of current main.
