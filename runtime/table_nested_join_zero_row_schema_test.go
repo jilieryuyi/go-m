@@ -434,7 +434,8 @@ func TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes(t *testing.
 	expanded, err := joined.ExpandTableColumn(NewEvaluationContext(), "matches",
 		[]string{"requiredNullable", "optionalText"}, nil)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("ExpandTableColumn after valid NestedJoin payload: %v; joined schema=%+v; nested schema=%+v; nested rows=%v",
+			err, joinedColumns, nestedValue.table.Columns(), nestedValue.table.Rows())
 	}
 
 	columns := expanded.Columns()
