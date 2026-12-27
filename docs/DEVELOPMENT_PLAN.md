@@ -7319,3 +7319,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] **P10-3940l / Correct only the demonstrated production defect** — Pending field-level/iterator-state evidence. Preserve strict structural type validation and reservation ownership.
 - **Inspection note:** `valueMatchesTableTypeAtDepth` checks both schema assignability and each row; the current NestedJoin regression fails at the declared-type predicate. The added test diagnostics will identify which layer is false. The two nested-list tests fail earlier at the ExpandTable probe; the existing cursor-state report captures the direct ExpandTable iterator state before Close.
 - **Latest diagnostic commit:** `0a81e1464e5ac29305e2c715a4a8dbc18b2e2428`. No production code changed; no Go test/gofmt pass claimed. CI results ignored.
+
+### 2026-12-28 follow-up — new local regression report (313 failures)
+
+- [x] Recorded the latest user-provided `go test ./... -json -timeout=300s` result: exit 1, 313 failing cases; CI remains out of scope.
+- [x] Reclassified the NestedJoin regression from an initial NestedJoin payload-conformance suspicion to an ExpandTable execution failure: the test's preceding declared-type/payload checks now pass, and the failure occurs in `ExpandTableColumn` after that valid payload is accepted.
+- [ ] **P10-3940i / Re-run against the latest diagnostic commits.** The supplied output does not contain either diagnostic payload added in commits `d2247621` (ExpandTable cursor state) and `0a81e146` (NestedJoin field-by-field checks). The test output therefore cannot yet establish the current iterator state or field-level predicate. Confirm the local checkout includes the latest `main` before drawing further conclusions.
+- [ ] **P10-3940l / Fix the first confirmed production boundary.** Still pending; do not change structural assignability or reservation ownership based only on the generic `M value type mismatch`.
+- **Current conclusion:** both nested-list cases fail on the ExpandTable stage's first Next; the NestedJoin optional/nullable case fails during expansion after its nested table passes its preceding conformance checks. Production code remains unchanged in this checkpoint; no local Go test or gofmt run is claimed. CI results ignored.
