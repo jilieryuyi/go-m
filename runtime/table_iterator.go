@@ -2301,17 +2301,19 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 			// semantic ownership before an outer Close can detach the child;
 			// the later Close call may no longer be able to rediscover the
 			// LocalGroup handoff through its inner iterator.
-			localGroupHistoryMustReplay := hasLocalGroupNextCloseHandoff(it.inner) &&
+			localGroupHandoffAtFinish := hasLocalGroupNextCloseHandoff(it.inner)
+			localGroupHistoryMustReplay := localGroupHandoffAtFinish &&
 				!cleanupPendingAtFinish && cleanupStateErrAtFinish == nil
 			if localGroupHistoryMustReplay {
 				it.localGroupCloseHistoryMustReplay = true
-			} else {
+			} else if !localGroupHandoffAtFinish {
 				// The Next result consists solely of an already-completed child
 				// Close diagnostic. This remains true through transparent
 				// operators such as Filter; suppress replay at the public
-				// validator regardless of the immediate child type. LocalGroup
-				// is the deliberate exception because it owns a later replay
-				// boundary for final-row/EOF semantics.
+				// validator regardless of the immediate child type. A pending
+				// LocalGroup handoff is neither durable replay history nor a
+				// completed event: leave both flags clear so explicit Close can
+				// advance its retry boundary.
 				it.completedCloseOnlyReportedToClose = true
 			}
 			if it.terminalErr == nil {
