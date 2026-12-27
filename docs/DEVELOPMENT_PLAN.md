@@ -16633,3 +16633,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] **Exact-HEAD validation required:** P10-2327 must now return nil on the second explicit Close with source Next=1/Close=2; the following Close must remain idempotent. Re-run P10-2361 and JoinGroup regression as well. No local Go test runner is available through the repository connection; CI ignored.
 - **Progress:** P10-2327 now has a targeted correction for the parent's stale completed-cache copy; acceptance remains pending. No new test files; existing runtime regressions remain unchanged.
 
+
+#### P10-2327 — cover diagnostic-bearing successful retry branch (2026-12-28)
+
+- [x] **Branch refinement after code-path review:** the first `e632685b` edit landed in the `childCloseErr == nil` completion path, but the observed regression can complete ownership while returning a diagnostic (`childCloseErr != nil`, `pending == false`, `stateErr == nil`). That path enters the general ownership-complete branch instead. The previous edit was therefore insufficient for the reported trace.
+- [x] **Corrected production change committed:** move the LocalGroup cached-attempt retirement into the general composed-child ownership-complete reconciliation, before completed history is merged. This handles both clean completion and completion-with-independent-diagnostic, while subtracting only the captured retry attempt. Commit: `7c4df0fa0819f84cb093afd9f61fa2349e79a98f`.
+- [ ] **Validation remains mandatory:** verify P10-2327 retry Close returns nil when the completing retry itself has no independent diagnostic; verify completed independent leaf Close errors still survive in their corresponding regressions. P10-2361 and JoinGroup tests also remain pending. Go tests cannot be run from this repository connection; CI ignored.
+- **Progress:** P10-2327 branch correction committed; acceptance remains pending.
+
