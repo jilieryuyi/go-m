@@ -1,12 +1,13 @@
 ### P10-3830 — Isolate the remaining Group Next-failure and nested-validator EOF retry boundaries (2026-12-27)
 
 - [x] Record the latest user-provided local baseline: 265 failures. The newly visible signatures are (a) source Close advances from 1 to 2 during the first caller Close after terminal source Next failure, returning nil instead of the retained cleanup failure; (b) both fused Distinct orderings still return ErrTableRetainedResourceCleanup on the second explicit Close through a nested validating source.
-- [x] Confirm exact current main HEAD before this diagnosis: `87205cca5fbde86ac2135e8469e88d6c8c6c739c`. Re-read validator finish/Close, fused Filter/Project/Distinct fail/Close, LocalGroup Next/Close, and nested close-attempt clearing/cleanup helpers.
+- [x] Confirm exact current main HEAD before this correction: `7e0210c96021cf15f96c681b097afb95a51298de`. Re-read validator finish/Close, fused Filter/Project/Distinct fail/Close, LocalGroup Next/Close, and nested close-attempt clearing/cleanup helpers.
 - [x] Confirmed the failures are distinct state paths: terminal source-Next failure propagates through LocalGroup's deferred Next-owned Close and fused fail/Close; synthetic EOF cleanup traverses outer validator → fused Distinct → nested validator → leaf whose first nil Close deliberately leaves cleanup pending.
 - [x] Preserve test colocation: add owner-boundary diagnostics to the existing `runtime/table_group_filter_project_distinct_explicit_close_error_test.go` and `runtime/table_iterator_test.go`; no new test files.
-- [ ] Use the newly exposed fused/nested owner state and marker provenance to identify the exact boundary that advances or fails to advance, then make the smallest owner-specific production correction.
+- [x] Use the latest failure location (nested EOF line 461) to confirm the fused handoff was present after Next but was consumed by the outer validator's first public Close: the validator delegated to fused.Close, spending the fused boundary one layer too early. The Group source-Next-failure signature has the same outer-validator/fused-owner boundary shape.
+- [x] Add an explicit `fusedCloseHandoffPublished` state to `validatingTableIterator`: first public Close surfaces the fused attempt diagnostic without entering fused.Close; the next public Close clears descendant one-shot provenance and advances the retained child cleanup. Keep the fix owner-specific and retain tests in their existing files.
 - [ ] Run both focused regressions in both fused orderings, adjacent Group/EOF cleanup tests, Runtime tests, and local full suite. Ignore CI.
-- Progress: 4/6 checkpoints (67%). Diagnosis and focused instrumentation are committed; no production correction or test pass is claimed. GitHub-only execution cannot run gofmt or Go tests.
+- Progress: 5/6 checkpoints (83%). The owner-boundary correction is committed; local test validation remains outstanding. GitHub-only execution cannot run gofmt or Go tests.
 
 ### P10-3829 — Resume Group cleanup retry diagnosis from the latest main baseline (2026-12-27)
 

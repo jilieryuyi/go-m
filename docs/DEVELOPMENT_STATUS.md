@@ -1,13 +1,13 @@
-## 2026-12-27 — P10-3830: Separate terminal Next-failure and nested-validator EOF retry regressions
+## 2026-12-27 — P10-3830: Correct the outer-validator/fused-owner Close boundary
 
-- User supplied the latest local result: 265 failing tests. The source-Next-failure regression shows source Next=1/Close=1 after Next, but the first explicit Close advances source Close to 2 and returns nil instead of the pending cleanup error. Both fused Distinct orderings in `TestFusedDistinctEOFRetryReachesNestedValidatingSource` still return `ErrTableRetainedResourceCleanup` on the second explicit Close.
-- Re-read current-main validator finish/Close, fused Filter/Project/Distinct fail/Close, LocalGroup Next/Close, and recursive close-provenance helpers. The two reports exercise distinct ownership chains; no broad shared marker edit is safe without the exact inner-owner state.
-- Added diagnostic snapshots to the existing Group explicit-close test for the immediate fused owner's skip marker, child type, descendant Next-close provenance, LocalGroup handoff, and cleanup-pending state before and after the first caller Close.
-- Added diagnostic snapshots to the existing nested EOF retry test for the nested validator and leaf cleanup state immediately before and after the second explicit Close. Kept tests in their existing module files; no new test file.
-- No production code changed this turn. The diagnostics distinguish a missing Next-owned handoff from a stale validator/fused marker that consumes a retry without reaching the leaf.
-- Validation: no gofmt or Go tests were executable through GitHub file access. No test pass claimed. CI ignored.
-- P10-3830: 4/6 checkpoints (67%); next step is use the exact local snapshots to implement a narrowly scoped owner-boundary fix, then run focused and broader local tests.
-- HEAD before this documentation/test instrumentation commit: `87205cca5fbde86ac2135e8469e88d6c8c6c739c`.
+- User supplied the latest local result: 266 failing tests. The Group source-Next-failure regression still advances source Close from 1 to 2 during the first public Close and returns nil. Both nested EOF fusion orderings fail at the assertion immediately after the first public Close: the fused `skipChildCloseOnce` marker was true after EOF Next, then became false too early.
+- The nested EOF assertion location establishes the key transition: the fused handoff is correctly published by Next; the outer validating iterator's first Close then delegates to fused.Close, which consumes that independent marker. This causes an extra public Close boundary before the retained nested leaf can be retried.
+- Updated `validatingTableIterator.Close` with an explicit `fusedCloseHandoffPublished` state. The first public Close now surfaces the fused owner's retained cleanup diagnostic without invoking fused.Close or consuming its marker. The next public Close clears descendant one-shot provenance and advances the fused child cleanup.
+- The same owner-boundary correction also protects a fused handoff over LocalGroup: the first public Close reports the Next-owned cleanup attempt without incrementing source Close; the following Close performs the retry.
+- Kept all regression coverage in the existing Runtime test files; no new test file added.
+- Validation: no gofmt or Go tests were executable through GitHub file access. The 266-failure report is the pre-fix baseline; no post-fix test pass is claimed. CI ignored.
+- P10-3830: 5/6 checkpoints (83%); local focused and broader validation remains outstanding.
+- HEAD before this production correction: `7e0210c96021cf15f96c681b097afb95a51298de`.
 
 ## 2026-12-27 — P10-3829 remote-main reconciliation
 

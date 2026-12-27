@@ -1197,6 +1197,10 @@ type validatingTableIterator struct {
 	// Close while terminalizing its own Next error. The parent retains child
 	// ownership and retries it on a later demand.
 	skipChildCloseOnce bool
+	// fusedCloseHandoffPublished records that the public validator has already
+	// surfaced an immediate fused owner's Next-owned cleanup attempt. The
+	// fused marker remains intact until the next explicit Close advances it.
+	fusedCloseHandoffPublished bool
 
 	// Keep a source row when a downstream validation/budget step fails
 	// transiently. The inner iterator has already advanced, so dropping this
@@ -2489,7 +2493,7 @@ func (it *validatingTableIterator) Close() error {
 	case *filterProjectDistinctTableIterator:
 		fusedCloseHandoff = child.skipChildCloseOnce
 	}
-	if !wasNextClose && !it.skipChildCloseOnce && !fusedCloseHandoff && !hasLocalGroupNextCloseHandoff(it.inner) &&
+	if !wasNextClose && !it.skipChildCloseOnce && (!fusedCloseHandoff || it.fusedCloseHandoffPublished) && !hasLocalGroupNextCloseHandoff(it.inner) &&
 		(it.terminalErr != nil || it.pendingChildErr != nil || hasTableIteratorCloseAttempted(it.inner)) {
 		// A later explicit Close is a fresh retry boundary. Preserve a
 		// LocalGroup-owned EOF handoff for its first caller Close; otherwise
@@ -2539,18 +2543,25 @@ func (it *validatingTableIterator) Close() error {
 			it.indexReservation = nil
 		}
 	}
-	if fusedCloseHandoff {
-		// The immediate fused Distinct owner has published its own
-		// Next-triggered cleanup boundary. The first caller Close must reach
-		// that semantic owner even when this validator has no matching skip
-		// marker of its own: the fused Close consumes its handoff and reports
-		// the attempt diagnostic without retrying the child. The next caller
-		// Close then advances the retained child cleanup.
-		//
-		// This also covers LocalGroup's descendant marker. Handling that
-		// marker in the validator would either spend the source retry too early
-		// or leave the fused owner's independent marker for an extra Close.
-		it.skipChildCloseOnce = false
+	if fusedCloseHandoff && !it.fusedCloseHandoffPublished {
+		// The fused owner has already published a distinct Next-owned cleanup
+		// boundary. Surface that attempt at the public validator without calling
+		// fused.Close: that method would consume the fused marker, making the
+		// next public Close spend another boundary instead of reaching the
+		// retained source. Keep the fused marker intact for the following call.
+		it.fusedCloseHandoffPublished = true
+		diagnostic := tableIteratorDeferredCleanupDiagnostic(it.inner)
+		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+		diagnostic = appendTableIteratorCloseError(diagnostic, stateErr)
+		if diagnostic == nil && pending {
+			diagnostic = tableIteratorDeferredCleanupError{}
+		}
+		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
+	} else if fusedCloseHandoff {
+		// The first public Close has now surfaced the fused attempt. This is a
+		// new caller boundary: clear descendant one-shot provenance and let the
+		// fused owner advance its retained child cleanup exactly once.
+		it.fusedCloseHandoffPublished = false
 		it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
 	} else if it.skipChildCloseOnce && hasLocalGroupNextCloseHandoff(it.inner) {
 		// A nested LocalGroup has already attempted source Close while Next
