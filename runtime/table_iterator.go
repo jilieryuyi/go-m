@@ -1722,7 +1722,13 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 	// cleanup-state probe panic must be removed from any parent history that
 	// was populated by an intermediate wrapper during the handoff.
 	priorPendingDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(child)
-	priorPendingAttemptOnly := removeTableIteratorCloseCause(
+	// A pending handoff can be a contextual multi-error containing both
+	// completed child history and independent retryable refund failures.
+	// The conservative Close-history remover keeps that wrapper indivisible,
+	// which would classify the completed leaf cause as attempt-only and erase
+	// it from priorCompletedStableDiagnostic below. Split only the completed
+	// causes here, preserving the retryable siblings for the next Close.
+	priorPendingAttemptOnly := tableIteratorPendingAttemptExcludingDiagnostic(
 		priorPendingDiagnostic, priorCompletedDiagnostic,
 	)
 	priorCompletedStableDiagnostic := removeTableIteratorRetryAttemptCause(
