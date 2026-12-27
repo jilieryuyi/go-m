@@ -1,3 +1,11 @@
+## 2026-12-27 — P10-3877: Classify refund history after source cleanup outcome
+
+- Static review found that checking `it.inner != nil` at the refund-failure point over-classified a refund as source-coupled even when that source closed successfully later in the same Close call.
+- Moved the source-coupled classification to after the source cleanup branch; it now requires both a failed refund and source ownership still attached after that attempt.
+- Added `TestLocalGroupDoesNotRetainSourceRefundHistoryAfterSourceCloseSucceeds` in the existing `runtime/table_group_lazy_lifecycle_followup_test.go`. No new test file and no weakened assertions.
+- Production commit: `b1576df9e7e3550f5d73759a716e25c1dcc193c7`; regression commit: `df9df3fafdcb18f6df1f5b2b26cf99b740293b7b`.
+- Validation: GitHub editing environment cannot run gofmt or Go tests. Focused tests, Runtime tests, and full suite remain unverified. CI ignored; no pass claimed.
+
 ## 2026-12-27 — P10-3876: Scope recovered refund history to source-coupled cleanup
 
 - Latest supplied local report: 260 failures; retained cases exposed two distinct classification errors.
