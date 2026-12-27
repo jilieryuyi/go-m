@@ -3452,6 +3452,13 @@ func (it *validatingTableIterator) Close() error {
 		it.completedCloseHandoffErr = appendTableIteratorCloseError(
 			it.completedCloseHandoffErr, priorCompletedChildDiagnostic,
 		)
+		// The completed-history accessor exclusion above is not enough: this
+		// validator may already have copied the same pre-retry snapshot into
+		// its direct Close result channels. Retire only that exact snapshot
+		// from both caches. Diagnostics produced by the completing retry are
+		// newer than the snapshot and remain observable.
+		it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorCompletedChildDiagnostic)
+		it.pendingChildErr = removeTableIteratorCloseCause(it.pendingChildErr, priorCompletedChildDiagnostic)
 	}
 	// The same completed child Close cause can be retained in closeErr
 	// and replayed through pendingChildErr by nested wrappers. Keep it in
