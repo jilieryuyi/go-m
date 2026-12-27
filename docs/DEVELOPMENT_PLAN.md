@@ -16386,3 +16386,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] **Validation:** run the new regression and adjacent LastN/RemoveLastN cancellation tests, then `go test ./runtime -count=1`, `go test ./... -json -timeout=300s`, `go test -race ./...`, and `go vet ./...`. Formatting must also be checked with `gofmt`. This GitHub-only editing session cannot execute Go commands; no pass is claimed.
 - **Workstream progress:** implementation 1/1 and regression addition 1/1 committed; execution/format validation 0/1. Keep this item open until exact-HEAD test results are supplied.
 - **Overall project estimate:** unchanged at 43–53% (central estimate 48%, low confidence); this retry-hardening work does not materially change the capability inventory.
+
+
+#### P10-3972 — Keep wrapped callback cancellation retryable in TransformColumns
+
+- [x] **Root-cause hardening:** `transformColumnsTableIterator` still used the narrower `isTransientEvaluationError` classifier at five source-read, field-materialization, callback, output-validation, and failure-helper boundaries. That classifier does not consistently preserve cancellation wrapped by callback/source context. These boundaries now use `isTransientTableIteratorError`, matching the iterator-level contract and preserving `errors.Is(context.Canceled/DeadlineExceeded)` through `%w` wrappers.
+- [x] **Regression coverage:** strengthened the existing `TestTransformColumnsMultiCellRetryDoesNotReplayCompletedCells` in `runtime/table_transform_columns_progress_test.go` to make the second cell callback return a wrapped cancellation. The test still checks that the completed first cell is not replayed and that EOF is clean. No new test file.
+- **Commits:** implementation `07e9913b73feb711018d459eac12afe171a8280b`; regression `96f3778645e038af8c032d69aba0afaa67cac277`.
+- [ ] **Validation:** exact-HEAD focused tests, runtime/full suite, race, vet, and gofmt remain unexecuted in this GitHub-only editing session. No pass is claimed. CI ignored.
+- **Remaining 338-failure triage:** `TestRemoveLastNResumesAfterTransientReadError` remains independently unresolved. Its production iterator already uses `isTransientTableIteratorError`; next investigation targets the nested validating iterator's EOF/Close state rather than repeating the classifier change.
+- **Progress:** production change 1/1 and regression update 1/1 committed; exact-HEAD verification 0/1. Overall project estimate unchanged at 43–53% (central 48%, low confidence).
