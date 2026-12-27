@@ -1796,8 +1796,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// that is discovered later in this same Close call.
 	if reservationCleanupErr != nil && !wasCloseCallFromNext &&
 		it.inner == nil && it.candidateEquality == nil &&
-		it.terminalReservationErr == nil &&
-		childCleanupErr == nil && !it.completedEqualityCloseDiagnostic {
+		!it.completedEqualityCloseDiagnostic {
 		// A source attached at Close entry does not make the refund
 		// source-coupled if its Close completed in this same boundary. Once
 		// the source is detached, the still-pending standalone refund is an
