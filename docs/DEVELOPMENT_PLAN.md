@@ -30,8 +30,11 @@
 - [ ] Run the supplied wrapped-cause and nested-join regressions, the three contextual cleanup cases, adjacent validating-iterator cleanup tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
 - [ ] Reassess P10-3900 LocalGroup cleanup regressions and update their validation state only from local Go results.
 - [x] Static-review the aggregation path: joins remain component-wise, wrapper retries require matching leaf identity, and distinct recognized resource contexts remain separate.
-- Progress: 7/9 checkpoints (78%); production change and colocated regressions committed. Exact-HEAD Go execution and P10-3900 regression reassessment remain pending; no passing result claimed. CI ignored.
+- [x] Make leaf-cause equivalence safe for non-comparable custom error values by reusing the reflect-guarded identity helper before the existing message fallback; add a colocated slice-backed error regression covering equal and distinct messages.
+- Progress: 8/10 checkpoints (80%); production change and colocated regressions committed. Exact-HEAD Go execution and P10-3900 regression reassessment remain pending; no passing result claimed. CI ignored.
 - Latest production commit: `c0bc46288a240c72dd8a70d197b4122ef2dfc89b`.
+- Non-comparable error safety fix: `cfae142cc9333df3737594226cc20eab3c9efce9`.
+- Non-comparable error regression: `30af12bdf76f60a464e49db268b230abe9f6ba62`.
 - Wrapped-distinct-cause regression commit: `29f4c12854f9cea59b5fa24a4625715285f7fafe`.
 - Production commits: `fb6acd49b2d160bba9d183c361c906221c3843ce`, `89d0cd4965a09ccb9f5a413254225d8fba8cc70c`.
 - Validation environment note: this session has no repository checkout and cannot execute Go tests or gofmt locally; no test pass is claimed. CI is intentionally ignored.
