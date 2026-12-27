@@ -1,3 +1,14 @@
+## Continuation checkpoint — 2026-12-27 (Join retry snapshot audit and validation gate)
+
+- [x] Re-read the latest `main` Join Close implementation after the completed-history snapshot change. It captures `priorLeftPendingAttemptDiagnostic` and `priorLeftCompletedDiagnostic` before child cleanup; after Close it filters only the post-call completed view against the child's current attempt-only snapshot, removes cleanup-state probe noise, then merges the pre-call completed history back. The full pending handoff is not subtracted from durable history, avoiding loss of a permanent leaf Close error.
+- [x] Confirmed the related implementation and regression remain colocated in existing files: `runtime/table_join_stream.go`, `runtime/table_iterator.go`, and `runtime/table_join_group_reservation_handoff_test.go`. No new test file is warranted.
+- [x] Verified repository head before this checkpoint: `b05a45e676aea2c976b69a4868b6ba7ebb911a15`; the latest runtime implementation change in the reviewed range is `a55feab93a4a38b1fd30147f28fb54b578fe8365` (completed Join child history across cleanup retries). The intervening plan-only commits were reviewed; CI was not consulted.
+- [ ] Run the Join-focused tests listed above against this exact head, especially the combined permanent leaf diagnostic + refund failure case and the transient cleanup-state probe retry case. Confirm that pre-existing completed history survives, the failed attempt/probe is retired, and a new completing-retry diagnostic remains.
+- [ ] Resume the still-open GroupIncremental structural aggregation/type-check scratch investigation only after capturing exact-current-main test output. Keep the populated nested-row fixture; do not weaken it to an empty table. Verify temporary type-check reservations refund on success and failure.
+- [ ] Once focused regressions pass, run adjacent Group/Join/Distinct/Validator cleanup tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. Ignore CI results entirely.
+- Status: Join ownership logic has been source-audited, but no runtime behavior is claimed verified. The execution environment has Go 1.23.2 but no checkout; a fresh clone was attempted and failed because `github.com` DNS resolution is unavailable. No Go tests or gofmt were run.
+- Progress: P10-3938 remains 7/8 (88%); the final validation checkpoint is intentionally open.
+
 ## Continuation checkpoint — 2026-12-27 (current-main Close diagnostic handoff)
 
 - [x] Confirmed the latest committed source on `main` includes the compile correction in `localGroupStreamingIterator.Close` (commit `e6f19433`) and the contextual multi-`%w` retry-filter regression in the existing `runtime/table_join_group_reservation_handoff_test.go` (commit `a5c50c67`). No test files were added.
