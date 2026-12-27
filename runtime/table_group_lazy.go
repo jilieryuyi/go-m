@@ -1907,6 +1907,12 @@ func (it *localGroupStreamingIterator) Close() error {
 						// Probe panics are synthetic retry-boundary diagnostics,
 						// never completed child Close history.
 						completedChildDiagnostic = removeTableIteratorCleanupStateProbeError(completedChildDiagnostic)
+						// Preserve completed history that predates this retry. The
+						// full parent handoff can include the same permanent leaf
+						// cause together with retryable refund/probe diagnostics.
+						completedChildDiagnostic = appendTableIteratorCloseError(
+							completedChildDiagnostic, priorCompletedChildDiagnostic,
+						)
 						// Only the child's attempt-local snapshot can be stale inside
 						// its completed-diagnostic channel. priorDiagnostic also
 						// includes this LocalGroup's handoff, which may contain a
