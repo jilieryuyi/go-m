@@ -1362,8 +1362,8 @@ func (it *validatingTableIterator) finish(err error) error {
 		// handoff: the first explicit Close publishes the cleanup attempt made
 			// while Next unwound, and the following Close performs its retry.
 		// Cleanup-only EOF normally belongs to the fused owner; mirror its
-		// boundary only when a nested validator is the immediate fused child,
-		// because that nested validator has its own independent Close boundary.
+		// boundary when a nested validator is reachable through transparent
+		// deferred adapters, because that validator has its own Close boundary.
 		publishOuterHandoff := !cleanupOnly
 		if cleanupOnly {
 			switch child := it.inner.(type) {
