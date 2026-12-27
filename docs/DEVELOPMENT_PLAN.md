@@ -5367,3 +5367,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Fix only the confirmed ownership path; keep regressions in the existing Join and composition test files. Run focused tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` locally; CI remains ignored.
 - Progress: diagnostic coverage 4/4 (100%); root-cause attribution and production fixes remain open pending execution of the instrumented tests. Composition callsite coverage is now aligned with Join.
 - Validation: inspected current main source and test ownership paths; no local Go/gofmt execution or pass claim.
+
+## 2026-12-27 — P10-3938 follow-up: reconcile the latest reservation trace
+
+- [x] Parsed the latest `TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure` trace: the 128-byte token reserved at balance 318→446 remains charged; the later 128-byte token reserved at 1662→1790 is released at 2942→2814. The residual is therefore the earlier token, not the Validator index token shown in the owner snapshot.
+- [x] Confirmed the supplied trace does not contain `callsite=` on any event. Current `main` has `callsite` capture in `retainedByteReservation.Reserve` and both affected test formatters print `event.callsite`; this output is inconsistent with the current diagnostic test source and cannot be used to infer an allocation site. Treat this run as built from an older checkout/test binary or otherwise stale diagnostic source until reproduced from current `main`.
+- [x] Confirmed the current composition test formatter also prints `callsite=%s`; the supplied composition output is truncated before its EOF/release summary, so it does not establish which token survives EOF.
+- [ ] Sync the local checkout to current `main` (`53e6d05` or later), rebuild, and rerun the two focused tests. Verify that Reserve events include non-empty `callsite=` values before attempting any production ownership change.
+- [ ] Use the 318→446 token's callsite to identify its allocating function and missing owner; use the full composition EOF trace to identify any surviving temporary reservation. Keep regressions in the existing test files.
+- Progress: trace interpretation 2/2 (100%); root-cause attribution remains blocked by stale/missing callsite output and truncated composition logs. No production lifecycle change is justified by this run.
+- Validation: compared supplied output with current `main` source; no local Go test or gofmt execution performed. CI remains ignored.
