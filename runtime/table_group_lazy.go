@@ -583,10 +583,9 @@ type localGroupStreamingIterator struct {
 	// Reservation cleanup failures are retryable and must not become permanent
 	// terminal Next diagnostics after the retained token has been refunded.
 	terminalReservationErr error
-	// terminalReservationErrFromGroupCompletion distinguishes a refund
-	// failure already surfaced by clearActiveGroup from one first encountered
-	// by explicit Close. After recovery, the original cause remains available
-	// to parent diagnostic hooks; neither origin is replayed by direct Close.
+	// terminalReservationErrFromGroupCompletion marks a refund failure already
+	// surfaced by clearActiveGroup. After recovery, its original cause remains
+	// available to parent diagnostic hooks; it is not replayed by direct Close.
 	terminalReservationErrFromGroupCompletion bool
 	// Final EOF refunds are reported by Next and must not be replayed by direct Close.
 	terminalReservationErrFromFinalGroupCompletion bool
@@ -1376,10 +1375,9 @@ func (it *localGroupStreamingIterator) Close() error {
 		if err := it.retainedReservation.Release(); err == nil {
 			// A refund failure recorded while publishing a completed group is
 			// durable history for parent-cache reconciliation even when this
-			// retry repairs the token. A refund failure first encountered by an
-			// explicit Close is also durable for direct Close callers, but only
-			// when that caller-issued Close actually failed; Next-owned cleanup
-			// recovered by Close remains attempt-local.
+			// retry repairs the token. Source-coupled failures are classified
+			// separately after the source Close attempt below; other recovered
+			// refund history remains parent-only.
 			if it.terminalReservationErrFromGroupCompletion {
 				// Next already published the failed refund. Move that cause into
 				// the recovered-history channel before clearing the retryable
@@ -1397,15 +1395,16 @@ func (it *localGroupStreamingIterator) Close() error {
 			it.retainedReservation = nil
 			// The reservation token is now released, so no retryable refund
 			// work remains. A previously published terminal reservation failure
-			// is exposed through the recovered-reservation hook. A failure from an
-			// earlier explicit Close is replayed by the direct-Close marker below;
-			// a failure first encountered during Next-owned cleanup is not.
+			// is exposed through the recovered-reservation hook. Direct Close
+			// replay is decided separately from the source-coupled history flag
+			// after the source cleanup attempt; unrelated recovered history stays
+			// out of the direct result.
 			it.reservationReleaseErr = nil
 		} else {
 			// A retained reservation remains owned and retryable after a failed
-			// release. Preserve the first cleanup diagnostic as completed history
-			// for closed-Next reporting and parent-cache reconciliation, even if a
-			// later Close retry successfully returns the token.
+			// release. Preserve the first cleanup diagnostic for closed-Next
+			// reporting while ownership remains pending and for parent-cache
+			// reconciliation after a later Close retry returns the token.
 			reservationCleanupErr = fmt.Errorf("%w: group retained reservation release: %w", ErrTableRetainedResourceCleanup, err)
 			// Keep the diagnostic for direct Close/closed-Next callers, but
 			// distinguish it from completed child diagnostics. A parent may
