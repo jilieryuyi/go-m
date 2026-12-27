@@ -416,11 +416,20 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			state := groupState{keys: values, accumulators: make([]TableAccumulator, len(aggregations)), accountedAccumulatorBytes: make([]int64, len(aggregations))}
 			var declaredInitialBytes int64
 			maxInt64 := int64(^uint64(0) >> 1)
+			stats.addOperator("GroupIncremental", TableOperatorStats{Groups:1})
+			match = len(groups)
+			if len(groups) == cap(groups) {
+				grown := make([]groupState, len(groups), nextGroupCapacity)
+				copy(grown, groups)
+				groups = grown
+			}
+			groups = append(groups, state)
+			newGroupCreated = true
 			for i, aggregation := range aggregations {
 				declared := aggregation.InitialRetainedBytes
 				if declared > maxInt64-declaredInitialBytes { return nil, fmt.Errorf("incremental group accumulator reservation overflow") }
 				declaredInitialBytes += declared
-				state.accountedAccumulatorBytes[i] = declared
+				groups[match].accountedAccumulatorBytes[i] = declared
 			}
 			// Declared initial state is admitted before any factory can allocate
 			// it. Group descriptor, index entry, and all declared accumulator
@@ -435,17 +444,17 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			stats.addOperator("GroupIncremental", TableOperatorStats{GroupRetainedBytes:uint64(keyVectorBytes)})
 
 			for i, aggregation := range aggregations {
-				state.accumulators[i], err = invokeTableAccumulatorFactory(aggregation.NewAccumulator)
+				groups[match].accumulators[i], err = invokeTableAccumulatorFactory(aggregation.NewAccumulator)
 				if err != nil {
 					return nil, fmt.Errorf("group aggregation %q factory: %w", aggregation.Name, err)
 				}
-				if state.accumulators[i] == nil {
+				if groups[match].accumulators[i] == nil {
 					return nil, fmt.Errorf("group aggregation %q factory returned nil", aggregation.Name)
 				}
 				// Pointer accumulators represent owned mutable resources. A
 				// factory must return a fresh instance for every group/output;
 				// accepting an alias would mix group state and close it twice.
-				accumulatorValue := reflect.ValueOf(state.accumulators[i])
+				accumulatorValue := reflect.ValueOf(groups[match].accumulators[i])
 				switch accumulatorValue.Kind() {
 				case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Ptr, reflect.Slice, reflect.UnsafePointer:
 					if accumulatorValue.IsNil() {
@@ -455,7 +464,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 				if ownershipErr := ownership.claim(accumulatorValue); ownershipErr != nil {
 					return nil, fmt.Errorf("group aggregation %q factory: %w", aggregation.Name, ownershipErr)
 				}
-				createdAccumulators = append(createdAccumulators, state.accumulators[i])
+				createdAccumulators = append(createdAccumulators, groups[match].accumulators[i])
 				// Each accepted accumulator owns the current row before the next
 				// factory is invoked. This makes alias rejection deterministic:
 				// an earlier aggregation has completed its first Add, while the
@@ -463,14 +472,14 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 				if cancelErr := context.HostContext().Err(); cancelErr != nil {
 					return nil, cancelErr
 				}
-				if addErr := invokeTableAccumulatorAdd(state.accumulators[i], row, context); addErr != nil {
+				if addErr := invokeTableAccumulatorAdd(groups[match].accumulators[i], row, context); addErr != nil {
 					return nil, fmt.Errorf("Table.GroupIncremental row %d aggregation %q: %w", rowIndex, aggregation.Name, addErr)
 				}
 				stats.addOperator("GroupIncremental", TableOperatorStats{AccumulatorAdds: 1})
 				if cancelErr := context.HostContext().Err(); cancelErr != nil {
 					return nil, cancelErr
 				}
-				if memory, ok := state.accumulators[i].(TableAccumulatorMemory); ok {
+				if memory, ok := groups[match].accumulators[i].(TableAccumulatorMemory); ok {
 					retained, memoryErr := invokeTableAccumulatorRetainedBytes(memory)
 					if memoryErr != nil {
 						return nil, fmt.Errorf("Table.GroupIncremental aggregation %q retained-byte callback: %w", aggregation.Name, memoryErr)
@@ -489,19 +498,10 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 							return nil, reserveErr
 						}
 						stats.addOperator("GroupIncremental", TableOperatorStats{GroupAccumulatorBytes: uint64(retained)})
-						state.accountedAccumulatorBytes[i] = retained
+						groups[match].accountedAccumulatorBytes[i] = retained
 					}
 				}
 			}
-			stats.addOperator("GroupIncremental", TableOperatorStats{Groups:1})
-			match = len(groups)
-			if len(groups) == cap(groups) {
-				grown := make([]groupState, len(groups), nextGroupCapacity)
-				copy(grown, groups)
-				groups = grown
-			}
-			groups = append(groups, state)
-			newGroupCreated = true
 			if kind == GroupKindGlobal {
 				if canHash {
 					if len(bucket) == cap(bucket) {
