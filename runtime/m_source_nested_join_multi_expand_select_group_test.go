@@ -42,6 +42,66 @@ func TestMSourceNestedJoinMultiExpandSelectFilterGroupPipeline(t *testing.T) {
 	}
 }
 
+// TestMSourceNestedJoinMultiExpandStageBoundary isolates the first iterator
+// stage that rejects a nested table value. Keep this diagnostic beside the
+// end-to-end NestedJoin/Expand cases so schema regressions do not need another
+// test file or a speculative Close-path change.
+func TestMSourceNestedJoinMultiExpandStageBoundary(t *testing.T) {
+	prefix := `let
+		base = Table.FromRecords({[id = 1]}),
+		leftMatches = Table.FromRecords({[key = 1, value = "L1"], [key = 1, value = "L2"]}),
+		rightMatches = Table.FromRecords({[key = 1, value = "R1"], [key = 1, value = "R2"]}),
+		firstJoin = Table.NestedJoin(base, {"id"}, leftMatches, {"key"}, "leftRows", JoinKind.LeftOuter),
+		secondJoin = Table.NestedJoin(firstJoin, {"id"}, rightMatches, {"key"}, "rightRows", JoinKind.LeftOuter),
+		firstExpand = Table.ExpandTableColumn(secondJoin, "leftRows", {"value"}, {"leftValue"}),
+		secondExpand = Table.ExpandTableColumn(firstExpand, "rightRows", {"value"}, {"rightValue"})
+	`
+	stages := []struct {
+		name  string
+		expr  string
+	}{
+		{name: "second-join-nested-payloads", expr: "secondJoin"},
+		{name: "first-expand-retained-nested-payload", expr: "firstExpand"},
+		{name: "second-expand-final-rows", expr: "secondExpand"},
+	}
+	for _, stage := range stages {
+		t.Run(stage.name, func(t *testing.T) {
+			value := evalWithStandardLibrary(t, prefix+"in "+stage.expr)
+			table, ok := value.Table()
+			if !ok { t.Fatalf("%s kind=%v, want table", stage.name, value.Kind()) }
+			iterator, err := table.Iterate()
+			if err != nil { t.Fatalf("%s Iterate: %v", stage.name, err) }
+			defer func() { if err := iterator.Close(); err != nil { t.Errorf("%s Close: %v", stage.name, err) }()
+			ctx := NewEvaluationContext()
+			rows := 0
+			for {
+				row, hasRow, nextErr := iterator.Next(ctx)
+				if nextErr != nil { t.Fatalf("%s row %d Next: %v", stage.name, rows, nextErr) }
+				if !hasRow { break }
+				rows++
+				fields, fieldErr := row.FieldsWithContext(ctx)
+				if fieldErr != nil { t.Fatalf("%s row %d fields: %v", stage.name, rows-1, fieldErr) }
+				for _, field := range fields {
+					if field.Value.Kind() != KindTable { continue }
+					nested, valid := field.Value.Table()
+					if !valid { t.Fatalf("%s row %d column %q has invalid table value", stage.name, rows-1, field.Name) }
+					nestedIterator, openErr := nested.Iterate()
+					if openErr != nil { t.Fatalf("%s row %d column %q Iterate: %v", stage.name, rows-1, field.Name, openErr) }
+					nestedRows := 0
+					for {
+						_, nestedOK, nestedErr := nestedIterator.Next(ctx)
+						if nestedErr != nil { _ = nestedIterator.Close(); t.Fatalf("%s row %d column %q nested row %d Next: %v", stage.name, rows-1, field.Name, nestedRows, nestedErr) }
+						if !nestedOK { break }
+						nestedRows++
+					}
+					if closeErr := nestedIterator.Close(); closeErr != nil { t.Fatalf("%s row %d column %q Close: %v", stage.name, rows-1, field.Name, closeErr) }
+				}
+			}
+			if rows == 0 { t.Fatalf("%s emitted no rows", stage.name) }
+		})
+	}
+}
+
 func TestMSourceNestedJoinMultiExpandPreservesCrossProductAndStableOrder(t *testing.T) {
 	source := `let
 		base = Table.FromRecords({[id = 1]}),
