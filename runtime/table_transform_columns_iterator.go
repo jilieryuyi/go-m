@@ -94,7 +94,7 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 			if contextErr := context.HostContext().Err(); contextErr != nil {
 				return Value{}, false, contextErr
 			}
-			if isTransientEvaluationError(err) {
+			if isTransientTableIteratorError(err) {
 				return Value{}, false, err
 			}
 			return Value{}, false, it.finish(err)
@@ -162,7 +162,7 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 				return Value{}, false, contextErr
 			}
 			wrapped := fmt.Errorf("Table.TransformColumns row %d fields: %w", it.index, err)
-			if isTransientEvaluationError(err) {
+			if isTransientTableIteratorError(err) {
 				return Value{}, false, wrapped
 			}
 			return Value{}, false, it.finish(wrapped)
@@ -203,7 +203,7 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 				return Value{}, false, contextErr
 			}
 			wrapped := fmt.Errorf("Table.TransformColumns row %d column %q: %w", it.index, field.Name, err)
-			if isTransientEvaluationError(err) {
+			if isTransientTableIteratorError(err) {
 				return Value{}, false, wrapped
 			}
 			return Value{}, false, it.finish(wrapped)
@@ -243,7 +243,7 @@ func (it *transformColumnsTableIterator) Next(context *EvaluationContext) (resul
 				if contextErr := context.HostContext().Err(); contextErr != nil {
 					return Value{}, false, contextErr
 				}
-				if isTransientEvaluationError(typeErr) {
+				if isTransientTableIteratorError(typeErr) {
 					return Value{}, false, typeErr
 				}
 				return Value{}, false, it.finish(fmt.Errorf("Table.TransformColumns row %d column %q output validation: %w", it.index, name, typeErr))
@@ -318,7 +318,7 @@ func (it *transformColumnsTableIterator) fail(context *EvaluationContext, err er
 	if context != nil && context.HostContext().Err() != nil {
 		return context.HostContext().Err()
 	}
-	if isTransientEvaluationError(err) {
+	if isTransientTableIteratorError(err) {
 		return err
 	}
 	return it.finish(err)
