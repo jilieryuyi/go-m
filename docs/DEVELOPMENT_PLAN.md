@@ -1,3 +1,12 @@
+### P10-3831 — Advance nested LocalGroup retry after fused-owner handoff (2026-12-27)
+
+- [x] Record the latest user-provided local baseline: 265 failing tests; the retained visible regression is `TestGroupFilterProjectDistinctRetriesTransientSourceClose`. The first explicit root Close correctly reports the source cleanup error, but the next Close still returns `ErrTableRetainedResourceCleanup` while the source Close count remains 1.
+- [x] Trace the two caller-visible boundaries from the supplied validator snapshots: the outer validator first publishes the fused Distinct handoff (`fusedCloseHandoffPublished=true)); on the following caller Close it delegates into fused Close, but its generic descendant-marker clearing was blocked solely because a nested LocalGroup Next-close handoff was still detectable. Fused Close then consumed that LocalGroup marker as another skip boundary instead of reaching source Close attempt #2.
+- [x] Narrow the validator's retry-boundary clearing rule: preserve LocalGroup's marker on the first fused handoff publication, but when the fused handoff has already been published and the caller is now advancing that fused owner, clear the nested LocalGroup/validator one-shot provenance together before delegation. This avoids adding a third caller-visible Close boundary.
+- [x] Reuse existing coverage in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; no new test file or duplicate test was added. Source change committed on `main`: `3eaedbed2c2bf3a6ff0d8d52fddcad293df84d39`.
+- [ ] Run the transient source Close retry, repeated Close failures, source-Next-failure handoff, both fused nested-validator EOF orderings, adjacent LocalGroup cleanup tests, Runtime tests, and local full `go test ./... -json -timeout=300s`. Run gofmt as part of local validation; ignore CI.
+- Progress: 4/5 checkpoints (80%). Static ownership correction is committed; correctness and regression safety remain unverified until local test output is supplied.
+
 ### P10-3830 follow-up — Publish nested pending and Next-owned fused Close handoffs
 
 - [x] Nested cleanup-only EOF now publishes the fused owner's one-shot handoff when an immediate nested validator retains `pendingChildErr`, even if the leaf does not expose detectable Close-attempt provenance.
