@@ -213,6 +213,9 @@ func TestGroupAggregationTypeMismatchIsRejected(t *testing.T) {
 	if _, err := source.Group(NewEvaluationContext(), []string{"team"}, aggregation, GroupKindGlobal); !errors.Is(err, ErrTypeMismatch) {
 		t.Fatalf("materialized Group type error = %v", err)
 	}
+	// Exclude the blocking path above; the count below covers the two lazy
+	// execution paths and guards against replay during streaming type checks.
+	aggregationCalls = 0
 	for _, build := range []struct{name string; fn func() (*Table, error)}{
 		{"lazy", func() (*Table, error) { return source.GroupLazy([]string{"team"}, aggregation, GroupKindGlobal) }},
 		{"local-streaming", func() (*Table, error) { return source.GroupLocalStreaming([]string{"team"}, aggregation) }},
