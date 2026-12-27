@@ -1754,6 +1754,7 @@ func (it *localGroupStreamingIterator) Close() error {
 					priorPendingAttemptDiagnostic,
 				)
 				completedChildDiagnostic = removeTableIteratorCleanupStateProbeError(completedChildDiagnostic)
+				it.completedChildCloseErr = appendTableIteratorCloseError(it.completedChildCloseErr, completedChildDiagnostic)
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
 				// A cleanup-state probe panic makes this entire boundary
 				// retryable, even when a composed child cached a Close diagnostic
