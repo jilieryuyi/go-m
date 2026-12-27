@@ -1364,3 +1364,8 @@ Two targeted changes were made on main: (1) validating Close now wraps child pub
 ## 2026-12-27 — P10-3938: durable leaf Close diagnostic reconciliation
 
 Current-main source review isolated the third reported regression: LocalGroup's successful composed-child retry removed its entire prior pending handoff from the child's completed diagnostic channel. That handoff could include a durable leaf source Close error already cached by StreamJoin as well as a retryable sibling refund error. The reconciliation now removes only the child's attempt-local snapshot from the completed channel, while still clearing the full prior handoff from the LocalGroup parent cache. The first two reported failure shapes also have corresponding current-main context-label/reconciliation changes, but the provided log must be rerun against synchronized main. P10-3938 remains 7/8 (88%); no local tests or formatting were run, and no pass is claimed. CI ignored.
+
+
+## 2026-12-27 — P10-3938: follow-up corrections for the three reported failures
+
+Updated three ownership boundaries: Validator now contextualizes descendant published-row release before error de-duplication; LocalGroup excludes the synthetic cleanup-state probe panic from completed-child history after a successful retry; StreamJoin snapshots completed left-child Close diagnostics even while retaining the validator for an independent row refund. The three user-reported tests remain mandatory acceptance checks on the exact updated main HEAD. P10-3938 remains 7/8 (88%). No local Go tests or gofmt were run; CI ignored and no pass claimed.
