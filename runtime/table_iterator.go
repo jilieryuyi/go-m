@@ -2242,6 +2242,19 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 			}
 		}
 		completedChildClose := tableIteratorCompletedCloseDiagnostic(it.inner)
+		// A composed operator may retain its stable read failure in the
+		// completed-diagnostic view alongside the independent source Close
+		// failure. Remove only that stable operation cause before deciding
+		// whether Next consisted solely of a completed Close event; otherwise
+		// a read+Close aggregate is incorrectly classified as Close-only and
+		// explicit Close later suppresses the independent cleanup cause.
+		stableTerminalForCloseClassification := it.terminalErr
+		if stableTerminalForCloseClassification == nil {
+			stableTerminalForCloseClassification = tableIteratorStableTerminalError(it.inner)
+		}
+		completedChildClose = removeTableIteratorCloseCause(
+			completedChildClose, stableTerminalForCloseClassification,
+		)
 		// A composed operator can expose the same completed Close event through
 		// both its stable-terminal channel and its completed-Close channel. The
 		// presence of a stable terminal cause must not make that already-published
