@@ -3356,8 +3356,13 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 		// published through terminalErr so explicit Close can replay it.
 		// That terminal slot is not an independent source/read failure and
 		// must not be treated as LocalGroup's stable operation cause.
-		if it.terminalErrReportedToClose {
-			stable = removeTableIteratorCloseCause(stable, it.terminalErr)
+		if it.terminalErrReportedToClose && sameTableIteratorCloseCauses(stable, it.terminalErr) {
+			// Retire a pure completed-Close terminal result, but do not subtract
+			// an entire joined Next+Close aggregate after closeErr/pendingChildErr
+			// have already been removed. The remaining stable read cause is
+			// exactly what a semantic parent needs to separate operation failure
+			// from the independently completed child Close diagnostic.
+			stable = nil
 		}
 		return stable
 	case *conditionTableIterator:
