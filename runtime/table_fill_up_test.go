@@ -336,11 +336,12 @@ func TestTableFillUpReverseScratchBudgetTransfersOnRetry(t *testing.T) {
 	// the reverse carry-state plus per-row scratch peak. A 300-byte limit
 	// fails before the EOF probe and therefore tests row admission instead.
 	small := NewEvaluationContextWithLimits(nil, 10, 400)
-	if _, ok, err := iterator.Next(small); ok || !errors.Is(err, ErrEvaluationByteLimit) {
-		t.Fatalf("small-context Next = (ok=%v, err=%v), want reverse scratch budget failure", ok, err)
+	_, firstOK, firstErr := iterator.Next(small)
+	if firstOK || !errors.Is(firstErr, ErrEvaluationByteLimit) {
+		t.Fatalf("small-context Next = (ok=%v, err=%v), want reverse scratch budget failure", firstOK, firstErr)
 	}
 	if sourceIterator.index != 1 || sourceIterator.nextCalls != 2 || sourceIterator.closeCalls != 1 {
-		t.Logf("FillUp first budget failure: err=%v context-bytes=%d", err, small.BytesConsumed())
+		t.Logf("FillUp first budget failure: err=%v context-bytes=%d", firstErr, small.BytesConsumed())
 		var dump func(TableRowIterator, int)
 		dump = func(current TableRowIterator, depth int) {
 			if current == nil || depth > 12 { return }
