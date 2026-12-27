@@ -16649,3 +16649,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] **Validation:** P10-2327 must confirm the second explicit Close returns nil at source Next=1/Close=2. P10-2361 still reports one extra Probe and remains open; JoinGroup trace is still truncated/old-format in the supplied run. No Go test runner available through GitHub connection; CI ignored.
 - **Progress:** another precise P10-2327 replay path corrected; acceptance still pending.
 
+
+#### P10-2361 — duplicate cleanup-state Probe ownership trace (2026-12-28)
+
+- [x] Re-read the current `main` implementation and the existing `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` fixture. The validator now correctly skips its own probe when a LocalGroup semantic owner exists; the remaining `Close=2 probe=3` cannot be fixed by broadening that validator skip alone.
+- [x] Narrowed the remaining duplicate-probe candidates to LocalGroup's pre-retry descendant-state inspection (`tableIteratorCleanupPendingSafely(it.inner)` near the start of `localGroupStreamingIterator.Close`), the nested child's own Close/retention probe, and the subsequent parent retention check. The top-level preflight can traverse a composed cleanup-state chain and overlap with probes performed by the actual child Close.
+- [ ] **Next correction:** make one cleanup boundary's ownership-state observation reusable across the LocalGroup -> composed child -> leaf chain, or remove the redundant preflight only when the child Close owns that observation. Do not simply suppress all probes: the panic must still be surfaced once and ownership must remain retained.
+- [ ] **Validation:** rerun `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` and require source Close=2/Probe=2, then rerun P10-2327 and JoinGroup tests. No Go test runner is available through the GitHub connection; CI ignored.
+
