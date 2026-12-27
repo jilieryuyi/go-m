@@ -6848,3 +6848,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] Re-run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` to confirm the stable leaf error survives successful refund retry.
 - [ ] Continue tracing `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce`: the previous contextual-wrapper filtering was insufficient for the public Join validator handoff. Determine which owner is retaining the duplicated contextual aggregate before changing terminal-error classification.
 - Status: test budget boundary and LocalGroup diagnostic-channel classification committed; no local Go test execution available. P10-3938 remains 7/8 (88%); regressions remain open pending latest-checkout verification.
+
+
+### 2026-12-27 follow-up — Join retry-attempt classification
+
+- [x] Added Join's `closeCleanupErr` and `resourceCleanupErr` to its pending-attempt diagnostic channel. These fields represent retryable cleanup work and must be excluded from a parent's completed-history snapshot; omitting them caused nested Group -> Join retries to retain a failed equality cleanup as permanent history.
+- [x] When Join's terminal Next aggregate has already been reported, preserve the independently completed left-child Close diagnostic while retiring the aggregate. This keeps stable source Close history visible after a sibling reservation refund succeeds.
+- [ ] Re-run `TestGroupJoinGroupCleanupKeepsPartialSuccessAcrossLevels`, `TestGroupJoinGroupCleanupRetainsOwnershipAcrossRepeatedFailures`, and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`.
+- Status: diagnostic-channel fixes committed by static inspection; no local Go test execution available. P10-3938 remains 7/8 (88%).
