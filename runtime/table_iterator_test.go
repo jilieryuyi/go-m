@@ -433,7 +433,7 @@ func TestFusedDistinctEOFRetryReachesNestedValidatingSource(t *testing.T) {
 				t.Fatalf("outer child type=%T, want fused distinct iterator", outer.inner)
 			}
 			if !outer.skipChildCloseOnce {
-				t.Fatalf("outer validator failed to publish its EOF handoff: pendingChildErr=%v closeAttemptedFromNext=%t fusedHandoff=%t nested=%T", outer.pendingChildErr, outer.closeAttemptedFromNext, fusedHandoff(), fusedInner)
+				t.Fatalf("outer validator failed to publish its EOF handoff: outer=%#v fusedHandoff=%t nested=%#v", outer, fusedHandoff(), fusedInner)
 			}
 			if !fusedHandoff() {
 				t.Fatalf("fused owner failed to retain its EOF handoff before caller Close: outerPendingChildErr=%v nested=%T", outer.pendingChildErr, fusedInner)
