@@ -1680,7 +1680,9 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Identified the classification gap in `validatingTableIterator.finish`: when the child had already attempted Close during Next and exposed no stable read cause, the fallback assigned the returned concrete Close error to `terminalErr`. An outer Close could then filter that same error as a terminal cause, hiding the independent cleanup diagnostic.
 - [x] Changed the fallback to promote `err` to `terminalErr` only when no child Close-attempt provenance exists. A real stable child read/operation cause is still preserved when present.
 - [x] Reused the existing regression `TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure` in `runtime/table_group_filter_project_distinct_close_error_test.go`; no extra test file was added.
+- [x] Strengthened that regression to assert the public validating iterator does not cache the source Close failure as `terminalErr`; the existing final `Close()` assertion still requires the cleanup error to be propagated.
+- [x] Statically verified the provenance traversal from the public validator through fused Distinct to LocalGroup, and confirmed the LocalGroup stores completed source Close failures in `closeErr` while retaining Next-close provenance.
 - [ ] Run gofmt and the focused Group Filter/Project/Distinct terminal Close regression plus adjacent fused EOF/Close retry tests on the exact commit.
 - [ ] Run Runtime tests and `go test ./... -json -timeout=300s` locally; inspect remaining failures and update this plan. Ignore CI.
-- Progress: 4/6 checkpoints (67%). Production classification fix is committed; runtime verification is not available in this execution.
-- Production commit: `ef5b000294d7a1367c299df443c132a5960b85e9`.
+- Progress: 6/7 checkpoints (86%). Production classification fix and a direct regression assertion are committed; runtime verification is not available in this execution.
+- Production commit: `ef5b000294d7a1367c299df443c132a5960b85e9`; regression commit: `23224c11d0b261ef9a698dd8e29643b3f0676a7d`.
