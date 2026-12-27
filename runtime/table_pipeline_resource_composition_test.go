@@ -125,8 +125,9 @@ func TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets(t *testing.
 	// iterator's temporary working sets and owned rows must be gone at EOF,
 	// while that table-level schema charge remains unchanged.
 	if got := ctx.BytesConsumed(); got != wantRetainedSchemaBytes {
-		t.Fatalf("temporary bytes after composed pipeline EOF=%d, want only retained Expand schema bytes %d; pre-EOF owners=%s; post-EOF owners=%s",
-			got, wantRetainedSchemaBytes, preNextOwnerSnapshots, p10802CompositionReservationOwners(iterator))
+		t.Fatalf("temporary bytes after composed pipeline EOF=%d, want only retained Expand schema bytes %d; releases=%s; pre-EOF owners=%s; post-EOF owners=%s",
+			got, wantRetainedSchemaBytes, strings.Join(releaseEvents, " | "),
+			preNextOwnerSnapshots, p10802CompositionReservationOwners(iterator))
 	}
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 	if got := ctx.BytesConsumed(); got != wantRetainedSchemaBytes {
