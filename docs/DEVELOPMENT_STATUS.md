@@ -1691,3 +1691,11 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - FillUp fix `f6f8624cb8335b93e0fc98f886fe786ff31df4f2` also awaits focused validation.
 - Join log remains truncated before post-retry owner accounting; no accounting change made.
 - No local Go tests/gofmt/race/vet executed. CI ignored. P10-3938 remains 7/8 (88%); overall project estimate unchanged at 43–53% (central 48%, low confidence).
+
+
+## 2026-12-27 — Expand EOF and FillUp Close follow-up (unverified)
+
+- `9633aafbb3e0ed87b50cf5f25abfaa401a797662`: ExpandTableColumn now returns the first nested EOF Close diagnostic after a successful cleanup retry and safely treats a nil outer owner as EOF, preventing a nil-interface Next call.
+- `5498e12df40916ec962ec061ecaf527db6aa838e`: FillUp removes already-published completed `closeErr` causes from a later terminal Close retry result while retaining independent retry failures.
+- Join/Group remains open: the retry Close returns nil instead of the stable leaf Close diagnostic. Investigate completed-history classification; reservation accounting was not changed.
+- No local Go tests/gofmt/race/vet executed. CI ignored. P10-3938 remains 7/8 (88%); overall estimate 43–53%, central 48%, low confidence.
