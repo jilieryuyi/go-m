@@ -2550,6 +2550,9 @@ func (it *validatingTableIterator) Close() error {
 		// next public Close spend another boundary instead of reaching the
 		// retained source. Keep the fused marker intact for the following call.
 		it.fusedCloseHandoffPublished = true
+		// Consume the outer validator's own one-shot boundary now. The fused
+		// owner's independent marker remains set for the next public Close.
+		it.skipChildCloseOnce = false
 		diagnostic := tableIteratorDeferredCleanupDiagnostic(it.inner)
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 		diagnostic = appendTableIteratorCloseError(diagnostic, stateErr)
