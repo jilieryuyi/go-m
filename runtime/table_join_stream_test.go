@@ -148,9 +148,35 @@ func TestStreamJoinInitializationErrorIsStable(t *testing.T) {
 	iterator, err := joined.Iterate()
 	if err != nil { t.Fatal(err) }
 	defer iterator.Close()
+	logInitializationState := func(stage string) {
+		validator, ok := iterator.(*validatingTableIterator)
+		if !ok {
+			t.Logf("%s: iterator=%T", stage, iterator)
+			return
+		}
+		t.Logf("%s: validator inner=%T terminal=%T(%p) close=%T(%p) pending=%T(%p) closed-result=%T(%p)",
+			stage, validator.inner,
+			validator.terminalErr, validator.terminalErr,
+			validator.closeErr, validator.closeErr,
+			validator.pendingChildErr, validator.pendingChildErr,
+			validator.closedResultErr, validator.closedResultErr,
+		)
+		if join, ok := validator.inner.(*streamJoinIterator); ok {
+			t.Logf("%s: stream-join initialized=%t init-error=%T(%p) terminal=%T(%p) close=%T(%p) pending=%T(%p) closed-result=%T(%p) terminal-reported=%t",
+				stage, join.initialized,
+				join.initErr, join.initErr,
+				join.terminalErr, join.terminalErr,
+				join.closeErr, join.closeErr,
+				join.pendingChildErr, join.pendingChildErr,
+				join.closedResultErr, join.closedResultErr,
+				join.terminalErrReportedToClose,
+			)
+		}
+	}
 	var firstResult error
 	for attempt := 0; attempt < 2; attempt++ {
 		_, _, got := iterator.Next(NewEvaluationContext())
+		logInitializationState(fmt.Sprintf("after Next attempt %d (error=%T@%p)", attempt+1, got, got))
 		if !errors.Is(got, want) {
 			t.Fatalf("Next attempt %d error = %v; want original factory cause %v", attempt+1, got, want)
 		}
