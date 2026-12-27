@@ -1,3 +1,18 @@
+#### P10-3956ec — separate nested LocalGroup replay from read causes and consume wrapped FillUp EOF Close once
+
+- **Latest user-run full-suite result (2026-12-28):** 244 failures. The latest three include:
+  - TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce: public Next correctly reports FillUp's completed source Close failure, but explicit outer Join Close reports the same completed event again. The StreamJoin direct-history exception was too broad when StreamJoin is nested under a public validator.
+  - TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure: Next correctly contains the source read cause and pending cleanup marker, but the first explicit Close replays the read cause together with the pending cleanup diagnostic. The LocalGroup completed-history restore path retained the whole read+Close aggregate.
+  - The other 242 failures are not represented in the supplied recent-three excerpt and remain unclassified.
+- [x] **FillUp public boundary:** cleanup-only completed child Close results are now consumed by the enclosing validator regardless of whether the immediate child is StreamJoin. Direct StreamJoin callers still retain their own Close history because this change is limited to the validating wrapper's finish.
+- [x] **LocalGroup retry boundary:** when restoring completed LocalGroup history after explicit Close, subtract the stable terminal read cause captured before child detach. Keep only the independent cleanup diagnostic for the Close channel.
+- [ ] Re-run FillUp Join one-shot propagation and LocalGroup fused retry tests. Verify source Close call counts (FillUp 1/1, LocalGroup 1 then retry 2) and ensure the read error appears in Next but not in explicit Close.
+- [ ] Re-run the focused JoinGroup and StreamJoin tests, then the full Go suite and gofmt.
+- **Progress:** 2/4 checkpoints complete (50%) for this increment. Production commit: b12b290d.
+- **Validation:** no local Go checkout/test runner is available in this session. No Go test or gofmt pass is claimed. Latest user-provided suite remains failed (244 cases); CI ignored.
+
+---
+
 #### P10-3956eb — preserve mixed probe terminal/Close causes through transparent filters
 
 - **Latest user-run full-suite result (2026-12-28):** still 245 failures; the same three diagnostics remain. This report was produced before the latest commits below.
