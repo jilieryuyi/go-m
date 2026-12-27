@@ -75,7 +75,10 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 			it.pendingOuter = NullValue()
 			it.pendingOuterState = "nested EOF reservation retry"
 		}
-		if it.nested != nil {
+		// A nested cursor may be detached by EOF Close after it has
+		// committed a final row to this owner. The accepted row remains
+		// publishable even though the cursor itself is now nil.
+		if it.nested != nil || it.hasPendingNestedRow {
 			if !it.hasPendingNestedRow {
 				nestedRow, ok, err := invokeTableIteratorNextOwned(it.nested, ctx)
 				if err != nil {
