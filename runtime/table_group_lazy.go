@@ -274,12 +274,6 @@ func (it *groupLazyIterator) Close() error {
 	if it.inner != nil {
 		childCloseErr := invokeTableIteratorClose(it.inner)
 		pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, childCloseErr)
-		if errors.Is(stateErr, errTableIteratorCleanupStateProbePanicked) {
-			// This post-Close probe is part of the current Close boundary.
-			// Preserve it independently so completed-history filtering cannot
-			// erase it alongside the leaf's completed Close diagnostic.
-			descendantCleanupStateErr = appendTableIteratorCloseError(descendantCleanupStateErr, stateErr)
-		}
 		if pending {
 			// A nil Close result does not prove that a child with an explicit
 			// cleanup-state contract has relinquished its resources. Keep the
@@ -361,12 +355,6 @@ func (it *groupLazyIterator) Close() error {
 			it.inner = nil
 		}
 	}
-	// A cleanup-state probe can fail before or after the descendant Close
-	// callback. Keep that boundary diagnostic even when the callback completed
-	// ownership and the ordinary child handoff branch therefore did not run.
-	// appendTableIteratorCloseError deduplicates it when the pending branch has
-	// already included the same probe failure.
-	childCleanupErr = appendTableIteratorCloseError(childCleanupErr, descendantCleanupStateErr)
 	// Retain the exact source iterator while initialization is retryable; Close
 	// is the terminal ownership boundary and must drain it before dropping refs.
 	if it.sourceIterator != nil {
