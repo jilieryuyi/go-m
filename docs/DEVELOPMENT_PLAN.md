@@ -7,6 +7,8 @@
 - [x] Keep regression tests colocated in `runtime/table_group_close_error_retry_test.go`; no new test file.
 - [ ] Run the three supplied regressions, adjacent Group/LocalGroup cleanup retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
 - Progress: 5/6 checkpoints (83%); production fixes committed to main. Exact-HEAD local Go validation remains pending; no passing result claimed. CI ignored.
+- Follow-up exact-main review after P10-3903 commits: confirmed GroupLazy's successful child retry transfers the previously published pending diagnostic into durable `closeErr`, LocalGroup does the same before detaching its child, and the pre-initialization closed-Next path checks host-context cancellation before synthesizing the closed-before-initialization error. Latest reviewed main HEAD: `51f6fc6faced95a4cde28abae8f260da44acb8a7`.
+- Validation retry: local Go 1.23.2 is available, but `git clone https://github.com/jilieryuyi/go-m.git` still fails because this execution environment cannot resolve `github.com`; the targeted regressions and broader Go suites therefore remain unexecuted. No test pass claimed; CI ignored.
 - Production commits: `f41b90f0894d1686673cb9ff6a089221c5d91562` (GroupLazy diagnostic retention and cancellation precedence), `de8665396acc98b010b74f09e66912f3064a894a` (LocalGroup diagnostic retention).
 
 ### P10-3902 — Keep recovered Group refund history out of successful Close retries (2026-12-27)
