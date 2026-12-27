@@ -617,9 +617,21 @@ func validateColumnValueStructure(value Value, target semantic.Type, context *Ev
 	}
 	const maxStructuralDepth = 4096
 	const initialStructuralStackCapacity = 16
+	reservation := newRetainedByteReservation(context)
+	defer func() {
+		if cleanupErr := reservation.Release(); cleanupErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("structural validation scratch release: %w", cleanupErr))
+		}
+	}()
+	reserveScratch := func(bytes int64, operation string) error {
+		if err := reservation.Reserve(bytes); err != nil {
+			return fmt.Errorf("%s: %w", operation, err)
+		}
+		return nil
+	}
 	stack := make([]structuralValidationFrame, 0, initialStructuralStackCapacity)
-	if err := context.consumeBytes(int64(cap(stack)) * int64(unsafe.Sizeof(structuralValidationFrame{}))); err != nil {
-		return fmt.Errorf("structural validation stack: %w", err)
+	if err := reserveScratch(int64(cap(stack))*int64(unsafe.Sizeof(structuralValidationFrame{})), "structural validation stack"); err != nil {
+		return err
 	}
 	pushFrame := func(frame structuralValidationFrame) error {
 		if len(stack) == cap(stack) {
@@ -628,7 +640,7 @@ func validateColumnValueStructure(value Value, target semantic.Type, context *Ev
 				newCapacity = initialStructuralStackCapacity
 			}
 			delta := int64(newCapacity-cap(stack)) * int64(unsafe.Sizeof(structuralValidationFrame{}))
-			if err := context.consumeBytes(delta); err != nil {
+			if err := reservation.Reserve(delta); err != nil {
 				return fmt.Errorf("structural validation stack: %w", err)
 			}
 			grown := make([]structuralValidationFrame, len(stack), newCapacity)
@@ -667,7 +679,7 @@ func validateColumnValueStructure(value Value, target semantic.Type, context *Ev
 		if top.depth > maxStructuralDepth {
 			return fmt.Errorf("structural type nesting exceeds maximum depth %d at %s: %w", maxStructuralDepth, top.path, ErrTypeMismatch)
 		}
-		if err := context.consumeBytes(32); err != nil {
+		if err := reservation.Reserve(32); err != nil {
 			return fmt.Errorf("structural validation at %s: %w", top.path, err)
 		}
 
@@ -782,7 +794,7 @@ func validateColumnValueStructure(value Value, target semantic.Type, context *Ev
 					}
 					actualFields = fields
 				}
-				if err := context.consumeBytes(int64(len(actualFields)) * int64(unsafe.Sizeof(RecordField{}))); err != nil {
+				if err := reservation.Reserve(int64(len(actualFields)) * int64(unsafe.Sizeof(RecordField{}))); err != nil {
 					return fmt.Errorf("%s record fields: %w", top.path, err)
 				}
 				for _, actual := range actualFields {
@@ -798,7 +810,7 @@ func validateColumnValueStructure(value Value, target semantic.Type, context *Ev
 					}
 				}
 			}
-			if err := context.consumeBytes(int64(len(top.target.Fields)) * int64(unsafe.Sizeof(structuralValidationChild{}))); err != nil {
+			if err := reservation.Reserve(int64(len(top.target.Fields)) * int64(unsafe.Sizeof(structuralValidationChild{}))); err != nil {
 				return fmt.Errorf("%s expected fields: %w", top.path, err)
 			}
 			children := make([]structuralValidationChild, 0, len(top.target.Fields))
