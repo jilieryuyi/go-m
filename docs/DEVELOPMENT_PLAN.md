@@ -1,3 +1,13 @@
+#### P10-3956f9 — correct probe-panic ownership scope
+
+- [x] **Regression report:** the latest build stopped before running tests because `groupLazyIterator.Close` referenced `descendantCleanupStateErr` outside its declaration scope at two locations.
+- [x] **Root cause:** the prior probe-panic preservation hunk was applied to the similarly shaped `groupLazyIterator.Close` block instead of being limited to `localGroupStreamingIterator.Close`, where the variable is declared and the descendant handoff logic exists.
+- [x] **Correction:** remove the misplaced capture and merge from `groupLazyIterator.Close`. Keep the probe capture/re-append logic in the LocalGroup Close implementation, where its state is scoped and consumed.
+- [ ] **Validation:** rerun `go test ./runtime -count=1` and `go test ./... -json -timeout=300s`. The previous report is a compile failure; no test pass is claimed.
+- **Progress:** compile-scope correction committed; validation pending.
+
+---
+
 #### P10-3956f8 — keep wrapped cancellation retryable across iterator layers
 
 - [x] **Regression report:** two TransformColumns retry tests successfully publish their pending row but then replay the first cell callback's `context.Canceled` at EOF; RemoveLastN likewise resumes after a transient source error but returns `context.Canceled` at terminal Next.
