@@ -1,3 +1,12 @@
+## 2026-12-27 — P10-3939: NestedJoin multi-expand type mismatch isolation
+
+- Recorded the latest local baseline: 89 failing tests; `go test ./... -json -timeout=300s` exceeded 5m15s. CI results are intentionally ignored.
+- Classified the three visible regressions: (1) multi-stage NestedJoin/Expand produces `M value type mismatch` at `Table.ToRows`, (2) the cross-product expansion path returns an outer iterator type mismatch during cleanup, and (3) one cancelled Expand consumer appears to poison a sibling consumer.
+- Confirmed the existing cases are already grouped in `runtime/m_source_nested_join_multi_expand_select_group_test.go`; no additional test file is needed at this stage.
+- Audited the current ExpandTableColumn reservation-transfer traversal: both outer and nested child iterators and all three retained row owners are traversed. This is not sufficient to identify the initial type mismatch, so no speculative production edit was made.
+- **Progress: 2/5 checkpoints (40%).** Failure classification and lifecycle-path audit complete; first-failure tracing, narrow production correction, and local verification remain pending.
+- Next: trace the first failing value/schema conformance boundary in NestedJoin → nested table iterator → ExpandTableColumn before touching Close aggregation. Keep independent cursor/cancellation and retry semantics intact.
+
 ## 2026-12-27 — P10-3882: LocalGroup test observer scope correction
 
 - Moved `releaseObservationsSnapshot` and its observer state from the single reservation-release regression into the concurrent source/reservation cleanup regression that consumes the snapshot. This resolves both compiler errors as a matched scope correction rather than deleting the useful diagnostic.
