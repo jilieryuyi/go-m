@@ -2348,7 +2348,12 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 				if it.pendingChildErr == nil {
 					it.pendingChildErr = tableIteratorDeferredCleanupError{}
 				}
-				return err
+				// This branch publishes a Next-owned handoff without entering
+				// the fused Close chain again. Include the semantic owner's
+				// concrete completed Close diagnostic in the same public Next
+				// result; the retained-resource marker alone loses the source
+				// cleanup cause that the next explicit Close must retry.
+				return joinTableIteratorCloseErrors(err, it.pendingChildErr)
 			}
 		}
 	}
