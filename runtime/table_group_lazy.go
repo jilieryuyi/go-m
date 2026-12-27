@@ -898,6 +898,22 @@ func (it *localGroupStreamingIterator) prepareGroupResult(context *EvaluationCon
 			restoreCompletion()
 		}
 		if err := context.HostContext().Err(); err != nil { return err }
+		// LocalGroup publishes its rows through a streaming iterator. Validate
+		// the callback result against the declared aggregation type before
+		// committing it to the output record, rather than relying exclusively
+		// on the outer table materializer to normalize the completed row.
+		// Keep the successful callback value in its retry checkpoint while
+		// type validation runs so a transient validation failure never invokes
+		// user aggregation code a second time.
+		if aggregation.Type != nil {
+			matches, typeErr := valueMatchesType(it.pendingAggregationValue, *aggregation.Type, context)
+			if typeErr != nil {
+				return fmt.Errorf("Table.Group group %d aggregation %q: %w", it.groupIndex, aggregation.Name, typeErr)
+			}
+			if !matches {
+				return fmt.Errorf("Table.Group group %d aggregation %q: value does not conform to %s: %w", it.groupIndex, aggregation.Name, aggregation.Type.String(), ErrTypeMismatch)
+			}
+		}
 		it.aggregationFields = append(it.aggregationFields, RecordField{Name:aggregation.Name, Value:it.pendingAggregationValue})
 		it.pendingAggregationValue = Value{}
 		it.hasPendingAggregationValue = false
