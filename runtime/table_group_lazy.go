@@ -2056,9 +2056,14 @@ func (it *localGroupStreamingIterator) Close() error {
 			// can also contain a permanent leaf Close diagnostic that was
 			// deliberately preserved when ownership completed; subtracting the
 			// whole handoff here would erase that history after the retry.
-			it.closeErr = removeTableIteratorRetryAttemptCause(
-				it.closeErr, priorPendingAttemptDiagnostic,
-			)
+			// GroupLazy reconciles its first failed Close and completing
+			// retry into its own completed-history channel. Do not subtract that
+			// same first failure again from LocalGroup's durable copy.
+			if _, childOwnsRetryHistory := it.inner.(*groupLazyIterator); !childOwnsRetryHistory {
+				it.closeErr = removeTableIteratorRetryAttemptCause(
+					it.closeErr, priorPendingAttemptDiagnostic,
+				)
+			}
 			it.closeErr = removeTableIteratorCloseCause(
 				it.closeErr, tableIteratorDeferredCleanupError{},
 			)
