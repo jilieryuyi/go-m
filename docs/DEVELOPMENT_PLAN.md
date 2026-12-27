@@ -4754,3 +4754,15 @@ P10-3888 one-shot reporting refinement:
 - Implementation commits: `361f78a16bd973cd84652f4539bba0ba3ea41312`, `614bc695ff86a123574bbddea66b50a6bbd94165`.
 - Test files reused: `runtime/table_group_lazy_test.go`, `runtime/table_join_distinct_group_budget_transfer_test.go`, `runtime/table_join_distinct_group_cancel_retry_test.go`; no new test file created.
 - Constraint: CI results are explicitly excluded from acceptance evidence.
+
+### P10-3920 — Preserve Join completed Close diagnostics and reconcile LocalGroup handoffs (2026-12-27)
+
+- [x] Re-check the unchanged three regressions after P10-3919. The repeated failures show the previous snapshot was incomplete: LocalGroup's `pendingChildErr` also contains cleanup-state probe errors generated at the parent boundary, while `tableIteratorPendingCloseAttemptDiagnostic` only sees descendant-owned fields.
+- [x] Update both LocalGroup successful-completion paths to reconcile the union of the previous parent handoff (`priorPendingChildErr`) and the descendant-owned attempt snapshot. This removes stale source Close errors and transient cleanup-state probe panics from the prior attempt before preserving the current attempt's result.
+- [x] Extend `tableIteratorPendingCloseDiagnostic` for `streamJoinIterator` to include `closeCleanupErr` as well as `pendingChildErr` and its left subtree. This exposes a completed leaf Close diagnostic that was previously hidden when the Join had already detached its retryable child.
+- [ ] Verify the three reported focused regressions, including the expected stable leaf retry diagnostic, and adjacent Join/Distinct/Group cleanup tests on local Go.
+- [ ] Run `go test ./runtime`, then full local `go test ./... -json -timeout=300s`; ignore CI results.
+- Progress: 3/5 checkpoints (60%); implementation committed, but formatting and local test verification remain outstanding. No test pass claimed.
+- Implementation commits: `a2e40bee5d53097e32b8429e515cf00a35d0c84d`, `7441b4856508229aef178d8a6af813acc606066d`.
+- Test files reused: `runtime/table_group_lazy_test.go`, `runtime/table_join_distinct_group_budget_transfer_test.go`, `runtime/table_join_distinct_group_cancel_retry_test.go`; no new test file created.
+- Constraint: CI results are explicitly excluded from acceptance evidence.
