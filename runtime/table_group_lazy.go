@@ -720,6 +720,7 @@ type localGroupStreamingIterator struct {
 	reservationReleaseHistoryErr error
 	reservationReleaseEverFailed  bool
 	reservationRecoveryDiagnosticRequired bool
+	reservationCandidateKeyHistoryRequired bool
 	// A reservation failure discovered by a direct Close with no source or
 	// Equality cleanup owner remains a stable direct-Close diagnostic after
 	// the token is recovered. Refunds overlapping an attached owner instead
@@ -782,6 +783,7 @@ func (it *localGroupStreamingIterator) releaseCandidateKeyReservation() error {
 			// returned to the caller.
 			it.reservationReleaseEverFailed = true
 			it.reservationRecoveryDiagnosticRequired = true
+			it.reservationCandidateKeyHistoryRequired = true
 			it.reservationReleaseHistoryErr = appendTableIteratorCloseError(it.reservationReleaseHistoryErr, cleanupErr)
 			return cleanupErr
 		}
@@ -1909,7 +1911,7 @@ func (it *localGroupStreamingIterator) Close() error {
 		recoveredSourceReservationErr = it.reservationReleaseHistoryErr
 	}
 	var recoveredDirectCloseErr error
-	if it.reservationRecoveryDiagnosticRequired && it.retainedReservation == nil && it.inner == nil {
+	if (it.reservationRecoveryDiagnosticRequired || it.reservationCandidateKeyHistoryRequired) && it.retainedReservation == nil && it.inner == nil {
 		// A refund failure published by Next (for example, candidate-key
 		// release) remains a stable diagnostic after its token is repaired,
 		// even when the source completes during the subsequent Close.
