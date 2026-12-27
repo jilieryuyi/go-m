@@ -1638,7 +1638,7 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 		// child's durable completed-close history. Some composed wrappers
 		// finish cleanup with a nil retry result while retaining an independent
 		// Close diagnostic in their durable diagnostic channel.
-		*closeErr = removeTableIteratorRetryAttemptCause(*closeErr, priorPendingDiagnostic)
+		*closeErr = removeTableIteratorRetryAttemptCause(*closeErr, priorPendingAttemptOnly)
 		completedDiagnostic := tableIteratorCompletedCloseDiagnostic(child)
 		// A wrapper may have copied a failed in-flight Close attempt or the
 		// synthetic cleanup-state probe panic into its durable view while the
@@ -1686,11 +1686,16 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 	}
 	*inner = nil
 	completedErr := joinTableIteratorCloseErrors(
-		removeTableIteratorRetryAttemptCause(err, priorPendingDiagnostic),
-		removeTableIteratorRetryAttemptCause(stateErr, priorPendingDiagnostic),
+		removeTableIteratorRetryAttemptCause(err, priorPendingAttemptOnly),
+		removeTableIteratorRetryAttemptCause(stateErr, priorPendingAttemptOnly),
 	)
 	completedErr = removeTableIteratorCleanupStateProbeError(completedErr)
-	*closeErr = removeTableIteratorRetryAttemptCause(*closeErr, priorPendingDiagnostic)
+	completedDiagnostic := tableIteratorCompletedCloseDiagnostic(child)
+	completedDiagnostic = removeTableIteratorRetryAttemptCause(completedDiagnostic, priorPendingAttemptOnly)
+	completedDiagnostic = removeTableIteratorCleanupStateProbeError(completedDiagnostic)
+	completedErr = appendTableIteratorCloseError(completedErr, completedDiagnostic)
+	completedErr = appendTableIteratorCloseError(completedErr, priorCompletedDiagnostic)
+	*closeErr = removeTableIteratorRetryAttemptCause(*closeErr, priorPendingAttemptOnly)
 	*closeErr = removeTableIteratorCleanupStateProbeError(*closeErr)
 	*closeErr = appendTableIteratorCloseError(*closeErr, completedErr)
 	// Apply recovered-child filtering in the shared close primitive, not
