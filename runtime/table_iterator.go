@@ -2226,6 +2226,13 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		stableOperationAtFinish = removeTableIteratorCloseCause(
 			it.lastInnerNextErr, knownPendingClose,
 		)
+		// The immediate child may expose only a synthetic cleanup handoff,
+		// while a semantic LocalGroup owner retains the actual source/read
+		// failure. Do not mistake that marker for a stable operation cause:
+		// doing so suppresses the semantic-owner fallback below.
+		if isOnlyTableIteratorCleanupHandoffError(stableOperationAtFinish) {
+			stableOperationAtFinish = nil
+		}
 	}
 	// A fused Group -> Filter -> Project -> Distinct iterator can expose only
 	// a synthetic cleanup-only result through its immediate Next call while
