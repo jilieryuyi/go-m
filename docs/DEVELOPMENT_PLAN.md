@@ -5506,3 +5506,15 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run gofmt and focused/runtime/full tests, race, and vet on the exact HEAD when local Go execution is available. CI ignored; no pass claimed.
 - P10-3938 remains 7/8 (88%) until execution-based acceptance. Validation in this turn is source inspection and GitHub commits only.
 - Implementation commits: `dc00e9207cc4adcb2111d292479c006733d72c5c`, `8aa439a065029cb7b1df6141a46c20fad4d9a3da`, `3746dd69966c92318cc8ce8bf9856c39e1e96df5`.
+
+
+## 2026-12-27 — P10-3938 follow-up: sanitize parent retry handoffs
+
+- [x] Attempt-only diagnostic extraction now removes synthetic cleanup-state probe panics before they propagate to another owner. Probe failures remain visible on the Close boundary that observed them, but are not treated as child Close failures or retained in later retry snapshots.
+- [x] LocalGroup now subtracts completed child history from its previous aggregate handoff before using that handoff as the retry-removal set. This keeps a completed StreamJoin leaf Close diagnostic out of the retryable refund snapshot, so a successful refund retry cannot erase it.
+- [x] When a direct GroupLazy child explicitly reports pending after a concrete Close failure and its completing retry returns another concrete error, LocalGroup also retains the earlier concrete handoff at its own durable boundary. Synthetic deferred markers and cleanup-state probe panics are excluded.
+- [ ] Re-run the three regressions from the latest report plus `TestValidatingIteratorClosePreservesIndependentRowReleaseErrors`; inspect source Close call counts, all reservation-owner balances, and exact diagnostic multiplicity.
+- [ ] Run gofmt, focused tests, `go test ./runtime`, `go test ./... -json -timeout=300s`, race, and vet on this exact HEAD. CI ignored; no pass claimed.
+- P10-3938 remains 7/8 (88%) until execution-based acceptance.
+- Implementation commits: `e9cfb02bb8c873ef408bb1ebe27a0aec1d7037cd`, `bd2531696ef8431c14a02b3247e5d515c1e446f7`.
+- Validation: source inspection only. Local Go binary exists, but no checkout is mounted and cloning failed because github.com DNS resolution is unavailable.
