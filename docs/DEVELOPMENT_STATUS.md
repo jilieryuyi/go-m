@@ -818,3 +818,14 @@ Updated the collector for Filter, Project/Filter, Filter/Project, fused Filter, 
 P10-3865 progress: 4/5 (80%). Commit is on `main`; gofmt, focused tests, Runtime tests, and the full suite have not been executed in this environment. CI remains ignored; no test pass is claimed.
 
 
+
+## 2026-12-27 — P10-3874: Keep recovered LocalGroup refund history parent-only
+
+- Latest supplied local report: 263 failing tests. The three retained failures all include `prior group retained reservation release recovered` after the retained reservation has already been refunded.
+- Root cause: LocalGroup.Close appended a historical parent-cache recovery marker to its direct return value under completed-group, completed-Equality, or explicit-Close provenance gates. This incorrectly turned a successful refund retry into a current cleanup failure.
+- Removed the recovered-reservation marker from direct Close results. Pending refund failures remain attempt-local and visible; completed child/Equality diagnostics remain in their existing durable channel; repaired refund history remains available through `tableIteratorRecoveredReservationCloseDiagnostic` and related parent hooks.
+- Updated source comments to make the ownership boundary explicit. No tests were weakened and no new test files were created.
+- Commits: `bcad9046fa5ac98eaaf15a7c43aeb7ec5d33acad`, `f882f44042f94423ce9686decb9b7fbd83376225`.
+- Validation: local Go commands were not executable in this GitHub editing environment. No pass claimed. CI ignored.
+- P10-3874: 4/6 checkpoints (67%); exact-main local validation outstanding.
+
