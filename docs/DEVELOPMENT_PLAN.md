@@ -1,3 +1,13 @@
+# 2026-12-28 follow-up — localize ExpandTable value type mismatch
+
+- [x] **P10-3940o / Confirm failure is inside the independent lazy ExpandTable cursor** — The latest current-main run fails in `NestedJoin ExpandTable probe Next` before eager materialization. The two nested-list reservation tests fail at the same `expandTableColumnIterator` boundary. This rules out the earlier eager-only hypothesis; the previous optional-absence fix is not sufficient to resolve this shared failure.
+- [x] **P10-3940p / Add operation context to raw ExpandTable field-evaluation errors** — Added distinct error context around source-column lookup, outer-row field materialization, and selected nested-row field lookup. This preserves `errors.Is`/`errors.As` behavior while identifying which field boundary emits the bare `M value type mismatch`.
+- [ ] **P10-3940q / Re-run the three focused tests on current main and fix the first localized mismatch** — Awaiting user-side Go output. Do not alter type acceptance or reservation accounting until the new contextual error identifies the failing operation.
+- **Diagnostic commit:** `b18f63b9165042dc712f344e85745587461fb190`.
+- **Current main before this plan update:** `b18f63b9165042dc712f344e85745587461fb190`.
+- **CI ignored; no local test pass claimed.**
+
+---
 # 2026-12-28 follow-up — preserve sparse optional rows in NestedJoin payload tables
 
 - [x] **P10-3940m / Stop re-normalizing already validated right-side rows when constructing NestedJoin payload tables** — Both ordinary left-side matches and synthesized right-only matches now use `newTableAdoptingRowsWithContext` after `nestedJoinRowsRestoreOptionalAbsence`. The right input has already passed its validating iterator; adopting its detached rows preserves omitted optional/non-nullable members instead of eagerly converting omission to explicit NULL, which a later iterator would reject against the non-nullable field type.
