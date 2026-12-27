@@ -1,3 +1,11 @@
+### P10-3845 — Preserve nested validator EOF retry boundaries (2026-12-27)
+
+- [x] Trace the nil-but-pending nested-validator regression: the fused child directly owns a nested `validatingTableIterator`, whose Next-triggered skip marker represents a separate public Close boundary.
+- [x] Identify why P10-3844's eager descendant clearing is wrong for this shape: it erases the nested validator's marker, causing the first outer Close to invoke the leaf Close again and return nil instead of surfacing the retained diagnostic.
+- [x] Update both fused-order branches to preserve the direct nested validator marker on the first cleanup-only EOF Close, while retaining descendant clearing for non-nested paths such as LocalGroup. Commit: `a4743c6e293c4edb13d5633696ce1ab4aa2bd085`.
+- [ ] Run both `TestFusedDistinctEOFRetryReachesNestedValidatingSource` subtests, `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF`, and `TestGroupFilterProjectDistinctPropagatesExplicitCloseFailure`; then run P10-2323–P10-2327, Runtime package tests, and full local Go tests. Ignore CI.
+- Progress: 3/4 checkpoints (75%). The boundary distinction is corrected by static trace; runtime behavior remains unverified.
+
 ### P10-3844 — Match both retained cleanup-only EOF diagnostic shapes (2026-12-27)
 
 - [x] Reinspect the P10-3843 predicate against both EOF production paths in the fused iterators. When a child returns a cleanup-only error from Next, the fused owner retains the returned `joinCleanupOnlyError`; when EOF is clean but cleanup state remains pending, it synthesizes and retains `tableIteratorDeferredCleanupError`.
