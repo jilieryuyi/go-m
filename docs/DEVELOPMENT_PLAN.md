@@ -5297,3 +5297,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] Re-run the two focused tests after syncing the local checkout to latest main; only then use the Release event list to determine whether Join's 128-byte token was released and which composition tokens survive EOF.
 - No production code changed; no tests/gofmt executed here. CI ignored. P10-3938 remains 7/8 (88%).
 - Diagnostic commits: `93085dfacb9837a121c9c3d3bd7adf0941862dcb`, `2690a988b6094ef8f1ea8fc9caa2e8a4118199de`.
+
+
+## 2026-12-27 — reservation lifecycle trace
+
+- [x] Extend the existing context-filtered reservation observer to record successful `Reserve`, `Detach`, and final `Release` operations with token identity and context budget snapshots.
+- [x] Include the operation name in both Join and Expand/Unpivot/Combine failure traces. Detach snapshots explicitly show that ownership was relinquished without refunding the aggregate context balance.
+- [ ] Re-run the two focused tests on the latest main. Reconcile every token by address; for Join, identify the 128-byte token's last lifecycle event; for composition, sum active token balances and distinguish the intentionally detached Expand schema from temporary reservations.
+- No production iterator behavior changed. This is diagnostic instrumentation only. No local test or gofmt execution here; CI ignored. P10-3938 remains 7/8 (88%).
+- Commits: `10b0da146d2143872340785c7bcf48a1d8bf9cc6`, `b43080f021b2574659e7f1b58d219a615c5eda77`, `cd73811e3dff2438df5a8bc6e2050b29d72e10ff`, `05c42b6f343de3d8d253297f0ee59fcf01266d7b`.
