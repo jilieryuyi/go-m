@@ -1,3 +1,16 @@
+## Continuation checkpoint — 2026-12-27 (persist LocalGroup completed Equality history)
+
+- [x] Reconciled the repeated 244-failure report. The three reported regressions remain the same as the prior 246-failure report; prior fixes therefore remain unaccepted until the exact-head local tests pass.
+- [x] LocalGroup now folds its independently retained completed Equality diagnostic into its durable `closeErr` cache on every Close attempt. This makes the completed error survive the retry that detaches the last pending equality cursor, and lets the generic composed-iterator diagnostic reader observe it. Commits: `079c09c30d04fcc2f8985d65635d7d55a5f4e601`, `dd538f2051ded71e8381f67231a7916037b95977`.
+- [x] Generic LocalGroup completed-close diagnostic reconciliation now reads that durable cache. This closes the parent visibility gap for completed Equality history.
+- [x] Prevented a source-coupled reservation recovery history from being appended twice when the same recovered refund also qualifies for the generic direct-recovery channel. Commit: `33c2c77c1408e1c617059ea783cdcb1d0c4e5412`.
+- [ ] Re-run `TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries` and verify retry Close contains the completed Equality cause plus exactly one retained-reservation history diagnostic, with the reservation token refunded once.
+- [ ] Re-run `TestLocalGroupClosedNextPreservesNestedEqualityAndSourceDiagnostics` and verify retry Close contains only the historical completed Equality diagnostic.
+- [ ] Re-run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` and verify the stable leaf Close diagnostic remains after all refunds recover, with source Close invoked exactly once and owner bytes returning to zero.
+- [ ] Run adjacent LocalGroup/Join/Distinct cleanup retry tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. CI remains ignored.
+- Status: targeted source fixes committed; no local Go compilation/test execution is available in this GitHub editing session. Do not mark tests passed.
+- Progress: P10-3938 remains 7/8 (88%); exact-current-head test validation remains open.
+
 ## Continuation checkpoint — 2026-12-27 (preserve LocalGroup completed Equality and child history)
 
 - [x] Reconciled the 246-failure report against the three concrete failures. The first two are LocalGroup diagnostic-lifetime defects: completed Equality cursor errors can live in `valueEqualityState.cleanupErr` while a sibling cursor remains pending, and must survive the later successful sibling retry; the old combined handoff must not be the only owner of that history.
