@@ -704,33 +704,37 @@ func removeTableIteratorRetryAttemptCause(result, excluded error) error {
 	if result == nil || excluded == nil {
 		return result
 	}
-	if isTableIteratorJoinedError(excluded) {
-		for _, cause := range excluded.(interface{ Unwrap() []error }).Unwrap() {
+	// Expand the prior-attempt snapshot first. It may itself be wrapped in
+	// contextual errors (including joinCleanupOnlyError) before reaching the
+	// individual attempt causes.
+	if joined, ok := excluded.(interface{ Unwrap() []error }); ok && isTableIteratorJoinedError(excluded) {
+		for _, cause := range joined.Unwrap() {
 			result = removeTableIteratorRetryAttemptCause(result, cause)
 		}
 		return result
 	}
+	if wrapped, ok := excluded.(interface{ Unwrap() error }); ok {
+		return removeTableIteratorRetryAttemptCause(result, wrapped.Unwrap())
+	}
 	if sameTableIteratorCloseCauses(result, excluded) {
 		return nil
 	}
-	if isTableIteratorJoinedError(result) {
+	if joined, ok := result.(interface{ Unwrap() []error }); ok && isTableIteratorJoinedError(result) {
 		var filtered error
-		for _, cause := range result.(interface{ Unwrap() []error }).Unwrap() {
-			filtered = appendTableIteratorCloseError(
-				filtered,
-				removeTableIteratorRetryAttemptCause(cause, excluded),
-			)
+		for _, cause := range joined.Unwrap() {
+			filtered = appendTableIteratorCloseError(filtered, removeTableIteratorRetryAttemptCause(cause, excluded))
 		}
 		return filtered
 	}
 	if wrapped, ok := result.(interface{ Unwrap() error }); ok {
-		filtered := removeTableIteratorRetryAttemptCause(wrapped.Unwrap(), excluded)
+		inner := wrapped.Unwrap()
+		filtered := removeTableIteratorRetryAttemptCause(inner, excluded)
 		if filtered == nil {
 			return nil
 		}
-		if !sameTableIteratorCloseCauses(filtered, wrapped.Unwrap()) {
-			// The contextual wrapper belonged to the retired attempt. Return
-			// its surviving independent cause without replaying stale context.
+		if !sameTableIteratorCloseCauses(filtered, inner) {
+			// The wrapper described the retired attempt, not the surviving
+			// independent cause. Do not replay its stale contextual message.
 			return filtered
 		}
 	}
