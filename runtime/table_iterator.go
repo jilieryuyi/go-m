@@ -2210,12 +2210,7 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 			if it.terminalErr == nil {
 				it.terminalErr = err
 			}
-			// LocalGroup's EOF contract deliberately replays its completed
-			// source-Close diagnostic from the caller's explicit Close even
-			// though EOF Next has already surfaced it. Keep that cause in the
-			// validator's terminal channel as well; Close will deduplicate it
-			// against the child's completed-history snapshot when available.
-			it.terminalErrReportedToClose = !hasLocalGroupNextCloseHandoff(it.inner)
+			it.terminalErrReportedToClose = true
 		} else if !completedCloseIsLastNCloseOnly && it.terminalErr == nil {
 			// Preserve any independent read/validation cause even when a child
 			// has already attempted Close while unwinding Next. In that case the
@@ -3938,7 +3933,7 @@ func (it *validatingTableIterator) Close() error {
 	// only one channel so EOF Next and closed Next expose it exactly once.
 	it.pendingChildErr = removeTableIteratorCloseCause(it.pendingChildErr, it.closeErr)
 	closeTerminalErr := it.terminalErr
-	if it.terminalErrReportedToClose {
+	if it.terminalErrReportedToClose && !localGroupCloseHistoryMustReplay {
 		closeTerminalErr = nil
 		// Keep independently completed child Close history separate from the
 		// terminal aggregate. The same leaf error may have been returned by
