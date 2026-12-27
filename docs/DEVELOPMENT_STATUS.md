@@ -1354,3 +1354,8 @@ The composition test now logs the nested owner chain at every row boundary, befo
 ## 2026-12-27 — P10-3938: correct remaining reservation diagnosis
 
 The current `docs/PROJECT_PROGRESS.md` records operation-labelled, context-filtered Reserve/Release/ReleaseBytes/Detach/DetachBytes/transfer traces. The supplied Join trace proves the 128-byte left-validator schema-index token was released; that token is not the residual charge. Do not add another release for it. The remaining budget must be identified as a distinct token or transfer by matching exact token identity, context, operation sequence, and final balance. Re-run the Join comparer-failure and Expand → Unpivot → Combine EOF/Close regressions against current main and preserve complete logs before modifying production cleanup. P10-3938 remains 7/8 (88%). No local Go/gofmt execution or pass claim; CI ignored.
+
+
+## 2026-12-27 — P10-3938: independent refund and retry diagnostic follow-up
+
+Two targeted changes were made on main: (1) validating Close now wraps child published-row refund failures with the explicit `Table iterator published row release` context before joining the independent pending-row refund error; (2) LocalGroup's composed-child completion reconciliation removes the previous attempt-only snapshot from the descendant completed-diagnostic view when a retry establishes cleanup completion, preventing a transient cleanup-state probe panic from becoming durable history. The user-reported third regression, which expects the completed leaf Close diagnostic to survive successful reservation recovery, remains an explicit acceptance check for the new change. P10-3938 remains 7/8 (88%); no test or formatting pass is claimed because no local Go execution was available. CI ignored.
