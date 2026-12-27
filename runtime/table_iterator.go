@@ -2098,6 +2098,9 @@ func (it *validatingTableIterator) finish(err error) error {
 		// Do not mark that diagnostic as already consumed by Next: callers
 		// must be able to replay it from Close and execution stats.
 		_, lastNRetainsCloseDiagnostic := it.inner.(*lastNTableIterator)
+		completedCloseIsLastNCloseOnly := lastNRetainsCloseDiagnostic &&
+			completedChildClose != nil &&
+			removeTableIteratorCloseCause(err, completedChildClose) == nil
 		completedCloseAlreadyPublished := completedChildClose != nil &&
 			removeTableIteratorCloseCause(err, completedChildClose) == nil &&
 			!lastNRetainsCloseDiagnostic
@@ -2106,11 +2109,15 @@ func (it *validatingTableIterator) finish(err error) error {
 				it.terminalErr = err
 			}
 			it.terminalErrReportedToClose = true
-		} else if it.terminalErr == nil && !hasTableIteratorCloseAttempted(it.inner) {
+		} else if !completedCloseIsLastNCloseOnly &&
+			it.terminalErr == nil && !hasTableIteratorCloseAttempted(it.inner) {
 			// Preserve an unclassified child Next result as the stable terminal
 			// diagnostic. It may contain an independent read/validation failure
 			// beside a Close failure; Close keeps its own channel, so do not mark
 			// the whole Next result as already consumed by the caller.
+			// LastN is the exception when its EOF Next result consists solely of
+			// a completed source Close diagnostic: keep that cause in the cleanup
+			// channel so Close and stats can report it independently.
 			it.terminalErr = err
 		}
 	}
