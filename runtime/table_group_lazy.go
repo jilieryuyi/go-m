@@ -1478,16 +1478,6 @@ func (it *localGroupStreamingIterator) Close() error {
 			// reporting while ownership remains pending and for parent-cache
 			// reconciliation after a later Close retry returns the token.
 			reservationCleanupErr = fmt.Errorf("%w: group retained reservation release: %w", ErrTableRetainedResourceCleanup, err)
-			if !wasCloseCallFromNext && it.terminalReservationErr == nil &&
-				it.closeErr == nil && childCleanupErr == nil &&
-				!it.completedEqualityCloseDiagnostic {
-				// Preserve a direct-Close refund failure as stable history only
-				// when it is the sole cleanup diagnostic at this boundary.
-				// If an independent child/Equality diagnostic is already durable
-				// (or a child still owns retryable cleanup), the refund remains
-				// attempt-local and must disappear when its token is repaired.
-				it.reservationDirectCloseHistoryRequired = true
-			}
 			// Keep the diagnostic for direct Close/closed-Next callers, but
 			// distinguish it from completed child diagnostics. A parent may
 			// suppress this recovered reservation error once this iterator
@@ -1589,6 +1579,16 @@ func (it *localGroupStreamingIterator) Close() error {
 	if reservationCleanupErr != nil && it.inner != nil {
 		it.reservationRecoveryDiagnosticRequired = true
 		it.reservationSourceCloseHistoryRequired = true
+	}
+	// Classify an explicit-Close refund only after every independent child
+	// owner has completed its attempt. The reservation is visited before the
+	// source below, so deciding here would miss a completed child diagnostic
+	// that is discovered later in this same Close call.
+	if reservationCleanupErr != nil && !wasCloseCallFromNext &&
+		it.terminalReservationErr == nil && it.closeErr == nil &&
+		childCleanupErr == nil && it.candidateEquality == nil &&
+		!it.completedEqualityCloseDiagnostic {
+		it.reservationDirectCloseHistoryRequired = true
 	}
 	// Source-coupled refund history is a direct-Close diagnostic only while
 	// the source still owns unfinished cleanup. Once this attempt detaches the
