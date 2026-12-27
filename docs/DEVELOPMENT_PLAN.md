@@ -1,3 +1,11 @@
+### P10-3822 — Snapshot LocalGroup cleanup handoff when fused Distinct publishes a row (2026-12-27)
+
+- [x] Captured a pending LocalGroup Next-owned Close handoff immediately after the fused Distinct child publishes a row, preserving its diagnostic and a fused-owner one-shot boundary across deferred/validating wrappers.
+- [x] Made the first caller-issued fused Close consume both the LocalGroup marker and the fused snapshot together, so the following caller Close is the actual retry rather than another skipped boundary.
+- [ ] Re-run the three supplied Group -> Filter -> Project -> Distinct regressions; verify first Close returns the original cleanup failure and source Close counts advance exactly once per explicit retry.
+- [ ] Run EOF/Next-failure and Runtime/full Go tests; ignore CI.
+- Progress: 3/5 checkpoints (60%). State-machine fix committed; execution remains pending.
+
 ### P10-3821 — Guard LocalGroup handoff consumption from clearing validator provenance (2026-12-27)
 
 - [x] Added regression coverage for both fused Distinct Close orders with a nested validating iterator and LocalGroup.

@@ -262,6 +262,23 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				}
 				return Value{}, false, nil
 			}
+			// LocalGroup may finish its source while publishing this final row.
+			// Capture that Next-owned cleanup boundary at the fused owner now:
+			// an intervening validating/deferred wrapper must not be able to
+			// consume or hide it before the caller's first explicit Close.
+			if hasLocalGroupNextCloseHandoff(it.inner) {
+				pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+				if pending || stateErr != nil {
+					diagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
+					it.skipChildCloseOnce = true
+					it.pendingChildErr = errors.Join(
+						it.pendingChildErr,
+						diagnostic,
+						stateErr,
+						tableIteratorDeferredCleanupError{},
+					)
+				}
+			}
 			it.pendingRow = row
 			it.hasPendingRow = true
 			it.pendingSourceRowOwned = true
@@ -484,6 +501,10 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 			// consumes the handoff, but must not retry the source in the same
 			// public Close call. The following explicit Close is the retry.
 			consumeLocalGroupNextCloseHandoff(it.inner)
+			// This explicit Close consumes the fused snapshot of the same
+			// LocalGroup boundary. Do not leave a second synthetic skip for the
+			// next caller Close; that next call must perform the actual retry.
+			it.skipChildCloseOnce = false
 			if pending || stateErr != nil {
 				it.pendingChildErr = errors.Join(
 					diagnostic,
@@ -745,6 +766,23 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 				}
 				return Value{}, false, nil
 			}
+			// LocalGroup may finish its source while publishing this final row.
+			// Capture that Next-owned cleanup boundary at the fused owner now:
+			// an intervening validating/deferred wrapper must not be able to
+			// consume or hide it before the caller's first explicit Close.
+			if hasLocalGroupNextCloseHandoff(it.inner) {
+				pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+				if pending || stateErr != nil {
+					diagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
+					it.skipChildCloseOnce = true
+					it.pendingChildErr = errors.Join(
+						it.pendingChildErr,
+						diagnostic,
+						stateErr,
+						tableIteratorDeferredCleanupError{},
+					)
+				}
+			}
 			it.pendingRow = row
 			it.hasPendingRow = true
 			it.pendingSourceRowOwned = true
@@ -971,6 +1009,10 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 			// consumes the handoff, but must not retry the source in the same
 			// public Close call. The following explicit Close is the retry.
 			consumeLocalGroupNextCloseHandoff(it.inner)
+			// This explicit Close consumes the fused snapshot of the same
+			// LocalGroup boundary. Do not leave a second synthetic skip for the
+			// next caller Close; that next call must perform the actual retry.
+			it.skipChildCloseOnce = false
 			if pending || stateErr != nil {
 				it.pendingChildErr = errors.Join(
 					diagnostic,
