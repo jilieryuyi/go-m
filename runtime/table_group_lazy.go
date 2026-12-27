@@ -281,12 +281,22 @@ func (it *groupLazyIterator) Close() error {
 			// attempt-local. A clean retry resolves them; only preserve that
 			// history when the completing Close itself still reports a concrete
 			// diagnostic (for example, cleanup completed with an error).
-			if childCloseErr != nil || stateErr != nil {
-				priorDiagnostic := removeTableIteratorCloseCause(
-					priorPendingChildErr, tableIteratorDeferredCleanupError{},
-				)
+			priorDiagnostic := removeTableIteratorCloseCause(
+				priorPendingChildErr, tableIteratorDeferredCleanupError{},
+			)
+			// Some composed wrappers replay their previous Close result while
+			// reporting that cleanup is now complete. Remove only the exact
+			// diagnostic published by the preceding pending attempt before
+			// deciding whether this completing attempt introduced a new,
+			// durable Close failure. Keep the earlier cause when the completing
+			// attempt also reports an independent diagnostic.
+			completedAttemptErr := joinTableIteratorCloseErrors(
+				removeTableIteratorCloseCause(childCloseErr, priorDiagnostic),
+				removeTableIteratorCloseCause(stateErr, priorDiagnostic),
+			)
+			if completedAttemptErr != nil {
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, joinTableIteratorCloseErrors(childCloseErr, stateErr))
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAttemptErr)
 			}
 			it.pendingChildErr = nil
 			it.inner = nil
