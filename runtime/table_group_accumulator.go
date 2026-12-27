@@ -598,6 +598,15 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 	if cleanupErr := errors.Join(sourceCloseErr, workingSetErr, accumulatorErr); cleanupErr != nil {
 		return nil, fmt.Errorf("Table.GroupIncremental finalize: %w", cleanupErr)
 	}
+	// GroupIncremental is eager: source rows are hidden input, while each
+	// materialized group row is part of the caller-visible result budget.
+	// Charge at the publication boundary after temporary working state has
+	// been released, so failed output admission cannot leak Group reservations.
+	for range rows {
+		if resultErr = context.consumeRows(1); resultErr != nil {
+			return nil, resultErr
+		}
+	}
 	result, resultErr = newTableWithContext(columns, rows, context)
 	if resultErr != nil { return nil, resultErr }
 	result.planOperation = "GroupIncremental"
