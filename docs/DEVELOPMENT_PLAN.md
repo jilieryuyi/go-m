@@ -1,3 +1,13 @@
+### 2026-12-28 follow-up — trace the producer boundary for the Null outer snapshot
+
+- [x] **P10-39415 / Audit NestedJoin's row-construction contract** — `Table.NestedJoin` is eager: each left-side output is appended from an existing materialized left row, while each right-only output is explicitly built with `RecordValue(fields...)`. The final result passes through `newTableWithContext(columns, outputRows, context, newColumn)`, which normalizes and validates table rows. Thus the NestedJoin constructor does not intentionally publish a `NullValue` as an outer row; right/full outer nullability applies to fields inside a record, not to the row value itself.
+- [x] **P10-39416 / Re-audit ExpandTable's state transitions against the failing boundary** — The `fieldsWithContextCommitCallbackResults` branch is reachable only while `it.nested != nil && it.hasPendingNestedRow`. All explicit `pendingOuter = NullValue()` resets in the current iterator are in source-row skip/null handling, nested EOF/cleanup, or `Close`; those paths are intended to leave no pending nested output. The output-publication path retains the outer snapshot, including when an outer-row reservation refund must be retried.
+- [ ] **P10-39417 / Identify the actual owner/iterator that violates the invariant** — Since the state-machine paths inspected do not explain `pendingOuter.Kind()==KindNull` while a nested output is pending, inspect the concrete `outer` iterator and the `validatingTableIterator` wrapper's child row/terminal state from the full in-error snapshot. Add a regression to the existing `runtime/table_nested_join_zero_row_schema_test.go` only after a minimal reproducer identifies the offending transition. Do not add another test file or weaken record materialization checks.
+- **Current main at audit:** `a3ef5d044edddb2a35d1acfce34c51772e3836b4`.
+- **Progress:** source-contract audit complete; invalid state origin unresolved; no production fix or local test pass claimed. CI ignored.
+
+---
+
 # 2026-12-28 follow-up — reconcile latest ExpandTable diagnostics with the reported local failures
 
 - [x] **P10-39411 / Audit the current-main diagnostic path and test placement** — Confirmed `runtime/table_expand_table_column.go` wraps `fieldsWithContextCommitCallbackResults` failures with the pending outer value kind and ownership/state snapshot; `runtime/value.go` additionally distinguishes a non-record value, context cancellation, invalid embedded-document exports, and lazy-field errors. The existing regression/probe remains grouped in `runtime/table_nested_join_zero_row_schema_test.go`; no new test file is needed.
