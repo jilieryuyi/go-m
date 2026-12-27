@@ -3523,10 +3523,6 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 		// stable cause from the opened child so callers can distinguish a
 		// source-read failure followed by cleanup from cleanup-only EOF.
 		return tableIteratorStableTerminalError(it.inner)
-	case *deferredTableIterator:
-		// Deferred pipeline adapters preserve the child's operation channel;
-		// do not stop stable-cause discovery at this ownership wrapper.
-		return tableIteratorStableTerminalError(it.inner)
 	case *localGroupStreamingIterator:
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
