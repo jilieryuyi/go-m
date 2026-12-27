@@ -1028,6 +1028,10 @@ func TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics(t *tes
 			if child.calls != 1 {
 				t.Fatalf("child Close calls=%d, want 1", child.calls)
 			}
+			if group, ok := iterator.(*localGroupStreamingIterator); ok &&
+				group.reservationDirectCloseHistoryRequired {
+				t.Fatal("refund concurrent with a completed child diagnostic was incorrectly promoted to direct-Close history")
+			}
 			if _, ok, nextErr := iterator.Next(ctx); ok || nextErr == nil || !strings.Contains(nextErr.Error(), "byte balance") {
 				t.Fatalf("Next while cleanup pending = (ok=%v, err=%v), want pending reservation error", ok, nextErr)
 			}
