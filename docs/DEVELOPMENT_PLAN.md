@@ -11,8 +11,9 @@
 - [x] Resolve the repeated regression diagnostic `Fatalf` vet mismatch by reducing the diagnostic to the 14 stable format operands and removing the two redundant provenance arguments; verify the committed call has exactly 14 format verbs and 14 arguments.
 - [ ] Run the supplied ClosedNext and explicit-recovery regressions, adjacent LocalGroup/Group reservation retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
 - Progress: 9/10 checkpoints (90%); production fix and colocated regression updates committed. Exact-HEAD Go execution remains pending; no passing result claimed. CI ignored.
-- Test diagnostic fix commit: `fbe5e5f6c439a7ddc6760f993308f0afdac754fd`.
+- Initial diagnostic instrumentation commit: `fbe5e5f6c439a7ddc6760f993308f0afdac754fd`; follow-up correction after the repeated vet report: `c535b0df542b405552bf74e0bbeb6a0d0c41992a` (14 format verbs / 14 arguments).
 - Latest production commit: `703547c86b0b88dde6f554543a7a2e5de2135548`.
+- Follow-up plan note: `b94fa6244620cfd13fda8fdc9b8b27ad194e3b73`.
 - Production commits: `d5dcd00c933b48db856ad54417c6f9f33321bf10`, `ced38f3651751660c2942df5279c488259f599c8`.
 - Direct-refund regression commit: `539140968c0f9c1977e91b0884663ff6d0ac4499`.
 - Source-success regression commit: `1ec14be7e99391f26f86557792f9e40726f8d7a2`.
