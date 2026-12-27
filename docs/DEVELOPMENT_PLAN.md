@@ -6631,3 +6631,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run `gofmt`, focused runtime tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` from the exact current checkout. CI results remain ignored; no local test execution or pass is claimed in this GitHub editing session.
 - Status: two reported source regressions have targeted fixes committed; validation remains open.
 - Progress: P10-3938 remains 7/8 (88%) pending exact-head test verification and the remaining cleanup/diagnostic acceptance cases.
+
+
+## 2026-12-27 — P10-3938 continuation: reconcile repeated pre-fix test report
+
+- [x] Rechecked current GitHub `main`: HEAD is `1f1e6b5dcb481eef864041e7e97657e2f8eaaafc`; it contains both fixes from `afbcf70` and `2d2b3b5`.
+- [x] Confirmed current `runtime/table.go` labels the projection boundary `SelectColumns` unconditionally in `tablePlanNodeHeader`.
+- [x] Confirmed current `runtime/table_iterator.go` constructs `listGeneratorData` with both `records: state` and `retryCleanup: state.retryPendingClose`; current `Table.ToRecords()` routes lazy tables through `ToRecordsWithContext`.
+- [ ] Re-run the reported tests only after the test checkout is synchronized to the latest `origin/main`. The repeated diagnostics (Project root and nil `listGenerator.records`) are incompatible with the current committed source, so they do not establish a regression in this HEAD.
+- [ ] Record `git rev-parse HEAD` alongside the next test report; require it to equal `1f1e6b5dcb481eef864041e7e97657e2f8eaaafc` or a later descendant before interpreting results.
+- Status: source fixes are present on main; this reported run is not yet attributable to the current main revision. Local validation remains pending.
