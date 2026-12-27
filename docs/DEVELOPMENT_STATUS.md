@@ -1666,3 +1666,12 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - FillUp output from the user reports a 400-byte limit, while current main's existing regression test is set to 512 bytes. Treat it as a stale/different checkout; it does not validate the current threshold. Current main still needs a focused 512-byte test run.
 - Join failure details remain truncated before the decisive assertion, so no speculative resource-owner fix was made.
 - No local Go tests, formatting, race, or vet were run in this environment. No pass claimed; CI ignored. P10-3938 remains 7/8 (88%); overall estimate unchanged at 43–53% (central 48%, low confidence).
+
+
+## 2026-12-27 — exact-head rerun required
+
+- Current main HEAD at this checkpoint: `3d099c650a72e023a24e54c7b2deec537062469e`; contains Group Close-history fix `8d1dd57efd8f3340f0f151548290b056c8b2e946`.
+- Latest user FillUp log reports 400-byte limit/requested 384, whereas the checked-in main test uses 512 bytes. This output does not validate the current checked-in test. Confirm local branch/HEAD and test source before changing budget logic.
+- Latest Group failure needs rerun after the 8d1dd57 fix. If it persists on current HEAD, capture full first-Close error and state; do not assume the pre-fix failure proves the new filter is ineffective.
+- Join output is truncated before assertion; no resource-owner fix made. Need complete tail plus reservation-owner snapshot.
+- No local Go test/gofmt/race/vet execution in this session. No pass claimed; CI ignored. P10-3938 stays 7/8 (88%); project estimate unchanged at 43–53% (central 48%, low confidence).
