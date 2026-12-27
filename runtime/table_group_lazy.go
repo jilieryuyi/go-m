@@ -1646,11 +1646,11 @@ func (it *localGroupStreamingIterator) Close() error {
 					childCleanupErr = errors.Join(childCleanupErr, cleanupAttemptErr)
 				} else {
 					// Ownership is complete. The earlier pending diagnostic belongs
-					// to a failed attempt and must not survive a successful retry.
-					// Preserve only this completing attempt's diagnostic.
-					// A completed child cleanup diagnostic is permanent history,
-					// even when the same Close result also replays a terminal
-					// read cause already returned by Next.
+					// to a failed attempt and must not survive a successful retry
+					// when the child is a composed retrying wrapper. A direct leaf
+					// has no parent diagnostic cache to reconcile, so its concrete
+					// attempt history remains durable. A completed child diagnostic
+					// is retained even when Close also replays a terminal read cause.
 					priorDiagnostic := removeTableIteratorCloseCause(
 						priorPendingChildErr, tableIteratorDeferredCleanupError{},
 					)
