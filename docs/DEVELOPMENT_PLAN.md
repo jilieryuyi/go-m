@@ -5746,3 +5746,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] Re-run `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` against current main and inspect its recursive ownership dump. The supplied output omits the expanded state dump added in commit `5aa39bc`, so it does not identify which owner still retains the probe/first-attempt diagnostic; do not alter Join error filtering without that current-HEAD trace.
 - Status: one narrow LocalGroup classification fix and a regression assertion committed; runtime verification pending. P10-3938 remains 7/8 (88%) until the LocalGroup regressions and Join reconciliation are verified.
 - Validation: GitHub source inspection only; no gofmt, compiler, Go tests, race, or vet ran. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3938: repair Join regression diagnostic compile break
+
+- [x] Fixed the test failure-state formatter in `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`: the test's public `iterator` variable is a `TableRowIterator` interface, so the formatter must not access concrete `closeErr`, `pendingChildErr`, or `inner` fields directly.
+- [x] Reuse the existing recursive `p10JoinGroupCloseState(iterator)` type-switch helper to print the entire current ownership chain, including the outer validating/Group wrappers.
+- [ ] Compile and run the focused LocalGroup and Join regressions against the updated main HEAD; then use the recursive Join state dump to locate any remaining stale diagnostic owner.
+- Status: compile-time test instrumentation defect fixed; runtime behavior remains unverified. P10-3938 remains 7/8 (88%).
+- Validation: GitHub source inspection only; no gofmt, compiler, Go tests, race, or vet ran. CI ignored; no pass claimed.
