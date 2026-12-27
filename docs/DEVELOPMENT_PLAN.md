@@ -1,3 +1,11 @@
+### P10-3835 — Preserve descendant Next-owned Close handoff through deferred wrappers (2026-12-27)
+
+- [x] Re-triage the latest P10-2327 failure. The fused cleanup-only EOF branches only published `skipChildCloseOnce` when a nested validating wrapper was found. The observed ownership chain instead exposed Close-attempt provenance deeper in the deferred child chain, so the fused marker stayed false and the first public Close repeated the source Close.
+- [x] Update both fusion orders to publish the fused one-shot handoff whenever `hasTableIteratorCloseAttempted(it.inner)` reports descendant Next-owned Close provenance, while retaining the nested validator's pending diagnostic check. Commit: `4e96aaa01f46f433a9a637017c5d94262a2e79ee`.
+- [x] Re-fetch `main` and statically verify both cleanup-only branches use the generalized descendant provenance condition. Verify the existing P10-2323/P10-2324 tests use `localGroupFromDeferredPipelineIterator`, not the obsolete direct type assertion.
+- [ ] Sync local checkout to this commit; run gofmt and focused P10-2323/P10-2324/P10-2327 tests, then adjacent cleanup regressions, Runtime tests, and `go test ./... -json -timeout=300s`. Ignore CI. Preserve local work before any hard reset.
+- Progress: 3/4 checkpoints (75%). Remote fix and source-level verification are complete; local compilation and behavioral tests remain unverified in this environment.
+
 ### P10-3834 — Repair deferred validating-owner handoff after terminal Next failure (2026-12-27)
 
 - [x] Triage the latest local failure report: two cleanup tests assumed `fused.inner` was directly `*localGroupStreamingIterator`, but lazy tables retain a transparent `*deferredTableIterator` and validating wrapper. A third failure showed P10-2327's Next-owned source Close attempt was followed by another source Close during the first public Close.
