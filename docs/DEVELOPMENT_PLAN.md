@@ -6506,3 +6506,10 @@ P10-3888 one-shot reporting refinement:
 - [ ] Re-run the two reported Join refund-retry regressions plus `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` on current main; confirm transient attempt/probe diagnostics still disappear.
 - [ ] GroupIncremental structural type mismatch and 392-byte temporary budget failure remain open. No local Go checkout is available here, so no test pass is claimed; CI ignored.
 - Progress remains P10-3938 7/8 (88%) pending exact-head validation.
+
+## 2026-12-27 — P10-3938: reconcile repeated GroupLazy compile report
+
+- [x] Re-read `runtime/table_group_lazy.go` from the current remote `main` after the repeated compiler report. The reported line 420 is the ordinary `groupLazyIterator.Close` result-cache return and contains no `completedChildCloseErr` reference; that field is declared/used only by the LocalGroup streaming iterator. The source-scope correction is already present in commit `8399a0d22f52ac5fdd552afb2982c73835c609c9`.
+- [ ] The reported compiler output therefore does not match the current remote source snapshot. Re-run after fetching the latest `main`; if it persists, capture the exact local file around line 420 and local HEAD so the discrepancy can be isolated.
+- [ ] Continue the outstanding GroupIncremental structural-type and retained-byte regressions, plus LocalGroup/Join close-diagnostic retry validation, on the exact checked-out commit. No Go compiler, gofmt, or test run is available in this environment; no test pass is claimed. CI ignored.
+- Progress remains P10-3938 7/8 (88%) pending exact-head validation.
