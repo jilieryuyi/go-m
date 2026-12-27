@@ -3516,8 +3516,16 @@ func (it *validatingTableIterator) Close() error {
 		// by the first Close handoff. A later Close is solely a cleanup retry:
 		// do not replay the read failure from a descendant's completed-history
 		// cache after that retry successfully detaches the child.
-		it.closeErr = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
-		it.pendingChildErr = removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr)
+		if sameTableIteratorCloseCauses(it.closeErr, it.terminalErr) {
+			it.closeErr = nil
+		} else {
+			it.closeErr = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
+		}
+		if sameTableIteratorCloseCauses(it.pendingChildErr, it.terminalErr) {
+			it.pendingChildErr = nil
+		} else {
+			it.pendingChildErr = removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr)
+		}
 	}
 	aggregate := aggregateTableIteratorClosedResult(
 		closeTerminalErr,
@@ -5625,6 +5633,11 @@ func (s *tableRecordsListState) retryPendingClose() error {
 	if !s.closed || s.iterator == nil {
 		return nil
 	}
+	// The first Close may have been initiated while Next was unwinding.
+	// Clear that one-shot provenance before retrying the retained child;
+	// otherwise a validating/fused wrapper can spend this call publishing
+	// the old handoff instead of reaching the source Close again.
+	clearTableIteratorCloseAttemptedFromNext(s.iterator)
 	return s.closeIteratorLocked()
 }
 
