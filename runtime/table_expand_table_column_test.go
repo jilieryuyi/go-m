@@ -892,7 +892,7 @@ func TestNestedExpandTableThenListRetainsAcquiredItemAfterOutputBudgetFailure(t 
 		t.Fatalf("budget-limited Next = (ok=%v, err=%v), want byte limit", ok, err)
 	}
 	if generatorCalls != 1 {
-		t.Fatalf("generator calls after output reservation failure = %d, want 1", generatorCalls)
+		t.Fatalf("generator calls after output reservation failure = %d, want 1 (Next err=%v)", generatorCalls, err)
 	}
 
 	row, ok, err := iterator.Next(NewEvaluationContext())
