@@ -586,7 +586,19 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 // until finalize succeeds. Callers that own temporary state used to build rows
 // can close that state after normalization but before the table charge is
 // detached, so a failing finalizer rolls the unpublished table back.
-func newTableWithContextAndFinalize(columns []TableColumn, rows []Value, context *EvaluationContext, finalize func() error, deferredTypeValidationColumns ...string) (_ *Table, resultErr error) {
+func newTableWithContextAndFinalize(columns []TableColumn, rows []Value, context *EvaluationContext, finalize func() error, deferredTypeValidationColumns ...string) (*Table, error) {
+	return newTableWithContextAndFinalizeMode(columns, rows, context, finalize, false, deferredTypeValidationColumns...)
+}
+
+// newTableWithContextAndFinalizeTransient validates and builds an eager result
+// under the caller's budget, but refunds the constructor's temporary schema and
+// row staging charge before publishing the result. It is used by eager
+// operators whose returned materialized table is not a retained iterator owner.
+func newTableWithContextAndFinalizeTransient(columns []TableColumn, rows []Value, context *EvaluationContext, finalize func() error, deferredTypeValidationColumns ...string) (*Table, error) {
+	return newTableWithContextAndFinalizeMode(columns, rows, context, finalize, true, deferredTypeValidationColumns...)
+}
+
+func newTableWithContextAndFinalizeMode(columns []TableColumn, rows []Value, context *EvaluationContext, finalize func() error, releaseOnPublish bool, deferredTypeValidationColumns ...string) (_ *Table, resultErr error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
@@ -688,7 +700,13 @@ func newTableWithContextAndFinalize(columns []TableColumn, rows []Value, context
 	if err := context.HostContext().Err(); err != nil {
 		return nil, err
 	}
-	reservation.Detach()
+	if releaseOnPublish {
+		if err := reservation.Release(); err != nil {
+			return nil, fmt.Errorf("Table constructor temporary reservation release: %w", err)
+		}
+	} else {
+		reservation.Detach()
+	}
 	published = true
 	return &Table{columns: columnCopy, rows: rowCopy}, nil
 }
