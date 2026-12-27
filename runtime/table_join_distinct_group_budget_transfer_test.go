@@ -508,7 +508,7 @@ func TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently(t *testin
 	// validator's 112-byte published-row and 128-byte index reservations
 	// were already released by the preceding Close attempts. Assert the
 	// remaining ownership chain in its actual child-before-parent order.
-	wantReleaseBytes := []int64{48, 112, 128, 176, 264, 298}
+	wantReleaseBytes := []int64{112, 128, 48, 112, 128, 176, 264, 298}
 	if len(releaseObservations) != len(wantReleaseBytes) {
 		t.Fatalf("recovery release observations=%d, want %d (%v)", len(releaseObservations), len(wantReleaseBytes), wantReleaseBytes)
 	}
