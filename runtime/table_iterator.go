@@ -914,7 +914,16 @@ func tableIteratorPendingCloseDiagnostic(iterator TableRowIterator) error {
 	case *filterProjectDistinctTableIterator:
 		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
 	case *localGroupStreamingIterator:
-		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
+		// LocalGroup may complete its source Close while publishing the final
+		// row. In that case the source is detached and cleanup is no longer
+		// pending, but the completed Close failure remains in closeErr. An
+		// ancestor consuming the Next-owned handoff must still publish that
+		// durable diagnostic to its caller instead of treating the handoff as
+		// an empty marker.
+		return appendTableIteratorCloseError(
+			appendTableIteratorCloseError(it.closeErr, it.pendingChildErr),
+			tableIteratorPendingCloseDiagnostic(it.inner),
+		)
 	case *streamJoinIterator:
 		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.left))
 	case *filterTableIterator:
