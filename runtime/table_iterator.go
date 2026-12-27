@@ -3846,6 +3846,16 @@ func (it *validatingTableIterator) Close() error {
 				(errors.As(nestedValidator.pendingChildErr, &nestedCleanupOnly) ||
 					errors.As(nestedValidator.pendingChildErr, &nestedDeferred))) ||
 				isOnlyTableIteratorCleanupHandoffError(nestedValidator.pendingChildErr)
+			// A validator between the deferred adapter and LocalGroup is a
+			// transparent layer of that same semantic handoff, not another
+			// caller-visible retry boundary. Preserving its one-shot marker here
+			// makes the second public Close stop at the validator again instead
+			// of reaching LocalGroup's retained source Close. LocalGroup's own
+			// marker is authoritative for this chain.
+			if group, ok := tableIteratorLocalGroupFromDeferredPipeline(inner); ok &&
+				hasLocalGroupNextCloseHandoff(group) {
+				nestedValidatorHandoff = false
+			}
 		}
 		fusedCleanupOnlyEOF = (errors.As(pendingErr, &cleanupOnly) || errors.As(pendingErr, &deferredCleanup)) &&
 			skip && !nestedValidatorHandoff && !hasNonCleanupCause &&
