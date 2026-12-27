@@ -2493,7 +2493,8 @@ func (it *validatingTableIterator) Close() error {
 	case *filterProjectDistinctTableIterator:
 		fusedCloseHandoff = child.skipChildCloseOnce
 	}
-	if !wasNextClose && !it.skipChildCloseOnce && (!fusedCloseHandoff || it.fusedCloseHandoffPublished) && !hasLocalGroupNextCloseHandoff(it.inner) &&
+	if !wasNextClose && !it.skipChildCloseOnce && (!fusedCloseHandoff || it.fusedCloseHandoffPublished) &&
+		(!hasLocalGroupNextCloseHandoff(it.inner) || (fusedCloseHandoff && it.fusedCloseHandoffPublished)) &&
 		(it.terminalErr != nil || it.pendingChildErr != nil || hasTableIteratorCloseAttempted(it.inner)) {
 		// A later explicit Close is a fresh retry boundary. Preserve a
 		// LocalGroup-owned EOF handoff for its first caller Close; otherwise
