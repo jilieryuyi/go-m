@@ -1,3 +1,10 @@
+### P10-3882 — Correct LocalGroup release observer scope (2026-12-27)
+
+- [x] Reconcile both compiler diagnostics: the release observer snapshot closure was declared in `TestLocalGroupFinalRowSurvivesReservationReleaseRetry` but used by the concurrent source/reservation cleanup regression.
+- [x] Move the observer mutex, observations slice, snapshot closure, and observer restoration into `TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures`; wire its existing Close-retry failure diagnostic to the local snapshot. The single-failure regression no longer installs unused instrumentation.
+- [ ] Run gofmt, both focused LocalGroup final-row tests, adjacent LocalGroup lifecycle tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` on synchronized `main`.
+- Progress: 2/3 checkpoints (67%); scope/compile defect corrected in source, execution validation pending. CI is ignored.
+
 ### P10-3881 — Repair undefined LocalGroup test diagnostic (2026-12-27)
 
 - [x] Trace the compile error to the out-of-scope `releaseObservationsSnapshot()` call in `TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures`.
