@@ -6140,3 +6140,12 @@ P10-3888 one-shot reporting refinement:
 
 
 - [x] Reverted the temporary empty-table fixture experiment. The structural aggregation regression keeps a populated nested row: it is expected to conform to record{value: number}, and weakening it to an empty table would hide a real nested-value validation defect. The remaining M type mismatch is still open and needs an isolated reproducer.
+
+
+## 2026-12-27 — P10-3938: preserve completed leaf Close errors across Join refund repair
+
+- [x] Fixed the newly reported Join → Distinct → Group retry regression at the Join ownership boundary. The previous reconciliation subtracted the entire prior pending handoff from `closeErr` and the child's completed-diagnostic channel. That aggregate can include a permanent leaf Close diagnostic alongside retryable reservation/probe failures; removing it erased the stable leaf error after the refund was repaired. Join now subtracts only the child's attempt-only snapshot and removes cleanup-state probe errors separately. Completed child history is no longer filtered using the full pending handoff.
+- [ ] Verify `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` and `TestJoinRetainsPermanentGroupCloseDiagnosticAfterRefundRetry` on exact current main. Also re-run `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` to ensure the earlier transient-diagnostic correction remains intact.
+- [ ] Continue investigating `TestGroupIncrementalPreservesStructuralAggregationType` and `TestGroupIncrementalRefundsAccumulatorMemoryShrinkage`; the latest M type-check scratch refund change has not yet been verified by a test run.
+- [ ] Run gofmt and focused/runtime/full Go tests locally when a checkout is available. CI ignored; no test pass is claimed.
+- Progress remains P10-3938 7/8 (88%) pending exact-head validation.
