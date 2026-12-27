@@ -3864,9 +3864,16 @@ type retryOnceTableIterator struct {
 	failed bool
 	closed bool
 	closeCalls int
+	wrappedCancellation bool
 }
 func (it *retryOnceTableIterator) Next(_ *EvaluationContext) (Value, bool, error) {
-	if !it.failed { it.failed = true; return Value{}, false, context.Canceled }
+	if !it.failed {
+		it.failed = true
+		if it.wrappedCancellation {
+			return Value{}, false, fmt.Errorf("source read context: %w", context.Canceled)
+		}
+		return Value{}, false, context.Canceled
+	}
 	if it.index >= len(it.rows) { return Value{}, false, nil }
 	row := it.rows[it.index]
 	it.index++
@@ -3906,7 +3913,7 @@ func TestLastNResumesSourceAfterTransientReadError(t *testing.T) {
 	rows := []Value{retryTestRow(1), retryTestRow(2), retryTestRow(3), retryTestRow(4)}
 	var sourceIterator *retryOnceTableIterator
 	source, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator, error) {
-		sourceIterator = &retryOnceTableIterator{rows:rows}
+		sourceIterator = &retryOnceTableIterator{rows:rows, wrappedCancellation:true}
 		return sourceIterator, nil
 	})
 	if err != nil { t.Fatal(err) }
