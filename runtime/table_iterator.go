@@ -2527,13 +2527,15 @@ func (it *validatingTableIterator) Close() error {
 			// source Close failure that this outer fused owner must retry now.
 			// Preserve the nested boundary only when the nested Validator has
 			// actually armed its own one-shot child-close deferral.
-			// The nested validator may have completed its own Next-triggered
-			// Close attempt without arming skipChildCloseOnce. Its attempt
-			// provenance still marks a distinct caller-visible retry boundary;
-			// preserve it when the retained diagnostic is cleanup-only.
-			nestedValidatorHandoff = hasTableIteratorCloseAttempted(nestedValidator) &&
+			// A nested validator owns an additional caller-visible boundary
+			// only when it explicitly deferred its child Close, or when its
+			// retained diagnostic is purely synthetic. A concrete source Close
+			// failure wrapped as cleanup-only is still the fused owner's retry
+			// target and must not consume an extra public Close.
+			nestedValidatorHandoff = (nestedValidator.skipChildCloseOnce &&
 				(errors.As(nestedValidator.pendingChildErr, &nestedCleanupOnly) ||
-					errors.As(nestedValidator.pendingChildErr, &nestedDeferred))
+					errors.As(nestedValidator.pendingChildErr, &nestedDeferred))) ||
+				isOnlyTableIteratorDeferredCleanupError(nestedValidator.pendingChildErr)
 		}
 		fusedCleanupOnlyEOF = (errors.As(pendingErr, &cleanupOnly) || errors.As(pendingErr, &deferredCleanup)) &&
 			skip && !nestedValidatorHandoff && !hasNonCleanupCause &&
