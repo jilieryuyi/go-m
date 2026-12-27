@@ -1,3 +1,9 @@
+## 2026-12-27 — P10-3872 implementation audit
+
+- Re-read the exact-main LocalGroup refund fields, mutation sites, Close recovery branch, and parent diagnostic hooks. The new explicit-Close provenance flag is set only when a caller-issued Close's own Release attempt fails; the successful retry gate requires that flag or a separate completed Equality diagnostic.
+- Found and corrected two stale comments that still characterized explicit-Close refund failures as attempt-local. No runtime behavior or tests changed in this audit.
+- Local Go tests remain unexecuted; do not infer success from static inspection or CI.
+
 ## 2026-12-27 — P10-3872: Separate explicit-Close refund history from Next-owned recovery
 
 - Latest local report: 258 failures, with three distinct regressions showing the same missing provenance distinction. A failed caller-issued Close must preserve the refund cleanup classification across a later successful retry; a refund recovered by the first explicit Close after Next-owned EOF cleanup must not be replayed as a direct Close error.
