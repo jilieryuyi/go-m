@@ -750,8 +750,12 @@ func TestValidatingIteratorPendingCloseAttemptRetainsRetryableCloseError(t *test
 	if errors.Is(pending, completedFailure) {
 		t.Fatalf("pending Close attempt=%v, unexpectedly includes completed child history", pending)
 	}
-	if completed := tableIteratorCompletedCloseDiagnostic(iterator); !errors.Is(completed, completedFailure) {
+	completed := tableIteratorCompletedCloseDiagnostic(iterator)
+	if !errors.Is(completed, completedFailure) {
 		t.Fatalf("completed Close diagnostic=%v, want independent completed child history", completed)
+	}
+	if errors.Is(completed, retryFailure) {
+		t.Fatalf("completed Close diagnostic=%v, unexpectedly includes retryable Close attempt", completed)
 	}
 }
 
