@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -591,3 +592,67 @@ func TestListRangeDynamicBoundariesMatchFiniteLists(t *testing.T) {
 }
 
 func int64Pointer(value int64) *int64 { return &value }
+
+
+// Wrapped cancellation errors must remain retryable after lazy list adapters
+// add operation context. Keep these regressions with the existing LastN tests.
+func TestListLastNAdaptersRetryWrappedCancellation(t *testing.T) {
+	tests := []struct {
+		name string
+		build func(Value) (Value, error)
+		want []string
+	}{
+		{
+			name: "LastN condition",
+			build: func(source Value) (Value, error) {
+				predicateCalls := 0
+				predicate := stdlibFunction("test.lastNWrappedCancel", []string{"item"}, nil, func(arguments []Value, _ *EvaluationContext) (Value, error) {
+					predicateCalls++
+					if predicateCalls == 1 {
+						return Value{}, fmt.Errorf("predicate context: %w", context.Canceled)
+					}
+					number, ok := arguments[0].Number()
+					if !ok { return Value{}, ErrTypeMismatch }
+					return LogicalValue(number.Num().Int64() >= 2), nil
+				})
+				return listLastNCondition(source, FunctionValue(predicate), NewEvaluationContext())
+			},
+			want: []string{"2", "3"},
+		},
+		{
+			name: "RemoveLastN condition",
+			build: func(source Value) (Value, error) {
+				predicateCalls := 0
+				predicate := stdlibFunction("test.removeLastNWrappedCancel", []string{"item"}, nil, func(arguments []Value, _ *EvaluationContext) (Value, error) {
+					predicateCalls++
+					if predicateCalls == 1 {
+						return Value{}, fmt.Errorf("predicate context: %w", context.Canceled)
+					}
+					number, ok := arguments[0].Number()
+					if !ok { return Value{}, ErrTypeMismatch }
+					return LogicalValue(number.Num().Int64() > 2), nil
+				})
+				return listRemoveLastNCondition(source, FunctionValue(predicate), NewEvaluationContext())
+			},
+			want: []string{"1", "2"},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			result, err := test.build(ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)))
+			if err != nil { t.Fatalf("construct: %v", err) }
+			if _, err := result.ListItem(NewEvaluationContext(), 0); !errors.Is(err, context.Canceled) {
+				t.Fatalf("first read error = %v, want wrapped context cancellation", err)
+			}
+			for index, want := range test.want {
+				item, err := result.ListItem(NewEvaluationContext(), int64(index))
+				if err != nil || item.String() != want {
+					t.Fatalf("retry item %d = %s, err=%v; want %s", index, item.String(), err, want)
+				}
+			}
+			if _, err := result.ListItem(NewEvaluationContext(), int64(len(test.want))); !errors.Is(err, ErrListIndexOutOfRange) {
+				t.Fatalf("item after result = %v, want EOF", err)
+			}
+		})
+	}
+}
