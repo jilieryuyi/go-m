@@ -1818,6 +1818,9 @@ func (it *localGroupStreamingIterator) Close() error {
 			// Preserve the descendant's EOF cleanup diagnostic and leave its
 			// ownership attached for the explicit Close sequence.
 			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+			if errors.Is(stateErr, errTableIteratorCleanupStateProbePanicked) {
+				descendantCleanupStateErr = appendTableIteratorCloseError(descendantCleanupStateErr, stateErr)
+			}
 			if pending {
 				// The descendant already spent its Next-triggered Close attempt.
 				// Preserve its concrete attempt-local diagnostic as well as the
@@ -2240,6 +2243,10 @@ func (it *localGroupStreamingIterator) Close() error {
 	childCleanupErr = tableIteratorPendingAttemptExcludingDiagnostic(
 		childCleanupErr, it.completedChildCloseErr,
 	)
+	// Probe panics are diagnostics of this Close boundary, not completed
+	// descendant history. Re-append the captured probe after completed-history
+	// subtraction so a coincident leaf Close error cannot mask it.
+	childCleanupErr = appendTableIteratorCloseError(childCleanupErr, descendantCleanupStateErr)
 	it.pendingChildErr = childCleanupErr
 	if it.inner == nil {
 		if priorPublishedHandoffErr != nil {
