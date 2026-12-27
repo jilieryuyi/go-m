@@ -4766,3 +4766,15 @@ P10-3888 one-shot reporting refinement:
 - Implementation commits: `a2e40bee5d53097e32b8429e515cf00a35d0c84d`, `7441b4856508229aef178d8a6af813acc606066d`.
 - Test files reused: `runtime/table_group_lazy_test.go`, `runtime/table_join_distinct_group_budget_transfer_test.go`, `runtime/table_join_distinct_group_cancel_retry_test.go`; no new test file created.
 - Constraint: CI results are explicitly excluded from acceptance evidence.
+
+### P10-3921 — Keep pending leaf Close errors attempt-local and retain completed Join diagnostics (2026-12-27)
+
+- [x] Trace the direct-leaf regression: LocalGroup copied a Close error from a child that explicitly remained pending into permanent `closeErr`, even though the same error was already represented by `pendingChildErr`. A later successful Close retry therefore returned the stale first-attempt error.
+- [x] Stop promoting Close errors from the still-pending child branch into `closeErr`. The retry handoff remains in `pendingChildErr`; a direct leaf diagnostic is made durable only when ownership has actually completed.
+- [x] Separate StreamJoin's diagnostic channels: `closeCleanupErr` is completed-child history and remains in `tableIteratorPendingCloseDiagnostic`, but is excluded from `tableIteratorPendingCloseAttemptDiagnostic`. This prevents LocalGroup's completed-minus-prior-attempt reconciliation from subtracting the stable leaf diagnostic itself.
+- [ ] Verify the three reported focused regressions and adjacent Join/Distinct/Group retry tests locally.
+- [ ] Run `go test ./runtime` and full local `go test ./... -json -timeout=300s`; ignore CI results.
+- Progress: 3/5 checkpoints (60%); two targeted production fixes committed, but gofmt and local test verification remain outstanding. No test pass claimed.
+- Implementation commits: `aeeb2397be9d1859c48516e595e91089177c9dd5`, `3f9c9f10789db4601d28c3c1fdfc369821421ef5`.
+- Test files reused: `runtime/table_group_lazy_test.go`, `runtime/table_join_distinct_group_budget_transfer_test.go`, `runtime/table_join_distinct_group_cancel_retry_test.go`; no new test file created.
+- Constraint: CI results are explicitly excluded from acceptance evidence.
