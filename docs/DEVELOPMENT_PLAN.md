@@ -1964,3 +1964,15 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run adjacent LocalGroup cleanup/retry tests, Runtime tests, and full local `go test ./... -json -timeout=300s`. Ignore CI.
 - Progress: 5/7 checkpoints (71%). Both production corrections are committed; local Go formatting and test execution remain outstanding.
 - Production commits: 919712074b0b08b63eb38fe0601c74b9d5d292fd, b0f60b111cc5d0af471653c46facb39184ce6304.
+
+
+### P10-3887 — Separate recovered LocalGroup refund history from active retry ownership (2026-12-27)
+
+- [x] Trace the active-group stale Next error to completed-group provenance remaining set after the retained reservation token was successfully released.
+- [x] Clear completed-group refund provenance on successful Release while retaining the original failure in parent-facing reservation history.
+- [x] Remove the parent-only recovered-reservation marker from direct EOF Next diagnostics.
+- [x] Restrict source-coupled direct-Close refund history to failures already published by Next/completed-group publication; a refund first encountered by the same explicit Close remains attempt-local across sibling retries.
+- [ ] Run the three supplied LocalGroup regressions on exact main; verify successful retries return nil, closed Next is clean after refund recovery, and parent recovery hooks still expose durable history.
+- [ ] Run adjacent LocalGroup/Group reservation and cleanup retry tests, Runtime tests, then full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 4/6 checkpoints (67%). Production changes committed; exact-HEAD local gofmt and test verification remain pending. No passing result claimed.
+- Production commits: 476cb83d9d194c828be24fd256f753588284af12, b5e1516d04e9789d5a52fde72928f76fe27b1b40.
