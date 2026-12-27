@@ -1,4 +1,13 @@
-### ### P10-3825 — Preserve distinct validator handoffs for terminal Next failure and nested EOF (2026-12-27)
+### ### P10-3826 — Preserve LocalGroup handoff through fused Distinct failure propagation (2026-12-27)
+
+- [x] Traced the reported Next-failure call-count regression through LocalGroup.Next's terminal-error defer, fused Distinct.Close, and outer validatingTableIterator.finish.
+- [x] Identified the missing signal: LocalGroup had already attempted source Close and retained its semantic handoff, but the fused Distinct deferred-diagnostic accessor exposed only the fused wrapper's own skip marker. The outer validator therefore entered Close during the same Next unwind and retried the source prematurely.
+- [x] Extended the fused deferred-cleanup diagnostic to recognize a descendant LocalGroup Next-close handoff and preserve its concrete pending diagnostic (or a synthetic deferred marker) for the outer validator.
+- [ ] Verify `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`, nested EOF retry, repeated explicit Close, and the remaining focused regressions on this commit.
+- [ ] Run Runtime and full `go test ./...`; ignore CI.
+- Progress: 3/5 checkpoints (60%). Static fix committed as `2b088ef5`; local Go execution remains pending.
+
+### P10-3825 — Preserve distinct validator handoffs for terminal Next failure and nested EOF (2026-12-27)
 
 - [x] Reconciled the new local failures: terminal source-Next failure reached a second source Close during the first caller Close, losing the expected pending-cleanup diagnostic; nested-validator EOF also lost the outer validator's required handoff.
 - [x] Kept cleanup-only EOF ownership with fused Distinct for the LocalGroup pipeline, while restoring the outer validator handoff for terminal Next failures.
