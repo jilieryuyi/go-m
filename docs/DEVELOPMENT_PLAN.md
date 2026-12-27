@@ -1,3 +1,17 @@
+### 2026-12-28 follow-up — classify terminal/completed-Close overlap and finish Group retry evidence
+
+- [x] **P10-3950k / Reconcile the 227-failure FillUp diagnostics.** The latest run still returns the same FillUp source Close failure from a later explicit Close. The public validator's terminal and completed-close channels can both contain the same completed event when a composed child exposes a stable terminal cause; the previous classifier only marked the cause as already published when the stable-terminal channel was empty.
+- [x] **P10-3950m / Classify identical completed-Close causes independently of stable-terminal presence.** Updated `runtime/table_iterator.go`: when the Next result matches the child's completed-Close diagnostic, mark it as already published by Next even if a stable terminal cause was also captured. Keep an existing stable terminal cause unchanged; independent cleanup diagnostics remain eligible for Close.
+- [ ] **P10-3950n / Verify the FillUp correction.** Run `go test ./runtime -run '^TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce$' -count=1 -v`; require later explicit Close to return nil and source Close counts to remain 1/1.
+- [ ] **P10-3950p / Complete the Group refund-retry diagnosis.** The supplied 227-failure excerpt confirms the first Close captures the leaf Close error plus independent refund failures, but is truncated before the second Close result and final owner ledger. Capture the complete output from the retry assertion, including the post-retry reservation snapshot, before changing LocalGroup history reconciliation.
+- [ ] **P10-3950q / Correct Group history handoff only if the full retry state proves loss.** Preserve the completed leaf Close cause; retire only recovered refund-attempt diagnostics; require all reservation owner balances to reach zero and the source Close count to remain one.
+- [ ] **P10-3950r / Run focused and broad local validation.** Run both focused regressions, `go test ./runtime`, then `go test ./... -json -timeout=300s`. This GitHub editing session cannot execute Go tests or gofmt; no pass is claimed. CI ignored.
+- **Progress:** FillUp root-cause refinement and source correction 2/2 (100%); FillUp local verification 0/1; Group complete retry evidence 0/1; Group correction 0/1; focused/broad verification 0/1. Overall: 2/5 checkpoints (40%).
+- **Commit:** FillUp classifier correction `d6d56e90c8add3f056715485ae2c8502e0a2bf2c`.
+- **Validation:** user-supplied full suite remains failing with 227 failures. The FillUp change is source-reviewed but not executed here. Group's first-Close snapshot is available, but the retry result is truncated. No passing-test claim. CI ignored.
+
+---
+
 ### 2026-12-28 follow-up — place the complete nested-EOF transition inside its guard
 
 - [x] **P10-39440 / Trace the repeated kind-1 failures to the exact control-flow scope** — The previous guard covered only the nested iterator `Close` call. The subsequent unconditional block still released `pendingOuterOwner`, set `pendingOuter = NullValue()`, released the source owner, and continued. Thus the guard did not protect the state transition reported by the three failing tests.
