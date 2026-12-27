@@ -1,3 +1,15 @@
+## Continuation checkpoint — 2026-12-27 (preserve newly completed leaf error during sibling refund retry)
+
+- [x] Refined the Join → Distinct → LocalGroup diagnosis: the first Close can finish the source leaf's Close and publish its permanent diagnostic while LocalGroup remains pending solely because a sibling retained-reservation refund failed. The pending-child branch incorrectly reused the pre-Close completed-diagnostic snapshot, so it discarded the newly completed leaf error.
+- [x] LocalGroup now queries `tableIteratorCompletedCloseDiagnostic(it.inner)` after the child Close even when cleanup remains pending, then removes only the exact pre-call attempt snapshot and cleanup-state probe. This keeps the permanent leaf Close diagnostic durable while leaving the refund failure retryable.
+- [x] Code commit: `fbf2b441e3461888ac7553ad97f0f0474a7b6088`. The stable-terminal pre-Close snapshot retention remains as a complementary safeguard for completed-child detach paths.
+- [ ] Validate `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`: first Close must contain leaf + refund failures; retry must return the leaf diagnostic, clear all owner bytes, and never call source Close twice.
+- [ ] Validate the channel cross-aggregation and cross-group reuse tests after moving group-state publication to the reservation-safe boundary before sequential factory/claim/Add processing.
+- [ ] Validate the triple Result/accumulator-Close/source-Close join and adjacent GroupIncremental cleanup tests.
+- [ ] Run gofmt, focused tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` on a local checkout when available. CI ignored.
+- Status: three reported code paths have targeted changes committed; no local Go formatting, compilation, or test execution was available. No pass claimed.
+- Progress: P10-3938 remains 7/8 (88%); exact-head local validation remains open.
+
 ## Continuation checkpoint — 2026-12-27 (237-failure Group/Join retry report)
 
 - [x] Reconciled the supplied 237-failure report against current `main`. The channel reuse assertion still requires the first accepted accumulator's first-row Add to be observable before a later factory's alias is rejected. The initialization path has now been tightened again: admit the complete group reservation first, publish the group state into the owned group slice, then process each aggregation in strict factory → ownership claim → register → first-row Add → retained-byte reconciliation order. The second aliased channel is rejected before it can run or be registered twice.
