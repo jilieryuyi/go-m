@@ -2943,7 +2943,7 @@ func (it *validatingTableIterator) releasePublishedRowReservation() error {
 		}
 	}
 	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
-		releaseErr = errors.Join(releaseErr, err)
+		releaseErr = errors.Join(releaseErr, fmt.Errorf("Table iterator published row release: %w", err))
 	}
 	if it.publishedRowReservation == nil && releaseErr == nil {
 		// The schema index is a transient cache for the owned row checkpoint.
@@ -3089,7 +3089,7 @@ func (it *validatingTableIterator) Close() error {
 	}
 	it.pendingRowReleaseErr = nil
 	if err := it.releasePublishedRowReservation(); err != nil {
-		it.pendingRowReleaseErr = fmt.Errorf("Table iterator published row release: %w", err)
+		it.pendingRowReleaseErr = err
 	}
 	if it.pendingRowReservation != nil {
 		if err := it.pendingRowReservation.Release(); err != nil {
