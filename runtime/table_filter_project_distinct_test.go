@@ -33,7 +33,7 @@ func TestFilterProjectDistinctFusesAndUsesSourcePredicateShape(t *testing.T) {
 
 	plan := distinct.Plan()
 	if plan.Operation != "Distinct" || len(plan.Children) != 1 ||
-		plan.Children[0].Operation != "Project" || len(plan.Children[0].Children) != 1 ||
+		plan.Children[0].Operation != "SelectColumns" || len(plan.Children[0].Children) != 1 ||
 		plan.Children[0].Children[0].Operation != "Filter" {
 		t.Fatalf("unexpected plan: %#v", plan)
 	}
