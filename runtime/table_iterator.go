@@ -1336,29 +1336,23 @@ func (it *validatingTableIterator) finish(err error) error {
 		stableErr := tableIteratorStableTerminalError(it.inner)
 		it.terminalErr = stableErr
 		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, deferredErr)
-		// The fused semantic owner already retained the failed EOF cleanup
-		// attempt. Unlike a successful-row LocalGroup handoff, this diagnostic
-		// has already crossed the fused owner's Next boundary: the first
-		// caller-issued Close must retry that owner immediately. Publishing an
-		// additional validator skip here would consume an unnecessary public
-		// Close and strand the retained source cleanup.
 		it.closeAttemptedFromNext = true
 		// A terminal Next failure still needs this validator's caller-visible
-			// handoff: the first explicit Close publishes the cleanup attempt
-			// made while Next unwound, and the following Close performs its retry.
-			// Cleanup-only EOF normally belongs to the fused owner; mirror its
-			// boundary only when a nested validator is the immediate fused child,
-			// because that nested validator has its own independent Close boundary.
-			publishOuterHandoff := !cleanupOnly
-			if cleanupOnly {
-				switch child := it.inner.(type) {
-				case *filterThenProjectDistinctTableIterator:
-					_, publishOuterHandoff = child.inner.(*validatingTableIterator)
-				case *filterProjectDistinctTableIterator:
-					_, publishOuterHandoff = child.inner.(*validatingTableIterator)
-				}
+		// handoff: the first explicit Close publishes the cleanup attempt made
+			// while Next unwound, and the following Close performs its retry.
+		// Cleanup-only EOF normally belongs to the fused owner; mirror its
+		// boundary only when a nested validator is the immediate fused child,
+		// because that nested validator has its own independent Close boundary.
+		publishOuterHandoff := !cleanupOnly
+		if cleanupOnly {
+			switch child := it.inner.(type) {
+			case *filterThenProjectDistinctTableIterator:
+				_, publishOuterHandoff = child.inner.(*validatingTableIterator)
+			case *filterProjectDistinctTableIterator:
+				_, publishOuterHandoff = child.inner.(*validatingTableIterator)
 			}
-			it.skipChildCloseOnce = publishOuterHandoff
+		}
+		it.skipChildCloseOnce = publishOuterHandoff
 		if err != nil {
 			return joinTableIteratorCloseErrors(err, deferredErr)
 		}
