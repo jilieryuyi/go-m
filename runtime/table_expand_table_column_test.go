@@ -890,11 +890,12 @@ func TestNestedExpandTableThenListRetainsAcquiredItemAfterOutputBudgetFailure(t 
 	// upstream peak, but not the later ExpandListColumn output working set; the
 	// failure must occur only after the list generator has acquired its item.
 	tooSmall := NewEvaluationContextWithLimits(nil, 100, 550)
-	if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
-		t.Fatalf("budget-limited Next = (ok=%v, err=%v, bytes=%d), want byte limit", ok, err, tooSmall.BytesConsumed())
+	_, nextOK, nextErr := iterator.Next(tooSmall)
+	if nextOK || !errors.Is(nextErr, ErrEvaluationByteLimit) {
+		t.Fatalf("budget-limited Next = (ok=%v, err=%v, bytes=%d), want byte limit", nextOK, nextErr, tooSmall.BytesConsumed())
 	}
 	if generatorCalls != 1 {
-		t.Fatalf("generator calls after output reservation failure = %d, want 1 (Next err=%v, bytes=%d)", generatorCalls, err, tooSmall.BytesConsumed())
+		t.Fatalf("generator calls after output reservation failure = %d, want 1 (Next err=%v, bytes=%d)", generatorCalls, nextErr, tooSmall.BytesConsumed())
 	}
 
 	row, ok, err := iterator.Next(NewEvaluationContext())
