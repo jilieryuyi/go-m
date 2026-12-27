@@ -1,4 +1,4 @@
-### P10-3858 — Separate synthetic nested EOF markers from concrete source Close failures (2026-12-27)
+### P10-3858 — Separate synthetic nested EOF markers from concrete Close failures and reported Next diagnostics (2026-12-27)
 
 - [x] Reconcile the 268-failure report with the two contradictory contracts: `TestFusedDistinctEOFRetryReachesNestedValidatingSource` requires a pure synthetic nested deferred marker to retain a caller-visible boundary, while fused EOF source-Close failures must remain immediately retryable by the fused owner.
 - [x] Identify that P10-3857 over-broadened `nestedValidatorHandoff`: descendant close-attempt provenance also sees the LocalGroup/source Close attempt, incorrectly treating a concrete source Close failure as an independent nested-validator boundary.
@@ -6,9 +6,11 @@
 - [x] Cross-check the existing regression contracts: the nested retained-resource test requires the first explicit Close to leave the leaf at one attempt and the second to complete it; concrete source-Next/source-Close tests require real failures to remain retryable without an extra synthetic boundary. No assertions were weakened or removed.
 - [x] Reconcile the classifier's inline comments with its two accepted cases (explicit one-shot deferral or exclusively synthetic deferred markers), removing the stale comment that incorrectly described explicit deferral as the only case.
 - [x] Fix a nested-join classification hole: `errors.As` could select a `joinCleanupOnlyError` inside an outer `errors.Join` and discard a concrete sibling. Classification now walks each join branch before unwrapping cleanup-only wrappers; added a colocated regression without weakening existing assertions.
+- [x] Separate the already-returned terminal Next cause from the cleanup-only Close handoff: filter the terminal cause inside `joinCleanupOnlyError` while preserving its cleanup-only classification, and keep the terminal cause available for closed-Next/parent inspection without replaying it from subsequent Close results. Added a colocated regression proving the independent Close failure survives.
+- [ ] Reconcile the pure-synthetic EOF regression where both fusion orders currently return nil on the first explicit Close; trace the nested validator's actual pending diagnostic and one-shot marker before changing the classifier again.
 - [ ] Validate both nested-validator fusion-order subtests, source-Next failure, EOF source-Close retry/repeated-failure tests, non-EOF repeated Close tests, and adjacent P10-2323–P10-2327 regressions.
 - [ ] Run gofmt, focused Go tests, Runtime package tests, and full `go test ./... -json -timeout=300s` locally. Ignore CI.
-- Progress: 5/7 checkpoints (71%). Classifier corrections and a mixed-join regression are committed; compilation and test results remain unverified.
+- Progress: 7/9 checkpoints (78%). The reported source-Next diagnostic replay has a targeted code/test correction committed; the pure-synthetic EOF handoff remains unresolved, and all tests remain unverified.
 ### P10-3857 — Preserve nested Next-close provenance and isolate cleanup diagnostics (2026-12-27)
 
 - [x] Analyze the latest 268-failure report: nested validators can own a caller-visible retry boundary through `closeAttemptedFromNext` even when `skipChildCloseOnce` is false. Requiring the skip flag incorrectly collapses that independent owner boundary.
