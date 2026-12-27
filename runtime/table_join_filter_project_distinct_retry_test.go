@@ -313,12 +313,6 @@ func TestJoinFilterProjectDistinctRetriesTransientComparerFailure(t *testing.T) 
 // release retained Join/Distinct byte reservations from the current context.
 // Repeated Close must remain idempotent and must not close the source twice.
 func TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure(t *testing.T) {
-	var releaseEvents []string
-	restoreReleaseObserver := setRetainedByteReservationReleaseObserver(func(event retainedByteReservationReleaseObservation) {
-		releaseEvents = append(releaseEvents, fmt.Sprintf("token=%p owner=%p bytes=%d balance=%d->%d err=%v",
-			event.reservation, event.context, event.bytes, event.before, event.after, event.err))
-	})
-	defer restoreReleaseObserver()
 	comparerFailure := errors.New("P10-797 transient comparer failure")
 	comparerCalls, predicateCalls := 0, 0
 	makeRow := func() Value {
@@ -385,6 +379,14 @@ func TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure(t *test
 	}
 
 	ctx := NewEvaluationContext()
+	var releaseEvents []string
+	restoreReleaseObserver := setRetainedByteReservationReleaseObserver(func(event retainedByteReservationReleaseObservation) {
+		if event.context != ctx { return }
+		releaseEvents = append(releaseEvents, fmt.Sprintf("token=%p owner=%p bytes=%d balance=%d->%d err=%v",
+			event.reservation, event.context, event.bytes, event.before, event.after, event.err))
+	})
+	defer restoreReleaseObserver()
+
 	if _, ok, err := iterator.Next(ctx); err != nil || !ok {
 		t.Fatalf("first Next: ok=%t err=%v, want first unique row", ok, err)
 	}
