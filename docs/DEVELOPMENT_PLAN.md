@@ -6087,3 +6087,14 @@ P10-3888 one-shot reporting refinement:
 - Status: three targeted ownership-boundary corrections committed; exact-head compilation and behavior remain unverified. No test pass is claimed.
 - Progress: P10-3938 remains 7/8 (88%) pending local validation.
 - Validation: reviewed commit diffs `e07533f` and `f08a560`. No mounted repository working tree is available to this execution, so gofmt, compilation, and Go tests could not be run. CI ignored.
+
+
+## 2026-12-27 — P10-3938: close Group input before user cleanup callbacks
+
+- [x] Revisited the repeated 245-failure report against the current `main` source. The accumulator callback is not the only cleanup boundary affected by host-context cancellation: the Group source iterator still owns published input-row/schema reservations until the function's deferred cleanup runs.
+- [x] Added an idempotent source-iterator Close boundary to GroupIncremental and invoke it from the result-construction finalizer, before accumulator `Close` callbacks. This releases source-owned reservations while the host context is still live; if Close remains pending, the deferred cleanup path retains the handle and retries it.
+- [x] Kept the working-set refund before accumulator callbacks and preserved rollback of the unpublished result reservation.
+- [ ] Re-run the three reported regressions on exact current `main`. The source-close ordering change is a targeted hypothesis for the residual 392-byte balance; it is not yet test-verified.
+- [ ] Continue investigating the GroupLazy and Join/Distinct/LocalGroup diagnostic cases. The current handoff filters do not yet explain why the reported stale aggregate survives; avoid broad error-tree rewriting until the exact cached wrapper and cause identity are established.
+- Status: source cleanup ordering correction committed; all three reported regressions remain unverified. No test pass is claimed. CI ignored.
+- Progress: P10-3938 remains 7/8 (88%) pending local validation.
