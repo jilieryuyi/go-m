@@ -2205,6 +2205,27 @@ func TestAppendTableIteratorCloseErrorPreservesNewCauseInJoinedRetry(t *testing.
 	}
 }
 
+func TestAppendTableIteratorCloseErrorPreservesContextualStepsSharingClassification(t *testing.T) {
+	classification := errors.New("shared retained-resource classification")
+	firstCause := errors.New("evaluation context byte balance is smaller than retained reservation release")
+	secondCause := errors.New("evaluation context byte balance is smaller than retained reservation refund")
+	first := fmt.Errorf("%w: first cleanup step: %w", classification, firstCause)
+	second := fmt.Errorf("%w: second cleanup step: %w", classification, secondCause)
+
+	got := appendTableIteratorCloseError(first, second)
+	if !errors.Is(got, firstCause) || !errors.Is(got, secondCause) {
+		t.Fatalf("joined error=%v, want both independent cleanup causes", got)
+	}
+	for _, context := range []string{"first cleanup step", "second cleanup step"} {
+		if !strings.Contains(got.Error(), context) {
+			t.Fatalf("joined error=%v, missing contextual cleanup step %q", got, context)
+		}
+	}
+	if count := strings.Count(got.Error(), classification.Error()); count != 2 {
+		t.Fatalf("shared classification appears %d times, want both contextual steps: %v", count, got)
+	}
+}
+
 func TestAppendTableIteratorCloseErrorPreservesDistinctCausesWithSameMessage(t *testing.T) {
 	firstResourceErr := errors.New("resource release failed")
 	secondResourceErr := errors.New("resource release failed")
