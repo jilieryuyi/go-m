@@ -5117,3 +5117,16 @@ P10-3888 one-shot reporting refinement:
 - Validation performed in this session: GitHub source/test/commit inspection only. No Go command, gofmt, race, or vet was executed. CI ignored.
 - Latest remote main HEAD observed: `995e1dc453b38bbea552a89f5ce261c14808aed8`.
 - Next: exact-HEAD local focused reproduction. If either Join regression remains, capture the complete per-layer `closeErr`, `pendingChildErr`, child pointer/close-complete state, and cleanup-probe error before changing another owner boundary.
+
+
+## 2026-12-27 — P10-3937: Independent refund fault injection and composed Join retry regressions
+
+- [x] Reconcile the supplied 251-failure run against current `main` source. The Validator test's fault injection used `if !rowOwner.releaseBytes(40) || !indexOwner.releaseBytes(24)`; Go's short-circuit `||` skipped the schema-index ledger fault whenever the row fault succeeded. This made the test's expected two independent failures impossible.
+- [x] Correct the existing test in `runtime/table_iterator_test.go` to inject and assert the published-row and schema-index ledger deficits in separate statements. No new test file and no production-code change for this test-fixture defect.
+- [ ] Re-run `TestValidatingIteratorCloseRetriesPublishedRowAndSchemaIndexReservationsIndependently` with `-count=1` and confirm both errors are now observed, followed by separate ledger repairs and independent retries.
+- [ ] Investigate `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`: second Close still includes the first attempt's probe panic and leaf failure twice. Trace `pendingChildErr` and `closeErr` at each Join → Distinct → LocalGroup/Validator handoff; do not promote a cleanup-state probe panic into completed history.
+- [ ] Investigate `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`: after refund-ledger restoration, Close returns nil instead of the stable source Close diagnostic. Trace the leaf Close result through completed-child history and reservation recovery filtering; preserve the leaf diagnostic without replaying refund failures.
+- [ ] Keep all regressions in the existing module test files. The supplied verbose ownership trace is diagnostic evidence only; trim it after the precise ownership regression is resolved, not before.
+- Progress: 2/7 checkpoints (29%). One confirmed test-fixture defect corrected and committed; two production diagnostic propagation failures remain unresolved; exact-HEAD Go validation pending.
+- Validation: GitHub source inspection and commit only. No local Go command/gofmt executed; no test pass claimed. CI ignored.
+- Latest main commit for this increment: `d370847a1583fd8a1121d83e8ecfa572f671f125`.
