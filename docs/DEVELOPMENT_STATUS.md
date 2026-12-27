@@ -1340,3 +1340,12 @@ The composition test now logs the nested owner chain at every row boundary, befo
 - [ ] Attribute the remaining composition budget (1312 bytes at EOF, versus 96 retained schema bytes) to concrete owners, then implement and locally verify the production fix.
 - Progress remains 7/8 (88%); this is diagnostic progress only. No production behavior changed and no local Go test/gofmt execution is claimed. CI ignored.
 - Diagnostic commit: `9bf366983f47385c2e488f8dc61a568db2f6ed18`.
+
+
+## 2026-12-27 — P10-3938 continuation: exact-main reconciliation
+
+- Current branch: `main`; HEAD `63b1da8868f24dfd35cb369cf90efdea33a13f8d` (`docs: track validator caller-chain diagnostics`). Latest runtime commits include `9d200081` (`runtime: capture reservation caller chains`) and `df7066b2` (`runtime: match reservation wrapper frames robustly`).
+- P10-3938 remains 7/8 (88%). The remaining Join issue is the unowned 128-byte schema-index reservation (historically token transition 318→446); latest caller-chain diagnostics must be exercised against current main before selecting a production owner transition. Do not infer root cause from older logs.
+- The Expand → Unpivot → Combine composition still needs a complete EOF/Close owner trace. Keep this investigation separate from the Join orphan until concrete reservation owners are identified.
+- No local Go/gofmt environment was available through the repository connection in this turn; no test pass is claimed. CI is ignored as requested. Required local validation remains focused regression, `gofmt`, `go test ./...`, `go test -race ./...`, and `go vet ./...`.
+- Next: run the focused Join comparer-failure regression on this exact HEAD, inspect all caller frames for the 318→446 reservation, trace the specific validator through Close, and implement the narrow ownership fix. Keep regression coverage in the existing Join/runtime test file rather than adding another test file.
