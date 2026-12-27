@@ -968,15 +968,25 @@ func newTableAdoptingRowsWithContextMode(columns []TableColumn, rows []Value, co
 				return nil, fmt.Errorf("Table row adoption row %d: expected record", rowIndex)
 			}
 			fields, ok := row.recordFieldsView()
+			fieldCount := len(fields)
 			if !ok {
-				var fieldsErr error
-				fields, fieldsErr = row.FieldsWithContext(context)
-				if fieldsErr != nil {
-					return nil, fmt.Errorf("Table row adoption row %d fields: %w", rowIndex, fieldsErr)
+				// A detached NestedJoin row may intentionally retain lazy payload
+				// thunks. Its physical field vector is already available without
+				// evaluating those thunks; accounting must not force values merely
+				// to discover the retained slot count.
+				if row.lazyFields != nil {
+					fieldCount = len(row.lazyFields)
+				} else {
+					var fieldsErr error
+					fields, fieldsErr = row.FieldsWithContext(context)
+					if fieldsErr != nil {
+						return nil, fmt.Errorf("Table row adoption row %d fields: %w", rowIndex, fieldsErr)
+					}
+					fieldCount = len(fields)
 				}
 			}
 			if err := reserveTableConversionBytesWithReservation(
-				reservation, 1, int64(len(fields)), "Table row adoption payload",
+				reservation, 1, int64(fieldCount), "Table row adoption payload",
 			); err != nil {
 				return nil, fmt.Errorf("Table row adoption row %d payload: %w", rowIndex, err)
 			}
@@ -1279,7 +1289,23 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	if err != nil {
 		return nil, err
 	}
-	rightMaterialized, rightSnapshotReservation, err := right.materializeWithReservation(context, 0)
+	// NestedJoin needs eager right-side keys and stable row membership, but
+	// must not force unrelated lazy payload columns. Use a shallow validation
+	// schema that keeps key types (needed by key extraction) and defers every
+	// non-key field's type validation until the nested payload is consumed.
+	// The source Table and its published schema remain untouched.
+	rightForMaterialization := *right
+	rightForMaterialization.columns = cloneTableColumns(right.columns)
+	rightKeySet := make(map[string]struct{}, len(rightKeys))
+	for _, name := range rightKeys {
+		rightKeySet[name] = struct{}{}
+	}
+	for index := range rightForMaterialization.columns {
+		if _, isKey := rightKeySet[rightForMaterialization.columns[index].Name]; !isKey {
+			rightForMaterialization.columns[index].Type = nil
+		}
+	}
+	rightMaterialized, rightSnapshotReservation, err := rightForMaterialization.materializeWithReservation(context, 0)
 	// The right-side failure is independent of the already-owned left
 	// snapshot; retain its rollback token in the same cleanup stack as well.
 	reservations = append(reservations, rightSnapshotReservation)
@@ -1558,9 +1584,20 @@ func nestedJoinRowsRestoreOptionalAbsence(columns []TableColumn, rows []Value, c
 	}
 	restored := make([]Value, len(rows))
 	for rowIndex, row := range rows {
-		fields, err := row.FieldsWithContext(context)
-		if err != nil {
-			return nil, fmt.Errorf("Table.NestedJoin nested row %d fields: %w", rowIndex, err)
+		fields, eager := row.recordFieldsView()
+		if !eager {
+			// Preserve deferred payloads exactly as stored. Missing optional
+			// fields are already absent from the lazy field vector; inspecting
+			// their values here would force unrelated payload thunks.
+			if row.lazyFields != nil {
+				restored[rowIndex] = row
+				continue
+			}
+			var err error
+			fields, err = row.FieldsWithContext(context)
+			if err != nil {
+				return nil, fmt.Errorf("Table.NestedJoin nested row %d fields: %w", rowIndex, err)
+			}
 		}
 		kept := make([]RecordField, 0, len(fields))
 		for _, field := range fields {
