@@ -1,3 +1,12 @@
+## Continuation checkpoint — 2026-12-27 (reconcile latest 240-failure report)
+
+- [x] Re-synced repository state from `main`. The current head is `aa52ccae7ada6201c3e193d6820566307e764b32`; the latest committed checkpoint already includes the GroupIncremental EOF/Close-panic context fix (`e7527386`) and validator completed-cache handoff retirement (`2c088fd4`).
+- [x] Confirmed the plan's outstanding acceptance gates remain the exact-head regressions `TestGroupIncrementalRecoversSourceClosePanicAndClosesAccumulators` and `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`. The 240-failure report is not evidence that either fix passed or failed in the current checkout; it must be rerun against this exact main head.
+- [ ] Obtain the complete failing test output (including the final assertion and stack) from the current local checkout, then make the smallest correction in the existing runtime implementation/test files. Keep related cleanup-retry tests grouped; do not add a new test file unless an existing module file cannot reasonably host them.
+- [ ] Validate focused regressions, `go test ./runtime`, and `go test ./... -json -timeout=300s`; ignore CI results.
+- Status: repository and plan synchronized; no local Go test result is available from this execution environment, so no test pass is claimed.
+- Progress: P10-3938 remains 7/8 (88%); the remaining item is exact-current-head regression and suite validation.
+
 ## Continuation checkpoint — 2026-12-27 (preserve EOF source-close panic context and retire pre-retry completed cache)
 
 - [x] Fixed the GroupIncremental source-close panic path when the validating iterator performs Close during EOF/Next rather than at the operator's explicit finalization boundary. The panic was already recovered by `invokeTableIteratorClose`, but surfaced as the raw iterator error before the explicit source-close wrapper ran. GroupIncremental now recognizes a recovered iterator-Close panic returned from Next and wraps it with the same source-iterator-close context. Commit: `e7527386fa5424fc31f9cd1a4abe2e0e04103f73`.
