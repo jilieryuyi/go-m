@@ -5784,3 +5784,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run the focused Join -> Distinct -> LocalGroup regression and the related Join EOF/Close diagnostic tests against this commit; verify the second Close retains only the completing retry diagnostic and that pre-existing completed diagnostics are not lost.
 - Status: narrow Join diagnostic reconciliation fix committed; runtime verification pending. P10-3938 remains 7/8 (88%).
 - Validation: GitHub source inspection only; no gofmt, compiler, Go tests, race, or vet ran. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3938: exclude in-flight child attempts from LocalGroup history
+
+- [x] Fixed both LocalGroup handoff paths that copied a composed child's completed-diagnostic view while child cleanup was still pending. The copied view now excludes the child's retryable attempt snapshot and synthetic cleanup-state probe panic before entering LocalGroup.closeErr.
+- [x] Updated `TestGroupIncrementalAccumulatorGrowthBudgetFailureClosesSource` budget from 232 to 296 bytes. The added 64-byte per-accumulator ownership ledger must be admitted before the test reaches Add; 296 admits the 280-byte initial group/key/ownership footprint plus the first 16-byte growth, while rejecting the second 16-byte growth. The test still verifies two Add calls, 32 retained bytes, 16 accounted accumulator bytes, source Close, and full rollback.
+- [ ] Re-run Join -> Distinct -> Group cleanup-state-probe regression to confirm stale attempt/probe causes no longer appear in LocalGroup.completed Close history.
+- [ ] Investigate `TestGroupCloseRetriesNestedEqualityAndGroupReservationIndependently`: third Close successfully releases the 64-byte token (observed balance 64->0) but still returns its prior diagnostic. Do not suppress this history until its exact owning marker/channel is identified; completed Equality diagnostics and independent reservation recovery must remain separate.
+- Status: two targeted source/test changes committed; Group reservation historical-diagnostic reconciliation remains unresolved. P10-3938 remains 7/8 (88%).
+- Validation: GitHub source inspection only; no gofmt, compiler, Go tests, race, or vet ran. CI ignored; no pass claimed.
