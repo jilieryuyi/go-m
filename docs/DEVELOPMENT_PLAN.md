@@ -5975,11 +5975,9 @@ P10-3888 one-shot reporting refinement:
 
 - [x] Strengthened the existing nested-Equality/Group-reservation retry regression to retain structured release observations and assert the exact four-event lifecycle: one 0→64 Reserve, two failed 64-byte Release attempts with aggregate balance 0→0, and one successful 64→0 Release.
 - [x] Asserted that every event belongs to the exact same reservation token and byte amount. A final successful Close can no longer hide an unexpected extra refund, token replacement, or altered balance transition.
+- [x] Added a test cleanup log for the structured Group reservation event trace, so failures at the first or second Close assertion also emit the events captured up to that point rather than losing the diagnostic context.
 - [ ] Execute the focused test on this exact main head. If the event count or transitions differ, use the structured event values to trace the additional owner/refund path before changing production code.
 - [ ] After focused success, run adjacent Group/LocalGroup reservation retry tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` locally. CI remains excluded.
 - Status: regression now verifies the expected accounting sequence, but execution is pending; production semantics unchanged.
 - Progress: P10-3938 remains 7/8 (88%) pending exact-head local Go validation and remaining Join/Group retry regressions.
 - Validation: source/test and plan edits committed; no local gofmt/compiler/test execution available in this session. No pass claimed; CI ignored.
-
-
-- [x] Added a test cleanup log for the structured Group reservation event trace, so failures at the first or second Close assertion also emit the events captured up to that point rather than losing the diagnostic context.
