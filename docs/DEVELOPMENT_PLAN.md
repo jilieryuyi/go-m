@@ -16433,6 +16433,12 @@ P10-3888 one-shot reporting refinement:
 - **Progress:** production change 1/1 and regression update 1/1 committed; exact-HEAD execution validation 0/1. Overall project estimate unchanged at 43–53% (central 48%, low confidence).
 
 
+#### P10-2327 follow-up — Validator pending Close diagnostic ownership
+
+- [x] **Production correction:** include a validator's retained child-Close `closeErr` in `tableIteratorPendingCloseAttemptDiagnostic` while the child remains attached, subtracting independently completed descendant history and synthetic cleanup-state probe errors. Commit: `ae406510e88d1e0a3a9c44664ff4f9b00cf90253`.
+- [x] **Focused regression:** add `TestValidatingIteratorPendingCloseAttemptRetainsRetryableCloseError` to the existing `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; it asserts retryable and completed diagnostics remain in separate channels. Commit: `a744cfbe718714293f2de87b20e6786777f12b40`.
+- [ ] **Validation:** test not executed; continue with P10-2327 end-to-end retry regression, LocalGroup/Distinct adjacent tests, then runtime/full suite. Local Go tools unavailable in this session; CI ignored.
+
 #### P10-3975 — Keep LocalGroup source-Close diagnostics out of the terminal read cause
 
 - [x] **Failure evidence:** the existing `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` now receives the stable source read failure from the first `Next`, but the first explicit `Close` reports only the generic retained-resource pending marker. The diagnostic snapshot shows `fused.stableChild` contains the source read failure, while `group.terminalErr` is a joined read+cleanup aggregate and `group.completedChildCloseErr` independently retains the concrete `P10-2327 pipeline cleanup remains pending` cause.
