@@ -1221,6 +1221,16 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
 	case *streamJoinIterator:
 		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.left))
+	case *filterThenProjectDistinctTableIterator:
+		return appendTableIteratorCloseError(
+			appendTableIteratorCloseError(it.closeErr, it.distinct.closeErr),
+			tableIteratorCompletedCloseDiagnostic(it.inner),
+		)
+	case *filterProjectDistinctTableIterator:
+		return appendTableIteratorCloseError(
+			appendTableIteratorCloseError(it.closeErr, it.distinct.closeErr),
+			tableIteratorCompletedCloseDiagnostic(it.inner),
+		)
 	case *filterTableIterator:
 		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
 	case *projectFilterTableIterator:
