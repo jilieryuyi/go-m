@@ -1,3 +1,14 @@
+## 2026-12-27 — P10-3830: Separate terminal Next-failure and nested-validator EOF retry regressions
+
+- User supplied the latest local result: 265 failing tests. The source-Next-failure regression shows source Next=1/Close=1 after Next, but the first explicit Close advances source Close to 2 and returns nil instead of the pending cleanup error. Both fused Distinct orderings in `TestFusedDistinctEOFRetryReachesNestedValidatingSource` still return `ErrTableRetainedResourceCleanup` on the second explicit Close.
+- Re-read current-main validator finish/Close, fused Filter/Project/Distinct fail/Close, LocalGroup Next/Close, and recursive close-provenance helpers. The two reports exercise distinct ownership chains; no broad shared marker edit is safe without the exact inner-owner state.
+- Added diagnostic snapshots to the existing Group explicit-close test for the immediate fused owner's skip marker, child type, descendant Next-close provenance, LocalGroup handoff, and cleanup-pending state before and after the first caller Close.
+- Added diagnostic snapshots to the existing nested EOF retry test for the nested validator and leaf cleanup state immediately before and after the second explicit Close. Kept tests in their existing module files; no new test file.
+- No production code changed this turn. The diagnostics distinguish a missing Next-owned handoff from a stale validator/fused marker that consumes a retry without reaching the leaf.
+- Validation: no gofmt or Go tests were executable through GitHub file access. No test pass claimed. CI ignored.
+- P10-3830: 4/6 checkpoints (67%); next step is use the exact local snapshots to implement a narrowly scoped owner-boundary fix, then run focused and broader local tests.
+- HEAD before this documentation/test instrumentation commit: `87205cca5fbde86ac2135e8469e88d6c8c6c739c`.
+
 ## 2026-12-27 — P10-3829 remote-main reconciliation
 
 - Re-read the latest Group → Filter → Project → Distinct cleanup retry plan and confirmed the targeted regressions remain colocated in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; no new test file was added.

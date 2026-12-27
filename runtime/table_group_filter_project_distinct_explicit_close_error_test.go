@@ -554,6 +554,16 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 	// Preserve the full ownership chain before the first caller Close. The
 	// post-Close state alone cannot show which one-shot handoff was missing.
 	t.Logf("after Next failure, before first Close: source Next=%d Close=%d iterator=%#v", source.nextCalls, source.closeCalls, iterator)
+	if outer, ok := iterator.(*validatingTableIterator); ok {
+		switch fused := outer.inner.(type) {
+		case *filterThenProjectDistinctTableIterator:
+			pending, stateErr := tableIteratorCleanupPendingSafely(fused.inner)
+			t.Logf("before first Close fused: skip=%t pendingErr=%v inner=%T closeAttempted=%t localGroupHandoff=%t childPending=%t childStateErr=%v", fused.skipChildCloseOnce, fused.pendingChildErr, fused.inner, hasTableIteratorCloseAttempted(fused.inner), hasLocalGroupNextCloseHandoff(fused.inner), pending, stateErr)
+		case *filterProjectDistinctTableIterator:
+			pending, stateErr := tableIteratorCleanupPendingSafely(fused.inner)
+			t.Logf("before first Close fused: skip=%t pendingErr=%v inner=%T closeAttempted=%t localGroupHandoff=%t childPending=%t childStateErr=%v", fused.skipChildCloseOnce, fused.pendingChildErr, fused.inner, hasTableIteratorCloseAttempted(fused.inner), hasLocalGroupNextCloseHandoff(fused.inner), pending, stateErr)
+		}
+	}
 	closeErr := iterator.Close()
 	if closeErr == nil || !strings.Contains(closeErr.Error(), "P10-2327 pipeline cleanup remains pending") {
 		t.Fatalf("first Close=%v, want pending cleanup failure (source Next=%d Close=%d iterator=%#v)", closeErr, source.nextCalls, source.closeCalls, iterator)
@@ -565,6 +575,16 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 		t.Fatalf("first Close replayed source reads: Next=%d Close=%d iterator=%#v", source.nextCalls, source.closeCalls, iterator)
 	}
 	t.Logf("after first explicit Close: source Next=%d Close=%d err=%v iterator=%#v", source.nextCalls, source.closeCalls, closeErr, iterator)
+	if outer, ok := iterator.(*validatingTableIterator); ok {
+		switch fused := outer.inner.(type) {
+		case *filterThenProjectDistinctTableIterator:
+			pending, stateErr := tableIteratorCleanupPendingSafely(fused.inner)
+			t.Logf("after first Close fused: skip=%t pendingErr=%v inner=%T closeAttempted=%t localGroupHandoff=%t childPending=%t childStateErr=%v", fused.skipChildCloseOnce, fused.pendingChildErr, fused.inner, hasTableIteratorCloseAttempted(fused.inner), hasLocalGroupNextCloseHandoff(fused.inner), pending, stateErr)
+		case *filterProjectDistinctTableIterator:
+			pending, stateErr := tableIteratorCleanupPendingSafely(fused.inner)
+			t.Logf("after first Close fused: skip=%t pendingErr=%v inner=%T closeAttempted=%t localGroupHandoff=%t childPending=%t childStateErr=%v", fused.skipChildCloseOnce, fused.pendingChildErr, fused.inner, hasTableIteratorCloseAttempted(fused.inner), hasLocalGroupNextCloseHandoff(fused.inner), pending, stateErr)
+		}
+	}
 	t.Logf("before retry Close: source Next=%d Close=%d iterator=%#v", source.nextCalls, source.closeCalls, iterator)
 	retryErr := iterator.Close()
 	t.Logf("after retry Close: source Next=%d Close=%d err=%v iterator=%#v", source.nextCalls, source.closeCalls, retryErr, iterator)

@@ -459,10 +459,18 @@ func TestFusedDistinctEOFRetryReachesNestedValidatingSource(t *testing.T) {
 				}
 			}
 			assertFusedHandoff(true)
+			if nested, ok := fusedInner.(*validatingTableIterator); ok {
+				pending, stateErr := tableIteratorCleanupPendingSafely(nested.inner)
+				t.Logf("before second explicit Close: nested=%#v leaf=%T leafPending=%t leafStateErr=%v leafCloseAttempted=%t", nested, nested.inner, pending, stateErr, hasTableIteratorCloseAttempted(nested.inner))
+			}
 			if err := root.Close(); err != nil {
 				t.Fatalf("second explicit Close=%v, want nil after cleanup completes", err)
 			}
 			assertFusedHandoff(false)
+			if nested, ok := fusedInner.(*validatingTableIterator); ok {
+				pending, stateErr := tableIteratorCleanupPendingSafely(nested.inner)
+				t.Logf("after second explicit Close: nested=%#v leaf=%T leafPending=%t leafStateErr=%v leafCloseAttempted=%t", nested, nested.inner, pending, stateErr, hasTableIteratorCloseAttempted(nested.inner))
+			}
 			if child.calls != 2 || child.pending {
 				t.Fatalf("after second explicit Close: child Close calls=%d pending=%t, want 2/false", child.calls, child.pending)
 			}
