@@ -5156,3 +5156,14 @@ P10-3888 one-shot reporting refinement:
 - Progress: 5/8 checkpoints (63%). Missing reservation traversal and a same-module regression are now committed. Same-context EOF leak and both Join budget failures remain unverified/open.
 - Validation: GitHub source review and commits only. No local Go/gofmt command executed; no test pass claimed. CI ignored.
 - Follow-up commits: `6aa62e0a5288dba20155807cb5c485747548f2af` and `f6053deff2b88e5d0e0c51ab549247aa5c1318cd`.
+
+
+## 2026-12-27 — P10-3938 follow-up: capture owners before terminal detachment
+
+- [x] Extend the Join cancellation/Close regressions to snapshot the live reservation owner chain and token balances immediately before EOF-triggered or explicit Close cleanup. Post-cleanup snapshots showed only a detached root validator and no tokens, which cannot identify the owner that originally carried the residual 192/128 bytes.
+- [x] Extend the Expand → Unpivot → Combine composition regression to log byte balances before Next, after Next, and after releasing each composed output row. This localizes the point at which the 1312-byte residual accumulates without weakening the 96-byte schema invariant.
+- [ ] Re-run the three focused regressions and use the pre-cleanup snapshots / per-row deltas to identify the exact lost reservation owner. Do not alter refund logic based only on post-cleanup zero-owner snapshots.
+- [ ] Fix the identified Join and composition lifecycle defects, then run adjacent lifecycle tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` locally.
+- Progress: 6/8 checkpoints (75%). Diagnostics now capture ownership before cleanup detaches wrappers; production leaks remain open and unverified.
+- Validation: source edits committed only. No local Go/gofmt execution; no tests claimed to pass. CI ignored.
+- Follow-up commits: `aa2665174cc7a6cb39d6ffaf72e067409544e4c3`, `5b9636c5f4ccb404f2c3d56e8e03add200bf2f3e`, `8285aa24803a2367c976770673f64b325a7da619`.
