@@ -5542,3 +5542,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run gofmt, focused tests, `go test ./runtime`, full `go test ./... -json -timeout=300s`, race, and vet on exact HEAD. No execution result is available in this turn; no pass claimed.
 - P10-3938 remains 7/8 (88%) pending execution-based acceptance. CI ignored.
 - Implementation/test commits: `25197d7682ab810a11a99ada0aa7cdf6ce13130f`, `a9898da35fcdf288a140cd9f70795134bd740345`, `85f87635ff971a54dcde1de51df808a82fa396c3`.
+
+
+## 2026-12-27 — P10-3938: deterministic refund injection and probe cause reconstruction
+
+- [x] The standalone refund-history gate no longer rejects a refund merely because an earlier Next/terminal reservation diagnostic is already cached. The refund remains an independent obligation after the source is detached; its recovered direct-Close history is therefore retained even when the same failure was first observed by Next.
+- [x] The source-row refund test now redirects only the child published-row reservation to an empty EvaluationContext under the reservation mutex. This directly exercises Release's insufficient-ledger path without draining/recharging the aggregate context, which allowed unrelated Group/schema reservations to mask the fault. The test restores the token's original context before retry.
+- [x] Probe filtering now reconstructs contextual single-error wrappers from their filtered child. If a wrapper contains a joined probe and an independent cause, the probe is removed while the independent cause survives; context-only wrapper text is not retained.
+- [ ] Re-run candidate-key refund recovery, source-row refund retry, Join-Distinct-Group probe panic retry, and adjacent LocalGroup/validator cleanup tests.
+- [ ] Run gofmt, focused tests, `go test ./runtime`, full `go test ./... -json -timeout=300s`, race, and vet on exact HEAD. No execution result is available in this turn; no pass claimed.
+- P10-3938 remains 7/8 (88%) pending execution-based acceptance. CI ignored.
+- Implementation/test commits: `b4565eca0a13c2d09e17eacac3328a3e11c9ca5a`, `18673e46c43a7a1dcf89f344eec3a5faad54e71d`, `4947c5fef68128783f97b92e7f87c99ce1ce9083`.
