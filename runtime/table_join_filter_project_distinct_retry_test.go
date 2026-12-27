@@ -396,11 +396,16 @@ func TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure(t *test
 			source.nextCalls, predicateCalls, comparerCalls)
 	}
 
+	// Snapshot before Close detaches the fused iterator and its Join child.
+	closeOwnersBefore := p10802JoinDistinctReservationOwners(iterator)
+	closeTokensBefore := p10802JoinDistinctReservationSnapshotBalances(p10802JoinDistinctReservationSnapshots(iterator))
 	if err := iterator.Close(); err != nil {
-		t.Fatalf("first Close: %v", err)
+		t.Fatalf("first Close: %v; pre-Close owners=%s; pre-Close tokens=%s", err, closeOwnersBefore, closeTokensBefore)
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("context retained %d bytes after Close; want all iterator reservations refunded; owners=%s; tokens=%s", got, p10802JoinDistinctReservationOwners(iterator), p10802JoinDistinctReservationSnapshotBalances(p10802JoinDistinctReservationSnapshots(iterator)))
+		t.Fatalf("context retained %d bytes after Close; want all iterator reservations refunded; pre-Close owners=%s; pre-Close tokens=%s; post-Close owners=%s; post-Close tokens=%s",
+			got, closeOwnersBefore, closeTokensBefore, p10802JoinDistinctReservationOwners(iterator),
+			p10802JoinDistinctReservationSnapshotBalances(p10802JoinDistinctReservationSnapshots(iterator)))
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("second Close: %v", err)
