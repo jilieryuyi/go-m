@@ -7337,3 +7337,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] **P10-3940i / Obtain and classify the full focused diagnostic output.** The current supplied failures still omit the helper's cursor/ExpandTable state and the NestedJoin fieldChecks/rowChecks; static inspection alone cannot establish whether the mismatch originates in the nested validator, lazy field force, output-record validation, or a cursor boundary.
 - [ ] **P10-3940l / Apply the narrow production fix and verify focused regressions.** No production change made: the source path has plausible ownership and validation boundaries, but no specific incorrect branch is proven by the available report.
 - **Validation:** no local Go test runner or gofmt execution in this session; no pass is claimed. CI results remain intentionally ignored.
+
+
+### 2026-12-28 follow-up — preserve the immediate child Next error
+
+- [x] Added `lastInnerNextType` and `lastInnerNextErr` to the validating iterator. The fields capture the immediate child `Next` failure before terminal cleanup detaches `inner`; they do not alter the returned error or retry/ownership decisions. Commit: `288b589d7658f8a421e064ddfd33ff2a03fee929`.
+- [x] Extended the existing nested-list ExpandTable probe helper to print the captured child type/error and the validator's terminal/child-close diagnostics after cleanup. Commit: `af4d6554a801eb73920a9546b615dc2be5347278`.
+- [ ] **P10-3940i / Run the three focused regressions against these diagnostics.** The supplied 313-failure report predates this instrumentation; it still cannot identify the failing child boundary.
+- [ ] **P10-3940l / Correct the demonstrated production defect.** No semantic or reservation behavior has been changed. The new fields are diagnostic snapshots only; Go tests and gofmt were not run in this editing session. CI remains ignored.
