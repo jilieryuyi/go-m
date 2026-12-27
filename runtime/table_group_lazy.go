@@ -840,7 +840,7 @@ func (it *localGroupStreamingIterator) activateCandidate(context *EvaluationCont
 	return nil
 }
 
-func (it *localGroupStreamingIterator) completeGroupReservationRelease() {
+func (it *localGroupStreamingIterator) completeGroupReservationRefund() {
 	if it.terminalReservationErrFromGroupCompletion {
 		// A retry may complete from clearActiveGroup itself, without passing
 		// through Close. Preserve the published failure for parent reconciliation
@@ -854,6 +854,10 @@ func (it *localGroupStreamingIterator) completeGroupReservationRelease() {
 	it.terminalReservationErrFromGroupCompletion = false
 	it.terminalReservationErrFromFinalGroupCompletion = false
 	it.reservationReleaseErr = nil
+}
+
+func (it *localGroupStreamingIterator) completeGroupReservationRelease() {
+	it.completeGroupReservationRefund()
 	it.retainedReservation = nil
 }
 
@@ -879,6 +883,11 @@ func (it *localGroupStreamingIterator) clearActiveGroup() {
 		}
 		if cleanupErr == nil {
 			cleanupErr = it.retainedReservation.ReleaseBytes(released)
+			if cleanupErr == nil {
+				// This group's refund is complete even when a lookahead
+				// candidate keeps the shared reservation alive for the next group.
+				it.completeGroupReservationRefund()
+			}
 		}
 		if cleanupErr == nil && it.retainedReservation.Bytes() == 0 {
 			cleanupErr = it.retainedReservation.Release()
