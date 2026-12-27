@@ -2520,7 +2520,20 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		}
 		it.skipChildCloseOnce = publishOuterHandoff
 		if err != nil {
-			return joinTableIteratorCloseErrors(err, deferredErr)
+			// The child can expose only a synthetic cleanup handoff through Next
+			// while its semantic owner still retains the independent terminal
+			// read cause. finish has already captured that cause in terminalErr;
+			// publish it alongside the cleanup diagnostic instead of returning
+			// the cleanup-only wrapper and silently dropping the operation error.
+			// Mark it as reported so the subsequent explicit Close retries only
+			// cleanup and does not replay the source read failure.
+			publishedErr := appendTableIteratorCloseError(nil, err)
+			publishedErr = appendTableIteratorCloseError(publishedErr, stableErr)
+			publishedErr = appendTableIteratorCloseError(publishedErr, deferredErr)
+			if stableErr != nil {
+				it.terminalErrReportedToClose = true
+			}
+			return publishedErr
 		}
 		return joinCleanupOnlyError{err: deferredErr}
 	}
