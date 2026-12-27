@@ -1,3 +1,12 @@
+### P10-3836 — Capture Next-owned Close provenance before consuming LocalGroup handoff (2026-12-27)
+
+- [x] Trace the remaining P10-2327 failure through the cleanup-only branches in both fused iterator orders. The previous P10-3835 check read `hasTableIteratorCloseAttempted(it.inner)` after `consumeLocalGroupNextCloseHandoff(it.inner)`; that consumer clears LocalGroup's `closeAttemptedFromNext` marker, so the provenance was already lost.
+- [x] Snapshot descendant Close-attempt provenance before consuming the LocalGroup semantic marker, then publish the fused `skipChildCloseOnce` from that snapshot (or the nested validator's pending diagnostic). Commit: `af0514118dbf562797a85c053b6dfcab1f8a4682`.
+- [x] Strengthen P10-2327 in the existing explicit-close regression test file: assert the fused owner retains its one-shot handoff immediately after the failing Next, for either fusion order. Commit: `ca7de4924b6550ccdb565b4ca6e5f38103d7630b`.
+- [x] Re-fetch `main` and statically verify both fusion branches snapshot before consumption, both assignments use the snapshot, and the P10-2327 test contains the new assertion.
+- [ ] Sync local checkout; run gofmt and focused P10-2327 plus P10-2323/P10-2324 regressions, then repeated EOF/Close retry cases, Runtime tests, and `go test ./... -json -timeout=300s`. Ignore CI. Preserve local changes before reset.
+- Progress: 4/5 checkpoints (80%). Remote source and regression assertions are committed and statically verified; Go compilation and runtime behavior remain unverified until local tests run.
+
 ### P10-3835 — Preserve descendant Next-owned Close handoff through deferred wrappers (2026-12-27)
 
 - [x] Re-triage the latest P10-2327 failure. The fused cleanup-only EOF branches only published `skipChildCloseOnce` when a nested validating wrapper was found. The observed ownership chain instead exposed Close-attempt provenance deeper in the deferred child chain, so the fused marker stayed false and the first public Close repeated the source Close.
