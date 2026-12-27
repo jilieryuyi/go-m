@@ -60,6 +60,13 @@ func TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure(t *testing.T) 
 	if ok || !errors.Is(retryErr, closeFailure) {
 		t.Fatalf("retry Next=(ok=%t, err=%v), want cached terminal cause", ok, retryErr)
 	}
+	validator, ok := iterator.(*validatingTableIterator)
+	if !ok {
+		t.Fatalf("iterator type=%T, want validatingTableIterator", iterator)
+	}
+	if errors.Is(validator.terminalErr, closeFailure) {
+		t.Fatalf("source Close failure was misclassified as terminal read error: %v", validator.terminalErr)
+	}
 	if err := iterator.Close(); !errors.Is(err, closeFailure) {
 		t.Fatalf("Close()=%v, want propagated source close failure", err)
 	}
