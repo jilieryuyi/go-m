@@ -5311,3 +5311,11 @@ Expand → Unpivot → Combine now logs live reservation owner chains around eve
 - [ ] Attribute the remaining composition budget (1312 bytes at EOF, versus 96 retained schema bytes) to concrete owners, then implement and locally verify the production fix.
 - Progress remains 7/8 (88%); this is diagnostic progress only. No production behavior changed and no local Go test/gofmt execution is claimed. CI ignored.
 - Diagnostic commit: `9bf366983f47385c2e488f8dc61a568db2f6ed18`.
+
+
+## 2026-12-27 — P10-3938 owner-trace follow-up
+
+- Added explicit recognition of the reservation-free `sliceTableIterator` materialized leaf in the existing Expand/Unpivot/Combine owner trace. Truly unknown iterator adapters remain visible as `untrackedIterator`.
+- This is diagnostic coverage only. The reported EOF retained-byte issue is not marked fixed; local Go execution remains unavailable in this session. No test pass is claimed. CI ignored.
+- See `docs/DEVELOPMENT_PLAN.md` for the remaining owner-attribution and validation checkpoints.
+- Test diagnostic commit: `554958d5a08b823a509243da6874f50f0aef54fa`; plan update: `ccc6e57e936ea6b9bd669c8a1a92c8ac6268d4ef`.
