@@ -1,3 +1,9 @@
+## 2026-12-27 — P10-3882: Correct LocalGroup release observer scope
+
+- The supplied compiler output exposed the exact scope mismatch: `releaseObservationsSnapshot` was declared but unused in the single reservation-release test, while the concurrent source-plus-reservation test referenced it without a declaration.
+- Moved the complete observer lifecycle into the concurrent test that needs the release-attempt snapshot, and restored the detailed retry failure diagnostic there. The single-failure test retains only its behavioral assertions. No new test file and no production-code changes.
+- P10-3882: 2/3 (67%); gofmt and focused/adjacent/Runtime/full-suite execution remain pending. CI ignored; no test pass claimed.
+
 ## 2026-12-27 — P10-3881: Repair undefined LocalGroup test diagnostic
 
 - The supplied build failed because `releaseObservationsSnapshot()` was referenced from `TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures` outside the helper's function scope. The helper is local to a different regression, so exporting or duplicating it would add unnecessary test scaffolding.
