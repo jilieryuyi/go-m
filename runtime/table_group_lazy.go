@@ -595,6 +595,9 @@ type localGroupStreamingIterator struct {
 	reservationReleaseHistoryErr error
 	reservationReleaseEverFailed  bool
 	reservationRecoveryDiagnosticRequired bool
+	// A refund failure concurrent with retained source cleanup remains a
+	// direct-Close history diagnostic after the source and reservation retry.
+	reservationSourceCloseHistoryRequired bool
 	// Equality-only retries must not promote an unrelated recovered refund
 	// into the generic LocalGroup close diagnostic. The reservation-specific
 	// parent hook still exposes it so cached parent errors can be filtered.
@@ -1406,11 +1409,11 @@ func (it *localGroupStreamingIterator) Close() error {
 			// suppress this recovered reservation error once this iterator
 			// proves that all cleanup ownership has been released.
 			it.reservationReleaseEverFailed = true
-			// Every failed Release needs the recovered marker for parent-cache
-			// reconciliation, including a failure encountered while Next owns
-			// EOF cleanup. Direct Close replay is controlled separately by the
-			// provenance flags below.
-			it.reservationRecoveryDiagnosticRequired = true
+			// Parent-cache reconciliation needs every recovered refund marker,
+			// but direct Close history is narrower: preserve the refund cause
+			// only when a retained source cleanup obligation existed alongside it.
+			it.reservationRecoveryDiagnosticRequired = it.reservationRecoveryDiagnosticRequired || it.inner != nil
+			it.reservationSourceCloseHistoryRequired = it.reservationSourceCloseHistoryRequired || it.inner != nil
 			it.reservationReleaseHistoryErr = appendTableIteratorCloseError(it.reservationReleaseHistoryErr, reservationCleanupErr)
 		}
 	}
@@ -1499,11 +1502,10 @@ func (it *localGroupStreamingIterator) Close() error {
 	// promote an unrelated refund into generic history merely because source
 	// cleanup is also pending. A previously published terminal reservation
 	// failure is handled separately at the successful refund boundary above.
-	if reservationCleanupErr != nil && !wasCloseCallFromNext && it.candidateEquality != nil {
-		// Equality remains independently retryable, but its failure must not
-		// promote an unrelated reservation refund to generic history. Keep the
-		// narrower reservation-specific marker for parent-cache filtering after
-		// the token is eventually released.
+	if reservationCleanupErr != nil && !wasCloseCallFromNext && it.candidateEquality != nil && it.inner == nil {
+		// Without a retained source, this refund is coupled only to Equality's
+		// independent retry owner. Keep its parent-cache marker narrow and do
+		// not classify it as source-coupled reservation recovery.
 		it.reservationEqualityOnlyRecovery = true
 	}
 	// Keep only the current refund attempt here. A successful retry must
@@ -1525,11 +1527,16 @@ func (it *localGroupStreamingIterator) Close() error {
 	// splits genuine errors.Join aggregates but preserves independent
 	// contextual child diagnostics.
 	recoveredReservationErr := it.recoveredReservationReleaseDiagnostic()
+	var recoveredSourceReservationErr error
+	if it.reservationSourceCloseHistoryRequired && it.retainedReservation == nil {
+		recoveredSourceReservationErr = it.reservationReleaseHistoryErr
+	}
 	return joinTableIteratorCloseErrors(
 		removeTableIteratorCloseCause(it.terminalReservationErr, recoveredReservationErr),
 		removeTableIteratorCloseCause(it.closeErr, recoveredReservationErr),
 		removeTableIteratorCloseCause(equalityCleanupErr, recoveredReservationErr),
 		removeTableIteratorCloseCause(childCleanupErr, recoveredReservationErr),
 		removeTableIteratorCloseCause(reservationCleanupErr, recoveredReservationErr),
+		recoveredSourceReservationErr,
 	)
 }
