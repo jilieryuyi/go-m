@@ -572,6 +572,9 @@ func TestGroupCloseRetriesNestedEqualityAndReservationAfterPartialHandoff(t *tes
 		t.Fatalf("first cleanup: child calls=%d pending=%t source calls=%d, want 1/true/1",
 			child.calls, child.pending, source.closeCalls)
 	}
+	if iterator.reservationDirectCloseHistoryRequired {
+		t.Fatal("refund concurrent with pending Equality cleanup was incorrectly promoted to direct-Close history")
+	}
 	if partial.BytesConsumed() != 0 || origin.BytesConsumed() != valueEqualityPairRetainedBytes {
 		t.Fatalf("balances after failed cleanup: partial=%d origin=%d, want 0/Equality bytes",
 			partial.BytesConsumed(), origin.BytesConsumed())
