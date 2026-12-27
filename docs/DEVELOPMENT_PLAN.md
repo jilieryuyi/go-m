@@ -5711,3 +5711,15 @@ P10-3888 one-shot reporting refinement:
 - [ ] Join → Distinct → Group still replays the prior leaf failure and probe panic. The current close helper deliberately preserves contextual multi-errors, so inspect exact pending/completed snapshots at the composed wrapper boundary rather than globally splitting contextual errors.
 - Status: diagnostic-only test instrumentation committed; no production fix claimed for the three supplied failures. P10-3938 remains 7/8 (88%).
 - Validation: source inspection only; no gofmt, compiler, Go tests, race, or vet ran. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3938: separate completed-Group history from direct Close errors
+
+- [x] The latest LocalGroup trace proves the retained 40-byte token was released exactly once (observer: same token, owner context, 40 bytes, balance 40→0, nil error). The subsequent Close error was not a second successful debit; it was the old completed-group failure being replayed from recovery history.
+- [x] Corrected completed-group refund recovery in `completeGroupReservationRefund` and `localGroupStreamingIterator.Close`: preserve `reservationReleaseEverFailed` and `reservationReleaseHistoryErr` for parent reconciliation, but do not set the generic `reservationRecoveryDiagnosticRequired` flag that arms direct-Close replay. Candidate-key and source-coupled classifications remain unchanged.
+- [x] Existing tests `TestLocalGroupStreamingCloseRetriesActiveGroupRefund` and `TestLocalGroupCloseRecoveryPreservesParentRefundHistoryAfterGroupFailure` already assert successful direct Close after repair plus retained parent history; no new test file added.
+- [x] Expanded the existing Join → Distinct → Group probe-panic regression to print the outer validator and composed child pending/attempt/completed diagnostics and per-wrapper cached errors on failure. This should identify which owner still retains the first leaf error/probe panic.
+- [ ] Run the two LocalGroup refund regressions and the Join probe-panic regression in a Go-capable environment. No runtime validation available in this session.
+- [ ] Use the new Join failure-state dump to remove only the stale attempt/probe diagnostic from its actual caching owner, preserving the completed retry diagnostic.
+- Status: one narrowly scoped production correction committed; Join change is diagnostic-only. P10-3938 remains 7/8 (88%) pending regression verification and Join reconciliation.
+- Validation: GitHub source inspection only; no gofmt, compiler, Go tests, race, or vet ran. CI ignored; no pass claimed.
