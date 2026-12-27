@@ -6770,3 +6770,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Add an explicit published-row-token adoption/transfer protocol for FillUp. It must atomically transfer the source row charge into FillUp's reservation (and add any accounting delta) before clearing the source's ownership pointer; failed admission must leave the original token attached and the pending row retryable. Then reserve buffer capacity and probe EOF.
 - [ ] Do not shortcut by closing a potentially non-EOF source after one row, dropping its token before target admission, or weakening the 300-byte assertion.
 - Status: exact pre-EOF handoff point confirmed; no runtime edit made until token ownership can be transferred transactionally. No local test execution available; no test pass claimed.
+
+
+### 2026-12-27 follow-up — FillUp published-row token adoption
+
+- [x] Added a validator-side `adoptPublishedRowReservation` operation. It transfers the existing published-row token to the consumer context and expands it to the requested retained-row charge before detaching the validator's ownership pointer. A rejected transfer leaves the token with the validator.
+- [x] Updated FillUp buffering to adopt that token for its first pending row when the source exposes the validator ownership boundary. The subsequent `releaseOwnedTableIteratorRow` still releases the source's nested row and schema-index obligations, while the adopted token remains owned by FillUp for row/buffer accounting and final refund.
+- [ ] Verify that the 300-byte regression now reaches EOF and closes the source exactly once before the reverse scratch admission fails; verify failed adoption leaves the source row and token retryable.
+- [ ] Revisit the Join terminal Close diagnostic: latest failure still replays FillUp's source diagnostic through one or more child/pending channels despite the Join reported-terminal flag.
+- [ ] Trace the LocalGroup/validator completed-vs-attempt channel on the stable leaf Close + refund retry test; current retry still refunds to zero but loses the leaf diagnostic.
+- Status: FillUp token adoption committed; not locally tested. Join replay and stable leaf diagnostic remain open. No test pass claimed.
+- Progress: P10-3938 remains 7/8 (88%).
