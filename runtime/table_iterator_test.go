@@ -2835,6 +2835,7 @@ func TestGroupLazyPermanentInitializationFailureClosesAndReleasesState(t *testin
 	}
 
 	_, ok, repeatedErr := iterator.Next(NewEvaluationContext())
+	t.Logf("Join build replay: first=%v repeated=%v terminal=%v terminalResult=%v initErr=%v close=%v pending=%v cleanup=%v closedResult=%v", firstErr, repeatedErr, iterator.terminalErr, iterator.terminalResultErr, iterator.initErr, iterator.closeErr, iterator.pendingChildErr, iterator.closeCleanupErr, iterator.closedResultErr)
 	if ok || repeatedErr != iterator.terminalErr {
 		t.Fatalf("repeated Next() = (ok=%v, err=%v), want cached terminal error %v", ok, repeatedErr, iterator.terminalErr)
 	}
@@ -2888,6 +2889,7 @@ func TestJoinPermanentBuildInitializationFailureClosesAndReleasesState(t *testin
 	}
 
 	_, ok, repeatedErr := iterator.Next(NewEvaluationContext())
+	t.Logf("Join hash-key replay: first=%v repeated=%v terminal=%v terminalResult=%v initErr=%v close=%v pending=%v cleanup=%v closedResult=%v", firstErr, repeatedErr, iterator.terminalErr, iterator.terminalResultErr, iterator.initErr, iterator.closeErr, iterator.pendingChildErr, iterator.closeCleanupErr, iterator.closedResultErr)
 	if ok || repeatedErr != iterator.terminalErr {
 		t.Fatalf("repeated Next() = (ok=%v, err=%v), want cached terminal error %v", ok, repeatedErr, iterator.terminalErr)
 	}
