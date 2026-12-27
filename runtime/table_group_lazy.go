@@ -1450,21 +1450,12 @@ func (it *localGroupStreamingIterator) Close() error {
 	// the same explicit Close form one recovery sequence. Equality may remain
 	// independently retryable too, but an Equality-only failure must not
 	// promote an unrelated refund into durable recovery history.
-	if reservationCleanupErr != nil && !wasCloseCallFromNext {
-		// A refund failure that first occurs during Close is not promoted to
-		// durable direct-Close history merely because a sibling child is also
-		// retryable. The child's retry diagnostic owns that recovery sequence.
-		// A previously published terminalReservationErr is promoted separately
-		// when its retained token is successfully released above.
-		if _, stateErr := tableIteratorCleanupPendingSafely(it.inner); stateErr != nil {
-			// Keep the conservative state-probe result local to this attempt.
-		} else if it.candidateEquality != nil {
-			// Equality remains independently retryable, but its failure must
-			// not promote an unrelated reservation refund to generic history.
-			// Keep the narrower reservation-specific marker for parent-cache
-			// filtering after the token is eventually released.
-			it.reservationEqualityOnlyRecovery = true
-		}
+	if reservationCleanupErr != nil && !wasCloseCallFromNext && it.candidateEquality != nil {
+		// Equality remains independently retryable, but its failure must not
+		// promote an unrelated reservation refund to generic history. Keep the
+		// narrower reservation-specific marker for parent-cache filtering after
+		// the token is eventually released.
+		it.reservationEqualityOnlyRecovery = true
 	}
 	// Keep only the current refund attempt here. A successful retry must
 	// clear the pending diagnostic while preserving completed child-close
