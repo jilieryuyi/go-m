@@ -1,4 +1,4 @@
-- [P10-3944c — Instrument the two remaining Close-history boundaries](docs/DEVELOPMENT_PLAN.md)
+- [P10-3944h — Preserve independent Expand read/Close failures and refresh Group diagnostics](docs/DEVELOPMENT_PLAN.md)
 - [P10-3557 — Repair lazy projection metadata and SelectRows admission regression](docs/DEVELOPMENT_PLAN.md)
 - [P10-3556 — Reconcile SelectRows predicate-admission failure against current main](docs/DEVELOPMENT_PLAN.md)
 > [!WARNING]
