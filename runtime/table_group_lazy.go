@@ -1252,6 +1252,14 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 			it.closedResultErr = nil
 			return
 		}
+		// Snapshot independently completed child Close history before the
+		// cleanup chain can detach its last owner. The public Next aggregate
+		// may already contain both the operation failure and this leaf Close
+		// error; explicit Close must still expose the cleanup cause separately.
+		completedClose := tableIteratorCompletedCloseDiagnostic(it.inner)
+		completedClose = removeTableIteratorCloseCause(completedClose, operationErr)
+		it.completedChildCloseErr = appendTableIteratorCloseError(it.completedChildCloseErr, completedClose)
+		it.closeErr = appendTableIteratorCloseError(it.closeErr, completedClose)
 		// Publish the operation failure before cleanup starts. Nested cleanup
 		// can re-enter iterator lifecycle code, so assigning only after Close
 		// risks losing the primary terminal cause during that transition.
