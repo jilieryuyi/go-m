@@ -16625,3 +16625,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] **Validation:** rerun P10-2361 and P10-2327 against current `main`, plus `TestJoinGroupPipelinePreservesProbeAndCleanupErrors`; then runtime/full Go suites. Repository connection has no Go test runner. CI ignored.
 - **Progress:** P10-2361 additional probe-ownership correction committed; P10-2327 remains open; JoinGroup production fix remains blocked on current-HEAD diagnostics. No new test files.
 
+
+#### P10-2327 — retire LocalGroup's own cached retry attempt on ordinary Close retry (2026-12-28)
+
+- [x] **Additional root cause isolated from the latest ownership-channel trace:** after a Next-owned source cleanup attempt remained pending, LocalGroup copied that attempt into its own `completedChildCloseErr`. On the later ordinary explicit-Close retry, the child Validator's attempt accessor correctly excluded its completed-history channel, but LocalGroup's normal composed-child completion branch did not retire the already-cached parent copy. The child detached successfully while the parent's completed cache continued to replay `pipeline cleanup remains pending`.
+- [x] **Narrow production correction committed:** in the composed-child ownership-complete branch, remove only `priorPendingAttemptDiagnostic` and cleanup-state probe panic diagnostics from LocalGroup's own `completedChildCloseErr` before merging the child's current completed history. This preserves unrelated stable terminal causes and independent completed leaf Close diagnostics. Commit: `e632685b2ea282e00996afbc45b85a05063cdd6d`.
+- [ ] **Exact-HEAD validation required:** P10-2327 must now return nil on the second explicit Close with source Next=1/Close=2; the following Close must remain idempotent. Re-run P10-2361 and JoinGroup regression as well. No local Go test runner is available through the repository connection; CI ignored.
+- **Progress:** P10-2327 now has a targeted correction for the parent's stale completed-cache copy; acceptance remains pending. No new test files; existing runtime regressions remain unchanged.
+
