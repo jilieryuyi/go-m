@@ -1,3 +1,13 @@
+## Continuation checkpoint — 2026-12-27 (reconcile P10-3938 report against current main)
+
+- [x] Rechecked the exact current source for `GroupIncremental`: its result-memory regression compares retained bytes with a freshly reconstructed output-only table budget. The reported `528, want 0` assertion belongs to an older local test revision and must not be used to remove caller-owned result reservation.
+- [x] Rechecked the GroupIncremental EOF error path: `groupIncrementalWithStats` wraps a recovered `tableIteratorClosePanicError` returned by `nextUnbudgeted` with `Table.GroupIncremental source iterator close`. The panic classifier uses `errors.As`; no speculative accounting or panic-string workaround was added.
+- [x] Confirmed the Join → Distinct → Group regression is present in `runtime/table_join_distinct_group_budget_transfer_test.go`. It requires second Close to return exactly the completing retry diagnostic, without the first leaf-close error, retained-resource sentinel, or cleanup-state probe panic; third Close must be idempotent.
+- [ ] Resolve the remaining Join/Distinct/LocalGroup diagnostic-retirement defect against complete current-head local failure output. Trace which owner still contributes the stale cause after the outer validator retires its pre-retry completed-cache snapshot; do not broaden filtering to independent completed diagnostics.
+- [ ] Run focused GroupIncremental and Join/Distinct/Group regressions, then `go test ./runtime` and `go test ./... -json -timeout=300s` from a synchronized local checkout. Ignore CI.
+- Status: current-main source and regression expectations re-audited; the 528-byte zero-budget report is stale, while Join retry retirement remains open. No local Go test pass is claimed.
+- Progress: P10-3938 remains 7/8 (88%); final acceptance/verification remains open.
+
 ## Continuation checkpoint — 2026-12-27 (reconcile latest 240-failure report)
 
 - [x] Re-synced repository state from `main`. The current head is `aa52ccae7ada6201c3e193d6820566307e764b32`; the latest committed checkpoint already includes the GroupIncremental EOF/Close-panic context fix (`e7527386`) and validator completed-cache handoff retirement (`2c088fd4`).
