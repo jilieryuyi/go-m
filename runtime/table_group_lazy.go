@@ -1878,15 +1878,12 @@ func (it *localGroupStreamingIterator) Close() error {
 							completedChildDiagnostic,
 							priorPendingAttemptDiagnostic,
 						)
-						// The parent handoff can contain synthetic probe/retained
-						// markers and a failed Close that the child has since copied
-						// into its completed channel. The parent's completed history
-						// was snapshotted before that attempt, so retire the full
-						// published handoff from the child's post-retry cache.
-						completedChildDiagnostic = removeTableIteratorRetryAttemptCause(
-							completedChildDiagnostic,
-							priorPendingChildErr,
-						)
+						// Do not subtract the parent's full handoff from the child's
+						// completed channel. That aggregate can include a permanent
+						// leaf Close cause alongside retryable refund/probe failures;
+						// removing it wholesale erases the stable cause when the child
+						// completes its retry. The child's own attempt snapshot above
+						// is the narrow exclusion boundary.
 						// Reconcile the parent's own cached Close result too.
 						// The descendant may have copied the full pending handoff
 						// into its completed channel, while LocalGroup.closeErr
