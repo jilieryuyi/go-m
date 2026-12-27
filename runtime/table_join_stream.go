@@ -1386,6 +1386,10 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 		// failures remain a joined terminal result.
 		aggregate = tableIteratorSingleUnderlyingError(aggregate)
 		resultErr = cacheTableIteratorResult(&it.closedResultErr, aggregate)
+		// Close may have cached the pre-normalized joined form during its own
+		// boundary. Replace that snapshot with the normalized result returned
+		// by this Next so repeated reads replay the original factory error.
+		it.closedResultErr = resultErr
 		// Next is about to publish this terminal result to its caller. Mark
 		// the boundary only after Close has completed so the Close performed
 		// above can still collect all cleanup diagnostics for that result.
