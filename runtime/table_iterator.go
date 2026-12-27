@@ -2535,10 +2535,18 @@ func (it *validatingTableIterator) Close() error {
 		} else {
 			it.pendingChildErr = diagnostic
 		}
-		// This validator boundary and the LocalGroup semantic handoff describe
-		// the same Next-owned attempt. Consume only the LocalGroup marker here;
-		// do not enter the child chain until the next caller-issued Close.
+		// This validator boundary, the fused owner's one-shot snapshot, and
+		// the LocalGroup semantic marker all describe the same Next-owned
+		// source Close attempt. Consume both wrapper snapshots together; if the
+		// fused marker survives, the next caller Close only consumes that
+		// duplicate boundary and the source retry is delayed by one call.
 		consumeLocalGroupNextCloseHandoff(it.inner)
+		switch child := it.inner.(type) {
+		case *filterThenProjectDistinctTableIterator:
+			child.skipChildCloseOnce = false
+		case *filterProjectDistinctTableIterator:
+			child.skipChildCloseOnce = false
+		}
 	} else if it.skipChildCloseOnce {
 		it.skipChildCloseOnce = false
 		// This validator consumes only its own published handoff. Preserve
