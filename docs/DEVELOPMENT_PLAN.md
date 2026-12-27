@@ -6750,3 +6750,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run the three named regressions, adjacent retry tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` on the exact checkout. No local test execution is available through the repository API; no test pass is claimed.
 - Status: Join replay-cache mechanism identified; FillUp pre-EOF budget boundary confirmed; Join/Distinct/Group loss narrowed to child completed-vs-attempt channel handoff. No speculative runtime edit made.
 - Progress: P10-3938 remains 7/8 (88%); all three regression gates remain open.
+
+
+### 2026-12-27 follow-up — Join terminal Close replay
+
+- [x] Added `streamJoinIterator.terminalErrReportedToClose`. Join's terminal `Next` defer marks the result as reported only after its internal Close has collected the terminal aggregate.
+- [x] On later explicit Close, exclude the already-reported terminal aggregate and retire only matching copies from completed/pending child diagnostic channels. Keep independent pending refund and cleanup failures in the returned aggregate.
+- [ ] Validate `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce` and adjacent Join/validator terminal-close tests on the exact checkout.
+- [ ] Continue with FillUp's 300-byte published-row reservation handoff; source still must reach EOF and close exactly once without dropping its row token.
+- [ ] Continue tracing the stable leaf Close diagnostic through LocalGroup -> validator -> Distinct -> deferred -> validator -> Join across both refund attempts.
+- Status: Join runtime fix committed; not locally tested. Reverse-scratch and stable-leaf-diagnostic regressions remain open. No test pass claimed.
+- Progress: P10-3938 remains 7/8 (88%).
