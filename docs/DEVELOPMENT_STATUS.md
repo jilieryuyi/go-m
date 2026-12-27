@@ -1369,3 +1369,8 @@ Current-main source review isolated the third reported regression: LocalGroup's 
 ## 2026-12-27 — P10-3938: follow-up corrections for the three reported failures
 
 Updated three ownership boundaries: Validator now contextualizes descendant published-row release before error de-duplication; LocalGroup excludes the synthetic cleanup-state probe panic from completed-child history after a successful retry; StreamJoin snapshots completed left-child Close diagnostics even while retaining the validator for an independent row refund. The three user-reported tests remain mandatory acceptance checks on the exact updated main HEAD. P10-3938 remains 7/8 (88%). No local Go tests or gofmt were run; CI ignored and no pass claimed.
+
+
+## 2026-12-27 — P10-3938 retry snapshot boundary
+
+A remaining diagnostic-channel overlap was corrected in `runtime/table_iterator.go`: wrapper pending Close aggregates can replay completed child Close history alongside retryable refund failures. The attempt-only snapshot now subtracts each descendant's completed diagnostic before propagating retryable state, including combined source/active-child history in GroupLazy. This is intended to preserve stable leaf diagnostics across refund recovery without retaining resolved attempt errors. The three focused regressions and full local Go validation remain pending; no test pass is claimed. P10-3938 remains 7/8 (88%); CI ignored.
