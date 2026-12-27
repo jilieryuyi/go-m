@@ -1110,3 +1110,9 @@ P10-3896 implementation follow-up:
 
 - Added a single compact post-recovery summary to the existing Join/Distinct/Group regression. It records third-Close error, observer count, owner balance, and every observed token pointer/context/bytes/before-after/error tuple before any fatal assertion. This improves diagnosis when long test logs are truncated; no assertion, expected value, or production behavior changed.
 - P10-3904 remains 4/6 (67%). No local Go execution available; CI ignored.
+
+
+## 2026-12-27 — P10-3904 failure-line diagnostics
+
+- The latest 303-failure run excerpt still omits the third-Close recovery summary. Updated the existing regression's fatal diagnostics so third-Close errors and observer-count mismatches carry the full compact release list and final owner balance inline; per-token mismatches include token pointer and atomic balance transition. No expected values, assertions, or production code changed.
+- P10-3904 remains 4/6 (67%). Local Go execution unavailable; CI ignored.

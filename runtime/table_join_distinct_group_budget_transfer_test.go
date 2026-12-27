@@ -511,7 +511,7 @@ func TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently(t *testin
 	t.Logf("recovery summary: closeErr=%v observations=%d ownerBalance=%d releases=[%s]",
 		thirdCloseErr, len(releaseObservations), owner.BytesConsumed(), strings.Join(releaseSummary, "; "))
 	if thirdCloseErr != nil {
-		t.Fatalf("third Close after ledger repair=%v", thirdCloseErr)
+		t.Fatalf("third Close after ledger repair=%v; recovery observations=%d ownerBalance=%d releases=[%s]", thirdCloseErr, len(releaseObservations), owner.BytesConsumed(), strings.Join(releaseSummary, "; "))
 	}
 	// The observer is installed only for the recovery Close. The preceding
 	// Close attempts could not refund the root validator's 112-byte published-row
@@ -519,13 +519,13 @@ func TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently(t *testin
 	// those tokens remain attached and are included in this full recovery trace.
 	wantReleaseBytes := []int64{112, 128, 48, 112, 128, 176, 264, 298}
 	if len(releaseObservations) != len(wantReleaseBytes) {
-		t.Fatalf("recovery release observations=%d, want %d (%v)", len(releaseObservations), len(wantReleaseBytes), wantReleaseBytes)
+		t.Fatalf("recovery release observations=%d, want %d (%v); ownerBalance=%d releases=[%s]", len(releaseObservations), len(wantReleaseBytes), wantReleaseBytes, owner.BytesConsumed(), strings.Join(releaseSummary, "; "))
 	}
 	for i, wantBytes := range wantReleaseBytes {
 		observation := releaseObservations[i]
 		if observation.bytes != wantBytes || observation.err != nil || observation.context != owner {
-			t.Errorf("recovery release[%d]=bytes:%d context:%p err:%v, want bytes:%d context:%p err:nil",
-				i, observation.bytes, observation.context, observation.err, wantBytes, owner)
+			t.Errorf("recovery release[%d]=token:%p bytes:%d context:%p balance:%d->%d err:%v, want bytes:%d context:%p err:nil; all releases=[%s]",
+				i, observation.reservation, observation.bytes, observation.context, observation.before, observation.after, observation.err, wantBytes, owner, strings.Join(releaseSummary, "; "))
 		}
 	}
 	balance, reachable, untracked := logJoinDistinctGroupReservations(t, "leaf-retry-after-recovery", iterator, owner, nil, nil, nil)

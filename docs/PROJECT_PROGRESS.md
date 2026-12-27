@@ -5201,3 +5201,9 @@ P10-3896 implementation follow-up:
 
 - Updated the existing regression to emit one concise recovery summary immediately after the third Close, before fatal assertions. The line captures callback identities, contexts, byte counts, balance transitions, observer count, final balance, and Close error, making truncated logs actionable without weakening checks.
 - No production change or expected-order change. P10-3904 remains 4/6 (67%); tests not run locally; CI ignored.
+
+
+## 2026-12-27 — P10-3904 failure-line diagnostics
+
+- Hardened the target test's failure lines: third-Close and callback-count failures now include the complete recovery callback summary and final ledger balance; callback mismatch errors include reservation identity and before/after balances. This avoids relying on separately emitted logs that may be truncated by the test-output collector.
+- No production change; P10-3904 remains 4/6 (67%). Tests not run locally; CI ignored.
