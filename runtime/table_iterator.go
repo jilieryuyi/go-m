@@ -719,7 +719,7 @@ func tableIteratorHasComposedCloseDiagnostics(iterator TableRowIterator) bool {
 		*filterProjectTableIterator, *projectFilterTableIterator,
 		*filterThenProjectDistinctTableIterator, *filterProjectDistinctTableIterator,
 		*fusedFilterTableIterator, *projectDistinctTableIterator,
-		*streamJoinIterator, *localGroupStreamingIterator:
+		*streamJoinIterator, *localGroupStreamingIterator, *groupLazyIterator:
 		// Join and LocalGroup own retryable child chains. Their pending child
 		// diagnostics describe the current cleanup attempt; completed child
 		// diagnostics are reconciled into closeErr only after ownership ends.
@@ -1191,8 +1191,11 @@ func tableIteratorPendingCloseAttemptDiagnostic(iterator TableRowIterator) error
 		return tableIteratorPendingCloseAttemptDiagnostic(it.inner)
 	case *groupLazyIterator:
 		return appendTableIteratorCloseError(
-			tableIteratorPendingCloseAttemptDiagnostic(it.sourceIterator),
-			tableIteratorPendingCloseAttemptDiagnostic(it.inner),
+			it.pendingChildErr,
+			appendTableIteratorCloseError(
+				tableIteratorPendingCloseAttemptDiagnostic(it.sourceIterator),
+				tableIteratorPendingCloseAttemptDiagnostic(it.inner),
+			),
 		)
 	}
 	return nil
@@ -1301,8 +1304,11 @@ func tableIteratorPendingCloseDiagnostic(iterator TableRowIterator) error {
 		return tableIteratorPendingCloseDiagnostic(it.inner)
 	case *groupLazyIterator:
 		return appendTableIteratorCloseError(
-			tableIteratorPendingCloseDiagnostic(it.sourceIterator),
-			tableIteratorPendingCloseDiagnostic(it.inner),
+			appendTableIteratorCloseError(it.closeErr, it.pendingChildErr),
+			appendTableIteratorCloseError(
+				tableIteratorPendingCloseDiagnostic(it.sourceIterator),
+				tableIteratorPendingCloseDiagnostic(it.inner),
+			),
 		)
 	}
 	return nil
