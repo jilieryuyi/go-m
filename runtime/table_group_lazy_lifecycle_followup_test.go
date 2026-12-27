@@ -890,6 +890,9 @@ func TestLocalGroupFinalRowSurvivesReservationReleaseRetry(t *testing.T) {
 	if iterator.retainedReservation != nil || reservation.Bytes() != 0 || owner.BytesConsumed() != 0 {
 		t.Fatal("Close retry did not release final group reservation")
 	}
+	if recovered := iterator.tableIteratorRecoveredCloseDiagnostic(); !errors.Is(recovered, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("recovered diagnostic=%v, want parent-visible reservation recovery history", recovered)
+	}
 	_, ok, finalErr := iterator.Next(NewEvaluationContext())
 	if ok || finalErr != nil {
 		t.Fatalf("terminal Next=(ok=%t, err=%v), want clean EOF after recovered reservation cleanup", ok, finalErr)
