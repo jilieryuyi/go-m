@@ -5332,3 +5332,8 @@ Expand → Unpivot → Combine now logs live reservation owner chains around eve
 ## 2026-12-27 — P10-3938 Release trace correction
 
 The reservation Release log is now emitted before the failing budget assertion (the prior placement after `t.Fatalf` was unreachable). The Validator owner snapshot also prints the exact schema-index token pointer, allowing a direct identity match with Release observations. This is test-only instrumentation; production cleanup remains unresolved. No local Go/gofmt run or passing-test claim; CI ignored. Commits: test `9cb2966b578406a324541758bb7e5db609153079`, plan `5acbfa00c244f6b6ced874eb6e64c82e81df257c`.
+
+
+## 2026-12-27 — stale P10-3938 test output
+
+The latest pasted failure output does not contain the diagnostics already present on main: Join output lacks both `indexToken` and the pre-assertion Release-event log; composition owner tracing still labels `*sliceTableIterator` as untracked, although main has an explicit leaf case. Verified main head: `9bfe34e73a11bbedd5e95644e49a0aaa56b80ae1`. Therefore this run cannot establish whether the 128-byte token was released or explain the 1312-byte EOF residue. Next: sync local checkout to that exact main head and rerun the two focused regressions. No production change or test pass claimed; CI ignored. Plan note: `f04d87e12404a997012c08c04951f9d90d6173a8`.
