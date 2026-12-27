@@ -1,3 +1,16 @@
+## Continuation checkpoint — 2026-12-27 (237-failure Group/Join retry report)
+
+- [x] Reconciled the supplied 237-failure report against current `main`. The channel reuse assertion still requires the first accepted accumulator's first-row Add to be observable before a later factory's alias is rejected. The initialization path has now been tightened again: admit the complete group reservation first, publish the group state into the owned group slice, then process each aggregation in strict factory → ownership claim → register → first-row Add → retained-byte reconciliation order. The second aliased channel is rejected before it can run or be registered twice.
+- [x] Moved the aggregation Result cause into the operation's named error immediately after the Result callback returns. A later cancellation, retained-byte callback, or cleanup failure can no longer bypass recording the Result cause before source Close, accumulator Close, and working-set refund are joined.
+- [x] Traced the Join → Distinct → LocalGroup retry snapshot. LocalGroup captured the child's stable terminal diagnostic before invoking Close, but its completed-child branch only imported the child's completed-history channel. When the child detached its source during the retry and did not expose that terminal cause through the completed channel, the stable source Close diagnostic was dropped. LocalGroup now merges the pre-Close stable terminal cause into its durable Close history before detaching the child; the append helper avoids equivalent duplicate causes.
+- [x] Commits: `ef1bd504c28e4788143aa85899daede9aea49ee5` (publish group state before first Add), `e5d99310d46c8811fde734ca29c39435a507151d` (restore reservation ordering), `c9d89974e17c59abe08e8fc758b3368f8e43926c` (retain stable LocalGroup child terminal cause). The earlier immediate Result-cause capture is included in `e5d9931`.
+- [ ] Validate `TestGroupIncrementalRejectsChannelAccumulatorReuseAcrossAggregations` and `TestGroupIncrementalRejectsReusedChannelAccumulatorAcrossGroups`; require exactly one first Add and no duplicate Close ownership.
+- [ ] Validate `TestGroupIncrementalJoinsResultAccumulatorAndSourceCloseFailures`; require all three causes via `errors.Is`, exactly-once source/accumulator Close, and zero temporary bytes.
+- [ ] Validate `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` and adjacent permanent-leaf/transient-refund retry cases; require the leaf diagnostic after refund recovery and zero owner bytes.
+- [ ] Run gofmt, focused tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` from a local checkout when available. CI remains ignored.
+- Status: three source paths updated and committed. No local Go compiler, formatter, or test run was available in this GitHub-only environment; no tests are claimed to pass.
+- Progress: P10-3938 remains 7/8 (88%); exact-head runtime validation remains the final acceptance gate.
+
 ## Continuation checkpoint — 2026-12-27 (same-group accumulator alias ordering)
 
 - [x] Reproduced the channel test's control-flow cause from current source: for a newly encountered group, GroupIncremental invoked every aggregation factory before adding the current row to any accumulator. A second factory returning the first accumulator's channel therefore failed ownership validation before the first aggregation had processed the row.
