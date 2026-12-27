@@ -239,6 +239,10 @@ func (it *groupLazyIterator) Close() error {
 				childCleanupErr = joinTableIteratorCloseErrors(err, stateErr)
 				it.pendingChildErr = childCleanupErr
 			} else {
+				// This attempt completed ownership transfer, but an earlier
+				// pending attempt may already have published a distinct error.
+				// Preserve that history before recording the final attempt.
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, priorPendingChildErr)
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, joinTableIteratorCloseErrors(err, stateErr))
 				it.pendingChildErr = nil
 				it.inner = nil
@@ -1581,6 +1585,10 @@ func (it *localGroupStreamingIterator) Close() error {
 					}
 					childCleanupErr = errors.Join(childCleanupErr, cleanupAttemptErr)
 				} else {
+					// Ownership is complete, so both the earlier published
+					// pending diagnostic and this final attempt are durable.
+					// Keep them separately through the shared deduplicator.
+					it.closeErr = appendTableIteratorCloseError(it.closeErr, priorPendingChildErr)
 					// A completed child cleanup diagnostic is permanent history,
 					// even when the same Close result also replays a terminal
 					// read cause already returned by Next.
