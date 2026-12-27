@@ -1199,16 +1199,20 @@ func (v Value) fieldsWithContextCommitCallbackResults(context *EvaluationContext
 		context = NewEvaluationContext()
 	}
 	if err := context.HostContext().Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("record field materialization context: %w", err)
 	}
 	if v.kind == KindEmbeddedDocument {
 		if v.embeddedDocument == nil || v.embeddedDocument.document == nil {
 			return nil, ErrInvalidEmbeddedDocument
 		}
-		return v.embeddedDocument.document.exports.fieldsWithContextCommitCallbackResults(context)
+		fields, err := v.embeddedDocument.document.exports.fieldsWithContextCommitCallbackResults(context)
+		if err != nil {
+			return nil, fmt.Errorf("embedded document exports: %w", err)
+		}
+		return fields, nil
 	}
 	if v.kind != KindRecord {
-		return nil, ErrTypeMismatch
+		return nil, fmt.Errorf("cannot materialize record fields from value kind %d: %w", v.kind, ErrTypeMismatch)
 	}
 	if v.lazyFields == nil {
 		return append([]RecordField(nil), v.record...), nil
