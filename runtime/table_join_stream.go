@@ -2125,6 +2125,11 @@ func (it *streamJoinIterator) Close() error {
 	// probe panics, so it cannot by itself retire the full cached handoff.
 	priorLeftPendingChildErr := it.pendingChildErr
 	priorLeftPendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.left)
+	// Completed diagnostics must be snapshotted before this attempt. A child
+	// that remains pending can expose its in-flight Close failure through its
+	// completed channel while publishing the handoff; importing that post-call
+	// view would permanently promote a retryable failure into Join.closeErr.
+	priorLeftCompletedDiagnostic := tableIteratorCompletedCloseDiagnostic(it.left)
 	priorLeftPendingDiagnostic := joinTableIteratorCloseErrors(
 		priorLeftPendingChildErr,
 		priorLeftPendingAttemptDiagnostic,
@@ -2188,6 +2193,12 @@ func (it *streamJoinIterator) Close() error {
 		// a later refund retry can detach the validator and clear its internals.
 		// The helper deliberately excludes pending-attempt/probe diagnostics.
 		completedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.left)
+		if child != nil {
+			// The descendant still owns cleanup. Its post-Close completed view
+			// may contain the failed attempt that just produced this handoff;
+			// preserve only history known to be completed before this attempt.
+			completedChildDiagnostic = priorLeftCompletedDiagnostic
+		}
 		completedChildDiagnostic = removeTableIteratorRetryAttemptCause(
 			completedChildDiagnostic, priorLeftPendingChildErr,
 		)
