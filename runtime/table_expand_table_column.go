@@ -79,9 +79,9 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 					// Context-scoped failures do not consume the logical nested row.
 					// Keep the iterator open so its own retryable cursor can resume.
 					if isTransientEvaluationError(err) {
-						// Preserve the retry sentinel while identifying which owned
-						// cursor surfaced it. errors.Is/errors.As remain effective.
-						return Value{}, false, fmt.Errorf("Table.ExpandTableColumn nested cursor Next: %w", err)
+						// A transient failure belongs to this caller, which retries the
+						// same nested cursor; surface its own sentinel unwrapped.
+						return Value{}, false, err
 					}
 					pendingNestedCleanup, nestedStateErr := tableIteratorCleanupPendingSafely(it.nested)
 					if nestedStateErr != nil {
@@ -352,7 +352,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 			}
 			outerRow, ok, err := invokeTableIteratorNextOwned(it.outer, ctx)
 			if err != nil {
-				if isTransientEvaluationError(err) { return Value{}, false, fmt.Errorf("Table.ExpandTableColumn outer cursor Next: %w", err) }
+				if isTransientEvaluationError(err) { return Value{}, false, err }
 				if state, ok := it.outer.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
 					// The child may have reached EOF and reported a retryable
 					// cleanup failure from its own Next call. Treat that as a
