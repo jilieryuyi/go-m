@@ -8,8 +8,10 @@
 - [x] Add a final return-boundary guard: standalone direct-Close history is emitted only when the recovery attempt also began without an attached source, has no source-history provenance, and ends with no source owner; add an assertion that child-coupled refunds never acquire the standalone marker.
 - [x] Extend the explicit refund-recovery regression failure diagnostics to print direct-Close and recovery-history provenance flags, so the next exact test run identifies which durable return channel is still active if the returned error persists.
 - [x] Preserve source-coupled refund history on the retry after closed Next has published it; a successful explicit recovery without that publication still returns nil. Reuse `closedNextObserved` as the publication boundary and keep child attempt errors out of the historical result.
+- [x] Fix the regression diagnostic `Fatalf` format string to include the direct-Close and recovery-diagnostic provenance booleans already supplied as arguments; this resolves the reported vet format-count mismatch.
 - [ ] Run the supplied ClosedNext and explicit-recovery regressions, adjacent LocalGroup/Group reservation retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
-- Progress: 8/9 checkpoints (89%); production fix and colocated regression updates committed. Exact-HEAD Go execution remains pending; no passing result claimed. CI ignored.
+- Progress: 9/10 checkpoints (90%); production fix and colocated regression updates committed. Exact-HEAD Go execution remains pending; no passing result claimed. CI ignored.
+- Test diagnostic fix commit: `fbe5e5f6c439a7ddc6760f993308f0afdac754fd`.
 - Latest production commit: `703547c86b0b88dde6f554543a7a2e5de2135548`.
 - Production commits: `d5dcd00c933b48db856ad54417c6f9f33321bf10`, `ced38f3651751660c2942df5279c488259f599c8`.
 - Direct-refund regression commit: `539140968c0f9c1977e91b0884663ff6d0ac4499`.
