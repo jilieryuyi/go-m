@@ -98,6 +98,54 @@ func (it *fusedDistinctPendingCloseSource) tableIteratorCleanupPending() bool {
 	return it.pending
 }
 
+
+func TestFusedDistinctRetainsCompletedLocalGroupCloseDiagnostic(t *testing.T) {
+	closeFailure := errors.New("completed LocalGroup source close failure")
+	builders := []struct {
+		name  string
+		build func(TableRowIterator) TableRowIterator
+	}{
+		{
+			name: "project-filter-distinct",
+			build: func(inner TableRowIterator) TableRowIterator {
+				return &filterProjectDistinctTableIterator{inner: inner, distinct: distinctTableIterator{seen: make(map[string]struct{})}}
+			},
+		},
+		{
+			name: "filter-project-distinct",
+			build: func(inner TableRowIterator) TableRowIterator {
+				return &filterThenProjectDistinctTableIterator{inner: inner, distinct: distinctTableIterator{seen: make(map[string]struct{})}}
+			},
+		},
+	}
+
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			localGroup := &localGroupStreamingIterator{
+				closeAttemptedFromNext: true,
+				closeErr:               closeFailure,
+			}
+			iterator := builder.build(localGroup)
+			switch fused := iterator.(type) {
+			case *filterProjectDistinctTableIterator:
+				fused.closeCallFromNext = true
+			case *filterThenProjectDistinctTableIterator:
+				fused.closeCallFromNext = true
+			}
+
+			// Model the fused owner's Close invoked while its Next call is
+			// unwinding after LocalGroup completed its source Close with an
+			// error. The handoff is diagnostic-only: no cleanup remains pending.
+			if err := iterator.Close(); !errors.Is(err, closeFailure) {
+				t.Fatalf("Next-owned Close=%v, want completed child diagnostic", err)
+			}
+			if err := iterator.Close(); !errors.Is(err, closeFailure) {
+				t.Fatalf("first explicit Close=%v, want completed child diagnostic", err)
+			}
+		})
+	}
+}
+
 func TestPendingCloseDiagnosticTraversesIteratorAdapters(t *testing.T) {
 	closeFailure := errors.New("nested source close failure")
 	builders := []struct {
