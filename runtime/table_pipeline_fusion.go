@@ -483,7 +483,7 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 			// first caller-issued Close publishes that attempt's diagnostic and
 			// consumes the handoff, but must not retry the source in the same
 			// public Close call. The following explicit Close is the retry.
-			clearTableIteratorCloseAttemptedFromNext(it.inner)
+			consumeLocalGroupNextCloseHandoff(it.inner)
 			if pending || stateErr != nil {
 				it.pendingChildErr = errors.Join(
 					diagnostic,
@@ -970,7 +970,7 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 			// first caller-issued Close publishes that attempt's diagnostic and
 			// consumes the handoff, but must not retry the source in the same
 			// public Close call. The following explicit Close is the retry.
-			clearTableIteratorCloseAttemptedFromNext(it.inner)
+			consumeLocalGroupNextCloseHandoff(it.inner)
 			if pending || stateErr != nil {
 				it.pendingChildErr = errors.Join(
 					diagnostic,

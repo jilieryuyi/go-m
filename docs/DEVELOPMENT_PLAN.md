@@ -1,3 +1,11 @@
+### P10-3820 — Consume only the semantic LocalGroup handoff on first fused Close (2026-12-27)
+
+- [x] Revisited the handoff contract after adding the StreamJoin consumer: the first caller Close must consume the LocalGroup semantic marker only, while preserving descendant validator/adapter Close-attempt provenance.
+- [x] Corrected both fused Distinct Close orders to call `consumeLocalGroupNextCloseHandoff` rather than clearing the entire owned chain. The following explicit Close remains responsible for clearing descendant one-shot markers immediately before retrying the child.
+- [ ] Re-run the three supplied Group -> Filter -> Project -> Distinct regressions, checking exact source Close counts on every boundary.
+- [ ] Run EOF, Next-failure, nested StreamJoin/Group, Runtime, and full Go tests; ignore CI.
+- Progress: 3/5 checkpoints (60%). Semantic boundary correction committed; test execution remains pending.
+
 ### P10-3819 — Complete StreamJoin LocalGroup handoff consumption traversal (2026-12-27)
 
 - [x] Compared all LocalGroup handoff walkers after P10-3818 and found `consumeLocalGroupNextCloseHandoff` omitted the StreamJoin-owned left/probe child.
