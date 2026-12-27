@@ -4711,3 +4711,7 @@ P10-3888 one-shot reporting refinement:
 - Progress: 4/6 checkpoints (67%); shared-boundary implementation committed, local formatting and tests pending. No test pass claimed.
 - Implementation commit: `d209a4f3ae82f4fadfb2aabe3126ae0420824b48`.
 - Related diagnostic ownership commits: `5e154706f5ff28c897f01e39374d3a990c8d1edc`, `18e7709f4641d4c008b3150d09b63a427d048aef`.
+
+
+- Follow-up hardening before verification: the broad diagnostic accessor also includes durable `closeErr` history for some owners. Replaced the snapshot source with a dedicated `tableIteratorPendingCloseAttemptDiagnostic` traversal that collects only pending-child/attempt fields and excludes completed history, preventing successful retries from erasing unrelated completed diagnostics.
+- Refined implementation commit: `f89a97013bb3bc87af628f3945a7eb25e949cc7c`.
