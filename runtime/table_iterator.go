@@ -1670,26 +1670,10 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 			if err != nil {
 				if cleanupOnly {
 					it.deferChildCloseAfterAttempt(err)
-					// A fused Distinct wrapper is a separate cleanup owner. Its
-					// handoff must be reflected at this Validator boundary even
-					// when another propagation layer has already classified the
-					// error as cleanup-only.
-					switch child := it.inner.(type) {
-					case *filterThenProjectDistinctTableIterator:
-						if child.skipChildCloseOnce {
-							it.skipChildCloseOnce = true
-							if it.pendingChildErr == nil {
-								it.pendingChildErr = err
-							}
-						}
-					case *filterProjectDistinctTableIterator:
-						if child.skipChildCloseOnce {
-							it.skipChildCloseOnce = true
-							if it.pendingChildErr == nil {
-								it.pendingChildErr = err
-							}
-						}
-					}
+					// Fused Distinct is the authoritative owner of its EOF
+					// retry boundary. Mirroring its marker here creates two
+					// sequential skips: the public Close consumes this validator's
+					// marker and never reaches the fused retry in the same call.
 					if it.skipChildCloseOnce {
 						// The child already attempted Close during this Next demand.
 						// Do not retry it while propagating the same cleanup-only

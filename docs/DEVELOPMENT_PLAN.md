@@ -1,3 +1,12 @@
+### P10-3823 — Unify cleanup-only EOF retry ownership at fused Distinct boundary (2026-12-27)
+
+- [x] Consume a nested LocalGroup Next-close handoff when fused Distinct propagates a cleanup-only EOF diagnostic; the first caller-issued Close is then the retry, not another diagnostic-only boundary.
+- [x] Stop copying fused Distinct's one-shot EOF marker into the outer validating iterator, avoiding two consecutive skips before the source retry.
+- [ ] Re-run EOF cleanup regressions and confirm a successful retry clears stale cleanup-only diagnostics.
+- [ ] Re-run repeated Close-failure regression and verify Close does not replay source Next.
+- [ ] Run Runtime/full Go tests; ignore CI.
+- Progress: 2/5 checkpoints (40%). State-machine change committed; execution remains pending.
+
 ### P10-3822 — Snapshot LocalGroup cleanup handoff when fused Distinct publishes a row (2026-12-27)
 
 - [x] Captured a pending LocalGroup Next-owned Close handoff immediately after the fused Distinct child publishes a row, preserving its diagnostic and a fused-owner one-shot boundary across deferred/validating wrappers.
