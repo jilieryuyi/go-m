@@ -1283,20 +1283,23 @@ type expandTableEOFWithAcceptedRowIterator struct {
 	owner *expandTableColumnIterator
 	row Value
 	returnedEOF bool
+	acceptedOnClose bool
 }
 
 func (it *expandTableEOFWithAcceptedRowIterator) Next(_ *EvaluationContext) (Value, bool, error) {
-	if it.returnedEOF {
-		return Value{}, false, nil
-	}
 	it.returnedEOF = true
-	it.owner.pendingNestedRow = it.row
-	it.owner.pendingNestedState = "nested row accepted during EOF"
-	it.owner.hasPendingNestedRow = true
 	return Value{}, false, nil
 }
 
-func (it *expandTableEOFWithAcceptedRowIterator) Close() error { return nil }
+func (it *expandTableEOFWithAcceptedRowIterator) Close() error {
+	if !it.acceptedOnClose {
+		it.acceptedOnClose = true
+		it.owner.pendingNestedRow = it.row
+		it.owner.pendingNestedState = "nested row accepted during EOF Close"
+		it.owner.hasPendingNestedRow = true
+	}
+	return nil
+}
 
 func (it *expandTableEOFWithAcceptedRowIterator) tableIteratorCleanupPending() bool {
 	return false
