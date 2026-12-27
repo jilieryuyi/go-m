@@ -7206,3 +7206,11 @@ P10-3888 one-shot reporting refinement:
 - [x] Preserved Join left-child diagnostics first discovered during the current Close call when retiring an already-reported terminal aggregate. Previously the terminal branch restored only the pre-Close snapshot, dropping a stable leaf Close diagnostic published during that same partial-cleanup attempt.
 - [ ] Re-run the two nested Group retry tests and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` on the latest `main`.
 - Status: fixes committed by static inspection; Go tests not run locally. P10-3938 remains 7/8 (88%).
+
+
+### 2026-12-27 follow-up — NestedJoin/Expand type mismatch and full-suite timeout
+
+- [ ] Trace the shared `M value type mismatch` reported by `TestMSourceNestedJoinMultiExpandSelectFilterGroupPipeline`, `TestMSourceNestedJoinMultiExpandPreservesCrossProductAndStableOrder`, and `TestMSourceNestedJoinExpandConsumersIsolateCancellationAndClose`. The common execution path is `Table.NestedJoin` materialization followed by nested-table validation/open in `Table.ExpandTableColumn`; do not weaken structural type checks or change reservation ownership until the failing boundary is isolated.
+- [ ] Revisit `TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations`, which reports the same generic mismatch at the first expanded row. Its manually constructed untyped schema is a separate reproducer and should help distinguish list iteration from nested-table schema validation.
+- [ ] Revisit `TestWindowFilterProjectPreservesSourceAndCloseErrorChain` independently; the new report does not include a result for that focused test.
+- Validation report received: `go test ./... -json -timeout=300s` exceeded 5m15s, exit 1; 89 failures were reported, including the three NestedJoin/Expand cases above. This is not a successful validation and the timeout must not be interpreted as a pass. No local Go test or gofmt execution was available during this change.
