@@ -16641,3 +16641,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] **Validation remains mandatory:** verify P10-2327 retry Close returns nil when the completing retry itself has no independent diagnostic; verify completed independent leaf Close errors still survive in their corresponding regressions. P10-2361 and JoinGroup tests also remain pending. Go tests cannot be run from this repository connection; CI ignored.
 - **Progress:** P10-2327 branch correction committed; acceptance remains pending.
 
+
+#### P10-2327 — filter replayed child attempt before promoting retry result (2026-12-28)
+
+- [x] **Further root cause from the latest unchanged failure trace:** the completing composed-child Close can detach its leaf yet return its cached prior retry diagnostic. LocalGroup filtered its parent caches, but copied `cleanupAttemptErr` into `completedChildDiagnostic`/`completedChildCloseErr` before applying the retry-attempt exclusion (the exclusion previously happened only on the later `completedAttemptErr` copy). Thus the old `pipeline cleanup remains pending` was reintroduced after cache reconciliation.
+- [x] **Targeted production correction committed:** for composed children, subtract the pre-retry `priorPendingAttemptDiagnostic` and `priorPendingChildErr` from `cleanupAttemptErr` immediately after capturing the completed attempt and before promoting it to completed history. This removes only the replayed prior attempt while retaining an independent diagnostic produced by the completing retry. Commit: `8779551cc245a02c0cac7e3e91f92bfda34e8778`.
+- [ ] **Validation:** P10-2327 must confirm the second explicit Close returns nil at source Next=1/Close=2. P10-2361 still reports one extra Probe and remains open; JoinGroup trace is still truncated/old-format in the supplied run. No Go test runner available through GitHub connection; CI ignored.
+- **Progress:** another precise P10-2327 replay path corrected; acceptance still pending.
+
