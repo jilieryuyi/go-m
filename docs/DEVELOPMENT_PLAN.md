@@ -15559,3 +15559,9 @@ P10-3888 one-shot reporting refinement:
 - [ ] **P10-3956al / Verify the 241-failure regression cluster.** Run `go test ./runtime -run '^(TestLocalStreamingGroupCachesEOFCloseFailure|TestLocalStreamingGroupPropagatesFilteredSourceCloseFailure|TestLocalStreamingGroupReadAndCloseFailuresRemainIndependent|TestLocalStreamingGroupPublishesFinalGroupBeforeJoinEOFCloseFailure)$' -count=1 -v`, then rerun the full suite. Tests and formatting remain unverified in this GitHub-only session. CI ignored.
 
 - [x] **P10-3956am / Keep persistent replay provenance out of generic Close-attempt detection.** Follow-up review narrowed the durable LocalGroup replay predicate to `hasLocalGroupNextCloseHandoff`; generic `hasTableIteratorCloseAttempted` remains limited to actual Next-owned attempts so completed historical errors cannot be mistaken for a new EOF signal. Commit: `36275e3a0366dd6a2f45eb6ccc3d18326767650b`.
+
+
+### 2026-12-28 follow-up — fused Filter EOF ownership
+
+- [x] **P10-3956an / Align fused Filter EOF cleanup with semantic-owner handoff.** The fused Filter path previously returned its completed Close error directly for every EOF pull, unlike the unfused Filter path. When nested under LocalGroup this prematurely surfaced cleanup failure and discarded the final accumulated group. Fused Filter now marks standalone EOF cleanup failures as cleanup-only and defers the diagnostic to its semantic owner when nextOwned is used. Commit: `6d9e4654b95d5c9d0bd0f0ba728d0d50c1a3e820`.
+- [ ] **P10-3956ao / Verify LocalGroup EOF Close replay and fused Filter handoff.** Re-run the focused LocalGroup regression cluster, then broader runtime tests and `go test ./...`; inspect explicit Close replay after EOF Next. Tests and formatting remain unverified in this GitHub-only session. CI ignored.
