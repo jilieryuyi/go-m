@@ -1,3 +1,15 @@
+## Continuation checkpoint — 2026-12-27 (GroupIncremental EOF cleanup handoff)
+
+- [x] The prior cleanup aggregation change still missed an important control-flow boundary: a validating source iterator can return EOF joined with a source-Close diagnostic. Treating every non-nil Next error as an immediate return skipped accumulator Result callbacks and prevented the Result cause from joining source/accumulator cleanup diagnostics.
+- [x] GroupIncremental now recognizes an EOF-bearing error, retains the accompanying diagnostic, stops source consumption, and continues through aggregation Result and the common source/accumulator/working-set finalization boundary. Non-EOF source failures and recovered Close panics remain immediate operation failures.
+- [x] Code commit: `2c2830eae3be18078feba12c83596a295ea35de7`.
+- [ ] Validate `TestGroupIncrementalJoinsResultAccumulatorAndSourceCloseFailures`: Result, accumulator Close, and source Close causes must all remain discoverable; each Close callback exactly once; temporary bytes zero.
+- [ ] Revalidate `TestGroupIncrementalJoinsAccumulatorAndWorkingSetCleanupFailures`. The test's one-byte aggregate-ledger corruption may expose a deeper distinction between aggregate context balance and the working-set token's own balance; if the refund still succeeds by consuming another owner's balance, fix ownership accounting rather than weakening the assertion.
+- [ ] Continue tracing `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`: determine where the stable source-leaf Close diagnostic is removed from completed history during the retry that repairs the validator's 1266-byte reservation chain.
+- [ ] Run adjacent GroupIncremental result-memory/ownership tests, Group/Join/Distinct cleanup regressions, `go test ./runtime`, then `go test ./... -json -timeout=300s`. CI ignored.
+- Status: EOF diagnostic handoff fix committed; no local Go execution available in this editing session, so tests are not claimed to pass.
+- Progress: P10-3938 remains 7/8 (88%); exact-current-main validation remains open.
+
 ## Continuation checkpoint — 2026-12-27 (GroupIncremental cleanup error composition)
 
 - [x] The latest 237-failure report exposes two GroupIncremental finalization defects. The successful-result path refunded the working set before invoking user accumulator Close callbacks, so a Close callback that affected the shared accounting ledger could hide the independent working-set refund failure. Finalization now closes accumulators first and refunds the working set afterward.
