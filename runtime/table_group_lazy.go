@@ -1910,8 +1910,14 @@ func (it *localGroupStreamingIterator) Close() error {
 						// Preserve completed history that predates this retry. The
 						// full parent handoff can include the same permanent leaf
 						// cause together with retryable refund/probe diagnostics.
+						priorStableCompletedDiagnostic := removeTableIteratorRetryAttemptCause(
+							priorCompletedChildDiagnostic, priorPendingAttemptDiagnostic,
+						)
+						priorStableCompletedDiagnostic = removeTableIteratorCleanupStateProbeError(
+							priorStableCompletedDiagnostic,
+						)
 						completedChildDiagnostic = appendTableIteratorCloseError(
-							completedChildDiagnostic, priorCompletedChildDiagnostic,
+							completedChildDiagnostic, priorStableCompletedDiagnostic,
 						)
 						// Only the child's attempt-local snapshot can be stale inside
 						// its completed-diagnostic channel. priorDiagnostic also
