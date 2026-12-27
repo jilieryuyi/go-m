@@ -565,13 +565,13 @@ func TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently(t *testin
 // once after a failed Close. The panic must conservatively retain the leaf so
 // the composed pipeline can retry it and cache the final diagnostic.
 type p10JoinGroupProbePanicSource struct {
-	rows        []Value
-	index       int
-	closeCalls  int
-	probeCalls  int
+	rows          []Value
+	index         int
+	closeCalls    int
+	probeCalls    int
 	probePanicked bool
-	closeError  error
-	retryError  error
+	closeError    error
+	retryError    error
 }
 
 func (it *p10JoinGroupProbePanicSource) Next(*EvaluationContext) (Value, bool, error) {
