@@ -1725,3 +1725,15 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - Progress: 4/6 checkpoints (67%). Code and regression changes are committed; local Go execution remains outstanding.
 - Production commit: `cfef25004c3e0c4a7ee4a545b8956115efbee648`.
 - Regression commits: `35c26fd126a9740f384432a2c13428d4ebde2905`, `9edbc6dcf9a507f64f624b6509fe47a126e12b50`.
+
+
+### P10-3870 — Reconcile LocalGroup Close recovery history and streaming aggregation schema (2026-12-27)
+
+- [x] Re-traced the two new Close failures against current-main lifecycle branches: a refund failure first raised by explicit Close was incorrectly promoted alongside a retryable child failure, while a deferred refund failure from completed-group publication was cleared when Close later repaired its reservation.
+- [x] Changed LocalGroup Close classification so a retryable child owns its own attempt-local diagnostic; a reservation failure first encountered by that same explicit Close is not redundantly replayed as recovered reservation history.
+- [x] Preserve a previously published terminalReservationErr as recovered direct-Close history when a later explicit Close successfully releases its retained reservation. This keeps the clearActiveGroup refund failure observable after recovery.
+- [x] Made LocalGroup aggregation result validation fall back to the immutable output-schema column annotation when the callback descriptor's optional Type pointer is absent, using the same schema contract exposed by the resulting table.
+- [ ] Run gofmt and the three reported focused regressions on the exact latest main commit; verify both Close diagnostics and LocalGroup type mismatch behavior.
+- [ ] Run adjacent Group reservation/Close retry and aggregation type tests, then Runtime and full repository tests. Ignore CI.
+- Progress: 4/6 checkpoints (67%). Source changes are committed; local Go execution remains outstanding.
+- Production commits: 02d8f788f5829efc0ad06ec974aea2f47bdef434, ed108f014daf2295fcfefec143267f6bff059e17, 16e28ee141bf3da8e575a0893cf3e3015fae599a.
