@@ -292,6 +292,10 @@ func (it *groupLazyIterator) Close() error {
 			priorDiagnostic := removeTableIteratorCloseCause(
 				priorPendingChildErr, tableIteratorDeferredCleanupError{},
 			)
+			// Reconcile the prior handoff against any diagnostic already retained
+			// by this owner. A successful retry must not replay an earlier
+			// attempt merely because another cleanup path cached the same cause.
+			it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
 			// Some composed wrappers replay their previous Close result while
 			// reporting that cleanup is now complete. Remove only the exact
 			// diagnostic published by the preceding pending attempt before
