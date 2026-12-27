@@ -4626,3 +4626,16 @@ P10-3888 one-shot reporting refinement:
 - Progress: 4/6 checkpoints (67%); state-machine fix committed, local formatting and test verification pending. No test pass claimed.
 - Implementation commit: `74b853a38c6df1aa1365407a4ae45847aca1a47c`.
 - Prior diagnostic-owner classifier commits retained: `438f3c7be6ae038e39582690a358a730a2a92e1e`, `23f97504c8a2e7a509072fafe72b0bc62d4d2f5c`.
+
+
+### P10-3911 — Reset LocalGroup descendant handoff state on every child detach (2026-12-27)
+
+- [x] Audit every `localGroupStreamingIterator` child-detach branch after P10-3910.
+- [x] Found two detach paths not covered by the initial follow-up: completed cleanup discovered while `pullCandidate` observes EOF, and the final completed-child branch of `Close`.
+- [x] Reset `descendantNextCloseHandoffPublished` in both paths so a detached/replaced ownership state cannot inherit a stale one-shot handoff marker.
+- [x] Keep the change local to `runtime/table_group_lazy.go`; no new test file and no assertion weakening.
+- [ ] Run `gofmt` and the focused Join/Distinct/LocalGroup retry regressions.
+- [ ] Run adjacent Group/Distinct/Join cleanup tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 4/6 checkpoints (67%); detach-state audit fix committed, local formatting and test verification pending. No test pass claimed.
+- Implementation commit: `19ac81fe356a65805ee2635af3cd51419cc9028b`.
+- Parent handoff fix: `74b853a38c6df1aa1365407a4ae45847aca1a47c`.
