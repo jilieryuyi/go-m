@@ -2357,7 +2357,7 @@ func (it *streamJoinIterator) Close() error {
 		// itself be the terminal result (for example FillUp EOF): replaying the
 		// same closeErr from this later explicit Close would report one completed
 		// cleanup event twice. Subtract only that fully published snapshot.
-		if it.closeErr != nil && removeTableIteratorCloseCause(it.terminalErr, it.closeErr) == nil {
+		if it.terminalErr == nil && it.closeErr != nil && removeTableIteratorCloseCause(it.terminalErr, it.closeErr) == nil {
 			it.closeErr = nil
 		}
 		// Keep any remaining completed history already reconciled into Join.closeErr
