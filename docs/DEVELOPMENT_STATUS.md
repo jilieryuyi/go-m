@@ -1389,3 +1389,8 @@ Attempt-only diagnostics now exclude synthetic cleanup-state probe panics. Local
 ## 2026-12-27 — P10-3938: pending/completed diagnostic separation
 
 Moved the GroupLazy earlier-failure fallback to the LocalGroup completing-error branch (the prior placement was unreachable for a non-nil completing Close error). Pending-child handoffs now carry attempt-only diagnostics, with completed child history copied separately. Cleanup-only probe filtering preserves its classification. The published-row refund test now creates a real aggregate-ledger deficit rather than subtracting only one token's bytes while unrelated tokens can mask it. All targeted and broader Go validation remains pending; no pass claimed. P10-3938 remains 7/8 (88%); CI ignored.
+
+
+## 2026-12-27 — P10-3938: close refund and probe retry follow-up
+
+Candidate-key refund history is retained when source cleanup completes in the same Close boundary but the independent refund remains pending. The source-row refund regression precharges Group's candidate checkpoint so its 24-byte charge cannot mask the child refund failure. Cleanup-state probe errors are filtered through single-cause wrappers and errors.Join while contextual multi-errors with independent causes remain intact. Go tests/gofmt/race/vet were not run in this environment; no pass claimed. P10-3938 remains 7/8 (88%); CI ignored.
