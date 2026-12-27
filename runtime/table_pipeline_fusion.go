@@ -247,10 +247,12 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 						consumeLocalGroupNextCloseHandoff(it.inner)
 					}
 					nestedPendingDiagnostic := nestedValidator != nil && nestedValidator.pendingChildErr != nil
-					// A deferred iterator is transparent for cleanup ownership but
-					// can hide the validating wrapper that published the failed
-					// Next-owned Close attempt. Preserve that nested handoff.
-					it.skipChildCloseOnce = nestedValidator != nil && (hasTableIteratorCloseAttempted(it.inner) || nestedPendingDiagnostic)
+					// Close-attempt provenance may belong to a LocalGroup hidden
+					// behind deferred and other transparent adapters, not only to
+					// a nested validating wrapper. Preserve the fused caller boundary
+					// whenever any descendant already attempted Close and still owns
+					// cleanup; otherwise the first public Close repeats that attempt.
+					it.skipChildCloseOnce = hasTableIteratorCloseAttempted(it.inner) || nestedPendingDiagnostic
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
@@ -770,10 +772,12 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 						consumeLocalGroupNextCloseHandoff(it.inner)
 					}
 					nestedPendingDiagnostic := nestedValidator != nil && nestedValidator.pendingChildErr != nil
-					// A deferred iterator is transparent for cleanup ownership but
-					// can hide the validating wrapper that published the failed
-					// Next-owned Close attempt. Preserve that nested handoff.
-					it.skipChildCloseOnce = nestedValidator != nil && (hasTableIteratorCloseAttempted(it.inner) || nestedPendingDiagnostic)
+					// Close-attempt provenance may belong to a LocalGroup hidden
+					// behind deferred and other transparent adapters, not only to
+					// a nested validating wrapper. Preserve the fused caller boundary
+					// whenever any descendant already attempted Close and still owns
+					// cleanup; otherwise the first public Close repeats that attempt.
+					it.skipChildCloseOnce = hasTableIteratorCloseAttempted(it.inner) || nestedPendingDiagnostic
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
