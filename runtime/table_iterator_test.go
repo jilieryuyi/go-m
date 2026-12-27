@@ -315,6 +315,16 @@ func TestRetryTableIteratorEOFCleanupPreservesConcreteFinalErrorAfterDeferredHan
 	if isOnlyTableIteratorDeferredCleanupError(mixedMarker) {
 		t.Fatalf("mixed cleanup diagnostic %v was incorrectly classified as synthetic-only", mixedMarker)
 	}
+	// A cleanup-only wrapper may itself be one branch of a larger join.
+	// Classification must inspect every sibling instead of errors.As-selecting
+	// the first nested wrapper and silently dropping a concrete Close failure.
+	joinedWrapperAndConcrete := errors.Join(
+		joinCleanupOnlyError{err: tableIteratorDeferredCleanupError{}},
+		errors.New("joined concrete close failure"),
+	)
+	if isOnlyTableIteratorDeferredCleanupError(joinedWrapperAndConcrete) {
+		t.Fatalf("joined cleanup wrapper and concrete failure %v were incorrectly classified as synthetic-only", joinedWrapperAndConcrete)
+	}
 	wrappedMarker := joinCleanupOnlyError{err: fmt.Errorf("nested handoff: %w", tableIteratorDeferredCleanupError{})}
 	if !isOnlyTableIteratorDeferredCleanupError(wrappedMarker) {
 		t.Fatalf("wrapped synthetic marker %v was not recognized", wrappedMarker)
