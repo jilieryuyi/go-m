@@ -1,3 +1,12 @@
+# 2026-12-28 follow-up — separate ExpandTable cursor failure from eager materialization
+
+- [x] **P10-3940k / Add an independent lazy ExpandTable cursor probe to the optional/nullable NestedJoin regression** — The existing `runtime/table_nested_join_zero_row_schema_test.go` now reads one row through a fresh lazy `ExpandTableColumn` cursor before invoking the eager convenience method. On a failure it snapshots the validating iterator's direct child error and the `expandTableColumnIterator` state before Close; on success it records the output schema and probe row alongside any later eager Materialize error. This is diagnostic-only and adds no test file.
+- [ ] **P10-3940i / Run focused tests at the updated HEAD and fix the first failing production boundary** — Still pending; use the independent probe to distinguish `Next` validation from eager materialization. No production behavior or passing test is claimed.
+- **Test diagnostic commit:** pending.
+- **Local Go tests/gofmt:** unavailable in this GitHub editing session. CI ignored.
+
+---
+
 # 2026-12-28 follow-up — keep the early-close probe row available
 
 - [x] **P10-3940j / Capture the ExpandTable probe row in both reservation regressions** — The early-close test now retains the helper's returned row, matching the cross-context reservation test, so its failure diagnostic can report the same source-stage evidence.
