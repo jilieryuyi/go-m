@@ -1181,3 +1181,10 @@ P10-3896 implementation follow-up:
 - Followed the public validator Close handoff, attempt-only/pending/completed diagnostic helpers, and Join Close ownership/refund order. The code intentionally separates Join durable leaf `closeErr`, retryable `closeCleanupErr`, and child attempt diagnostics. The validator clears the pending channel after child detachment and deduplicates completed diagnostics against it.
 - This narrows the review but does not establish why the reported second Close is wrong. The exact local checkout and full focused-test output remain necessary to locate the first incorrect state transition. No speculative runtime change made.
 - P10-3931: 5/8 (62.5%). GitHub source inspection only; no Go tests/gofmt/race/vet. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3932 probe-panic and refund retry branch audit
+
+- Audited the cleanup-state panic conversion, both LocalGroup source Close paths, and both current Join regression fixtures. Probe panic is represented as pending plus an attempt-local state error; LocalGroup's ordinary composed-child retry removes the prior pending handoff and imports only completed child diagnostics. The refund test independently restores the owner ledger before retry and requires stable leaf Close history.
+- No source/test modification: the two current Join assertions need exact local reproduction before a responsible patch can be selected. Request local `HEAD`, `git status --short`, and full focused test output.
+- P10-3932: 5/8 (62.5%). Static source/test inspection only; no Go tests/gofmt/race/vet. CI ignored; no pass claimed.
