@@ -3,7 +3,7 @@
 - Extended the existing `runtime/table_nested_join_zero_row_schema_test.go`; no new test file. Before calling the eager `joined.ExpandTableColumn` method, the regression now opens a separate lazy ExpandTable cursor and reads its first row.
 - The probe snapshots the validating iterator's direct child error and the `expandTableColumnIterator` ownership/state fields before Close. If that probe succeeds but eager materialization fails, the failure includes the probe row and lazy output schema, isolating the later boundary.
 - Diagnostic-only test change. Production code unchanged; Go tests and gofmt were not run in this GitHub editing session. No pass claimed; CI ignored.
-- P10-3940k complete as a diagnostic implementation checkpoint; P10-3940i focused execution and production root-cause repair remain pending.
+- P10-3940k complete as a diagnostic implementation checkpoint; test commit `d0c4399d359a8dc26f11fecf0cdf3227b1fe4225`. P10-3940i focused execution and production root-cause repair remain pending.
 
 ## 2026-12-28 — P10-3940: retain early-close stage probe row
 
