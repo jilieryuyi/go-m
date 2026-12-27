@@ -1,3 +1,11 @@
+### P10-3848 — Preserve Next failure causes and nested Close publication boundaries (2026-12-27)
+
+- [x] Re-evaluate the unchanged P10-2327 failure: the source read error is retained inside `joinCleanupOnlyError.err`, not in `terminalErr`, so terminal-state inspection alone cannot distinguish it from cleanup-only EOF.
+- [x] Before taking the fused cleanup-only EOF fast path, subtract the child's independently retained pending-close diagnostic from the wrapped cleanup cause. Any remaining cause is a source/Next failure and must retain the first caller-Close publication boundary.
+- [x] Treat a reachable nested validating iterator as its own caller-visible Close boundary; do not advance its cleanup during the outer validator's first explicit Close. Apply the same rule to both fused operator orders. Commit: `2263ee1cef08ed1865179f1dd3e6a5e81cfcee63`.
+- [ ] Run `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`, both `TestFusedDistinctEOFRetryReachesNestedValidatingSource` subtests, and `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF`; then run P10-2323–P10-2327, Runtime package tests, and full local Go tests. Ignore CI.
+- Progress: 3/4 checkpoints (75%). The classification now uses retained error causes and explicit nested ownership boundaries; executable verification remains outstanding.
+
 ### P10-3847 — Forward stable terminal errors through deferred iterators (2026-12-27)
 
 - [x] Trace the remaining P10-2327 misclassification: `deferredTableIterator` was transparent for cleanup ownership and LocalGroup handoff, but `tableIteratorStableTerminalError` stopped at the deferred wrapper and returned nil.
