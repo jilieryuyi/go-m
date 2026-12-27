@@ -4248,7 +4248,14 @@ func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource b
 				if err := it.releasePendingCallbackArgument(); err != nil {
 					return Value{}, false, it.finish(err)
 				}
-				return Value{}, false, it.Close()
+				// Match the unfused Filter contract: standalone EOF reports the
+				// completed cleanup diagnostic as cleanup-only, while a semantic
+				// owner (for example streaming LocalGroup) must publish its final
+				// accumulated row before retrieving the retained Close result.
+				if closeErr := it.Close(); closeErr != nil && !ownSource {
+					return Value{}, false, joinCleanupOnlyError{err: closeErr}
+				}
+				return Value{}, false, nil
 			}
 			it.pendingRow = row
 			it.hasPendingRow = true
