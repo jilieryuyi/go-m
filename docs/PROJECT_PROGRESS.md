@@ -5219,3 +5219,11 @@ P10-3896 implementation follow-up:
 
 - Suppressed only the verbose ownership-tree log output for `leaf-retry-*` diagnostic labels. Reservation traversal and returned accounting totals remain unchanged; the recovery observer summary should now appear before any large diagnostic dump. No assertion or production-code changes.
 - P10-3904 remains 4/6 (67%); tests not run locally.
+
+
+## 2026-12-27 — P10-3936 cleanup retry source reconciliation
+
+- Reconciled the Validator's independent published-row and schema-index refund contract with the existing test in `runtime/table_iterator_test.go`. The two tokens must be attempted independently and remain individually retryable; aggregate preflight that couples them is explicitly superseded for this Close path.
+- Reviewed the fused Filter/Project/Distinct completed-diagnostic traversal added in commit `0c70a1e722f75e60e835ca3927aeda2b6151354d`, and the Join child-detach gate that separates durable leaf history from a still-pending cleanup-state probe attempt.
+- No new user-visible M capability is completed by this lifecycle reconciliation. Whole-project completion estimate remains **43–53% (central estimate 48%, low confidence)**; this is a runtime correctness/verification workstream, not a reason to inflate the project-wide estimate.
+- P10-3936: 6/8 checkpoints (75%); exact-HEAD focused Go tests, full suite, race, vet, and formatting remain unverified. CI is excluded by user instruction.
