@@ -24,6 +24,12 @@ func TestTableGroupAccountsRetainedRowsForCompositeKeys(t *testing.T) {
 }
 
 
+type normalizedLifecycleGroupIterator struct {
+	*lifecycleGroupIterator
+}
+
+func (*normalizedLifecycleGroupIterator) tableRowsAlreadyNormalized() {}
+
 type trackedGrowingAccumulator struct {
 	retained int64
 	adds int
@@ -45,18 +51,17 @@ func TestGroupIncrementalAccumulatorGrowthBudgetFailureClosesSource(t *testing.T
 	}
 	sourceIterator := &lifecycleGroupIterator{rows: rows}
 	source, err := NewLazyTable([]TableColumn{{Name: "key", TypeName: "text"}}, func() (TableRowIterator, error) {
-		return sourceIterator, nil
+		return &normalizedLifecycleGroupIterator{lifecycleGroupIterator: sourceIterator}, nil
 	})
 	if err != nil { t.Fatal(err) }
 	accumulator := &trackedGrowingAccumulator{}
-	// Use the global scalar-key index so the repeated row is a hash hit and
-	// does not need a temporary candidate-key/equality reservation. The
-	// retained baseline (schema 64 + hash base 64 + group descriptor/slot
-	// 224 + ownership ledger 64 + encoded key 95 + bucket slot 8) is 519.
-	// The first Add retains 16 bytes. Before the second Add, the validator
-	// stages another normalized input row (64 bytes), so 599 admits that
-	// row and the second Add; its additional 16-byte growth is then rejected.
-	ctx := NewEvaluationContextWithLimits(nil, 100, 599)
+	// The source advertises that its records are already normalized, so
+	// Iterate does not allocate a schema index or per-row normalization
+	// staging. The retained baseline (hash base 64 + group descriptor/slot
+	// 224 + ownership ledger 64 + encoded key 95 + bucket slot 8) is 455.
+	// The first Add retains 16 bytes; a 471-byte limit admits it and rejects
+	// only the second Add's additional 16-byte retained growth.
+	ctx := NewEvaluationContextWithLimits(nil, 100, 471)
 	result, stats, err := source.GroupIncrementalWithStats(ctx, []string{"key"}, []IncrementalTableAggregation{{
 		Name: "count", NewAccumulator: func() TableAccumulator { return accumulator },
 	}}, GroupKindGlobal)
