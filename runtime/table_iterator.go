@@ -1161,13 +1161,13 @@ func removeTableIteratorCleanupStateProbeError(result error) error {
 	}
 	if wrapped, ok := result.(interface{ Unwrap() error }); ok {
 		cause := wrapped.Unwrap()
-		if errors.Is(cause, errTableIteratorCleanupStateProbePanicked) {
-			return nil
-		}
 		filtered := removeTableIteratorCleanupStateProbeError(cause)
 		if filtered == nil {
 			return nil
 		}
+		// Keep a contextual wrapper intact if its child also contains an
+		// independent cause. The probe is removable only when it is the
+		// wrapper's sole underlying diagnostic.
 		return result
 	}
 	if errors.Is(result, errTableIteratorCleanupStateProbePanicked) {
