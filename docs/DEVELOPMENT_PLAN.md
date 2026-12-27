@@ -15595,3 +15595,9 @@ P10-3888 one-shot reporting refinement:
 - [x] **P10-3956bb / Replay detached LocalGroup EOF Close history at the public Validator.** The public Validator now restores the pre-retry completed LocalGroup diagnostic into its Close result when the semantic owner's Next-close provenance requires explicit replay, even if the child detached before the public Close call. This closes the gap where a cached EOF Close error was visible on Next but disappeared on explicit Close. Commit: 4c425c27bdb7619a5aad06e91973f966f47e6fda.
 
 - [x] **P10-3956bc / Make the owned-EOF regression honor published-row ownership.** The focused test now releases the row reservation between its owned Next calls, matching the real LocalGroup consumer contract. Commit: 4911f7ca58cae1b1c60b12934680c977c67475c4.
+
+### 2026-12-28 follow-up — preserve LocalGroup EOF history and fused Next cleanup ownership
+
+- [x] **P10-3956bd / Retain LocalGroup replay provenance after child detachment.** The public Validator now persists the fact that a Next-owned LocalGroup Close diagnostic must remain replayable, so a later explicit Close does not lose the classification merely because the child iterator was detached by the first Close boundary. Commit: be5bebde813a4e9b903318ea9c2111f9e12e5d89.
+- [x] **P10-3956be / Avoid a second fused Close during a terminal Next unwind.** When a fused Filter/Project/Distinct child reports a non-cleanup Next error after its LocalGroup descendant already attempted Close and still owns cleanup, the outer Validator now preserves that retry handoff instead of entering fused Close again in the same Next stack. Commit: 5580e08185e8988c705fe119f107f8d3200df2f1.
+- [ ] **P10-3956bf / Verify the three reported regressions and the runtime suite.** Re-run the focused LocalGroup and fused pipeline tests, then runtime and full `go test ./...`. Go tests and gofmt are unavailable in this GitHub-only session; CI ignored.
