@@ -1789,7 +1789,7 @@ func (it *localGroupStreamingIterator) Close() error {
 						// first preserves independent, durable descendant diagnostics.
 						completedChildDiagnostic = removeTableIteratorCloseCause(
 							completedChildDiagnostic,
-							tableIteratorPendingAttemptOnlyDiagnostic(priorPendingChildErr, it.inner),
+							priorPendingChildErr,
 						)
 						// Probe panics are synthetic retry-boundary diagnostics,
 						// never completed child Close history.
@@ -1810,6 +1810,7 @@ func (it *localGroupStreamingIterator) Close() error {
 						// Clear only the prior retry-attempt snapshot. The full prior
 						// handoff may also contain durable child Close history (Join
 						// caches that history independently of refund ownership).
+						it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorPendingChildErr)
 						it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorPendingAttemptDiagnostic)
 						// Probe panics are synthetic retry-boundary diagnostics, not
 						// child Close history. They can be cached by an ancestor even
