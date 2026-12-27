@@ -1561,10 +1561,10 @@ func (it *localGroupStreamingIterator) Close() error {
 				// can defer cleanup while retaining the source. Only detach after
 				// the cleanup-state contract confirms that the whole child chain
 				// has relinquished its resources.
-				// The child has now relinquished ownership, but failures
-				// already reported by earlier Close attempts remain durable.
-				// Keep them once without replaying completed cleanup.
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, priorPendingChildErr)
+				// Earlier child errors described attempts that still owned cleanup.
+				// Once a later Close proves ownership is complete, discard those
+				// transient failures; only a diagnostic from the completing attempt
+				// (if any) is durable Close history.
 				it.inner = nil
 				it.candidateSourceRowPendingRelease = false
 			} else {
@@ -1585,10 +1585,9 @@ func (it *localGroupStreamingIterator) Close() error {
 					}
 					childCleanupErr = errors.Join(childCleanupErr, cleanupAttemptErr)
 				} else {
-					// Ownership is complete, so both the earlier published
-					// pending diagnostic and this final attempt are durable.
-					// Keep them separately through the shared deduplicator.
-					it.closeErr = appendTableIteratorCloseError(it.closeErr, priorPendingChildErr)
+					// Ownership is complete. The earlier pending diagnostic belongs
+					// to a failed attempt and must not survive a successful retry.
+					// Preserve only this completing attempt's diagnostic.
 					// A completed child cleanup diagnostic is permanent history,
 					// even when the same Close result also replays a terminal
 					// read cause already returned by Next.
