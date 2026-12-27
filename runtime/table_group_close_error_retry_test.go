@@ -278,3 +278,24 @@ func TestGroupLazyCleanRetryRemovesPendingHandoffFromRetainedCloseError(t *testi
 		t.Fatalf("successful retry retained child state: pending=%v inner=%T", iterator.pendingChildErr, iterator.inner)
 	}
 }
+
+func TestGroupLazyPublishesComposedCloseDiagnosticsToParent(t *testing.T) {
+	pendingErr := errors.New("GroupLazy child cleanup attempt")
+	completedErr := errors.New("GroupLazy completed child close diagnostic")
+	iterator := &groupLazyIterator{
+		pendingChildErr: pendingErr,
+		closeErr:        completedErr,
+	}
+
+	if !tableIteratorHasComposedCloseDiagnostics(iterator) {
+		t.Fatal("GroupLazy is not recognized as a composed cleanup owner")
+	}
+	if got := tableIteratorPendingCloseAttemptDiagnostic(iterator); !errors.Is(got, pendingErr) {
+		t.Fatalf("attempt diagnostic = %v, want GroupLazy pending child diagnostic", got)
+	} else if errors.Is(got, completedErr) {
+		t.Fatalf("attempt diagnostic = %v, unexpectedly includes completed diagnostic", got)
+	}
+	if got := tableIteratorPendingCloseDiagnostic(iterator); !errors.Is(got, pendingErr) || !errors.Is(got, completedErr) {
+		t.Fatalf("pending diagnostic = %v, want both pending and completed GroupLazy diagnostics", got)
+	}
+}
