@@ -2187,24 +2187,24 @@ func (it *streamJoinIterator) Close() error {
 		// a later refund retry can detach the validator and clear its internals.
 		// The helper deliberately excludes pending-attempt/probe diagnostics.
 		completedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.left)
-		completedChildDiagnostic = removeTableIteratorCloseCauseFromCleanupOnly(
+		completedChildDiagnostic = removeTableIteratorRetryAttemptCause(
 			completedChildDiagnostic, priorLeftPendingChildErr,
 		)
-		completedChildDiagnostic = removeTableIteratorCloseCauseFromCleanupOnly(
+		completedChildDiagnostic = removeTableIteratorRetryAttemptCause(
 			completedChildDiagnostic, priorLeftPendingDiagnostic,
 		)
 		// The first pending attempt may already have been copied into Join's
 		// own durable cache while the child was still attached. Retire that
 		// exact handoff before recording the completing retry's diagnostics.
-		it.closeErr = removeTableIteratorCloseCauseFromCleanupOnly(it.closeErr, priorLeftPendingChildErr)
-		it.closeErr = removeTableIteratorCloseCauseFromCleanupOnly(it.closeErr, priorLeftPendingDiagnostic)
+		it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorLeftPendingChildErr)
+		it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorLeftPendingDiagnostic)
 		// The child can still be pending after Close returns an error or its
 		// cleanup-state probe panics. Its completed-diagnostic view may include
 		// a cached copy of that in-flight attempt through a nested wrapper.
 		// Snapshot only diagnostics outside the child's current retry channel;
 		// the failed Close and synthetic probe belong to this attempt and must
 		// disappear if the next Close completes ownership.
-		completedChildDiagnostic = removeTableIteratorCloseCause(
+		completedChildDiagnostic = removeTableIteratorRetryAttemptCause(
 			completedChildDiagnostic,
 			tableIteratorPendingCloseAttemptDiagnostic(it.left),
 		)
