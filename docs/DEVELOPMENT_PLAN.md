@@ -1,3 +1,15 @@
+#### P10-3956ef — classify LocalGroup replay using the stable descendant operation cause
+
+- **Context:** the prior P10-3956ee fix gated LocalGroup history replay on the public validator's `terminalErr`. In nested transparent/deferred pipelines, the stable source-read cause can remain discoverable on the descendant even if the outer validator has not populated its own terminal field.
+- [x] **Predicate hardening:** reuse the stable descendant cause already snapshotted before Close/detach; infer a new completed LocalGroup replay boundary only when that stable operation cause is absent. This keeps EOF replay while excluding read-failure replay independent of wrapper placement.
+- [ ] **Focused validation:** rerun `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` and the related LocalGroup EOF replay tests.
+- [ ] **Regression validation:** rerun FillUp/Join/Filter, JoinGroup, and StreamJoin focused tests; then `go test ./runtime` and `go test ./... -json -timeout=300s`.
+- **Progress:** implementation 1/3 (33%); tests pending.
+- **Production commit:** `e8aaa0939b71f6b371bc62b2d15e3639d66b276d`.
+- **Validation:** no local Go test runner is available in this session; no test or gofmt pass is claimed. CI ignored.
+
+---
+
 #### P10-3956ee — keep LocalGroup read failures out of explicit-Close replay
 
 - **Latest user-run full-suite result:** 244 failures. The supplied LocalGroup regression shows Next already returns the source read failure together with the pending cleanup diagnostic, while the first explicit Close replays the read failure again.
