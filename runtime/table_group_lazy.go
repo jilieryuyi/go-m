@@ -602,6 +602,10 @@ type localGroupStreamingIterator struct {
 	reservationReleaseHistoryErr error
 	reservationReleaseEverFailed  bool
 	reservationRecoveryDiagnosticRequired bool
+	// A reservation failure discovered by a direct Close (rather than a
+	// completed-group Next boundary) remains a stable direct-Close diagnostic
+	// after the token is recovered.
+	reservationDirectCloseHistoryRequired bool
 	// A refund failure concurrent with retained source cleanup remains a
 	// direct-Close history diagnostic after the source and reservation retry.
 	reservationSourceCloseHistoryRequired bool
@@ -866,10 +870,6 @@ func (it *localGroupStreamingIterator) completeGroupReservationRefund() {
 	it.terminalReservationErrFromGroupCompletion = false
 	it.terminalReservationErrFromFinalGroupCompletion = false
 	it.reservationReleaseErr = nil
-	// This flag only keeps a failed completed-group refund visible while its
-	// reservation is still awaiting recovery. The durable history above remains
-	// available to parent owners, but closed Next must become clean after refund.
-	it.reservationGroupCompletionHistoryRequired = false
 }
 
 func (it *localGroupStreamingIterator) completeGroupReservationRelease() {
@@ -1473,17 +1473,15 @@ func (it *localGroupStreamingIterator) Close() error {
 			// Direct Close replay is decided separately from the source-coupled
 			// history flag after the source cleanup attempt.
 			it.reservationReleaseErr = nil
-			// The completed-group history requirement describes pending refund
-			// ownership only. Once this Close retry releases the token, keep the
-			// durable history for parent reconciliation but stop replaying it on
-			// this iterator's closed Next boundary.
-			it.reservationGroupCompletionHistoryRequired = false
 		} else {
 			// A retained reservation remains owned and retryable after a failed
 			// release. Preserve the first cleanup diagnostic for closed-Next
 			// reporting while ownership remains pending and for parent-cache
 			// reconciliation after a later Close retry returns the token.
 			reservationCleanupErr = fmt.Errorf("%w: group retained reservation release: %w", ErrTableRetainedResourceCleanup, err)
+			if !wasCloseCallFromNext && it.terminalReservationErr == nil {
+				it.reservationDirectCloseHistoryRequired = true
+			}
 			// Keep the diagnostic for direct Close/closed-Next callers, but
 			// distinguish it from completed child diagnostics. A parent may
 			// suppress this recovered reservation error once this iterator
@@ -1630,7 +1628,7 @@ func (it *localGroupStreamingIterator) Close() error {
 		// Keep its independently recovered source-coupled refund diagnostic
 		// alongside it, including on idempotent Close calls.
 		recoveredSourceReservationErr = it.reservationReleaseHistoryErr
-	} else if closedNextObservedBeforeClose && reservationRecoveredThisAttempt &&
+	} else if reservationRecoveredThisAttempt &&
 		sourceWasAttachedAtCloseStart && sourceRefundHistoryAtCloseStart &&
 		it.retainedReservation == nil && (it.inner != nil || priorPendingChildErr != nil) {
 		// Report recovered source-coupled history when Source remains pending,
@@ -1638,7 +1636,12 @@ func (it *localGroupStreamingIterator) Close() error {
 		// the start of the boundary. Do not replay the resolved child cause.
 		recoveredSourceReservationErr = it.reservationReleaseHistoryErr
 	}
+	var recoveredDirectCloseErr error
+	if it.reservationDirectCloseHistoryRequired && it.retainedReservation == nil {
+		recoveredDirectCloseErr = it.reservationReleaseHistoryErr
+	}
 	return joinTableIteratorCloseErrors(
+		recoveredDirectCloseErr,
 		removeTableIteratorCloseCause(it.terminalReservationErr, recoveredReservationErr),
 		removeTableIteratorCloseCause(it.closeErr, recoveredReservationErr),
 		removeTableIteratorCloseCause(equalityCleanupErr, recoveredReservationErr),
