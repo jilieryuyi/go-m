@@ -51,7 +51,7 @@ func TestGroupIncrementalAccumulatorGrowthBudgetFailureClosesSource(t *testing.T
 	accumulator := &trackedGrowingAccumulator{}
 	// The accumulator ownership ledger now has its own 64-byte reservation;
 	// keep enough headroom for the first Add and reject only the second growth.
-	ctx := NewEvaluationContextWithLimits(nil, 100, 344)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 392)
 	result, stats, err := source.GroupIncrementalWithStats(ctx, []string{"key"}, []IncrementalTableAggregation{{
 		Name: "count", NewAccumulator: func() TableAccumulator { return accumulator },
 	}}, GroupKindLocal)
