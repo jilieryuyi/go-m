@@ -1723,14 +1723,12 @@ func (it *localGroupStreamingIterator) Close() error {
 						// it, while a new final failure preserves both diagnostics.
 						it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
 					}
+					// The prior handoff describes an attempt that explicitly left
+					// child cleanup pending. Once ownership completes, that attempt
+					// is resolved even if the completing Close returns its own
+					// durable diagnostic. Keep only the completing diagnostic;
+					// completed composed-child history was captured separately above.
 					completedAttemptErr = removeTableIteratorCloseCause(completedAttemptErr, priorDiagnostic)
-					if completedAttemptErr != nil {
-						// If cleanup completes with a new independent failure, keep
-						// the earlier failed attempt as useful diagnostic history.
-						// A clean retry drops it; it is not permanent close history.
-						priorDiagnostic = removeTableIteratorCloseCause(priorDiagnostic, tableIteratorDeferredCleanupError{})
-						it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
-					}
 					it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAttemptErr)
 					it.inner = nil
 					it.descendantNextCloseHandoffPublished = false
