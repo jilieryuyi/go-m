@@ -1122,3 +1122,9 @@ P10-3896 implementation follow-up:
 
 - Confirmed the release observer reports attempted releases after internal locks are released, including failed attempts; repeated calls on an already-released token do not emit callbacks. Scoped the test observer with deferred restoration around the recovery Close to protect later tests on abnormal exit.
 - P10-3904 remains 4/6 (67%). No production change; Go tests not run locally; CI ignored.
+
+
+## 2026-12-27 — P10-3904 recovery trace visibility
+
+- Reduced diagnostic noise for the `leaf-retry-*` snapshots in the shared ownership-tree helper. The helper still computes identical token/balance totals, but no longer emits the large per-node dump for this regression, allowing the third-Close observer summary to survive output truncation. Other tests retain verbose snapshots.
+- P10-3904 remains 4/6 (67%). No production change; Go tests not run locally; CI ignored.

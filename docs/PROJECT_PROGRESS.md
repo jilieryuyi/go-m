@@ -5213,3 +5213,9 @@ P10-3896 implementation follow-up:
 
 - Verified observer callback timing and coverage: callback occurs after reservation/context locks are released, records both failed and successful release attempts, and is silent for an already-released token. Hardened the regression's observer restoration with `defer` in a scoped Close call.
 - No assertion or production-code changes. P10-3904 remains 4/6 (67%); tests not run locally.
+
+
+## 2026-12-27 — P10-3904 recovery trace visibility
+
+- Suppressed only the verbose ownership-tree log output for `leaf-retry-*` diagnostic labels. Reservation traversal and returned accounting totals remain unchanged; the recovery observer summary should now appear before any large diagnostic dump. No assertion or production-code changes.
+- P10-3904 remains 4/6 (67%); tests not run locally.

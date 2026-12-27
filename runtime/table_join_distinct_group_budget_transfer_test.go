@@ -27,6 +27,10 @@ func logJoinDistinctGroupReservations(t *testing.T, label string, iterator Table
 		}
 		return "other"
 	}
+	// The retry regression emits a compact observer trace after its final Close.
+	// Suppress the ownership-tree dump for that case so the decisive trace is not
+	// truncated by test-output collectors; other callers retain verbose logging.
+	verbose := !strings.HasPrefix(label, "leaf-retry-")
 	seenTokens := make(map[*retainedByteReservation]string)
 	logToken := func(path string, token *retainedByteReservation) {
 		if token == nil || token.Bytes() == 0 {
@@ -35,7 +39,9 @@ func logJoinDistinctGroupReservations(t *testing.T, label string, iterator Table
 		if _, exists := seenTokens[token]; !exists {
 			seenTokens[token] = path
 		}
-		t.Logf("%s %s: token=%p bytes=%d owner=%s(%p)", label, path, token, token.Bytes(), ownerName(token.Context()), token.Context())
+		if verbose {
+			t.Logf("%s %s: token=%p bytes=%d owner=%s(%p)", label, path, token, token.Bytes(), ownerName(token.Context()), token.Context())
+		}
 	}
 	var visit func(string, TableRowIterator)
 	visit = func(path string, current TableRowIterator) {
@@ -45,10 +51,12 @@ func logJoinDistinctGroupReservations(t *testing.T, label string, iterator Table
 			if probe, ok := it.inner.(interface{ tableIteratorCleanupPending() bool }); ok {
 				childPending = probe.tableIteratorCleanupPending()
 			}
-			t.Logf("%s validator state: closed=%t child=%T child-pending=%t pending-row=%t normalized=%t index=%d pending=%d published=%d returned=%d",
-				path, it.closed, it.inner, childPending, it.hasPendingRow, it.pendingRowNormalized,
-				reservationBytes(it.indexReservation), reservationBytes(it.pendingRowReservation),
-				reservationBytes(it.publishedRowReservation), reservationBytes(it.returnedRowReservation))
+			if verbose {
+				t.Logf("%s validator state: closed=%t child=%T child-pending=%t pending-row=%t normalized=%t index=%d pending=%d published=%d returned=%d",
+					path, it.closed, it.inner, childPending, it.hasPendingRow, it.pendingRowNormalized,
+					reservationBytes(it.indexReservation), reservationBytes(it.pendingRowReservation),
+					reservationBytes(it.publishedRowReservation), reservationBytes(it.returnedRowReservation))
+			}
 			logToken(path+".index", it.indexReservation)
 			logToken(path+".pending-row", it.pendingRowReservation)
 			logToken(path+".published-row", it.publishedRowReservation)
@@ -74,8 +82,10 @@ func logJoinDistinctGroupReservations(t *testing.T, label string, iterator Table
 			if probe, ok := it.left.(interface{ tableIteratorCleanupPending() bool }); ok {
 				leftPending = probe.tableIteratorCleanupPending()
 			}
-			t.Logf("%s Join state: closed=%t left=%T left-pending=%t left-row-owned=%t pending-child=%v cleanup-pending=%t",
-				path, it.closed, it.left, leftPending, it.leftRowOwned, it.pendingChildErr, it.tableIteratorCleanupPending())
+			if verbose {
+				t.Logf("%s Join state: closed=%t left=%T left-pending=%t left-row-owned=%t pending-child=%v cleanup-pending=%t",
+					path, it.closed, it.left, leftPending, it.leftRowOwned, it.pendingChildErr, it.tableIteratorCleanupPending())
+			}
 			logToken(path+".join-build", it.materializedRightReservation)
 			logToken(path+".join-index", it.indexReservation)
 			logToken(path+".join-match", it.matchTrackingReservation)
@@ -117,12 +127,16 @@ func logJoinDistinctGroupReservations(t *testing.T, label string, iterator Table
 		untracked := balance - reachable
 		balanceTotal += balance
 		untrackedTotal += untracked
-		t.Logf("%s reservation summary: context[%d]=%p balance=%d reachable-token-bytes=%d untracked-balance=%d",
-			label, i, context, balance, reachable, untracked)
+		if verbose {
+			t.Logf("%s reservation summary: context[%d]=%p balance=%d reachable-token-bytes=%d untracked-balance=%d",
+				label, i, context, balance, reachable, untracked)
+		}
 	}
 	reachableTotal = retainedTotal
-	t.Logf("%s reservation summary: balance-total=%d reachable-token-total=%d untracked-balance-total=%d unique-tokens=%d",
-		label, balanceTotal, reachableTotal, untrackedTotal, len(seenTokens))
+	if verbose {
+		t.Logf("%s reservation summary: balance-total=%d reachable-token-total=%d untracked-balance-total=%d unique-tokens=%d",
+			label, balanceTotal, reachableTotal, untrackedTotal, len(seenTokens))
+	}
 	return balanceTotal, reachableTotal, untrackedTotal
 }
 
