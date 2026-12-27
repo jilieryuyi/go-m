@@ -976,7 +976,10 @@ func tableIteratorPendingCloseDiagnostic(iterator TableRowIterator) error {
 	}
 	switch it := iterator.(type) {
 	case *validatingTableIterator:
-		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
+		return appendTableIteratorCloseError(
+			appendTableIteratorCloseError(it.closeErr, it.pendingChildErr),
+			tableIteratorPendingCloseDiagnostic(it.inner),
+		)
 	case *filterThenProjectDistinctTableIterator:
 		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
 	case *filterProjectDistinctTableIterator:

@@ -1,3 +1,9 @@
+### P10-3864 — Include completed nested Validator Close errors in handoff diagnostics (2026-12-27)
+
+- [x] Trace the P10-3863 snapshot through `tableIteratorPendingCloseDiagnostic`. The `validatingTableIterator` case traversed `pendingChildErr` and descendants but omitted its own durable `closeErr`; this loses a completed Source.Close failure retained by a nested Validator.
+- [x] Include both `closeErr` and `pendingChildErr` before traversing the inner iterator. Extend the existing transparent-wrapper test to assert both independent diagnostics survive.
+- [ ] Validate the permanent explicit-close failure, transient/repeated retry cases, Source.Next failure, Runtime package, and full suite; run gofmt.
+- Progress: 2/4 checkpoints (50%); source change and regression assertion committed, exact-HEAD validation outstanding.
 ### P10-3863 — Snapshot fused descendant diagnostics for all first-close handoffs (2026-12-27)
 
 - [x] Reproduce the 265-failure report against the current control flow: a concrete descendant Source.Close error makes `hasNonCleanupCause` true, so `fusedCleanupOnlyEOF` is false even though `fusedCloseHandoff` is true. The earlier snapshot was incorrectly inside the narrower cleanup-only branch.

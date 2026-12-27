@@ -1,3 +1,9 @@
+## 2026-12-27 — P10-3864: Retain nested Validator's completed Close diagnostic
+
+- Static trace found the remaining gap after P10-3863: `tableIteratorPendingCloseDiagnostic` handled LocalGroup's `closeErr`, but the `validatingTableIterator` case returned only `pendingChildErr` plus descendant diagnostics. A nested Validator can retain a completed child Close failure in its own `closeErr`, so the fused snapshot could still collapse to the generic deferred marker.
+- Updated the Validator case to aggregate its durable `closeErr`, retryable `pendingChildErr`, and descendant diagnostic. Expanded the existing `TestTableIteratorPendingCloseDiagnosticTraversesTransparentWrappers` in `runtime/table_iterator_test.go` to verify both error channels survive through a transparent Filter wrapper.
+- Validation: source-level control-flow review only. gofmt, focused Go tests, Runtime tests, and full suite not executed in this environment. CI ignored.
+- P10-3864: 2/4 checkpoints (50%), exact-HEAD validation outstanding.
 ## 2026-12-27 — P10-3863: Snapshot diagnostics before classifying every fused handoff
 
 - New test evidence (265 failures) showed the permanent and transient Source.Close cases still returned only `tableIteratorDeferredCleanupError`; source Close call count stayed at one. The cause was control-flow placement: the diagnostic snapshot was performed only inside `fusedCleanupOnlyEOF`, but a concrete descendant Close error deliberately makes `hasNonCleanupCause` true and excludes that branch.

@@ -12275,11 +12275,19 @@ func TestClosedValidatingNextDoesNotReclassifyOrdinaryCloseFailure(t *testing.T)
 
 func TestTableIteratorPendingCloseDiagnosticTraversesTransparentWrappers(t *testing.T) {
 	closeErr := errors.New("nested source close attempt failed")
-	leafOwner := &validatingTableIterator{pendingChildErr: closeErr}
+	pendingErr := errors.New("nested source cleanup remains pending")
+	leafOwner := &validatingTableIterator{
+		closeErr: closeErr,
+		pendingChildErr: pendingErr,
+	}
 	wrapped := &filterTableIterator{inner: leafOwner}
 
-	if got := tableIteratorPendingCloseDiagnostic(wrapped); !errors.Is(got, closeErr) {
-		t.Fatalf("pending close diagnostic=%v, want nested source error", got)
+	got := tableIteratorPendingCloseDiagnostic(wrapped)
+	if !errors.Is(got, closeErr) {
+		t.Fatalf("pending close diagnostic=%v, want completed child close error", got)
+	}
+	if !errors.Is(got, pendingErr) {
+		t.Fatalf("pending close diagnostic=%v, want pending child error", got)
 	}
 }
 
