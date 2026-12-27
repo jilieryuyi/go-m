@@ -1626,11 +1626,11 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 	}
 	*inner = nil
 	completedErr := joinTableIteratorCloseErrors(
-		removeTableIteratorCloseCause(err, priorPendingDiagnostic),
-		removeTableIteratorCloseCause(stateErr, priorPendingDiagnostic),
+		removeTableIteratorRetryAttemptCause(err, priorPendingDiagnostic),
+		removeTableIteratorRetryAttemptCause(stateErr, priorPendingDiagnostic),
 	)
 	completedErr = removeTableIteratorCleanupStateProbeError(completedErr)
-	*closeErr = removeTableIteratorCloseCause(*closeErr, priorPendingDiagnostic)
+	*closeErr = removeTableIteratorRetryAttemptCause(*closeErr, priorPendingDiagnostic)
 	*closeErr = removeTableIteratorCleanupStateProbeError(*closeErr)
 	*closeErr = appendTableIteratorCloseError(*closeErr, completedErr)
 	// Apply recovered-child filtering in the shared close primitive, not
