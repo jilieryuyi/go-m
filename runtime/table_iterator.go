@@ -2594,6 +2594,12 @@ func (it *validatingTableIterator) Close() error {
 			cleanupCause = cleanupOnly.err
 		}
 		cleanupDiagnostic := tableIteratorPendingCloseDiagnostic(inner)
+		// Snapshot the fused owner's complete descendant diagnostic for every
+		// one-shot handoff, not only the cleanup-only EOF case below. A real
+		// Source.Close failure makes hasNonCleanupCause true and therefore skips
+		// that narrower branch, but the first public Close must still publish
+		// the already-attempted failure without retrying the source.
+		fusedCleanupDiagnostic = tableIteratorPendingCloseDiagnostic(child)
 		hasNonCleanupCause := removeTableIteratorCloseCause(cleanupCause, cleanupDiagnostic) != nil
 		// A Validator immediately below a deferred adapter is not always an
 		// independent EOF handoff. In the Group -> Filter -> Project -> Distinct
@@ -2622,10 +2628,6 @@ func (it *validatingTableIterator) Close() error {
 			skip && !nestedValidatorHandoff && !hasNonCleanupCause &&
 			tableIteratorStableTerminalError(inner) == nil
 		if fusedCleanupOnlyEOF {
-			// LocalGroup exposes the concrete source Close failure only while its
-			// Next-owned handoff is still armed. Snapshot it before consuming that
-			// marker below so the first caller Close reports the real diagnostic.
-			fusedCleanupDiagnostic = tableIteratorDeferredCleanupDiagnostic(child)
 			switch fused := child.(type) {
 			case *filterThenProjectDistinctTableIterator:
 				fused.skipChildCloseOnce = false

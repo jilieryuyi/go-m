@@ -1,3 +1,10 @@
+## 2026-12-27 — P10-3863: Snapshot diagnostics before classifying every fused handoff
+
+- New test evidence (265 failures) showed the permanent and transient Source.Close cases still returned only `tableIteratorDeferredCleanupError`; source Close call count stayed at one. The cause was control-flow placement: the diagnostic snapshot was performed only inside `fusedCleanupOnlyEOF`, but a concrete descendant Close error deliberately makes `hasNonCleanupCause` true and excludes that branch.
+- Moved `tableIteratorPendingCloseDiagnostic(child)` to the common fused-child classification path. It now snapshots the full descendant error chain for any fused handoff, before any later marker consumption. The existing publication branch merges that snapshot with deferred diagnostics; this does not trigger a retry or alter source call counts.
+- Regression coverage already exists in `table_group_filter_project_distinct_explicit_close_error_test.go`; no test expectations weakened and no new test file added.
+- Validation: source-level control-flow analysis using the supplied failing logs. gofmt and Go tests not executed in this environment. CI ignored.
+- P10-3863: 2/4 checkpoints (50%), exact-HEAD validation outstanding.
 ## 2026-12-27 — P10-3862: Preserve descendant Close diagnostics on the error-plus-pending path
 
 - Static call-path review identified a second loss point beyond the P10-3861 snapshot: `closeTableIteratorOnceAttempt` preserved nested diagnostics only when child Close returned nil with pending ownership. If Close returned a generic error while cleanup remained pending, it returned that error and the state-probe error without querying `tableIteratorPendingCloseDiagnostic(child)`.

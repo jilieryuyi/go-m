@@ -1,3 +1,9 @@
+### P10-3863 — Snapshot fused descendant diagnostics for all first-close handoffs (2026-12-27)
+
+- [x] Reproduce the 265-failure report against the current control flow: a concrete descendant Source.Close error makes `hasNonCleanupCause` true, so `fusedCleanupOnlyEOF` is false even though `fusedCloseHandoff` is true. The earlier snapshot was incorrectly inside the narrower cleanup-only branch.
+- [x] Move the fused descendant diagnostic snapshot to the common fused-handoff classification path, before any handoff marker can be consumed. The first public Close can now publish the already-attempted concrete Close failure without invoking Source.Close again.
+- [ ] Validate permanent explicit Close propagation, transient/repeated source Close retries, Source.Next failure, nested fused EOF orderings, Runtime package tests, and full suite; run gofmt.
+- Progress: 2/4 checkpoints (50%); root-cause correction committed, exact-HEAD validation outstanding.
 ### P10-3862 — Preserve descendant Close diagnostics when a wrapper returns an error and retains ownership (2026-12-27)
 
 - [x] Trace the explicit-Close failure path through `closeTableIteratorOnceAttempt`: when a child Close returns a generic error and `tableIteratorCleanupPending` remains true, the helper returned only `(err, stateErr)`, unlike the nil-error/pending branch which also collected `tableIteratorPendingCloseDiagnostic(child)`.
