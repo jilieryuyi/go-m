@@ -1,3 +1,4 @@
+- Follow-up diagnostic refinement: when the declared-type check returns false, the stage test now prints the complete declared row type and actual `TableColumn` metadata (including optionality and structural types), not just column names. Commit: `8975a7be0aaf4b0884fd4808b4f258cca91d6371`.
 ## 2026-12-27 — P10-3939: validate deferred nested payloads against declared type
 
 - Strengthened `TestMSourceNestedJoinMultiExpandStageBoundary`: for every nested table field in each stage, the test now invokes `valueMatchesType` against the corresponding outer `TableColumn.Type` before iterating the nested table. This separates an outer declared-schema/payload mismatch from a nested iterator row or cleanup failure and reports stage, row, column, declared type, and actual nested column names.
