@@ -6619,3 +6619,15 @@ P10-3888 one-shot reporting refinement:
 - [ ] Verify `TestTablePlanProjectionDetailsUseLogicalOutputNames`, `TestTablePlanExplicitOperationOverridesLazyProjection`, `TestTableIterateWithStatsCapturesOperatorCounters`, and `TestFilterProjectDistinctFusesAndUsesSourcePredicateShape` on the exact current HEAD.
 - [ ] Continue full runtime resource-cleanup regression suite and complete repository test run; final validation remains open.
 - P10-3938 remains 7/8 (88%).
+
+
+## 2026-12-27 — P10-3938 continuation: ToRecords state retention and explicit projection boundary
+
+- [x] Fixed the reported Group → Filter → SelectColumns plan regression. A public `SelectColumnsLazy` boundary is now always named `SelectColumns`, including when its source table is a Filter. Fused execution operator attribution remains separate; the public plan tree no longer relabels this boundary as `Project`.
+- [x] Fixed the ToRecords lazy-list regression: `ToRecordsWithContext` now retains `tableRecordsListState` in `listGeneratorData.records` while also registering the explicit `retryCleanup` hook. The prior change replaced the state field instead of adding the retry hook, leaving the adapter inaccessible to the list generator and causing the two reported failures (missing lazy records state and nil dereference in `tableRecordsListState.next`).
+- [x] Code commits: `afbcf707b036307ac0ed18f45649f33c2a96b24a` (plan boundary); `2d2b3b516b916aab5fe59929565334f99d387af5` (ToRecords state retention).
+- [ ] Validate `TestGroupFilterProjectResumesCanceledPredicateDecision`, `TestTableToRecordsReleasesTableAfterEOF`, and `TestTableToRecordsRetainsTableAcrossTransientFailure` on exact current `main`.
+- [ ] Validate adjacent ToRecords terminal/close retry and replay-prefix tests, plus the table-plan projection/explicit-operation/operator-attribution tests.
+- [ ] Run `gofmt`, focused runtime tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` from the exact current checkout. CI results remain ignored; no local test execution or pass is claimed in this GitHub editing session.
+- Status: two reported source regressions have targeted fixes committed; validation remains open.
+- Progress: P10-3938 remains 7/8 (88%) pending exact-head test verification and the remaining cleanup/diagnostic acceptance cases.
