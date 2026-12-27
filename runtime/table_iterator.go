@@ -721,8 +721,32 @@ func removeTableIteratorRetryAttemptCause(result, excluded error) error {
 	}
 	if joined, ok := result.(interface{ Unwrap() []error }); ok {
 		var filtered error
+		changed := false
+		var remaining []error
 		for _, cause := range joined.Unwrap() {
-			filtered = appendTableIteratorCloseError(filtered, removeTableIteratorRetryAttemptCause(cause, excluded))
+			next := removeTableIteratorRetryAttemptCause(cause, excluded)
+			if !sameTableIteratorCloseCauses(next, cause) {
+				changed = true
+			}
+			if next != nil {
+				remaining = append(remaining, next)
+			}
+		}
+		// ErrTableRetainedResourceCleanup classifies a retryable attempt; it
+		// is not an independent completed diagnostic. When filtering retires
+		// one branch of a contextual multi-error, do not leave that marker
+		// attached to an unrelated permanent child cause.
+		if changed && len(remaining) > 1 {
+			for _, cause := range remaining {
+				if sameTableIteratorCloseCauses(cause, ErrTableRetainedResourceCleanup) {
+					continue
+				}
+				filtered = appendTableIteratorCloseError(filtered, cause)
+			}
+			return filtered
+		}
+		for _, cause := range remaining {
+			filtered = appendTableIteratorCloseError(filtered, cause)
 		}
 		return filtered
 	}
@@ -740,7 +764,6 @@ func removeTableIteratorRetryAttemptCause(result, excluded error) error {
 	}
 	return result
 }
-
 func removeTableIteratorCloseCause(result, excluded error) error {
 	if result == nil || excluded == nil {
 		return result
@@ -1577,7 +1600,7 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 		// any parent diagnostic cached by an earlier cleanup attempt.
 		if recovered, ok := child.(interface{ tableIteratorRecoveredReservationCloseDiagnostic() error }); ok {
 			if diagnostic := recovered.tableIteratorRecoveredReservationCloseDiagnostic(); diagnostic != nil {
-				*closeErr = removeTableIteratorCloseCause(*closeErr, diagnostic)
+				*closeErr = removeTableIteratorRetryAttemptCause(*closeErr, diagnostic)
 			}
 		}
 		return nil
@@ -1617,7 +1640,7 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 	// attempt must not become a permanent parent Close diagnostic.
 	if recovered, ok := child.(interface{ tableIteratorRecoveredReservationCloseDiagnostic() error }); ok {
 		if diagnostic := recovered.tableIteratorRecoveredReservationCloseDiagnostic(); diagnostic != nil {
-			*closeErr = removeTableIteratorCloseCause(*closeErr, diagnostic)
+			*closeErr = removeTableIteratorRetryAttemptCause(*closeErr, diagnostic)
 		}
 	}
 	return nil
@@ -1646,7 +1669,7 @@ func closeTableIteratorOnceAttemptWithNestedStats(inner *TableRowIterator, close
 		// complete cleanup retry succeeded.
 		if recovered, ok := child.(interface{ tableIteratorRecoveredReservationCloseDiagnostic() error }); ok {
 			if diagnostic := recovered.tableIteratorRecoveredReservationCloseDiagnostic(); diagnostic != nil {
-				*closeErr = removeTableIteratorCloseCause(*closeErr, diagnostic)
+				*closeErr = removeTableIteratorRetryAttemptCause(*closeErr, diagnostic)
 				attemptErr = removeTableIteratorCloseCause(attemptErr, diagnostic)
 			}
 		}
