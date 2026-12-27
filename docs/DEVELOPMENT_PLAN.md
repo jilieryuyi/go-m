@@ -16446,6 +16446,7 @@ P10-3888 one-shot reporting refinement:
 - [x] **Root cause:** the fused Close handoff captured `tableIteratorPendingCloseDiagnostic(child)` only. That adapter-level pending channel did not include the semantic LocalGroup's concrete completed-child Close diagnostic, so the first caller Close could not explain the retryable cleanup failure.
 - [x] **Fix:** when the fused chain still carries a LocalGroup Next-Close handoff, supplement the fused publication snapshot with LocalGroup close, completed-child, equality, pending-child, pending-handoff, and descendant diagnostic channels. Subtract the stable source-read cause so Close publishes only cleanup diagnostics. Commit: `56ebb9fc0d3c7bac10a05e0d9bb91be0d1db46df`.
 - [x] **Regression:** the existing `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` already asserts the concrete first-Close diagnostic and successful second Close with Next/Close counts 1/2. No new test file and no assertion weakening.
+- [x] **Regression hardening:** the existing end-to-end test additionally asserts that the first explicit Close contains the concrete cleanup failure exactly once, guarding against duplicate fused/LocalGroup channel publication. Test commit: `b1e39e9f0f14f948e9957a8823d52ae142053cdb`.
 - [ ] **Validation:** exact-HEAD focused test and full Go validation remain unexecuted. GitHub editing cannot run gofmt or Go tests. CI ignored.
 
 #### P10-3975 — Keep LocalGroup source-Close diagnostics out of the terminal read cause
