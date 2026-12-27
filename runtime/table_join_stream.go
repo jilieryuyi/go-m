@@ -2129,6 +2129,10 @@ func (it *streamJoinIterator) Close() error {
 	// repairing a sibling reservation. This snapshot is kept separate from
 	// the attempt-only channel so it cannot be retired with a retry handoff.
 	priorLeftCompletedDiagnostic := tableIteratorCompletedCloseDiagnostic(it.left)
+	var priorEqualityCompletedDiagnostic error
+	if it.pendingEquality != nil {
+		priorEqualityCompletedDiagnostic = it.pendingEquality.cleanupErr
+	}
 	if !it.closed {
 		it.closed = true
 		// Drop retained data references immediately, but keep reservation
@@ -2298,6 +2302,9 @@ func (it *streamJoinIterator) Close() error {
 		// a later reservation retry must not erase a stable source Close cause.
 		it.closeErr = removeTableIteratorCloseCause(
 			priorLeftCompletedDiagnostic, it.terminalErr,
+		)
+		it.closeErr = appendTableIteratorCloseError(
+			it.closeErr, priorEqualityCompletedDiagnostic,
 		)
 		// A child handoff may retain the already-reported terminal cause
 		// inside joinCleanupOnlyError. That wrapper is an explicit cleanup
