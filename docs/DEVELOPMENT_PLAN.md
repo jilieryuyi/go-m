@@ -1,3 +1,12 @@
+## Continuation checkpoint — 2026-12-27 (reconcile stale local test report and fix validator handoff retirement)
+
+- [x] Compared the supplied 243-failure log with exact current `main`. Its GroupIncremental test source is stale: current `TestGroupIncrementalClosesSourceOnCancellationAndBudgetFailure/row_budget` supplies two distinct group keys under a one-output-row limit, and current `TestGroupIncrementalRefundsAccumulatorMemoryShrinkage` compares against a freshly reconstructed output-only table budget rather than expecting zero bytes. The supplied log therefore does not validate the current test/code revision; rerun after syncing the latest commits.
+- [x] Found a sequencing bug in the prior validator fix: it required `pendingChildErr == nil` before recording a retired probe-panic handoff, but the pending diagnostic is intentionally cleared later in `Close`. The retirement condition now uses the actual ownership transition (`childWasAttachedAtCloseStart && it.inner == nil`) together with the captured prior handoff's probe-panic marker. This records the failed handoff exactly when the child detaches, before pending-channel normalization.
+- [ ] Re-run current-head regressions for output row admission, output-only retained bytes, and Join → Distinct → Group probe-panic recovery. Verify the second Close contains only the completing retry diagnostic and that third Close is idempotent.
+- [ ] Run adjacent GroupIncremental and composed iterator Close tests, then `go test ./runtime` and `go test ./... -json -timeout=300s`. CI remains ignored.
+- Status: current-head mismatch in the pasted GroupIncremental assertions identified; validator handoff retirement condition corrected. No local test pass is claimed because this environment still has no repository checkout.
+- Progress: P10-3938 remains 7/8 (88%); exact-head local test validation remains the acceptance gate.
+
 ## Continuation checkpoint — 2026-12-27 (243-failure report: output-row admission and recovered validator handoff)
 
 - [x] Re-triaged the supplied report. The two GroupIncremental failures are distinct: the row-budget path bypassed validating.Next's row charge and never charged materialized output rows; the 392-byte residual in the accumulator-shrink test is the newly retained output table, not unreleased accumulator/working-set memory.
