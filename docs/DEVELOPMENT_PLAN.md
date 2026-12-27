@@ -1,3 +1,11 @@
+## Continuation checkpoint — 2026-12-27 (compile fix: diagnostic field scope)
+
+- [x] Fixed the compile error reported at `table_group_lazy.go:420`: the completed-child diagnostic append had been placed in `groupLazyIterator.Close`, which does not own that field.
+- [x] Removed the misplaced reference and added `completedChildCloseErr` to the final Close error join of `localGroupStreamingIterator.Close`, where the field is defined and populated.
+- [x] Commit: `8399a0d22f52ac5fdd552afb2982c73835c609c9`.
+- [ ] Re-run the package compile and focused cancellation/Close retry tests. No test execution is available here, so compile/test success is not claimed.
+- Progress remains P10-3938 7/8 (88%); CI remains ignored.
+
 ## Continuation checkpoint — 2026-12-27 (236-failure report: retained-byte callback boundaries and stable Close cause)
 
 - [x] Restored the three observable `RetainedBytes` checkpoints for each new memory-aware accumulator: immediately after factory/before Add, after Add, and after Result. Every callback is followed by a host-context cancellation check. In particular, cancellation from the post-Add callback now aborts before Result, and cancellation from the post-Result callback prevents materialization/publication.
