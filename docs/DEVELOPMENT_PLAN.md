@@ -5935,3 +5935,15 @@ P10-3888 one-shot reporting refinement:
 - Status: current-main source contains neither reported compile defect; local test result remains unresolved until checkout identity is established.
 - Progress: P10-3938 remains 7/8 (88%); source correction committed, exact-HEAD local verification and remaining retry regressions pending.
 - Validation: GitHub current-main source/blob inspection only. No local Go compiler/tests executed; CI ignored and no test pass claimed.
+
+
+## 2026-12-27 — P10-3938: verify repeated GroupLazy compile report
+
+- [x] Re-read current `main` branch head: `bb86db7da06deb28972cd2baa48a2a10c000b2db` (the stale-report checkpoint commit).
+- [x] Re-read `runtime/table_group_lazy.go` lines 380–430 from current `main` (blob `18e3bb44510ff5844d0afce0842c4e93fd24d28d`). The current `groupLazyIterator.Close` ends after releasing reservations, clearing owned references, setting pending-child diagnostics, and caching the close result. There is no `if it.done` block and no access to `aggregationIndex` / `completedAggregationIndex` in this Close function.
+- [!] The user's repeated compiler output still points to the same removed statements at line 411. This is further evidence that the tested working tree is not built from the current `main` content; changing the current source again would be a no-op and adding fields to `groupLazyIterator` would conceal an invalid cross-operator block.
+- [ ] Obtain the exact local `git rev-parse HEAD` and `git status --short` from the environment running Go tests. Compare the local `runtime/table_group_lazy.go` around lines 395–420 with current `main`; resolve local divergence or stale generated/worktree content before making another code edit.
+- [ ] After the local checkout matches current `main`, rerun `go test ./... -json -timeout=300s`; then continue the first actual test failure and focused Close-retry coverage.
+- Status: current-main GroupLazy compile defect remains absent; no new source patch is justified from this stale report. Local compilation is still unverified.
+- Progress: P10-3938 remains 7/8 (88%), pending exact-checkout local validation and remaining Join/Group retry regressions.
+- Validation: current-main branch metadata and source fetch only. No local Go compiler/tests executed; CI ignored; no pass claimed.
