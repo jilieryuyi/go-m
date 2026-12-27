@@ -479,6 +479,12 @@ type recordTableIterator struct {
 	closed bool
 }
 
+// tableRowsAlreadyNormalized marks Record.ToTable's rows as complete records.
+// Next constructs both declared columns and charges their retained storage
+// before publishing the row, so a second schema-normalization pass would add
+// an unrelated schema-index reservation after the row has already been built.
+func (*recordTableIterator) tableRowsAlreadyNormalized() {}
+
 func (it *recordTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if it.closed {
 		return Value{}, false, nil
