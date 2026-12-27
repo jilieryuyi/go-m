@@ -1,3 +1,10 @@
+## 2026-12-28 — P10-3940l: reconcile supplied test output with current main
+
+- The supplied `TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes` failure uses the old diagnostic string `ExpandTableColumn after valid NestedJoin payload` at line 458.
+- Current `main` already contains a lazy cursor probe before eager materialization; its failure string explicitly says `after valid NestedJoin payload and successful lazy cursor probe`, and the probe block appears later in the test. The supplied output therefore appears to come from a checkout predating the diagnostic test commit, and cannot identify whether the direct lazy cursor or eager materialization is failing at current HEAD.
+- The two nested-list reservation tests likewise need to run against the same current HEAD so their stage probe can be trusted. Do not change production validation semantics or resource ownership until the current probe output identifies the failing boundary.
+- P10-3940l complete as a source/output reconciliation checkpoint. P10-3940i current-HEAD focused rerun and P10-3940m production repair remain pending. No production change or test pass claimed; CI ignored.
+
 ## 2026-12-28 — P10-3940k: independent NestedJoin ExpandTable cursor probe
 
 - Extended the existing `runtime/table_nested_join_zero_row_schema_test.go`; no new test file. Before calling the eager `joined.ExpandTableColumn` method, the regression now opens a separate lazy ExpandTable cursor and reads its first row.
