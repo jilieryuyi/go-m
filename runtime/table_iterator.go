@@ -3440,7 +3440,13 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 		if childErr := tableIteratorStableTerminalError(it.left); childErr != nil {
 			return childErr
 		}
-		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+		stable := removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+		stable = removeTableIteratorCloseCause(stable, it.pendingChildErr)
+		stable = removeTableIteratorCloseCause(stable, it.closeCleanupErr)
+		stable = removeTableIteratorCloseCause(stable, it.resourceCleanupErr)
+		return removeTableIteratorCloseCause(
+			stable, tableIteratorPendingCloseAttemptDiagnostic(it.left),
+		)
 	case *lastNTableIterator:
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
