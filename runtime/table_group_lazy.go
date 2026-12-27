@@ -1783,6 +1783,14 @@ func (it *localGroupStreamingIterator) Close() error {
 							completedChildDiagnostic,
 							priorPendingAttemptDiagnostic,
 						)
+						// Also remove attempt-only causes cached by LocalGroup's
+						// previous handoff but absent from the composed child's own
+						// attempt snapshot. Excluding the child's completed channel
+						// first preserves independent, durable descendant diagnostics.
+						completedChildDiagnostic = removeTableIteratorCloseCause(
+							completedChildDiagnostic,
+							tableIteratorPendingAttemptOnlyDiagnostic(priorPendingChildErr, it.inner),
+						)
 						// Probe panics are synthetic retry-boundary diagnostics,
 						// never completed child Close history.
 						completedChildDiagnostic = removeTableIteratorCleanupStateProbeError(completedChildDiagnostic)
