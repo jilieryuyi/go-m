@@ -2275,8 +2275,20 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		completedCloseIsLastNCloseOnly := lastNRetainsCloseDiagnostic &&
 			completedChildClose != nil &&
 			removeTableIteratorCloseCause(errWithoutStableTerminal, completedChildClose) == nil
+		// A transparent operator may have already detached its child
+		// after a failed Next. In that case its completed-history accessor can
+		// be empty even though the pending-close channel still exposes the
+		// independent source Close failure. Classify the Next result as a
+		// completed-Close-only event only after subtracting every known cleanup
+		// cause; a remaining read failure means Close must keep the cleanup
+		// diagnostic independently observable.
+		knownChildCloseCauses := joinTableIteratorCloseErrors(
+			completedChildClose,
+			tableIteratorPendingCloseDiagnostic(it.inner),
+			tableIteratorPendingCloseAttemptDiagnostic(it.inner),
+		)
 		completedCloseAlreadyPublished := completedChildClose != nil &&
-			removeTableIteratorCloseCause(errWithoutStableTerminal, completedChildClose) == nil &&
+			removeTableIteratorCloseCause(errWithoutStableTerminal, knownChildCloseCauses) == nil &&
 			!lastNRetainsCloseDiagnostic && !streamJoinRetainsCloseDiagnostic
 		// FillUp intentionally hides its completed Close diagnostic from the
 		// generic completed-history accessor after storing it in terminalErr.
