@@ -1792,3 +1792,12 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - The supplied excerpt ends before the complete post-retry per-layer trace. The exact boundary that drops the stable leaf error therefore remains unproven. The new trace now prints completed and attempt-only snapshots at each wrapper so the retry's first divergent transition can be identified without conflating the two channels.
 - **Progress:** Join/Distinct/Group completed-vs-attempt trace 1/1; root-cause production fix 0/1; Filter/Group root-cause fix 0/1; StreamJoin identity reproduction pending; exact-head local verification 0/1. No production code changed in this step. CI ignored.
 - **Current main at this update:** `b5e621bb9237f6dd864e16133b719945ff76f9ee`. GitHub source inspection only; Go tests and gofmt were not run, so no pass is claimed.
+
+
+## 2026-12-28 — P10-3956: lock the completed-vs-pending Close contract
+
+- [x] **P10-3956p / Assert diagnostic channel separation before the refund retry.** Extended the existing `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` in `runtime/table_join_distinct_group_cancel_retry_test.go`: after the first failed Close it now requires the public iterator's completed-history snapshot to contain the stable `P10-801` leaf Close error, requires the pending-attempt snapshot not to contain that completed leaf cause, and requires the pending-attempt snapshot to remain non-empty for the retryable refund failures. The existing retry assertion still verifies that the leaf diagnostic survives after reservation recovery. No production code or new test file changed.
+- Commit: `fdc12583374ad8848881bc2584d6b7ebe6552411`.
+- This turns the inferred lifecycle contract into an executable regression boundary. If it fails, the diagnostic is misclassified before retry; if it passes but the post-retry assertion fails, the loss is in the retry/detach reconciliation path.
+- **Progress:** completed-vs-pending contract assertion 1/1; root-cause production fix 0/1; Filter/Group root-cause fix 0/1; StreamJoin identity reproduction pending; exact-head local verification 0/1. No local Go runtime is available in this session, so the new assertion is committed but unexecuted. CI ignored; no pass claimed.
+- **Current main at this update:** `fdc12583374ad8848881bc2584d6b7ebe6552411`.
