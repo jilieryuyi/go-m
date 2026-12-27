@@ -543,39 +543,6 @@ func TestJoinGroupPipelinePreservesProbeAndCleanupErrors(t *testing.T) {
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("Join-owned build/index bytes after terminal pipeline failure = %d; want 0", got)
 	}
-	if outer, ok := iterator.(*validatingTableIterator); ok {
-		t.Logf("JoinGroup before explicit Close: root terminal=%v close=%v pending=%v child=%T completed=%v stable=%v",
-			outer.terminalErr, outer.closeErr, outer.pendingChildErr, outer.inner,
-			tableIteratorCompletedCloseDiagnostic(outer.inner), tableIteratorStableTerminalError(outer.inner))
-		if fused, ok := outer.inner.(*filterThenProjectDistinctTableIterator); ok {
-			t.Logf("JoinGroup before explicit Close: fused terminal=%v close=%v pending=%v child=%T completed=%v stable=%v",
-				fused.terminalErr, fused.closeErr, fused.pendingChildErr, fused.inner,
-				tableIteratorCompletedCloseDiagnostic(fused.inner), tableIteratorStableTerminalError(fused.inner))
-			if group, ok := fused.inner.(*localGroupStreamingIterator); ok {
-				t.Logf("JoinGroup before explicit Close: group terminal=%v close=%v pending=%v completed-child=%v child=%T completed=%v stable=%v",
-					group.terminalErr, group.closeErr, group.pendingChildErr, group.completedChildCloseErr,
-					group.inner, tableIteratorCompletedCloseDiagnostic(group.inner), tableIteratorStableTerminalError(group.inner))
-				if join, ok := group.inner.(*streamJoinIterator); ok {
-					t.Logf("JoinGroup before explicit Close: join terminal=%v terminal-result=%v reported=%t close=%v pending=%v completed-left=%v left=%T close-complete=%t",
-						join.terminalErr, join.terminalResultErr, join.terminalErrReportedToClose,
-						join.closeErr, join.pendingChildErr, tableIteratorCompletedCloseDiagnostic(join.left),
-						join.left, join.leftCloseComplete)
-				}
-			}
-		}
-	}
-	if outer, ok := iterator.(*validatingTableIterator); ok {
-		t.Logf("JoinGroup before explicit Close: root terminal=%v close=%v pending=%v terminal-reported=%t child=%T completed=%v stable=%v pendingDiagnostic=%v", outer.terminalErr, outer.closeErr, outer.pendingChildErr, outer.terminalErrReportedToClose, outer.inner, tableIteratorCompletedCloseDiagnostic(outer.inner), tableIteratorStableTerminalError(outer.inner), tableIteratorPendingCloseDiagnostic(outer.inner))
-		if fused, ok := outer.inner.(*filterThenProjectDistinctTableIterator); ok {
-			t.Logf("JoinGroup fused: terminal=%v close=%v pending=%v child=%T completed=%v stable=%v", fused.terminalErr, fused.closeErr, fused.pendingChildErr, fused.inner, tableIteratorCompletedCloseDiagnostic(fused.inner), tableIteratorStableTerminalError(fused.inner))
-			if group, ok := fused.inner.(*localGroupStreamingIterator); ok {
-				t.Logf("JoinGroup local group: terminal=%v close=%v pending=%v child=%T completed=%v stable=%v", group.terminalErr, group.closeErr, group.pendingChildErr, group.inner, tableIteratorCompletedCloseDiagnostic(group.inner), tableIteratorStableTerminalError(group.inner))
-				if join, ok := group.inner.(*streamJoinIterator); ok {
-					t.Logf("JoinGroup stream Join: terminal=%v terminal-result=%v terminal-reported=%t close=%v pending=%v completed-left=%v left=%T closed-result=%v", join.terminalErr, join.terminalResultErr, join.terminalErrReportedToClose, join.closeErr, join.pendingChildErr, tableIteratorCompletedCloseDiagnostic(join.left), join.left, join.closedResultErr)
-				}
-			}
-		}
-	}
 	closeErr := iterator.Close()
 	t.Logf("JoinGroup explicit Close result: err=%v probe Next=%d Close=%d", closeErr, probe.nextCalls, probe.closeCalls)
 	if !errors.Is(closeErr, closeFailure) {
@@ -587,9 +554,12 @@ func TestJoinGroupPipelinePreservesProbeAndCleanupErrors(t *testing.T) {
 		t.Fatalf("explicit Close after terminal failure = %v; want cached cleanup error", closeErr)
 	}
 	if probe.closeCalls != 1 {
-		t.Fatalf("probe Close calls after repeated cleanup = %d; want 1", probe.closeCalls)
+		t.Fatalf("probe Close calls after explicit cleanup = %d; want 1", probe.closeCalls)
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes after repeated cleanup = %d; want 0", got)
+		t.Fatalf("bytes after explicit cleanup = %d; want 0", got)
+	}
+	if repeatedErr := iterator.Close(); !errors.Is(repeatedErr, closeFailure) || probe.closeCalls != 1 {
+		t.Fatalf("repeated Close=%v calls=%d; want cached cleanup error without another source Close", repeatedErr, probe.closeCalls)
 	}
 }
