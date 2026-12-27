@@ -5167,3 +5167,15 @@ P10-3888 one-shot reporting refinement:
 - Progress: 6/8 checkpoints (75%). Diagnostics now capture ownership before cleanup detaches wrappers; production leaks remain open and unverified.
 - Validation: source edits committed only. No local Go/gofmt execution; no tests claimed to pass. CI ignored.
 - Follow-up commits: `aa2665174cc7a6cb39d6ffaf72e067409544e4c3`, `5b9636c5f4ccb404f2c3d56e8e03add200bf2f3e`, `8285aa24803a2367c976770673f64b325a7da619`.
+
+
+## 2026-12-27 — P10-3938 follow-up: snapshot nested composition owners before EOF
+
+- [x] Add a reservation-owner snapshot helper to the existing composition test file. It walks the live validator → Combine → Unpivot → Expand iterator chain and records each active schema/row/working-set token's balance and owning EvaluationContext before terminal EOF cleanup detaches the chain.
+- [x] Include pre-EOF and post-EOF owner snapshots in the 1312-byte failure diagnostic. Existing per-row byte deltas and the 96-byte schema invariant remain unchanged.
+- [x] Add missing formatter imports required by the diagnostic helper.
+- [ ] Run the focused composition regression and both Join EOF/Close regressions against this exact HEAD. Use the now-complete pre-cleanup snapshots to locate the first token whose owner is detached without refund.
+- [ ] Fix the proven production owner lifecycle, then run adjacent tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` locally.
+- Progress: 7/8 checkpoints (88%). Both failure families now capture live ownership before teardown; production fixes and local verification remain open.
+- Validation: GitHub source edits only. No local Go/gofmt execution; no tests claimed to pass. CI ignored.
+- Follow-up commits: `16a593968fa597040c09ec317b8d446af2a4b6e3`, `cd4706c7864d85120404aa5220b54fd684ec8bce`, `707fe98e4b2c74f4487e7d09bdfe0d37e2195a09`.
