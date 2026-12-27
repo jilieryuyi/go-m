@@ -3082,7 +3082,9 @@ func (it *validatingTableIterator) Close() error {
 		it.columnIndexes = nil
 	}
 	it.pendingRowReleaseErr = nil
+	publishedRowReleaseComplete := true
 	if err := it.releasePublishedRowReservation(); err != nil {
+		publishedRowReleaseComplete = false
 		it.pendingRowReleaseErr = fmt.Errorf("Table iterator published row release: %w", err)
 	}
 	if it.pendingRowReservation != nil {
@@ -3103,7 +3105,12 @@ func (it *validatingTableIterator) Close() error {
 		}
 	}
 	it.indexReleaseErr = nil
-	if it.indexReservation != nil {
+	// The schema index is part of the same retained checkpoint as the
+	// published row. If that checkpoint's aggregate preflight or descendant
+	// refund failed, do not bypass it by releasing the index independently:
+	// doing so can emit the 128-byte index refund before the still-owned
+	// 112-byte row refund, and can partially commit a retryable handoff.
+	if publishedRowReleaseComplete && it.indexReservation != nil {
 		if err := it.indexReservation.Release(); err != nil {
 			it.indexReleaseErr = fmt.Errorf("Table iterator schema index release: %w", err)
 		} else {
