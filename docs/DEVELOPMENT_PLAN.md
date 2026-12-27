@@ -5553,3 +5553,15 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run gofmt, focused tests, `go test ./runtime`, full `go test ./... -json -timeout=300s`, race, and vet on exact HEAD. No execution result is available in this turn; no pass claimed.
 - P10-3938 remains 7/8 (88%) pending execution-based acceptance. CI ignored.
 - Implementation/test commits: `b4565eca0a13c2d09e17eacac3328a3e11c9ca5a`, `18673e46c43a7a1dcf89f344eec3a5faad54e71d`, `4947c5fef68128783f97b92e7f87c99ce1ce9083`.
+
+
+## 2026-12-27 — P10-3939: unbudgeted GroupIncremental rows and GroupLazy retry diagnostics
+
+- [x] Trace the 88-byte residual in `TestGroupIncrementalInitialAccumulatorBudgetFailureClosesSource` to the validating iterator's unbudgeted publication boundary: normalized source rows were detached as caller-owned byte charges even though GroupIncremental consumes them only as temporary input. The unbudgeted path now refunds its staging reservation before publishing the row; a failed refund keeps the token attached and retryable.
+- [x] Correct GroupLazy's composed-child Close reconciliation. Once child cleanup ownership completes, retry-attempt errors are removed from the parent history; only the child's completed-diagnostic channel and the completing attempt's independent diagnostic are retained. Cleanup-state probe panics are filtered from both the completing attempt and cached completed diagnostics. Direct-leaf history behavior remains distinct.
+- [x] Reuse the existing regressions in `runtime/table_group_budget_test.go`, `runtime/table_group_candidate_key_refund_retry_test.go`, and `runtime/table_join_distinct_group_budget_transfer_test.go`; no new test file and no weakened assertions.
+- [ ] Re-run the three exact supplied regressions on the resulting main HEAD. In particular, confirm `TestLocalGroupCandidateKeyCloseRetriesAfterRefundFailure` returns its stable historical diagnostic; the current LocalGroup source already has a separate direct-Close refund-history channel, so do not alter it without reproducing the failure on this exact HEAD.
+- [ ] Run adjacent GroupIncremental budget tests and Group/Join/Distinct Close-retry tests, then `go test ./runtime` and `go test ./... -json -timeout=300s`. Ignore CI results. No local Go test runner/checkout is available in this session; no pass is claimed.
+- Progress: 2/4 checkpoints (50%). Two targeted runtime corrections are committed; exact-HEAD execution and the LocalGroup recovery regression remain open.
+- Implementation commits: `c22fd0868709420d800a4d27f8798c6ca1fc9905`, `9c453b19e850b45904729e9f0597bb5a838aa959`, `e03a137388221c75b722ba4fff11259398d854ad`.
+- Validation: GitHub source review and commits only. CI ignored.
