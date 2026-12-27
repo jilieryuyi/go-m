@@ -1,3 +1,15 @@
+### 2026-12-28 follow-up — NestedJoin retained output accounting and terminal-close replay
+
+- [x] **P10-3953a / Charge NestedJoin's retained nested rows independently of input snapshots.** The nested output used `newTableAdoptingRowsWithContext`, which charged the nested schema and row slice but did not charge the adopted Record payloads after the right input snapshot reservation was refunded. The independently reconstructed expected output uses `newTableWithContext`; switch both matched and right-only nested-table construction sites to that constructor so output rows receive their own retained reservation.
+- [x] **P10-3953b / Preserve independent source validation errors across closed-Next replay.** A validating iterator's fallback terminal classification marked an unclassified Next error as already reported to Close. When the error combined schema validation and source Close failures, the first Next saw both but Close's cached result and replayed Next lost the validation cause. Keep the full Next result in `terminalErr` without marking it consumed; the separate Close channel remains independently replayable.
+- [x] **P10-3953c / Keep LastN's completed source Close diagnostic visible to explicit Close and stats.** LastN deliberately reports a completed source Close failure at EOF Next while retaining it for Close/stats. Exempt that owner from the generic "completed close already published" suppression so the explicit Close and stats channels continue to expose the cleanup failure.
+- [ ] **P10-3953d / Verify NestedJoin retained-byte accounting and iterator Close/replay locally.** Run `TestNestedJoinReleasesInvocationLocalIndexAfterSuccess`, `TestLazyTableSchemaValidationFailureClosesAndReplays`, `TestTableIterateWithStatsCapturesLastNPendingChildCloseError`, plus neighboring NestedJoin/LastN/schema/stats tests.
+- [ ] **P10-3953e / Re-run broad local validation.** Run `go test ./runtime` and `go test ./... -json -timeout=300s`; ignore CI.
+- **Commits:** NestedJoin retained-row accounting `ed4bb43dd707ca0eaea29f3bf86d4c9fe31a39e2`; terminal/LastN replay handling `6a3f6493650b34047a17191658be4c87f38fb708`.
+- **Validation:** Both source changes are committed to `main`. No local test or gofmt result is claimed; the execution container does not currently have a checked-out repository. User-provided latest run reports 252 failures; CI ignored.
+
+---
+
 ### 2026-12-28 follow-up — validate Record.FromTable against raw source rows
 
 - [x] **P10-3952a / Check required Record.FromTable fields before schema normalization.** The previous schema-copy approach still depended on the generic validator to preserve missing-field information. Added a raw-source iterator adapter that checks the presence of `Name` and `Value` by inspecting eager/lazy field names before the validating iterator normalizes the row. It does not force lazy field values. The adapter preserves the raw iterator's Close retry ownership.
