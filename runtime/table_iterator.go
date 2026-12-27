@@ -2206,6 +2206,7 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		it.localGroupCloseHistoryMustReplay = true
 	}
 	if cleanupOnly && completedCloseAtFinish != nil &&
+		stableOperationAtFinish == nil &&
 		removeTableIteratorCloseCause(err, completedCloseAtFinish) == nil &&
 		!hasLocalGroupNextCloseHandoff(it.inner) {
 		// Join can wrap a completed FillUp source-Close result as a
