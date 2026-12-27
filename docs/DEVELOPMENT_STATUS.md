@@ -902,3 +902,9 @@ P10-3865 progress: 4/5 (80%). Commit is on `main`; gofmt, focused tests, Runtime
 - The retained group reservation is released before the child iterator Close attempt. Therefore the child cleanup call in the same Close invocation cannot be the operation that depleted the reservation owner's aggregate ledger before that Release.
 - In both instrumented regressions, a fresh run should first establish that the reservation context pointer, token byte count, and aggregate ledger are equal immediately before retry. If those assertions pass but Release still fails, investigate an intervening/concurrent ledger mutation or a mismatch between the test binary/source revision and exact main. Do not relax `releaseBytes` balance validation.
 - No production change made; local Go execution and gofmt unavailable here. CI ignored.
+
+## 2026-12-27 — P10-3880 Release-attempt instrumentation
+
+- Added test-scoped observers to the two retry regressions that filter observations by the exact reservation pointer.
+- If a retry fails on the current source, its failure diagnostic now includes every Release attempt's token pointer, context pointer, token byte count, aggregate balance before/after, and returned error. This distinguishes a bad ledger before Release from an unexpected failed refund at the supposedly repaired boundary.
+- The observer is restored with defer and does not alter production accounting behavior. No production code changed. Go tests and gofmt remain unexecuted here; CI ignored.
