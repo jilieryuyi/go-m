@@ -5155,3 +5155,11 @@ P10-3888 test refinement: strengthened the new refund recovery regression to ass
 - The supplied failing assertions do not match the state transitions expected from the current source by static inspection. Do not make another speculative production edit; first reproduce on the exact current local SHA and capture the flags/error values at each boundary.
 - Current main head during this audit: b7b3308b792cfb499ea39473aabff89791ee59a2; code baseline remains 4cd59304ab04290e7be8c2ef18dc8a278bc63586, followed by documentation-only commits.
 - P10-3895 remains 2/5 (40%). No local tests run and no test pass claimed. CI ignored.
+
+
+## 2026-12-27 — P10-3896: Refund diagnostic publication boundary
+
+- Analyzed the three newly reported failures. The reservation token is successfully released, but the recovered historical error still leaks into direct Close or closed Next.
+- Traced the relevant channels: `terminalReservationErr`, `reservationReleaseErr`, `reservationReleaseHistoryErr`, `reservationGroupCompletionHistoryRequired`, `reservationSourceCloseHistoryRequired`, and `closedResultErr`.
+- The fix must distinguish diagnostics already observed by a caller from parent-only recovery history. Existing tests exercise different observation sequences (Close retry with/without a closed-Next read), so a broad history-clearing change could regress the prior closed-Next preservation cases.
+- P10-3896: 2/5 checkpoints; no production edit made pending exact publication-boundary reproduction. GitHub main head remains d8a982badaeb5f4da41a43c05b9b1ccbc1b9dc9a; local run SHA not supplied. CI ignored; no test pass claimed.
