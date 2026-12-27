@@ -5240,3 +5240,15 @@ P10-3888 one-shot reporting refinement:
 - Validation: GitHub source inspection and test-diagnostic edit only. No local Go runner is available in this session; no Go test or gofmt pass is claimed. CI results ignored.
 - Progress: 1/4 checkpoints (25%) for this diagnostic follow-up; production leak remains open and unverified.
 - Test diagnostic commit: `554958d5a08b823a509243da6874f50f0aef54fa`.
+
+
+## 2026-12-27 — P10-3938: reservation Release event tracing
+
+- [x] Consume the latest Join comparer-failure result: the only surviving pre-Close token is the left Validator's 128-byte schema index; the fused Distinct/Join chain is detached after Close. The supplied validator flags are all false, so the failure is not explained by an outstanding one-shot skip marker.
+- [x] Inspect the current `validatingTableIterator.Close` implementation: it has an explicit independent schema-index Release path and preserves a failed token in `indexReleaseErr`. The remaining question is whether that exact token reaches Release or whether the Close traversal bypasses the validator.
+- [x] Add a release-observer trace to the existing Join/Distinct regression, recording token identity, owner context, requested bytes, before/after context balance, and refund error during Close. No new test file.
+- [ ] Run this focused regression on current main and match the 128-byte token pointer to its Release observation. If absent, fix the child-close traversal; if present but unchanged, trace the exact context accounting invariant before modifying Release semantics.
+- [ ] Attribute the Expand/Unpivot/Combine residual using the same release-event evidence plus the current iterator owner trace; do not classify the 1312-byte balance as a single lost token without matching token identities.
+- [ ] Implement the proven lifecycle fix(s), then run focused tests, `go test ./runtime`, and the full local suite. CI ignored.
+- Progress remains 7/8 (88%); diagnostic instrumentation is committed, production leaks remain open, and no local Go/gofmt execution or passing-test claim is made.
+- Diagnostic commit: `46959596c1f07d3abdca974c086eae6ded6efbe7`.
