@@ -1981,6 +1981,20 @@ func (it *localGroupStreamingIterator) Close() error {
 				// prior failed Close result is the whole attempt snapshot.
 				completedChildDiagnostic := error(nil)
 				if tableIteratorHasComposedCloseDiagnostics(it.inner) {
+					// This LocalGroup may itself have cached the descendant's
+					// previous retryable attempt in completedChildCloseErr when
+					// the first Close left ownership pending. The child attempt
+					// accessor deliberately excludes its completed-history channel,
+					// so filtering only the child's newly returned history below
+					// cannot retire the copy already held by this parent. Remove
+					// only the exact pre-retry attempt; independent stable terminal
+					// and completed leaf Close causes remain in this cache.
+					it.completedChildCloseErr = removeTableIteratorRetryAttemptCause(
+						it.completedChildCloseErr, priorPendingAttemptDiagnostic,
+					)
+					it.completedChildCloseErr = removeTableIteratorCleanupStateProbeError(
+						it.completedChildCloseErr,
+					)
 					// Completed history is queried from the child directly;
 					// the prior handoff is intentionally not replayed here.
 					// LocalGroup may have cached the failed Next-owned attempt
