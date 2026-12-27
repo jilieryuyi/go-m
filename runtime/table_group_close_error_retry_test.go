@@ -106,6 +106,65 @@ func TestGroupCloseRetainsEarlierDiagnosticWhenRetryCompletesWithError(t *testin
 	}
 }
 
+
+func TestGroupIteratorsRetainNilButPendingChildCleanup(t *testing.T) {
+	cases := []struct {
+		name string
+		iterator TableRowIterator
+		child *p1985RetryingCloseIterator
+	}{
+		{
+			name: "lazy",
+			child: &p1985RetryingCloseIterator{pendingCalls: 1},
+		},
+		{
+			name: "local streaming",
+			child: &p1985RetryingCloseIterator{pendingCalls: 1},
+		},
+	}
+	cases[0].iterator = &groupLazyIterator{inner: cases[0].child}
+	cases[1].iterator = &localGroupStreamingIterator{inner: cases[1].child}
+
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			err := test.iterator.Close()
+			if !errors.Is(err, ErrTableRetainedResourceCleanup) {
+				t.Fatalf("first Close() = %v, want pending-cleanup diagnostic", err)
+			}
+			if test.child.calls != 1 {
+				t.Fatalf("first Close calls = %d, want 1", test.child.calls)
+			}
+			switch iterator := test.iterator.(type) {
+			case *groupLazyIterator:
+				if iterator.inner != test.child {
+					t.Fatalf("first Close detached pending child: %T", iterator.inner)
+				}
+			case *localGroupStreamingIterator:
+				if iterator.inner != test.child {
+					t.Fatalf("first Close detached pending child: %T", iterator.inner)
+				}
+			}
+
+			if err := test.iterator.Close(); err != nil {
+				t.Fatalf("retry Close() = %v, want nil after child cleanup completes", err)
+			}
+			if test.child.calls != 2 {
+				t.Fatalf("retry Close calls = %d, want 2", test.child.calls)
+			}
+			switch iterator := test.iterator.(type) {
+			case *groupLazyIterator:
+				if iterator.inner != nil {
+					t.Fatalf("completed retry retained child: %T", iterator.inner)
+				}
+			case *localGroupStreamingIterator:
+				if iterator.inner != nil {
+					t.Fatalf("completed retry retained child: %T", iterator.inner)
+				}
+			}
+		})
+	}
+}
+
 func TestGroupIteratorsObserveCancellationAfterClose(t *testing.T) {
 	hostContext, cancel := context.WithCancel(context.Background())
 	cancel()
