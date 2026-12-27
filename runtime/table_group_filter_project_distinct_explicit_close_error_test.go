@@ -655,6 +655,12 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 	if !strings.Contains(nextErr.Error(), "P10-2327 pipeline cleanup remains pending") {
 		t.Fatalf("Next error=%v, want the independent cleanup failure preserved alongside the source read failure (source Next=%d Close=%d)", nextErr, source.nextCalls, source.closeCalls)
 	}
+	if got := strings.Count(nextErr.Error(), "P10-2327 pipeline source read failure"); got != 1 {
+		t.Fatalf("Next error contains source read failure %d times, want exactly once: %v", got, nextErr)
+	}
+	if got := strings.Count(nextErr.Error(), "P10-2327 pipeline cleanup remains pending"); got != 1 {
+		t.Fatalf("Next error contains cleanup failure %d times, want exactly once: %v", got, nextErr)
+	}
 	if source.nextCalls != 1 || source.closeCalls != 1 {
 		t.Fatalf("source calls immediately after Next failure: Next=%d Close=%d, want 1/1; Next must make exactly one cleanup attempt (iterator=%#v)", source.nextCalls, source.closeCalls, iterator)
 	}
