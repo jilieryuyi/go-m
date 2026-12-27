@@ -226,6 +226,10 @@ func TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures(t *t
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
 		t.Fatalf("first Next=(ok=%t, err=%v), want pipeline row", ok, err)
 	}
+	// LocalGroup may read ahead to discover the end of the first contiguous
+	// group before publishing it. Capture that legitimate baseline; Close and
+	// closed-Next retries must not advance the source beyond this point.
+	nextCallsAfterFirstRow := source.nextCalls
 	for attempt := 1; attempt <= 2; attempt++ {
 		t.Logf("before explicit Close attempt %d: source Next=%d Close=%d iterator=%#v", attempt, source.nextCalls, source.closeCalls, iterator)
 		err := iterator.Close()
@@ -236,8 +240,8 @@ func TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures(t *t
 		if source.closeCalls != attempt {
 			t.Fatalf("source Close calls after attempt %d=%d, want %d", attempt, source.closeCalls, attempt)
 		}
-		if source.nextCalls != 1 {
-			t.Fatalf("source Next calls after attempt %d=%d, want 1 (source Close=%d iterator=%#v)", attempt, source.nextCalls, source.closeCalls, iterator)
+		if source.nextCalls != nextCallsAfterFirstRow {
+			t.Fatalf("source Next calls after attempt %d=%d, want unchanged baseline %d (source Close=%d iterator=%#v)", attempt, source.nextCalls, nextCallsAfterFirstRow, source.closeCalls, iterator)
 		}
 		// A read attempted after explicit Close must surface the retained
 		// cleanup failure without resuming the child chain or consuming rows.
@@ -246,23 +250,23 @@ func TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures(t *t
 			t.Fatalf("Next after failed Close attempt %d=(ok=%t, err=%v), want retained cleanup error",
 				attempt, ok, nextErr)
 		}
-		if source.nextCalls != 1 || source.closeCalls != attempt {
-			t.Fatalf("Next after failed Close attempt %d replayed source work: Next=%d Close=%d",
-				attempt, source.nextCalls, source.closeCalls)
+		if source.nextCalls != nextCallsAfterFirstRow || source.closeCalls != attempt {
+			t.Fatalf("Next after failed Close attempt %d replayed source work: Next=%d (baseline=%d) Close=%d",
+				attempt, source.nextCalls, nextCallsAfterFirstRow, source.closeCalls)
 		}
 	}
 
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("third Close=%v, want successful cleanup after two failures", err)
 	}
-	if source.closeCalls != 3 || source.nextCalls != 1 {
-		t.Fatalf("source calls after recovery: Next=%d Close=%d, want 1/3", source.nextCalls, source.closeCalls)
+	if source.closeCalls != 3 || source.nextCalls != nextCallsAfterFirstRow {
+		t.Fatalf("source calls after recovery: Next=%d (baseline=%d) Close=%d, want unchanged reads and 3 closes", source.nextCalls, nextCallsAfterFirstRow, source.closeCalls)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("terminal Close=%v, want idempotent success", err)
 	}
-	if source.closeCalls != 3 || source.nextCalls != 1 {
-		t.Fatalf("terminal Close replayed source work: Next=%d Close=%d, want 1/3", source.nextCalls, source.closeCalls)
+	if source.closeCalls != 3 || source.nextCalls != nextCallsAfterFirstRow {
+		t.Fatalf("terminal Close replayed source work: Next=%d (baseline=%d) Close=%d, want unchanged reads and 3 closes", source.nextCalls, nextCallsAfterFirstRow, source.closeCalls)
 	}
 }
 
