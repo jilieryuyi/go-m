@@ -2132,5 +2132,6 @@ func (it *localGroupStreamingIterator) Close() error {
 		removeTableIteratorCloseCause(childCleanupErr, recoveredReservationErr),
 		removeTableIteratorCloseCause(reservationCleanupErr, recoveredReservationErr),
 		recoveredSourceReservationErr,
+		it.completedEqualityCloseErr,
 	)
 }
