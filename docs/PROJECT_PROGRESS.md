@@ -1,3 +1,10 @@
+# 2026-12-28 — P10-3956cl: preserve StreamJoin operation cause for semantic cleanup owners
+
+Located the Join → LocalGroup explicit-Close diagnostic loss. Once StreamJoin had published its terminal aggregate, `tableIteratorStableTerminalError` returned nil. LocalGroup then used its entire Next aggregate as the fallback operation cause, which included the independent probe Source.Close failure. Filtering that aggregate from the subsequent Close result erased the very cleanup diagnostic the caller expected.
+
+Changed the StreamJoin stable-terminal accessor to continue returning the operation cause after removing the Join's completed `closeErr` channel. This accessor supports parent error classification; it does not replay the public terminal aggregate. Commit: `47168f390d2f2eea34b0e048d5e6e4e78f44a46d`.
+
+Focused tests remain pending. The GitHub editing session cannot run Go tests or gofmt; no pass is claimed. CI ignored.
 # 2026-12-28 — P10-3956ck: tighten Join terminal replay and cleanup history
 
 The latest user-provided local test report still contains the two permanent Join repeated-Next failures and the Join→Group explicit-Close failure (246 failures total).
