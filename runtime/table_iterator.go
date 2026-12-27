@@ -2952,7 +2952,10 @@ func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
 	case *validatingTableIterator:
 		return it.closeAttemptedFromNext || it.skipChildCloseOnce || hasTableIteratorCloseAttempted(it.inner)
 	case *localGroupStreamingIterator:
-		return it.closeAttemptedFromNext || hasTableIteratorCloseAttempted(it.inner)
+		// A Next-owned EOF Close can already have returned its diagnostic
+		// through the public validating wrapper. Keep the semantic Close
+		// history eligible for the subsequent explicit Close as well.
+		return it.closeAttemptedFromNext || (it.done && it.closed && it.closeErr != nil) || hasTableIteratorCloseAttempted(it.inner)
 	case *streamJoinIterator:
 		return it.leftCloseAttemptedFromNext || hasTableIteratorCloseAttempted(it.left)
 	case *conditionTableIterator:
@@ -3896,6 +3899,12 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 	return it.next(context, false)
 }
 
+// nextOwned lets semantic owners such as streaming Group take responsibility
+// for the Filter's source row and EOF cleanup boundary.
+func (it *filterTableIterator) nextOwned(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, true)
+}
+
 func (it *filterTableIterator) nextOwned(context *EvaluationContext) (Value, bool, error) {
 	return it.next(context, true)
 }
@@ -3969,7 +3978,13 @@ func (it *filterTableIterator) next(context *EvaluationContext, ownSource bool) 
 				// as cleanup-only so a streaming LocalGroup can publish its
 				// already accumulated final row before forwarding the diagnostic.
 				if closeErr := it.Close(); closeErr != nil {
-					return Value{}, false, joinCleanupOnlyError{err: closeErr}
+					if !ownSource {
+						return Value{}, false, joinCleanupOnlyError{err: closeErr}
+					}
+					// The semantic owner will close this already-exhausted Filter
+					// at its own EOF boundary. Returning !ok without the error lets
+					// it publish its final row first; Filter.Close retains the
+					// completed diagnostic for that owner's Close/next boundary.
 				}
 				return Value{}, false, nil
 			}
