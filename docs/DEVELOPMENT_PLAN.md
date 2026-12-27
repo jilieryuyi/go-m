@@ -1,3 +1,14 @@
+#### P10-3956cr — Add diagnostics at the first failing publication boundary
+
+- [x] Add pre-assertion logging to the existing P2327 fused-pipeline regression. It now records the first returned Next error, source call counts, public Validator channels, fused Distinct channels, and reachable LocalGroup terminal/Close/pending/completed-child diagnostics. This makes the log reachable even when the first assertion fails.
+- [x] Add replay-channel logging to the two existing Join tests: first/repeated Next results, `terminalErr`, `terminalResultErr`, `initErr`, `closeErr`, pending-child, cleanup, and closed-result channels.
+- **Commits:** `8570f9398e1e79959e223ee886d26377783fc104` and `456d6cf99badc88e8ec5187bf6276b55f32f5181`.
+- **Progress:** diagnostics added to all 3 retained regressions (3/3 instrumentation complete); production fixes remain 0/3 verified. The additional 243 failures remain unclassified.
+- **Next gate:** rerun only the three named tests with `-count=1 -v` and use the newly emitted state to patch the first ownership boundary that drops the read cause and the Join terminal snapshot. Then run adjacent runtime tests and the full suite. No new test files were created.
+- **Validation:** test execution and gofmt remain unavailable in this session. CI ignored.
+
+---
+
 #### P10-3956cq — 246-failure regression report and terminal-cause replay audit
 
 - **Latest user-run verification:** `go test ./... -json -timeout=300s` failed with 246 cases. The three retained failures are:
