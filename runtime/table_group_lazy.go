@@ -1868,11 +1868,11 @@ func (it *localGroupStreamingIterator) Close() error {
 		recoveredSourceReservationErr = it.reservationReleaseHistoryErr
 	}
 	var recoveredDirectCloseErr error
-	if it.reservationDirectCloseHistoryRequired && it.retainedReservation == nil &&
-		!sourceWasAttachedAtCloseStart && !sourceRefundHistoryAtCloseStart && it.inner == nil {
-		// Standalone direct-Close history is not replayed by a retry that began
-		// with an attached source owner. That refund belongs to the source/child
-		// recovery transaction even if a stale direct-history marker survived.
+	if it.reservationDirectCloseHistoryRequired && it.retainedReservation == nil && it.inner == nil {
+		// This marker is set only after the original direct-Close attempt has
+		// detached every source owner while leaving the independent reservation
+		// refund pending. Once that token is repaired, replay its stable history
+		// regardless of the entry-state snapshots from the retrying Close call.
 		recoveredDirectCloseErr = it.reservationReleaseHistoryErr
 	}
 	return joinTableIteratorCloseErrors(
