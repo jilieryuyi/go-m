@@ -49,8 +49,10 @@ func TestGroupIncrementalAccumulatorGrowthBudgetFailureClosesSource(t *testing.T
 	})
 	if err != nil { t.Fatal(err) }
 	accumulator := &trackedGrowingAccumulator{}
-	// The accumulator ownership ledger now has its own 64-byte reservation;
-	// keep enough headroom for the first Add and reject only the second growth.
+	// The one-column validator schema cache (64), group descriptor/slot
+	// (224), key vector (24), accumulator ownership ledger (64), and first
+	// 16-byte Add total 392 bytes. The repeated row releases its temporary
+	// key vector before Add, so a 392-byte limit rejects only the second growth.
 	ctx := NewEvaluationContextWithLimits(nil, 100, 392)
 	result, stats, err := source.GroupIncrementalWithStats(ctx, []string{"key"}, []IncrementalTableAggregation{{
 		Name: "count", NewAccumulator: func() TableAccumulator { return accumulator },
