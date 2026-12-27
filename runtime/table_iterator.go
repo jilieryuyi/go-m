@@ -1366,9 +1366,15 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 		}
 		*inner = nil
 		// The previous pending snapshot is attempt-local once ownership ends.
-		// Remove it from the parent's permanent history before considering
-		// recovered reservation metadata or completed child diagnostics.
+		// Remove it from the parent's permanent history before copying the
+		// child's durable completed-close history. Some composed wrappers
+		// finish cleanup with a nil retry result while retaining an independent
+		// Close diagnostic in their durable diagnostic channel.
 		*closeErr = removeTableIteratorCloseCause(*closeErr, priorPendingDiagnostic)
+		completedDiagnostic := removeTableIteratorCloseCause(
+			tableIteratorPendingCloseDiagnostic(child), priorPendingDiagnostic,
+		)
+		*closeErr = appendTableIteratorCloseError(*closeErr, completedDiagnostic)
 		// A child can complete successfully on a retry while still exposing
 		// a recovered diagnostic for direct callers. Remove that history from
 		// any parent diagnostic cached by an earlier cleanup attempt.
@@ -1385,11 +1391,15 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 		// a descendant still owns the concrete source Close failure. Preserve
 		// that diagnostic on the retryable path just as we do when Close returns
 		// nil but the cleanup-state probe reports pending ownership.
-		return joinTableIteratorCloseErrors(
-			err,
-			tableIteratorPendingCloseDiagnostic(child),
-			stateErr,
+		// The Close result may already contain the child's pending snapshot
+		// and the cleanup-state probe error. Add only causes not represented in
+		// that result, otherwise each owner boundary duplicates the same
+		// failure as it propagates through Join -> Distinct -> Group.
+		childDiagnostic := removeTableIteratorCloseCause(
+			tableIteratorPendingCloseDiagnostic(child), err,
 		)
+		stateErr = removeTableIteratorCloseCause(stateErr, err)
+		return joinTableIteratorCloseErrors(err, childDiagnostic, stateErr)
 	}
 	*inner = nil
 	completedErr := joinTableIteratorCloseErrors(
