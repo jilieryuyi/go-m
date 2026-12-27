@@ -1281,3 +1281,11 @@ P10-3896 implementation follow-up:
 - The latest Join failure excerpt does not contain the owner/token suffix already present in current `main` test assertions; treat that run as stale relative to the diagnostic commit and rerun before changing Join production code.
 - The 1312-byte same-context EOF leak and 192/128-byte Join leaks remain open pending local test evidence. No Go/gofmt execution available here; no test pass claimed. CI ignored.
 - P10-3938: 5/8 (63%).
+
+
+## 2026-12-27 — P10-3938: pre-cleanup ownership diagnostics
+
+- Join EOF and explicit-Close tests now snapshot owner chains and reservation token balances before cleanup detaches the fused pipeline. This addresses the latest run's limitation: after cleanup, only `root{... inner=<nil>}` remained visible, with no live tokens.
+- The Expand/Unpivot/Combine composition test now reports byte balance at each output boundary, before and after the parent releases the published row. This should distinguish growth in Next from a failed row refund.
+- No production refund code changed in this follow-up. The 192/128-byte Join residues and 1312-byte composition residue remain unresolved until focused local output is available.
+- P10-3938: 6/8 (75%). No local Go/gofmt execution and no test pass claimed. CI ignored.
