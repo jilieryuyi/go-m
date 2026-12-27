@@ -5677,3 +5677,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Re-run Join → Distinct → Group probe-panic regression. Current shared close helper filters prior attempt/probe state at ownership completion; no additional broad filter is justified without an exact-HEAD trace showing which wrapper retains the stale cause.
 - Status: candidate-key historical diagnostic correction committed; Group balance and composed Join diagnostic still unverified/open. P10-3938 remains 7/8 (88%).
 - Validation: source inspection and GitHub commit only. No gofmt, compiler, targeted Go tests, race, or vet ran. CI ignored; no test pass claimed.
+
+
+## 2026-12-27 — P10-3938: GroupLazy completed-retry diagnostic reconciliation
+
+- [x] Traced the Join → Distinct → LocalGroup chain through the outer `groupLazyIterator.Close`. Unlike the shared child-close helper and LocalGroup Close, GroupLazy previously snapshotted only its own `pendingChildErr`; it did not snapshot the composed child's attempt-only diagnostic before retry.
+- [x] Updated GroupLazy Close to snapshot `tableIteratorPendingCloseAttemptDiagnostic(it.inner)` at entry, combine that with its prior pending handoff, and subtract the resolved attempt from the completing result and completed-child diagnostic view. Cleanup-state probe panics are stripped only at the completed ownership boundary; independent diagnostics from the completing retry remain.
+- [ ] Run `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` on exact HEAD. Verify second Close contains only the completing retry diagnostic, call counts remain 2/2, retained bytes are zero, and third Close is stable.
+- [ ] The latest supplied Group failure text still lacks the `(balance=..., release=...)` suffix now present in `retainedByteReservation.Release` on main. This is evidence the test output may come from a checkout older than commit `1114c0e`, or from a different release path. Do not change accounting semantics until the exact tested revision/path is established.
+- [ ] Re-run `TestLocalGroupCandidateKeyCloseRetriesAfterRefundFailure` against main containing `689b145`; its new history channel should preserve the Next-published candidate-key refund after token repair and Source detachment.
+- Status: GroupLazy attempt snapshot correction committed; Group accounting and CandidateKey runtime outcomes remain execution-unverified. P10-3938 remains 7/8 (88%).
+- Validation: GitHub source inspection only; no Go compiler, gofmt, targeted tests, race, or vet ran. CI ignored; no pass claimed.
