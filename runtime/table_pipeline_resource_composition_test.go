@@ -654,6 +654,8 @@ func TestExpandUnpivotCombineTransfersRetainedWorkingSetsAcrossContexts(t *testi
 	if got := secondContext.BytesConsumed(); got == 0 {
 		t.Fatal("second context owns no retained composed iterator state after handoff")
 	}
+	ownersBeforeClose := p10802CompositionReservationOwners(iterator)
+	firstBytesBeforeClose, secondBytesBeforeClose := firstContext.BytesConsumed(), secondContext.BytesConsumed()
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
@@ -661,7 +663,9 @@ func TestExpandUnpivotCombineTransfersRetainedWorkingSetsAcrossContexts(t *testi
 		t.Fatalf("first context retained %d bytes after Close, want 0", got)
 	}
 	if got := secondContext.BytesConsumed(); got != 0 {
-		t.Fatalf("second context retained %d bytes after Close, want 0", got)
+		t.Fatalf("second context retained %d bytes after Close, want 0; before-Close owners=%s; after-Close owners=%s; first-context bytes=%d; second-context bytes=%d",
+			got, ownersBeforeClose, p10802CompositionReservationOwners(iterator),
+			firstBytesBeforeClose, secondBytesBeforeClose)
 	}
 	if got, want := constructionContext.BytesConsumed(), int64(len(expanded.columns)*48); got != want {
 		t.Fatalf("construction context bytes=%d after iterator Close, want retained Expand schema %d", got, want)
