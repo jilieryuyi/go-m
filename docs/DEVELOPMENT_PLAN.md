@@ -5068,10 +5068,10 @@ P10-3888 one-shot reporting refinement:
 
 ## 2026-12-27 — P10-3935 Group/Join retained-row cleanup retry
 
-- [x] Reproduce the reported ownership sequence by tracing the existing regression: LocalGroup has already charged its candidate before returning the child validator's published-row reservation.
-- [x] Change `validatingTableIterator.releasePublishedRowReservation` to refund descendant ownership and the transient schema-index reservation before refunding the published-row token. The published-row token is now the final local checkpoint and remains reachable if an earlier descendant/index refund fails; this avoids partially consuming the row token before a later independent refund failure.
-- [ ] Verify `TestLocalGroupSourceRowRefundFailureRetriesBeforeCandidateAdvance` and adjacent validator/Group row-release retry tests; confirm the exact child reservation and Group candidate checkpoint survive failure and recover once.
-- [ ] Trace and fix Join-Distinct-Group completed-vs-attempt-local diagnostic propagation for `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`; retain stable leaf diagnostics while removing transient probe/refund failures after recovery.
-- Progress: 2/4 checkpoints (50%). Source change committed; Join diagnostic fixes and focused runtime validation remain open.
+- [x] Trace the reported LocalGroup child-row refund failure: candidate retention must remain charged while the child's published-row token is still owned.
+- [x] Reorder `validatingTableIterator.releasePublishedRowReservation` so descendant/index refunds occur before the published-row token. A failed earlier refund leaves the final row token available for retry.
+- [x] In `streamJoinIterator.Close`, snapshot only the child's durable completed-Close diagnostic channel after each child Close attempt. This preserves a completed leaf diagnostic while Join retains the original validator solely for a separate probe-row refund; pending probe/refund diagnostics remain attempt-local.
+- [ ] Verify `TestLocalGroupSourceRowRefundFailureRetriesBeforeCandidateAdvance`, `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`, and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` with focused local runs; then run adjacent Group/Join cleanup retry tests and the full local Go suite.
+- Progress: 3/4 source-level checkpoints (75%). Both source changes committed; focused runtime validation and any follow-up fixes remain open.
 - Validation: GitHub source review/write only. No Go tests or gofmt executed. CI ignored; no pass claimed.
-- Source commit: `2301feee4f8958039825a47a0732a7590e92f89d`.
+- Source commits: `2301feee4f8958039825a47a0732a7590e92f89d`, `41bf6f7fc977f7d727de635b57b5809f147bbee0`.
