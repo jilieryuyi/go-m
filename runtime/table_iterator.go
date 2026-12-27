@@ -3764,7 +3764,7 @@ func (it *validatingTableIterator) Close() error {
 		// while source cleanup was pending, that read cause has already crossed
 		// the public boundary; the first explicit Close must publish only the
 		// independent cleanup handoff, not replay the read+Close aggregate.
-		(localGroupNextHandoff && priorCompletedChildDiagnostic != nil && it.terminalErr == nil)
+		(localGroupNextHandoff && priorCompletedChildDiagnostic != nil && stableTerminalCauseAtCloseStart == nil)
 	if localGroupCloseHistoryMustReplay {
 		it.localGroupCloseHistoryMustReplay = true
 	}
