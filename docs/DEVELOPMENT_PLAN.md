@@ -7464,3 +7464,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] **P10-39412 / Identify the invalid state transition.** A reproducible `pendingOuter.Kind()==KindNull` while `nested != nil` and `hasPendingNestedRow` means these three state variables are inconsistent. Trace which EOF/cleanup transition can clear `pendingOuter` without also clearing/detaching the nested cursor, then add a focused regression to the existing test file and fix the transition atomically.
 - **Guardrail:** Do not weaken `fieldsWithContextCommitCallbackResults` or convert null to an empty record. That would hide the invalid iterator state and could emit corrupt expanded rows.
 - **Validation gate:** The user's previous output predates the `(kind %d)` wrapper. No new local output or tested checkout SHA has been supplied in this turn; production code remains unchanged and the fix is unverified. CI ignored.
+
+### 2026-12-28 follow-up — expose ExpandTable pending outer snapshot in existing probes
+
+- [x] Updated the existing NestedJoin/ExpandTable probe in `runtime/table_nested_join_zero_row_schema_test.go` to print `pendingOuter.Kind()`, its value, and the three row-owner handles before Close mutates iterator state.
+- [x] Updated the existing nested-list reservation probe in `runtime/table_nested_list_reservation_transfer_test.go` with the same state fields. This lets the two failure families be compared at the exact failing boundary without adding new test files or changing production behavior.
+- **Commits:** `a6b1e3d7d3a990e04863a48593ff9dd6224b73a4`, `1d20ff4bbf57ece0a6d484d58d2da30ade999f8c`.
+- [ ] **P10-39413 / Confirm the invalid outer snapshot.** Run the three focused tests on this main revision. If `pendingOuterKind=1` while `hasNested=true` and `hasPendingNestedRow=true`, inspect the recorded owner flags and trace the exact path that cleared the snapshot. If the kind is a record, follow the new value/error boundary instead of assuming a null-state bug.
+- **Validation:** No local Go test or gofmt execution is available in this GitHub editing session. CI ignored.
