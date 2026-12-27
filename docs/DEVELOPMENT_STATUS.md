@@ -1717,3 +1717,12 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - The user-provided excerpt ends at the first-Close snapshot; it does not include the retry result, post-retry owner snapshot, or final assertion. Therefore the exact remaining defect is not established and no production change is justified yet.
 - Plan updated in `docs/DEVELOPMENT_PLAN.md`: P10-3956a source-contract audit complete; P10-3956b–d remain open (25%).
 - No local Go tests, gofmt, race, or vet executed in this GitHub-only environment. CI ignored; no test pass claimed.
+
+
+## 2026-12-28 — P10-3956: make second-Close evidence actionable
+
+- The latest supplied output again ends at `Close state after first attempt`; it does not include `Close retry result`, the post-retry ledger, or the final assertion. The first-attempt refund failures are expected because the test deliberately sets aggregate owner balance to zero while leaving all tokens live.
+- The pre-failure ledger is fully accounted for: 1,266 tracked bytes, 0 untracked. Tokens are root Validator 128+112, LocalGroup 48, Distinct fallback 298, Join build/index 176+264, and leaf Validator 128+112.
+- Updated the existing `runtime/table_join_distinct_group_cancel_retry_test.go` to avoid unconditional multi-kilobyte owner snapshots in successful log flow. It now emits concise byte/count summaries and only prints the detailed post-retry graph if bytes remain; failure assertions retain full diagnostics. No test semantics or production code changed.
+- Updated `docs/DEVELOPMENT_PLAN.md`: diagnostic compaction complete; second-Close evidence and root-cause repair remain open. Plan progress 2/5 (40%).
+- No local Go tests/gofmt/race/vet executed in this GitHub-only environment. CI ignored; no pass claimed.
