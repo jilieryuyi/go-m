@@ -1,3 +1,13 @@
+# 2026-12-28 follow-up — identify the failing lazy outer-record field
+
+- [x] **P10-3940t / Localize the failure inside outer-row lazy field materialization** — The current-main test output now reaches the diagnostic wrapper `Table.ExpandTableColumn outer row fields`, proving the failure is inside `Value.fieldsWithContextCommitCallbackResults`, not source-column lookup, nested-row lookup, or nested cursor advancement.
+- [x] **P10-3940u / Add the lazy record field name to materialization errors** — Each `Thunk.ForceWithCallbackCompletion` error now wraps with `record field %q: %w`, retaining `errors.Is`/`errors.As` identity while identifying the exact outer field whose deferred computation fails.
+- [ ] **P10-3940v / Re-run focused tests and fix the named field's actual type mismatch** — Await the new field-specific error. Do not change schema compatibility or optional/null validation until the failing field and its producer are known.
+- **Diagnostic commit:** `0ca0b4e6c45b056261ac51cec524bc195a849a89`.
+- **Current main before this plan update:** `0ca0b4e6c45b056261ac51cec524bc195a849a89`.
+- **CI ignored; no local test pass claimed.**
+
+---
 # 2026-12-28 follow-up — reconcile unchanged ExpandTable error output
 
 - [x] **P10-3940r / Reconcile the latest three-test report with the diagnostic source** — The report still shows the exact bare `M value type mismatch`, with none of the operation prefixes added in P10-3940p. The current `main` source wraps source-column lookup, outer-row field materialization, selected nested-field lookup, and non-transient nested-cursor failures. Therefore this report does not yet identify a production expression/field boundary; it is either from a checkout before P10-3940p or from an unwrapped transient-cursor branch. Do not infer a new root cause from the unchanged text.
