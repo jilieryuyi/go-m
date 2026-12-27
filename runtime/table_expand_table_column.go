@@ -138,7 +138,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 					return Value{}, false, it.finish(fmt.Errorf("nested iterator: %w", err))
 				}
 				if ok {
-					it.pendingNestedRow = retainedNestedRow
+					it.pendingNestedRow = nestedRow
 					it.pendingNestedOwner = it.nested
 					it.hasPendingNestedRow = true
 					// Commit the nested cursor result before surfacing cancellation.
@@ -304,7 +304,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 					// The nested cursor has already advanced. Restore the consumed
 					// nested row so a retry can rebuild this exact output after
 					// the outer reservation refund succeeds.
-					it.pendingNestedRow = nestedRow
+					it.pendingNestedRow = retainedNestedRow
 					it.hasPendingNestedRow = true
 					return Value{}, false, fmt.Errorf("outer row reservation release: %w", releaseErr)
 				}
