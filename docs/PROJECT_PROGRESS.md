@@ -1,3 +1,11 @@
+## 2026-12-27 — NestedJoin concurrent-consumer diagnostic deadlock
+
+- Corrected the existing colocated regression test's error-channel capacity: each of two consumers may emit both a Next error and a deferred Close error, so a buffer of two could fill while the test waits on the consumers' WaitGroup. The channel now holds up to four reports, allowing the actual iterator failure to reach the test output instead of deadlocking the test harness.
+- This is a test-harness fix only. It does not establish that concurrent iteration is correct and does not change production code.
+- Latest local baseline from the user: 90 failing tests; concurrent consumer test timed out at 5m. Re-run the focused test against the exact main commit to expose the first Next/Close errors.
+- P10-3939: 3/8 checkpoints (38%); production type mismatch, consumer isolation, and local verification remain open. CI ignored.
+- Test commit: d3df02028cb9b47d8a7d656cda561fd2f211014a.
+
 ## 2026-12-27 — P10-3939: NestedJoin multi-expand type mismatch isolation
 
 - Recorded the latest local baseline: 89 failing tests; `go test ./... -json -timeout=300s` exceeded 5m15s. CI results are intentionally ignored.
