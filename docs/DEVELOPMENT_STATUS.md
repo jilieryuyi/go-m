@@ -1699,3 +1699,10 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - `5498e12df40916ec962ec061ecaf527db6aa838e`: FillUp removes already-published completed `closeErr` causes from a later terminal Close retry result while retaining independent retry failures.
 - Join/Group remains open: the retry Close returns nil instead of the stable leaf Close diagnostic. Investigate completed-history classification; reservation accounting was not changed.
 - No local Go tests/gofmt/race/vet executed. CI ignored. P10-3938 remains 7/8 (88%); overall estimate 43–53%, central 48%, low confidence.
+
+
+## 2026-12-27 — Join completed Close history retention (unverified)
+
+- Commit `a460c99772c3c1020e2141ee07e708f1b314df82` fixes a destructive overwrite in `streamJoinIterator.Close`: after a Next-published terminal aggregate, Join now retains its previously reconciled completed Close history and appends the latest child completed snapshot instead of replacing the cache. Intended to keep the leaf source Close diagnostic visible after a successful sibling reservation retry.
+- Expand EOF commit `9633aafbb3e0ed87b50cf5f25abfaa401a797662` and FillUp commit `5498e12df40916ec962ec061ecaf527db6aa838e` still await user test results.
+- No reservation accounting changes. No local Go tests/gofmt/race/vet executed. CI ignored. P10-3938 remains 7/8 (88%); overall estimate 43–53%, central 48%, low confidence.
