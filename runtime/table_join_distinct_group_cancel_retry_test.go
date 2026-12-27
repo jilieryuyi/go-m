@@ -552,7 +552,7 @@ func TestJoinDistinctGroupCloseAfterCancellationReleasesAllRetainedBudget(t *tes
 	}
 	retained := owner.BytesConsumed()
 	beforeCloseOwners := joinDistinctGroupReservationSnapshot(iterator, owner)
-	t.Logf("reservation owners before injected refund failure (bytes=%d): %v", retained, beforeCloseOwners)
+	t.Logf("reservation owners before injected refund failure: bytes=%d entries=%d", retained, len(beforeCloseOwners))
 	if retained <= 0 {
 		t.Fatal("canceled composed pipeline retained no budget; test did not reach retained-state checkpoint")
 	}
@@ -922,14 +922,14 @@ func TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures(t *testing.T) {
 	if source.closeCalls != 1 {
 		t.Fatalf("source Close calls after first attempt=%d, want exactly one", source.closeCalls)
 	}
-	t.Logf("Close state after first attempt: %v", joinDistinctGroupReservationSnapshot(iterator, owner))
+	t.Logf("first Close completed: source-close-calls=%d owner-bytes=%d", source.closeCalls, owner.BytesConsumed())
 
 	// Restore the aggregate ledger. The source is already closed, but every
 	// failed reservation must remain reachable and be refunded by Close retry.
 	if err := owner.consumeBytes(retained); err != nil { t.Fatalf("restore owner ledger: %v", err) }
 	retryErr := iterator.Close()
-	t.Logf("Close retry result=%v owner-bytes=%d source-close-calls=%d", retryErr, owner.BytesConsumed(), source.closeCalls)
-	t.Logf("Close state after retry: %v", joinDistinctGroupReservationSnapshot(iterator, owner))
+	t.Logf("Close retry completed: leaf-error-preserved=%t owner-bytes=%d source-close-calls=%d", errors.Is(retryErr, errP10801SourceClose), owner.BytesConsumed(), source.closeCalls)
+	if owner.BytesConsumed() != 0 { t.Logf("Close state after retry: %v", joinDistinctGroupReservationSnapshot(iterator, owner)) }
 	if !errors.Is(retryErr, errP10801SourceClose) {
 		t.Fatalf("Close retry error=%v, want stable leaf diagnostic", retryErr)
 	}
