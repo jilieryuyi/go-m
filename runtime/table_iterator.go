@@ -2735,6 +2735,16 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 				err = joinCleanupOnlyError{err: err}
 				cleanupOnly = true
 			}
+			if cleanupOnly {
+				// A semantic descendant can retain an independent source/read
+				// failure while its Next boundary publishes only a retryable
+				// cleanup handoff. Snapshot that stable operation cause before
+				// transparent validators return early from the cleanup-only path.
+				stableChildErr := tableIteratorStableTerminalError(it.inner)
+				if stableChildErr != nil && !errors.Is(err, stableChildErr) {
+					err = errors.Join(stableChildErr, err)
+				}
+			}
 
 			// A direct nested validator can return a cleanup-only error after
 			// reaching EOF and retaining its child. In that case this validator
