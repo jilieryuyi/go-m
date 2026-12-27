@@ -1,3 +1,10 @@
+## 2026-12-27 — P10-3938: LocalGroup completed Equality retry cache
+
+- The user's 244-failure report repeats the same three actionable regressions from the preceding report; these remain unaccepted.
+- LocalGroup now persists its completed Equality diagnostic into `closeErr` on each Close attempt so it survives a successful sibling retry and is visible to parent diagnostic reconciliation (`079c09c`, `dd538f2`).
+- The generic LocalGroup completed-close reader now observes the durable cache; recovered source-coupled refund history is no longer appended twice through overlapping recovery channels (`33c2c77`).
+- Existing tests remain the regression targets: `table_group_lazy_lifecycle_followup_test.go` and `table_join_distinct_group_cancel_retry_test.go`; no new test file.
+- Validation pending on exact current `main`: all three reported regressions, adjacent cleanup retry tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. No local test pass claimed; CI ignored.
 ## 2026-12-27 — P10-3938: preserve LocalGroup completed Equality and stable child diagnostics
 
 - New report: 246 tests failed; actionable failures include completed Equality history lost across sibling/source retries and a permanent Join leaf Close diagnostic lost after reservation refund repair.
