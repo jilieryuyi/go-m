@@ -1657,3 +1657,12 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - This session re-read the current FillUp admission path: after obtaining a row it adopts the validator's published-row token, releases the source row checkpoint, reserves the one-slot backing array, then requests EOF. The exact first error and context BytesConsumed are required to distinguish which admission rejects the current budget. No speculative production change made.
 - No local Go toolchain/test execution is available here. No focused/full tests, gofmt, race, or vet are claimed. CI remains ignored.
 - P10-3938 remains 7/8 (88%); FillUp boundary, Group/Join retry diagnostics, and exact-head local verification remain open. Overall project estimate remains 43–53% (central 48%, low confidence), unchanged.
+
+
+## 2026-12-27 — Group terminal replay fix
+
+- Fixed one precise replay path in `validatingTableIterator.Close`: when `terminalErrReportedToClose` is set, the saved descendant completed-close snapshot is now filtered against the already-reported validator terminal error before being restored. Previously the terminal cause could be removed from `closeErr` and `pendingChildErr`, then reintroduced from LocalGroup's `completedChildCloseErr` snapshot.
+- Distinct leaf Close diagnostics remain eligible for completed history. Commit: `8d1dd57efd8f3340f0f151548290b056c8b2e946`.
+- FillUp output from the user reports a 400-byte limit, while current main's existing regression test is set to 512 bytes. Treat it as a stale/different checkout; it does not validate the current threshold. Current main still needs a focused 512-byte test run.
+- Join failure details remain truncated before the decisive assertion, so no speculative resource-owner fix was made.
+- No local Go tests, formatting, race, or vet were run in this environment. No pass claimed; CI ignored. P10-3938 remains 7/8 (88%); overall estimate unchanged at 43–53% (central 48%, low confidence).
