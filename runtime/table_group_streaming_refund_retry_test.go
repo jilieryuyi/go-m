@@ -96,3 +96,55 @@ func TestLocalGroupStreamingCloseRetriesActiveGroupRefund(t *testing.T) {
 		t.Fatalf("source Close calls after repeated Close = %d, want one", inner.closeCalls)
 	}
 }
+
+
+func TestLocalGroupCloseRecoveryPreservesParentRefundHistoryAfterGroupFailure(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1024)
+	reservation := newRetainedByteReservation(ctx)
+	const retainedBytes int64 = 40 // one row slot plus retained key-vector estimate
+	if err := reservation.Reserve(retainedBytes); err != nil {
+		t.Fatal(err)
+	}
+	if !ctx.releaseBytes(retainedBytes) {
+		t.Fatal("failed to inject byte-accounting inconsistency")
+	}
+
+	iterator := &localGroupStreamingIterator{
+		resourceContext: ctx,
+		retainedReservation: reservation,
+		active: true,
+		activeRows: []Value{mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})},
+		activeKeyBytes: 16,
+	}
+	iterator.clearActiveGroup()
+	if iterator.terminalReservationErr == nil || !iterator.terminalReservationErrFromGroupCompletion {
+		t.Fatalf("completed-group refund state: err=%v provenance=%t, want published retryable refund failure",
+			iterator.terminalReservationErr, iterator.terminalReservationErrFromGroupCompletion)
+	}
+
+	// Repair the accounting before Close gets its first retry. This exercises
+	// recovery of a failure first published by clearActiveGroup, without an
+	// intervening failed Close setting the parent-history bookkeeping.
+	if err := ctx.consumeBytes(retainedBytes); err != nil {
+		t.Fatalf("repair byte accounting: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after repaired group refund: %v, want successful cleanup", err)
+	}
+	if iterator.retainedReservation != nil || reservation.Bytes() != 0 || ctx.BytesConsumed() != 0 {
+		t.Fatal("successful Close did not release the recovered group reservation")
+	}
+	if iterator.terminalReservationErr != nil || iterator.terminalReservationErrFromGroupCompletion {
+		t.Fatalf("successful Close retained pending group refund: err=%v provenance=%t",
+			iterator.terminalReservationErr, iterator.terminalReservationErrFromGroupCompletion)
+	}
+	if !iterator.reservationReleaseEverFailed {
+		t.Fatal("recovered group refund was not recorded for parent reservation diagnostics")
+	}
+	if recovered := iterator.tableIteratorRecoveredReservationCloseDiagnostic(); !errors.Is(recovered, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("parent reservation recovery diagnostic=%v, want retained refund history", recovered)
+	}
+	if _, ok, err := iterator.Next(ctx); ok || errors.Is(err, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("Next after repaired group refund=(ok=%t, err=%v), want clean EOF", ok, err)
+	}
+}
