@@ -540,6 +540,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 	for i := range keys { columns = append(columns, t.columns[keyIndexes[i]]) }
 	for _, aggregation := range aggregations { columns = append(columns, aggregationResultColumn(aggregation.Name, aggregation.TypeName, aggregation.Type)) }
 	rows := make([]Value, 0, len(groups))
+aggregationResults:
 	for groupIndex, group := range groups {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		fields := make([]RecordField, 0, len(columns))
@@ -583,7 +584,10 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 					group.accountedAccumulatorBytes[i] = retained
 				}
 			}
-			if aggregationErr != nil { return nil, fmt.Errorf("Table.GroupIncremental group %d aggregation %q: %w", groupIndex, aggregation.Name, aggregationErr) }
+			if aggregationErr != nil {
+				resultErr = fmt.Errorf("Table.GroupIncremental group %d aggregation %q: %w", groupIndex, aggregation.Name, aggregationErr)
+				break aggregationResults
+			}
 			if !value.IsValid() { return nil, fmt.Errorf("Table.GroupIncremental group %d aggregation %q returned an invalid value", groupIndex, aggregation.Name) }
 			fields = append(fields, RecordField{Name: aggregation.Name, Value: value})
 		}
@@ -602,9 +606,12 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 	if sourceCloseErr != nil {
 		sourceCloseErr = fmt.Errorf("Table.GroupIncremental source iterator close: %w", sourceCloseErr)
 	}
-	workingSetErr := workingSet.Release()
+	// Close user accumulators before refunding the working set: Close may
+	// release or otherwise affect resources charged to the same evaluation
+	// context, and the final refund must observe those callback effects.
 	accumulatorErr := closeAccumulators()
-	if cleanupErr := errors.Join(sourceCloseErr, workingSetErr, accumulatorErr); cleanupErr != nil {
+	workingSetErr := workingSet.Release()
+	if cleanupErr := errors.Join(resultErr, sourceCloseErr, accumulatorErr, workingSetErr); cleanupErr != nil {
 		return nil, fmt.Errorf("Table.GroupIncremental finalize: %w", cleanupErr)
 	}
 	// GroupIncremental is eager: source rows are hidden input, while each
