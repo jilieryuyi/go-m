@@ -81,8 +81,10 @@ func TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets(t *testing.
 	iterator, err := combined.Iterate()
 	if err != nil { t.Fatal(err) }
 	rows := 0
+	preNextOwnerSnapshots := ""
 	for {
 		beforeNextBytes := ctx.BytesConsumed()
+		preNextOwnerSnapshots = p10802CompositionReservationOwners(iterator)
 		_, ok, nextErr := invokeTableIteratorNextOwned(iterator, ctx)
 		if nextErr != nil { t.Fatalf("Next row %d: %v; bytes before=%d after=%d", rows, nextErr, beforeNextBytes, ctx.BytesConsumed()) }
 		if !ok { break }
@@ -100,7 +102,8 @@ func TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets(t *testing.
 	// iterator's temporary working sets and owned rows must be gone at EOF,
 	// while that table-level schema charge remains unchanged.
 	if got := ctx.BytesConsumed(); got != wantRetainedSchemaBytes {
-		t.Fatalf("temporary bytes after composed pipeline EOF=%d, want only retained Expand schema bytes %d", got, wantRetainedSchemaBytes)
+		t.Fatalf("temporary bytes after composed pipeline EOF=%d, want only retained Expand schema bytes %d; pre-EOF owners=%s; post-EOF owners=%s",
+			got, wantRetainedSchemaBytes, preNextOwnerSnapshots, p10802CompositionReservationOwners(iterator))
 	}
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 	if got := ctx.BytesConsumed(); got != wantRetainedSchemaBytes {
@@ -661,4 +664,53 @@ func TestExpandUnpivotCombineTransfersRetainedWorkingSetsAcrossContexts(t *testi
 	if got, want := constructionContext.BytesConsumed(), int64(len(expanded.columns)*48); got != want {
 		t.Fatalf("construction context bytes=%d after iterator Close, want retained Expand schema %d", got, want)
 	}
+}
+
+
+// p10802CompositionReservationOwners snapshots the live nested reservation
+// chain for Expand -> Unpivot -> Combine before terminal cleanup detaches it.
+func p10802CompositionReservationOwners(iterator TableRowIterator) string {
+	var parts []string
+	seenIterators := make(map[TableRowIterator]bool)
+	seenTokens := make(map[*retainedByteReservation]bool)
+	add := func(label string, token *retainedByteReservation) {
+		if token == nil || seenTokens[token] { return }
+		seenTokens[token] = true
+		parts = append(parts, fmt.Sprintf("%s={bytes:%d owner:%p}", label, token.Bytes(), token.Context()))
+	}
+	var visit func(string, TableRowIterator)
+	visit = func(label string, current TableRowIterator) {
+		if current == nil || seenIterators[current] { return }
+		seenIterators[current] = true
+		switch it := current.(type) {
+		case *validatingTableIterator:
+			add(label+".schema", it.indexReservation)
+			add(label+".pendingRow", it.pendingRowReservation)
+			add(label+".publishedRow", it.publishedRowReservation)
+			add(label+".returnedRow", it.returnedRowReservation)
+			visit(label+".inner", it.inner)
+		case *tableCombineIterator:
+			visit(label+".current", it.current)
+		case *unpivotTableIterator:
+			if it.workingSet != nil { add(label+".workingSet", it.workingSet.reservation) }
+			if it.outputWorkingSet != nil { add(label+".outputWorkingSet", it.outputWorkingSet.reservation) }
+			visit(label+".inner", it.inner)
+			visit(label+".pendingRowOwner", it.pendingRowOwner)
+		case *expandListColumnIterator:
+			if it.workingSet != nil { add(label+".workingSet", it.workingSet.reservation) }
+			visit(label+".inner", it.inner)
+			visit(label+".pendingRowOwner", it.pendingRowOwner)
+		case *deferredTableIterator:
+			visit(label+".inner", it.inner)
+		case *transformTableIterator:
+			if it.workingSet != nil { add(label+".workingSet", it.workingSet.reservation) }
+			visit(label+".inner", it.inner)
+		case *transformColumnsTableIterator:
+			if it.workingSet != nil { add(label+".workingSet", it.workingSet.reservation) }
+			add(label+".pendingResult", it.pendingResultReservation)
+			visit(label+".inner", it.inner)
+		}
+	}
+	visit("root", iterator)
+	return fmt.Sprintf("[%s]", strings.Join(parts, " "))
 }
