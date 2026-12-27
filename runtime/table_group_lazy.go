@@ -1531,18 +1531,13 @@ func (it *localGroupStreamingIterator) Close() error {
 	// A source handle present at the refund boundary is not enough to make
 	// the refund source-coupled: its Close may have completed successfully in
 	// this same attempt. Promote the history only when source ownership remains
-	// attached after the source cleanup attempt.
+	// attached after the source cleanup attempt. This applies equally when the
+	// refund was first discovered by Next and when Close discovered it: once
+	// both independent cleanup owners remain pending, the refund diagnostic
+	// must remain visible across source retries.
 	if reservationCleanupErr != nil && it.inner != nil {
 		it.reservationRecoveryDiagnosticRequired = true
-		// A refund failure becomes a direct-Close source-coupled diagnostic
-		// only when it was already published by Next (or completed-group
-		// publication) before this Close boundary. A refund first discovered
-		// by this explicit Close is an attempt-local sibling failure: retain
-		// both owners for retry, but do not replay the refund after that retry
-		// succeeds. Its durable history remains available to parent owners.
-		if wasCloseCallFromNext || it.terminalReservationErrFromGroupCompletion {
-			it.reservationSourceCloseHistoryRequired = true
-		}
+		it.reservationSourceCloseHistoryRequired = true
 	}
 	// Source-coupled refund history is a direct-Close diagnostic only while
 	// the source still owns unfinished cleanup. Once this attempt detaches the
