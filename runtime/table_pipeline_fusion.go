@@ -112,6 +112,12 @@ func tableIteratorLocalGroupFromDeferredPipeline(iterator TableRowIterator) (*lo
 			iterator = child.inner
 		case *filterProjectDistinctTableIterator:
 			iterator = child.inner
+		case *filterProjectTableIterator:
+			iterator = child.inner
+		case *filterTableIterator:
+			iterator = child.inner
+		case *projectFilterTableIterator:
+			iterator = child.inner
 		case *streamJoinIterator:
 			iterator = child.left
 		case *groupLazyIterator:
