@@ -5565,3 +5565,12 @@ P10-3888 one-shot reporting refinement:
 - Progress: 2/4 checkpoints (50%). Two targeted runtime corrections are committed; exact-HEAD execution and the LocalGroup recovery regression remain open.
 - Implementation commits: `c22fd0868709420d800a4d27f8798c6ca1fc9905`, `9c453b19e850b45904729e9f0597bb5a838aa959`, `e03a137388221c75b722ba4fff11259398d854ad`.
 - Validation: GitHub source review and commits only. CI ignored.
+
+
+## 2026-12-27 — P10-3939 follow-up: remove stale Equality Close snapshot
+
+- [x] Fixed the reported compile blocker in `localGroupStreamingIterator.Close`: removed the obsolete `equalityWasAttachedAtCloseStart` declaration. The current cleanup reconciliation intentionally determines completed Equality diagnostics after calling Equality Close, so the earlier entry-state snapshot is no longer read.
+- [ ] Re-run `go test ./runtime` and `go test ./... -json -timeout=300s` on this exact main HEAD; inspect for additional compile errors before interpreting behavioral failures. Ignore CI results.
+- Progress remains 2/4 implementation/acceptance checkpoints (50%); this is a compile-only correction and does not count as regression acceptance.
+- Fix commit: `456cdb6248693b397e93c96d78a8abd84ff09bda`.
+- Validation: GitHub source inspection only; no local Go test execution and no pass claimed. CI ignored.
