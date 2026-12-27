@@ -1,3 +1,14 @@
+#### P10-3956f0 — make the LocalGroup read-error replay regression assertion explicit
+
+- [x] **Regression assertion:** strengthened the existing P10-2327 test in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`: the first explicit Close must include the pending cleanup failure and must not repeat the source read failure already returned by Next.
+- [x] **Scope discipline:** extended the existing runtime test file; no new test file added.
+- [ ] **Validation:** run the focused P10-2327 test and LocalGroup EOF replay neighbors, then runtime/full suite. Confirm the EOF replay tests still retain their intended completed-Close diagnostics.
+- **Progress:** regression coverage 1/2 (50%); execution pending.
+- **Test commit:** `7358fe07b3c9eed48120e0536aeffa724671a658`.
+- **Validation:** no local Go test runner is available in this session; no test or gofmt pass is claimed. CI ignored.
+
+---
+
 #### P10-3956ef — classify LocalGroup replay using the stable descendant operation cause
 
 - **Context:** the prior P10-3956ee fix gated LocalGroup history replay on the public validator's `terminalErr`. In nested transparent/deferred pipelines, the stable source-read cause can remain discoverable on the descendant even if the outer validator has not populated its own terminal field.
