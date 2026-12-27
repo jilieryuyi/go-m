@@ -952,3 +952,6 @@ Inspection of the third supplied failure found a second stale-diagnostic path in
 Updated the closed-Next reservation branch to suppress both terminal and history refund errors whenever the retained token is gone and no release attempt remains pending. The durable refund history remains accessible through the parent-facing recovered-reservation diagnostic hook. The final-group/concurrent-source behavior remains covered by its existing lifecycle regression. No test file proliferation and no assertion weakening.
 
 Production commit: `b0f60b111cc5d0af471653c46facb39184ce6304`. P10-3881 is now 5/7 checkpoints (71%); gofmt and local test execution are still outstanding. CI remains ignored.
+
+
+P10-3881 test-strengthening follow-up: extended the existing `TestLocalGroupStreamingCloseRetriesActiveGroupRefund` in `runtime/table_group_streaming_refund_retry_test.go` to assert that, after the successful refund retry, the stale direct closed-Next error is gone while the recovered refund history remains available through `tableIteratorRecoveredReservationCloseDiagnostic`. This protects both sides of the contract: clean direct retry behavior and durable parent reconciliation history. Kept the regression in its existing test file. Commit: `4bc05e178e6f111c036e094e1ca5fc2cd99a9f3d`. Tests remain unexecuted in this integration.
