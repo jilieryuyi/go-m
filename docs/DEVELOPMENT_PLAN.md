@@ -1,3 +1,10 @@
+### P10-3832 follow-up — Remove fmt dependency from cleanup diagnostics (2026-12-27)
+
+- [x] Reconfirm the current `main` HEAD before editing: `8c1aa85358c44ffd6f1bd431066054b1d0525f5a`; re-fetch the existing explicit-close test and plan blobs before writes.
+- [x] Remove the diagnostic-only `fmt` import and both `fmt.Sprintf` wrappers in `TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures`. Pass the attempt number directly to the existing `t.Logf`-based owner snapshot closure, preserving before/after labels and attempt numbers. No runtime Close behavior changed; no new test file added. Test commit: `06a584d98779d85865d941e5b238d30b018a35c4`.
+- [ ] Synchronize local `main` to the latest remote commit, run `gofmt` on the modified test file, then rerun the focused repeated-close and transient-close tests before the broader runtime/full suite. GitHub source editing cannot execute Go compilation or tests; no pass is claimed.
+- Progress: 2/3 checkpoints (67%). The import dependency is eliminated in remote source; local formatting, compilation, and runtime behavior remain unverified.
+
 ### P10-3832 follow-up — Resolve repeated local fmt compile report (2026-12-27)
 
 - [x] Re-check the latest user-provided run: it still fails at compile time with two `undefined: fmt` references in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; there are no executed test failures in this run.
