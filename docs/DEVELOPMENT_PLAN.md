@@ -5098,3 +5098,7 @@ P10-3888 one-shot reporting refinement:
 - Progress: 6/8 source-level checkpoints (75%). Refund order and completed-child boundary corrected from the latest failure trace; behavior and compilation remain unverified.
 - Validation: GitHub source review/write only. No Go tests or gofmt executed. CI ignored; no pass claimed.
 - Source commits: `2301feee4f8958039825a47a0732a7590e92f89d`, `f31a10d8555eb76b2b40e5e208637fc826059bfc`, `88f070524ccb4e1c0f75224a2c56af6030f12ce9`, `3bed419de9787be633519c118ec6bd9eba787c5c`, `6e1fb066af92bfaf2e470258fc6d1a87be471f2f`, `a878e54832b1bf9f9b6626c18bccea6f53d4c6be`.
+
+- [x] Close the completed-diagnostic traversal gap for fused Filter/Project/Distinct owners: `tableIteratorHasComposedCloseDiagnostics` already classifies both fused iterator types as durable diagnostic owners, but `tableIteratorCompletedCloseDiagnostic` did not traverse their `closeErr`, nested Distinct `closeErr`, or child history. Added both cases so a parent retry can preserve a completed leaf Close diagnostic while reconciling the previous attempt handoff.
+- [ ] Re-run the focused Join/Distinct/Group retry tests. The duplicate cleanup-state probe panic still needs confirmation and may require a separate parent-handoff fix.
+- Source inspection and GitHub write only; no Go tests, compilation, or gofmt executed.
