@@ -1,3 +1,21 @@
+#### P10-3956e9 — publish semantic LocalGroup causes and preserve direct Join Close history
+
+- **Latest user-run full-suite result (2026-12-28):** still 244 failures. The latest retained cases are:
+  - `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`: LocalGroup's handoff is present, but the public Next result still contains only the generic cleanup marker; the stable source-read cause and semantic cleanup channel must be extracted before the fused owner returns.
+  - `TestJoinGroupPipelinePreservesProbeAndCleanupErrors`: the root validator has detached its child and explicit Close returns nil; capture LocalGroup's durable child Close diagnostics before detachment, separately from the read cause already returned by Next.
+  - `TestStreamJoinEOFCompletedProbeCloseFailureRemainsObservable`: direct `streamJoinIterator` callers must retain a completed probe Close diagnostic at explicit Close, even though a parent validator can suppress the same event after publishing it through Next.
+  - FillUp's earlier failure is no longer among the three retained diagnostics; this is not yet treated as a confirmed pass.
+- [x] **Production LocalGroup traversal:** add a production helper for following deferred/validating/fused wrappers; remove runtime dependence on the test-only diagnostic helper.
+- [x] **Fused Next publication:** when LocalGroup owns a cleanup handoff, include its semantic terminal cause and concrete child cleanup diagnostics alongside the cleanup-only marker.
+- [x] **Validator pre-detach capture:** snapshot LocalGroup's terminal and completed/pending child Close channels before the common Close path detaches the chain.
+- [x] **Direct Join replay:** stop marking completed preflight/cleanup-only EOF Close diagnostics as consumed inside streamJoin itself. The direct Join Close boundary retains its diagnostic; a parent validator applies its narrower duplicate-suppression rule.
+- [ ] Re-run the Group→Filter→Project→Distinct, Join→Group, direct StreamJoin EOF, and FillUp→Join focused tests against current main.
+- [ ] Verify source Next/Close call counts and byte accounting, then run runtime/full Go tests and gofmt.
+- **Progress:** 4/6 checkpoints complete (67%). Production commits: `68a29bb1`, `918d02b8`, `1c6014a1`, `a2950d6a`, `d1c19af3`, `c64a9ec8`.
+- **Validation:** no local Go checkout/test runner is available in this session. No Go test or gofmt pass is claimed. Latest user-provided full suite remains failed (244 cases); CI ignored.
+
+---
+
 #### P10-3956e8 — reconcile three ownership snapshots at the actual publication boundaries
 
 - **Latest user-run full-suite result (2026-12-28):** still 244 failures. The three retained failures now provide decisive ownership evidence:
