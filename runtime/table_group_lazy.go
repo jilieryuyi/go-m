@@ -1723,7 +1723,24 @@ func (it *localGroupStreamingIterator) Close() error {
 				)
 				completedChildDiagnostic = removeTableIteratorCleanupStateProbeError(completedChildDiagnostic)
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
-				childCleanupErr = errors.Join(childCleanupErr, it.pendingChildErr, childDiagnostic, stateErr, tableIteratorDeferredCleanupError{})
+				// A cleanup-state probe panic makes this entire boundary
+				// retryable, even when a composed child cached a Close diagnostic
+				// as completed during the just-finished Next-owned attempt. Capture
+				// only the completed-history delta created since Close entry so
+				// the next explicit retry can retire that attempt without erasing
+				// diagnostics that were already durable beforehand.
+				completedDuringAttempt := error(nil)
+				if stateErr != nil {
+					completedDuringAttempt = tableIteratorCompletedCloseDiagnostic(it.inner)
+					completedDuringAttempt = removeTableIteratorRetryAttemptCause(
+						completedDuringAttempt, priorCompletedChildDiagnostic,
+					)
+					completedDuringAttempt = removeTableIteratorCleanupStateProbeError(completedDuringAttempt)
+				}
+				childCleanupErr = errors.Join(
+					childCleanupErr, it.pendingChildErr, childDiagnostic,
+					completedDuringAttempt, stateErr, tableIteratorDeferredCleanupError{},
+				)
 				if preserveDescendantNextClose {
 					it.descendantNextCloseHandoffPublished = true
 				}
@@ -1792,6 +1809,19 @@ func (it *localGroupStreamingIterator) Close() error {
 					// failure into closeErr would make a successful retry report
 					// the stale error forever. Completed direct-leaf diagnostics
 					// are retained in the ownership-complete branch below.
+					// If cleanup-state inspection itself failed, a composed child
+					// may already have moved this attempt's Close error into its
+				// completed cache. Include only the new cache delta in the pending
+					// handoff; otherwise the successful retry cannot identify that
+					// diagnostic as belonging to the failed probe boundary.
+					if stateErr != nil && tableIteratorHasComposedCloseDiagnostics(it.inner) {
+						completedDuringAttempt := tableIteratorCompletedCloseDiagnostic(it.inner)
+						completedDuringAttempt = removeTableIteratorRetryAttemptCause(
+							completedDuringAttempt, priorCompletedChildDiagnostic,
+						)
+						completedDuringAttempt = removeTableIteratorCleanupStateProbeError(completedDuringAttempt)
+						cleanupAttemptErr = appendTableIteratorCloseError(cleanupAttemptErr, completedDuringAttempt)
+					}
 					childCleanupErr = errors.Join(childCleanupErr, cleanupAttemptErr)
 				} else {
 					// Ownership is complete. The earlier pending diagnostic belongs
