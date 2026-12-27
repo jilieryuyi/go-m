@@ -2247,6 +2247,38 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		}
 	}
 	// A fused Distinct child can already own the Next-triggered retry
+	// boundary. When its semantic descendant is LocalGroup, the source may
+	// have attempted Close while returning an independent read failure. That
+	// failure is not necessarily wrapped as cleanup-only, so the generic
+	// deferred-diagnostic probe below can miss the handoff. Preserve the
+	// descendant's attempt for the caller's explicit Close instead of
+	// traversing the fused Close chain again during this same Next unwind.
+	if err != nil {
+		var fusedInner TableRowIterator
+		switch child := it.inner.(type) {
+		case *filterThenProjectDistinctTableIterator:
+			fusedInner = child.inner
+		case *filterProjectDistinctTableIterator:
+			fusedInner = child.inner
+		}
+		if fusedInner != nil && hasLocalGroupNextCloseHandoff(fusedInner) {
+			pending, stateErr := tableIteratorCleanupPendingSafely(fusedInner)
+			if pending || stateErr != nil {
+				it.skipChildCloseOnce = true
+				it.closeAttemptedFromNext = true
+				it.pendingChildErr = appendTableIteratorCloseError(
+					it.pendingChildErr,
+					tableIteratorPendingCloseDiagnostic(fusedInner),
+				)
+				it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, stateErr)
+				if it.pendingChildErr == nil {
+					it.pendingChildErr = tableIteratorDeferredCleanupError{}
+				}
+				return err
+			}
+		}
+	}
+	// A fused Distinct child can already own the Next-triggered retry
 	// boundary. Do not call its Close again from this validator's finish:
 	// that would consume the fused handoff inside the same Next stack and
 	// either hide the concrete attempt error or advance the source twice.
