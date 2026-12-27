@@ -1,3 +1,15 @@
+#### P10-3956f4 — let the fused retry pass through the LocalGroup validator handoff
+
+- [x] **New root cause from P10-2327 trace:** after the first explicit Close, the fused iterator still owns the LocalGroup handoff. The nested-validator heuristic could treat a validator between the deferred adapter and LocalGroup as a second independent handoff, consuming another public Close boundary before the retained source was retried.
+- [x] **Production fix:** when the deferred pipeline resolves to a LocalGroup that still owns the Next-close handoff, treat that semantic marker as authoritative and do not preserve the intermediate validator's duplicate one-shot boundary. The next explicit Close can clear the chain and reach the source retry.
+- [x] **Regression coverage:** reuse the existing P10-2327 test, which asserts the first Close does not retry the source and the second Close succeeds with exactly two source Close calls.
+- [ ] **Validation:** rerun focused P10-2327 and LocalGroup/StreamJoin EOF retry tests, then runtime/full suite.
+- **Progress:** implementation 2/3 (67%); validation pending.
+- **Production commit:** `b1ac2c4f40918d0142a1919cb95a9dfe75c55c2a`.
+- **Validation:** no local Go test runner is available in this session; no test or gofmt pass is claimed. CI ignored.
+
+---
+
 #### P10-3956f3 — preserve pending LocalGroup handoffs without completed-close suppression
 
 - [x] **Follow-up review:** the generic completed-close branch also set `completedCloseOnlyReportedToClose` when a LocalGroup handoff existed but was still pending. That incorrectly classified a retryable handoff as a consumed completed event.
