@@ -1,3 +1,15 @@
+## Continuation checkpoint — 2026-12-27 (preserve completed retry causes)
+
+- [x] Reconciled the 241-failure report: two newly surfaced Group/LocalGroup history regressions and the existing Join/Distinct leaf-diagnostic regression share a dangerous reconciliation step.
+- [x] LocalGroup no longer removes its entire prior `pendingChildErr` aggregate from a child's completed diagnostic cache after retry. That aggregate may combine a permanent leaf Close cause with retryable reservation/probe failures; subtracting it wholesale erased the permanent cause. Only the child's own attempt snapshot and cleanup-state probe causes are excluded. Commit: `c147a97eb137764a340d442d9a0e676dff366f31`.
+- [x] GroupLazy's completed diagnostic channel is authoritative when it reconciles a failed first Close with a separately failing completing retry. LocalGroup now avoids filtering that GroupLazy-owned history through the pre-retry attempt snapshot. Commit: `4fea54e0f99076f3ae1596f03b307abdb3bda783`.
+- [ ] Re-run `TestGroupCloseRetainsEarlierDiagnosticWhenRetryCompletesWithError/local_streaming_with_GroupLazy_child`: both first and final cleanup errors must remain discoverable.
+- [ ] Re-run `TestGroupCloseCachesChildRetryDiagnosticAcrossReservationRecovery`: preserve first child history and final retry diagnostic, but do not replay the repaired reservation refund failure.
+- [ ] Re-run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`: stable leaf cause must survive refund recovery; owner bytes must return to zero and source Close must remain exactly once.
+- [ ] Re-run the earlier LocalGroup Equality/source retry regressions, adjacent Group/Join/Distinct cleanup tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. CI ignored.
+- Status: code changes committed; no local Go compiler/test runner available in this editing session. No test pass claimed.
+- Progress: P10-3938 remains 7/8 (88%); exact-current-main validation remains open.
+
 ## Continuation checkpoint — 2026-12-27 (completed-history accessor boundary)
 
 - [x] Repeated 244-failure report still identifies the same three regressions; previous changes did not pass acceptance.
