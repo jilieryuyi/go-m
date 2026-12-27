@@ -1835,3 +1835,11 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - **Verification remains pending:** source/test changes committed through GitHub; no local Go runtime or `gofmt` available in this session. The user's 252-failure result predates this root-cause fix. Do not mark the focused or full suite passed until the latest main is tested.
 - **Progress:** first-Close channel classification fix committed; successful-retry history preservation fix committed; helper regression expanded (unexecuted); Join → Distinct → Group end-to-end regression unexecuted; Filter → Group follow-up pending; StreamJoin identity follow-up pending; exact-head local verification 0/1. CI ignored.
 - **Current main at this update:** `2b8801732de9d664a7c0f99787eb7de2c40694e0`.
+
+
+## 2026-12-28 — P10-3962: Filter → LocalGroup Close-error propagation coverage
+
+- [x] **P10-3962t / Integration regression added.** Extended the existing `runtime/table_group_local_streaming_close_error_test.go` (no new test file) with `TestLocalStreamingGroupPropagatesFilteredSourceCloseFailure`. The fixture composes LazyTable → SelectRowsLazy(Filter) → GroupLocalStreaming and checks both caller paths: explicit Close after the first group row, and EOF Next that triggers upstream Close. Both require the original source Close cause to remain reachable and the leaf source Close count to remain exactly one.
+- [ ] **Production behavior / execution pending.** This is targeted regression coverage, not a claim that a propagation defect is fixed. The current GitHub-only environment cannot run Go tests or gofmt; inspect/execute the focused test on the exact main HEAD before making a production change.
+- **Progress:** completed/pending retry-channel classification committed; clean-retry completed leaf-history preservation committed; mixed-error helper regression expanded; Filter → LocalGroup propagation integration coverage added (unexecuted); StreamJoin initialization identity follow-up pending; focused and full Go verification pending. CI ignored.
+- **Current main at this update:** `b356ac10b1a0a6ae64561388189e2b7fce257c53`.
