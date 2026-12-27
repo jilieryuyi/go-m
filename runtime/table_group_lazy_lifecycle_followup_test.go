@@ -868,13 +868,20 @@ func TestLocalGroupRecoveredRefundRemainsDiagnosticUntilSourceCleanupCompletes(t
 	if iterator.inner != source || iterator.retainedReservation != reservation {
 		t.Fatal("first Close lost independently retryable cleanup owners")
 	}
+	if !iterator.reservationSourceCloseHistoryRequired || iterator.reservationReleaseHistoryErr == nil {
+		t.Fatalf("first Close did not classify the overlapping source/refund failure: sourceHistoryRequired=%t history=%v sourceAttached=%t pendingChildErr=%v",
+			iterator.reservationSourceCloseHistoryRequired, iterator.reservationReleaseHistoryErr,
+			iterator.inner != nil, iterator.pendingChildErr)
+	}
 	if err := ctx.consumeBytes(24); err != nil {
 		t.Fatalf("restore reservation ledger: %v", err)
 	}
 
 	secondErr := iterator.Close()
 	if !errors.Is(secondErr, sourceErr) || !errors.Is(secondErr, ErrTableRetainedResourceCleanup) {
-		t.Fatalf("second Close=%v, want current source failure and source-coupled refund history", secondErr)
+		t.Fatalf("second Close=%v, want current source failure and source-coupled refund history (sourceHistoryRequired=%t sourceAttached=%t retainedReservation=%p history=%v pendingChildErr=%v closeErr=%v)",
+			secondErr, iterator.reservationSourceCloseHistoryRequired, iterator.inner != nil,
+			iterator.retainedReservation, iterator.reservationReleaseHistoryErr, iterator.pendingChildErr, iterator.closeErr)
 	}
 	if iterator.inner != source || iterator.retainedReservation != nil || reservation.Bytes() != 0 {
 		t.Fatal("second Close did not independently recover the reservation while retaining source ownership")
