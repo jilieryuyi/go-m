@@ -5912,3 +5912,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Investigate `TestGroupCloseRetriesNestedEqualityAndGroupReservationIndependently`: third Close successfully releases the 64-byte token (observed balance 64->0) but still returns its prior diagnostic. Do not suppress this history until its exact owning marker/channel is identified; completed Equality diagnostics and independent reservation recovery must remain separate.
 - Status: two targeted source/test changes committed; Group reservation historical-diagnostic reconciliation remains unresolved. P10-3938 remains 7/8 (88%).
 - Validation: GitHub source inspection only; no gofmt, compiler, Go tests, race, or vet ran. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3938: remove misplaced LocalGroup cursor cleanup from GroupLazy Close
+
+- [x] Fixed the current-main compile blocker in `groupLazyIterator.Close`: removed the trailing `it.done` / `aggregationIndex` / `completedAggregationIndex` reset. Those fields and the terminal aggregation cursor belong to `localGroupStreamingIterator`, not `groupLazyIterator`; the misplaced block was an invalid cross-operator copy. Commit: `da909438`.
+- [x] Re-checked the reported unused `priorDiagnostic` against current `main`. The obsolete LocalGroup snapshot reported earlier was already removed in commit `e6f19433`; the remaining `priorDiagnostic` in `localGroupStreamingIterator.Close` is used by the direct-leaf retry branch and must remain. No speculative deletion made.
+- [ ] Re-run `go test ./... -json -timeout=300s` from a checkout synchronized to current `main`; capture whether compilation now proceeds and address the next actual local failure. CI results remain excluded.
+- [ ] Run focused GroupLazy/LocalGroup close-retry tests, then `go test ./runtime`, and finally the full local suite. Keep related regression tests in their existing runtime test files; no new test file is needed for this structural compile fix.
+- Status: reported GroupLazy compile blocker fixed on `main`; current-main source confirms the earlier unused-local fix is present. Compilation and runtime verification are still pending.
+- Progress: P10-3938 remains 7/8 (88%) pending exact-HEAD local verification and remaining Join/Group retry regressions.
+- Validation: GitHub source inspection and direct `main` commit only. No local Go compiler or tests were executed in this session. CI ignored; no test pass claimed.
