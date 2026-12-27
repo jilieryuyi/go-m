@@ -3495,7 +3495,12 @@ func (it *validatingTableIterator) Close() error {
 			// The child has now relinquished its ownership. Reconcile the
 			// attempt that was pending at Close entry before preserving the
 			// completing retry's independent Close diagnostic.
-			it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorPendingDiagnostic)
+			// The prior public handoff can contain both a retryable refund
+			// failure and a completed leaf Close diagnostic. Only the child's
+			// attempt-local snapshot is eligible for retirement here; removing
+			// the full handoff would erase the stable leaf cause when the refund
+			// succeeds on this retry.
+			it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPendingAttemptDiagnostic)
 			it.closeErr = removeTableIteratorCleanupStateProbeError(it.closeErr)
 		}
 		// A synthetic nil-but-pending marker belongs to the failed attempt,
@@ -6868,6 +6873,29 @@ func releaseOwnedTableIteratorRow(iterator TableRowIterator) error {
 		return nil
 	}
 	return owner.releasePublishedRowReservation()
+}
+
+// deferredTableIterator forwards row ownership operations to the iterator it
+// opened. Keeping this boundary transparent lets retaining parents adopt the
+// validator's published-row token instead of double-charging the same row.
+func (it *deferredTableIterator) adoptPublishedRowReservation(ctx *EvaluationContext, requiredBytes int64) (*retainedByteReservation, bool, error) {
+	if it == nil || it.inner == nil {
+		return nil, false, nil
+	}
+	owner, ok := it.inner.(interface {
+		adoptPublishedRowReservation(*EvaluationContext, int64) (*retainedByteReservation, bool, error)
+	})
+	if !ok {
+		return nil, false, nil
+	}
+	return owner.adoptPublishedRowReservation(ctx, requiredBytes)
+}
+
+func (it *deferredTableIterator) releasePublishedRowReservation() error {
+	if it == nil || it.inner == nil {
+		return nil
+	}
+	return releaseOwnedTableIteratorRow(it.inner)
 }
 
 // releaseTableIteratorTransientCaches drops per-iterator lookup caches after
