@@ -137,7 +137,9 @@ func TestStreamJoinInitializationErrorIsStable(t *testing.T) {
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
 	})
 	if err != nil { t.Fatal(err) }
+	factoryCalls := 0
 	right, err := NewLazyTable([]TableColumn{{Name: "key"}}, func() (TableRowIterator, error) {
+		factoryCalls++
 		return nil, want
 	})
 	if err != nil { t.Fatal(err) }
@@ -150,6 +152,9 @@ func TestStreamJoinInitializationErrorIsStable(t *testing.T) {
 		if _, _, got := iterator.Next(NewEvaluationContext()); got != want {
 			t.Fatalf("Next attempt %d error = %v; want cached %v", attempt+1, got, want)
 		}
+	}
+	if factoryCalls != 1 {
+		t.Fatalf("right source factory calls = %d; want exactly one after terminal failure replay", factoryCalls)
 	}
 }
 
