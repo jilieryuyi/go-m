@@ -7327,3 +7327,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] **P10-3940i / Re-run against the latest diagnostic commits.** The supplied output does not contain either diagnostic payload added in commits `d2247621` (ExpandTable cursor state) and `0a81e146` (NestedJoin field-by-field checks). The test output therefore cannot yet establish the current iterator state or field-level predicate. Confirm the local checkout includes the latest `main` before drawing further conclusions.
 - [ ] **P10-3940l / Fix the first confirmed production boundary.** Still pending; do not change structural assignability or reservation ownership based only on the generic `M value type mismatch`.
 - **Current conclusion:** both nested-list cases fail on the ExpandTable stage's first Next; the NestedJoin optional/nullable case fails during expansion after its nested table passes its preceding conformance checks. Production code remains unchanged in this checkpoint; no local Go test or gofmt run is claimed. CI results ignored.
+
+
+### 2026-12-28 follow-up — static trace of the ExpandTable publication boundary
+
+- [x] Re-read the current ExpandTable iterator path from source acquisition through nested cursor advancement, output-record construction, and outer validating-wrapper normalization.
+- [x] Confirmed the intended optional/nullable handling in the expansion builder: a missing declared-optional nested field is omitted; a present null optional field is also omitted so the output table boundary can synthesize null under its optional schema; a required nullable field remains present with null. The output schema copies each selected field's declared type and optional flag.
+- [x] Confirmed the two reservation reproducers use a generated List value inside an untyped nested-table column; the ExpandTable output column is any, and the shared type matcher accepts any valid runtime Value. This makes a blanket change to valueMatchesType unjustified.
+- [ ] **P10-3940i / Obtain and classify the full focused diagnostic output.** The current supplied failures still omit the helper's cursor/ExpandTable state and the NestedJoin fieldChecks/rowChecks; static inspection alone cannot establish whether the mismatch originates in the nested validator, lazy field force, output-record validation, or a cursor boundary.
+- [ ] **P10-3940l / Apply the narrow production fix and verify focused regressions.** No production change made: the source path has plausible ownership and validation boundaries, but no specific incorrect branch is proven by the available report.
+- **Validation:** no local Go test runner or gofmt execution in this session; no pass is claimed. CI results remain intentionally ignored.
