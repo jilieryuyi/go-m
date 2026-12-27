@@ -59,6 +59,9 @@ func TestGroupLocalCloseRetainsReservationAfterRefundFailure(t *testing.T) {
 	if iterator.retainedReservation != nil {
 		t.Fatal("successful retry did not clear the released reservation")
 	}
+	if !iterator.reservationDirectCloseHistoryRequired {
+		t.Fatal("recovered direct-Close refund lost its stable diagnostic requirement")
+	}
 	if source.closeCalls != 1 {
 		t.Fatalf("upstream Close calls after retry = %d, want still 1", source.closeCalls)
 	}
@@ -891,6 +894,9 @@ func TestGroupClearActiveGroupRetainsReservationAfterRefundFailure(t *testing.T)
 		source.closeCalls != 1 || context.BytesConsumed() != 0 {
 		t.Fatalf("retry state: reservation=%p bytes=%d source calls=%d consumed=%d",
 			iterator.retainedReservation, reservation.Bytes(), source.closeCalls, context.BytesConsumed())
+	}
+	if !iterator.reservationGroupCompletionHistoryRequired {
+		t.Fatal("recovered unpublished-group refund lost its closed-Next diagnostic requirement")
 	}
 	// The deferred terminal refund failure is independent from the Close
 	// retry diagnostic and must remain visible through the post-close Next API.
