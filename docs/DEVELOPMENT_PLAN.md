@@ -1,3 +1,13 @@
+### 2026-12-28 follow-up — fix NestedJoin optional restoration compile regression
+
+- [x] **P10-3953t / Fix short-declaration scope in optional-row restoration.** `nestedJoinRowsRestoreOptionalAbsence` referenced `err` outside the block where it was declared. Capture `RecordValue(kept...)` into a new local `restoredRow, err :=` and assign the result only after successful construction. This resolves the reported three undefined-identifier compiler errors.
+- [ ] **P10-3953u / Re-run focused and broad Go validation.** Compile and run the four focused NestedJoin/StreamJoin regressions, then `go test ./runtime` and `go test ./... -json -timeout=300s`; ignore CI.
+- **Progress:** 1/2 items complete (50%); test validation remains open.
+- **Commit:** `adcc5fa6f7ceddb44151edfa2617379469bc4e86`.
+- **Validation:** Source fix committed directly to `main`. No local Go execution is available in this session; the reported compile error is corrected in source but a successful build is not yet claimed. CI ignored.
+
+---
+
 ### 2026-12-28 follow-up — lazy NestedJoin payloads and stable StreamJoin replay
 
 - [x] **P10-3953o / Preserve lazy non-key right payloads in NestedJoin.** The execution-only right snapshot schema now clears all structural types, because even one typed key column makes generic lazy-row normalization materialize every field. NestedJoin validates original right key types explicitly after materialization, forcing only the key fields; non-key payload thunks remain deferred.
