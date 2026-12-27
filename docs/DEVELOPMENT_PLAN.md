@@ -1,3 +1,14 @@
+## Continuation checkpoint — 2026-12-27 (reconcile GroupIncremental budget report with latest main)
+
+- [x] Re-read the supplied local report: the latest retained failure included `TestGroupIncrementalAccumulatorGrowthBudgetFailureClosesSource`; the run reported 246 failures overall. CI output is excluded.
+- [x] Verify the reported run predates the current remote `main` tip: the supplied report was around 2026-12-27 11:01 UTC, while current main includes commits through `4648b5a7f91b824a2fa077b26af24b8956b230a3` at 11:14 UTC. Therefore the report is not evidence about the current tree.
+- [x] Confirm the regression already resides in the existing `runtime/table_group_budget_test.go`; retain it there and do not create another test file.
+- [x] Trace the current implementation's relevant accounting path in `runtime/table_group_accumulator.go`: accumulator growth is reserved by the delta after Add, failed growth returns through the source-iterator Close defer, and the working-set defer releases temporary reservations. The expected source-close and budget invariants are already asserted by the colocated test.
+- [ ] Obtain the exact focused output against current `main` (including `git rev-parse HEAD` and `git status --short`) before changing runtime behavior; do not infer that the earlier failure persists after the later main commits.
+- [ ] If the focused test still fails on current main, inspect its exact assertion/output and make the smallest owner-side correction; extend `runtime/table_group_budget_test.go` only if a distinct regression is needed.
+- [ ] Run the focused GroupIncremental budget/cleanup tests, adjacent Group accumulator tests, `go test ./runtime`, and local `go test ./... -json -timeout=300s`. CI results remain ignored. No Go test is claimed to pass in this checkpoint.
+- Progress: 4/7 checkpoints (57%); current-main/source audit complete, exact current-tree local reproduction and any required correction remain pending.
+
 ## Continuation checkpoint — 2026-12-27 (GroupIncremental budget and LocalGroup retry regressions)
 
 - [x] Correct the retained-byte statistics classification for incremental accumulator ownership metadata: reserve it atomically with accumulator state, but report it under `GroupAccumulatorBytes` rather than inflating `GroupRetainedBytes`. The group descriptor estimate already includes per-aggregation descriptor storage.
