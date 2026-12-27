@@ -5596,3 +5596,13 @@ P10-3888 one-shot reporting refinement:
 - Progress: two LocalGroup provenance corrections committed; Join-Distinct-Group retry reconciliation and execution-based acceptance remain open.
 - Implementation commit: `559ec017da3f9ee8cda5fe7c3c522c681feb0d0a`.
 - Validation: GitHub source inspection only; local Go test execution unavailable in this session.
+
+
+## 2026-12-27 — P10-3938 follow-up: keep Join child retry attempts out of completed history
+
+- [x] Fixed the Join ownership boundary that snapshotted `tableIteratorCompletedCloseDiagnostic(it.left)` while the child still reported pending cleanup. The completed view is now reconciled against the child's pending-attempt channel and synthetic cleanup-state probe errors are filtered before caching.
+- [x] Reused the supplied `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` regression; its existing assertions still require the second Close to return only the completing retry diagnostic and require exactly two source Close/probe calls.
+- [ ] Execute all three supplied regressions plus adjacent Join/Distinct/Group cleanup retry tests on this exact main HEAD; then run `go test ./runtime` and the full `go test ./... -json -timeout=300s` suite. Ignore CI; no pass claimed until actual local execution.
+- Progress: three source corrections committed for the current failure cluster; execution-based acceptance remains open.
+- Implementation commit: `43c475d342b6b9b0149c060724dc607ceeb856b2`.
+- Validation: source-level GitHub inspection only; no Go test execution in this session.
