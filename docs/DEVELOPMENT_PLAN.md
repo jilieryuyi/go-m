@@ -1,3 +1,15 @@
+### P10-3904 — Recover composed Join/Distinct/LocalGroup refunds after independent leaf retry (2026-12-27)
+
+- [x] Reconcile the new `TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently` failure: the pipeline retains eight distinct reservation tokens totaling 1266 bytes across the root validator, LocalGroup, Distinct, Join, and the left-source validator.
+- [x] Confirm the injected failure is deliberate: the test removes the complete aggregate byte balance while leaving every token live, retries the leaf Close independently, then restores the exact ledger balance before the final Close.
+- [x] Trace the ownership sequence in current main: Join retains its left validator while the owned probe-row refund is pending; LocalGroup retains Distinct while child cleanup remains pending; validating wrappers keep their index/published-row tokens reachable when refunds fail.
+- [x] Add release-observer logging around the post-repair Close in the existing `runtime/table_join_distinct_group_budget_transfer_test.go` regression. It records token identity, owner context, requested bytes, and atomic before/after balance so the next local run can identify the first unexpected refund failure without adding another test file.
+- [ ] Use the release trace and exact tested HEAD to identify and fix the first token whose refund still fails after the ledger is restored. Preserve independent child-Close progress and do not retry a completed leaf.
+- [ ] Run the focused Join/Distinct/Group retry test, related reservation-transfer tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 4/6 checkpoints (67%); regression diagnosis and targeted release instrumentation committed. Production fix and exact-HEAD Go validation remain pending; no passing result claimed. CI ignored.
+- Failure evidence: after the first Close, 1266 bytes of live tokens remain reachable while context balance is zero; after the second Close, the leaf source has completed but parent cleanup still awaits refunds; after restoring the aggregate ledger, the third Close still reports schema-index/published-row release failures. The current log does not identify the first failing token, so no speculative production change is made.
+- Instrumentation commit: `d51231443482abc9905ba70cf1b80e8782cf23c5`.
+
 ### P10-3903 — Preserve Group child cleanup diagnostics after successful retry (2026-12-27)
 
 - [x] Reconcile `TestGroupLazyCloseDeduplicatesRepeatedChildDiagnostics`: GroupLazy retained the child while cleanup was pending, but discarded the last published attempt diagnostic when a later Close completed successfully.
