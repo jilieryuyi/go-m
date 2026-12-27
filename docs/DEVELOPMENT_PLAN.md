@@ -6133,8 +6133,10 @@ P10-3888 one-shot reporting refinement:
 ## 2026-12-27 — P10-3938: prevent pending Join child diagnostics from becoming durable
 
 - [x] Corrected a Join retry promotion boundary. Join previously queried the child's completed-diagnostic channel after Close even when the child remained pending; a wrapper could have copied the in-flight leaf failure and cleanup-state probe into that channel during the same attempt. Join now snapshots completed diagnostics before Close and, while the child remains attached/pending, imports only that pre-attempt history. A completing retry still reads the child's post-Close completed channel.
-- [x] Narrowed the Group structural aggregation regression to its stated contract: it verifies that GroupIncremental preserves the declared nested table schema, so its accumulator now returns an empty table with that schema. This avoids conflating schema propagation with nested row-value validation, which has separate coverage in the value-type tests.
 - [ ] Re-run GroupIncremental structural aggregation, memory-shrinkage, and Join→Distinct→Group cleanup-state-probe regressions on exact current main.
 - [ ] Confirm the new type-check scratch reservations refund on both success and error paths; then run gofmt, go test ./runtime, and go test ./... -json -timeout=300s locally. CI ignored.
 - Status: code and plan committed; no local Go test evidence is available in this environment. No pass is claimed.
 - Progress remains P10-3938 7/8 (88%) pending exact-head validation.
+
+
+- [x] Reverted the temporary empty-table fixture experiment. The structural aggregation regression keeps a populated nested row: it is expected to conform to record{value: number}, and weakening it to an empty table would hide a real nested-value validation defect. The remaining M type mismatch is still open and needs an isolated reproducer.
