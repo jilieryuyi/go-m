@@ -5460,3 +5460,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run gofmt and focused/full Go tests locally when an execution environment is available. CI ignored as requested.
 - P10-3938 remains 7/8 (88%). This batch makes two targeted cleanup-diagnostic corrections; it is not accepted until all three reported regressions and full local validation pass.
 - Validation in this turn: source-level inspection only; no Go tests or gofmt executed.
+
+
+## 2026-12-27 — P10-3938: preserve durable leaf diagnostics across reservation retry
+
+- [x] Traced the reported `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` failure through StreamJoin → LocalGroup. The first failed cleanup handoff can contain both the durable source Close error (already cached by StreamJoin) and a retryable sibling refund error. LocalGroup's reconciliation previously removed the entire prior handoff from the child's completed-diagnostic channel, accidentally deleting the stable source Close error when the refund later succeeded.
+- [x] Narrowed reconciliation: remove only the descendant's attempt-local snapshot from its completed-diagnostic channel; continue removing the complete prior handoff from the LocalGroup parent cache. This preserves completed leaf Close history while clearing transient retry/probe failures.
+- [ ] Re-run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` and `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` on this exact main HEAD. Verify the former returns the stable source error after refund recovery and the latter excludes the transient probe panic.
+- [ ] Re-run `TestValidatingIteratorClosePreservesIndependentRowReleaseErrors`; current main already labels both published-row and pending-row refund paths, but the supplied failure predates that implementation and must be confirmed against the synchronized checkout.
+- [ ] Run focused runtime tests, gofmt, full tests, race, and vet when a local Go environment is available. CI ignored as requested.
+- P10-3938 remains 7/8 (88%) pending execution-based acceptance. This is a source-level targeted fix, not a claimed test pass.
+- Validation: inspected current-main source and traced diagnostic ownership; no Go tests or gofmt executed in this turn.
