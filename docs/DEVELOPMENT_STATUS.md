@@ -1037,3 +1037,10 @@ P10-3888 retry-reporting refinement: source-coupled refund history must be repor
 - Fixed three diagnostic ownership gaps found in local regressions: completed-group refund history was being deduplicated against a broader retained-resource sentinel; closed Next discarded history despite a current refund diagnostic; and a source-coupled refund recovered on the same retry that completed a previously pending child was hidden from direct Close.
 - The completed-group cause now has an explicit durable marker, and its original contextual error is joined without collapsing it into the generic refund classification. The source-coupled history is returned on the retry boundary when that boundary also resolves the previously pending child.
 - No assertions weakened and no test files added. Local execution remains pending; CI ignored.
+
+
+## 2026-12-27 — P10-3894: In-place completed-group refund recovery
+
+- A second recovery route exists besides explicit Close: clearActiveGroup can complete a previously failed refund and move its published terminal error into reservation history. That shared transition previously omitted the durable closed-Next history marker.
+- Set the marker in completeGroupReservationRefund so both in-place and Close-driven recovery retain the same completed-group diagnostic ownership.
+- Static review only; local Go tests remain pending. CI ignored; no pass claimed.

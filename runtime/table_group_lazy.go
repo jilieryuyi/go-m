@@ -858,6 +858,11 @@ func (it *localGroupStreamingIterator) completeGroupReservationRefund() {
 		it.reservationReleaseHistoryErr = appendTableIteratorCloseError(
 			it.reservationReleaseHistoryErr, it.terminalReservationErr,
 		)
+		// This refund was already published as a completed-group Next
+		// diagnostic. If clearActiveGroup itself later completes the retry,
+		// closed Next must retain that history just as it does when Close
+		// recovers the same reservation.
+		it.reservationGroupCompletionHistoryRequired = true
 	}
 	it.terminalReservationErr = nil
 	it.terminalReservationErrFromGroupCompletion = false

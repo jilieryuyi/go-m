@@ -5134,3 +5134,9 @@ P10-3888 test refinement: strengthened the new refund recovery regression to ass
 - Added durable closed-Next ownership for completed-group refund history after successful token recovery, while preserving current-plus-historical refund diagnostics and keeping unrelated recovered refund history parent-facing.
 - Adjusted source-coupled recovery reporting so a retry that completes both a previously pending child and the refund still reports the refund history, but does not replay the resolved child failure.
 - P10-3893: 3/4 checkpoints; local Go verification pending. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3894: In-place completed-group refund recovery
+
+- Unified closed-Next history retention across both refund recovery paths by setting the durable marker in completeGroupReservationRefund, where a previously published completed-group error is moved into reservation history.
+- P10-3894: 2/3 checkpoints; local verification pending. CI ignored; no pass claimed.

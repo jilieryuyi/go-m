@@ -2068,3 +2068,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run the three reported regressions, adjacent LocalGroup cleanup tests, gofmt, and full local Go tests. Ignore CI.
 - Static follow-up: verified the durable history marker, closed-Next retention predicate, non-deduplicating contextual join, and resolved-child retry condition on the committed source.
 - Progress: 3/4 checkpoints; code and plan committed, local verification pending. No test pass claimed.
+
+
+### P10-3894 — Preserve group-completion history on in-place refund recovery (2026-12-27)
+
+- [x] Audit every transition that moves a published completed-group refund error from terminal state into reservation history.
+- [x] Set the durable closed-Next history marker in the shared completion helper, not only in the explicit Close recovery path.
+- [ ] Run the LocalGroup refund-recovery regressions, adjacent runtime tests, gofmt, and full local Go tests. Ignore CI.
+- Progress: 2/3 checkpoints; static transition fix committed, local verification pending. No test pass claimed.
