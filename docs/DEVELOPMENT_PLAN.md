@@ -4726,3 +4726,16 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run adjacent Join/Distinct/Group cleanup tests, go test ./runtime, and full local go test ./... -json -timeout=300s; ignore CI.
 - Progress: 3/5 checkpoints (60%); implementation committed, local formatting and tests pending. No test pass claimed.
 - Implementation commits: f480a6f5eae65c3c45dd7def8365fbcc202938f2, 180d15556da32d35fba78d301277c262112aca75.
+
+### P10-3918 — Reconcile the remaining composed cleanup retry regression (2026-12-27)
+
+- [x] Confirm current `main` contains P10-3917's owner-local attempt snapshot additions for validating iterator row/index refunds, Join cleanup refunds, and LocalGroup reservation refunds.
+- [x] Confirm the latest plan and implementation commits are present on `main`: plan `9b15da27ab27a87a385f876c134d547d6d59b3d1`, implementation `180d15556da32d35fba78d301277c262112aca75`.
+- [ ] Reconcile the latest supplied local failure (289 failing tests; retained failure includes `TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently`) against the exact current `main` test output. Identify the first failing assertion and its complete diagnostic rather than inferring from the aggregate count.
+- [ ] Audit the attempt-only snapshot against every owner in the failing Join → Distinct → LocalGroup chain, including transparent adapters and each owner's local retryable refund/Close fields. Change production behavior only when the failing trace demonstrates a missing or incorrectly reconciled cause.
+- [ ] Add or extend regression coverage in the existing runtime iterator/Join/Group lifecycle test file(s); do not create a new test file for the same module and do not weaken assertions.
+- [ ] Run gofmt, the exact focused regressions, adjacent Join/Distinct/Group cleanup tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI results.
+- Progress: 2/6 checkpoints (33%); current-main state confirmed and investigation scoped, but the precise remaining failing assertion and local verification are still pending. No test pass claimed.
+- Baseline implementation commits: `f480a6f5eae65c3c45dd7def8365fbcc202938f2`, `180d15556da32d35fba78d301277c262112aca75`.
+- Baseline plan commit: `9b15da27ab27a87a385f876c134d547d6d59b3d1`.
+- Constraint: CI results are explicitly excluded from acceptance evidence.
