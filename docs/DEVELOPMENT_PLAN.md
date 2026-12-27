@@ -5229,3 +5229,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Attribute the remaining composition budget (1312 bytes at EOF, versus 96 retained schema bytes) to concrete owners, then implement and locally verify the production fix.
 - Progress remains 7/8 (88%); this is diagnostic progress only. No production behavior changed and no local Go test/gofmt execution is claimed. CI ignored.
 - Diagnostic commit: `9bf366983f47385c2e488f8dc61a568db2f6ed18`.
+
+
+## 2026-12-27 — P10-3938 follow-up: classify known materialized leaf in owner trace
+
+- [x] Inspect the live owner-trace traversal used by the Expand → Unpivot → Combine regression. Its default branch treated the materialized `sliceTableIterator` leaf as opaque even though that leaf retains no EvaluationContext reservation token.
+- [x] Classify `sliceTableIterator` explicitly as a known reservation-free leaf in the existing `runtime/table_pipeline_resource_composition_test.go`; keep genuinely unknown adapters visible through the `untrackedIterator` diagnostic.
+- [ ] Re-run the Expand → Unpivot → Combine EOF/Close regression and inspect any remaining `untrackedIterator` entries and token deltas. This diagnostic-only correction does not establish that the 1312-byte EOF residue is fixed.
+- [ ] Trace any remaining live token to its concrete owner, fix only that owner/detach boundary, then run focused composition and Join budget regressions, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`.
+- Validation: GitHub source inspection and test-diagnostic edit only. No local Go runner is available in this session; no Go test or gofmt pass is claimed. CI results ignored.
+- Progress: 1/4 checkpoints (25%) for this diagnostic follow-up; production leak remains open and unverified.
+- Test diagnostic commit: `554958d5a08b823a509243da6874f50f0aef54fa`.
