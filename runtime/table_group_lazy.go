@@ -1346,12 +1346,10 @@ func (it *localGroupStreamingIterator) Close() error {
 	// also completes below; later idempotent Close calls must not replay it.
 	sourceWasAttachedAtCloseStart := it.inner != nil
 	sourceRefundHistoryAtCloseStart := it.reservationSourceCloseHistoryRequired
-	// A prior closed-Next call may already have published the pending child
-	// and reservation diagnostics. Preserve the one-shot source-coupled refund
-	// report on the following retry only when that observation actually
-	// happened; a successful retry after Close already reported the failure
-	// must not emit the same refund history again.
-	closedNextObservedBeforeClose := it.closedNextObserved
+	// Keep source-coupled refund history eligible for the retry that actually
+	// repairs the reservation, whether or not the caller separately observed
+	// closed Next between the failed and successful Close attempts. The history
+	// is emitted only on the successful recovery boundary, never on later retries.
 	reservationRecoveredThisAttempt := false
 	// A completed nested Equality diagnostic is durable independently of
 	// retryable sibling cleanup. Determine whether one exists after invoking
