@@ -1380,6 +1380,11 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 			it.terminalErr = errors.Join(primaryErr, it.closeErr)
 		}
 		aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.closeCleanupErr)
+		// The source factory's permanent initialization error can cross both
+		// the materialization and Join Close boundaries. Collapse only a tree
+		// whose leaves all identify that same cause; independent cleanup
+		// failures remain a joined terminal result.
+		aggregate = tableIteratorSingleUnderlyingError(aggregate)
 		resultErr = cacheTableIteratorResult(&it.closedResultErr, aggregate)
 		// Next is about to publish this terminal result to its caller. Mark
 		// the boundary only after Close has completed so the Close performed
