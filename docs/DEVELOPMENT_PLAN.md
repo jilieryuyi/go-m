@@ -1,3 +1,12 @@
+# 2026-12-27 continuation — preserve Join leaf Close history through LocalGroup retry
+
+- [x] **P10-3938d / Remove duplicate attempt subtraction in LocalGroup** — Traced `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` through LocalGroup's successful child-retry reconciliation. For a composed child such as Distinct → Join, the code first excluded `priorPendingAttemptDiagnostic` from the child's completed-history snapshot in the type-switch, then appended `priorStableCompletedDiagnostic`, and finally excluded the same attempt a second time for every child except GroupLazy/Validator. The second subtraction could remove the stable leaf Close error when that cause overlapped the original mixed handoff. Removed only the redundant second subtraction; the first narrow exclusion and prior stable-history preservation remain. Existing regression stays in `runtime/table_join_distinct_group_cancel_retry_test.go`. Commit: `5a92f804a200ec6bbabead926be7df00340a8f1b`.
+- [ ] **Focused verification pending** — Run `go test ./runtime -run '^TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures$' -count=1`. No Go test or gofmt was run through the GitHub editing connection. Do not infer pass from the static trace.
+- [ ] ExpandTableColumn compiler repair remains unverified against a fresh local build; FillUp terminal Close replay fix remains unverified. Next validation should include `TestExpandTableColumnRetriesNestedCloseAtEOF`, `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce`, and `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`, followed by the full suite. Ignore CI.
+- Preserve existing module test files; no new test file added. No reservation accounting changed.
+
+---
+
 # 2026-12-27 continuation — close the ExpandTableColumn Next function
 
 - [x] **P10-3938c / Restore the missing function terminator** — Recounted lexical brace depth in the exact current `runtime/table_expand_table_column.go`. The previous edit restored the loop body but left the function itself unterminated: the brace at the end of the source-row loop closed the `for`, while the next top-level `fail` declaration was still nested in `Next`. Inserted the missing function-closing brace immediately before `fail`. Commit: `d35c205889fe658b7a46007ce0c312a99ac2f58c`. A source-level brace scan now ends at depth zero; this is not a substitute for `gofmt` or compilation.
