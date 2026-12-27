@@ -1270,9 +1270,9 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 				if aggregate != nil {
 					it.closedResultErr = cacheTableIteratorResult(&it.closedResultErr, joinCleanupOnlyError{err: aggregate})
 					// This is a completed cleanup-only result, not a pending Close attempt.
-				it.terminalResultErr = it.closedResultErr
-				it.terminalErrReportedToClose = true
-				return Value{}, false, it.closedResultErr
+					it.terminalResultErr = it.closedResultErr
+					it.terminalErrReportedToClose = true
+					return Value{}, false, it.closedResultErr
 				}
 				return Value{}, false, nil
 			}
@@ -1297,11 +1297,12 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 			aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, it.closeCleanupErr)
 			if aggregate != nil {
 				it.closedResultErr = joinCleanupOnlyError{err: aggregate}
+				// This is a completed cleanup-only result, not a pending Close attempt.
+				it.terminalResultErr = it.closedResultErr
+				it.terminalErrReportedToClose = true
+				return Value{}, false, it.closedResultErr
 			}
-			// This is a completed cleanup-only result, not a pending Close attempt.
-			it.terminalResultErr = it.closedResultErr
-			it.terminalErrReportedToClose = true
-			return Value{}, false, it.closedResultErr
+			return Value{}, false, nil
 		}
 	}
 	if it.leftDone && it.left == nil && it.leftCloseComplete && it.closeErr != nil {
@@ -1312,11 +1313,12 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 		aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, it.closeCleanupErr)
 		if aggregate != nil {
 			it.closedResultErr = joinCleanupOnlyError{err: aggregate}
+			// This is a completed cleanup-only result, not a pending Close attempt.
+			it.terminalResultErr = it.closedResultErr
+			it.terminalErrReportedToClose = true
+			return Value{}, false, it.closedResultErr
 		}
-		// This is a completed cleanup-only result, not a pending Close attempt.
-		it.terminalResultErr = it.closedResultErr
-		it.terminalErrReportedToClose = true
-		return Value{}, false, it.closedResultErr
+		return Value{}, false, nil
 	}
 
 	if it.initialized && !it.leftDone && it.hasPendingProbeWork() {
