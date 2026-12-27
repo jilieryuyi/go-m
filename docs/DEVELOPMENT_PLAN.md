@@ -1,12 +1,11 @@
-### 2026-12-28 follow-up — make NestedJoin restoration error scope unambiguous
+### 2026-12-28 follow-up — remove all scoped `err` reuse from NestedJoin restoration
 
-- [x] **P10-3953v / Use a dedicated record-construction error variable.** The next supplied build report still points at the optional-restoration RecordValue block. Replace the generic `err` identifier there with `recordErr`, so this block has no dependency on the earlier, narrower field-loading error scope and the diagnostic is unambiguous.
-- [ ] **P10-3953w / Confirm the tested checkout contains the latest main commit and rerun validation.** The fetched `main` source already contained a valid short declaration at the reported location, suggesting the report may have come from a checkout predating that fix. Verify the tested revision is at least `f1504227278eeddfcb5587c2c66a80485273919a`, then compile and run focused tests and the broad suite.
+- [x] **P10-3953x / Make both restoration error paths independently scoped.** Field loading now uses `loadedFields, fieldErr :=`; record construction uses `restoredRow, recordErr :=`. The helper no longer references a generic `err` identifier at all, eliminating the exact out-of-scope identifier pattern from this function.
+- [ ] **P10-3953w / Confirm the tested checkout contains the latest main commit and rerun validation.** Verify the tested revision is at least `be3536dcb2df267cd7f75e14342a2d9907cf64c5`. The previous supplied diagnostics did not match the already-correct source fetched from GitHub `main`; this additional change makes the helper independent of generic `err` scope entirely.
 - **Progress:** 1/2 items complete (50%); build/test confirmation remains open.
-- **Commits:** `f1504227278eeddfcb5587c2c66a80485273919a` (dedicated error variable); prior scope correction `adcc5fa6f7ceddb44151edfa2617379469bc4e86`.
-- **Validation:** The reported line in GitHub `main` was already a valid short declaration, so the supplied diagnostic does not match the current fetched source exactly. The dedicated-variable rewrite is now committed to `main`; no local Go test execution is available and no successful build is claimed. CI ignored.
+- **Commits:** `be3536dcb2df267cd7f75e14342a2d9907cf64c5` (remove scoped `err` reuse); `f1504227278eeddfcb5587c2c66a80485273919a` (dedicated record-construction error); `adcc5fa6f7ceddb44151edfa2617379469bc4e86` (initial scope correction).
+- **Validation:** GitHub `main` source was inspected and the complete helper now contains no generic `err` references. No local Go test execution is available; compilation and runtime behavior remain unverified. CI ignored.
 
----
 
 ### 2026-12-28 follow-up — fix NestedJoin optional restoration compile regression
 
