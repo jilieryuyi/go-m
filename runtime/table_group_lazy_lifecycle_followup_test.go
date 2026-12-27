@@ -1201,8 +1201,9 @@ func TestLocalGroupDoesNotRetainSourceRefundHistoryAfterSourceCloseSucceeds(t *t
 	if iterator.inner != nil {
 		t.Fatal("source cleanup did not complete during the first Close")
 	}
-	if iterator.reservationSourceCloseHistoryRequired || iterator.reservationRecoveryDiagnosticRequired {
-		t.Fatal("successful source cleanup was incorrectly classified as source-coupled refund history")
+	if iterator.reservationSourceCloseHistoryRequired || iterator.reservationRecoveryDiagnosticRequired ||
+		iterator.reservationDirectCloseHistoryRequired {
+		t.Fatal("successful source cleanup was incorrectly classified as durable direct/source-coupled refund history")
 	}
 	if err := ctx.consumeBytes(24); err != nil {
 		t.Fatalf("restore reservation ledger: %v", err)
