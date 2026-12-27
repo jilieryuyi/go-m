@@ -29,7 +29,7 @@ func TestGroupLocalCompletedGroupRefundFailureSurfacesOnNext(t *testing.T) {
 		resourceContext: context,
 	}
 	iterator.clearActiveGroup()
-	if iterator.terminalErr == nil || !errors.Is(iterator.terminalErr, ErrTableRetainedResourceCleanup) || !strings.Contains(iterator.terminalErr.Error(), "group completed reservation release") {
+	if iterator.terminalReservationErr == nil || !errors.Is(iterator.terminalReservationErr, ErrTableRetainedResourceCleanup) || !strings.Contains(iterator.terminalReservationErr.Error(), "group completed reservation release") {
 		t.Fatalf("terminal error after completed-group cleanup = %v, want refund failure", iterator.terminalErr)
 	}
 	if reservation.Bytes() != released {
