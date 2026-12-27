@@ -1,3 +1,17 @@
+# 2026-12-28 follow-up — P10-3956cm Join public replay vs cleanup classification
+
+Latest supplied run: 246 failing tests. Two additional StreamJoin tests explicitly require repeated Next to replay both the operation failure and the completed Close failure. The prior change incorrectly returned only terminalErr. The pipeline's explicit Close regression also remains, so the stable-cause accessor must exclude every separately owned cleanup channel, not just closeErr.
+
+- [x] P10-3956cm-1 Replay the cached closedResultErr from closed StreamJoin Next, preserving the exact first public terminal aggregate.
+- [x] P10-3956cm-2 Derive StreamJoin stable operation cause by excluding closeErr, pendingChildErr, closeCleanupErr, resourceCleanupErr, and the probe's pending Close-attempt diagnostic.
+- [ ] P10-3956cm-3 Verify both terminal replay tests and the Join→LocalGroup pipeline Close regression on latest main.
+- [ ] P10-3956cm-4 Run broader Runtime/full tests and gofmt.
+
+Commits:
+- `146692362e4e784b3719d77442745cbfa2c8d3d0` — replay full cached Join terminal diagnostics.
+- `badff67b4068c0eca01bd47c664cc88a141e6bf7` — separate pending Join cleanup from stable operation cause.
+
+Static inspection only; this session cannot execute Go tests or gofmt. No test pass claimed; CI ignored.
 # 2026-12-28 follow-up — P10-3956cl StreamJoin stable operation-cause handoff
 
 Static tracing of the remaining Join → LocalGroup → Filter → Project regression identified a concrete classification bug: `tableIteratorStableTerminalError` returned nil for a StreamJoin once its terminal aggregate had been published. LocalGroup then fell back to its full terminal Next aggregate as the operation cause; when filtering that cause from the child's Close result, it also discarded the independent probe Source.Close diagnostic.
