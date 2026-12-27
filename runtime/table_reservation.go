@@ -368,8 +368,7 @@ func retainedByteReservationCallsite() string {
 	frames := stdRuntime.CallersFrames(pcs[:n])
 	for {
 		frame, more := frames.Next()
-		if !strings.HasSuffix(frame.Function, ").Reserve") &&
-			!strings.HasSuffix(frame.Function, ").ReserveSchema") {
+		if !strings.Contains(frame.Function, ").Reserve") {
 			return fmt.Sprintf("%s:%d", frame.File, frame.Line)
 		}
 		if !more {
