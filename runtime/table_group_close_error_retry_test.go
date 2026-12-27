@@ -81,6 +81,12 @@ func TestGroupCloseRetainsEarlierDiagnosticWhenRetryCompletesWithError(t *testin
 			name: "local streaming",
 			iterator: &localGroupStreamingIterator{inner: &p1985RetryingCloseIterator{failures: 2, pendingCalls: 1, callCauses: []error{first, second}}},
 		},
+		{
+			name: "local streaming with GroupLazy child",
+			iterator: &localGroupStreamingIterator{inner: &groupLazyIterator{
+				inner: &p1985RetryingCloseIterator{failures: 2, pendingCalls: 1, callCauses: []error{first, second}},
+			}},
+		},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
