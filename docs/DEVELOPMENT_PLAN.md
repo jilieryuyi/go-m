@@ -15217,3 +15217,15 @@ P10-3888 one-shot reporting refinement:
 - [ ] **P10-3950d / Run broader regression.** Run `go test ./runtime` and `go test ./... -json -timeout=300s`. CI ignored.
 - **Progress:** FillUp trace and targeted source correction 2/2 (100%); focused verification 0/1; Group follow-up 0/1; broad validation 0/1. Overall: 2/5 checkpoints (40%).
 - **Validation:** Source change committed, but no Go tests were run in this GitHub editing session. The user's supplied full-suite run remains failing with 228 failures; no passing-test claim. CI ignored.
+
+
+### 2026-12-28 follow-up — classify composed FillUp Close errors by completed-child provenance
+
+- [x] **P10-3950e / Reconcile the repeated FillUp failure against the previous patch.** The supplied diagnostics show the outer validator's child has already detached and its terminal/close snapshots both contain the FillUp source Close failure. The prior fallback was too narrow: a composed child may report positive Close-attempt provenance even though the returned Next error is exactly its completed Close diagnostic, so the marker was not set.
+- [x] **P10-3950f / Use completed-child diagnostic identity as an additional classifier.** `validatingTableIterator.finish` now snapshots `tableIteratorCompletedCloseDiagnostic(it.inner)` before detaching the child. When there is no stable terminal read cause, an error matching that completed diagnostic is classified as already published by Next even if the child has Close-attempt provenance. This avoids suppressing unrelated independent Close failures.
+- [ ] **P10-3950g / Verify the FillUp regression on the updated main.** Run `go test ./runtime -run '^TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce$' -count=1 -v` and confirm the later explicit Close returns nil while both source Close counts remain one.
+- [ ] **P10-3950h / Capture the Group retry result without truncation.** The supplied Group log ends during the first-attempt snapshot. Its test requires the second Close to retain the leaf error while all owner bytes reach zero. Capture the complete test output through the retry assertion and, if it fails, the remaining reservation-owner snapshot.
+- [ ] **P10-3950i / Correct Group's completed-history handoff from the retry evidence.** Keep durable completed leaf Close history separate from the attempt-local refund diagnostic; do not globally de-duplicate their shared source cause.
+- [ ] **P10-3950j / Run focused and broad regressions.** Run both focused tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. CI ignored.
+- **Progress:** FillUp diagnosis and provenance-aware correction 2/2 (100%); focused verification 0/1; Group post-retry evidence 0/1; Group correction 0/1; broad validation 0/1. Overall: 2/5 checkpoints (40%).
+- **Validation:** user-supplied full suite remains failing with 228 failures and still shows the FillUp symptom after the prior commit. The new correction is source-reviewed but not executed here. The Group output is truncated before its retry result. No passing-test claim. CI ignored.
