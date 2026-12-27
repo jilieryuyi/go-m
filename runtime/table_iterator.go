@@ -694,6 +694,49 @@ func removeTableIteratorCloseCauseFromCleanupOnly(result, excluded error) error 
 	}
 }
 
+// removeTableIteratorRetryAttemptCause removes only causes explicitly
+// captured in a prior retry-attempt snapshot. Unlike the general diagnostic
+// remover, it may unwrap contextual single-cause wrappers: those wrappers
+// describe the failed attempt and must not keep that attempt alive after a
+// successful retry. Independent joined causes (including permanent child
+// diagnostics and the completing retry's diagnostic) are retained.
+func removeTableIteratorRetryAttemptCause(result, excluded error) error {
+	if result == nil || excluded == nil {
+		return result
+	}
+	if isTableIteratorJoinedError(excluded) {
+		for _, cause := range excluded.(interface{ Unwrap() []error }).Unwrap() {
+			result = removeTableIteratorRetryAttemptCause(result, cause)
+		}
+		return result
+	}
+	if sameTableIteratorCloseCauses(result, excluded) {
+		return nil
+	}
+	if isTableIteratorJoinedError(result) {
+		var filtered error
+		for _, cause := range result.(interface{ Unwrap() []error }).Unwrap() {
+			filtered = appendTableIteratorCloseError(
+				filtered,
+				removeTableIteratorRetryAttemptCause(cause, excluded),
+			)
+		}
+		return filtered
+	}
+	if wrapped, ok := result.(interface{ Unwrap() error }); ok {
+		filtered := removeTableIteratorRetryAttemptCause(wrapped.Unwrap(), excluded)
+		if filtered == nil {
+			return nil
+		}
+		if !sameTableIteratorCloseCauses(filtered, wrapped.Unwrap()) {
+			// The contextual wrapper belonged to the retired attempt. Return
+			// its surviving independent cause without replaying stale context.
+			return filtered
+		}
+	}
+	return result
+}
+
 func removeTableIteratorCloseCause(result, excluded error) error {
 	if result == nil || excluded == nil {
 		return result
