@@ -1564,7 +1564,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// The first caller-issued Close is the retry boundary, so clear descendant
 	// provenance before traversing the retained source owner below, unless a
 	// nested owner has already published that same one-shot handoff.
-	if !wasCloseCallFromNext && !preserveDescendantNextClose && it.inner != nil {
+	if !wasCloseCallFromNext && !wasNextClose && !preserveDescendantNextClose && it.inner != nil {
 		// The first caller-issued Close after a Next-triggered attempt is a
 		// real retry boundary when that attempt published a pending diagnostic.
 		// Later explicit Close calls are also fresh retry boundaries, even if
