@@ -19,11 +19,12 @@ func assertNestedListExpandTableStageReadable(t *testing.T, table *Table) {
 	row, ok, nextErr := iterator.Next(NewEvaluationContext())
 	closeErr := invokeTableIteratorClose(iterator)
 	if nextErr != nil || !ok {
-		t.Fatalf("ExpandTable stage Next=(row=%v, hasRow=%v, err=%v), Close=%v; want one row", row, ok, nextErr, closeErr)
+		t.Fatalf("ExpandTable stage Next=(row=%v, hasRow=%v, err=%v), Close=%v; schema=%+v; want one row", row, ok, nextErr, closeErr, table.Columns())
 	}
 	if closeErr != nil {
-		t.Fatalf("ExpandTable stage Close: %v", closeErr)
+		t.Fatalf("ExpandTable stage Close: %v; schema=%+v; row=%s", closeErr, table.Columns(), row.String())
 	}
+	t.Logf("ExpandTable stage schema=%+v row=%s", table.Columns(), row.String())
 }
 
 func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T) {
@@ -83,6 +84,7 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 	if !ok {
 		t.Fatal("Table.ExpandListColumn did not return a table")
 	}
+	t.Logf("ExpandList output schema=%+v", expandedList.Columns())
 	cursor, err := expandedList.Iterate()
 	if err != nil {
 		t.Fatal(err)
@@ -280,6 +282,7 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 		t.Fatal(err)
 	}
 	expandedList, _ := expandedListValue.Table()
+	t.Logf("ExpandList output schema=%+v", expandedList.Columns())
 	cursor, err := expandedList.Iterate()
 	if err != nil {
 		t.Fatal(err)
