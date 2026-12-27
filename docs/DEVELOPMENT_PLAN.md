@@ -4732,10 +4732,12 @@ P10-3888 one-shot reporting refinement:
 - [x] Confirm current `main` contains P10-3917's owner-local attempt snapshot additions for validating iterator row/index refunds, Join cleanup refunds, and LocalGroup reservation refunds.
 - [x] Confirm the latest plan and implementation commits are present on `main`: plan `9b15da27ab27a87a385f876c134d547d6d59b3d1`, implementation `180d15556da32d35fba78d301277c262112aca75`.
 - [ ] Reconcile the latest supplied local failure (289 failing tests; retained failure includes `TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently`) against the exact current `main` test output. Identify the first failing assertion and its complete diagnostic rather than inferring from the aggregate count.
-- [ ] Audit the attempt-only snapshot against every owner in the failing Join → Distinct → LocalGroup chain, including transparent adapters and each owner's local retryable refund/Close fields. Change production behavior only when the failing trace demonstrates a missing or incorrectly reconciled cause.
-- [ ] Add or extend regression coverage in the existing runtime iterator/Join/Group lifecycle test file(s); do not create a new test file for the same module and do not weaken assertions.
+- [x] Audit the attempt-only and pending diagnostic snapshots along the failing Join → Distinct → LocalGroup chain. Found that `distinctTableIterator.resourceReleaseErr` (and the corresponding embedded Distinct state in `projectDistinctTableIterator`) was omitted even though closed Next exposes that retryable refund failure.
+- [x] Include those Distinct-local refund errors in both `tableIteratorPendingCloseAttemptDiagnostic` and `tableIteratorPendingCloseDiagnostic`, allowing a successful retry to reconcile the exact stale snapshot instead of leaving it in a parent Close cache.
+- [x] Reuse the existing `TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently` in `runtime/table_join_distinct_group_budget_transfer_test.go`; no new test file and no weakened assertions.
 - [ ] Run gofmt, the exact focused regressions, adjacent Join/Distinct/Group cleanup tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI results.
-- Progress: 2/6 checkpoints (33%); current-main state confirmed and investigation scoped, but the precise remaining failing assertion and local verification are still pending. No test pass claimed.
+- Progress: 5/6 checkpoints (83%); identified and patched the missing Distinct owner-local refund snapshot, with existing regression coverage in place. Formatting and local Go verification remain pending; no test pass claimed.
 - Baseline implementation commits: `f480a6f5eae65c3c45dd7def8365fbcc202938f2`, `180d15556da32d35fba78d301277c262112aca75`.
+- Follow-up implementation commit: `e444ec6344b6c0f5c5ef9a1003ccc0fbc9ba3b01`.
 - Baseline plan commit: `9b15da27ab27a87a385f876c134d547d6d59b3d1`.
 - Constraint: CI results are explicitly excluded from acceptance evidence.
