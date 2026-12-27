@@ -1417,6 +1417,13 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 		attempt = appendTableIteratorCloseError(attempt, it.completedCloseHandoffErr)
 		closeErr := removeTableIteratorRetryAttemptCause(it.closeErr, attempt)
 		closeErr = removeTableIteratorCleanupStateProbeError(closeErr)
+		// A terminal Next result already includes this validator's completed
+		// Close snapshot. Do not promote the same terminal cause into a
+		// parent's completed-child cache, where a later explicit Close would
+		// otherwise replay an error already returned to the caller.
+		if it.terminalErrReportedToClose {
+			closeErr = removeTableIteratorCloseCause(closeErr, it.terminalErr)
+		}
 		completed := tableIteratorCompletedCloseDiagnostic(it.inner)
 		completed = removeTableIteratorRetryAttemptCause(completed, it.completedCloseHandoffErr)
 		completed = removeTableIteratorCleanupStateProbeError(completed)
@@ -2261,6 +2268,13 @@ func (it *validatingTableIterator) finish(err error) error {
 	// while the current Next call is still unwinding.
 	it.closeAttemptedFromNext = true
 	closeErr := it.Close()
+	// The Next result below publishes both the terminal operation failure and
+	// the completed Close snapshot. Future explicit Close calls are cleanup
+	// retries only; keep terminalErr for closed-Next replay but exclude it from
+	// the completed-child history exposed to parents.
+	if !cleanupOnly && it.terminalErr != nil {
+		it.terminalErrReportedToClose = true
+	}
 	// Close consumes the marker at its entry, but this call is still part of
 	// Next's terminalization. Publish the attempt provenance after Close returns
 	// so an owning adapter does not issue a duplicate Close in the same demand.
