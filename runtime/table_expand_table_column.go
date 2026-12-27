@@ -413,7 +413,6 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 		}
 	}
 }
-}
 
 func (it *expandTableColumnIterator) fail(err error) error {
 	if isTransientEvaluationError(err) { return err }
