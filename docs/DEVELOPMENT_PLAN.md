@@ -5040,3 +5040,15 @@ P10-3888 one-shot reporting refinement:
 - Progress: 5/8 (62.5%) for the exact-reproduction workstream; source-path audit is complete, execution gate remains open.
 - Validation: static GitHub source/test inspection only; no local Go tests, gofmt, race, or vet. No pass claimed. CI ignored.
 - Next: local exact-HEAD focused test output and worktree status.
+
+
+## 2026-12-27 — P10-3933: Canonical GroupIncremental hash-hit lookup
+
+- [x] Reconcile the repeated-key regression with the current GroupIncremental implementation. Hashable scalar keys already have an unambiguous canonical encoding; after a directory hit, re-running recursive semantic equality is redundant and consumes evaluation work for every repeated source row.
+- [x] Change the global hash path to use the first candidate from the exact encoded-key bucket directly. Keep semantic equality for unhashable/composite keys, which still require fallback comparison.
+- [x] Reuse the existing `TestGroupIncrementalReusesCandidateKeyVectorBudgetForRepeatedGroup`; no new test file and no weakened assertion.
+- [ ] Run the focused repeated-key test and adjacent GroupIncremental key-encoding/fallback tests locally; then run the two still-failing Join cleanup regressions.
+- [ ] Trace why the cleanup-state panic and stable leaf Close diagnostic are duplicated/lost across the Join -> Distinct -> Group retry. Do not alter Close cache semantics until focused output on the resulting exact HEAD identifies the first bad owner boundary.
+- Progress: 6/8 (75%) for this focused workstream. Group hash-hit source change committed; Join retry diagnostics and local runtime verification remain open.
+- Validation: GitHub source review and write only. No Go tests, gofmt, race, or vet executed. CI ignored; no pass claimed.
+- Source commit: `ae963629ee39b1b3488afea0d23ca92c0b761a10`.
