@@ -6591,3 +6591,6 @@ P10-3888 one-shot reporting refinement:
 - [ ] Re-run `TestFilterProjectDistinctFusesAndUsesSourcePredicateShape` and `TestTableToRecordsListRetriesCleanupAfterCachedGeneratorFailure` on exact HEAD. These changes have not been executed locally in this editing session.
 - [ ] Continue tracing `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`; the stable leaf diagnostic is still missing after the reservation retry, so this remains unresolved.
 - P10-3938 remains 7/8 (88%); final validation stays open.
+
+- [x] Narrowed LocalGroup's parent-cache reconciliation to the child's retryable attempt snapshot. The previous equality shortcut could clear the entire cached handoff when it matched `priorPendingChildErr`, discarding a permanent leaf Close diagnostic bundled with the refundable reservation failure.
+- [ ] Re-run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` and adjacent LocalGroup/Join refund-retry tests to verify that the stable leaf cause survives without replaying the resolved refund attempt.
