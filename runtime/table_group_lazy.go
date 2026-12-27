@@ -1358,11 +1358,10 @@ func (it *localGroupStreamingIterator) Close() error {
 			it.retainedReservation = nil
 			it.terminalReservationErr = nil
 			// The reservation token is now released, so no retryable refund
-			// work remains. Keep the original failure in recovery history when
-			// it was published alongside a pending sibling child cleanup: the
-			// direct Close retry reports that historical diagnostic even though
-			// both owners are now complete. Parent wrappers may suppress it
-			// through tableIteratorRecoveredReservationCloseDiagnostic.
+			// work remains. A previously published terminal reservation failure
+			// is exposed through the recovered-reservation hook; a refund failure
+			// first encountered by this Close remains attempt-local when a child
+			// cleanup retry is also in progress.
 			it.reservationReleaseErr = nil
 		} else {
 			// A retained reservation remains owned and retryable after a failed
@@ -1458,14 +1457,11 @@ func (it *localGroupStreamingIterator) Close() error {
 		it.candidateSourceRowPendingRelease = false
 	}
 	it.pendingChildErr = childCleanupErr
-	// Classify a refund failure together with sibling cleanup that remains
-	// pending in this same explicit Close attempt. Do not depend on a later
-	// retry observing the transient child error: that error is intentionally
-	// cleared as soon as the sibling cleanup succeeds.
-	// A refund failure and a retryable source cleanup failure published by
-	// the same explicit Close form one recovery sequence. Equality may remain
-	// independently retryable too, but an Equality-only failure must not
-	// promote an unrelated refund into durable recovery history.
+	// Equality cleanup is an independent retry owner. Preserve its narrower
+	// reservation-recovery marker when it fails alongside a refund, but do not
+	// promote an unrelated refund into generic history merely because source
+	// cleanup is also pending. A previously published terminal reservation
+	// failure is handled separately at the successful refund boundary above.
 	if reservationCleanupErr != nil && !wasCloseCallFromNext && it.candidateEquality != nil {
 		// Equality remains independently retryable, but its failure must not
 		// promote an unrelated reservation refund to generic history. Keep the
