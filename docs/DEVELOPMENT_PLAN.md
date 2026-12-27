@@ -6791,3 +6791,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Resolve the LocalGroup/validator completed-vs-attempt history mismatch: retry refunds all 1266 bytes, but the stable `errP10801SourceClose` is not exposed after the child ownership chain detaches. The next inspection target is the validator's completed-diagnostic accessor during a child Close that completes the leaf but leaves its published-row/index refund pending.
 - Status: FillUp token adoption and Join cleanup-wrapper filtering committed; neither has local test verification. Stable leaf diagnostic remains open. No test pass claimed.
 - Progress: P10-3938 remains 7/8 (88%).
+
+
+### 2026-12-27 follow-up — transparent deferred row ownership and retry history
+
+- [x] The FillUp adoption hook was previously visible only when its immediate source implemented the validator method. A deferred lazy-table iterator sits between FillUp and the validator, so FillUp fell back to a second retained-row reservation and could exhaust the 300-byte budget before probing EOF. Added deferred-iterator forwarding for published-row token adoption and release, so the original validator token can be transferred and the source schema-index token can be released through the same ownership boundary.
+- [x] Corrected validating Close reconciliation after child cleanup completes. The previous code removed the full prior pending handoff from `closeErr`; that handoff can contain a permanent leaf Close error alongside a retryable refund failure. The retry now retires only the child's attempt-local diagnostic snapshot, preserving completed leaf history while the refund token is successfully returned.
+- [ ] Run `TestTableFillUpReverseScratchBudgetTransfersOnRetry` and verify source lifecycle is 1 read / 1 Close at the reverse-scratch failure boundary, then verify the larger-context retry succeeds without another source read.
+- [ ] Run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` and verify the retry returns `errP10801SourceClose` while owner bytes reach zero and source Close remains exactly once.
+- [ ] Review the additional Join probe-close regression reported in the latest truncated test output after its complete failure details are available.
+- Status: deferred ownership forwarding and validator retry-history reconciliation committed. No local Go test execution available; no test pass claimed. P10-3938 remains 7/8 (88%) pending validation.
