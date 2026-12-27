@@ -3013,7 +3013,10 @@ func hasLocalGroupNextCloseHandoff(iterator TableRowIterator) bool {
 	}
 	switch it := iterator.(type) {
 	case *localGroupStreamingIterator:
-		return it.closeAttemptedFromNext
+		// A Next-owned EOF Close diagnostic can already have been surfaced by
+		// the public validating wrapper. Keep it eligible for the following
+		// explicit Close after the one-shot marker has been consumed.
+		return it.closeAttemptedFromNext || (it.done && it.closed && it.closeErr != nil)
 	case *streamJoinIterator:
 		return hasLocalGroupNextCloseHandoff(it.left)
 	case *validatingTableIterator:
@@ -3901,10 +3904,6 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 
 // nextOwned lets semantic owners such as streaming Group take responsibility
 // for the Filter's source row and EOF cleanup boundary.
-func (it *filterTableIterator) nextOwned(context *EvaluationContext) (Value, bool, error) {
-	return it.next(context, true)
-}
-
 func (it *filterTableIterator) nextOwned(context *EvaluationContext) (Value, bool, error) {
 	return it.next(context, true)
 }
