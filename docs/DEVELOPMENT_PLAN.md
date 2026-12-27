@@ -1,5 +1,14 @@
-### 2026-12-28 follow-up — remove scoped errors and clarify NestedJoin lazy validation
+### 2026-12-28 follow-up — reconcile Group diagnostics, StreamJoin replay, and NestedJoin budget
 
+- [x] **P10-3954a / Preserve completed Group source Close diagnostics.** When the source iterator has already terminalized itself during Next, Group's later explicit Close can return nil. Before dropping that source owner, Group now copies its completed-close diagnostic into its own durable close history.
+- [x] **P10-3954b / Keep StreamJoin initialization failure replay stable without requiring wrapper identity to equal the raw factory error.** The regression checks that each result still wraps the original factory cause, that repeated Next returns the same cached error object, and that the source factory is invoked exactly once. The public terminal result may legitimately aggregate contextual cleanup wrappers.
+- [x] **P10-3954c / Refund temporary row-adoption schema lookup accounting.** The 64-byte lookup-map charge is released immediately after schema validation because the map is discarded; only retained schema, row slots, and payload remain charged. This directly addresses the reported 939-versus-875-byte delta.
+- [ ] **P10-3954d / Run focused and full Go validation on the synchronized checkout.** Required revision: `c48816eadc41daf14acbbe272602658176f3a6ce` or later. No local Go runtime is available in this session, so the three reported failures are addressed by source reasoning but not yet test-confirmed.
+- **Progress:** 3/4 items complete (75%); validation remains open. CI ignored.
+- **Commits:** `adcaf0210ce9e9535c4827db50107566aa835e21` (refund temporary schema lookup); `f8ce1d11eff6c106efd3c701bb391df6117d6045` (preserve Group source completed diagnostic); `c48816eadc41daf14acbbe272602658176f3a6ce` (assert stable StreamJoin cached result).
+- **Validation status:** GitHub `main` source/test changes have been re-read. Go compilation and runtime tests have not been run here.
+
+### 2026-12-28 follow-up — remove scoped errors and clarify NestedJoin lazy validation
 - [x] **P10-3953x / Make both restoration error paths independently scoped.** Field loading uses `loadedFields, fieldErr :=`; record construction uses `restoredRow, recordErr :=`. The helper contains no generic `err` identifier.
 - [x] **P10-3953y / Align NestedJoin execution-schema comments with implementation.** The implementation clears structural types on every execution-only right column to prevent generic lazy-row normalization from forcing all payload fields. Key types are validated explicitly after forcing only key fields; non-key validation remains deferred. Corrected the stale comment that incorrectly said key types were retained in the execution schema.
 - [x] **P10-3953z / Strengthen permanent StreamJoin initialization-failure coverage.** The existing `TestStreamJoinInitializationErrorIsStable` now asserts both repeated `Next` calls return the exact original factory error and the right-source factory is invoked exactly once; this guards against accidental reinitialization after terminal failure.
