@@ -2087,7 +2087,15 @@ func (it *validatingTableIterator) finish(err error) error {
 		// both its stable-terminal channel and its completed-Close channel. The
 		// presence of a stable terminal cause must not make that already-published
 		// Close diagnostic eligible for replay by a later explicit Close.
-		if sameTableIteratorCloseCauses(err, completedChildClose) {
+		// The Next result may add a contextual operation prefix around the
+		// child's completed Close diagnostic (for example, FillUp's iterator
+		// close context). Treat that as the same completed event only when
+		// removing the completed child cause leaves no independent diagnostic.
+		// This is narrower than errors.Is and preserves genuine joined cleanup
+		// failures beside the already-published source Close error.
+		completedCloseAlreadyPublished := completedChildClose != nil &&
+			removeTableIteratorCloseCause(err, completedChildClose) == nil
+		if completedCloseAlreadyPublished {
 			if it.terminalErr == nil {
 				it.terminalErr = err
 			}
