@@ -897,7 +897,9 @@ func TestGroupClearActiveGroupRetainsReservationAfterRefundFailure(t *testing.T)
 	_, nextOK, nextErr := iterator.Next(context)
 	if nextOK || nextErr == nil || !errors.Is(nextErr, ErrTableRetainedResourceCleanup) ||
 		!strings.Contains(nextErr.Error(), "group completed reservation release") {
-		t.Fatalf("Next after recovered Close = (ok=%t, err=%v), want cached terminal refund diagnostic", nextOK, nextErr)
+		t.Fatalf("Next after recovered Close = (ok=%t, err=%v), want cached terminal refund diagnostic (publishedByGroupCompletion=%t reservationHistory=%v retainedReservation=%p terminalReservationErr=%v)",
+			nextOK, nextErr, iterator.terminalReservationErrFromGroupCompletion, iterator.reservationReleaseHistoryErr,
+			iterator.retainedReservation, iterator.terminalReservationErr)
 	}
 	if source.closeCalls != 1 {
 		t.Fatalf("post-close Next replayed source Close %d times", source.closeCalls)
