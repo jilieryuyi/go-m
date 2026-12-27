@@ -5407,3 +5407,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Capture the complete composition EOF/Close trace and continue its independent working-set ownership investigation.
 - Progress: a concrete schema-cache/token orphaning path is patched; runtime confirmation is pending. Composition leak remains unclassified.
 - Validation: static source review only; no local Go/gofmt execution available, so no test pass claimed. CI ignored.
+
+## 2026-12-27 — P10-3938 follow-up: reconcile the remaining Join orphan
+
+- [x] Re-read the latest focused Join trace after the schema-index cache release patch. The 128-byte token `0x...da00` (balance 318→446) is still not released; the later token `0x...db00` (1662→1790) is attached to `root.inner.inner.inner.inner.left` and is released. Therefore the previous published-row/cache hypothesis did not explain the original orphan and is not considered a confirmed root cause.
+- [x] Confirmed the current pre-Close owner graph has only the later Validator index token (`db00`); the earlier token (`da00`) is absent from all reported live owners. Join's left child is detached only after its Close completes and its owned probe-row refund succeeds; that handoff remains a high-value path to inspect, but the trace alone does not identify which validator instance allocated `da00`.
+- [x] Tightened callsite wrapper matching to skip any reservation method frame containing `).Reserve`, covering both `Reserve` and `ReserveSchema` without relying on an exact suffix. The next focused run must show the actual caller for `da00`; current logs still point to `table_reservation.go:175` and are insufficient to name the allocating validator.
+- [ ] Re-run the focused Join regression and inspect the new callsite for the 318→446 token. Trace that exact validator instance through iterator construction, Next, Join probe-row ownership, EOF, and Close; do not add another speculative release path.
+- [ ] Obtain an untruncated composition EOF/Close trace. The supplied output stops during row 1 and does not yet establish the composition failure's terminal owner.
+- Progress: prior cache-release change remains in main but is not validated as the cause of this 128-byte leak; current trace narrows the orphan to a detached/unreported Validator reservation distinct from the live left Validator token.
+- Validation: source/trace review only; no local Go or gofmt execution available; no test pass claimed. CI ignored.
