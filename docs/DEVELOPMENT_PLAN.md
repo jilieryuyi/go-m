@@ -1,3 +1,14 @@
+## Continuation checkpoint — 2026-12-27 (239-failure report: group admission and LocalGroup retry)
+
+- [x] Moved the GroupIncremental `Groups` counter update until after the new group has passed accumulator creation/initialization and its global hash-index insertion. A failed admission/initialization no longer appears as a successfully created group in operator stats.
+- [x] Fixed a concrete LocalGroup diagnostic gap: when the child Close completed its leaf cleanup but a sibling refund remained pending, the completed-history diagnostic was previously copied only to the generic `closeErr`. The retry reconciliation can legitimately remove that mixed attempt snapshot. It is now also copied immediately to the dedicated durable `completedChildCloseErr` field in the unconditional pending-child branch, so it survives a successful refund retry.
+- [ ] The two budget tests report a second group admitted despite limits that, using the current source's reservation arithmetic, should reject before the second factory/group insertion. For each new local group, the current code reserves the candidate key vector, then reserves the descriptor remainder + group-state slot/capacity slack + ownership metadata + declared initial accumulator bytes in one working-set transaction. For each new global hashable group it additionally reserves the encoded-key entry and bucket row slot in that same transaction. The supplied observations therefore need exact checkout identity before changing arithmetic speculatively.
+- [ ] Please include `git rev-parse HEAD` from the checkout that produced this report. Compare it with current GitHub `main` HEAD `7bf3cef5085c53e0b83094c546ef931431facd1f`. If they match, provide focused output for:
+  `go test ./runtime -run 'TestGroupIncremental(HashIndexReservationIsAtomicWithGroupCreation|PreflightsDeclaredBytesForEachGroup|RejectsChannelAccumulatorReuseAcrossAggregations)|TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures' -count=1 -v`.
+- [ ] Re-run the two budget tests and the LocalGroup retry test against the exact current main SHA; verify factory count, group/index counters, `errors.Is` for the leaf error, and zero remaining reservation bytes.
+- [ ] gofmt, compile, focused tests, and `go test ./... -json -timeout=300s` remain unverified here; no test pass is claimed. CI remains ignored.
+- Progress: P10-3938 remains 7/8 (88%); exact-checkout test validation remains the acceptance gate.
+
 ## Continuation checkpoint — 2026-12-27 (repeated 237-failure report: durable error channels)
 
 - [x] The supplied report is still identical to the previous 237-failure snapshot. Two further concrete failure modes were addressed:
