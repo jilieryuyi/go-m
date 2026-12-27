@@ -4929,3 +4929,13 @@ P10-3888 one-shot reporting refinement:
 - Progress: 3/4 implementation checkpoints (75%); source changes are committed, but local Go execution is not available in this environment. No test pass is claimed; ignore CI as requested.
 - Source commits: `33326088226e7ce7bd58a332179576828727b6f0`, `0b74bc61c8f19e6185f40428d20428bbee59a677`.
 - Existing regression tests retained without weakening assertions: `runtime/table_group_preflight_per_group_test.go`, `runtime/table_join_distinct_group_budget_transfer_test.go`, `runtime/table_join_distinct_group_cancel_retry_test.go`.
+
+### P10-3925 — Separate completed Close history from retryable diagnostics (2026-12-27)
+
+- [x] Add `tableIteratorCompletedCloseDiagnostic` to traverse composed iterator owners and collect only durable `closeErr` history, excluding attempt-local `pendingChildErr`, cleanup-state probe failures, and transient resource-release snapshots.
+- [x] Use the completed-only diagnostic channel when a child Close retry succeeds and ownership is detached. This preserves stable leaf Close diagnostics while preventing the previous failed attempt/probe panic from being copied back into the parent's permanent history.
+- [x] Clarify invalid GroupIncremental reservation metric diagnostics when reported accumulator bytes exceed the charged accumulator bytes.
+- [ ] Run the three P10-3924 focused tests locally, then run `go test ./... -json -timeout=300s`.
+- Progress: 3/4 implementation checkpoints (75%); code is committed, but no local Go runner is available here. No test pass is claimed; CI remains excluded.
+- Source commits: `1f489da2a7243ce661d895428a4e3b6f91ddd8a2`, `81135f9575f696e856f0ffe07c49d9f544f9fad0`.
+- Reused existing regression coverage: `runtime/table_join_distinct_group_budget_transfer_test.go`, `runtime/table_join_distinct_group_cancel_retry_test.go`, and `runtime/table_group_preflight_per_group_test.go`.
