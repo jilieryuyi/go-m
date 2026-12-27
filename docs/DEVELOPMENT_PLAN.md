@@ -6661,3 +6661,15 @@ P10-3888 one-shot reporting refinement:
 - [ ] On the exact test HEAD, reproduce one representative failure from each deterministic runtime family, record Go version and OS, then fix shared production paths before taking on Issue #3.
 - [ ] Keep the required exact-HEAD validation gates open; no Go test, race, vet, fuzz, or Unicode pass is claimed from this GitHub editing session. CI remains ignored as requested.
 - Status: no speculative runtime change made. P10-3938 remains 7/8 (88%) pending reproducible exact-HEAD validation and acceptance.
+
+
+## 2026-12-27 — P10-3938 continuation: FillUp row ownership and logical plan assertion
+
+- [x] Investigated `TestTableFillUpReverseScratchBudgetTransfersOnRetry`. The FillUp parent previously called the child iterator's public `Next` and then charged its own retained row buffer, leaving the validating child's published-row reservation charged simultaneously. This double ownership exhausted the 300-byte test context before the source reached EOF, explaining `reads=1 closes=0` rather than the intended reverse-scratch failure.
+- [x] Changed FillUp to consume child rows through `invokeTableIteratorNextOwned`, reserve its own retained-row bytes, and then release the child's published-row reservation before growing the buffer. A failed release remains attached to the child and is retried without rereading the pending row.
+- [x] Updated `TestFilterProjectDistinctFusesAndUsesSourcePredicateShape` to expect the committed logical `SelectColumns` plan boundary. Physical fusion remains observable through the operator stats asserted by the test; the logical plan must not be rewritten to `Project` merely to describe physical execution.
+- [x] Commits: `72f3d6553f1407462258ed928945fcf254f75437` (FillUp source-row reservation transfer), `760f7563db4b92a395905bdf843abce77758dbde` (logical plan assertion).
+- [ ] Re-run the FillUp retry test and the Filter/Project/Distinct fusion test on the exact current HEAD. Go tests were not executable in this GitHub editing session; no pass is claimed.
+- [ ] `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` remains unresolved: the supplied trace shows the second Close returning nil after the first Close combined the leaf Close cause with independent refund failures. The current LocalGroup path has dedicated completed-child history, but this trace demonstrates a remaining handoff/reconciliation gap in the nested validating/Distinct/Join chain. Continue tracing the completed diagnostic accessor and the outer validating iterator before editing it.
+- [ ] Capture `git rev-parse HEAD` and `git status --short` from the test checkout. The three supplied failures do not identify the tested commit.
+- Status: two targeted source/test changes committed; the nested Close diagnostic regression and full exact-HEAD validation remain open. P10-3938 remains 7/8 (88%). CI remains ignored.
