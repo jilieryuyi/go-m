@@ -4667,3 +4667,17 @@ P10-3888 one-shot reporting refinement:
 - Implementation commit: `5e154706f5ff28c897f01e39374d3a990c8d1edc`.
 - Related LocalGroup classifier commit: `f132b5dba901550de151c7233764d098d198e061`.
 - Evidence: current `streamJoinIterator.Close` keeps child retry diagnostics in `pendingChildErr`, current resource failures in `closeCleanupErr`, and only completed child diagnostics in `closeErr`; the parent classifier must respect this ownership boundary.
+
+
+### P10-3914 — Do not re-publish prior diagnostics when a composed child completes (2026-12-27)
+
+- [x] Re-read the supplied Join → Distinct → LocalGroup failures against the latest main and trace the LocalGroup successful-child-retry branch.
+- [x] Identify the stale-history bug: the branch removed `priorDiagnostic` from `completedAttemptErr` for composed children, but then unconditionally appended `priorDiagnostic` whenever the completing attempt had any diagnostic. This re-published the first failed refund/cleanup-state probe together with the successful retry's independent diagnostic.
+- [x] Preserve prior failed-attempt history only for direct leaf children, which have no composed owner to reconcile their retries.
+- [x] For composed children, retain only the completing attempt's diagnostic after cleanup reaches completion; keep genuine completed diagnostics emitted by that retry.
+- [x] Keep the fix in `runtime/table_group_lazy.go`; reuse existing Join/Distinct/LocalGroup retry regressions, with no new test file and no weakened assertions.
+- [ ] Run `gofmt` and the three supplied focused regressions against exact main.
+- [ ] Run adjacent Join/Distinct/Group cleanup retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 5/7 checkpoints (71%); stale-diagnostic fix committed, local formatting and test verification pending. No test pass claimed.
+- Implementation commit: `993bf6586e6b208487fdf11fb9f7b908ac55581c`.
+- Related ownership-classification commits: `f132b5dba901550de151c7233764d098d198e061`, `5e154706f5ff28c897f01e39374d3a990c8d1edc`.
