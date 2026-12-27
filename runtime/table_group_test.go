@@ -200,10 +200,14 @@ func TestGroupAggregationTypeMismatchIsRejected(t *testing.T) {
 	source, err := TableFromRecords([]Value{mustRecord(t, RecordField{Name: "team", Value: TextValue("A")})})
 	if err != nil { t.Fatal(err) }
 	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	aggregationCalls := 0
 	wrong := FunctionValue(&NativeFunction{
 		Name: "wrongType",
 		Parameters: []NativeParameter{{Name: "rows"}},
-		Contextual: func([]Value, *EvaluationContext) (Value, error) { return TextValue("not a number"), nil },
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			aggregationCalls++
+			return TextValue("not a number"), nil
+		},
 	})
 	aggregation := []TableAggregation{{Name: "value", Function: wrong, Type: &number}}
 	if _, err := source.Group(NewEvaluationContext(), []string{"team"}, aggregation, GroupKindGlobal); !errors.Is(err, ErrTypeMismatch) {
@@ -219,6 +223,9 @@ func TestGroupAggregationTypeMismatchIsRejected(t *testing.T) {
 			_, err = result.Materialize(NewEvaluationContext(), 0)
 			if !errors.Is(err, ErrTypeMismatch) { t.Fatalf("type error = %v", err) }
 		})
+	}
+	if aggregationCalls != 2 {
+		t.Fatalf("aggregation callback calls = %d, want one call for each lazy execution path", aggregationCalls)
 	}
 }
 
