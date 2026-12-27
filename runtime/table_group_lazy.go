@@ -1554,6 +1554,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	priorPublishedHandoffErr := it.pendingCloseHandoffErr
 	priorPendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
 	priorCompletedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.inner)
+	_, childOwnsRetryHistoryAtClose := it.inner.(*groupLazyIterator)
 	if it.candidateEquality != nil {
 		equalityCleanupErr = it.candidateEquality.Close()
 		// Preserve completed Equality diagnostics independently from a sibling
@@ -2059,7 +2060,7 @@ func (it *localGroupStreamingIterator) Close() error {
 			// GroupLazy reconciles its first failed Close and completing
 			// retry into its own completed-history channel. Do not subtract that
 			// same first failure again from LocalGroup's durable copy.
-			if _, childOwnsRetryHistory := it.inner.(*groupLazyIterator); !childOwnsRetryHistory {
+			if !childOwnsRetryHistoryAtClose {
 				it.closeErr = removeTableIteratorRetryAttemptCause(
 					it.closeErr, priorPendingAttemptDiagnostic,
 				)
