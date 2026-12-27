@@ -1797,6 +1797,14 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Execute the focused P10-3872 regressions and broader local Go suites on this exact main revision.
 - Progress: 2/3 checkpoints (67%); API contract comments synchronized, local validation outstanding.
 
+#### P10-3872 regression correction — Preserve all failed-refund recovery classifications
+
+- [x] Fix the completed-group retry gate: a refund failure already published by `clearActiveGroup` must remain eligible for the historical direct-Close classification after successful Release.
+- [x] Set `reservationRecoveryDiagnosticRequired` for every failed retained-token Release, independent of whether Next or explicit Close owns the attempt. This flag feeds parent reconciliation; direct-Close replay remains separately gated by completed-group, completed-Equality, or explicit-Close provenance.
+- [x] Keep Next-owned EOF recovery attempt-local for direct Close unless an independent completed-group/Equality classification applies.
+- [ ] Re-run the three reported regressions first, then the P10-3872 adjacent cases, Runtime suite, and full local suite. No local execution is available here.
+- Progress: 3/4 checkpoints (75%); regression root cause corrected on main, local validation outstanding.
+
 ### P10-3871 — Separate completed-group refund history from explicit-Close retries (2026-12-27)
 
 - [x] Reclassified reservation failures by provenance instead of treating every retained-token refund as durable recovery history. Refunds first raised by explicit Close remain attempt-local; failures already published by clearActiveGroup are durable.
