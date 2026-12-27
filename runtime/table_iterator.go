@@ -1477,6 +1477,13 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 		completed := tableIteratorCompletedCloseDiagnostic(it.inner)
 		completed = removeTableIteratorRetryAttemptCause(completed, it.completedCloseHandoffErr)
 		completed = removeTableIteratorCleanupStateProbeError(completed)
+		// finish marks a pure completed child Close result as already
+		// published through terminalErr so Close does not report it twice.
+		// That result is still completed Close history for semantic owners
+		// such as LocalGroup, which must defer it until after final-row output.
+		if it.terminalErrReportedToClose {
+			completed = appendTableIteratorCloseError(completed, it.terminalErr)
+		}
 		return appendTableIteratorCloseError(closeErr, completed)
 	case *fillUpTableIterator:
 		// FillUp's terminal Next result already publishes its completed source
