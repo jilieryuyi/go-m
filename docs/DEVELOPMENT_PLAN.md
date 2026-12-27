@@ -1,3 +1,13 @@
+# 2026-12-28 follow-up — distinguish outer-row kind from lazy-field failure
+
+- [x] **P10-3940v / Inspect the lazy-field diagnostic boundary** — The new `record field %q` wrapper did not appear in the reported failure. That means the error is occurring before a lazy thunk is forced (or while checking the evaluation context), not in a particular field thunk.
+- [x] **P10-3940w / Add precise materialization-boundary diagnostics** — `fieldsWithContextCommitCallbackResults` now distinguishes a canceled/error context, an invalid embedded-document export, and a non-record value kind; embedded export errors retain `%w` identity. This is diagnostic-only and does not change field evaluation or validation.
+- [ ] **P10-3940x / Identify why ExpandTable retains a non-record outer value or receives a context error** — Re-run the focused tests against current main and capture the complete message. If it reports a non-record kind, trace the outer iterator's emitted row; if it reports context failure, trace the originating evaluation context and cancellation.
+- **Diagnostic commit:** `1737ec518e5b38fb780521c81814c892abbb807c`.
+- **Previous code diagnostic:** `0ca0b4e6c45b056261ac51cec524bc195a849a89`.
+- **CI ignored; no local test pass claimed.**
+
+---
 # 2026-12-28 follow-up — identify the failing lazy outer-record field
 
 - [x] **P10-3940t / Localize the failure inside outer-row lazy field materialization** — The current-main test output now reaches the diagnostic wrapper `Table.ExpandTableColumn outer row fields`, proving the failure is inside `Value.fieldsWithContextCommitCallbackResults`, not source-column lookup, nested-row lookup, or nested cursor advancement.
