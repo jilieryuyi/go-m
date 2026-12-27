@@ -1082,3 +1082,11 @@ P10-3896 implementation follow-up:
 - Reconciled the existing Join/Distinct/LocalGroup regression's observer scope with the ownership snapshots: after the two intentionally failed refund attempts, all eight tokens (including the root validator's 112-byte published-row and 128-byte schema-index tokens) remain attached and must be observed by the third, post-repair Close.
 - Corrected the misleading inline test comment in `runtime/table_join_distinct_group_budget_transfer_test.go`; the eight-token expected order remains unchanged. This is test-comment clarification only; no production behavior or test expectations changed, and no new test file was created.
 - Static source review only. This GitHub editing session cannot execute the local Go toolchain; focused/runtime/full tests remain pending. CI ignored; no passing result claimed.
+
+
+## 2026-12-27 — P10-3904 rerun: confirm pre-recovery ownership, third-Close trace truncated
+
+- Reviewed the newly supplied full-suite failure excerpt. It confirms eight unique live reservations totaling 1266 bytes before Close; after the first forced refund failure the ledger is zero and all tokens remain reachable; the second Close completes the leaf source (`source.closeCalls == 2`) but leaves all eight parent tokens attached; the aggregate balance is then restored to 1266 before recovery.
+- The excerpt ends before the third-Close observer records/count and final assertion. It therefore does not identify which token, if any, fails after restoration, and does not justify changing reservation release semantics or the eight-entry expected order.
+- Current-main source audit: `retainedByteReservation.Release` leaves token state intact on a failed refund and clears it only after a successful context refund; `validatingTableIterator.Close` retries still-attached published-row/index tokens on later calls. This is consistent with the intentional first/second-close states in the supplied trace.
+- No production or test expectation change. P10-3904 remains 4/6 (67%); exact-HEAD focused/runtime/full Go validation remains pending. Need complete focused-test tail containing `recovery token release`, `recovery release observations`, and the final assertion, together with checkout HEAD/status. CI ignored.

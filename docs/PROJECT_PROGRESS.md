@@ -5174,3 +5174,10 @@ P10-3896 implementation follow-up:
 
 - Corrected the existing colocated regression's explanation so it agrees with its eight-token ownership snapshot and expected recovery callback order. Root validator reservations are still live after the first two failed refund attempts; they are not excluded from the third-Close observer.
 - No production change or additional test file. P10-3904 remains 4/6 checkpoints (67%); production root-cause identification and exact-HEAD Go validation are still pending. Overall project estimate is unchanged because this diagnostic clarification does not complete a capability milestone. CI ignored.
+
+
+## 2026-12-27 — P10-3904 latest failure evidence
+
+- Confirmed the supplied rerun's first two Close snapshots match the injected scenario: 1266 bytes/eight unique tokens retained initially; balance forced to zero; second Close finishes the leaf source without detaching parent reservations; balance restored to 1266 for the third Close.
+- The user-provided excerpt truncates before the third-Close release observer output, so no first failing token can be named and no production change can be safely inferred. Preserve the existing token order and assertions until the complete observer tail and exact tested HEAD/status are available.
+- Progress unchanged at 4/6 (67%); no test pass claimed. CI ignored.
