@@ -5262,3 +5262,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] Use the same event/token identity method to identify the Expand/Unpivot/Combine EOF residue; then implement only evidence-backed production cleanup changes.
 - No production behavior changed. No local Go/gofmt execution or pass claim; CI ignored. The P10-3938 production cleanup remains open at 7/8 (88%).
 - Diagnostic test commit: `9cb2966b578406a324541758bb7e5db609153079`.
+
+
+## 2026-12-27 — P10-3938: reject stale diagnostic run
+
+- [x] Compare the newly supplied Join/Expand failure text with the committed diagnostic sources on main. The supplied Join owner output still prints only `indexOwner` (not `indexToken`) and omits the pre-assertion `reservation Release observations during Close` log. The supplied composition trace still classifies `*sliceTableIterator` as `untrackedIterator`, although main explicitly handles `*sliceTableIterator` as a reservation-free leaf.
+- [x] Verify the current main head is `9bfe34e73a11bbedd5e95644e49a0aaa56b80ae1`; the latest supplied failure output is not evidence from that source revision and cannot resolve the outstanding token/EOF questions.
+- [ ] Synchronize the local checkout to the verified main head and rerun only `TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure` and `TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets`. Capture the actual Release event and the updated owner trace before changing production lifecycle code.
+- No production code changed in this follow-up. No test pass is claimed; CI ignored. P10-3938 remains 7/8 (88%).
