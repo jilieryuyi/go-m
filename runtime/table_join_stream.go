@@ -1217,11 +1217,17 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 	// Closed Next only replays the last Close attempt; explicit Close owns
 	// retries for any child or resource cleanup that remains pending.
 	if it.closed {
-		// A closed Next call replays the last Close attempt's diagnostics; it
-		// must not perform another cleanup attempt. Explicit Close owns retries.
-		// In particular, this keeps a pending equality cleanup ahead of caller
-		// cancellation and preserves the diagnostic identity across repeated
-		// closed reads.
+		// A terminal Next result is published once with its completed cleanup
+		// diagnostics. Subsequent Next calls replay only the stable operation
+		// cause: replaying closeErr here would append the already-published
+		// probe/build Close failures to terminalErr and violate terminal-error
+		// identity. Explicit Close remains the API for observing/retrying the
+		// independent cleanup channel.
+		if it.terminalErrReportedToClose && it.terminalErr != nil {
+			return Value{}, false, it.terminalErr
+		}
+		// Cleanup-only and explicit-Close failures have no separately reported
+		// operation cause, so retain the complete cached cleanup snapshot.
 		err, _ := tableIteratorClosedNextResult(ctx, true, it.terminalErr, it.closeErr, it.pendingChildErr, it.closeCleanupErr, &it.closedResultErr)
 		return Value{}, false, err
 	}
