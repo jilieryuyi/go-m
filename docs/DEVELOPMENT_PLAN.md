@@ -1,3 +1,12 @@
+## Continuation checkpoint — 2026-12-27 (completed diagnostics through transparent wrappers)
+
+- [x] Extend the diagnostic-propagation audit beyond Join to wrappers that cache completed child Close errors: Window, LastN, and TransformColumns.
+- [x] Confirm these iterators retain a durable `closeErr` and return it from Close, while their attempt-only snapshot intentionally tracks `pendingChildErr` and nested retryable attempts.
+- [x] Include each wrapper's `closeErr` in `tableIteratorPendingCloseDiagnostic`, without adding it to `tableIteratorPendingCloseAttemptDiagnostic`.
+- [x] Classify Window, LastN, and TransformColumns as composed diagnostic owners so LocalGroup reconciliation preserves completed descendant history while dropping resolved retry-attempt errors.
+- [ ] Run focused wrapper/parent lifecycle regressions, the three retained Join-Distinct-Group regressions, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. No local Go runner is available in this session; no test pass is claimed. CI remains excluded.
+- Implementation commit: `8154afc97d6595c3aef62f6c93a538193d9477cd`.
+
 ## Continuation checkpoint — 2026-12-27 (Join diagnostic ownership review)
 
 - [x] Review the full LocalGroup Close reconciliation branch against the three existing regression tests.
