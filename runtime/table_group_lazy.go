@@ -1647,12 +1647,16 @@ func (it *localGroupStreamingIterator) Close() error {
 				// the retry and must be copied before detaching the owner.
 				// A direct leaf has no diagnostic owner to reconcile, so its
 				// prior failed Close result is the whole attempt snapshot.
-				priorDiagnostic := removeTableIteratorCloseCause(
-					priorPendingChildErr, tableIteratorDeferredCleanupError{},
-				)
+				priorDiagnostic := priorPendingChildErr
 				completedChildDiagnostic := error(nil)
 				if tableIteratorHasComposedCloseDiagnostics(it.inner) {
-					priorDiagnostic = priorPendingAttemptDiagnostic
+					// Include the parent's previous handoff as well as the
+					// descendant-owned attempt snapshot. Cleanup-state probe
+					// panics are created at this boundary and therefore cannot
+					// appear in the child's own snapshot.
+					priorDiagnostic = joinTableIteratorCloseErrors(
+						priorPendingChildErr, priorPendingAttemptDiagnostic,
+					)
 					completedChildDiagnostic = removeTableIteratorCloseCause(
 						tableIteratorPendingCloseDiagnostic(it.inner), priorPendingAttemptDiagnostic,
 					)
@@ -1692,15 +1696,17 @@ func (it *localGroupStreamingIterator) Close() error {
 					// has no parent diagnostic cache to reconcile, so its concrete
 					// attempt history remains durable. A completed child diagnostic
 					// is retained even when Close also replays a terminal read cause.
-					priorDiagnostic := removeTableIteratorCloseCause(
-						priorPendingChildErr, tableIteratorDeferredCleanupError{},
-					)
+					priorDiagnostic := priorPendingChildErr
 					completedAttemptErr := cleanupAttemptErr
 					if tableIteratorHasComposedCloseDiagnostics(it.inner) {
-						// Composed owners separate retryable attempt state from
-						// durable completed Close history. Reconcile the former,
-						// then preserve the latter after the retry completes.
-						priorDiagnostic = priorPendingAttemptDiagnostic
+						// Reconcile both the prior handoff cached by this
+						// LocalGroup and the descendant-owned attempt snapshot.
+						// The former also contains cleanup-state probe errors
+						// generated at this boundary, which are absent from the
+						// child's own snapshot.
+						priorDiagnostic = joinTableIteratorCloseErrors(
+							priorPendingChildErr, priorPendingAttemptDiagnostic,
+						)
 						completedChildDiagnostic := removeTableIteratorCloseCause(
 							tableIteratorPendingCloseDiagnostic(it.inner), priorPendingAttemptDiagnostic,
 						)
