@@ -5243,3 +5243,12 @@ P10-3896 implementation follow-up:
 - Traced the second reported failure family to the Expand → Unpivot → Combine composition; 1312 bytes remain after EOF versus the documented 96-byte retained Expand schema charge. The owning temporary reservation has not yet been identified, so no production behavior was changed speculatively.
 - Keep existing test files and preserve all current byte/row assertions. Local Go execution remains unavailable through the GitHub editing interface; no tests claimed to pass; CI ignored.
 - P10-3938: 3/8 (38%).
+
+
+## 2026-12-27 — P10-3938 follow-up: composed iterator context handoff
+
+- Fixed a missing retained-reservation traversal path for Expand → Unpivot → Combine. The traversal now includes active working-set tokens and the nested input iterator, so parent-driven context handoff cannot strand Unpivot's row working set in an earlier EvaluationContext.
+- Added a regression to `runtime/table_pipeline_resource_composition_test.go` that checks cross-context ownership transfer and final refunds while preserving the 96-byte Expand schema charge.
+- Latest Join failure excerpt lacks the owner/token details present in current `main` at those assertions, so it appears to come from an older checkout. Rerun against current HEAD before diagnosing the 192/128-byte residue.
+- The reported 1312-byte same-context EOF residue is not yet confirmed fixed by the traversal change. No local Go/gofmt execution; no tests claimed to pass; CI ignored.
+- P10-3938: 5/8 (63%).
