@@ -1296,10 +1296,6 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	// The source Table and its published schema remain untouched.
 	rightForMaterialization := *right
 	rightForMaterialization.columns = cloneTableColumns(right.columns)
-	rightKeySet := make(map[string]struct{}, len(rightKeys))
-	for _, name := range rightKeys {
-		rightKeySet[name] = struct{}{}
-	}
 	for index := range rightForMaterialization.columns {
 		// Any typed column makes the generic row normalizer materialize the
 		// entire lazy record. Clear every type in this execution-only schema so
