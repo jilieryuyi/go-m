@@ -910,7 +910,7 @@ func TestGroupCloseRetriesNestedEqualityAndGroupReservationIndependently(t *test
 	}
 	// Keep Equality's token on a separate ledger so its successful refund is
 	// independent from the deliberately damaged Group aggregate balance.
-	equalityContext := NewEvaluationContextWithLimits(nil, 10, 256)
+	equalityContext := NewEvaluationContextWithLimits(nil, 10, 1024)
 	equalityReservation := newRetainedByteReservation(equalityContext)
 	if err := equalityReservation.Reserve(valueEqualityPairRetainedBytes); err != nil {
 		t.Fatalf("reserve nested Equality frame: %v", err)
