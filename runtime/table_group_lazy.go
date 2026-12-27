@@ -578,6 +578,11 @@ type localGroupStreamingIterator struct {
 	// Reservation cleanup failures are retryable and must not become permanent
 	// terminal Next diagnostics after the retained token has been refunded.
 	terminalReservationErr error
+	// terminalReservationErrFromGroupCompletion distinguishes a refund
+	// failure already surfaced by clearActiveGroup from a refund failure first
+	// encountered by explicit Close. The former remains observable after Close
+	// repairs the retained token; the latter is attempt-local.
+	terminalReservationErrFromGroupCompletion bool
 	pendingChildErr error
 	reservationReleaseErr error
 	reservationReleaseHistoryErr error
@@ -836,6 +841,7 @@ func (it *localGroupStreamingIterator) clearActiveGroup() {
 	if it.retainedReservation != nil && it.sourceDone && !it.hasCandidate {
 		if err := it.retainedReservation.Release(); err != nil {
 			it.terminalReservationErr = errors.Join(it.terminalReservationErr, fmt.Errorf("%w: final group reservation release: %w", ErrTableRetainedResourceCleanup, err))
+			it.terminalReservationErrFromGroupCompletion = true
 		} else {
 			it.retainedReservation = nil
 		}
@@ -854,6 +860,7 @@ func (it *localGroupStreamingIterator) clearActiveGroup() {
 			}
 		}
 		if cleanupErr != nil {
+			it.terminalReservationErrFromGroupCompletion = true
 			// The completed output row is still returned by this Next call.
 			// Surface the cleanup failure on the next call, where Close can
 			// retry the retained token without losing the already-published row.
@@ -959,7 +966,9 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		terminalReservationErr := it.terminalReservationErr
 		if it.retainedReservation == nil && it.reservationReleaseErr == nil {
 			historyErr = nil
-			terminalReservationErr = nil
+			if !it.terminalReservationErrFromGroupCompletion {
+				terminalReservationErr = nil
+			}
 		}
 		localErr := errors.Join(terminalReservationErr, it.reservationReleaseErr, historyErr)
 		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, localErr, &it.closedResultErr)
@@ -1352,11 +1361,13 @@ func (it *localGroupStreamingIterator) Close() error {
 			// repairs the token. A failure first encountered by Close itself is
 			// attempt-local unless it was part of an independently pending child
 			// cleanup sequence.
-			if it.terminalReservationErr != nil && !wasCloseCallFromNext {
-				it.reservationRecoveryDiagnosticRequired = true
+			// Only a refund failure published while completing a group is
+			// durable across successful Close recovery. Explicit-Close refund
+			// failures remain scoped to the attempt that raised them.
+			if !it.terminalReservationErrFromGroupCompletion {
+				it.terminalReservationErr = nil
 			}
 			it.retainedReservation = nil
-			it.terminalReservationErr = nil
 			// The reservation token is now released, so no retryable refund
 			// work remains. A previously published terminal reservation failure
 			// is exposed through the recovered-reservation hook; a refund failure
