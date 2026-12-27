@@ -1,3 +1,12 @@
+# 2026-12-28 — P10-3956cn: retry boundary and terminal replay repair
+
+The latest local report exposed two state-channel bugs. LocalGroup's own Next-close marker was incorrectly included in the condition that suppresses clearing descendant markers, so an explicit retry could leave the child in a deferred-handoff state. The retry now clears the descendant chain unless a nested owner has explicitly published a handoff that must be preserved.
+
+StreamJoin closed Next also trusted closedResultErr even when that snapshot had been populated by Close before the terminal operation cause was attached. When terminalErr exists, closed Next now reconstructs the public result from the durable terminal and cleanup channels, preserving both read/build and completed Close causes.
+
+Commits: `f3bebff323c241be0fd72f190029862e0f1e07e3`, `1994211ed9720b61d89276a3ec0a7cdd849b83ff`.
+
+Focused tests and broader validation remain pending. No Go tests or gofmt were run in this GitHub editing session; no pass claimed. CI ignored.
 # 2026-12-28 — P10-3956cm: restore full Join replay and isolate cleanup channels
 
 The latest local report exposed an overcorrection: the direct StreamJoin tests require repeated Next to replay the original aggregate containing both operation and completed Close failures. Closed Next now replays the cached `closedResultErr` snapshot rather than only `terminalErr`, preserving exact public error identity.
