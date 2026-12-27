@@ -144,6 +144,9 @@ func TestLocalGroupCloseRecoveryPreservesParentRefundHistoryAfterGroupFailure(t 
 	if recovered := iterator.tableIteratorRecoveredReservationCloseDiagnostic(); !errors.Is(recovered, ErrTableRetainedResourceCleanup) {
 		t.Fatalf("parent reservation recovery diagnostic=%v, want retained refund history", recovered)
 	}
+	if recovered := iterator.tableIteratorRecoveredCloseDiagnostic(); !errors.Is(recovered, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("generic parent recovery diagnostic=%v, want retained refund history", recovered)
+	}
 	if _, ok, err := iterator.Next(ctx); ok || errors.Is(err, ErrTableRetainedResourceCleanup) {
 		t.Fatalf("Next after repaired group refund=(ok=%t, err=%v), want clean EOF", ok, err)
 	}
