@@ -305,7 +305,7 @@ func (it *groupLazyIterator) Close() error {
 			// Reconcile the prior handoff against any diagnostic already retained
 			// by this owner. A successful retry must not replay an earlier
 			// attempt merely because another cleanup path cached the same cause.
-			it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPendingAttemptDiagnostic)
+			it.closeErr = removeTableIteratorCleanupStateProbeError(it.closeErr)
 			// Some composed wrappers replay their previous Close result while
 			// reporting that cleanup is now complete. Remove the prior pending
 			// attempt from the completing result, then recover only diagnostics
