@@ -16657,3 +16657,10 @@ P10-3888 one-shot reporting refinement:
 - [ ] **Next correction:** make one cleanup boundary's ownership-state observation reusable across the LocalGroup -> composed child -> leaf chain, or remove the redundant preflight only when the child Close owns that observation. Do not simply suppress all probes: the panic must still be surfaced once and ownership must remain retained.
 - [ ] **Validation:** rerun `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` and require source Close=2/Probe=2, then rerun P10-2327 and JoinGroup tests. No Go test runner is available through the GitHub connection; CI ignored.
 
+
+#### P10-2361 — do not consume a retry probe with a preflight re-check (2026-12-28)
+
+- [x] **Static root-cause refinement:** the prior Close already stores a cleanup-state probe panic as a conservative pending handoff. On the next explicit retry, LocalGroup's initial descendant preflight could call the same state probe again before the descendant Close ran; the descendant Close then performed its own post-Close ownership check, accounting for the extra probe in the `Close=2 probe=3` trace.
+- [x] **Targeted correction committed:** skip only that initial preflight when `pendingChildErr` or `pendingCloseHandoffErr` already contains `errTableIteratorCleanupStateProbePanicked`. The retry then reaches the descendant Close directly, which remains responsible for establishing the new post-Close state. Ordinary handoff preflights and panic propagation remain unchanged. Commit: `a5ece6f2dc5c09b0171d7ae3239ccf25aaad7f1d`.
+- [ ] **Validation:** `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` must report Close=2/Probe=2, retain the retry diagnostic, and keep third Close idempotent. Also rerun P10-2327 and JoinGroup pipeline tests. Go tests not executable through the repository connector; CI ignored.
+
