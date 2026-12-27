@@ -2323,7 +2323,11 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 				tableIteratorCompletedCloseDiagnostic(semanticLocalGroup.inner),
 				tableIteratorPendingCloseDiagnostic(semanticLocalGroup.inner),
 			)
-			semanticCleanupErr = removeTableIteratorCloseCause(semanticCleanupErr, semanticLocalGroup.terminalErr)
+			// terminalErr may itself be a joined operation+Close aggregate.
+			// Subtract only the stable operation cause already assigned to this
+			// validator; excluding the whole LocalGroup aggregate can erase the
+			// exact completed-child Close diagnostic we are trying to retain.
+			semanticCleanupErr = removeTableIteratorCloseCause(semanticCleanupErr, it.terminalErr)
 			if semanticCleanupErr != nil {
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, semanticCleanupErr)
 				it.terminalErrReportedToClose = true
