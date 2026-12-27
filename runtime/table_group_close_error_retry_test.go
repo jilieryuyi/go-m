@@ -45,9 +45,9 @@ func TestGroupLazyCloseDeduplicatesRepeatedChildDiagnostics(t *testing.T) {
 		if got := strings.Count(err.Error(), cause.Error()); got != 1 { t.Fatalf("attempt %d diagnostic count=%d: %v", attempt, got, err) }
 		if iterator.inner != child { t.Fatalf("attempt %d detached pending child", attempt) }
 	}
-	if err := iterator.Close(); err != nil { t.Fatalf("successful retry=%v, want nil after recovered attempts", err) }
+	if err := iterator.Close(); err != nil { t.Fatalf("successful retry=%v (type %T, nil interface=%t), want nil after recovered attempts", err, err, err == nil) }
 	if iterator.inner != nil || child.calls != 4 { t.Fatalf("completed retry child=%p calls=%d", iterator.inner, child.calls) }
-	if err := iterator.Close(); err != nil || child.calls != 4 { t.Fatalf("repeated Close=%v calls=%d, want idempotent success", err, child.calls) }
+	if err := iterator.Close(); err != nil || child.calls != 4 { t.Fatalf("repeated Close=%v (type %T, nil interface=%t) calls=%d, want idempotent success", err, err, err == nil, child.calls) }
 }
 
 func TestLocalGroupCloseDeduplicatesRepeatedChildDiagnostics(t *testing.T) {
@@ -95,7 +95,7 @@ func TestGroupCloseRetainsEarlierDiagnosticWhenRetryCompletesWithError(t *testin
 			}
 			err := test.iterator.Close()
 			if !errors.Is(err, first) || !errors.Is(err, second) {
-				t.Fatalf("final retry = %v, want both earlier and final cleanup failures", err)
+				t.Fatalf("final retry = %v (type %T, nil interface=%t, has-first=%t, has-final=%t), want both earlier and final cleanup failures", err, err, err == nil, errors.Is(err, first), errors.Is(err, second))
 			}
 			switch iterator := test.iterator.(type) {
 			case *groupLazyIterator:
