@@ -1,3 +1,11 @@
+# 2026-12-27 continuation — disambiguate retained nested row local
+
+- [x] **P10-3938i / Remove the remaining ExpandTableColumn short-declaration collision** — The repeated compiler diagnostic at line 205 identifies the second `nestedRow :=` as colliding with the earlier `nestedRow` declaration in the enclosing control-flow scope. Renamed the retained pending-row snapshot to `retainedNestedRow` and updated its deferred restoration and field-access references. This directly removes the duplicate identifier instead of relying on further brace reshuffling. Commit: `bc264e2bfb9f65d9107171a7102c214ef50a6a3d`.
+- [ ] **Verification pending** — Run `go test ./runtime -run 'ExpandTableColumn' -count=1`, then `go test ./... -json -timeout=300s`. Local Go execution and gofmt are unavailable in this session; no pass is claimed.
+- CI remains ignored; regression coverage stays in existing runtime test files.
+
+---
+
 # 2026-12-27 continuation — restore ExpandTableColumn EOF branch scope
 
 - [x] **P10-3938h / Close the nested EOF error branch before advancing outer EOF** — User's latest compile failure at `table_expand_table_column.go:205` was caused by a missing closing brace after the nested Close-error return. The outer-EOF row-release code and the subsequent pending-row processing were unintentionally still nested inside `if closeErr != nil` / the preceding branch, causing `nestedRow :=` to collide with the earlier declaration's scope. Added the missing brace so successful nested Close follows the normal outer-row release path and the nested-row processing returns to the intended loop scope. Commit: `8b8c11e0a409a62beadf9d5a036b4c5250a1b274`.
