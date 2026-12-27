@@ -2238,6 +2238,13 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 				removeTableIteratorCloseCause(err, fillUp.closeErr) == nil
 		}
 		completedCloseAlreadyPublished = completedCloseAlreadyPublished || fillUpCompletedCloseAlreadyPublished
+		if fillUpCompletedCloseAlreadyPublished {
+			// FillUp's pure completed source-Close result has already crossed
+			// Next. Unlike semantic owners that intentionally replay EOF Close
+			// history, this direct FillUp handoff is consumed at this validator
+			// boundary and must not re-enter Join's completed-child history.
+			it.completedCloseOnlyReportedToClose = true
+		}
 		if completedCloseAlreadyPublished {
 			// LocalGroup deliberately keeps a completed EOF source-Close
 			// diagnostic replayable after Next has published it. Capture that
@@ -3515,6 +3522,10 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 		// Lazy-open wrappers do not own a terminal Next result. Preserve the
 		// stable cause from the opened child so callers can distinguish a
 		// source-read failure followed by cleanup from cleanup-only EOF.
+		return tableIteratorStableTerminalError(it.inner)
+	case *deferredTableIterator:
+		// Deferred pipeline adapters preserve the child's operation channel;
+		// do not stop stable-cause discovery at this ownership wrapper.
 		return tableIteratorStableTerminalError(it.inner)
 	case *localGroupStreamingIterator:
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
