@@ -1481,7 +1481,6 @@ func (it *localGroupStreamingIterator) Close() error {
 	var childCleanupErr error
 	priorPendingChildErr := it.pendingChildErr
 	priorPendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
-	equalityWasAttachedAtCloseStart := it.candidateEquality != nil
 	if it.candidateEquality != nil {
 		equalityCleanupErr = it.candidateEquality.Close()
 		// Equality can complete one nested cursor with a durable diagnostic
