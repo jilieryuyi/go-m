@@ -1681,6 +1681,34 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 					return Value{}, false, it.finish(err)
 				}
 			}
+			// A fused Distinct wrapper can publish its own EOF handoff while
+			// wrapping a nested validating iterator. The generic cleanup-only
+			// propagation below returns before this validator's finish boundary,
+			// leaving the public validator unaware of that independent owner.
+			// Route only this precise nested-validator case through finish so
+			// both retry boundaries remain visible to the caller.
+			if cleanupOnly && !deferEOF {
+				switch fused := it.inner.(type) {
+				case *filterThenProjectDistinctTableIterator:
+					if fused.skipChildCloseOnce {
+						if _, nested := fused.inner.(*validatingTableIterator); nested {
+							if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
+								return Value{}, false, errors.Join(err, cacheErr)
+							}
+							return Value{}, false, it.finish(err)
+						}
+					}
+				case *filterProjectDistinctTableIterator:
+					if fused.skipChildCloseOnce {
+						if _, nested := fused.inner.(*validatingTableIterator); nested {
+							if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
+								return Value{}, false, errors.Join(err, cacheErr)
+							}
+							return Value{}, false, it.finish(err)
+						}
+					}
+				}
+			}
 
 			// Preserve cleanup-only diagnostics from non-EOF child failures.
 			// Those retain their original owner and must not be recursively
