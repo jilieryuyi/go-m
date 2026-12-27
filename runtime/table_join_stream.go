@@ -2116,11 +2116,6 @@ func (it *streamJoinIterator) Close() error {
 	// nested wrappers. The child's completed channel is independent history
 	// and must survive a sibling reservation-refund retry.
 	priorLeftPendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.left)
-	// Completed diagnostics must be snapshotted before this attempt. A child
-	// that remains pending can expose its in-flight Close failure through its
-	// completed channel while publishing the handoff; importing that post-call
-	// view would permanently promote a retryable failure into Join.closeErr.
-	priorLeftCompletedDiagnostic := tableIteratorCompletedCloseDiagnostic(it.left)
 	if !it.closed {
 		it.closed = true
 		// Drop retained data references immediately, but keep reservation
