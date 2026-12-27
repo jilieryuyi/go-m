@@ -10057,6 +10057,18 @@ func TestNestedCloseSuppressesRecoveredReservationDiagnostic(t *testing.T) {
 	if inner != nil || retriedChild.calls != 1 {
 		t.Fatalf("successful retry child state: inner=%v Close calls=%d, want detached/1", inner, retriedChild.calls)
 	}
+
+	// Filtering a recovered reservation history must not discard an
+	// independent diagnostic already cached by the parent.
+	permanent := errors.New("independent completed child diagnostic")
+	inner = &recoveredReservationDiagnosticIterator{diagnostic: history}
+	closeErr = errors.Join(history, permanent)
+	if attemptErr := closeTableIteratorOnceAttempt(&inner, &closeErr); attemptErr != nil {
+		t.Fatalf("nested close with independent history=%v, want nil", attemptErr)
+	}
+	if closeErr == nil || closeErr.Error() != permanent.Error() || !errors.Is(closeErr, permanent) {
+		t.Fatalf("nested close retained diagnostic=%v, want only %q", closeErr, permanent)
+	}
 }
 
 func TestNestedFilterWrappersRetryChildCleanupWithoutStaleErrors(t *testing.T) {
