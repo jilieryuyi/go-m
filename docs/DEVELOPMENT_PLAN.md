@@ -7,10 +7,10 @@
 - [x] **Join completed cleanup publication:** mark the three completed EOF/preflight cleanup-result return paths as reported-to-Close and cache the exact cleanup-only result in `terminalResultErr`.
 - [x] **Join duplicate suppression:** suppress `closeErr` / left completed history only when it is the same diagnostic snapshot as the published cleanup-only result. Do not suppress independent causes beside a read failure.
 - [x] **Fused handoff publication:** when the public validator detects a Next-owned LocalGroup handoff, join the semantic owner's pending Close diagnostic into the same Next result instead of returning only the generic handoff marker.
-- [x] **Focused diagnostics:** added LocalGroup handoff provenance (marker, completed diagnostic, close origin) to the existing Group/Filter/Project/Distinct test. No new test files.
+- [x] **Focused diagnostics:** added LocalGroup handoff provenance (marker, completed diagnostic, close origin) to the existing Group/Filter/Project/Distinct test, and a full ownership snapshot to the Join→Group test. No new test files. Diagnostic commits: `1d7e482b`, `8a97a1d2`.
 - [ ] Re-run the three focused tests against current main; verify FillUp explicit Close is nil, Group first Next includes the concrete cleanup error, and Join→Group explicit Close retains the independent probe Close error.
 - [ ] Fix any remaining owner-specific discrepancy, then run runtime/full Go tests and gofmt.
-- **Progress:** 4/6 checkpoints complete (67%). Production commits: `2ab0b7c4`, `322484c3`, `967fc5cb`; diagnostic commit: `1d7e482b`.
+- **Progress:** 4/6 checkpoints complete (67%). Production commits: `2ab0b7c4`, `322484c3`, `967fc5cb`; diagnostic commits: `1d7e482b`, `8a97a1d2`.
 - **Validation:** no local Go checkout/test runner is available in this session. No Go test or gofmt pass is claimed. User-provided full-suite result remains failed (244 cases); CI ignored.
 
 ---
