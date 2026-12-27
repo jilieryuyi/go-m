@@ -1,3 +1,15 @@
+#### P10-2327 — latest-main retry-boundary diagnosis (2026-12-28)
+
+- [x] Reconciled the current branch: development remains directly on `main`; latest inspected HEAD is `0474d69e8fabfbf17b245a97cc62bd73561dc3ab`.
+- [x] Confirmed the existing regression is kept in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; no additional test file was created.
+- [x] Reviewed the current `validatingTableIterator.finish` semantic LocalGroup split and `closeTableIteratorOnceAttemptWithNestedStats` retry path. The latter now removes a detached child's already-reported stable Next cause from both cached Close history and the returned attempt result.
+- [x] Added retry-boundary state logging to the existing P10-2327 regression (commit `0474d69e8fabfbf17b245a97cc62bd73561dc3ab`): root validator, fused iterator, and LocalGroup ownership/skip/pending state after the second explicit Close. This is diagnostic-only; assertions are unchanged.
+- [ ] **Next gate:** run `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v` on this exact HEAD and provide the complete output. Use the new retry-state lines to identify which owner still returns a stale error or delays the source Close retry; change only that ownership boundary, preserving Next=1 / Close=2 and exactly-once error publication.
+- [ ] After the focused regression passes, run adjacent LocalGroup/fused iterator retry tests, `gofmt`, `go test ./runtime -count=1`, then `go test ./... -json -timeout=300s`. Ignore all CI results. No local Go execution is available through the GitHub repository connector, so no test pass is claimed here.
+- **Progress:** source/test review 2/2; retry-state instrumentation 1/1 committed; exact-HEAD execution diagnosis 0/1. Current checkpoint 3/4 (75%); P10-2327 remains **in progress**, not complete.
+
+---
+
 #### P10-2327 — preserve source-read failure through fused LocalGroup cleanup handoff
 
 - [x] **Regression:** retained `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` in the existing `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; no new test file.
