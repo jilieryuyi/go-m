@@ -1578,12 +1578,14 @@ func (it *localGroupStreamingIterator) Close() error {
 	// but that must not erase the diagnostic that caused us to preserve the
 	// descendant's retry handoff in the first place.
 	var descendantCleanupStateErr error
+	var descendantCleanupPending bool
 	// If LocalGroup itself already attempted Close from Next, the next
 	// caller-issued Close is unconditionally a fresh retry boundary for its
 	// retained child chain. Descendant markers must not turn that retry into
 	// another deferred handoff.
 	if !it.descendantNextCloseHandoffPublished && !wasCloseCallFromNext && !wasNextClose && it.inner != nil && hasTableIteratorCloseAttempted(it.inner) {
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+		descendantCleanupPending = pending
 		descendantCleanupStateErr = stateErr
 		preserveDescendantNextClose = pending || stateErr != nil
 	}
@@ -1849,7 +1851,15 @@ func (it *localGroupStreamingIterator) Close() error {
 			// or while the parent is publishing the descendant's handoff.
 			// Preserve the descendant's EOF cleanup diagnostic and leave its
 			// ownership attached for the explicit Close sequence.
-			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+			pending, stateErr := descendantCleanupPending, descendantCleanupStateErr
+			// When the entry probe already established the descendant state,
+			// reuse that snapshot for this Close boundary. A cleanup-state
+			// callback may be stateful or panic once; invoking it again here
+			// duplicates user code and can consume the diagnostic before the
+			// retry owner publishes it.
+			if wasCloseCallFromNext {
+				pending, stateErr = tableIteratorCleanupPendingSafely(it.inner)
+			}
 			if errors.Is(stateErr, errTableIteratorCleanupStateProbePanicked) {
 				descendantCleanupStateErr = appendTableIteratorCloseError(descendantCleanupStateErr, stateErr)
 			}
