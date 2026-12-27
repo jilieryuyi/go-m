@@ -1719,8 +1719,9 @@ func (it *localGroupStreamingIterator) Close() error {
 						it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
 					} else {
 						// A direct leaf has no internal history cache. Its prior
-						// pending Close result is attempt-local: a clean retry clears
-						// it, while a new final failure preserves both diagnostics.
+						// pending Close result is attempt-local and is cleared when
+						// ownership completes; only the completing attempt's
+						// diagnostic becomes durable.
 						it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
 					}
 					// The prior handoff describes an attempt that explicitly left
