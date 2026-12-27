@@ -2895,68 +2895,36 @@ func (it *validatingTableIterator) tableIteratorCleanupPending() bool {
 	return childPending || childStateErr != nil || it.indexReservation != nil || it.pendingRowReservation != nil || it.publishedRowReservation != nil || it.returnedRowReservation != nil
 }
 
-// preflightTableReservationRelease verifies that every token in one local
-// release transaction can be refunded before any token is mutated. This is
-// deliberately a conservative aggregate check: an accounting deficit must
-// leave all tokens reachable for an exact retry.
-func preflightTableReservationRelease(reservations ...*retainedByteReservation) error {
-	required := make(map[*EvaluationContext]int64, len(reservations))
-	for _, reservation := range reservations {
-		if reservation == nil || reservation.Bytes() == 0 {
-			continue
-		}
-		context := reservation.Context()
-		if context == nil {
-			return fmt.Errorf("retained reservation has bytes without an owner context")
-		}
-		bytes := reservation.Bytes()
-		if required[context] > int64(^uint64(0)>>1)-bytes {
-			return fmt.Errorf("retained reservation release size overflow")
-		}
-		required[context] += bytes
-	}
-	for context, bytes := range required {
-		if context.BytesConsumed() < bytes {
-			return fmt.Errorf("evaluation context byte balance is smaller than retained reservation release")
-		}
-	}
-	return nil
-}
-
 func (it *validatingTableIterator) releasePublishedRowReservation() error {
 	if it == nil {
 		return nil
 	}
-	// A validator's schema index and published row are one local ownership
-	// checkpoint. Check that the aggregate ledger can cover both refunds
-	// before releasing either token; otherwise a failed second refund would
-	// leave the first token irreversibly consumed while the parent still owns
-	// the same published-row handoff.
-	if err := preflightTableReservationRelease(it.indexReservation, it.publishedRowReservation); err != nil {
-		return fmt.Errorf("Table iterator published-row release preflight: %w", err)
-	}
-	// Refund the caller-visible published-row handoff before descending
-	// into the child's retained ownership. This is the observable ownership
-	// order used by the parent pipeline: the row token is returned before the
-	// child's schema/index tokens. Keep the token attached on failure so the
-	// parent can retry the exact same row checkpoint.
+	// Published-row, descendant-row, and schema-index refunds are independent
+	// ownership obligations. Attempt them in the established observable order
+	// even when an earlier refund fails; each failed token remains attached
+	// for its own retry instead of blocking unrelated cleanup.
+	var releaseErr error
 	if it.publishedRowReservation != nil {
 		if err := it.publishedRowReservation.Release(); err != nil {
-			return err
+			releaseErr = errors.Join(releaseErr, fmt.Errorf("Table iterator published row release: %w", err))
+		} else {
+			it.publishedRowReservation = nil
 		}
-		it.publishedRowReservation = nil
 	}
 	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
-		return err
+		releaseErr = errors.Join(releaseErr, err)
 	}
 	if it.indexReservation != nil {
 		if err := it.indexReservation.Release(); err != nil {
-			return fmt.Errorf("Table iterator schema index published-row release: %w", err)
+			releaseErr = errors.Join(releaseErr, fmt.Errorf("Table iterator schema index published-row release: %w", err))
+		} else {
+			it.indexReservation = nil
 		}
-		it.indexReservation = nil
 	}
-	it.columnIndexes = nil
-	return nil
+	if it.publishedRowReservation == nil && it.indexReservation == nil && releaseErr == nil {
+		it.columnIndexes = nil
+	}
+	return releaseErr
 }
 
 func (it *validatingTableIterator) releaseTransientCaches() error {
@@ -3082,10 +3050,8 @@ func (it *validatingTableIterator) Close() error {
 		it.columnIndexes = nil
 	}
 	it.pendingRowReleaseErr = nil
-	publishedRowReleaseComplete := true
 	if err := it.releasePublishedRowReservation(); err != nil {
-		publishedRowReleaseComplete = false
-		it.pendingRowReleaseErr = fmt.Errorf("Table iterator published row release: %w", err)
+		it.pendingRowReleaseErr = err
 	}
 	if it.pendingRowReservation != nil {
 		if err := it.pendingRowReservation.Release(); err != nil {
@@ -3105,12 +3071,10 @@ func (it *validatingTableIterator) Close() error {
 		}
 	}
 	it.indexReleaseErr = nil
-	// The schema index is part of the same retained checkpoint as the
-	// published row. If that checkpoint's aggregate preflight or descendant
-	// refund failed, do not bypass it by releasing the index independently:
-	// doing so can emit the 128-byte index refund before the still-owned
-	// 112-byte row refund, and can partially commit a retryable handoff.
-	if publishedRowReleaseComplete && it.indexReservation != nil {
+	// The schema index is an independent reservation. releasePublishedRowReservation
+	// attempts it after the published row and descendant row, but retain this
+	// fallback for legacy/in-flight states where that helper did not own it.
+	if it.indexReservation != nil {
 		if err := it.indexReservation.Release(); err != nil {
 			it.indexReleaseErr = fmt.Errorf("Table iterator schema index release: %w", err)
 		} else {
