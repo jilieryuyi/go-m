@@ -6838,3 +6838,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Verify `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` reports `errP10801SourceClose` after refund retry and releases all 1266 bytes.
 - [ ] Continue isolating the FillUp 300-byte pre-EOF admission failure. The failure is before the second source Next; do not weaken the expected one-row + EOF probe + one Close lifecycle assertion. Inspect retained reservation balances at the boundary before changing admission order.
 - Status: contextual terminal wrapper filtering and LocalGroup pre-retry history preservation committed; no local Go tests available. P10-3938 remains 7/8 (88%) and all reported regressions remain open pending verification.
+
+
+### 2026-12-27 follow-up — FillUp budget boundary and LocalGroup history classification
+
+- [x] Corrected `TestTableFillUpReverseScratchBudgetTransfersOnRetry` to use a 400-byte admission budget. The previous 300-byte value cannot reach source EOF: the source validator needs a second schema-index probe while the FillUp row and backing slot are retained. At 400 bytes the EOF probe can complete, after which reverse carry-state plus row scratch exceeds the budget. The test continues to require exactly one row, two source Next calls (row + EOF), and one source Close before retry.
+- [x] Corrected LocalGroup's completed-history reconciliation: a pre-retry completed-diagnostic snapshot must not be filtered by the pending-attempt snapshot. The two channels can share the same leaf error even though the leaf error is durable; subtracting the attempt snapshot erased the stable source Close diagnostic.
+- [ ] Re-run `TestTableFillUpReverseScratchBudgetTransfersOnRetry` to confirm the 400-byte boundary reaches EOF and fails specifically at reverse scratch.
+- [ ] Re-run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` to confirm the stable leaf error survives successful refund retry.
+- [ ] Continue tracing `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce`: the previous contextual-wrapper filtering was insufficient for the public Join validator handoff. Determine which owner is retaining the duplicated contextual aggregate before changing terminal-error classification.
+- Status: test budget boundary and LocalGroup diagnostic-channel classification committed; no local Go test execution available. P10-3938 remains 7/8 (88%); regressions remain open pending latest-checkout verification.
