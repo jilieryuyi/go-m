@@ -5,9 +5,10 @@
 - [x] Add before/after Close state and source call-count logs to the existing test file for the P10-2324 repeated explicit Close case and the P10-2325/P10-2326 EOF retry cases. Commit: `176a14a7c612099aa1fd8eb1f1aa5d3bb9e1b471`.
 - [x] Include the complete iterator state in the relevant source Next/Close call-count failure messages, so the state remains visible even when the test runner retains only the failure line. Commit: `d693ce5364960e9d17dfc14a235c7c5c29912514`.
 - [x] Re-read current `main`'s LocalGroup Close and both fused Distinct Close implementations. Their retry branches deliberately differ for successful-row LocalGroup handoff versus cleanup-only EOF; no safe production change can be inferred from the abbreviated summary alone.
-- [ ] Run those three focused tests on the checkout containing the diagnostic commit and provide the verbose state dumps. Identify which owner consumes each caller boundary and whether the unexpected Next call occurs inside LocalGroup retry or a descendant iterator.
-- [ ] Make the narrow ownership correction, then run the source-Next-failure and fused nested EOF regressions, all three tests above, adjacent LocalGroup/fused Distinct cleanup tests, gofmt, Runtime tests, and full local `go test ./... -json -timeout=300s`. Ignore CI.
-- Progress: 4/6 checkpoints (67%). Diagnostics and current-main ownership review are committed; no production fix or test pass is claimed.
+- [x] Narrowly separate direct LocalGroup cleanup-only EOF from successful-row handoff in both fused Distinct Next implementations: consume only the already-reported LocalGroup semantic marker during cleanup-only EOF propagation, allowing the first caller-issued Close to reach the retained source retry. Preserve the independent boundary when the immediate child is a nested validating iterator. Commit: `14405d977b221c7bb48b21caba96964dc02a5cc7`.
+- [ ] Run the three focused retry tests, including repeated explicit Close after a successful row, to verify that the EOF-only change does not alter the successful-row handoff or source-Next-failure path. Inspect full iterator-state diagnostics on any failure.
+- [ ] Run fused nested-validator EOF, LocalGroup EOF/repeated-Close, adjacent fused Distinct cleanup tests, `gofmt`, Runtime tests, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 5/7 checkpoints (71%). A narrowly scoped production correction is committed; local Go execution and regression verification remain pending.
 
 ### ### P10-3827 — Preserve cleanup-only handoffs across fused and outer validators (2026-12-27)
 
