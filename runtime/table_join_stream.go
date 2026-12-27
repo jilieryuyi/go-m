@@ -1315,9 +1315,10 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 		aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, it.closeCleanupErr)
 		if aggregate != nil {
 			it.closedResultErr = joinCleanupOnlyError{err: aggregate}
-			// This is a completed cleanup-only result, not a pending Close attempt.
-			it.terminalResultErr = it.closedResultErr
-			it.terminalErrReportedToClose = true
+			// Preserve the direct Join Close history. A public validating
+			// wrapper that returns this cleanup-only result marks its own
+			// one-shot suppression boundary in finish; the Join itself must
+			// not consume the diagnostic on behalf of every caller.
 			return Value{}, false, it.closedResultErr
 		}
 		return Value{}, false, nil
