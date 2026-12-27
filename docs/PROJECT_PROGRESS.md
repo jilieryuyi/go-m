@@ -5352,3 +5352,8 @@ The release observer is process-global, so both target regressions now install i
 ## 2026-12-27 — assertion-level release traces
 
 Both target budget assertions now include the context-filtered Release event list directly in their failure messages, so output collectors cannot discard the key trace while retaining only the fatal line. The latest supplied output still lacks committed token/Release diagnostics and therefore appears to come from an older local checkout. Commits: `93085dfacb9837a121c9c3d3bd7adf0941862dcb`, `2690a988b6094ef8f1ea8fc9caa2e8a4118199de`. Awaiting focused rerun; no production changes or test pass claimed; CI ignored.
+
+
+## 2026-12-27 — reservation lifecycle trace
+
+The existing context-filtered observer now records successful Reserve, Detach, and final Release operations, including token identity and budget snapshots. Both focused test failure messages include the lifecycle trace. This makes detached-but-still-charged bytes distinguishable from active tokens that were never released. Awaiting a focused rerun against latest main; no production iterator behavior changed, no tests/gofmt run here, CI ignored. P10-3938 remains 7/8 (88%). Commits: `10b0da146d2143872340785c7bcf48a1d8bf9cc6`, `b43080f021b2574659e7f1b58d219a615c5eda77`, `cd73811e3dff2438df5a8bc6e2050b29d72e10ff`, `05c42b6f343de3d8d253297f0ee59fcf01266d7b`.
