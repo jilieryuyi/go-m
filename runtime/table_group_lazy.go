@@ -1103,7 +1103,6 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 				it.closeErr,
 				it.pendingChildErr,
 				it.reservationReleaseErr,
-				it.recoveredReservationReleaseDiagnostic(),
 			)
 			pending, stateErr := tableIteratorCleanupPendingSafely(it)
 			if pending || stateErr != nil {
@@ -1395,12 +1394,14 @@ func (it *localGroupStreamingIterator) Close() error {
 			// the separate historical marker above for parent reconciliation.
 			it.terminalReservationErr = nil
 			it.retainedReservation = nil
-			// The reservation token is now released, so no retryable refund
-			// work remains. A previously published terminal reservation failure
-			// is exposed through the recovered-reservation hook. Direct Close
-			// replay is decided separately from the source-coupled history flag
-			// after the source cleanup attempt; unrelated recovered history stays
-			// out of the direct result.
+			// The completed-group provenance applies only while its refund is
+			// still pending. Once Release succeeds, closed Next must stop
+			// replaying that attempt-local failure; the durable history remains
+			// available to parent owners through the recovery diagnostic hook.
+			it.terminalReservationErrFromGroupCompletion = false
+			it.terminalReservationErrFromFinalGroupCompletion = false
+			// Direct Close replay is decided separately from the source-coupled
+			// history flag after the source cleanup attempt.
 			it.reservationReleaseErr = nil
 		} else {
 			// A retained reservation remains owned and retryable after a failed
