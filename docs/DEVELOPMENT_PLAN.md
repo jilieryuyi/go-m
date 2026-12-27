@@ -1790,6 +1790,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run the P10-3872 regression set locally and then Runtime/full suite. No local execution is available from the repository integration.
 - Progress: 2/3 checkpoints (67%); static provenance audit and comments synchronized, local validation outstanding.
 
+#### P10-3872 follow-up — Reconcile recovered-diagnostic API documentation
+
+- [x] Audit the recovered reservation diagnostic helper against its direct-Close and parent-hook call sites.
+- [x] Correct its stale contract comment: a repaired refund marker can be replayed by direct Close after a failed caller-issued Close, while Next-owned recovery is parent-only unless an independent completed Equality diagnostic requires direct-Close classification.
+- [ ] Execute the focused P10-3872 regressions and broader local Go suites on this exact main revision.
+- Progress: 2/3 checkpoints (67%); API contract comments synchronized, local validation outstanding.
+
 ### P10-3871 — Separate completed-group refund history from explicit-Close retries (2026-12-27)
 
 - [x] Reclassified reservation failures by provenance instead of treating every retained-token refund as durable recovery history. Refunds first raised by explicit Close remain attempt-local; failures already published by clearActiveGroup are durable.
