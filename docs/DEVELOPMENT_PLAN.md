@@ -1,3 +1,19 @@
+#### P10-3956d0 — refine Join/FillUp and fused cleanup handoffs; isolate ExpandList budget boundary
+
+- **Latest user-run result:** 240 failures; retained cases remain `TestNestedExpandTableThenListRetainsAcquiredItemAfterOutputBudgetFailure`, `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce`, and `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`. The report has no tested Git SHA. The FillUp diagnostic now explicitly shows the outer validator's child is `*streamJoinIterator` and the duplicate is in its completed-child history.
+- **FillUp + Join correction:** `tableIteratorCompletedCloseDiagnostic` no longer re-adds a validator's `terminalErr` to completed history when the validator marked it as a cleanup-only completed-Close result already published by Next. Ordinary semantic replay behavior remains unchanged. Commit: `445bf40f7810a79dc3df6e0545f650be514393ea`.
+- **Fused pipeline correction:** both fused Filter/Project/Distinct iterator orderings now classify `ErrTableRetainedResourceCleanup` directly as well as `joinCleanupOnlyError`. This matters because LocalGroup can return the retained-resource sentinel directly while holding its stable source-read cause separately; the prior `errors.As(joinCleanupOnlyError)`-only branch skipped that path. The fused boundary then joins the stable source cause with the cleanup handoff while retaining the retryable cleanup in `pendingChildErr`. Commit: `3c04fa7db1e696e0ee633993e941a35864b2ec3f`.
+- **ExpandList investigation:** the committed ExpandList change does place output-row working-set reservation after `ListIterator.Next` has acquired and retained an item. The latest report still has `generatorCalls=0`, which means the budget failure is occurring before the downstream ExpandList cursor reaches its generator (or the report was run against a revision without the fix). Do not force list generators inside ExpandTableColumn: that would change lazy evaluation semantics. The existing regression now includes the actual `Next` error in its failure message to identify the earlier failing boundary on the next run. Test diagnostic commit: `4b3a807a51feae311844b810e5aa62fadb5c44aa`.
+- [x] Exclude consumed FillUp Close-only diagnostic from validator completed-history accessor.
+- [x] Route direct retained-resource cleanup sentinel through fused source-cause publication in both fusion orders.
+- [x] Improve nested ExpandTableColumn/ExpandListColumn regression diagnostics with the exact Next error.
+- [ ] Identify and correct the upstream budget reservation that prevents the nested list generator from being reached; preserve lazy list semantics.
+- [ ] Run focused regressions, `go test ./runtime`, full `go test ./... -json -timeout=300s`, and gofmt.
+- **Progress:** 3/5 checkpoints complete (60%); two runtime source corrections and one diagnostic improvement committed, but none is runtime-verified in this session.
+- **Validation/environment:** GitHub `main` source audit and commits only; no executable local Go checkout/test runner. No test or gofmt pass is claimed. CI ignored.
+
+---
+
 #### P10-3956cz — address the latest 240-failure report and preserve operation/cleanup channels
 
 - **User-run result:** `go test ./... -json -timeout=300s` failed with 240 cases. Retained failures: `TestNestedExpandTableThenListRetainsAcquiredItemAfterOutputBudgetFailure`, `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce`, and `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`. The report omits the tested Git SHA; absence of the prior ExpandTableColumn stale-EOF case from the three retained lines does not establish that it passed.
