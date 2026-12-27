@@ -2501,8 +2501,10 @@ func (it *validatingTableIterator) Close() error {
 		// Next and is not necessarily retained in this field. Detect the
 		// retained deferred-cleanup marker so both concrete Close failures
 		// and nil-but-pending descendants take the immediate EOF retry path.
+		var cleanupOnly joinCleanupOnlyError
 		var deferredCleanup tableIteratorDeferredCleanupError
-		fusedCleanupOnlyEOF = errors.As(child.pendingChildErr, &deferredCleanup) &&
+		fusedCleanupOnlyEOF = (errors.As(child.pendingChildErr, &cleanupOnly) ||
+			errors.As(child.pendingChildErr, &deferredCleanup)) &&
 			child.skipChildCloseOnce
 		if fusedCleanupOnlyEOF {
 			child.skipChildCloseOnce = false
@@ -2516,8 +2518,10 @@ func (it *validatingTableIterator) Close() error {
 		// Next and is not necessarily retained in this field. Detect the
 		// retained deferred-cleanup marker so both concrete Close failures
 		// and nil-but-pending descendants take the immediate EOF retry path.
+		var cleanupOnly joinCleanupOnlyError
 		var deferredCleanup tableIteratorDeferredCleanupError
-		fusedCleanupOnlyEOF = errors.As(child.pendingChildErr, &deferredCleanup) &&
+		fusedCleanupOnlyEOF = (errors.As(child.pendingChildErr, &cleanupOnly) ||
+			errors.As(child.pendingChildErr, &deferredCleanup)) &&
 			child.skipChildCloseOnce
 		if fusedCleanupOnlyEOF {
 			child.skipChildCloseOnce = false
