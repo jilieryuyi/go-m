@@ -1,4 +1,16 @@
-#### P10-3956f1 — distinguish completed LocalGroup history from a pending cleanup attempt
+#### P10-3956f2 — prevent Next from promoting pending LocalGroup cleanup into replay history
+
+- **New root cause:** the P10-2327 trace can set `localGroupCloseHistoryMustReplay` inside `validatingTableIterator.finish` before the first explicit Close. The prior Close-time pending-state guard was therefore too late: `finish` classified a cached completed-diagnostic snapshot without checking whether its owner still had pending cleanup.
+- [x] **Production fix:** snapshot cleanup state in `finish` and promote LocalGroup Close history only when cleanup is settled and the state probe succeeds. Apply the guard to both completed-diagnostic classification paths; keep generic non-LocalGroup completed-close handling unchanged.
+- [x] **Regression assertion:** extend the existing P10-2327 test to reject the replay-history flag immediately after Next when cleanup is still pending.
+- [ ] **Validation:** focused P10-2327 and LocalGroup/StreamJoin EOF replay and retry tests, followed by runtime/full suite.
+- **Progress:** implementation 2/3 (67%); validation pending.
+- **Production commit:** `7524bfeaf17098a283c528ffba25ba81f7522063`.
+- **Validation:** no local Go test runner is available in this session; no test or gofmt pass is claimed. CI ignored.
+
+---
+
+ #### P10-3956f1 — distinguish completed LocalGroup history from a pending cleanup attempt
 
 - **New evidence:** user reran the full suite; 245 failures. The P10-2327 diagnostic showed that the first explicit Close still replayed the source-read failure. The validator had persisted `localGroupCloseHistoryMustReplay=true` even though the fused/deferred child still reported cleanup pending.
 - [x] **Root-cause refinement:** a descendant's completed-diagnostic slot can temporarily contain an attempted-close diagnostic while ownership is still pending. Presence in that slot alone does not establish durable completed history.
