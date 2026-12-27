@@ -1518,10 +1518,18 @@ func (it *localGroupStreamingIterator) Close() error {
 	// pending-refund state (or the stable historical diagnostics after repair).
 	it.closedResultErr = nil
 	// A recovered reservation failure is historical metadata for parent
-	// cache reconciliation, never a failure of this Close attempt. Keep it
-	// available through recoveredReservationReleaseDiagnostic and the
-	// reservation-specific parent hook, but do not append it to a successful
-	// retry even when an independent child/Equality diagnostic is durable.
-	// Completed child diagnostics already live in closeErr and remain visible.
-	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
+	// cache reconciliation, never a failure of this direct Close attempt.
+	// It can already have been captured inside a durable child/Equality
+	// aggregate by an earlier handoff, so filter the exact recovered marker
+	// from every return channel at this final ownership boundary. The remover
+	// splits genuine errors.Join aggregates but preserves independent
+	// contextual child diagnostics.
+	recoveredReservationErr := it.recoveredReservationReleaseDiagnostic()
+	return joinTableIteratorCloseErrors(
+		removeTableIteratorCloseCause(it.terminalReservationErr, recoveredReservationErr),
+		removeTableIteratorCloseCause(it.closeErr, recoveredReservationErr),
+		removeTableIteratorCloseCause(equalityCleanupErr, recoveredReservationErr),
+		removeTableIteratorCloseCause(childCleanupErr, recoveredReservationErr),
+		removeTableIteratorCloseCause(reservationCleanupErr, recoveredReservationErr),
+	)
 }
