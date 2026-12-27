@@ -499,7 +499,10 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 	grouped, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		source, err := t.Iterate()
 		if err != nil { return nil, err }
-		return &localGroupStreamingIterator{inner: source, inputColumns: inputColumns, keys: keyCopy, aggregations: aggregationCopy}, nil
+		return &localGroupStreamingIterator{
+			inner: source, inputColumns: inputColumns, keys: keyCopy,
+			aggregations: aggregationCopy, outputColumns: columns,
+		}, nil
 	})
 	if err != nil { return nil, err }
 	grouped.planOperation = "Group"
@@ -516,6 +519,12 @@ func (t *Table) GroupLocalStreamingWithContext(context *EvaluationContext, keys 
 type localGroupStreamingIterator struct {
 	inner TableRowIterator
 	inputColumns []TableColumn
+	// outputColumns is the immutable schema snapshot used by the public
+	// validating iterator. Keep its aggregation annotations alongside the
+	// callback descriptors so streaming result validation uses the exact
+	// published contract, even if a descriptor's optional Type pointer was
+	// not retained by an upstream plan transformation.
+	outputColumns []TableColumn
 	keys []string
 	aggregations []TableAggregation
 
@@ -905,13 +914,20 @@ func (it *localGroupStreamingIterator) prepareGroupResult(context *EvaluationCon
 		// Keep the successful callback value in its retry checkpoint while
 		// type validation runs so a transient validation failure never invokes
 		// user aggregation code a second time.
-		if aggregation.Type != nil {
-			matches, typeErr := valueMatchesType(it.pendingAggregationValue, *aggregation.Type, context)
+		expectedType := aggregation.Type
+		if expectedType == nil {
+			outputIndex := len(it.keys) + it.aggregationIndex
+			if outputIndex < len(it.outputColumns) {
+				expectedType = it.outputColumns[outputIndex].Type
+			}
+		}
+		if expectedType != nil {
+			matches, typeErr := valueMatchesType(it.pendingAggregationValue, *expectedType, context)
 			if typeErr != nil {
 				return fmt.Errorf("Table.Group group %d aggregation %q: %w", it.groupIndex, aggregation.Name, typeErr)
 			}
 			if !matches {
-				return fmt.Errorf("Table.Group group %d aggregation %q: value does not conform to %s: %w", it.groupIndex, aggregation.Name, aggregation.Type.String(), ErrTypeMismatch)
+				return fmt.Errorf("Table.Group group %d aggregation %q: value does not conform to %s: %w", it.groupIndex, aggregation.Name, expectedType.String(), ErrTypeMismatch)
 			}
 		}
 		it.aggregationFields = append(it.aggregationFields, RecordField{Name:aggregation.Name, Value:it.pendingAggregationValue})
