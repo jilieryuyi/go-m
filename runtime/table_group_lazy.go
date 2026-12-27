@@ -298,17 +298,9 @@ func (it *groupLazyIterator) Close() error {
 				removeTableIteratorCloseCause(childCloseErr, priorDiagnostic),
 				removeTableIteratorCloseCause(stateErr, priorDiagnostic),
 			)
-			composedChild := tableIteratorHasComposedCloseDiagnostics(it.inner)
-			if composedChild {
-				// Remove a previously published pending snapshot from permanent
-				// history when this composed child finally completes its retry.
-				it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
-			}
-			// Failed attempts are retry state, not completed cleanup history,
-			// for both direct leaves and composed children. Once ownership ends,
-			// retain only a distinct diagnostic returned by this completing
-			// attempt; never replay the previous pending handoff.
-			_ = composedChild
+			// Failed attempts are retry state, not completed cleanup history.
+			// Once ownership ends, retain only a distinct diagnostic returned
+			// by this completing attempt; never replay the previous handoff.
 			it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAttemptErr)
 			it.pendingChildErr = nil
 			it.inner = nil
