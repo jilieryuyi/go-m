@@ -1,3 +1,14 @@
+## Continuation checkpoint — 2026-12-27 (FillUp terminal diagnostic traversal)
+
+- [x] Identified a concrete wrapper-traversal omission behind the FillUp → Join → Filter Close regression: `fillUpTableIterator` implements cleanup-state reporting and caches `terminalErr`, but was absent from `tableIteratorStableTerminalError`. Parent validators/owners therefore could not recognize the FillUp terminal Next result as an already-published stable cause while reconciling their own Close result.
+- [x] Added a narrow `*fillUpTableIterator` branch to `tableIteratorStableTerminalError`, returning its cached `terminalErr`. This lets parent wrappers subtract/reconcile the terminal result instead of replaying it as a fresh cleanup failure. Existing regression remains in `runtime/table_fill_up_join_close_retry_test.go`; no duplicate test file was added.
+- Commit: `13ab6071c54a8b33ef42b35d5c2b91bcaf19a9a3` (`runtime: expose FillUp stable terminal diagnostics`).
+- [ ] Validate `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce` and adjacent Join/Filter/FillUp Close retry tests at the exact commit.
+- [ ] Continue root-cause analysis for `TestTableFillUpReverseScratchBudgetTransfersOnRetry`; the underlying source still reports only one Next call, so the failure is before the EOF probe reaches the source. Do not assume reverse scratch is the failing allocation until the first rejected reservation is identified.
+- [ ] Continue root-cause analysis for `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`; after the 1266-byte ledger restoration, retry must release all owner tokens and still expose `errP10801SourceClose`.
+- Validation: GitHub source/commit inspection only; no local Go test runner is available in this editing environment. No test pass is claimed. Ignore CI.
+- Progress: P10-3938 remains 7/8 (88%); exact-head local validation and the two remaining regressions are open.
+
 ## Continuation checkpoint — 2026-12-27 (FillUp admission boundary re-evaluation)
 
 - [x] Re-read the exact existing regression assertions and current `fillUpTableIterator.initialize` / `fillReverse` implementation.
