@@ -1729,6 +1729,10 @@ func (it *localGroupStreamingIterator) Close() error {
 						// handoff may also contain durable child Close history (Join
 						// caches that history independently of refund ownership).
 						it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorPendingAttemptDiagnostic)
+						// Probe panics are synthetic retry-boundary diagnostics, not
+						// child Close history. They can be cached by an ancestor even
+						// though the child itself completed successfully on retry.
+						it.closeErr = removeTableIteratorCloseCause(it.closeErr, errTableIteratorCleanupStateProbePanicked)
 						it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
 					} else {
 						// A direct leaf has no internal history cache. If the
