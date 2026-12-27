@@ -2003,3 +2003,12 @@ P10-3888 parent-history follow-up:
 
 
 P10-3888 test refinement: the new first-Close recovery regression now checks both `tableIteratorRecoveredReservationCloseDiagnostic` and `tableIteratorRecoveredCloseDiagnostic`, ensuring the specialized parent-cache hook and generic recovery marker both retain the recovered refund history. Test commit: `db07a91571e13be423a85511a5f84764ccd4d18b`. Execution remains pending; do not mark validation complete.
+
+
+P10-3888 source-coupling correction:
+
+- [x] Reproduce the shared cause of three reported failures: explicit Close first discovers refund failure while source Close also remains pending.
+- [x] Promote refund history whenever the post-attempt source owner remains attached, independent of whether Next or Close first observed the refund failure.
+- [x] Preserve the existing distinction: if source cleanup completes in the same attempt, do not classify refund as source-coupled; if source remains attached, keep refund history visible through retries.
+- [ ] Run `TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries`, `TestLocalGroupClosedNextPreservesReservationAndPendingChildDiagnostics`, and `TestLocalGroupRecoveredRefundRemainsDiagnosticUntilSourceCleanupCompletes`, then adjacent LocalGroup/Runtime/full suite. CI ignored.
+- Production commit: `0b4083335ac54e3a08814886bc2d2cda80afe42a`.
