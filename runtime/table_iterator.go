@@ -1934,6 +1934,11 @@ func (it *validatingTableIterator) tableIteratorHasPendingOutput() bool {
 
 type validatingTableIterator struct {
 	inner            TableRowIterator
+	// lastInnerNextType and lastInnerNextErr retain the immediate child failure
+	// before terminal cleanup detaches inner. They support precise diagnostics
+	// for composed lazy iterators without changing the public error contract.
+	lastInnerNextType string
+	lastInnerNextErr  error
 	columns          []TableColumn
 	columnIndexes    map[string]int
 	indexReservation *retainedByteReservation
@@ -2440,6 +2445,7 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 		// publishes; if it returns a transient error, retry its own state.
 		var ok bool
 		var err error
+		childType := fmt.Sprintf("%T", it.inner)
 		if deferEOF {
 			row, ok, err = invokeTableIteratorNextDeferredEOF(it.inner, context)
 		} else if owned {
@@ -2448,6 +2454,8 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 			row, ok, err = invokeTableIteratorNext(it.inner, context)
 		}
 		if err != nil {
+			it.lastInnerNextType = childType
+			it.lastInnerNextErr = err
 			var cleanupOnlyErr joinCleanupOnlyError
 			cleanupOnly := errors.As(err, &cleanupOnlyErr)
 			if !cleanupOnly && errors.Is(err, ErrTableRetainedResourceCleanup) {
