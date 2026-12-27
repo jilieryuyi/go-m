@@ -270,10 +270,37 @@ func TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures(t *t
 	// group before publishing it. Capture that legitimate baseline; Close and
 	// closed-Next retries must not advance the source beyond this point.
 	nextCallsAfterFirstRow := source.nextCalls
+	root, rootOK := iterator.(*validatingTableIterator)
+	if !rootOK {
+		t.Fatalf("root iterator type=%T, want *validatingTableIterator", iterator)
+	}
+	fused, fusedOK := root.inner.(*filterThenProjectDistinctTableIterator)
+	if !fusedOK {
+		t.Fatalf("root child type=%T, want *filterThenProjectDistinctTableIterator", root.inner)
+	}
+	group, groupOK := fused.inner.(*localGroupStreamingIterator)
+	if !groupOK {
+		t.Fatalf("fused child type=%T, want *localGroupStreamingIterator", fused.inner)
+	}
+	logCleanupOwners := func(boundary string, err error) {
+		sourceValidator, sourceValidatorOK := group.inner.(*validatingTableIterator)
+		t.Logf("%s: source Next=%d Close=%d err=%v root(skip=%t fusedPublished=%t pending=%v) fused(skip=%t pending=%v) group(nextClose=%t pending=%v) sourceValidator(ok=%t closed=%t nextClose=%t skip=%t pending=%v closeErr=%v)",
+			boundary, source.nextCalls, source.closeCalls, err,
+			root.skipChildCloseOnce, root.fusedCloseHandoffPublished, root.pendingChildErr,
+			fused.skipChildCloseOnce, fused.pendingChildErr,
+			group.closeAttemptedFromNext, group.pendingChildErr,
+			sourceValidatorOK,
+			func() bool { if sourceValidatorOK { return sourceValidator.closed }; return false }(),
+			func() bool { if sourceValidatorOK { return sourceValidator.closeAttemptedFromNext }; return false }(),
+			func() bool { if sourceValidatorOK { return sourceValidator.skipChildCloseOnce }; return false }(),
+			func() error { if sourceValidatorOK { return sourceValidator.pendingChildErr }; return nil }(),
+			func() error { if sourceValidatorOK { return sourceValidator.closeErr }; return nil }(),
+		)
+	}
 	for attempt := 1; attempt <= 2; attempt++ {
-		t.Logf("before explicit Close attempt %d: source Next=%d Close=%d iterator=%#v", attempt, source.nextCalls, source.closeCalls, iterator)
+		logCleanupOwners(fmt.Sprintf("before explicit Close attempt %d", attempt), nil)
 		err := iterator.Close()
-		t.Logf("after explicit Close attempt %d: source Next=%d Close=%d err=%v iterator=%#v", attempt, source.nextCalls, source.closeCalls, err, iterator)
+		logCleanupOwners(fmt.Sprintf("after explicit Close attempt %d", attempt), err)
 		if err == nil || !strings.Contains(err.Error(), "P10-2324 pipeline source cleanup remains pending") {
 			t.Fatalf("Close attempt %d=%v, want pending source cleanup error", attempt, err)
 		}
