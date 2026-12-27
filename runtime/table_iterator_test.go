@@ -11757,8 +11757,13 @@ func TestValidatingIteratorCloseRetriesPublishedRowAndSchemaIndexReservationsInd
 	if err := index.Reserve(24); err != nil {
 		t.Fatalf("reserve schema index: %v", err)
 	}
-	if !rowOwner.releaseBytes(40) || !indexOwner.releaseBytes(24) {
-		t.Fatal("failed to inject independent published-row and schema-index refund faults")
+	if !rowOwner.releaseBytes(40) {
+		t.Fatal("failed to inject published-row refund fault")
+	}
+	// Do not combine these injections with ||: short-circuit evaluation would
+	// skip the schema-index fault whenever the published-row fault succeeds.
+	if !indexOwner.releaseBytes(24) {
+		t.Fatal("failed to inject schema-index refund fault")
 	}
 	child := &lifecycleTestIterator{}
 	iterator := &validatingTableIterator{
