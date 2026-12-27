@@ -402,6 +402,29 @@ func TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Diagnose the exact deferred-payload boundary before ExpandTableColumn
+	// materializes its output. Keep this separate from the operator call so a
+	// schema/payload mismatch is distinguishable from expansion-row validation.
+	joinedColumns := joined.Columns()
+	joinedRows := joined.Rows()
+	if len(joinedRows) != 1 {
+		t.Fatalf("NestedJoin rows=%d, want one row; columns=%+v", len(joinedRows), joinedColumns)
+	}
+	nestedValue, found, fieldErr := joinedRows[0].FieldWithContext("matches", NewEvaluationContext())
+	if fieldErr != nil || !found {
+		t.Fatalf("NestedJoin matches field found=%v err=%v", found, fieldErr)
+	}
+	if nestedValue.Kind() != KindTable || nestedValue.table == nil {
+		t.Fatalf("NestedJoin matches value kind=%v; want table", nestedValue.Kind())
+	}
+	matches, typeErr := valueMatchesType(nestedValue, *joinedColumns[1].Type, NewEvaluationContext())
+	if typeErr != nil {
+		t.Fatalf("NestedJoin matches declared-type check: %v; nested columns=%+v", typeErr, nestedValue.table.Columns())
+	}
+	if !matches {
+		t.Fatalf("NestedJoin matches payload does not conform: declared=%+v actual=%+v rows=%+v",
+			joinedColumns[1].Type, nestedValue.table.Columns(), nestedValue.table.Rows())
+	}
 	expanded, err := joined.ExpandTableColumn(NewEvaluationContext(), "matches",
 		[]string{"requiredNullable", "optionalText"}, nil)
 	if err != nil {
