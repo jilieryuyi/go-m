@@ -5080,3 +5080,12 @@ P10-3888 refinement: split completed-group refund recovery from full reservation
 
 
 P10-3888 test refinement: strengthened the new refund recovery regression to assert both LocalGroup parent diagnostic hooks (reservation-specific and generic) after the first successful Close retry. Test commit: `db07a91571e13be423a85511a5f84764ccd4d18b`. No local Go execution available; verification pending.
+
+
+## 2026-12-27 — LocalGroup explicit-Close source-coupling regression
+
+- The latest local test report had three failures with one cause: `Close()` retained refund history after a failed release but did not set `reservationSourceCloseHistoryRequired` when the refund was first discovered by that same explicit Close and the source owner also remained pending.
+- Classification now happens after the source cleanup attempt: when refund cleanup failed and `inner` remains attached, source-coupled history is required regardless of the original discovery boundary. If the source completes during that attempt, history is not promoted.
+- This restores the expected first-Close diagnostics and keeps the recovered refund visible while independent source retries remain pending.
+- Production commit: `0b4083335ac54e3a08814886bc2d2cda80afe42a`.
+- No local Go execution available; validation pending. CI ignored.
