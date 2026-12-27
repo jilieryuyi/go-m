@@ -3549,18 +3549,21 @@ func (it *validatingTableIterator) Close() error {
 	childWasAttachedAtCloseStart := it.inner != nil
 	// LocalGroup's completed source Close diagnostic is intentionally replayed
 	// by explicit Close even when terminal Next also returned that cause. Keep
-	// this provenance before consuming its one-shot Next handoff below.
-	localGroupCloseHistoryMustReplay := it.localGroupCloseHistoryMustReplay ||
-		hasLocalGroupNextCloseHandoff(it.inner)
-	if localGroupCloseHistoryMustReplay {
-		it.localGroupCloseHistoryMustReplay = true
-	}
+	// this provenance before consuming its one-shot Next handoff below, but
+	// persist it only when the handoff already exposes completed Close history;
+	// a pending read/cleanup attempt alone is not durable replayable history.
+	localGroupNextHandoff := hasLocalGroupNextCloseHandoff(it.inner)
 	priorPendingChildErr := it.pendingChildErr
 	priorPendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
 	// Snapshot completed history before retrying too. A composed descendant
 	// may have copied the probe-panic handoff into its completed cache while
 	// still pending; that cache entry is attempt-local, not durable history.
 	priorCompletedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.inner)
+	localGroupCloseHistoryMustReplay := it.localGroupCloseHistoryMustReplay ||
+		(localGroupNextHandoff && priorCompletedChildDiagnostic != nil)
+	if localGroupCloseHistoryMustReplay {
+		it.localGroupCloseHistoryMustReplay = true
+	}
 	priorPendingDiagnostic := joinTableIteratorCloseErrors(priorPendingChildErr, priorPendingAttemptDiagnostic)
 	wasNextClose := it.closeAttemptedFromNext
 	it.closeAttemptedFromNext = false
