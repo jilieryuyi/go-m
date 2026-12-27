@@ -5346,3 +5346,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run focused regressions and local runtime/full Go suites after syncing exact main. CI remains ignored.
 - Progress: Join diagnosis 2/4 (50%); the orphan is isolated to one 128-byte reservation absent from current owner snapshots, but its owning field and production fix remain open. Composition diagnosis remains open pending complete EOF trace.
 - Validation: analyzed supplied local test output and current main test diagnostics remotely; no local Go/gofmt execution or pass claim.
+
+## 2026-12-27 — P10-3938 follow-up: capture the orphan reservation allocation site
+
+- [x] Rechecked the existing Join test's recursive token snapshot: it already includes `streamJoinIterator.fallbackLeftKeyValuesReservation`, pending equality frames, output tokens, Join index tokens, and descendant validating-row/index tokens. The unexplained 128-byte token is not represented by any live token in that snapshot at the failure boundary.
+- [x] Added an opt-in reservation allocation callsite to the existing retained-reservation observer event. The callsite is captured only while the observer is installed, avoiding stack-walk overhead in normal execution.
+- [x] Extended the existing `TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure` event log to print the allocation callsite alongside token identity and balance changes; no new test file was created.
+- [ ] Run the focused comparer-failure test locally and use the new callsite to identify the exact 128-byte reservation producer and missing ownership edge.
+- [ ] Obtain the complete, untruncated Expand/Unpivot/Combine EOF trace; continue token-by-token reconciliation before changing production cleanup.
+- [ ] After attribution, fix the owning lifecycle path and add a regression assertion in the existing same-module test file; then run focused tests and the runtime/full Go suites locally. CI remains ignored.
+- Progress: Join leak attribution instrumentation 3/4 (75%); the token is isolated by amount and identity, and the existing owner traversal rules out all currently snapshotted iterator tokens, but the allocation callsite has not yet been observed in a test run. Composition diagnosis remains blocked on the complete EOF trace.
+- Validation: GitHub main source and test diagnostics inspected; no local Go runner available in this session, so no gofmt or test pass is claimed.
