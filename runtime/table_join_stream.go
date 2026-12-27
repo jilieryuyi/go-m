@@ -2279,14 +2279,14 @@ func (it *streamJoinIterator) Close() error {
 	closeTerminalErr := it.terminalErr
 	if it.terminalErrReportedToClose {
 		closeTerminalErr = nil
-		// The terminal aggregate was already returned by Next. Retire only
-		// causes represented by that result; independent pending refund and
-		// cleanup errors remain visible to this explicit Close attempt.
-		if sameTableIteratorCloseCauses(it.closeErr, it.terminalErr) {
-			it.closeErr = nil
-		} else {
-			it.closeErr = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
-		}
+		// Next published the terminal aggregate only after its automatic Close
+		// completed, and that aggregate included the complete closeErr snapshot.
+		// closeErr therefore contains no unfinished owner: retryable child and
+		// reservation failures live in pendingChildErr/closeCleanupErr. Retire
+		// the completed channel as a whole instead of trying to subtract the
+		// terminal aggregate (which is a superset of closeErr and cannot match
+		// any individual joined cause reliably).
+		it.closeErr = nil
 		// A child handoff may retain the already-reported terminal cause
 		// inside joinCleanupOnlyError. That wrapper is an explicit cleanup
 		// classification boundary, so filter its payload rather than keeping
