@@ -974,11 +974,13 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// an explicit Close retry invalidates that snapshot before refreshing it.
 		historyErr := it.reservationReleaseHistoryErr
 		terminalReservationErr := it.terminalReservationErr
-		if it.retainedReservation == nil {
-			// The reservation token is the ownership authority. Once it is gone,
-			// no reservation cleanup remains pending, even if an earlier Close
-			// attempt left an attempt-local error field populated. Keep historical
-			// refund diagnostics on the parent recovery hook, not closed Next.
+		if it.retainedReservation == nil && !it.terminalReservationErrFromGroupCompletion {
+			// The reservation token is the ownership authority for retryable
+			// cleanup. A refund failure already published by clearActiveGroup is
+			// different: it is the completed group's terminal Next diagnostic,
+			// not merely an attempt-local Close error. Preserve that history after
+			// Close repairs the token; other recovered refund history remains
+			// parent-facing only.
 			historyErr = nil
 			terminalReservationErr = nil
 			it.reservationReleaseErr = nil
