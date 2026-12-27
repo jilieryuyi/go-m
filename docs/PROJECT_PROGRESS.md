@@ -4,7 +4,7 @@
 - Audited `Table.NestedJoin`: nested table values and the published nested semantic row type both derive from `rightMaterialized.columns`; the outer nested payload column is intentionally deferred during constructor normalization. No obvious schema-source divergence is visible, so type assignability and cleanup behavior remain unchanged pending the first-stage test result.
 - Fixed the diagnostic test's deferred iterator-close closure in a follow-up commit. Both changes remain in the existing test file; no new test file.
 - Latest supplied local baseline: 90 failures, including multi-expand mismatch and consumer cancellation; concurrent test timeout. The test error channel is four slots on current main. Re-run exact current main because supplied stack may precede that correction.
-- P10-3939: 5/11 checkpoints (45%). Production fix and local focused/runtime/full test verification remain open. GitHub editing session cannot run Go tests or gofmt; no passing result claimed. CI ignored.
+- P10-3939: 5/12 checkpoints (42%). Production fix and local focused/runtime/full test verification remain open. GitHub editing session cannot run Go tests or gofmt; no passing result claimed. CI ignored.
 - Commits: test `592db75bca88ec7c19eee95c311cd1dc8c9edeba`; syntax correction `470051e796d2c2125ee816efbba274c79fbdee3f`.
 ## 2026-12-27 — NestedJoin concurrent-consumer diagnostic deadlock
 
