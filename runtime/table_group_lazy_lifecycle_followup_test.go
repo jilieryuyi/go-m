@@ -982,8 +982,8 @@ func TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures
 			reservation.Context(), owner, reservation.Bytes(), owner.BytesConsumed())
 	}
 	if err := iterator.Close(); err != nil {
-		t.Fatalf("Close retry=%v (reservation context=%p want=%p bytes=%d owner ledger=%d release attempts=%#v), want successful cleanup without replaying recovered refund",
-			err, reservation.Context(), owner, reservation.Bytes(), owner.BytesConsumed(), releaseObservationsSnapshot())
+		t.Fatalf("Close retry=%v (reservation context=%p want=%p bytes=%d owner ledger=%d), want successful cleanup without replaying recovered refund",
+			err, reservation.Context(), owner, reservation.Bytes(), owner.BytesConsumed())
 	}
 	if iterator.retainedReservation != nil || reservation.Bytes() != 0 || owner.BytesConsumed() != 0 {
 		t.Fatal("Close retry did not release the recovered retained reservation")
