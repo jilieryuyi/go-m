@@ -5270,3 +5270,12 @@ P10-3888 one-shot reporting refinement:
 - [x] Verify the current main head is `9bfe34e73a11bbedd5e95644e49a0aaa56b80ae1`; the latest supplied failure output is not evidence from that source revision and cannot resolve the outstanding token/EOF questions.
 - [ ] Synchronize the local checkout to the verified main head and rerun only `TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure` and `TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets`. Capture the actual Release event and the updated owner trace before changing production lifecycle code.
 - No production code changed in this follow-up. No test pass is claimed; CI ignored. P10-3938 remains 7/8 (88%).
+
+
+## 2026-12-27 — P10-3938: trace composition Release identities
+
+- [x] Extend the existing Expand -> Unpivot -> Combine EOF regression with the same retained-byte Release observer used by the Join/Distinct regression. It records each token pointer, context pointer, requested bytes, before/after balance, and refund error.
+- [x] Add exact token pointers to composition owner snapshots, so pre-EOF live owners can be matched against Release events instead of inferring ownership from aggregate byte totals.
+- [ ] Run the focused composition regression on synchronized main and reconcile every pre-EOF token with its Release event and the 1312-byte post-EOF balance.
+- No production code changed; no local test or gofmt execution claimed. CI ignored. P10-3938 remains 7/8 (88%).
+- Diagnostic commit: `5cae8f95b3f07e854a64b10dbf99ce99c02992f6`.
