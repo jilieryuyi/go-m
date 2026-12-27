@@ -1054,3 +1054,11 @@ P10-3888 retry-reporting refinement: source-coupled refund history must be repor
 
 
 P10-3895 follow-up audit: current main code blobs were re-fetched and the three supplied failure paths were traced through clearActiveGroup, successful reservation recovery in Close, closed-Next diagnostic aggregation, and the source-coupled retry snapshot. The static path appears to retain the expected diagnostics, so no speculative production change was made. The report must be reproduced against the exact current local SHA before choosing another state-machine edit. Current main head at this audit: b7b3308b792cfb499ea39473aabff89791ee59a2 (documentation-only commits after code baseline 4cd59304ab04290e7be8c2ef18dc8a278bc63586). Local Go execution remains unavailable through this GitHub integration; CI ignored and no pass claimed.
+
+
+## 2026-12-27 — P10-3896: Refund diagnostic publication boundary
+
+- User supplied three new failures: `TestLocalGroupExplicitCloseRefundRecoveryIsReportedOnce`, `TestLocalGroupStreamingCloseRetriesActiveGroupRefund`, and `TestLocalGroupCloseRecoveryPreservesParentRefundHistoryAfterGroupFailure`. In all three, the retained token reaches zero bytes on a successful retry, but a reservation cleanup diagnostic is still returned by Close or closed Next.
+- Current Close success clears `terminalReservationErr`, `reservationReleaseErr`, and the retained token while preserving `reservationReleaseHistoryErr` for parent reconciliation. The closed-Next path separately filters recovered history unless `reservationGroupCompletionHistoryRequired` is set. Source-coupled Close can intentionally return that history on the retry boundary that also resolves a previously pending child.
+- The new tests expose a need to distinguish history already observed by a caller from history that should remain parent-only. There are also different expectations across existing tests depending on whether closed Next observed the pending error before retry. Do not collapse these channels or change assertions without a focused state-transition reproduction.
+- GitHub current main still resolves to `d8a982badaeb5f4da41a43c05b9b1ccbc1b9dc9a`; user-provided test run does not include a local HEAD, so exact checkout identity is unconfirmed. Local Go execution is unavailable through this integration; CI ignored and no pass claimed.
