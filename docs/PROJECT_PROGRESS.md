@@ -5163,3 +5163,8 @@ P10-3888 test refinement: strengthened the new refund recovery regression to ass
 - Traced the relevant channels: `terminalReservationErr`, `reservationReleaseErr`, `reservationReleaseHistoryErr`, `reservationGroupCompletionHistoryRequired`, `reservationSourceCloseHistoryRequired`, and `closedResultErr`.
 - The fix must distinguish diagnostics already observed by a caller from parent-only recovery history. Existing tests exercise different observation sequences (Close retry with/without a closed-Next read), so a broad history-clearing change could regress the prior closed-Next preservation cases.
 - P10-3896: 2/5 checkpoints; no production edit made pending exact publication-boundary reproduction. GitHub main head remains d8a982badaeb5f4da41a43c05b9b1ccbc1b9dc9a; local run SHA not supplied. CI ignored; no test pass claimed.
+
+
+P10-3896 implementation follow-up:
+- Fixed one verified publication-boundary mismatch: source-coupled refund history was replayed on successful Close retry based only on `priorPendingChildErr`, even when the first Close had already returned the refund failure and no closed-Next call had observed it. Close now snapshots the prior closed-Next result cache and gates this one-shot replay on that observation.
+- Commit: `38e92fb55215879d2d670e7b8fcdab836a0fec1c`. No test execution or pass claimed; active-group clean-EOF and completed-group history expectations remain under investigation.
