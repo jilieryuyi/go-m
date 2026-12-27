@@ -978,6 +978,13 @@ func TestGroupCloseRetriesNestedEqualityAndGroupReservationIndependently(t *test
 	if err := groupContext.consumeBytes(64); err != nil {
 		t.Fatalf("repair Group aggregate balance: %v", err)
 	}
+	if got := groupContext.BytesConsumed(); got != 64 {
+		t.Fatalf("repaired Group aggregate balance=%d, want 64 before token retry", got)
+	}
+	if groupReservation.Context() != groupContext || groupReservation.Bytes() != 64 {
+		t.Fatalf("Group reservation owner after ledger repair=(%p,%d), want (%p,64)",
+			groupReservation.Context(), groupReservation.Bytes(), groupContext)
+	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("third Close after Group ledger repair=%v", err)
 	}
