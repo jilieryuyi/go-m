@@ -6,8 +6,9 @@
 - [x] Keep durable direct-Close history for the genuinely standalone case where no source or Equality owner participates; adapt the existing regression fixture to exercise that boundary.
 - [x] Strengthen the source-success regression to assert that neither source-coupled nor direct-Close history is promoted after source Close succeeds.
 - [x] Add a final return-boundary guard: standalone direct-Close history is emitted only when the recovery attempt also began without an attached source, has no source-history provenance, and ends with no source owner; add an assertion that child-coupled refunds never acquire the standalone marker.
+- [x] Extend the explicit refund-recovery regression failure diagnostics to print direct-Close and recovery-history provenance flags, so the next exact test run identifies which durable return channel is still active if the returned error persists.
 - [ ] Run the three supplied regressions, adjacent LocalGroup/Group reservation retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
-- Progress: 6/7 checkpoints (86%); production fix and colocated regression updates committed. Exact-HEAD Go execution remains pending; no passing result claimed. CI ignored.
+- Progress: 7/8 checkpoints (88%); production fix and colocated regression updates committed. Exact-HEAD Go execution remains pending; no passing result claimed. CI ignored.
 - Production commits: `d5dcd00c933b48db856ad54417c6f9f33321bf10`, `ced38f3651751660c2942df5279c488259f599c8`.
 - Direct-refund regression commit: `539140968c0f9c1977e91b0884663ff6d0ac4499`.
 - Source-success regression commit: `1ec14be7e99391f26f86557792f9e40726f8d7a2`.
