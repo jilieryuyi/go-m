@@ -20,6 +20,7 @@ type groupLazyIterator struct {
 	comparer     Value
 	inner        TableRowIterator
 	sourceIterator TableRowIterator
+	sourceExhausted bool
 	sourceReservation *retainedByteReservation
 	sourceSchemaReady bool
 	sourceColumns []TableColumn
@@ -74,7 +75,7 @@ func (it *groupLazyIterator) materializeSource(context *EvaluationContext) (*Tab
 	}
 	for {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
-		if it.sourcePendingRow == nil {
+		if it.sourcePendingRow == nil && !it.sourceExhausted {
 			// Let the source iterator own its callback completion boundary.
 			// Deferring cancellation around the entire upstream Next would also
 			// publish nested lazy-field thunks that cancel while being evaluated
@@ -86,27 +87,47 @@ func (it *groupLazyIterator) materializeSource(context *EvaluationContext) (*Tab
 				return nil, err
 			}
 			if !ok {
-				if closeErr := invokeTableIteratorClose(it.sourceIterator); closeErr != nil {
-					return nil, fmt.Errorf("Table.Group source iterator close: %w", closeErr)
-				}
-				it.sourceIterator = nil
-				snapshot := &Table{
-					columns: it.sourceColumns,
-					versionState: it.source.ensureVersionState(),
-					changeSet: cloneTableChangeSet(it.source.changeSet),
-					rows: it.sourceRows,
-				}
-				snapshot.columnLineage = cloneColumnLineage(it.source.columnLineage)
-				snapshot.planOperation = "Materialize"
-				snapshot.planDetails = fmt.Sprintf("rows=%d", len(it.sourceRows))
-				snapshot.planSourceNodes = []TablePlanNode{it.source.Plan()}
-				it.materializedReservation = it.sourceReservation
-				it.sourceReservation = nil
-				it.sourceColumns = nil
-				it.sourceRows = nil
-				return snapshot, nil
+				// EOF is durable across cleanup retries. Never call Next again
+				// after this point, even if Close must be retried.
+				it.sourceExhausted = true
+			} else {
+				it.sourcePendingRow = &row
 			}
-			it.sourcePendingRow = &row
+		}
+		if it.sourcePendingRow == nil && it.sourceExhausted {
+			sourceCloseErr := invokeTableIteratorClose(it.sourceIterator)
+			pending, stateErr := retainTableIteratorAfterCloseFailure(it.sourceIterator, sourceCloseErr)
+			if pending {
+				cleanupErr := joinTableIteratorCloseErrors(sourceCloseErr, stateErr)
+				if sourceCloseErr == nil {
+					cleanupErr = errors.Join(
+						cleanupErr,
+						tableIteratorPendingCloseDiagnostic(it.sourceIterator),
+						tableIteratorDeferredCleanupError{},
+					)
+				}
+				return nil, fmt.Errorf("Table.Group source iterator close: %w", cleanupErr)
+			}
+			if sourceCloseErr != nil || stateErr != nil {
+				return nil, fmt.Errorf("Table.Group source iterator close: %w", joinTableIteratorCloseErrors(sourceCloseErr, stateErr))
+			}
+			it.sourceIterator = nil
+			snapshot := &Table{
+				columns: it.sourceColumns,
+				versionState: it.source.ensureVersionState(),
+				changeSet: cloneTableChangeSet(it.source.changeSet),
+				rows: it.sourceRows,
+			}
+			snapshot.columnLineage = cloneColumnLineage(it.source.columnLineage)
+			snapshot.planOperation = "Materialize"
+			snapshot.planDetails = fmt.Sprintf("rows=%d", len(it.sourceRows))
+			snapshot.planSourceNodes = []TablePlanNode{it.source.Plan()}
+			it.materializedReservation = it.sourceReservation
+			it.sourceReservation = nil
+			it.sourceColumns = nil
+			it.sourceRows = nil
+			it.sourceExhausted = false
+			return snapshot, nil
 		}
 		// A source can return a completed row while canceling its caller. Keep
 		// that row locally until its retained slot has been charged and appended.
