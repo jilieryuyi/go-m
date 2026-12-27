@@ -6157,3 +6157,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] Re-run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`, `TestJoinRetainsPermanentGroupCloseDiagnosticAfterRefundRetry`, and `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` on exact current main.
 - [ ] The GroupIncremental structural type mismatch and 392-byte temporary budget failure remain open pending test evidence. Run gofmt and focused/runtime/full Go tests when a local checkout is available. CI ignored; no pass is claimed.
 - Progress remains P10-3938 7/8 (88%) pending exact-head validation.
+
+
+## 2026-12-27 — P10-3938: preserve pre-existing completed Join diagnostics across retry
+
+- [x] Further narrowed the permanent-diagnostic loss: a nested owner may detach/clear its live diagnostic path while repairing a sibling refund. Join now snapshots the child's completed-diagnostic channel before each Close attempt, filters only the post-call channel against the attempt-only snapshot, then merges the pre-call completed history back. This prevents a prior permanent leaf Close error from being removed merely because a nested retry snapshot overlaps it.
+- [ ] Re-run the two reported Join refund-retry regressions plus `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` on current main; confirm transient attempt/probe diagnostics still disappear.
+- [ ] GroupIncremental structural type mismatch and 392-byte temporary budget failure remain open. No local Go checkout is available here, so no test pass is claimed; CI ignored.
+- Progress remains P10-3938 7/8 (88%) pending exact-head validation.
