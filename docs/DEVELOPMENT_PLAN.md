@@ -4950,3 +4950,18 @@ P10-3888 one-shot reporting refinement:
 - [ ] After focused tests are understood, run go test ./... -json -timeout=300s locally.
 - Progress: 3/5 checkpoints (60%). This is a verification gate, not a test pass. Local Go execution is unavailable in this environment; CI remains excluded.
 - Relevant source commits: 33326088226e7ce7bd58a332179576828727b6f0, 0b74bc61c8f19e6185f40428d20428bbee59a677, 1f489da2a7243ce661d895428a4e3b6f91ddd8a2.
+
+
+## Continuation checkpoint — 2026-12-27 (reconcile latest GroupIncremental report with exact main)
+
+- [x] Confirm the current remote target is the requested `main` branch; its observed HEAD is `f4f6f1c62850c1353d5f1bd2b4e5efc53346d387` (`docs: require exact revision for repeated regressions`).
+- [x] Read `AGENTS.md` and `docs/DEVELOPMENT_RULES.md`; retain the mandatory cumulative plan/status updates, exact-commit validation reporting, and no-CI acceptance rule requested by the user.
+- [x] Re-read the current GroupIncremental preflight regression in `runtime/table_group_preflight_per_group_test.go`. It asserts one admitted group, a byte-limit error before the second accumulator factory call, zero residual context bytes, and `GroupAccumulatorBytes == 40`. The existing test is already colocated with the relevant Group preflight coverage; do not create another test file.
+- [x] Confirm the latest plan already contains the fixes for accumulator metric classification, hidden source-row budgeting, and completed-child retry diagnostic ownership (P10-3924 through P10-3926). Do not reapply those patches based only on a repeated test name.
+- [ ] Reconcile the supplied latest local report (256 failing tests; retained output includes `TestGroupIncrementalPreflightsDeclaredBytesForEachGroup`) against the exact tested checkout. The report provided in the continuation context does not include the assertion's actual/expected values or the other retained failures; obtain the full focused output plus local `git rev-parse HEAD` and `git status --short` before changing runtime behavior.
+- [ ] On a checkout synchronized to the above main HEAD, run the exact focused GroupIncremental preflight regression with `-count=1`; if it reproduces, inspect the live stats/reservation values and call path before patching. Preserve the existing assertion and same-module test file.
+- [ ] Run the relevant Group/LocalGroup retry regressions, `go test ./runtime`, and `go test ./... -json -timeout=300s` in a local Go environment. The connected GitHub file interface cannot execute Go or gofmt; no local test result is claimed here. CI is explicitly excluded.
+- Progress: 4/7 checkpoints (57%) for this verification/reconciliation slice. Remote source and test expectations have been reviewed; exact local revision identity and local execution remain outstanding. No runtime change is justified yet.
+- Current main HEAD observed: `f4f6f1c62850c1353d5f1bd2b4e5efc53346d387`.
+- Existing tests reused: `runtime/table_group_preflight_per_group_test.go`, `runtime/table_group_capacity_budget_test.go`, and `runtime/table_group_close_error_retry_test.go`. No new test file created.
+- Constraint: ignore all CI results.
