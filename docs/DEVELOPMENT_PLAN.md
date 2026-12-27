@@ -4939,3 +4939,14 @@ P10-3888 one-shot reporting refinement:
 - Progress: 3/4 implementation checkpoints (75%); code is committed, but no local Go runner is available here. No test pass is claimed; CI remains excluded.
 - Source commits: `1f489da2a7243ce661d895428a4e3b6f91ddd8a2`, `81135f9575f696e856f0ffe07c49d9f544f9fad0`.
 - Reused existing regression coverage: `runtime/table_join_distinct_group_budget_transfer_test.go`, `runtime/table_join_distinct_group_cancel_retry_test.go`, and `runtime/table_group_preflight_per_group_test.go`.
+
+### P10-3926 — Require exact local revision for repeated Group/Join regressions (2026-12-27)
+
+- [x] Re-read the current main implementations after the repeated report. GroupIncremental keeps ownership-ledger bytes in the working-set charge while reporting only declared accumulator bytes through GroupAccumulatorBytes.
+- [x] Re-read the Join child-close handoff. The completed-only diagnostic traversal is present and is used when a child successfully detaches after retry.
+- [x] Confirm the newly supplied three failure reports are byte-for-byte equivalent in their key observations to the prior report: accumulator metric 104 vs 40; second Close repeats the initial leaf/probe failure; and the refund-recovery retry returns nil instead of the stable source diagnostic.
+- [ ] Do not add another source patch based only on this repeated log. First establish the exact tested revision with git rev-parse HEAD and compare it to current origin/main (expected to include 29fdede3ee35e57698be155f7b33423f924ff901 and its ancestors).
+- [ ] On that exact revision, run the three focused tests with -count=1 and provide the full output. If still failing on current main, inspect stats aggregation and concrete wrapper state at the failing boundary; do not infer that a helper's source text proves runtime behavior.
+- [ ] After focused tests are understood, run go test ./... -json -timeout=300s locally.
+- Progress: 3/5 checkpoints (60%). This is a verification gate, not a test pass. Local Go execution is unavailable in this environment; CI remains excluded.
+- Relevant source commits: 33326088226e7ce7bd58a332179576828727b6f0, 0b74bc61c8f19e6185f40428d20428bbee59a677, 1f489da2a7243ce661d895428a4e3b6f91ddd8a2.
