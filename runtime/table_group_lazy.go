@@ -967,6 +967,10 @@ func (it *localGroupStreamingIterator) activateCandidate(context *EvaluationCont
 	if err := it.prepareCandidateKeys(context); err != nil { return err }
 	if err := it.chargeCandidate(context); err != nil { return err }
 	it.active = true
+	// A completed aggregation checkpoint remains observable until the next
+	// group is activated. Reset its cursor only at this new ownership boundary,
+	// not while publishing/clearing the previous group's completed result.
+	it.aggregationIndex = 0
 	// Transfer the candidate key vector into the active group instead of
 	// copying it; its existing reservation follows the retained slice.
 	it.activeKeys = it.candidateKeys
@@ -1067,7 +1071,8 @@ func (it *localGroupStreamingIterator) clearActiveGroup() {
 	it.activeRows = nil
 	it.aggregationSubtable = nil
 	it.aggregationFields = nil
-	it.aggregationIndex = 0
+	// Keep aggregationIndex as the completed-group checkpoint until the next
+	// candidate is activated; activateCandidate resets it for the next group.
 	it.pendingAggregationValue = Value{}
 	it.hasPendingAggregationValue = false
 	it.completedResult = Value{}
