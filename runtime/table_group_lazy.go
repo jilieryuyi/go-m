@@ -1706,9 +1706,9 @@ func (it *localGroupStreamingIterator) Close() error {
 				// into the completed view while publishing this handoff. Keep
 				// only diagnostics independent of the retryable attempt; the
 				// attempt remains owned by pendingChildErr until a later Close.
-				completedChildDiagnostic = removeTableIteratorCloseCause(
+				completedChildDiagnostic = removeTableIteratorRetryAttemptCause(
 					completedChildDiagnostic,
-					tableIteratorPendingCloseAttemptDiagnostic(it.inner),
+					priorPendingAttemptDiagnostic,
 				)
 				completedChildDiagnostic = removeTableIteratorCleanupStateProbeError(completedChildDiagnostic)
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
@@ -1723,7 +1723,10 @@ func (it *localGroupStreamingIterator) Close() error {
 				// probe panic); remove that exact handoff before preserving any
 				// diagnostic produced by the completing attempt.
 				childDiagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
-				childDiagnostic = removeTableIteratorRetryAttemptCause(childDiagnostic, priorPendingChildErr)
+				childDiagnostic = removeTableIteratorRetryAttemptCause(childDiagnostic, priorPendingAttemptDiagnostic)
+				childDiagnostic = removeTableIteratorCleanupStateProbeError(childDiagnostic)
+				it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPendingAttemptDiagnostic)
+				it.closeErr = removeTableIteratorCleanupStateProbeError(it.closeErr)
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, childDiagnostic)
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, removeTableIteratorCloseCause(it.terminalErr, tableIteratorStableTerminalError(it.inner)))
 				it.inner = nil
