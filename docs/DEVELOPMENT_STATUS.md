@@ -1479,3 +1479,14 @@ Committed a narrow correction in `runtime/table_group_lazy.go`: completed-group 
 The Join → Distinct → Group probe-panic test now emits a recursive state snapshot for the outer validator, fused Distinct, Join, and LocalGroup owners when its second-Close assertion fails. This is diagnostic-only and is intended to identify the exact cached owner before changing filtering semantics.
 
 Commits: production correction `071ec52ce9337fcf0bf8e1fffe614f44fc510cc8`; Join diagnostic test `5aa39bcd96f150e1449441c0e828a32e0bc37b9b`. The LocalGroup correction is not yet runtime-verified. No gofmt, compiler, targeted Go tests, race, or vet ran; CI ignored. P10-3938 remains 7/8 (88%).
+
+
+## 2026-12-27 — P10-3938 completed Group refund classification fix
+
+The latest supplied failures show that the earlier correction was incomplete. On a Next-published completed-group refund, the first explicit Close retry can itself fail while the source remains attached. The post-refund classifier in `localGroupStreamingIterator.Close` then unconditionally set `reservationRecoveryDiagnosticRequired` and `reservationSourceCloseHistoryRequired` whenever the reservation failed and `inner != nil`. Because the later marker-clearing branch deliberately excludes `groupCompletionRefundAtCloseStart`, these flags survived the retry; after a repaired release, the stale completed-refund and retained-refund diagnostics were replayed by direct Close.
+
+Corrected the classifier to require `!groupCompletionRefundAtCloseStart`. Completed-group refund failures already published by Next now remain parent-reconciliation history even if the first explicit Close retry fails while the source is attached. Independent refund failures discovered at explicit Close retain their existing source-coupled classification. Both existing tests now assert that completed-group refund recovery does not arm the generic or source-coupled markers.
+
+The supplied Join failure still prints the pre-instrumentation assertion text (without the recursive state suffix introduced in commit `5aa39bc`). This indicates the Join test output was produced from a checkout that does not include that test change; sync to the latest main before the next run so the failing state identifies the actual caching owner.
+
+Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression assertions `53d2b463c4a8036955d7951b99e1c90c6dae29f7`. No gofmt, compiler, targeted Go tests, race, or vet ran. CI ignored. P10-3938 remains 7/8 (88%); no pass claimed.
