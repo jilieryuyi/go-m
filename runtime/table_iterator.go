@@ -2189,6 +2189,14 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 			removeTableIteratorCloseCause(err, completedChildClose) == nil &&
 			!lastNRetainsCloseDiagnostic
 		if completedCloseAlreadyPublished {
+			// LocalGroup deliberately keeps a completed EOF source-Close
+			// diagnostic replayable after Next has published it. Capture that
+			// semantic ownership before an outer Close can detach the child;
+			// the later Close call may no longer be able to rediscover the
+			// LocalGroup handoff through its inner iterator.
+			if hasLocalGroupNextCloseHandoff(it.inner) {
+				it.localGroupCloseHistoryMustReplay = true
+			}
 			if it.terminalErr == nil {
 				it.terminalErr = err
 			}
