@@ -360,22 +360,26 @@ func retainedByteReservationCallsite() string {
 	observed := retainedByteReservationReleaseObserver.fn != nil
 	retainedByteReservationReleaseObserver.RUnlock()
 	if !observed { return "" }
-	var pcs [8]uintptr
-	// Start at Reserve, then skip reservation wrappers by function name. This
-	// handles both direct Reserve calls and ReserveSchema -> Reserve without
-	// shifting direct-Reserve callsites one frame too far up the stack.
+	var pcs [16]uintptr
+	// Skip this helper and reservation wrapper methods, then retain several
+	// caller frames. The allocation line alone is always validatingTableIterator.Next;
+	// the outer frames distinguish otherwise identical validator instances.
 	n := stdRuntime.Callers(2, pcs[:])
 	frames := stdRuntime.CallersFrames(pcs[:n])
-	for {
+	var callers []string
+	for len(callers) < 5 {
 		frame, more := frames.Next()
 		if !strings.Contains(frame.Function, ").Reserve") {
-			return fmt.Sprintf("%s:%d", frame.File, frame.Line)
+			callers = append(callers, fmt.Sprintf("%s:%d", frame.File, frame.Line))
 		}
 		if !more {
 			break
 		}
 	}
-	return "unknown"
+	if len(callers) == 0 {
+		return "unknown"
+	}
+	return strings.Join(callers, " <- ")
 }
 
 func notifyRetainedByteReservationRelease(observation retainedByteReservationReleaseObservation) {
