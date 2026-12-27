@@ -1257,7 +1257,9 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// may already contain both the operation failure and this leaf Close
 		// error; explicit Close must still expose the cleanup cause separately.
 		completedClose := tableIteratorCompletedCloseDiagnostic(it.inner)
-		completedClose = removeTableIteratorCloseCause(completedClose, operationErr)
+		completedClose = removeTableIteratorCloseCause(
+			completedClose, tableIteratorStableTerminalError(it.inner),
+		)
 		it.completedChildCloseErr = appendTableIteratorCloseError(it.completedChildCloseErr, completedClose)
 		it.closeErr = appendTableIteratorCloseError(it.closeErr, completedClose)
 		// Publish the operation failure before cleanup starts. Nested cleanup
