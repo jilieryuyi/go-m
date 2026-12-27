@@ -247,6 +247,12 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 					// reading it afterwards loses the evidence that Next already
 					// attempted Close and makes the first public Close repeat it.
 					descendantCloseAttempted := hasTableIteratorCloseAttempted(it.inner)
+					// Snapshot the operation channel before consuming the
+					// LocalGroup's one-shot Next/Close handoff. Some semantic
+					// owners retire diagnostic provenance while that marker is
+					// consumed, but the source-read failure must still cross this
+					// fused boundary alongside the retryable cleanup sentinel.
+					stableChildErr := tableIteratorStableTerminalError(it.inner)
 					nestedValidator := tableIteratorNestedValidatingChild(it.inner)
 					if nestedValidator == nil {
 						consumeLocalGroupNextCloseHandoff(it.inner)
@@ -264,8 +270,7 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 					// handoff from Next. Publish both at this boundary without
 					// moving the retryable cleanup diagnostic into terminalErr.
 					publishedErr := err
-					if stableChildErr := tableIteratorStableTerminalError(it.inner); stableChildErr != nil &&
-						removeTableIteratorCloseCause(err, stableChildErr) != nil {
+					if stableChildErr != nil && !errors.Is(err, stableChildErr) {
 						publishedErr = errors.Join(stableChildErr, err)
 					}
 					return Value{}, false, publishedErr
@@ -810,6 +815,12 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					// reading it afterwards loses the evidence that Next already
 					// attempted Close and makes the first public Close repeat it.
 					descendantCloseAttempted := hasTableIteratorCloseAttempted(it.inner)
+					// Snapshot the operation channel before consuming the
+					// LocalGroup's one-shot Next/Close handoff. Some semantic
+					// owners retire diagnostic provenance while that marker is
+					// consumed, but the source-read failure must still cross this
+					// fused boundary alongside the retryable cleanup sentinel.
+					stableChildErr := tableIteratorStableTerminalError(it.inner)
 					nestedValidator := tableIteratorNestedValidatingChild(it.inner)
 					if nestedValidator == nil {
 						consumeLocalGroupNextCloseHandoff(it.inner)
@@ -827,8 +838,7 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					// handoff from Next. Publish both at this boundary without
 					// moving the retryable cleanup diagnostic into terminalErr.
 					publishedErr := err
-					if stableChildErr := tableIteratorStableTerminalError(it.inner); stableChildErr != nil &&
-						removeTableIteratorCloseCause(err, stableChildErr) != nil {
+					if stableChildErr != nil && !errors.Is(err, stableChildErr) {
 						publishedErr = errors.Join(stableChildErr, err)
 					}
 					return Value{}, false, publishedErr
