@@ -15510,3 +15510,13 @@ P10-3888 one-shot reporting refinement:
 - [x] **P10-3956k / Instrument the independent predicate + source-Close regression.** `TestJoinFilterGroupPreservesPredicateAndSourceCloseFailures` now logs the first terminal Next, repeated terminal Next, and explicit Close, with a recursive ownership/error snapshot at each boundary.
 - [ ] **P10-3956l / Use the current-main trace to identify the first layer that drops the completed leaf Close cause, then repair only that boundary.** The same run also needs to capture the updated `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` logs (`err=` and after-first/after-retry trees) and the stable initialization error identity test.
 - **Validation:** diagnostic-only commits; no Go tests/gofmt/race/vet available in this GitHub-only session. User's latest reported run remains failing (253 tests); CI ignored.
+
+
+### 2026-12-28 follow-up — separate completed LocalGroup child Close history from pending refund handoff
+
+- [x] **P10-3956m / Classify the supplied current-main trace.** The first Close completes the leaf source Close exactly once and stores `P10-801 source close failed` in `completedChildCloseErr`, while the same leaf diagnostic is also present in `pendingChildErr` / `pendingCloseHandoffErr`. The remaining retry work is reservation refund failure, not another leaf Close.
+- [x] **P10-3956n / Filter completed child history before publishing LocalGroup pending state.** At the LocalGroup Close publication boundary, remove `completedChildCloseErr` from the attempt-local `childCleanupErr` before assigning `pendingChildErr` and `pendingCloseHandoffErr`. Keep completed diagnostics in `closeErr` / `completedChildCloseErr`; preserve independent refund failures for retry. Production change committed as `2cb03827813dfc42cef4870b01d433f9fdf85f48`.
+- [ ] **P10-3956o / Verify the focused Close/refund regression.** Run `go test ./runtime -run '^TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures$' -count=1 -v`. Confirm pending attempt no longer matches `errP10801SourceClose`, the retry still refunds all reservation owners, leaf Close remains discoverable, and source Close count remains one.
+- [ ] **P10-3956p / Verify neighboring Join/Distinct/Group retry tests and full suite.** Run related focused tests, `go test ./runtime`, then `go test ./... -json -timeout=300s`. Ignore CI results.
+- **Progress:** trace classification 1/1; production handoff correction 1/1; focused verification 0/1; neighboring/broad validation 0/1. Overall: 2/4 checkpoints (50%).
+- **Validation:** GitHub source edit committed; Go tests and gofmt were not run in this session. Do not treat the fix as verified until the focused regression passes. CI ignored.
