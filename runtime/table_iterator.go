@@ -2206,13 +2206,7 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		// and retain the independent remainder in this validator's Close
 		// channel before any child Close can detach the semantic owner.
 		localGroupHandoffAtFinish := hasLocalGroupNextCloseHandoff(it.inner)
-		var semanticLocalGroup *localGroupStreamingIterator
-		switch child := it.inner.(type) {
-		case *filterThenProjectDistinctTableIterator:
-			semanticLocalGroup, _ = tableIteratorLocalGroupFromDeferredPipeline(child.inner)
-		case *filterProjectDistinctTableIterator:
-			semanticLocalGroup, _ = tableIteratorLocalGroupFromDeferredPipeline(child.inner)
-		}
+		semanticLocalGroup, _ := tableIteratorLocalGroupFromDeferredPipeline(it.inner)
 		if semanticLocalGroup != nil {
 			localGroupHandoffAtFinish = localGroupHandoffAtFinish ||
 				hasLocalGroupNextCloseHandoff(semanticLocalGroup)
