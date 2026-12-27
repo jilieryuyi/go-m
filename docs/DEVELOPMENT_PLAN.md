@@ -1,3 +1,15 @@
+## Continuation checkpoint — 2026-12-27 (236-failure report: retained-byte callback boundaries and stable Close cause)
+
+- [x] Restored the three observable `RetainedBytes` checkpoints for each new memory-aware accumulator: immediately after factory/before Add, after Add, and after Result. Every callback is followed by a host-context cancellation check. In particular, cancellation from the post-Add callback now aborts before Result, and cancellation from the post-Result callback prevents materialization/publication.
+- [x] Corrected post-Add accounting for undeclared initial state: compare the post-Add retained estimate with the already-accounted pre-Add estimate and reserve/release only the delta. This avoids double-charging memory reported by both callbacks. Declared initial reservations remain pre-reserved and are validated against both callback observations.
+- [x] LocalGroup now snapshots `tableIteratorStableTerminalError(it.inner)` before any child Close attempt and stores it in `completedChildCloseErr`. This covers the Next-triggered/pending-child path where the nested chain can detach or retire its retry handoff before the next explicit Close; the stable leaf cause no longer depends on the completed-diagnostic accessor discovering it after the attempt.
+- [x] Commits: `c3bf046bbc034b8fcd9b0fb155041a2433729dc3` (retained-byte callback/cancellation boundaries), `c9f1ece8f31920e642c729110b4cf0767a8ed0e2` (pre-Close stable child terminal snapshot).
+- [ ] Re-run `TestGroupIncrementalRetainedBytesCancellationAfterAddAndResult` and verify both subtests call Add/Result exactly as expected, return nil result on cancellation, and refund all temporary bytes.
+- [ ] Re-run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`; verify the stable source Close error is returned on the successful refund retry, source Close remains exactly once, and owner bytes reach zero.
+- [ ] Also re-run the channel accumulator alias and both per-group admission budget tests from the preceding checkpoints to detect regressions from the callback-order change.
+- [ ] gofmt, compile, focused tests, and `go test ./... -json -timeout=300s` remain unverified in this environment; no test pass is claimed. CI remains ignored.
+- Progress: P10-3938 remains 7/8 (88%); exact-head validation remains the acceptance gate.
+
 ## Continuation checkpoint — 2026-12-27 (239-failure report: group admission and LocalGroup retry)
 
 - [x] Moved the GroupIncremental `Groups` counter update until after the new group has passed accumulator creation/initialization and its global hash-index insertion. A failed admission/initialization no longer appears as a successfully created group in operator stats.
