@@ -1,3 +1,9 @@
+## 2026-12-27 — P10-3939: validate deferred nested payloads against declared type
+
+- Strengthened `TestMSourceNestedJoinMultiExpandStageBoundary`: for every nested table field in each stage, the test now invokes `valueMatchesType` against the corresponding outer `TableColumn.Type` before iterating the nested table. This separates an outer declared-schema/payload mismatch from a nested iterator row or cleanup failure and reports stage, row, column, declared type, and actual nested column names.
+- This is diagnostic-only; production validation behavior is unchanged. The strengthened test has not been run in this GitHub editing environment, so it does not establish a passing result or a production root cause.
+- P10-3939: 8/15 checkpoints (53%). Next: run the stage test on exact main HEAD, then repair the first confirmed producer/consumer mismatch without weakening type validation.
+- Test commit: `e22d2e3ea04fac5614ee13eb24d2ef601089156c`.
 ## 2026-12-27 — P10-3939: narrow the nested payload validation boundary
 
 - Added a `first-join-nested-payloads` stage to `TestMSourceNestedJoinMultiExpandStageBoundary`, before evaluating the second NestedJoin. This distinguishes a malformed payload emitted by the first NestedJoin from a mismatch introduced while the second NestedJoin rebuilds its left-side rows.
