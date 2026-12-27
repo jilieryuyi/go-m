@@ -1,3 +1,11 @@
+### P10-3885 — Instrument LocalGroup refund retry regressions (2026-12-27)
+
+- [x] Add first-attempt source-coupled history assertions to the closed-Next/child retry regression.
+- [x] Enrich Equality/source retry failure output with the retained token, source-history flag, refund history, attached owners, and pending/completed child diagnostics.
+- [x] Enrich the active-group post-recovery Next failure output with the completed-group provenance flag, retained token, terminal error, and refund history.
+- [ ] Run the three focused regressions on the exact updated main HEAD, then adjacent LocalGroup tests, Runtime tests, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 3/4 checkpoints (75%); regression diagnostics committed, Go formatting/execution pending.
+
 ### P10-3884 — Preserve completed-group terminal refund after Close recovery (2026-12-27)
 
 - [x] Reconcile the reported `TestGroupClearActiveGroupRetainsReservationAfterRefundFailure` contract with the closed-Next token ownership rule.
