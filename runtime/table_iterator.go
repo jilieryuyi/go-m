@@ -3966,6 +3966,28 @@ func (it *validatingTableIterator) Close() error {
 		// that narrower branch, but the first public Close must still publish
 		// the already-attempted failure without retrying the source.
 		fusedCleanupDiagnostic = tableIteratorPendingCloseDiagnostic(child)
+		// The fused wrapper may expose only a synthetic retained-resource
+		// marker while LocalGroup has already recorded the concrete descendant
+		// Close failure in its completed-child/handoff channels. Preserve that
+		// semantic cleanup diagnostic for the first public Close; otherwise
+		// this boundary reports only the generic marker and hides the cause that
+		// explains why the next Close must retry.
+		if group, ok := tableIteratorLocalGroupFromDeferredPipeline(inner); ok &&
+			hasLocalGroupNextCloseHandoff(group) {
+			groupCleanupDiagnostic := joinTableIteratorCloseErrors(
+				group.closeErr, group.completedChildCloseErr,
+				group.completedEqualityCloseErr, group.pendingChildErr,
+				group.pendingCloseHandoffErr,
+				tableIteratorCompletedCloseDiagnostic(group.inner),
+				tableIteratorPendingCloseDiagnostic(group.inner),
+			)
+			groupCleanupDiagnostic = removeTableIteratorCloseCause(
+				groupCleanupDiagnostic, tableIteratorStableTerminalError(group.inner),
+			)
+			fusedCleanupDiagnostic = joinTableIteratorCloseErrors(
+				fusedCleanupDiagnostic, groupCleanupDiagnostic,
+			)
+		}
 		hasNonCleanupCause := removeTableIteratorCloseCause(cleanupCause, cleanupDiagnostic) != nil
 		// A Validator immediately below a deferred adapter is not always an
 		// independent EOF handoff. In the Group -> Filter -> Project -> Distinct
