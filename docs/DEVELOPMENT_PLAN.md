@@ -1,3 +1,12 @@
+# 2026-12-27 continuation — preserve Join completed Close history
+
+- Join retry diagnostic: `streamJoinIterator.Close` in the `terminalErrReportedToClose` branch replaced its durable `closeErr` cache with a fresh child completed-history snapshot. When the child had already detached, that snapshot could be nil and erase the stable leaf Close error retained during the first attempt. Preserve the already-reconciled Join cache and append the current child snapshot instead. Commit: `a460c99772c3c1020e2141ee07e708f1b314df82`. Static diagnosis; focused test required.
+- Expand EOF fix: `9633aafbb3e0ed87b50cf5f25abfaa401a797662`; FillUp terminal Close replay fix: `5498e12df40916ec962ec061ecaf527db6aa838e`. Both remain unverified against user rerun.
+- No reservation accounting changes. No local Go tests, gofmt, race, or vet executed. Required focused tests: `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`, `TestExpandTableColumnRetriesNestedCloseAtEOF`, `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce`, and `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`; then full `go test ./... -json -timeout=300s`. CI ignored.
+- P10-3938 remains 7/8 (88%); overall estimate unchanged at 43–53%, central 48%, low confidence.
+
+---
+
 # 2026-12-27 continuation — Expand EOF and FillUp terminal Close
 
 - ExpandTableColumn: nested EOF Close could fail once, succeed on retry, then fall through and call Next on a nil outer iterator in partially constructed/terminal test setup. Preserve the first nested Close diagnostic for the current Next boundary and treat a nil outer owner as EOF. Commit: `9633aafbb3e0ed87b50cf5f25abfaa401a797662`. Static change; not yet tested.
