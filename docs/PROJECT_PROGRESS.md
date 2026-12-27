@@ -5267,3 +5267,10 @@ P10-3896 implementation follow-up:
 - Added a focused reservation walker to the existing resource-composition test. It traces Combine's active child into Unpivot and Expand and records token byte balances/context ownership before EOF cleanup detaches the chain.
 - The 1312-byte assertion now prints pre-EOF and post-EOF ownership state; row-by-row deltas remain in place. The 96-byte Expand schema allowance is unchanged.
 - No production refund fix or test pass is claimed. Local Go/gofmt not executed; CI ignored. P10-3938: 7/8 (88%).
+
+
+## 2026-12-27 — P10-3938: cross-context Close evidence
+
+Added pre-Close owner/token diagnostics for the two-context Expand → Unpivot → Combine regression. Its 512-byte failure will now report the live nested reservation chain and both context balances before and after Close. Existing EOF and Join diagnostics similarly require the current source revision to expose their pre-cleanup snapshots.
+
+The supplied run's messages predate these diagnostic changes, so no production refund change is made on that evidence. P10-3938 remains 7/8 (88%); local Go/gofmt tests have not been run and CI remains ignored.
