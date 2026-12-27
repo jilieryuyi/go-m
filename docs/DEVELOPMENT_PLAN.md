@@ -1,3 +1,11 @@
+### P10-3886 — Retire source-coupled direct refund diagnostics at source completion (2026-12-27)
+
+- [x] Clear the direct-Close source-coupled refund diagnostic flag once the source owner is detached; preserve refund history for parent reconciliation.
+- [x] Require a still-attached source before replaying source-coupled refund history from direct Close.
+- [x] Enrich the three reported retry regressions with terminal/current/history error-channel and ownership state.
+- [ ] Run the three reported regressions and adjacent LocalGroup tests on the exact updated main HEAD; then `go test ./runtime` and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 3/4 checkpoints (75%); production state transition and test diagnostics committed, execution validation pending.
+
 ### P10-3885 — Instrument LocalGroup refund retry regressions (2026-12-27)
 
 - [x] Add first-attempt source-coupled history assertions to the closed-Next/child retry regression.
