@@ -324,11 +324,10 @@ func tablePlanNodeHeader(t *Table) (TablePlanNode, []*Table) {
 		node.Details = fmt.Sprintf("predicates=%d", len(t.filterPredicates))
 		sources = []*Table{t.filterSource}
 	case t.projectionSource != nil:
-		// SelectColumns is the public logical operation. Project remains the
-		// physical iterator/statistics adapter name and is mapped separately.
-		node.Operation = "SelectColumns"
-		// Describe the logical output schema, not the physical source fields
-		// retained by lazy projection for row access.
+		// Project is the logical plan node for lazy projection. The context-
+		// aware eager-compatible API installs an explicit SelectColumns wrapper
+		// when that public boundary needs to be represented separately.
+		node.Operation = "Project"
 		node.Details = "columns=" + strings.Join(columns, ",")
 		sources = []*Table{t.projectionSource}
 	case t.renameSource != nil:
