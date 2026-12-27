@@ -2,9 +2,9 @@
 
 - Latest supplied local run: 259 failing tests. The retained failures include `TestGroupCloseRetriesChildAndReservationIndependently`, `TestGroupCloseCachesChildRetryDiagnosticAcrossReservationRecovery`, and `TestGroupClearActiveGroupRetainsReservationAfterRefundFailure`.
 - Updated `runtime/table_group_lazy.go` to distinguish a reservation refund failure raised while publishing the final EOF row from a midstream completed-group refund. The final-row path remains parent-visible through the recovered-reservation hook but does not replay its Next-owned cleanup diagnostic from a successful direct Close retry.
-- A refund failure first encountered by caller-issued Close now replays its recovered classification once on the successful repair Close; later idempotent Close calls do not repeat that marker.
+- A refund failure first encountered by caller-issued Close is replayed once only when no independent child cleanup diagnostic supersedes it. If child cleanup is pending or completes with its own diagnostic, the child result wins and the refund marker is suppressed; parent reconciliation history remains available.
 - Added `TestLocalGroupExplicitCloseRefundRecoveryIsReportedOnce` to the existing `runtime/table_group_lazy_lifecycle_followup_test.go`; no test file was added.
-- Commits: production `72ab7b6a92bbac057917ce11c9ad6e2596c8428f`; regression `1c3d35036374ca0e011e3a6665f460c2119086d4`.
+- Commits: production `72ab7b6a92bbac057917ce11c9ad6e2596c8428f`, follow-up `855ffc67b9694f593eb7435635d7315a3cf14df5`; regression `1c3d35036374ca0e011e3a6665f460c2119086d4`.
 - Validation: source/test changes are committed on `main`; gofmt, focused Go tests, Runtime tests, and full suite have not been executed here. No pass claimed. CI ignored.
 - P10-3873: 4/6 checkpoints (67%); exact-HEAD local validation outstanding.
 
@@ -816,4 +816,5 @@ A follow-up audit found a second layer of diagnostic loss in `tableIteratorPendi
 Updated the collector for Filter, Project/Filter, Filter/Project, fused Filter, Distinct, Project/Distinct, and Transform wrappers to aggregate each wrapper's durable `closeErr` before its pending child and descendant diagnostics. Extended the existing regression in `runtime/table_iterator_test.go` to assert that a wrapper-owned Close failure and nested Validator errors are both discoverable. No new test file was added.
 
 P10-3865 progress: 4/5 (80%). Commit is on `main`; gofmt, focused tests, Runtime tests, and the full suite have not been executed in this environment. CI remains ignored; no test pass is claimed.
+
 
