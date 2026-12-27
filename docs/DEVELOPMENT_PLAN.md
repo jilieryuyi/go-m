@@ -6641,3 +6641,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] Re-run the reported tests only after the test checkout is synchronized to the latest `origin/main`. The repeated diagnostics (Project root and nil `listGenerator.records`) are incompatible with the current committed source, so they do not establish a regression in this HEAD.
 - [ ] Record `git rev-parse HEAD` alongside the next test report; require it to equal `1f1e6b5dcb481eef864041e7e97657e2f8eaaafc` or a later descendant before interpreting results.
 - Status: source fixes are present on main; this reported run is not yet attributable to the current main revision. Local validation remains pending.
+
+
+## 2026-12-27 — P10-3938 continuation: second repeated stale-diagnostic check
+
+- [x] Rechecked latest `main` after the new report; HEAD remains `a31a9c388b25f6efdace22733951fdcc6539d232`.
+- [x] Independently fetched the current `runtime/table_iterator.go` and `runtime/table.go` from `main`. The ToRecords generator still assigns `records: state` and `retryCleanup: state.retryPendingClose`; the projection plan branch still assigns `SelectColumns`.
+- [x] Confirmed the current test source at `runtime/table_iterator_test.go` explicitly reads `list.listGenerator.records`, matching the reported nil-state symptom if an older runtime implementation was compiled.
+- [ ] No runtime patch is justified by this report: the observed Project root and nil records field contradict the exact current source. Obtain the test checkout's `git rev-parse HEAD`, `git status --short`, and the exact `runtime/table_iterator.go` ToRecordsWithContext body before making further code changes.
+- Status: current main source contains the prior fixes; this test report still cannot be attributed to current main. Local Go tests remain unexecuted from this GitHub editing environment.
