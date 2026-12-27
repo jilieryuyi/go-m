@@ -2200,6 +2200,36 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 			it.lastInnerNextErr, knownPendingClose,
 		)
 	}
+	// A fused Group -> Filter -> Project -> Distinct iterator can expose only
+	// a synthetic cleanup-only result through its immediate Next call while
+	// the semantic LocalGroup still owns the original source-read failure.
+	// Resolve that operation cause before classifying the result as cleanup-only;
+	// otherwise finish returns the deferred-cleanup marker and silently drops
+	// the source error even though the LocalGroup retained it.
+	if stableOperationAtFinish == nil {
+		if group, ok := tableIteratorLocalGroupFromDeferredPipeline(it.inner); ok {
+			stableOperationAtFinish = tableIteratorStableTerminalError(group.inner)
+			if stableOperationAtFinish == nil {
+				stableOperationAtFinish = group.terminalErr
+				groupCleanupErr := joinTableIteratorCloseErrors(
+					group.closeErr,
+					group.completedChildCloseErr,
+					group.completedEqualityCloseErr,
+					group.pendingChildErr,
+					tableIteratorCompletedCloseDiagnostic(group.inner),
+					tableIteratorPendingCloseDiagnostic(group.inner),
+				)
+				stableOperationAtFinish = removeTableIteratorCloseCause(stableOperationAtFinish, groupCleanupErr)
+			}
+		}
+	}
+	if cleanupOnly && stableOperationAtFinish != nil {
+		// Preserve both independent channels on the public Next result. The
+		// cleanup-only marker remains available to Close/retry bookkeeping,
+		// while the semantic source failure is no longer lost at this wrapper.
+		err = appendTableIteratorCloseError(err, stableOperationAtFinish)
+		cleanupOnly = false
+	}
 	// errors.As(cleanupOnly) also matches a joined read+cleanup aggregate.
 	// If an independent operation cause remains, this is not cleanup-only EOF:
 	// it must stay replayable through Next while Close retains its own cause.
