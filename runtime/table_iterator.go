@@ -2315,9 +2315,16 @@ func (it *validatingTableIterator) finish(err error) error {
 	}
 	if closeErr == nil {
 		if it.inner != nil && it.pendingChildErr != nil {
-			return joinCleanupOnlyError{err: it.pendingChildErr}
+			diagnostic := joinTableIteratorCloseErrors(err, it.pendingChildErr)
+			if cleanupOnly || err == nil {
+				return joinCleanupOnlyError{err: diagnostic}
+			}
+			return diagnostic
 		}
-		return nil
+		// Closing a source after a terminal Next failure is cleanup, not a
+		// replacement for the read result. In particular, a successful Close
+		// must never turn a permanent source-read failure into successful EOF.
+		return err
 	}
 	// A failed Close that explicitly retains cleanup ownership is not a
 	// terminal read failure. Preserve EOF and classify the result as a
@@ -2340,7 +2347,10 @@ func (it *validatingTableIterator) finish(err error) error {
 		}
 		return joinCleanupOnlyError{err: diagnostic}
 	}
-	return closeErr
+	// Preserve independent terminal-read and Close failures. The Close
+	// diagnostic is additional cleanup information, not a substitute for the
+	// operation that caused this terminalization.
+	return joinTableIteratorCloseErrors(err, closeErr)
 }
 
 // Restored missing table iterator declarations from complete historical source.
