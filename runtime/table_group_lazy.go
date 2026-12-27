@@ -302,7 +302,7 @@ func (it *groupLazyIterator) Close() error {
 			// Reconcile the prior handoff against any diagnostic already retained
 			// by this owner. A successful retry must not replay an earlier
 			// attempt merely because another cleanup path cached the same cause.
-			it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
+			it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorDiagnostic)
 			// Some composed wrappers replay their previous Close result while
 			// reporting that cleanup is now complete. Remove the prior pending
 			// attempt from the completing result, then recover only diagnostics
@@ -311,8 +311,8 @@ func (it *groupLazyIterator) Close() error {
 			// error) must not become permanent merely because the retry also
 			// completed with an independent diagnostic.
 			completedAttemptErr := joinTableIteratorCloseErrors(
-				removeTableIteratorCloseCause(childCloseErr, priorDiagnostic),
-				removeTableIteratorCloseCause(stateErr, priorDiagnostic),
+				removeTableIteratorRetryAttemptCause(childCloseErr, priorDiagnostic),
+				removeTableIteratorRetryAttemptCause(stateErr, priorDiagnostic),
 			)
 			completedAttemptErr = removeTableIteratorCleanupStateProbeError(completedAttemptErr)
 			if tableIteratorHasComposedCloseDiagnostics(it.inner) {
@@ -323,11 +323,11 @@ func (it *groupLazyIterator) Close() error {
 				// this Close completes ownership, subtract only the child's
 				// attempt snapshot; preserve an independent diagnostic from the
 				// completing retry.
-				completedChildDiagnostic = removeTableIteratorCloseCause(
+				completedChildDiagnostic = removeTableIteratorRetryAttemptCause(
 					completedChildDiagnostic, priorPendingAttemptDiagnostic,
 				)
 				completedChildDiagnostic = removeTableIteratorCleanupStateProbeError(completedChildDiagnostic)
-				it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
+				it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorDiagnostic)
 				it.closeErr = removeTableIteratorCleanupStateProbeError(it.closeErr)
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
 			} else if completedAttemptErr != nil {
@@ -336,7 +336,7 @@ func (it *groupLazyIterator) Close() error {
 				// Close also reports an independent diagnostic.
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
 			} else {
-				it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
+				it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorDiagnostic)
 			}
 			it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAttemptErr)
 			it.pendingChildErr = nil
@@ -1707,7 +1707,7 @@ func (it *localGroupStreamingIterator) Close() error {
 				// probe panic); remove that exact handoff before preserving any
 				// diagnostic produced by the completing attempt.
 				childDiagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
-				childDiagnostic = removeTableIteratorCloseCause(childDiagnostic, priorPendingChildErr)
+				childDiagnostic = removeTableIteratorRetryAttemptCause(childDiagnostic, priorPendingChildErr)
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, childDiagnostic)
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, removeTableIteratorCloseCause(it.terminalErr, tableIteratorStableTerminalError(it.inner)))
 				it.inner = nil
@@ -1743,7 +1743,7 @@ func (it *localGroupStreamingIterator) Close() error {
 					)
 					completedChildDiagnostic = tableIteratorCompletedCloseDiagnostic(it.inner)
 				}
-				it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
+				it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorDiagnostic)
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
 				it.inner = nil
 				it.descendantNextCloseHandoffPublished = false
@@ -1796,7 +1796,7 @@ func (it *localGroupStreamingIterator) Close() error {
 						// its completed channel while its child is still pending.
 						// Exclude the exact retryable handoff before promoting that
 						// channel into LocalGroup's durable Close history.
-						completedChildDiagnostic = removeTableIteratorCloseCause(
+						completedChildDiagnostic = removeTableIteratorRetryAttemptCause(
 							completedChildDiagnostic,
 							priorPendingAttemptDiagnostic,
 						)
@@ -1805,7 +1805,7 @@ func (it *localGroupStreamingIterator) Close() error {
 						// pending. A composed descendant may have copied that result
 						// into its completed channel, making its own attempt-only
 						// snapshot insufficient to identify the stale handoff.
-						completedChildDiagnostic = removeTableIteratorCloseCause(
+						completedChildDiagnostic = removeTableIteratorRetryAttemptCause(
 							completedChildDiagnostic,
 							priorPendingChildErr,
 						)
@@ -1823,13 +1823,13 @@ func (it *localGroupStreamingIterator) Close() error {
 							// child reports pending after the first failure and the
 							// completing retry also returns an independent error. Its
 							// completed channel is authoritative for that history.
-							completedChildDiagnostic = removeTableIteratorCloseCause(completedChildDiagnostic, priorPendingAttemptDiagnostic)
+							completedChildDiagnostic = removeTableIteratorRetryAttemptCause(completedChildDiagnostic, priorPendingAttemptDiagnostic)
 						}
 						// Clear only the prior retry-attempt snapshot. The full prior
 						// handoff may also contain durable child Close history (Join
 						// caches that history independently of refund ownership).
-						it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorPendingChildErr)
-						it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorPendingAttemptDiagnostic)
+						it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPendingChildErr)
+						it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPendingAttemptDiagnostic)
 						// Probe panics are synthetic retry-boundary diagnostics, not
 						// child Close history. They can be cached by an ancestor even
 						// though the child itself completed successfully on retry.
@@ -1853,7 +1853,7 @@ func (it *localGroupStreamingIterator) Close() error {
 						if completedAttemptErr != nil {
 							it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
 						} else {
-							it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
+							it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorDiagnostic)
 						}
 					}
 					// The prior handoff describes an attempt that explicitly left
@@ -1861,7 +1861,7 @@ func (it *localGroupStreamingIterator) Close() error {
 					// is resolved even if the completing Close returns its own
 					// durable diagnostic. Keep only the completing diagnostic;
 					// completed composed-child history was captured separately above.
-					completedAttemptErr = removeTableIteratorCloseCause(completedAttemptErr, priorDiagnostic)
+					completedAttemptErr = removeTableIteratorRetryAttemptCause(completedAttemptErr, priorDiagnostic)
 					it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAttemptErr)
 					it.inner = nil
 					it.descendantNextCloseHandoffPublished = false
