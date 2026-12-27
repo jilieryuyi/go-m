@@ -71,7 +71,7 @@ func TestMSourceNestedJoinMultiExpandStageBoundary(t *testing.T) {
 			if !ok { t.Fatalf("%s kind=%v, want table", stage.name, value.Kind()) }
 			iterator, err := table.Iterate()
 			if err != nil { t.Fatalf("%s Iterate: %v", stage.name, err) }
-			defer func() { if err := iterator.Close(); err != nil { t.Errorf("%s Close: %v", stage.name, err) }()
+			defer func() { if err := iterator.Close(); err != nil { t.Errorf("%s Close: %v", stage.name, err) } }()
 			ctx := NewEvaluationContext()
 			rows := 0
 			for {
