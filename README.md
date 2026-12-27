@@ -1,4 +1,4 @@
-- [P10-3558 — Repair fused Distinct handoff and lazy projection lineage](docs/DEVELOPMENT_PLAN.md)
+- [P10-39447 — Verify terminal FillUp Close and retained leaf diagnostic after refund retry](docs/DEVELOPMENT_PLAN.md)
 - [P10-3557 — Repair lazy projection metadata and SelectRows admission regression](docs/DEVELOPMENT_PLAN.md)
 - [P10-3556 — Reconcile SelectRows predicate-admission failure against current main](docs/DEVELOPMENT_PLAN.md)
 > [!WARNING]
