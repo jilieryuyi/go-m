@@ -1,3 +1,15 @@
+### 2026-12-28 follow-up — preserve original Join causes and NestedJoin source schema
+
+- [x] **P10-3953l / Keep LocalGroup's operation and child Close channels separate when Next already joined them.** A child's completed-Close accessor can intentionally suppress a diagnostic after that child has marked its terminal aggregate as reported. LocalGroup now derives the independent Close remainder directly from the exact operation error by subtracting the child's stable terminal cause, then retains that remainder in its own completed cleanup history before detaching the child.
+- [x] **P10-3953m / Preserve exact StreamJoin source-factory error identity.** Materialization can wrap the same permanent factory cause through several wrappers/Join branches. Added a conservative error-tree normalizer that unwraps only when every leaf represents the same single underlying cause; independent read/cleanup failures remain joined. StreamJoin caches the unique original cause for stable retries.
+- [x] **P10-3953n / Use the original right schema when restoring NestedJoin optional absence.** The materialized snapshot is an execution artifact and may have normalized optional omissions into NULL sentinels. Restoration and nested-table schema construction now use the original right input schema as the authority, while the rows still come from the materialized snapshot. The sparse adoption path continues to account for each retained Record payload.
+- [ ] **P10-3953d / Focused verification.** Run `TestJoinFilterGroupPreservesPredicateAndSourceCloseFailures`, `TestStreamJoinInitializationErrorIsStable`, `TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes`, and `TestNestedJoinReleasesInvocationLocalIndexAfterSuccess`, plus adjacent Group/Join/NestedJoin tests.
+- [ ] **P10-3953e / Broad local validation.** Run `go test ./runtime` and `go test ./... -json -timeout=300s`; ignore CI.
+- **Commits:** LocalGroup Next/Close split `fd3d3c2e9c0108f6d670747224afcc2f02b73554`; unique underlying StreamJoin cause `afaca4496604915724fea3cf9bf6c4256fe02710` and use `5ed39f07d604369ec72219c12f83566c7907b38d`; original NestedJoin schema `e373aa04723c19508d37c9536b28ead55244195c`.
+- **Validation:** Changes are committed to `main`; local tests and gofmt are unavailable in this session because no repository checkout is mounted and GitHub DNS is unavailable. No test pass is claimed. The supplied 251-failure report predates these commits. CI ignored.
+
+---
+
 ### 2026-12-28 follow-up — stabilize Join initialization, LocalGroup Close history, and sparse NestedJoin rows
 
 - [x] **P10-3953i / Canonicalize permanent StreamJoin materialization errors before caching.** A failing lazy build source can surface the same source-factory error through both Next and Close. Normalize the joined error before assigning `initErr`, so repeated Next returns the original stable cause rather than a duplicate `errors.Join`.
