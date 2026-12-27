@@ -1,3 +1,10 @@
+# 2026-12-27 continuation — keep ExpandTableColumn retryable after nested EOF cleanup
+
+- [x] **P10-3938l / Do not terminalize the expansion after a completed nested EOF Close retry** — The existing `TestExpandTableColumnRetriesNestedCloseAtEOF` creates a nested iterator whose EOF Close fails once, then succeeds on retry, with no outer iterator. The previous path called `finish(firstCloseErr)` after the retry completed, making the whole Expand iterator terminal and causing the subsequent `Next` to replay a terminal error instead of returning EOF. It now returns the first attempt's diagnostic only from that `Next` call, keeps the expansion open, and releases retained outer/source row owners before returning; failed refunds remain attached for the next retry. Existing regression remains in `runtime/table_expand_table_column_test.go`; no new test file. Commit: `007ece013809948bacc7b342a99ea9b753c534dc`.
+- [ ] **Verification pending** — Run `gofmt -w runtime/table_expand_table_column.go`, `go test ./runtime -run '^TestExpandTableColumnRetriesNestedCloseAtEOF$' -count=1`, the other ExpandTableColumn cleanup tests, then `go test ./... -json -timeout=300s`. This session cannot execute local Go tooling; no pass is claimed. Ignore CI.
+
+---
+
 # 2026-12-27 continuation — correct ExpandTableColumn pending-row variable scopes
 
 - [x] **P10-3938k / Align the nested-row snapshot names with their lifetimes** — The latest user build found `nestedRow` declared but unused at the nested `Next` call, `retainedNestedRow` undefined when publishing the freshly read row, and `nestedRow` undefined when restoring a row after outer-row reservation refund failure. Corrected the two mismatched references: the fresh row is published from `nestedRow`; the retained snapshot is restored from `retainedNestedRow`. No iterator ownership, retry, or reservation logic changed. Commit: `c359eaeef5099e4959df11af2b8bcd88cf16c03d`.
