@@ -1,3 +1,11 @@
+### P10-3858 — Separate synthetic nested EOF markers from concrete source Close failures (2026-12-27)
+
+- [x] Reconcile the 268-failure report with the two contradictory contracts: `TestFusedDistinctEOFRetryReachesNestedValidatingSource` requires a pure synthetic nested deferred marker to retain a caller-visible boundary, while fused EOF source-Close failures must remain immediately retryable by the fused owner.
+- [x] Identify that P10-3857 over-broadened `nestedValidatorHandoff`: descendant close-attempt provenance also sees the LocalGroup/source Close attempt, incorrectly treating a concrete source Close failure as an independent nested-validator boundary.
+- [x] Refine the classifier: preserve the nested boundary when the nested Validator explicitly has `skipChildCloseOnce` with cleanup/deferred diagnostics, or when its pending diagnostic consists exclusively of synthetic deferred-cleanup markers. Concrete source Close failures no longer qualify solely because an attempt was observed.
+- [ ] Validate both nested-validator fusion-order subtests, source-Next failure, EOF source-Close retry/repeated-failure tests, non-EOF repeated Close tests, and adjacent P10-2323–P10-2327 regressions.
+- [ ] Run gofmt, focused Go tests, Runtime package tests, and full `go test ./... -json -timeout=300s` locally. Ignore CI.
+- Progress: 3/5 checkpoints (60%). Classifier correction committed; compilation and test results remain unverified.
 ### P10-3857 — Preserve nested Next-close provenance and isolate cleanup diagnostics (2026-12-27)
 
 - [x] Analyze the latest 268-failure report: nested validators can own a caller-visible retry boundary through `closeAttemptedFromNext` even when `skipChildCloseOnce` is false. Requiring the skip flag incorrectly collapses that independent owner boundary.
