@@ -1881,7 +1881,11 @@ func (it *localGroupStreamingIterator) Close() error {
 					// has no parent diagnostic cache to reconcile, so its concrete
 					// attempt history remains durable. A completed child diagnostic
 					// is retained even when Close also replays a terminal read cause.
-					if cleanupAttemptErr != nil && priorPendingChildErr != nil {
+					if priorPendingChildErr != nil {
+						// The prior handoff may contain a completed leaf Close
+						// diagnostic alongside retryable reservation cleanup. Keep
+						// the durable portion even when this retry itself succeeds;
+						// a successful refund must not erase the original source error.
 						priorRetryDiagnostic := priorPendingChildErr
 						if !childOwnsRetryHistoryAtClose &&
 							tableIteratorHasComposedCloseDiagnostics(it.inner) {
