@@ -429,16 +429,14 @@ func containsEquivalentIteratorCloseError(current, candidate error) bool {
 	if current == nil || candidate == nil {
 		return false
 	}
-	// errors.Is alone is too broad for contextual cleanup diagnostics:
-	// two independent steps may both wrap ErrTableRetainedResourceCleanup.
-	// Compare their leaf diagnostic identity instead, which still deduplicates
-	// fresh wrappers around the same underlying failure without collapsing
-	// different contextual multi-errors that share only a classification.
+	// Treat contextual multi-errors as one diagnostic unit. Their children
+	// often include broad classification sentinels shared by unrelated cleanup
+	// steps; descending into those children would collapse the two steps.
 	if sameTableIteratorCloseCauses(current, candidate) {
 		return true
 	}
-	if many, ok := current.(interface{ Unwrap() []error }); ok {
-		for _, child := range many.Unwrap() {
+	if isTableIteratorJoinedError(current) {
+		for _, child := range current.(interface{ Unwrap() []error }).Unwrap() {
 			if containsEquivalentIteratorCloseError(child, candidate) {
 				return true
 			}
@@ -448,8 +446,8 @@ func containsEquivalentIteratorCloseError(current, candidate error) bool {
 	if one, ok := current.(interface{ Unwrap() error }); ok {
 		return containsEquivalentIteratorCloseError(one.Unwrap(), candidate)
 	}
-	if many, ok := candidate.(interface{ Unwrap() []error }); ok {
-		for _, child := range many.Unwrap() {
+	if isTableIteratorJoinedError(candidate) {
+		for _, child := range candidate.(interface{ Unwrap() []error }).Unwrap() {
 			if containsEquivalentIteratorCloseError(current, child) {
 				return true
 			}
@@ -461,7 +459,6 @@ func containsEquivalentIteratorCloseError(current, candidate error) bool {
 	}
 	return false
 }
-
 // tableIteratorCloseCauseSet collects the leaf causes of a cleanup diagnostic,
 // flattening joins and single-cause wrappers. Comparing cause sets instead of
 // error identity lets a retry distinguish "same causes as the cached attempt"
