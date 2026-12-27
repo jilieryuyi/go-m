@@ -1,3 +1,10 @@
+## Continuation checkpoint — 2026-12-27 (test report revision check)
+
+- Latest reported test output is not yet evidence for the current source revision: `TestTableFillUpReverseScratchBudgetTransfersOnRetry` still fails at the same assertion but contains none of the `FillUp budget iterator[0]` / wrapper-chain diagnostics added in commit `3da25e20c9b0804ccb647c5aaf1381064866b51e`. That diagnostic is emitted unconditionally on this assertion path in the current test source. The supplied output therefore appears to come from a test binary/source checkout predating that commit (or the diagnostics were filtered from the report).
+- The latest repository commit visible on `main` is `3cb76f2f23432f5f850a29ca850481b8425aa3ca`; the three preceding source/test commits are `03ae732a48b6729d99754f3c86af88296355ebe2`, `5934bf78d7928e56cc15cb124671d9a051fbc291`, and `3da25e20c9b0804ccb647c5aaf1381064866b51e`.
+- Do not make another speculative reservation/Close patch from this unchanged report. First run the three focused tests against a checkout containing at least `3da25e20c9b0804ccb647c5aaf1381064866b51e` (prefer current `main`) and retain the complete failure output. The wrapper-chain trace will identify whether the 400-byte failure is source row normalization/admission, FillUp buffer admission, or reverse carry/scratch reservation.
+- The FillUp and Join/Distinct/Group changes remain unverified. No test pass claimed; CI ignored. Progress remains P10-3938 7/8 (88%).
+
 ## Continuation checkpoint — 2026-12-27 (completed-close history boundary)
 
 - [x] Added an explicit `fillUpTableIterator` case to `tableIteratorCompletedCloseDiagnostic`. When FillUp has a terminal result, its completed source Close error was already published through Next and is not promoted into a parent's completed-child Close channel; when FillUp is closed independently without a terminal Next result, its completed `closeErr` remains visible to parents. This matches the regression's required "Next reports source Close failure; later Close is clean" contract.
