@@ -928,6 +928,8 @@ func TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures(t *testing.T) {
 	// failed reservation must remain reachable and be refunded by Close retry.
 	if err := owner.consumeBytes(retained); err != nil { t.Fatalf("restore owner ledger: %v", err) }
 	retryErr := iterator.Close()
+	t.Logf("Close retry result=%v owner-bytes=%d source-close-calls=%d", retryErr, owner.BytesConsumed(), source.closeCalls)
+	t.Logf("Close state after retry: %v", joinDistinctGroupReservationSnapshot(iterator, owner))
 	if !errors.Is(retryErr, errP10801SourceClose) {
 		t.Fatalf("Close retry error=%v, want stable leaf diagnostic", retryErr)
 	}
