@@ -1938,7 +1938,14 @@ func (it *localGroupStreamingIterator) Close() error {
 						// failed first Close with an independently failing completing
 						// retry. Its first failure is therefore durable history, not
 						// merely the pending attempt snapshot observed by LocalGroup.
-						if _, childOwnsRetryHistory := it.inner.(*groupLazyIterator); !childOwnsRetryHistory {
+						switch it.inner.(type) {
+						case *groupLazyIterator, *validatingTableIterator:
+							// Both wrappers reconcile their completed diagnostic
+							// channel against their own pending-attempt state. Applying
+							// LocalGroup's broader pre-retry snapshot a second time can
+							// erase a durable leaf Close cause that shared a handoff
+							// with an independent reservation refund failure.
+						default:
 							completedChildDiagnostic = removeTableIteratorRetryAttemptCause(
 								completedChildDiagnostic,
 								priorPendingAttemptDiagnostic,
