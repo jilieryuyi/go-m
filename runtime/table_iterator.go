@@ -3495,7 +3495,13 @@ func (it *validatingTableIterator) Close() error {
 		// Consume the outer validator's own one-shot boundary now. The fused
 		// owner's independent marker remains set for the next public Close.
 		it.skipChildCloseOnce = false
-		diagnostic := appendTableIteratorCloseError(
+		// Keep the fused snapshot and the deferred-owner diagnostic as
+		// separate contextual branches. appendTableIteratorCloseError may
+		// collapse wrappers that share the broad retained-resource sentinel;
+		// doing so here can discard the semantic owner's more useful
+		// "pipeline cleanup remains pending" message before it reaches the
+		// caller. This is a publication boundary, not a retry-history merge.
+		diagnostic := errors.Join(
 			tableIteratorDeferredCleanupDiagnostic(it.inner), fusedCleanupDiagnostic,
 		)
 		// The public validator already reports the stable Next failure.
@@ -3513,7 +3519,7 @@ func (it *validatingTableIterator) Close() error {
 		if diagnostic == nil && pending {
 			diagnostic = tableIteratorDeferredCleanupError{}
 		}
-		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
+		it.pendingChildErr = errors.Join(it.pendingChildErr, diagnostic)
 	} else if fusedCloseHandoff {
 		// Either a prior caller Close surfaced this handoff, or a cleanup-only
 		// EOF was already returned by Next. In both cases this caller boundary
