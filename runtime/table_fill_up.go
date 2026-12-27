@@ -52,7 +52,7 @@ func (it *fillUpTableIterator) initialize(ctx *EvaluationContext) error {
 		for !it.sourceDone {
 			if err := ctx.HostContext().Err(); err != nil { return err }
 			if !it.hasPendingRow {
-				row, ok, err := it.sourceIterator.Next(ctx)
+				row, ok, err := invokeTableIteratorNextOwned(it.sourceIterator, ctx)
 				if err != nil { return err }
 				if !ok {
 					it.sourceDone = true
@@ -75,6 +75,13 @@ func (it *fillUpTableIterator) initialize(ctx *EvaluationContext) error {
 				if err := it.reserveRetainedBytes(ctx, retainedBytes); err != nil { return err }
 				it.pendingRowReserved = true
 			}
+			// The FillUp buffer now owns an independent retained-byte charge
+			// for this row. Release the validating source's published-row
+			// reservation before reserving the reverse working set; otherwise
+			// the same row is charged to both parent and child during buffering.
+			// A failed release remains attached to the child and is retried
+			// here without rereading or dropping the pending row.
+			if err := releaseOwnedTableIteratorRow(it.sourceIterator); err != nil { return err }
 			if err := it.ensureRowsCapacity(ctx); err != nil { return err }
 			it.rows = append(it.rows, it.pendingRow)
 			it.pendingRow = Value{}
