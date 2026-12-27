@@ -307,10 +307,12 @@ func (it *groupLazyIterator) Close() error {
 				removeTableIteratorCloseCause(childCloseErr, priorDiagnostic),
 				removeTableIteratorCloseCause(stateErr, priorDiagnostic),
 			)
+			completedAttemptErr = removeTableIteratorCleanupStateProbeError(completedAttemptErr)
 			if tableIteratorHasComposedCloseDiagnostics(it.inner) {
 				completedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.inner)
 				completedChildDiagnostic = removeTableIteratorCleanupStateProbeError(completedChildDiagnostic)
 				it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
+				it.closeErr = removeTableIteratorCleanupStateProbeError(it.closeErr)
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
 			} else if completedAttemptErr != nil {
 				// A direct leaf has no separate completed-diagnostic channel.
