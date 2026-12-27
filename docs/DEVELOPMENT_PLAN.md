@@ -1,3 +1,13 @@
+## Continuation checkpoint — 2026-12-27 (preserve LocalGroup completed Equality and child history)
+
+- [x] Reconciled the 246-failure report against the three concrete failures. The first two are LocalGroup diagnostic-lifetime defects: completed Equality cursor errors can live in `valueEqualityState.cleanupErr` while a sibling cursor remains pending, and must survive the later successful sibling retry; the old combined handoff must not be the only owner of that history.
+- [x] Added `completedEqualityCloseErr` to LocalGroup. Each Close snapshots the Equality state's already-completed `cleanupErr` and terminal diagnostic before deciding whether the Equality state remains attached, and the durable error is returned independently of retryable sibling/source errors. Commit: `3a02cb92813c0617748ab41f7de46da979249247`.
+- [x] Corrected LocalGroup's composed-child retry reconciliation. The full prior parent handoff may include a permanent leaf Close diagnostic together with a retryable reservation refund. After filtering that handoff from the child's post-retry completed channel, LocalGroup now re-adds only the pre-retry completed-history snapshot after excluding the child's attempt-only cause and cleanup-state probe panic. Commits: `8a74d1a4eb31fa1dc711270d1d7a4c10bdba856b`, `532c00acd3cf4e3f5de18764c2228e1fe4dacfc7`.
+- [ ] Re-run `TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries`, `TestLocalGroupClosedNextPreservesNestedEqualityAndSourceDiagnostics`, and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` on exact current `main`.
+- [ ] Also re-run neighboring LocalGroup/Join refund-retry tests that assert independent completed diagnostics are retained and retry-only diagnostics disappear. Then run `go test ./runtime` and `go test ./... -json -timeout=300s`. CI remains ignored.
+- Status: three targeted source commits made; no local Go compilation or test run is available in this GitHub editing session. The 246-failure report is the user's observed test result, not a pass/fail claim for these newer commits.
+- Progress: P10-3938 remains 7/8 (88%); exact-current-head local test validation remains open.
+
 ## Continuation checkpoint — 2026-12-27 (retire validator's direct stale diagnostic caches)
 
 - [x] Traced the Join → Distinct → LocalGroup retry handoff one level beyond the completed-diagnostic accessor. When a cleanup-state probe panic makes the pre-retry completed snapshot attempt-local, the validator excluded that snapshot from its completed-history view but could still retain a copy in its own direct `closeErr` or `pendingChildErr` return channels.
