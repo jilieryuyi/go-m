@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"strings"
 	"sync"
 	"time"
 	"unsafe"
@@ -465,10 +466,15 @@ func containsEquivalentIteratorCloseError(current, candidate error) bool {
 	}
 	currentWrapped, currentHasWrapper := current.(interface{ Unwrap() error })
 	candidateWrapped, candidateHasWrapper := candidate.(interface{ Unwrap() error })
-	// Do not unwrap both sides: doing so erases distinct operation context and
-	// collapses sibling refunds that share a classification cause.
+	// Two wrappers around the same leaf are normally retry duplicates. Keep
+	// both only when their outer contexts identify different retained-resource
+	// operations (for example, schema-index release vs pending-row release).
+	// Generic attempt labels such as "first layer" and "retry layer" do not
+	// identify independent resources and must still deduplicate by leaf cause.
 	if currentHasWrapper && candidateHasWrapper {
-		return false
+		currentContext := tableIteratorCloseContextSignature(current)
+		candidateContext := tableIteratorCloseContextSignature(candidate)
+		return currentContext == "" || candidateContext == "" || currentContext == candidateContext
 	}
 	if currentHasWrapper {
 		return containsEquivalentIteratorCloseError(currentWrapped.Unwrap(), candidate)
@@ -477,6 +483,38 @@ func containsEquivalentIteratorCloseError(current, candidate error) bool {
 		return containsEquivalentIteratorCloseError(current, candidateWrapped.Unwrap())
 	}
 	return false
+}
+
+// tableIteratorCloseContextSignature extracts resource/operation identity
+// from single-cause contextual wrappers. It intentionally ignores generic
+// attempt wording ("first layer", "retry release") so the same leaf cause is
+// deduplicated across retries, while preserving sibling resource operations.
+func tableIteratorCloseContextSignature(err error) string {
+	var signature []string
+	for err != nil {
+		wrapped, ok := err.(interface{ Unwrap() error })
+		if !ok {
+			break
+		}
+		inner := wrapped.Unwrap()
+		if inner == nil {
+			break
+		}
+		prefix := strings.TrimSpace(strings.TrimSuffix(err.Error(), inner.Error()))
+		for _, field := range strings.FieldsFunc(strings.ToLower(prefix), func(r rune) bool {
+			return !(r >= 'a' && r <= 'z')
+		}) {
+			switch field {
+			case "schema", "index", "pending", "published", "returned", "row",
+				"source", "reservation", "callback", "argument", "tuple",
+				"equality", "child", "group", "cursor", "resource", "working",
+				"set", "cache", "transient", "retained", "result", "slot":
+				signature = append(signature, field)
+			}
+		}
+		err = inner
+	}
+	return strings.Join(signature, " ")
 }
 
 // tableIteratorCloseCauseSet collects the leaf causes of a cleanup diagnostic,
