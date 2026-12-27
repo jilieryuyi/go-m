@@ -1278,3 +1278,15 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Static trace of the nested validating case: the inner validator records its Next-triggered Close attempt and retains the concrete failure; the outer cleanup-only EOF boundary then invokes the bounded retry helper, which clears stale Next-close markers and advances the nested owner until the leaf's third Close settles ownership.
 - [ ] Confirm the expected 3-call sequence and the three P10-3795 regressions with local Go tests on current `main`; run full suite only after focused tests pass. Ignore CI.
 - Progress: 10/11 checkpoints (91%) across P10-3795 and its static follow-ups. Code-path inspection is complete; runtime confirmation remains outstanding.
+
+
+### P10-3796 — Reconcile Group → Filter → Project → Distinct source-Close retry failures (2026-12-27)
+
+- [x] Refresh current `main` and inspect the latest runtime ownership changes in `runtime/table_iterator.go`, `runtime/table_pipeline_fusion.go`, and `runtime/table_group_lazy.go`.
+- [x] Confirm the reported source-Next-failure and repeated-source-Close regressions belong in the existing `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; retain the current module-level test placement and do not create another test file.
+- [x] Trace the relevant ownership layers: LocalGroup records its Next-triggered Close attempt and retains the source; fused Distinct recognizes `hasLocalGroupNextCloseHandoff`; the outer validating iterator has a separate caller-visible Close boundary. The first explicit Close must publish/consume the appropriate handoff without duplicating the source attempt, and a later Close must reach the source retry.
+- [x] Inspect current `main` assertions for `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` and `TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures`; both already encode source Next/Close call counts and retry expectations.
+- [ ] Reconcile the exact local checkout SHA and current failing assertion against current `main`. The supplied aggregate failure count alone is insufficient to establish that the local run contains the latest handoff commits.
+- [ ] On the synchronized checkout, run these two tests first. If either still fails, capture the root iterator type, each wrapper's pending diagnostic/one-shot marker, LocalGroup's `closeAttemptedFromNext`, and source Close call count immediately before and after each public Close; patch only the first boundary that violates the asserted call sequence.
+- [ ] Run adjacent LocalGroup/fused Distinct/Validator cleanup regressions, gofmt for changed Go files, then the full local `go test ./... -json -timeout=300s`. Ignore CI entirely and record only local commands actually executed.
+- Progress: 4/7 checkpoints (57%). Current-main source and existing regression contracts have been statically reconciled; exact local revision, runtime reproduction, and local validation remain outstanding. No test pass is claimed.
