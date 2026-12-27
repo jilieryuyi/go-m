@@ -2035,6 +2035,17 @@ func (it *localGroupStreamingIterator) Close() error {
 						completedChildDiagnostic = appendTableIteratorCloseError(
 							completedChildDiagnostic, priorStableCompletedDiagnostic,
 						)
+						// This child has now reported cleanup complete. Its concrete
+						// Close result is durable even when a transparent validating
+						// wrapper has no completed-history cache for a direct leaf
+						// Close failure. Merge it with the child's completed channel;
+						// appendTableIteratorCloseError deduplicates already-known causes.
+						completedChildDiagnostic = appendTableIteratorCloseError(
+							completedChildDiagnostic, cleanupAttemptErr,
+						)
+						it.completedChildCloseErr = appendTableIteratorCloseError(
+							it.completedChildCloseErr, completedChildDiagnostic,
+						)
 						// Probe panics are synthetic retry-boundary diagnostics, not
 						// child Close history. They can be cached by an ancestor even
 						// though the child itself completed successfully on retry.
