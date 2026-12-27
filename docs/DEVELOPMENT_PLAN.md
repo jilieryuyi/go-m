@@ -1,3 +1,14 @@
+### P10-3875 — Filter recovered refund markers from every direct LocalGroup Close channel (2026-12-27)
+
+- [x] Reconcile the three retained failures after P10-3874: the recovery marker was no longer appended directly, but could still survive when already captured inside a durable Close/Equality/child diagnostic aggregate.
+- [x] At the final LocalGroup Close boundary, remove only the exact recovered-reservation marker from terminal, durable child, Equality, pending-child, and current reservation result channels.
+- [x] Preserve independent child/Equality diagnostics by using the existing conservative cause-removal helper, which filters genuine joins without splitting contextual multi-errors.
+- [x] Reuse the three existing regressions: nested Equality plus refund retry, active-group refund retry, and historical child diagnostic isolation. No new test file or weakened assertion.
+- [ ] Run the focused three regressions and adjacent refund/Equality retry tests; run gofmt and Runtime tests.
+- [ ] Run full local `go test ./... -json -timeout=300s`; classify any remaining failures. Ignore CI.
+- Progress: 4/6 checkpoints (67%); source change committed, exact-main local Go validation outstanding. No test pass is claimed.
+- Production commit: `c4683581ecae742751a4d68e4d2fe746868b291c`.
+
 ### P10-3874 — Keep recovered LocalGroup refund history parent-only (2026-12-27)
 
 - [x] Reconcile the latest 263-failure report: three regressions show that a successfully refunded reservation still leaks the historical `prior group retained reservation release recovered` marker into direct Close results.
