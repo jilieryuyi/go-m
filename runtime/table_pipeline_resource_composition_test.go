@@ -88,14 +88,25 @@ func TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets(t *testing.
 		beforeNextBytes := ctx.BytesConsumed()
 		preNextOwnerSnapshots = p10802CompositionReservationOwners(iterator)
 		_, ok, nextErr := invokeTableIteratorNextOwned(iterator, ctx)
-		if nextErr != nil { t.Fatalf("Next row %d: %v; bytes before=%d after=%d", rows, nextErr, beforeNextBytes, ctx.BytesConsumed()) }
-		if !ok { break }
+		if nextErr != nil {
+			t.Fatalf("Next row %d: %v; bytes before=%d after=%d; owners before=%s; owners after=%s",
+				rows, nextErr, beforeNextBytes, ctx.BytesConsumed(), preNextOwnerSnapshots, p10802CompositionReservationOwners(iterator))
+		}
+		if !ok {
+			t.Logf("composition EOF boundary: before Next=%d after Next=%d; owners before=%s; owners after=%s",
+				beforeNextBytes, ctx.BytesConsumed(), preNextOwnerSnapshots, p10802CompositionReservationOwners(iterator))
+			break
+		}
 		rows++
 		beforeReleaseBytes := ctx.BytesConsumed()
+		ownersBeforeOutputRelease := p10802CompositionReservationOwners(iterator)
 		if releaseErr := releaseOwnedTableIteratorRow(iterator); releaseErr != nil {
-			t.Fatalf("release composed output row %d: %v; bytes before=%d after=%d", rows-1, releaseErr, beforeReleaseBytes, ctx.BytesConsumed())
+			t.Fatalf("release composed output row %d: %v; bytes before=%d after=%d; owners=%s",
+				rows-1, releaseErr, beforeReleaseBytes, ctx.BytesConsumed(), ownersBeforeOutputRelease)
 		}
-		t.Logf("composed row %d: before Next=%d after Next=%d after output release=%d", rows-1, beforeNextBytes, beforeReleaseBytes, ctx.BytesConsumed())
+		t.Logf("composed row %d: before Next=%d after Next=%d after output release=%d; owners before Next=%s; before output release=%s; after output release=%s",
+			rows-1, beforeNextBytes, beforeReleaseBytes, ctx.BytesConsumed(),
+			preNextOwnerSnapshots, ownersBeforeOutputRelease, p10802CompositionReservationOwners(iterator))
 	}
 	if rows != 4 { t.Fatalf("composed row count=%d, want 4", rows) }
 	t.Logf("after composed pipeline EOF: bytes=%d rows=%d", ctx.BytesConsumed(), ctx.RowsConsumed())
