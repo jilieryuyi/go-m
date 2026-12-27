@@ -2119,7 +2119,15 @@ func (it *streamJoinIterator) Close() error {
 	// necessarily retained it. The attempt-only view still captures pending
 	// child errors and cleanup-state probe failures that must be retired when
 	// this retry finally detaches the child.
-	priorLeftPendingDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.left)
+	// Preserve the exact handoff published by the previous Join Close,
+	// including synthetic cleanup-state probe errors created at this owner
+	// boundary. The descendant's attempt-only snapshot intentionally omits
+	// probe panics, so it cannot by itself retire the full cached handoff.
+	priorLeftPendingChildErr := it.pendingChildErr
+	priorLeftPendingDiagnostic := joinTableIteratorCloseErrors(
+		priorLeftPendingChildErr,
+		tableIteratorPendingCloseAttemptDiagnostic(it.left),
+	)
 	if !it.closed {
 		it.closed = true
 		// Drop retained data references immediately, but keep reservation
@@ -2180,8 +2188,16 @@ func (it *streamJoinIterator) Close() error {
 		// The helper deliberately excludes pending-attempt/probe diagnostics.
 		completedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.left)
 		completedChildDiagnostic = removeTableIteratorCloseCause(
+			completedChildDiagnostic, priorLeftPendingChildErr,
+		)
+		completedChildDiagnostic = removeTableIteratorCloseCause(
 			completedChildDiagnostic, priorLeftPendingDiagnostic,
 		)
+		// The first pending attempt may already have been copied into Join's
+		// own durable cache while the child was still attached. Retire that
+		// exact handoff before recording the completing retry's diagnostics.
+		it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorLeftPendingChildErr)
+		it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorLeftPendingDiagnostic)
 		// The child can still be pending after Close returns an error or its
 		// cleanup-state probe panics. Its completed-diagnostic view may include
 		// a cached copy of that in-flight attempt through a nested wrapper.
