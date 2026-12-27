@@ -1,3 +1,19 @@
+#### P10-3956d1 — correct nested expansion budget fixture and snapshot cleanup diagnostics before handoff
+
+- **Budget root cause found:** the nested regression's 220-byte context cannot reach ExpandListColumn. Before the list generator runs, both lazy table schema indexes and the nested ExpandTableColumn row/working-set reservations are live; the first ExpandTableColumn working-set reservation alone is 48 bytes, after those schema charges. The fixture was failing upstream, so `generatorCalls=0` did not demonstrate a remaining ExpandListColumn implementation defect. Updated the existing regression's budget to 550 bytes, intended to admit the upstream expansion peak but reject the downstream ExpandListColumn row working set after item acquisition; failure diagnostics now include `BytesConsumed`. Commit: `da9ce9ceb20d1b3f0901cb44b53bf73d91ffdfb5`.
+- **Fused source-cause handoff refinement:** capture `tableIteratorStableTerminalError(it.inner)` before consuming LocalGroup's one-shot Next/Close handoff. Use `errors.Is` to avoid joining an operation cause already present in the cleanup error. Applied to both fused iterator orderings. The existing P10-2327 regression now logs the stable cause found through the fused child chain, so the next run can distinguish a missing cause from a wrapper-chain discovery failure. Commits: `1cb14a504c33ca5fea210cc34137bf26199dfea0`, `25ea197434aa4f6679c659cdb116b34bfa9d89fe`.
+- **FillUp + Join completed Close refinement:** `tableIteratorCompletedCloseDiagnostic` now excludes a probe Close diagnostic when Join is closed, the probe Close completed and detached, no child/resource cleanup remains pending, and Join's already-published cleanup-only EOF result consists solely of that same completed Close diagnostic. Independent completed causes and pending cleanup are preserved. Commit: `e0a2dfd7f341fa7368f65146d86a73fe6e739198`.
+- [x] Identify why the 220-byte fixture failed before list generation; raise it to a budget that targets downstream output reservation and expose consumed bytes.
+- [x] Snapshot stable source/read cause before consuming fused LocalGroup handoff in both fusion orders.
+- [x] Avoid replaying Join's already-published Close-only EOF result through parent completed-history diagnostics.
+- [ ] Verify the adjusted nested expansion budget fixture and all three focused regressions.
+- [ ] If the fused source cause is still absent, use the new `stableChild` diagnostic to repair the exact wrapper traversal; do not broaden cleanup suppression.
+- [ ] Run `go test ./runtime`, full `go test ./... -json -timeout=300s`, and gofmt.
+- **Progress:** 3/5 diagnostic/source checkpoints complete (60%); source and fixture changes committed, runtime verification still pending.
+- **Validation/environment:** GitHub `main` source audit and commits only; no executable local Go checkout/test runner. No test or gofmt pass is claimed. CI ignored. User reports omit tested Git SHA, so inclusion of these commits cannot be established from the failure summaries alone.
+
+---
+
 #### P10-3956d0 — refine Join/FillUp and fused cleanup handoffs; isolate ExpandList budget boundary
 
 - **Latest user-run result:** 240 failures; retained cases remain `TestNestedExpandTableThenListRetainsAcquiredItemAfterOutputBudgetFailure`, `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce`, and `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`. The report has no tested Git SHA. The FillUp diagnostic now explicitly shows the outer validator's child is `*streamJoinIterator` and the duplicate is in its completed-child history.
