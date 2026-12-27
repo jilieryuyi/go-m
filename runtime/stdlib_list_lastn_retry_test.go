@@ -598,9 +598,9 @@ func int64Pointer(value int64) *int64 { return &value }
 // add operation context. Keep these regressions with the existing LastN tests.
 func TestListLastNAdaptersRetryWrappedCancellation(t *testing.T) {
 	tests := []struct {
-		name string
+		name  string
 		build func(Value) (Value, error)
-		want []string
+		want  []string
 	}{
 		{
 			name: "LastN condition",
@@ -612,7 +612,9 @@ func TestListLastNAdaptersRetryWrappedCancellation(t *testing.T) {
 						return Value{}, fmt.Errorf("predicate context: %w", context.Canceled)
 					}
 					number, ok := arguments[0].Number()
-					if !ok { return Value{}, ErrTypeMismatch }
+					if !ok {
+						return Value{}, ErrTypeMismatch
+					}
 					return LogicalValue(number.Num().Int64() >= 2), nil
 				})
 				return listLastNCondition(source, FunctionValue(predicate), NewEvaluationContext())
@@ -629,7 +631,9 @@ func TestListLastNAdaptersRetryWrappedCancellation(t *testing.T) {
 						return Value{}, fmt.Errorf("predicate context: %w", context.Canceled)
 					}
 					number, ok := arguments[0].Number()
-					if !ok { return Value{}, ErrTypeMismatch }
+					if !ok {
+						return Value{}, ErrTypeMismatch
+					}
 					return LogicalValue(number.Num().Int64() > 2), nil
 				})
 				return listRemoveLastNCondition(source, FunctionValue(predicate), NewEvaluationContext())
@@ -640,7 +644,9 @@ func TestListLastNAdaptersRetryWrappedCancellation(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			result, err := test.build(ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)))
-			if err != nil { t.Fatalf("construct: %v", err) }
+			if err != nil {
+				t.Fatalf("construct: %v", err)
+			}
 			if _, err := result.ListItem(NewEvaluationContext(), 0); !errors.Is(err, context.Canceled) {
 				t.Fatalf("first read error = %v, want wrapped context cancellation", err)
 			}
