@@ -5520,3 +5520,8 @@ The latest local report now provides the full pre-cleanup state snapshot: `pendi
 ## 2026-12-28 — completed Close history and duplicate-cause correction
 
 The 231-failure report isolates two independent cleanup-history defects. ExpandTable.finish now removes the nested Close cause already present in its operation error before merging the final Close aggregate, retaining independent cleanup failures without duplicating the nested context. LocalGroup.Close now snapshots completed descendant Close history into its own durable history channel before retrying/detaching the child, separate from retryable reservation handoffs. Commits: 7ba86246cc6ac26c135f140be9cb3888d9bc3ad4, b3423a2574ed464005df74db373848a9aa523da4. Both fixes await focused local verification; no Go tests/gofmt run here; CI ignored.
+
+
+## 2026-12-28 — retain completed leaf Close result and deduplicate raw nested cause
+
+The latest 232-failure report still reproduces the JoinDistinctGroup stable-leaf-error loss and ExpandTable duplicate nested Close context. LocalGroup now preserves a concrete child Close result as completed history when the child has reported cleanup complete, even if a transparent validator has no completed-history cache for that direct leaf result. ExpandTable.finish now subtracts the raw retained nested Close cause rather than the contextual operation wrapper, preserving unrelated outer cleanup diagnostics. Commits: e871358f7f959ffe0799c68838cc53d5eff903e0 and d55a5536b0dba47c61cc9a233ce7ec52a422ba84. Focused local verification remains outstanding; no Go tests/gofmt run here; CI ignored.
