@@ -1557,6 +1557,13 @@ func (it *localGroupStreamingIterator) Close() error {
 	priorPublishedHandoffErr := it.pendingCloseHandoffErr
 	priorPendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
 	priorCompletedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.inner)
+	// Completed descendant Close history is independent of the retryable
+	// reservation handoff. Snapshot it before any child retry can detach or
+	// normalize its diagnostic channels; retain it on LocalGroup itself so a
+	// successful refund retry cannot make the original leaf Close error vanish.
+	it.completedChildCloseErr = appendTableIteratorCloseError(
+		it.completedChildCloseErr, priorCompletedChildDiagnostic,
+	)
 	completedPriorChildRetryDiagnostic = priorCompletedChildDiagnostic
 	// Snapshot the stable terminal cause before child Close can detach the
 	// nested chain. This is independent of the retryable refund handoff and
