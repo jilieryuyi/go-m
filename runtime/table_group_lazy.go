@@ -1541,7 +1541,11 @@ func (it *localGroupStreamingIterator) Close() error {
 	// contextual child diagnostics.
 	recoveredReservationErr := it.recoveredReservationReleaseDiagnostic()
 	var recoveredSourceReservationErr error
-	if it.reservationSourceCloseHistoryRequired && it.retainedReservation == nil {
+	if it.reservationSourceCloseHistoryRequired && it.retainedReservation == nil && it.inner != nil {
+		// The recovered refund history remains a direct-Close diagnostic only
+		// while the source cleanup that made it source-coupled is still pending.
+		// Once the child has also relinquished ownership, keep the history for
+		// parent-cache reconciliation but do not replay it as a stale Close error.
 		recoveredSourceReservationErr = it.reservationReleaseHistoryErr
 	}
 	return joinTableIteratorCloseErrors(
