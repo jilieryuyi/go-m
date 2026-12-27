@@ -5046,3 +5046,13 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Verified on current main that `transientCacheReleaseRetryTableIterator` already reports cleanup complete after successful Close; the Transform assertion in the supplied run is therefore not consistent with the current source snapshot unless the local checkout differs or the behavior has another cause. Do not alter production detachment semantics without a current-HEAD reproduction.
 - Stream Join cancellation/EOF propagation remains unverified locally. The current `loadLeft` path returns a typed cleanup-only error on failed child EOF Close and preserves it for the next demand; require the exact local HEAD and focused rerun before making another state-machine change.
 - No local Go test/gofmt execution; CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3887: Separate recovered LocalGroup refund history from active retry ownership
+
+- Fixed stale completed-group refund provenance after successful retained-reservation Release. The original failure remains in parent-facing history, but closed Next no longer treats the already-released token as pending cleanup.
+- Removed the parent-only recovered-reservation marker from direct EOF Next diagnostics.
+- Narrowed source-coupled direct-Close history promotion: a refund first encountered by an explicit Close remains attempt-local while the child and reservation retry independently; Next/completed-group-published refund failures retain their source-coupled behavior.
+- Reused existing LocalGroup lifecycle and streaming refund test files. No new test files and no weakened assertions.
+- Production commits: `476cb83d9d194c828be24fd256f753588284af12`, `b5e1516d04e9789d5a52fde72928f76fe27b1b40`.
+- Focused tests, gofmt, Runtime suite, and full Go suite have not been run in this integration. Exact-HEAD local verification remains required; CI ignored. P10-3887: 4/6 checkpoints (67%), no test pass claimed.
