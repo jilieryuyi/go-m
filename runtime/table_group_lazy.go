@@ -1824,6 +1824,18 @@ func (it *localGroupStreamingIterator) Close() error {
 					// Completed history is queried from the child directly;
 					// the prior handoff is intentionally not replayed here.
 					completedChildDiagnostic = tableIteratorCompletedCloseDiagnostic(it.inner)
+					// A retry may detach the only wrapper that exposes the
+					// completed diagnostic. Preserve the pre-retry snapshot too:
+					// it was captured before this Close mutates or detaches the
+					// child, and represents completed history rather than the
+					// retryable refund attempt.
+					completedChildDiagnostic = appendTableIteratorCloseError(
+						completedChildDiagnostic,
+						removeTableIteratorRetryAttemptCause(
+							priorCompletedChildDiagnostic,
+							priorPendingAttemptDiagnostic,
+						),
+					)
 					// Keep the completed leaf channel independent from the
 					// attempt cache below. The latter is reconciled against the
 					// retry snapshot and can legitimately discard the same cause
