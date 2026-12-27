@@ -3332,7 +3332,15 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 		// that was retained as pendingChildErr rather than promoted to closeErr.
 		// Exclude both attempt-local cleanup fields for concurrent waiters.
 		stable := removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
-		return removeTableIteratorCloseCause(stable, it.pendingChildErr)
+		stable = removeTableIteratorCloseCause(stable, it.pendingChildErr)
+		// finish marks a pure completed child Close result as already
+		// published through terminalErr so explicit Close can replay it.
+		// That terminal slot is not an independent source/read failure and
+		// must not be treated as LocalGroup's stable operation cause.
+		if it.terminalErrReportedToClose {
+			stable = removeTableIteratorCloseCause(stable, it.terminalErr)
+		}
+		return stable
 	case *conditionTableIterator:
 		return tableIteratorStableTerminalError(it.inner)
 	case *tableViewIterator:
