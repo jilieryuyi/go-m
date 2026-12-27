@@ -18,7 +18,8 @@
 
 - Recovery diagnosis (2026-12-27): the supplied complete trace records all eight expected releases in order (112, 128, 48, 112, 128, 176, 264, 298 bytes), every release returns nil, and the owner balance reaches zero. The remaining third-Close error therefore came from stale diagnostics retained from earlier failed attempts, not from a failed refund.
 - Production fix: in `runtime/table_group_lazy.go`, when a later source Close proves cleanup complete, discard `priorPendingChildErr` from earlier attempts. Preserve only an error returned by the completing attempt itself. This also fixes the cleanup-state-probe-panic regression: a transient Close/probe failure must not be replayed after a successful retry, while a diagnostic returned by the successful completing attempt remains durable.
-- Fix commit: `18db490e9981c6b1e7a95da7c4ba86425c6db06f`. Go tests have not been run in this environment; focused and full local validation remain the final checkpoint. CI ignored.
+- Fix commit: `18db490e9981c6b1e7a95da7c4ba86425c6db06f`. Follow-up audit of the Next-owned handoff path found a second stale-diagnostic channel: when a descendant's cleanup-state probe had previously panicked, the completed-handoff branch copied its nested pending diagnostic into permanent `closeErr` without removing the prior handoff. Corrected that boundary to remove the exact `priorPendingChildErr` before preserving any diagnostic from the completing attempt. Follow-up fix commit: `81f4ce5cdbb78712373bf9b123ace4f1cf5dcf23`.
+- Validation remains pending: Go tests have not been run in this environment. Run both focused regressions, related reservation retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`; ignore CI.
 
 ### P10-3903 — Preserve Group child cleanup diagnostics after successful retry (2026-12-27)
 
