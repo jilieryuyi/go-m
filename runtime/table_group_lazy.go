@@ -372,7 +372,7 @@ func (it *groupLazyIterator) Close() error {
 		it.closeErr == nil && childCleanupErr == nil && reservationCleanupErr == nil {
 		it.closedBeforeInitialization = true
 	}
-	return cacheTableIteratorResult(&it.closedResultErr, tableIteratorClosedError(it.terminalErr, errors.Join(it.closeErr, childCleanupErr, reservationCleanupErr)))
+	return cacheTableIteratorResult(&it.closedResultErr, tableIteratorClosedError(it.terminalErr, joinTableIteratorCloseErrors(it.closeErr, childCleanupErr, reservationCleanupErr)))
 }
 
 func (it *groupLazyIterator) tableIteratorCleanupPending() bool {
