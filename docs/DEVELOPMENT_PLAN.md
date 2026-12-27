@@ -1,3 +1,11 @@
+# 2026-12-27 continuation — ExpandTableColumn EOF cleanup compile correction
+
+- [x] **P10-3938g / Fix short-declaration collision in nested EOF cleanup** — User's latest full-suite run stopped at compile time: `table_expand_table_column.go:201:14: no new variables on left side of :=`. Renamed the EOF-close cleanup probe locals to `pendingAfterClose` and `stateAfterCloseErr`, including the retry-loop updates, to avoid colliding with the other nested-cleanup branch's lexical scope. Commit: `f328295a3fbe01cfb3dd3ab7fa90ffc01d8f9c63`.
+- [ ] **Verification pending** — Re-run `go test ./runtime -run '^(TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailuresWithReplay|TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures)$' -count=1`, then `go test ./... -json -timeout=300s`. This session cannot execute local Go tests or gofmt; no pass is claimed.
+- Keep regression tests in existing files and ignore CI.
+
+---
+
 # 2026-12-27 continuation — aggregate nested EOF cleanup and retain LocalGroup leaf history
 
 - [x] **P10-3938e / ExpandTableColumn nested EOF + outer Close aggregation** — Fresh user test `TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailuresWithReplay` showed the nested child Close had completed with an error, after which `Next` returned that error directly and skipped iterator-wide `finish`/Close. Changed the completed nested-EOF failure path to publish the nested diagnostic through `finish`, which closes the independently owned outer iterator and joins its error into the stable terminal result. Existing regression remains in `runtime/table_iterator_test.go`. Commit: `63d892cd6de9d91355cb8267b144408f1773fbf5`.
