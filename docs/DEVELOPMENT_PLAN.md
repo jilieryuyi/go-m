@@ -5981,3 +5981,16 @@ P10-3888 one-shot reporting refinement:
 - Status: regression now verifies the expected accounting sequence, but execution is pending; production semantics unchanged.
 - Progress: P10-3938 remains 7/8 (88%) pending exact-head local Go validation and remaining Join/Group retry regressions.
 - Validation: source/test and plan edits committed; no local gofmt/compiler/test execution available in this session. No pass claimed; CI ignored.
+
+
+## 2026-12-27 — P10-3938: retire stale cleanup classification during nested Close recovery
+
+- [x] Investigated the three reported regressions. They share the nested Close diagnostic handoff: a completed retry can remove the concrete attempt error while retaining the stale `ErrTableRetainedResourceCleanup` classification wrapper, or retain a recovered reservation diagnostic in a parent's cached Close result.
+- [x] Updated `removeTableIteratorRetryAttemptCause` to drop the cleanup-classification sentinel when filtering actually retires a branch of a contextual multi-error. Independent completed child diagnostics remain; if only the stale attempt marker remains, the result becomes nil.
+- [x] Changed the shared child-Close recovery path to remove recovered reservation diagnostics with the retry-aware remover, including both nil-error and non-nil completed-child paths. This lets a parent discard a recovered historical refund while preserving unrelated completed diagnostics.
+- [x] Kept the fix at the shared iterator ownership boundary rather than adding separate workarounds to Join, Distinct, or Group.
+- [ ] Run the three reported regressions on this exact main head: `TestNestedCloseSuppressesRecoveredReservationDiagnostic`, `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`, and `TestRemoveTableIteratorRetryAttemptCausePreservesIndependentDiagnostic`.
+- [ ] If focused tests pass, run the related Join/Distinct/Group retry tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` locally. CI remains excluded.
+- Status: shared diagnostic reconciliation updated; runtime outcome unverified. No pass claimed.
+- Progress: P10-3938 remains 7/8 (88%) pending exact-head local execution and remaining retry regressions.
+- Validation: source inspection and commit-level review only; no local Go compiler or tests executed in this session. CI ignored.
