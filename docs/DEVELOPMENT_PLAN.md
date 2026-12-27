@@ -6128,3 +6128,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Re-run Join→Distinct→Group cleanup-state-probe retry. The previous LocalGroup exact-cache comparison did not clear the aggregate observed in the latest output; inspect completed-diagnostic propagation at the LocalGroup/validating boundary before changing generic error matching.
 - [ ] Run gofmt and targeted/full local Go tests when a checkout is available. CI ignored; no test pass is claimed.
 - Progress remains P10-3938 7/8 (88%) pending exact-head validation.
+
+
+## 2026-12-27 — P10-3938: prevent pending Join child diagnostics from becoming durable
+
+- [x] Corrected a Join retry promotion boundary. Join previously queried the child's completed-diagnostic channel after Close even when the child remained pending; a wrapper could have copied the in-flight leaf failure and cleanup-state probe into that channel during the same attempt. Join now snapshots completed diagnostics before Close and, while the child remains attached/pending, imports only that pre-attempt history. A completing retry still reads the child's post-Close completed channel.
+- [x] Narrowed the Group structural aggregation regression to its stated contract: it verifies that GroupIncremental preserves the declared nested table schema, so its accumulator now returns an empty table with that schema. This avoids conflating schema propagation with nested row-value validation, which has separate coverage in the value-type tests.
+- [ ] Re-run GroupIncremental structural aggregation, memory-shrinkage, and Join→Distinct→Group cleanup-state-probe regressions on exact current main.
+- [ ] Confirm the new type-check scratch reservations refund on both success and error paths; then run gofmt, go test ./runtime, and go test ./... -json -timeout=300s locally. CI ignored.
+- Status: code and plan committed; no local Go test evidence is available in this environment. No pass is claimed.
+- Progress remains P10-3938 7/8 (88%) pending exact-head validation.
