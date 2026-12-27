@@ -5994,3 +5994,14 @@ P10-3888 one-shot reporting refinement:
 - Status: shared diagnostic reconciliation updated; runtime outcome unverified. No pass claimed.
 - Progress: P10-3938 remains 7/8 (88%) pending exact-head local execution and remaining retry regressions.
 - Validation: source inspection and commit-level review only; no local Go compiler or tests executed in this session. CI ignored.
+
+
+## 2026-12-27 — P10-3938: add direct coverage for retired cleanup classification
+
+- [x] Added focused subtests beside the existing retry-diagnostic regression: one proves a completed wrapper becomes nil when its only retry attempt is retired; the other proves a stale `ErrTableRetainedResourceCleanup` marker is removed while the independent completed child diagnostic remains unchanged.
+- [x] Kept the added coverage in the existing Join/Group reservation handoff test file; no new test file introduced.
+- [ ] Execute both direct helper subtests and the three previously reported regressions on the exact main head.
+- [ ] Continue with related retry tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` after focused success.
+- Status: diagnostic-filtering edge cases now have explicit regression coverage; execution remains pending.
+- Progress: P10-3938 remains 7/8 (88%) pending local exact-head validation and remaining retry regressions.
+- Validation: GitHub source review only; no local Go formatting, compilation, or tests executed in this session. CI ignored.
