@@ -1,3 +1,14 @@
+#### P10-2327 — retain the reported terminal cause across detached-child Close retry (2026-12-28)
+
+- [x] Reconciled the main-branch regression and prior retry evidence: the expected ownership sequence is Next=1, first source Close=1, retry source Close=2; a prior focused trace showed the retry could still return the already-reported `P10-2327 pipeline source read failure` after the source retry ran.
+- [x] Identified a gap in `validatingTableIterator.Close`: when the child chain no longer exposes a stable-terminal diagnostic, Close-history reconciliation used only `stableTerminalCauseAtCloseStart`. The validator still owns the operation-only `terminalErr` and its `terminalErrReportedToClose` provenance, so that already-published read error could remain in cached Close diagnostics.
+- [x] **Production change committed:** `8eab2bf31a658dd392ca7e2eba970b89f5b63d98`. Added a narrowly gated fallback to the validator's retained `terminalErr` when the child stable-terminal accessor is unavailable, and only when the terminal was already reported, LocalGroup EOF history is not intentionally replayable, and the terminal is not a Close-only diagnostic. Use that operation cause to subtract only the already-reported read error from completed/pending Close channels; distinct leaf cleanup diagnostics remain eligible.
+- [x] Reused the existing regression in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; no new test file and no assertion weakening.
+- [ ] **Required validation:** run the focused P10-2327 test on commit `8eab2bf31a658dd392ca7e2eba970b89f5b63d98`. Confirm retry returns nil, source Next/Close counts are 1/2, and terminal Close remains idempotent. Then run adjacent LocalGroup/fused retry tests and package/full tests. Ignore CI.
+- **Progress:** code diagnosis 1/1; production patch 1/1 committed; exact-HEAD runtime validation 0/1. P10-2327 remains **in progress** until local Go output confirms the retry result and full suite status.
+
+---
+
 #### P10-2327 — failed focused retry trace (2026-12-28, user run)
 
 - [x] Received a fresh `go test ./... -json -timeout=300s` result: 245 failed tests; CI is explicitly excluded from evaluation.
