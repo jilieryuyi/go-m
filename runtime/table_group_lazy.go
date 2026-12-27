@@ -1740,11 +1740,12 @@ func (it *localGroupStreamingIterator) Close() error {
 				// Some wrappers update their completed channel while a Close is
 				// still pending; reading it after the callback would promote this
 				// attempt's transient failure into permanent parent history.
-				completedChildDiagnostic := priorCompletedChildDiagnostic
-				// A composed child may have copied its in-flight Close failure
-				// into the completed view while publishing this handoff. Keep
-				// only diagnostics independent of the retryable attempt; the
-				// attempt remains owned by pendingChildErr until a later Close.
+				// Read the completed channel after Close even when the child
+				// remains pending: it may have completed the leaf Close while a
+				// sibling reservation refund is still retryable. The accessor
+				// excludes the child's live attempt channel; subtract the exact
+				// pre-call attempt snapshot as an additional guard.
+				completedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.inner)
 				completedChildDiagnostic = removeTableIteratorRetryAttemptCause(
 					completedChildDiagnostic,
 					priorPendingAttemptDiagnostic,
