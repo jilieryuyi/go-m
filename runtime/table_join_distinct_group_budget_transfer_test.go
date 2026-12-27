@@ -675,7 +675,8 @@ func TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic(t *testing.T) {
 	firstErr := iterator.Close()
 	if !errors.Is(firstErr, closeFailure) ||
 		!strings.Contains(firstErr.Error(), "cleanup-state query panicked") {
-		t.Fatalf("first Close=%v, want leaf failure and probe panic; ownership state=%s", firstErr, p10JoinGroupCloseState(iterator))
+		t.Fatalf("first Close=%v, want leaf failure and probe panic (source Close=%d probe=%d); ownership state=%s",
+			firstErr, source.closeCalls, source.probeCalls, p10JoinGroupCloseState(iterator))
 	}
 	if source.closeCalls != 1 || source.probeCalls != 1 {
 		t.Fatalf("first cleanup calls: Close=%d probe=%d, want 1/1", source.closeCalls, source.probeCalls)
