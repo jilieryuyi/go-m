@@ -4685,3 +4685,16 @@ P10-3888 one-shot reporting refinement:
 
 - Static follow-up found the same unconditional prior-history append in the materialized `groupLazyIterator.Close` child-completion branch. Applied the same ownership-aware rule there: direct leaf history remains durable; composed child attempt history is reconciled by the child and only the completing attempt's independent diagnostic is retained.
 - Additional implementation commit: `9d4e06392b251e7807e6e5bbf9b5edd03f33b387`.
+
+
+### P10-3915 — Reconcile already-cached pending snapshots when composed cleanup completes (2026-12-27)
+
+- [x] Re-read the new 294-failure report and verify that all eight tracked reservation tokens in the focused recovery test were actually released successfully; the remaining failure is stale diagnostic history, not an outstanding budget owner.
+- [x] Trace the probe-panic regression to the retained-child diagnostic path and confirm that a successful retry must supersede the previous pending snapshot while preserving the retry's independent completed diagnostic.
+- [x] Extend the P10-3914 ownership-aware completion rule: when a composed child finally completes, remove its exact prior pending snapshot from the parent's already-populated `closeErr` as well as from the completing attempt result.
+- [x] Apply the same reconciliation to both `localGroupStreamingIterator.Close` and `groupLazyIterator.Close`; direct leaf history remains preserved.
+- [ ] Run gofmt and the three focused Join → Distinct → Group regressions against exact main.
+- [ ] Run adjacent cleanup/retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`; ignore CI.
+- Progress: 4/6 checkpoints (67%); implementation committed, local formatting and tests pending. No test pass claimed.
+- Implementation commit: `18e7709f4641d4c008b3150d09b63a427d048aef`.
+- Related commits: `993bf6586e6b208487fdf11fb9f7b908ac55581c`, `9d4e06392b251e7807e6e5bbf9b5edd03f33b387`.
