@@ -1429,9 +1429,9 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		// join and change the established nested-table contract.
 		nestedRows := matches
 		if kind == JoinKindLeftAnti { nestedRows = nil }
-		restoredRows, restoreErr := nestedJoinRowsRestoreOptionalAbsence(rightMaterialized.columns, nestedRows, context)
+		restoredRows, restoreErr := nestedJoinRowsRestoreOptionalAbsence(right.columns, nestedRows, context)
 		if restoreErr != nil { return nil, restoreErr }
-		nested, nestedErr := newTableAdoptingRowsWithContextAndPayload(rightMaterialized.columns, restoredRows, context)
+		nested, nestedErr := newTableAdoptingRowsWithContextAndPayload(right.columns, restoredRows, context)
 		if nestedErr != nil { return nil, nestedErr }
 
 		// The per-left-row match slice is temporary staging. Account for its
@@ -1462,9 +1462,9 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 			// A right-only match is represented by a synthetic left row whose
 			// nested column contains the unmatched right row.
 			
-			restoredRows, restoreErr := nestedJoinRowsRestoreOptionalAbsence(rightMaterialized.columns, []Value{rightRow}, context)
+			restoredRows, restoreErr := nestedJoinRowsRestoreOptionalAbsence(right.columns, []Value{rightRow}, context)
 			if restoreErr != nil { return nil, restoreErr }
-			nested, nestedErr := newTableAdoptingRowsWithContextAndPayload(rightMaterialized.columns, restoredRows, context)
+			nested, nestedErr := newTableAdoptingRowsWithContextAndPayload(right.columns, restoredRows, context)
 			if nestedErr != nil { return nil, nestedErr }
 			fields = append(fields, RecordField{Name: newColumn, Value: tableValueOwned(nested)})
 			row, rowErr := RecordValue(fields...)
@@ -1488,7 +1488,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	}
 
 	rowFields := make([]semantic.TypeField, 0, len(rightMaterialized.columns))
-	for _, column := range rightMaterialized.columns {
+	for _, column := range right.columns {
 		columnType := semanticTypeFromName(column.TypeName)
 		if column.Type != nil { columnType = cloneType(*column.Type) }
 		// NestedJoin stores the original right rows in a nested table. An
