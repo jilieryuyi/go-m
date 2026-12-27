@@ -160,6 +160,16 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 	if context == nil {
 		context = NewEvaluationContext()
 	}
+	// A clean Close before initialization abandons no active operation. In
+	// that narrow case, honor cancellation on the subsequent Next call rather
+	// than replacing it with the synthetic "closed before initialization"
+	// diagnostic. Once initialization or cleanup has produced a real terminal
+	// result, the stable iterator diagnostic continues to take precedence.
+	if it.closed && it.closedBeforeInitialization {
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
+	}
 	// Once closed, preserve the iterator's terminal/cleanup diagnostic.
 	// Caller cancellation must not mask the result of an earlier Close.
 	if it.closed {
@@ -219,6 +229,7 @@ func (it *groupLazyIterator) Close() error {
 	// until cleanup completes, and allow repeated Close to retry it.
 	var childCleanupErr error
 	var reservationCleanupErr error
+	priorPendingChildErr := it.pendingChildErr
 	if it.inner != nil {
 		if err := invokeTableIteratorClose(it.inner); err != nil {
 			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
@@ -233,6 +244,10 @@ func (it *groupLazyIterator) Close() error {
 				it.inner = nil
 			}
 		} else {
+			// The child has now relinquished ownership, but failures already
+			// reported by earlier Close attempts remain durable diagnostics.
+			// Keep them once without replaying the completed cleanup operation.
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, priorPendingChildErr)
 			it.pendingChildErr = nil
 			it.inner = nil
 		}
