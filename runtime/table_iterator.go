@@ -3964,7 +3964,14 @@ func (it *filterTableIterator) next(context *EvaluationContext, ownSource bool) 
 				if err := it.releasePendingCallbackArgument(); err != nil {
 					return Value{}, false, it.finish(err)
 				}
-				return Value{}, false, it.Close()
+				// EOF is a completed read boundary even when releasing the
+				// source reports a permanent Close diagnostic. Mark that result
+				// as cleanup-only so a streaming LocalGroup can publish its
+				// already accumulated final row before forwarding the diagnostic.
+				if closeErr := it.Close(); closeErr != nil {
+					return Value{}, false, joinCleanupOnlyError{err: closeErr}
+				}
+				return Value{}, false, nil
 			}
 			it.pendingRow = row
 			it.hasPendingRow = true
