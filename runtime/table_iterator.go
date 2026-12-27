@@ -2566,11 +2566,17 @@ func (it *validatingTableIterator) Close() error {
 		// new caller boundary: clear descendant one-shot provenance and let the
 		// fused owner advance its retained child cleanup exactly once.
 		it.fusedCloseHandoffPublished = false
-		// The outer validator is advancing the fused owner's already-published
-		// retry boundary. Consume only the semantic LocalGroup handoff here.
-		// The fused owner's own skipChildCloseOnce marker represents a distinct
-		// caller boundary and must remain intact until fused Close consumes it.
-		consumeLocalGroupNextCloseHandoff(it.inner)
+		// The first public Close already surfaced the Next-owned attempt.
+		// This subsequent public Close is the retry boundary: consume all
+		// descendant provenance and the fused snapshot together so nested
+		// deferred/validating wrappers cannot add another synthetic Close.
+		switch child := it.inner.(type) {
+		case *filterThenProjectDistinctTableIterator:
+			child.skipChildCloseOnce = false
+		case *filterProjectDistinctTableIterator:
+			child.skipChildCloseOnce = false
+		}
+		clearTableIteratorCloseAttemptedFromNext(it.inner)
 		it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
 	} else if it.skipChildCloseOnce && hasLocalGroupNextCloseHandoff(it.inner) {
 		// A nested LocalGroup has already attempted source Close while Next
