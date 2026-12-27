@@ -599,7 +599,8 @@ type localGroupStreamingIterator struct {
 	// caller-owned Close refund from a refund failure first encountered while
 	// Next is publishing EOF. Only the former is replayed by a successful
 	// explicit Close retry; Next-owned recovery remains attempt-local.
-	reservationReleaseFailedDuringExplicitClose bool	reservationRecoveryDiagnosticRequired bool
+	reservationReleaseFailedDuringExplicitClose bool
+	reservationRecoveryDiagnosticRequired bool
 	// Equality-only retries must not promote an unrelated recovered refund
 	// into the generic LocalGroup close diagnostic. The reservation-specific
 	// parent hook still exposes it so cached parent errors can be filtered.
@@ -1199,7 +1200,8 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// EOF is already known: release the source before returning the final
 		// group. A close failure is reported on the following Next/Close so the
 		// successfully computed final row is not lost.
-		it.closeCallFromNext = true		_ = it.Close()
+		it.closeCallFromNext = true
+		_ = it.Close()
 		it.closeAttemptedFromNext = true
 	}
 	return result, true, nil
