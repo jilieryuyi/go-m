@@ -1,3 +1,17 @@
+## Continuation checkpoint — 2026-12-27 (completed-close history boundary)
+
+- [x] Added an explicit `fillUpTableIterator` case to `tableIteratorCompletedCloseDiagnostic`. When FillUp has a terminal result, its completed source Close error was already published through Next and is not promoted into a parent's completed-child Close channel; when FillUp is closed independently without a terminal Next result, its completed `closeErr` remains visible to parents. This matches the regression's required "Next reports source Close failure; later Close is clean" contract.
+- [x] Fixed the public validator's terminal-Close reconciliation to snapshot the child's independently completed history before retrying, filter attempt-local/probe diagnostics, remove the already-reported terminal aggregate from replay channels, then restore the independent completed history. This prevents a leaf Close error shared with Next's terminal aggregate from being erased when a sibling refund retry succeeds.
+- [x] Expanded the existing FillUp reverse-budget test's failure trace to walk the actual wrapper chain (`validating`, `deferred`, `FillUp`, and transparent adapters), logging source token ownership and FillUp capacity/reverse state. The previous one-level probe did not emit because the runtime iterator can be wrapped differently than that assumed shape.
+- Commits:
+  - `03ae732a48b6729d99754f3c86af88296355ebe2` — classify completed FillUp close diagnostics.
+  - `5934bf78d7928e56cc15cb124671d9a051fbc291` — preserve completed child history across validator terminal Close.
+  - `3da25e20c9b0804ccb647c5aaf1381064866b51e` — trace wrapped FillUp budget iterator state.
+- [ ] Re-run `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce` and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` against the exact head. These changes are source-reasoned and are not yet test-verified.
+- [ ] Obtain the new wrapper-chain trace for `TestTableFillUpReverseScratchBudgetTransfersOnRetry`; the previous report did not include the one-level diagnostic, so the first rejected reservation remains unknown.
+- Validation: GitHub source inspection and commits only; no local Go test runner is available in this editing environment. No test pass claimed. Ignore CI.
+- Progress remains P10-3938 7/8 (88%).
+
 ## Continuation checkpoint — 2026-12-27 (FillUp budget checkpoint instrumentation)
 
 - [x] Extended the existing `TestTableFillUpReverseScratchBudgetTransfersOnRetry` failure diagnostics in place (no new test file): when the source call counts show the EOF probe was not reached, the test now logs FillUp's sourceDone/pending-row/reservation/row-capacity/reverse-cursor checkpoint and the source validator's token/child state.
