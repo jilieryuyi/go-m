@@ -2935,25 +2935,19 @@ func (it *validatingTableIterator) releasePublishedRowReservation() error {
 	if err := preflightTableReservationRelease(it.indexReservation, it.publishedRowReservation); err != nil {
 		return fmt.Errorf("Table iterator published-row release preflight: %w", err)
 	}
-	// Release descendant and schema-cache ownership before the published-row
-	// token. The row token is the final checkpoint for this handoff: if any
-	// earlier refund fails, or the final row refund itself fails, keep that
-	// token reachable so the parent can retry the exact same child-row release.
-	// Releasing the row token first can partially commit this operation when a
-	// later index/descendant refund fails, leaving the parent's checkpoint
-	// pointing at a validator whose published row has already been forgotten.
-	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
-		return err
-	}
-	// The published row is the caller-visible handoff and is refunded
-	// before the validator's schema cache. The aggregate preflight above makes
-	// this pair atomic with respect to ledger exhaustion while preserving the
-	// established release-observer order (row token, then index token).
+	// Refund the caller-visible published-row handoff before descending
+	// into the child's retained ownership. This is the observable ownership
+	// order used by the parent pipeline: the row token is returned before the
+	// child's schema/index tokens. Keep the token attached on failure so the
+	// parent can retry the exact same row checkpoint.
 	if it.publishedRowReservation != nil {
 		if err := it.publishedRowReservation.Release(); err != nil {
 			return err
 		}
 		it.publishedRowReservation = nil
+	}
+	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+		return err
 	}
 	if it.indexReservation != nil {
 		if err := it.indexReservation.Release(); err != nil {
