@@ -5417,3 +5417,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Obtain an untruncated composition EOF/Close trace. The supplied output stops during row 1 and does not yet establish the composition failure's terminal owner.
 - Progress: prior cache-release change remains in main but is not validated as the cause of this 128-byte leak; current trace narrows the orphan to a detached/unreported Validator reservation distinct from the live left Validator token.
 - Validation: source/trace review only; no local Go or gofmt execution available; no test pass claimed. CI ignored.
+
+## 2026-12-27 — P10-3938 follow-up: expose the validator allocation chain
+
+- [x] Reconfirmed from the latest available Join trace that the 128-byte orphan is not the currently reachable left validator token: `db00` is the live left validator index and is released, while `da00` is absent from the pre-Close owner graph and remains charged. The supplied trace still reports the old `table_reservation.go:175` callsite, so it does not identify which validator allocated `da00`.
+- [x] Expanded reservation callsite diagnostics from a single source line to a compact chain of up to five caller frames after skipping `Reserve`/`ReserveSchema`. All schema-index reservations originate at the same `validatingTableIterator.Next` line; the outer frames are needed to distinguish the iterator construction/adapter path that owns the hidden validator.
+- [ ] Re-run the focused Join regression against current main and inspect the full callsite chain for the 318→446 token. Use its caller frames to trace the exact validator instance and the owner transition that removes it from the live iterator graph.
+- [ ] Do not add broad Close-time refunds until the allocating validator is identified; that risks releasing a still-live cache or double-refunding a different owner.
+- [ ] Obtain the complete composition EOF/Close trace; the previously supplied output is truncated before the terminal cleanup boundary.
+- Progress: diagnostic resolution is now capable of reporting the adapter/caller chain, but the original token owner is still unconfirmed. The earlier cache-release patch remains unvalidated as the root-cause fix.
+- Validation: static GitHub source review only; no local Go/gofmt execution available; no test pass claimed. CI ignored.
