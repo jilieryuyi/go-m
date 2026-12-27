@@ -1,3 +1,16 @@
+## Continuation checkpoint — 2026-12-27 (GroupIncremental budget and LocalGroup retry regressions)
+
+- [x] Correct the retained-byte statistics classification for incremental accumulator ownership metadata: reserve it atomically with accumulator state, but report it under `GroupAccumulatorBytes` rather than inflating `GroupRetainedBytes`. The group descriptor estimate already includes per-aggregation descriptor storage.
+- [x] Add an internal validating-iterator path for eager `GroupIncremental` source scans that preserves normalization, byte reservations, cancellation, and cleanup while charging the row budget only for published group output rows (not hidden source rows).
+- [x] Preserve a direct LocalGroup child Close failure from the prior attempt when the completing retry also returns an independent error; a clean retry still clears the resolved attempt diagnostic.
+- [ ] Re-run `TestGroupIncrementalGroupStateGrowthReservationIsAtomic`, `TestGroupIncrementalReusesCandidateKeyVectorBudgetForRepeatedGroup`, and all subtests of `TestGroupCloseRetainsEarlierDiagnosticWhenRetryCompletesWithError`.
+- [ ] Run `go test ./runtime` and `go test ./... -json -timeout=300s`. Local Go execution is unavailable in this session; no tests are claimed to pass. CI remains excluded.
+- Implementation commits:
+  - `111d0df8b5a3dfacb0c107ed2e69dc38cfd4c22a` — classify ownership-ledger reservation under accumulator bytes.
+  - `04427529b20eeaac7e135893f6f700a209906c32` — avoid charging hidden GroupIncremental input rows to output row budget.
+  - `b7c18690a0acf4045bfc63bdd4530b876b36c396` — preserve failed LocalGroup retry history.
+  - `e9b39834364129115ccb4e05e883eeb344f1a914` — correct retry-history reconciliation branch.
+
 ## Continuation checkpoint — 2026-12-27 (header wrapper diagnostic propagation)
 
 - [x] Inspect `renameTableRowsIterator` and `demoteHeadersIterator` Close implementations in `runtime/table_headers.go`.
