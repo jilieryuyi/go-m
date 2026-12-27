@@ -1876,6 +1876,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// that is discovered later in this same Close call.
 	if reservationCleanupErr != nil && !wasCloseCallFromNext &&
 		!groupCompletionRefundAtCloseStart && !sourceWasAttachedAtCloseStart &&
+		!it.reservationEqualityOnlyRecovery &&
 		it.closeErr == nil && it.inner == nil && it.candidateEquality == nil &&
 		!it.completedEqualityCloseDiagnostic {
 		// A source attached at Close entry does not make the refund
