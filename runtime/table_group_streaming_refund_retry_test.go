@@ -81,7 +81,7 @@ func TestLocalGroupStreamingCloseRetriesActiveGroupRefund(t *testing.T) {
 		t.Fatalf("successful refund retained pending reservation diagnostic: %v", iterator.terminalReservationErr)
 	}
 	if _, ok, err := iterator.Next(ctx); ok || errors.Is(err, ErrTableRetainedResourceCleanup) {
-		t.Fatalf("Next after repaired refund = (ok=%v, err=%v), want no stale reservation cleanup error", ok, err)
+		t.Fatalf("Next after repaired refund = (ok=%v, err=%v), want no stale reservation cleanup error; reservation=%p tokenContext=%p tokenBytes=%d ctxBytes=%d terminalReservationErr=%v fromGroup=%t fromFinalGroup=%t releaseErr=%v releaseHistory=%v groupHistoryRequired=%t recoveryRequired=%t sourceHistoryRequired=%t releaseEverFailed=%t closedResultErr=%v innerAttached=%t pendingChildErr=%v closeErr=%v", ok, err, iterator.retainedReservation, reservation.Context(), reservation.Bytes(), ctx.BytesConsumed(), iterator.terminalReservationErr, iterator.terminalReservationErrFromGroupCompletion, iterator.terminalReservationErrFromFinalGroupCompletion, iterator.reservationReleaseErr, iterator.reservationReleaseHistoryErr, iterator.reservationGroupCompletionHistoryRequired, iterator.reservationRecoveryDiagnosticRequired, iterator.reservationSourceCloseHistoryRequired, iterator.reservationReleaseEverFailed, iterator.closedResultErr, iterator.inner != nil, iterator.pendingChildErr, iterator.closeErr)
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("context bytes after cleanup retry = %d, want 0", got)
@@ -148,6 +148,6 @@ func TestLocalGroupCloseRecoveryPreservesParentRefundHistoryAfterGroupFailure(t 
 		t.Fatalf("generic parent recovery diagnostic=%v, want retained refund history", recovered)
 	}
 	if _, ok, err := iterator.Next(ctx); ok || errors.Is(err, ErrTableRetainedResourceCleanup) {
-		t.Fatalf("Next after repaired group refund=(ok=%t, err=%v), want clean EOF", ok, err)
+		t.Fatalf("Next after repaired group refund=(ok=%t, err=%v), want clean EOF; reservation=%p tokenContext=%p tokenBytes=%d ctxBytes=%d terminalReservationErr=%v fromGroup=%t fromFinalGroup=%t releaseErr=%v releaseHistory=%v groupHistoryRequired=%t recoveryRequired=%t sourceHistoryRequired=%t releaseEverFailed=%t closedResultErr=%v innerAttached=%t pendingChildErr=%v closeErr=%v", ok, err, iterator.retainedReservation, reservation.Context(), reservation.Bytes(), ctx.BytesConsumed(), iterator.terminalReservationErr, iterator.terminalReservationErrFromGroupCompletion, iterator.terminalReservationErrFromFinalGroupCompletion, iterator.reservationReleaseErr, iterator.reservationReleaseHistoryErr, iterator.reservationGroupCompletionHistoryRequired, iterator.reservationRecoveryDiagnosticRequired, iterator.reservationSourceCloseHistoryRequired, iterator.reservationReleaseEverFailed, iterator.closedResultErr, iterator.inner != nil, iterator.pendingChildErr, iterator.closeErr)
 	}
 }
