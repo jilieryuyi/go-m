@@ -866,3 +866,11 @@ P10-3865 progress: 4/5 (80%). Commit is on `main`; gofmt, focused tests, Runtime
 - Static inspection confirmed the production hooks already implement this separation; no production change and no new test file were needed.
 - The regression, gofmt, Runtime tests, and full local Go suite have not been executed in this environment. No test pass is claimed. CI is ignored.
 - Based on main before this documentation/test update: `fa4475480c182f8b95c9eade71ab36c38af2accf`.
+
+## 2026-12-27 — P10-3879: latest 261-failure LocalGroup refund triage
+
+- Re-read the three reported tests and the exact-main `localGroupStreamingIterator.Close`, `clearActiveGroup`, and `retainedByteReservation.Release` paths.
+- The active-group test's expectation of a historical error from a successfully repaired direct Close conflicts with the current P10-3866 contract; the recovered diagnostic remains available to closed-Next/parent reconciliation, not as a fresh Close failure.
+- The final-row and explicit-Close tests still report a real retry-path refund failure after repairing the aggregate ledger. The source and test setup show independent reservation and source retry owners. A production change is deferred until the exact token/context balance discrepancy is traced; bypassing the ledger check or forcibly clearing the token would risk under-accounting.
+- No test assertion was weakened and no new test file was created. This environment cannot run a local Go toolchain; focused tests, gofmt, Runtime tests, and the full suite remain unexecuted. CI is ignored.
+- Exact main before this plan update: `af4666d19174892d4286486cd59e5babc700f667`.

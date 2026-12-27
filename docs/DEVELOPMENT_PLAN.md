@@ -1,3 +1,12 @@
+### P10-3879 — Reconcile latest LocalGroup reservation retry failures (2026-12-27)
+
+- [x] Reconcile the supplied 261-failure report against exact `main` and inspect all three reported regression paths.
+- [x] Identify the first test's expectation as a contract conflict: a repaired direct `Close()` must not replay historical refund diagnostics; the durable terminal/parent channels remain independently observable.
+- [ ] Trace why the two retry regressions still see an insufficient aggregate byte balance after their explicit ledger repair; verify the exact reservation token/context pair and all release attempts before changing production behavior.
+- [ ] Correct the contract assertion and fix the reproduced retry defect, keeping tests colocated in the existing LocalGroup test files.
+- [ ] Run the three focused regressions, adjacent refund/EOF/source retry tests, gofmt, Runtime tests, and the full local suite. Ignore CI.
+- Progress: 2/5 checkpoints (40%); exact-main triage complete, production root cause and local Go validation outstanding. No test pass is claimed.
+
 ### P10-3878 — Preserve narrow parent visibility for Equality-only refund recovery (2026-12-27)
 
 - [x] Identify the remaining contract that was only indirectly asserted: Equality-only recovered refunds must be absent from generic LocalGroup close history but remain available through the reservation-specific parent reconciliation hook.
