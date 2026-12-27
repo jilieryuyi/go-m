@@ -1444,3 +1444,16 @@ Commit: `689b145c8845fb87973f7d651d5ac3f486f04b4a`. The Group report still lacks
 Traced the remaining Join → Distinct → Group diagnostic replay to the outer `groupLazyIterator.Close`. Its retry path snapshotted only the wrapper's `pendingChildErr`, unlike the lower-level close helper and LocalGroup path, and therefore did not know the composed child's attempt-only diagnostic that had been published during the first Close. Updated GroupLazy to snapshot `tableIteratorPendingCloseAttemptDiagnostic(it.inner)` at Close entry, combine it with the previous pending handoff, and remove the resolved attempt from both the completing result and the child's completed-diagnostic view. The transient cleanup-state probe panic is filtered only after ownership completes; an independent completing-retry diagnostic is retained.
 
 Commit: `736dc944f5d03be1b0b49be7e3d649cc797b1ba8`. The supplied Group reservation error still lacks the atomic `balance/release` suffix in current main's `retainedByteReservation.Release`, suggesting the test ran against an older checkout or a different release path. No accounting semantics changed. CandidateKey history fix `689b145` also awaits execution against exact main. No Go, gofmt, targeted tests, race, or vet ran; CI ignored. P10-3938 remains 7/8 (88%).
+
+
+## 2026-12-27 — P10-3938 reservation and Join retry follow-up
+
+Applied three focused changes:
+
+- `runtime/table_group_lazy.go`: added `reservationCandidateKeyHistoryRequired`, a monotonic flag set specifically when CandidateKey refund fails during Next. The repaired direct Close path consults this flag independently of the broader recovery classification.
+- `runtime/table_reservation.go`: changed partial `ReleaseBytes` to use the atomic balance-returning release primitive and report `balance` / `release` on mismatch. This adds diagnostic precision only; it does not change release accounting.
+- `runtime/table_join_stream.go`: snapshots the full pending left-child handoff at Join Close entry and removes that exact previous handoff from the child's completed diagnostic view after ownership completion.
+
+Commits: `e242aeaaa1484850f87abf0a133799989ea15db2`, `fd2cfda4101f8357c78452d759beeb6dcdeaf0ab`, `30915d54191f7b044eedb500d2270e8b3ac7c93f`.
+
+The Group ledger regression is still unresolved: its assertions establish a repaired balance/token of 64 before the third Close, while Release reports atomic balance 0 for 64. The reservation invariant must not be weakened. Next step is to identify which nested cleanup releases the same context during that Close. The three changes above are unverified until the exact regressions run. No gofmt, compiler, targeted Go tests, race, or vet ran; CI ignored. P10-3938 remains 7/8 (88%).
