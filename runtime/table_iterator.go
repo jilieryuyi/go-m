@@ -2093,23 +2093,25 @@ func (it *validatingTableIterator) finish(err error) error {
 		// removing the completed child cause leaves no independent diagnostic.
 		// This is narrower than errors.Is and preserves genuine joined cleanup
 		// failures beside the already-published source Close error.
+		// LastN intentionally reports a completed source Close failure from
+		// its EOF Next result and also retains that failure for explicit Close.
+		// Do not mark that diagnostic as already consumed by Next: callers
+		// must be able to replay it from Close and execution stats.
+		_, lastNRetainsCloseDiagnostic := it.inner.(*lastNTableIterator)
 		completedCloseAlreadyPublished := completedChildClose != nil &&
-			removeTableIteratorCloseCause(err, completedChildClose) == nil
+			removeTableIteratorCloseCause(err, completedChildClose) == nil &&
+			!lastNRetainsCloseDiagnostic
 		if completedCloseAlreadyPublished {
 			if it.terminalErr == nil {
 				it.terminalErr = err
 			}
 			it.terminalErrReportedToClose = true
 		} else if it.terminalErr == nil && !hasTableIteratorCloseAttempted(it.inner) {
-			// Some child operators (notably FillUp) publish a completed source
-			// Close failure directly from Next without exposing a stable read
-			// terminal cause or a separate Close-attempt marker. Preserve that
-			// result for closed-Next replay, but mark it as already published by
-			// Next: a later explicit Close is cleanup-only and must not replay
-			// the same completed failure. Independent retryable Close failures
-			// remain in closeErr/pendingChildErr and are filtered separately.
+			// Preserve an unclassified child Next result as the stable terminal
+			// diagnostic. It may contain an independent read/validation failure
+			// beside a Close failure; Close keeps its own channel, so do not mark
+			// the whole Next result as already consumed by the caller.
 			it.terminalErr = err
-			it.terminalErrReportedToClose = true
 		}
 	}
 	// EOF is not a close boundary while the child still has committed output.
