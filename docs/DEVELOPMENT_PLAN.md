@@ -1783,6 +1783,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run the three reported regressions plus final-row Next-owned refund recovery and Equality-only retry tests on exact main; then Runtime and full local suite. Ignore CI.
 - Progress: 3/4 checkpoints (75%); provenance correction committed, local Go validation outstanding.
 
+#### P10-3872 implementation audit — Keep provenance comments synchronized
+
+- [x] Re-read the exact-main Close release/retry path and all reads/writes of `reservationRecoveryDiagnosticRequired`, `reservationReleaseHistoryErr`, and `reservationReleaseFailedDuringExplicitClose`.
+- [x] Correct stale comments that still described explicit-Close refund failures as attempt-local. The contract is now explicit: a failed caller-issued Close is replayed after successful recovery; Next-owned cleanup recovered by Close remains attempt-local unless an independent completed Equality diagnostic exists.
+- [ ] Run the P10-3872 regression set locally and then Runtime/full suite. No local execution is available from the repository integration.
+- Progress: 2/3 checkpoints (67%); static provenance audit and comments synchronized, local validation outstanding.
+
 ### P10-3871 — Separate completed-group refund history from explicit-Close retries (2026-12-27)
 
 - [x] Reclassified reservation failures by provenance instead of treating every retained-token refund as durable recovery history. Refunds first raised by explicit Close remain attempt-local; failures already published by clearActiveGroup are durable.
