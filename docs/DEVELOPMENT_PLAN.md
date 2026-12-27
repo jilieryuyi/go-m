@@ -5584,3 +5584,15 @@ P10-3888 one-shot reporting refinement:
 - Progress: source correction committed; runtime/full-suite acceptance remains open. No local Go execution is available in this session; no pass claimed.
 - Fix commit: `7ffc12984a279746aef447658e35f42df89f102d`.
 - Validation: GitHub source review only. CI ignored.
+
+
+## 2026-12-27 — P10-3938 follow-up: LocalGroup refund provenance under concurrent child cleanup
+
+- [x] Snapshot whether the retained-reservation failure originated at the completed-group publication boundary before Close mutates that state. A later successful Close retry no longer reclassifies that Next-owned refund as a new direct-Close failure merely because the source detaches in the same retry.
+- [x] Require an otherwise clean completed-child diagnostic channel before promoting a failed explicit-Close refund to standalone direct-Close history. A refund that coincides with a completed child Close diagnostic remains an independent retry obligation and does not pollute the durable direct-Close history marker.
+- [x] Reuse the supplied regressions `TestLocalGroupStreamingCloseRetriesActiveGroupRefund` and `TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics/local-group`; no new test file and no weakened assertions.
+- [ ] Diagnose and fix `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` at the precise parent handoff that retains the synthetic probe error. Keep the completed retry diagnostic, but remove the first attempt's leaf failure and probe panic from retry history.
+- [ ] Run the three supplied regressions, adjacent LocalGroup/Join-Distinct-Group Close retry tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` on exact main HEAD. Ignore CI; no pass claimed until local execution.
+- Progress: two LocalGroup provenance corrections committed; Join-Distinct-Group retry reconciliation and execution-based acceptance remain open.
+- Implementation commit: `559ec017da3f9ee8cda5fe7c3c522c681feb0d0a`.
+- Validation: GitHub source inspection only; local Go test execution unavailable in this session.
