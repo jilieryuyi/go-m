@@ -44,12 +44,6 @@ func TestDistinctSortCompositionDoesNotLeakTemporaryWorkingSet(t *testing.T) {
 }
 
 func TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets(t *testing.T) {
-	var releaseEvents []string
-	restoreReleaseObserver := setRetainedByteReservationReleaseObserver(func(event retainedByteReservationReleaseObservation) {
-		releaseEvents = append(releaseEvents, fmt.Sprintf("token=%p owner=%p bytes=%d balance=%d->%d err=%v",
-			event.reservation, event.context, event.bytes, event.before, event.after, event.err))
-	})
-	defer restoreReleaseObserver()
 
 	source, err := TableFromRecords([]Value{
 		mustRecord(t,
@@ -59,6 +53,14 @@ func TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets(t *testing.
 	})
 	if err != nil { t.Fatal(err) }
 	ctx := NewEvaluationContextWithLimits(nil, 1000, 1<<20)
+	var releaseEvents []string
+	restoreReleaseObserver := setRetainedByteReservationReleaseObserver(func(event retainedByteReservationReleaseObservation) {
+		if event.context != ctx { return }
+		releaseEvents = append(releaseEvents, fmt.Sprintf("token=%p owner=%p bytes=%d balance=%d->%d err=%v",
+			event.reservation, event.context, event.bytes, event.before, event.after, event.err))
+	})
+	defer restoreReleaseObserver()
+
 	expandedValue, err := tableExpandListColumn([]Value{TableValue(source), TextValue("items")}, ctx)
 	if err != nil { t.Fatalf("ExpandListColumn: %v", err) }
 	expanded, ok := expandedValue.Table()
