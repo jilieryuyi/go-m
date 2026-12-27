@@ -504,6 +504,21 @@ func TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently(t *testin
 	if thirdCloseErr != nil {
 		t.Fatalf("third Close after ledger repair=%v", thirdCloseErr)
 	}
+	// The observer is installed only for the recovery Close: the root
+	// validator's 112-byte published-row and 128-byte index reservations
+	// were already released by the preceding Close attempts. Assert the
+	// remaining ownership chain in its actual child-before-parent order.
+	wantReleaseBytes := []int64{48, 112, 128, 176, 264, 298}
+	if len(releaseObservations) != len(wantReleaseBytes) {
+		t.Fatalf("recovery release observations=%d, want %d (%v)", len(releaseObservations), len(wantReleaseBytes), wantReleaseBytes)
+	}
+	for i, wantBytes := range wantReleaseBytes {
+		observation := releaseObservations[i]
+		if observation.bytes != wantBytes || observation.err != nil || observation.context != owner {
+			t.Errorf("recovery release[%d]=bytes:%d context:%p err:%v, want bytes:%d context:%p err:nil",
+				i, observation.bytes, observation.context, observation.err, wantBytes, owner)
+		}
+	}
 	balance, reachable, untracked := logJoinDistinctGroupReservations(t, "leaf-retry-after-recovery", iterator, owner, nil, nil, nil)
 	if balance != 0 {
 		t.Fatalf("owner bytes after recovery=%d, want 0 (reachable reservation bytes=%d, untracked balance=%d)",
