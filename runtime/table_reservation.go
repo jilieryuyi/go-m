@@ -133,17 +133,25 @@ func (r *retainedByteReservation) ReleaseBytes(bytes int64) error {
 	if r == nil { return fmt.Errorf("nil retained byte reservation") }
 	if bytes < 0 { return fmt.Errorf("negative retained reservation release: %d", bytes) }
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.released { return fmt.Errorf("retained byte reservation already released") }
-	if bytes == 0 { return nil }
+	if r.released { r.mu.Unlock(); return fmt.Errorf("retained byte reservation already released") }
+	if bytes == 0 { r.mu.Unlock(); return nil }
 	if bytes > r.bytes {
+		r.mu.Unlock()
 		return fmt.Errorf("retained reservation release %d exceeds owned bytes %d", bytes, r.bytes)
 	}
-	if r.context == nil { return ErrEvaluationByteLimit }
-	if !r.context.releaseBytes(bytes) {
+	if r.context == nil { r.mu.Unlock(); return ErrEvaluationByteLimit }
+	context := r.context
+	before := context.BytesConsumed()
+	if !context.releaseBytes(bytes) {
+		r.mu.Unlock()
 		return fmt.Errorf("evaluation context byte balance is smaller than retained reservation refund")
 	}
 	r.bytes -= bytes
+	r.mu.Unlock()
+	notifyRetainedByteReservationRelease(retainedByteReservationReleaseObservation{
+		operation: "release-bytes", reservation: r, context: context, bytes: bytes,
+		before: before, after: context.BytesConsumed(),
+	})
 	return nil
 }
 
@@ -187,21 +195,30 @@ func (r *retainedByteReservation) DetachBytes(bytes int64) error {
 		return fmt.Errorf("negative retained reservation detach: %d", bytes)
 	}
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	if r.released {
+		r.mu.Unlock()
 		return fmt.Errorf("retained byte reservation already released")
 	}
 	if bytes > r.bytes {
+		r.mu.Unlock()
 		return fmt.Errorf("retained reservation detach %d exceeds owned bytes %d", bytes, r.bytes)
 	}
 	if bytes == 0 {
+		r.mu.Unlock()
 		return nil
 	}
+	context := r.context
+	before := contextBytesConsumed(context)
 	r.bytes -= bytes
 	if r.bytes == 0 {
 		r.released = true
 		r.context = nil
 	}
+	r.mu.Unlock()
+	notifyRetainedByteReservationRelease(retainedByteReservationReleaseObservation{
+		operation: "detach-bytes", reservation: r, context: context, bytes: bytes,
+		before: before, after: contextBytesConsumed(context),
+	})
 	return nil
 }
 
