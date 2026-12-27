@@ -1398,7 +1398,6 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 		attempt = appendTableIteratorCloseError(attempt, tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 		closeErr := removeTableIteratorRetryAttemptCause(it.closeErr, attempt)
 		closeErr = removeTableIteratorCleanupStateProbeError(closeErr)
-		closeErr = appendTableIteratorCloseError(closeErr, it.completedEqualityCloseErr)
 		return appendTableIteratorCloseError(closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
 	case *streamJoinIterator:
 		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.left))
