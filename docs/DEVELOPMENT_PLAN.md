@@ -1,3 +1,19 @@
+#### P10-3956e8 — reconcile three ownership snapshots at the actual publication boundaries
+
+- **Latest user-run full-suite result (2026-12-28):** still 244 failures. The three retained failures now provide decisive ownership evidence:
+  - **FillUp → Join:** Join has `closedResultErr=FillUp source close failed`, `closeErr=FillUp source close failed`, but `terminalResultErr=nil` and `terminalErrReportedToClose=false`. The cleanup-only EOF defer replaced the result cache but failed to mark that same Next result as published.
+  - **Group → Filter → Project → Distinct:** LocalGroup retains `terminalErr=P10-2327 pipeline source read failure` and `closeErr=P10-2327 pipeline cleanup remains pending`, while the fused/deferred public handoff exposed only a generic retained-cleanup marker. The operation and semantic Close channels must be joined at the fused handoff.
+  - **Join → Group:** the public validator has already returned a joined probe read + probe Close result, but child ownership is detached and explicit Close returns nil. The validator must split the stable operation cause from the LocalGroup-owned independent Close cause before detachment, report the operation cause to Next, and keep the cleanup cause in its own Close channel.
+- [x] **FillUp EOF publication:** the cleanup-only EOF defer now stores its exact Next result in `terminalResultErr` and marks it reported to Close.
+- [x] **Fused LocalGroup publication:** the fused handoff now retrieves LocalGroup's semantic terminal/close channels through the deferred pipeline adapter and includes them in the public Next result.
+- [x] **Join → Group split:** before child detachment, split the stable operation cause from the independent LocalGroup source-Close cause; retain only the latter for explicit Close.
+- [ ] Re-run the three focused tests on current main. Confirm FillUp explicit Close returns nil; Group Next contains both source read and concrete cleanup failures; Join→Group explicit Close contains the probe Close failure without repeating the read cause.
+- [ ] Address any remaining discrepancies, then run `go test ./runtime`, full `go test ./... -json -timeout=300s`, and gofmt.
+- **Progress:** 3/5 checkpoints complete (60%). Production commits: `2c7702ef`, `c8087c05`, `01f92153`, `7395d948`.
+- **Validation:** no local repository checkout is available for running Go tests or gofmt. No tests are claimed to pass. The latest user-provided suite remains failed (244 cases); CI ignored.
+
+---
+
 #### P10-3956e7 — publish completed Join EOF cleanup once; retain fused LocalGroup Close cause
 
 - **Latest user-run result (2026-12-28):** full suite still fails with 244 cases. The retained failures remain:
