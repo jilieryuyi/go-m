@@ -16440,6 +16440,14 @@ P10-3888 one-shot reporting refinement:
 - [x] **History symmetry:** the completed-history accessor now subtracts the same retained validator retry attempt; the helper regression asserts the retryable cause is excluded from both completed-history and pending-attempt channels. Commits: `7b38e3f458475f8221fe68cc0ed1f12ab3ffb903`, `704204284c8ef55724d55dbaf376a034985297bb`.
 - [ ] **Validation:** test not executed; continue with P10-2327 end-to-end retry regression, LocalGroup/Distinct adjacent tests, then runtime/full suite. Local Go tools unavailable in this session; CI ignored.
 
+#### P10-2327 follow-up — Preserve concrete LocalGroup Close cause at fused publication
+
+- [x] **Failure evidence:** the end-to-end regression reached the first public Close with LocalGroup's concrete source-Close failure retained in its completed-child/handoff channels, while the root Validator's fused snapshot contained only the generic retained-resource marker.
+- [x] **Root cause:** the fused Close handoff captured `tableIteratorPendingCloseDiagnostic(child)` only. That adapter-level pending channel did not include the semantic LocalGroup's concrete completed-child Close diagnostic, so the first caller Close could not explain the retryable cleanup failure.
+- [x] **Fix:** when the fused chain still carries a LocalGroup Next-Close handoff, supplement the fused publication snapshot with LocalGroup close, completed-child, equality, pending-child, pending-handoff, and descendant diagnostic channels. Subtract the stable source-read cause so Close publishes only cleanup diagnostics. Commit: `56ebb9fc0d3c7bac10a05e0d9bb91be0d1db46df`.
+- [x] **Regression:** the existing `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` already asserts the concrete first-Close diagnostic and successful second Close with Next/Close counts 1/2. No new test file and no assertion weakening.
+- [ ] **Validation:** exact-HEAD focused test and full Go validation remain unexecuted. GitHub editing cannot run gofmt or Go tests. CI ignored.
+
 #### P10-3975 — Keep LocalGroup source-Close diagnostics out of the terminal read cause
 
 - [x] **Failure evidence:** the existing `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` now receives the stable source read failure from the first `Next`, but the first explicit `Close` reports only the generic retained-resource pending marker. The diagnostic snapshot shows `fused.stableChild` contains the source read failure, while `group.terminalErr` is a joined read+cleanup aggregate and `group.completedChildCloseErr` independently retains the concrete `P10-2327 pipeline cleanup remains pending` cause.
