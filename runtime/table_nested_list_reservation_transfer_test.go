@@ -29,9 +29,11 @@ func assertNestedListExpandTableStageReadable(t *testing.T, table *Table) Value 
 		)
 		if expand, expanded := validation.inner.(*expandTableColumnIterator); expanded {
 			cursorState += fmt.Sprintf(
-				" expand{column=%q fields=%v outputNames=%v hasSource=%v hasNested=%v nested=%T outer=%T}",
+				" expand{column=%q fields=%v outputNames=%v hasSource=%v hasNested=%v pendingOuterKind=%d pendingOuter=%s sourceOwner=%t outerOwner=%t nestedOwner=%t nested=%T outer=%T}",
 				expand.column, expand.fields, expand.outputNames,
 				expand.hasPendingSourceRow, expand.hasPendingNestedRow,
+				expand.pendingOuter.Kind(), expand.pendingOuter.String(),
+				expand.pendingSourceOwner != nil, expand.pendingOuterOwner != nil, expand.pendingNestedOwner != nil,
 				expand.nested, expand.outer,
 			)
 		}
