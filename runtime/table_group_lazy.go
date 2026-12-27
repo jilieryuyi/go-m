@@ -1724,8 +1724,9 @@ func (it *localGroupStreamingIterator) Close() error {
 						// retry resolves the earlier attempt without replaying it.
 						if completedAttemptErr != nil {
 							it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
+						} else {
+							it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
 						}
-						it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
 					}
 					// The prior handoff describes an attempt that explicitly left
 					// child cleanup pending. Once ownership completes, that attempt
