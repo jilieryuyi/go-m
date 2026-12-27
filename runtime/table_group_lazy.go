@@ -585,8 +585,9 @@ type localGroupStreamingIterator struct {
 	terminalReservationErr error
 	// terminalReservationErrFromGroupCompletion distinguishes a refund
 	// failure already surfaced by clearActiveGroup from a refund failure first
-	// encountered by explicit Close. The former remains observable after Close
-	// repairs the retained token; the latter is attempt-local.
+	// encountered by explicit Close. After successful recovery, the former is
+	// moved to reservationReleaseHistoryErr for parent diagnostic hooks; it is
+	// no longer a terminal Next/ordinary Close error. The latter is attempt-local.
 	terminalReservationErrFromGroupCompletion bool
 	pendingChildErr error
 	reservationReleaseErr error
