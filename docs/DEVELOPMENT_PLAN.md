@@ -17,6 +17,15 @@
 - [ ] Run full `go test ./... -json -timeout=300s` locally; ignore CI.
 - Progress: 7/9 checkpoints (78%); exact-HEAD local Go validation outstanding.
 
+#### P10-3866 follow-up — Restrict recovered refund classification to durable Equality diagnostics
+
+- [x] Reconcile the 260-failure report: a generic `closeErr != nil` check was too broad because it could include unrelated source/transfer history; it caused a successfully repaired reservation to leak its historical marker into direct Close.
+- [x] Track completed Equality diagnostics with a dedicated provenance bit set only when Equality Close completes with its own durable diagnostic.
+- [x] Gate the recovered reservation classification on that Equality-specific provenance, not on the aggregate `closeErr` field. This preserves the nested completed-Equality contract while keeping reservation-only and source-cleanup retries clean.
+- [ ] Run the three reported refund regressions plus completed Equality/source independence and Equality-only recovery tests; run gofmt and Runtime tests.
+- [ ] Run full `go test ./... -json -timeout=300s` locally; ignore CI.
+- Progress: 3/5 checkpoints (60%); narrow provenance fix committed, exact-HEAD local Go validation outstanding.
+
 ### P10-3865 — Preserve completed fused EOF Close failures and reconcile LocalGroup refund assertions (2026-12-27)
 
 - [x] Reproduce the 262-failure report against current main. The nested Equality regression configured a 256-byte ledger while valueEqualityPairRetainedBytes requires 768 bytes; the test failed during setup before exercising independent cleanup.
