@@ -15658,3 +15658,15 @@ P10-3888 one-shot reporting refinement:
 - **Next implementation gate:** reproduce each state transition locally before changing the lifecycle code. For each test, capture the exact iterator concrete type, `tableIteratorCompletedCloseDiagnostic`, `tableIteratorPendingCloseDiagnostic`, `tableIteratorCleanupPendingSafely`, and the close-attempt marker immediately before and after the EOF/terminal boundary. The owned Filter case must be traced through the actual wrapper chain (including any transparent/deferred validator), not only the direct Filter method. The Join case must compare the probe's completed diagnostic with Join.closeErr before and after Group/Filter/Project cleanup.
 - **Environment/validation:** this session still has GitHub API access but no locally available repository checkout; the previous clone failed on GitHub DNS resolution. No Go tests or gofmt were executed in this session. CI ignored.
 - **Progress:** P10-3956bw/bx/by/bz remain open; 0/4 complete.
+
+#### P10-3956ca — fused Distinct / Validator duplicate Next-unwind Close
+
+- **Latest user-run verification:** `go test ./... -json -timeout=300s` failed with 244 cases. The retained failures include:
+  - `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`: immediately after Next failure the source has `Next=1 Close=2`, expected `1/1`.
+  - `TestValidatingIteratorOwnedEOFDefersCompletedFilterCloseToOwner`: owned EOF still returns `owned filter EOF close failed` instead of clean EOF handoff.
+  - `TestJoinGroupPipelinePreservesProbeAndCleanupErrors`: explicit Close still loses the cached probe cleanup error.
+  The report omits 241 failures; omission of the earlier LocalGroup test is not evidence that it passed.
+- **Concrete state captured by the new failure:** the public `validatingTableIterator` wraps `*filterThenProjectDistinctTableIterator` and reports `closeAttemptedFromNext=true`, `skipChildCloseOnce=true`, non-nil `pendingChildErr`, nil `closeErr`, and `terminalErrReportedToClose=true`. Despite this handoff state, the source has already received two Close calls before Next returns.
+- **Implementation hypothesis to validate:** the fused Distinct owner and public Validator are both advancing a Next-unwind cleanup boundary. The exact source call sequence must be traced through `filterThenProjectDistinctTableIterator.Close`, its `skipChildCloseOnce` consumption, and the Validator's `finish` / `Close` transition. A fix must preserve the concrete first cleanup diagnostic and leave the later caller-driven retry intact, while guaranteeing exactly one source Close during a single Next demand.
+- **Do not infer:** the total failure count decreased from 246 to 244, but the retained failure set changed and 241 failures were omitted. No specific test is marked fixed based on this report.
+- **Progress:** P10-3956bw/bx/by/bz and P10-3956ca remain open. No production source changed in this session. Local Go tests and gofmt remain unavailable because the runtime cannot resolve GitHub for a checkout; CI ignored.
