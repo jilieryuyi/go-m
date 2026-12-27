@@ -94,6 +94,66 @@ func TestLocalStreamingGroupReplaysExplicitCloseFailureFromNext(t *testing.T) {
 	}
 }
 
+
+func TestLocalStreamingGroupPropagatesFilteredSourceCloseFailure(t *testing.T) {
+	for _, closeAtEOF := range []bool{false, true} {
+		name := "explicit Close"
+		if closeAtEOF {
+			name = "EOF Next"
+		}
+		t.Run(name, func(t *testing.T) {
+			closeFailure := errors.New("filtered local group source close failed")
+			source := &p8203GroupCloseSource{
+				row: mustRecord(t, RecordField{Name: "region", Value: TextValue("North")}),
+				closeErr: closeFailure,
+			}
+			table, err := NewLazyTable([]TableColumn{{Name: "region", TypeName: "text"}}, func() (TableRowIterator, error) {
+				return source, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			predicate := FunctionValue(&NativeFunction{
+				Name:       "KeepRegion",
+				Parameters: []NativeParameter{{Name: "row"}},
+				Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+					if len(args) != 1 {
+						return Value{}, fmt.Errorf("predicate args=%d, want 1", len(args))
+					}
+					return LogicalValue(true), nil
+				},
+			})
+			filtered, err := table.SelectRowsLazy(predicate)
+			if err != nil {
+				t.Fatal(err)
+			}
+			grouped, err := filtered.GroupLocalStreaming([]string{"region"}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			iterator, err := grouped.Iterate()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ok, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil || !ok {
+				t.Fatalf("first Next=(ok=%t, err=%v), want first group row", ok, nextErr)
+			}
+
+			if closeAtEOF {
+				if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok || !errors.Is(nextErr, closeFailure) {
+					t.Fatalf("EOF Next=(ok=%t, err=%v), want filtered source Close failure", ok, nextErr)
+				}
+			}
+			if closeErr := iterator.Close(); !errors.Is(closeErr, closeFailure) {
+				t.Fatalf("Close()=%v, want filtered source Close failure", closeErr)
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("filtered source Close calls=%d, want exactly one", source.closeCalls)
+			}
+		})
+	}
+}
+
 func TestLocalGroupRecoveredRefundFilteringPreservesIndependentCleanupCause(t *testing.T) {
 	historyErr := errors.New("original retained reservation refund failure")
 	group := &localGroupStreamingIterator{reservationReleaseHistoryErr: historyErr}
