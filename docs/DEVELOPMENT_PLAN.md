@@ -5574,3 +5574,13 @@ P10-3888 one-shot reporting refinement:
 - Progress remains 2/4 implementation/acceptance checkpoints (50%); this is a compile-only correction and does not count as regression acceptance.
 - Fix commit: `456cdb6248693b397e93c96d78a8abd84ff09bda`.
 - Validation: GitHub source inspection only; no local Go test execution and no pass claimed. CI ignored.
+
+
+## 2026-12-27 — P10-3939 follow-up: preserve recovered standalone LocalGroup refund history
+
+- [x] Tightened the direct-Close recovery gate in `localGroupStreamingIterator.Close`. `reservationDirectCloseHistoryRequired` is set only after the original Close attempt has detached the source and Equality owners while the standalone reservation refund remains pending. A later successful refund now reports the stored stable diagnostic based on that durable ownership marker, without re-checking retry-entry snapshots that can suppress the history.
+- [x] Reused the existing regression `TestLocalGroupCandidateKeyCloseRetriesAfterRefundFailure` in `runtime/table_group_candidate_key_refund_retry_test.go`; no new test file and no weakened assertions.
+- [ ] Execute the candidate-key refund regression plus adjacent LocalGroup Close/recovery tests on this exact main HEAD; then run `go test ./runtime` and `go test ./... -json -timeout=300s`. Ignore CI results.
+- Progress: source correction committed; runtime/full-suite acceptance remains open. No local Go execution is available in this session; no pass claimed.
+- Fix commit: `7ffc12984a279746aef447658e35f42df89f102d`.
+- Validation: GitHub source review only. CI ignored.
