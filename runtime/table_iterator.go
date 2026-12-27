@@ -2567,11 +2567,10 @@ func (it *validatingTableIterator) Close() error {
 		// fused owner advance its retained child cleanup exactly once.
 		it.fusedCloseHandoffPublished = false
 		// The outer validator is advancing the fused owner's already-published
-		// retry boundary. Advance the entire descendant chain here, at the
-		// exact delegation point, rather than relying on the earlier generic
-		// provenance check: the fused Close path must not spend its own
-		// one-shot handoff or let LocalGroup republish the same failed attempt.
-		clearTableIteratorCloseAttemptedFromNext(it.inner)
+		// retry boundary. Consume only the semantic LocalGroup handoff here.
+		// The fused owner's own skipChildCloseOnce marker represents a distinct
+		// caller boundary and must remain intact until fused Close consumes it.
+		consumeLocalGroupNextCloseHandoff(it.inner)
 		it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
 	} else if it.skipChildCloseOnce && hasLocalGroupNextCloseHandoff(it.inner) {
 		// A nested LocalGroup has already attempted source Close while Next
