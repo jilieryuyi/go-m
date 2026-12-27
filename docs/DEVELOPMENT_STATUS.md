@@ -1675,3 +1675,11 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - Latest Group failure needs rerun after the 8d1dd57 fix. If it persists on current HEAD, capture full first-Close error and state; do not assume the pre-fix failure proves the new filter is ineffective.
 - Join output is truncated before assertion; no resource-owner fix made. Need complete tail plus reservation-owner snapshot.
 - No local Go test/gofmt/race/vet execution in this session. No pass claimed; CI ignored. P10-3938 stays 7/8 (88%); project estimate unchanged at 43–53% (central 48%, low confidence).
+
+
+## 2026-12-27 — FillUp terminal Close replay fix (unverified)
+
+- Commit `f6f8624cb8335b93e0fc98f886fe786ff31df4f2` clears FillUp's completed `closeErr` history after a terminal Next result has already published it; subsequent Close returns only current retry failures. Needs focused test verification.
+- Group first-Close diagnostic loss persists after `8d1dd57`: the required `P10-2327 pipeline cleanup remains pending` cause is absent from the returned error. Further trace required; no speculative patch made.
+- Join test output is truncated before post-retry owner accounting. Pre-close ledger shown as 1266 bytes; request full final owner snapshot before modifying accounting logic.
+- No local Go tests/gofmt/race/vet executed. CI ignored. P10-3938 remains 7/8 (88%); project estimate unchanged at 43–53% (central 48%, low confidence).
