@@ -3502,6 +3502,17 @@ func (it *validatingTableIterator) Close() error {
 			// succeeds on this retry.
 			it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPendingAttemptDiagnostic)
 			it.closeErr = removeTableIteratorCleanupStateProbeError(it.closeErr)
+			// Some composed owners detach their leaf after the first Close
+			// while retaining its permanent diagnostic in a completed-history
+			// channel. The successful refund retry can then return nil from
+			// child.Close, so capture that pre-retry completed snapshot before
+			// the final owner reference disappears. Exclude attempt-local
+			// handoff causes; they are not durable Close history.
+			completed := removeTableIteratorRetryAttemptCause(
+				priorCompletedChildDiagnostic, priorPendingAttemptDiagnostic,
+			)
+			completed = removeTableIteratorCleanupStateProbeError(completed)
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, completed)
 		}
 		// A synthetic nil-but-pending marker belongs to the failed attempt,
 		// not to completed Close history. Once the child is detached by a
