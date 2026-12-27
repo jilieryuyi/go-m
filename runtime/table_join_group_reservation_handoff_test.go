@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -112,5 +113,24 @@ func TestJoinRetainsPermanentGroupCloseDiagnosticAfterRefundRetry(t *testing.T) 
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("context bytes after cleanup=%d, want 0", got)
+	}
+}
+
+func TestRemoveTableIteratorRetryAttemptCausePreservesIndependentDiagnostic(t *testing.T) {
+	retryErr := errors.New("retryable child close failure")
+	permanentErr := errors.New("permanent child close diagnostic")
+	probeErr := errors.New("transient cleanup-state probe panic")
+	completed := fmt.Errorf("retained cleanup wrapper: %w", errors.Join(retryErr, permanentErr))
+	priorAttempt := errors.Join(retryErr, probeErr)
+
+	got := removeTableIteratorRetryAttemptCause(completed, priorAttempt)
+	if !errors.Is(got, permanentErr) {
+		t.Fatalf("filtered diagnostic=%v, want permanent child diagnostic", got)
+	}
+	if errors.Is(got, retryErr) || errors.Is(got, probeErr) {
+		t.Fatalf("filtered diagnostic retained prior attempt: %v", got)
+	}
+	if got.Error() != permanentErr.Error() {
+		t.Fatalf("filtered diagnostic=%q, want only %q", got, permanentErr)
 	}
 }
