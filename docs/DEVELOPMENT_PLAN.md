@@ -5438,3 +5438,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] In the same runtime workstream, capture the complete Expand → Unpivot → Combine EOF/Close trace and attribute retained bytes to concrete owners.
 - [ ] Run focused runtime tests, then `gofmt`, `go test ./...`, `go test -race ./...`, and `go vet ./...` when a local Go environment is available. CI results are intentionally excluded from acceptance decisions per user instruction.
 - Progress remains 7/8 (88%) for P10-3938; this continuation reconciles the exact HEAD and plan, but no new production fix or local validation is claimed.
+
+
+## 2026-12-27 — P10-3938: reconcile reservation lifecycle evidence
+
+- [x] Corrected the earlier working hypothesis against the current `docs/PROJECT_PROGRESS.md`: the 128-byte Join left-validator schema-index token is confirmed released by the supplied operation-labelled trace. It is not the remaining 128-byte charge and must not be targeted by another refund.
+- [x] Confirmed current main has context-scoped lifecycle diagnostics for Reserve, Release, ReleaseBytes, Detach, DetachBytes, and token transfers (transfer-out/in and reserve-via-transfer).
+- [ ] Re-run the Join comparer-failure and Expand → Unpivot → Combine EOF/Close regressions against current main and capture the complete operation-labelled trace. Identify the distinct token(s) that account for the remaining charge, matching token identity, owner context, transfer history, and final balance.
+- [ ] Trace the actual remaining token to its owner transition and implement only that narrow fix; preserve retry semantics and avoid duplicate refund.
+- [ ] Run focused tests followed by formatting, full unit tests, race, and vet when a local Go environment is available. CI remains excluded from acceptance decisions by user instruction.
+- P10-3938 remains 7/8 (88%); diagnostics have improved, but the remaining charge is not yet attributed to a concrete owner and no production fix is accepted.
