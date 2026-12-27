@@ -1,3 +1,18 @@
+#### P10-3956d3 — handle completed Close-only history through Filter and repair budget-test diagnostics
+
+- **FillUp → Filter → Join handoff:** the previous suppression only set `completedCloseOnlyReportedToClose` for a direct `*fillUpTableIterator`. The failing plan uses a transparent Filter wrapper, so the public validator cached the pure completed Close event but left the completed-history accessor eligible to replay it. Generalize the marker to every pure completed child-Close result, while preserving LocalGroup's explicit semantic replay exception. Commit: `2d7270f076c560347a154adf47c845c140758067`.
+- **ExpandTable → ExpandList test diagnostics:** the `err` in the generator assertion was the outer, earlier nil variable because the `Next` error was scoped to the preceding `if` initializer. Store `nextOK` and `nextErr` explicitly and report the actual Next error plus bytes consumed. This will identify which upstream reservation rejects the 550-byte budget before changing the threshold again. Commit: `90fc37d217e5c45ef667ee1a9be57b2b62ebbe2f`.
+- **Version audit:** the supplied report still lacks the `stableChild` field present in the current P10-2327 test source. The report therefore does not include all current diagnostic changes (or the relevant line was omitted); do not treat it as validation of the latest fused-cause snapshot. The FillUp report also cannot prove whether the new generalized marker is present without a tested SHA.
+- [x] Generalize consumed completed-Close suppression across transparent Filter wrappers without suppressing LocalGroup's deliberate replay.
+- [x] Fix the ExpandList regression's shadowed-error diagnostic.
+- [ ] Re-run the three focused regressions on current main; include `git rev-parse HEAD` and full `stableChild` diagnostic.
+- [ ] Use actual `nextErr` to set a budget that admits ExpandTableColumn and fails only after ExpandListColumn has acquired its item.
+- [ ] Run `go test ./runtime`, full `go test ./... -json -timeout=300s`, and gofmt.
+- **Progress:** 4/6 checkpoints complete (67%); two narrow fixes/diagnostics committed, runtime verification pending.
+- **Validation/environment:** GitHub source audit and commits only; no executable local Go checkout/test runner. No test or gofmt pass is claimed. CI ignored. User's report omits tested SHA.
+
+---
+
 #### P10-3956d2 — retire consumed FillUp Close history at its validator boundary
 
 - **FillUp + Join diagnosis:** the remaining `completed-child=FillUp source close failed` is not coming from Join's detached-probe filter alone. The validator directly wrapping FillUp recognizes that Next already published a pure completed source-Close result, but only set `terminalErrReportedToClose`; the completed-history accessor therefore re-added `terminalErr` because `completedCloseOnlyReportedToClose` remained false. Set that narrow flag only when the FillUp completed-close cause is the entire Next result. This prevents Join from caching the already-consumed event while preserving independent joined failures. Commit: `2d331bbe1c85c3ad90b06ee2f7fb68c0943ca919`.
