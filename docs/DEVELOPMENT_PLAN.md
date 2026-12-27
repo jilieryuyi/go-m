@@ -15695,3 +15695,11 @@ P10-3888 one-shot reporting refinement:
 - **Commit:** `cc3516ea9e6bb6391b3ec40fb6d1e04dc2cf4ae0` (`runtime/table_group_lazy.go`).
 - **Verification:** not run here; no local checkout/runtime. The user's next focused run should start with `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1`, followed by the broader runtime suite. CI remains ignored.
 - **Other retained failures:** Owned Filter EOF handoff and Join probe/cleanup diagnostic remain open and are not claimed fixed.
+
+#### P10-3956ce — Defer completed Close diagnostics from owned Filter EOF
+
+- **Observed contract gap:** the owned-EOF path in `validatingTableIterator.next` already recognizes when the child's returned error consists solely of its completed-Close diagnostic, but it previously handed EOF back cleanly only if the entire child cleanup-state probe also reported no pending ownership.
+- **Change committed:** when the completed diagnostic is positively identified and cleanup-state inspection succeeds, the owned validator now returns clean EOF regardless of whether the child still has another cleanup obligation. The semantic parent retains the child handle and remains responsible for observing/retrying cleanup at its own Close boundary. A cleanup-state probe error is still propagated.
+- **Commit:** `d7e0cb7547ee0058492619dcf075d8a2e7320250` (`runtime/table_iterator.go`).
+- **Verification:** not run locally; focused test required: `go test ./runtime -run '^TestValidatingIteratorOwnedEOFDefersCompletedFilterCloseToOwner$' -count=1`. This is a targeted ownership-contract correction, not a claim that the test passes.
+- **Join regression remains open:** `TestJoinGroupPipelinePreservesProbeAndCleanupErrors` uses a direct probe whose cleanup-state contract reports complete after Close returns its error. Static review confirms Join snapshots completed child diagnostics before/after closing the left owner, but the explicit Close still loses the probe's independent close error. Need trace the actual value of `leftCompletedDiagnostic`, `it.closeErr`, and `closedResultErr` across automatic and explicit Close before changing the reconciliation logic.
