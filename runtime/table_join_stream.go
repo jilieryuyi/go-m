@@ -2287,11 +2287,11 @@ func (it *streamJoinIterator) Close() error {
 		} else {
 			it.closeErr = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
 		}
-		if sameTableIteratorCloseCauses(it.pendingChildErr, it.terminalErr) {
-			it.pendingChildErr = nil
-		} else {
-			it.pendingChildErr = removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr)
-		}
+		// A child handoff may retain the already-reported terminal cause
+		// inside joinCleanupOnlyError. That wrapper is an explicit cleanup
+		// classification boundary, so filter its payload rather than keeping
+		// the whole wrapper as an apparently independent pending failure.
+		it.pendingChildErr = removeTableIteratorCloseCauseFromCleanupOnly(it.pendingChildErr, it.terminalErr)
 	}
 	aggregate := aggregateTableIteratorClosedResult(closeTerminalErr, it.closeErr, it.pendingChildErr, it.closeCleanupErr)
 	// The aggregate helper may normalize/flatten nested cleanup diagnostics.
