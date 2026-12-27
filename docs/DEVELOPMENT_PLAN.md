@@ -1,3 +1,26 @@
+## Continuation checkpoint — 2026-12-27 (latest supplied local test report: 254 failures)
+
+- Latest supplied local run: `go test ./... -json -timeout=300s` failed (exit 1), 254 failing tests; only the latest three were retained. CI results are intentionally ignored.
+- Retained failures:
+  - `TestGroupCloseCachesChildRetryDiagnosticAcrossReservationRecovery`, `runtime/table_group_close_reservation_retry_test.go:455`: the retry returned both the prior pending child failure and the completed-retry diagnostic, and/or retained the recovered reservation failure; the assertion requires only the completed child diagnostic.
+  - `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`, `runtime/table_join_distinct_group_budget_transfer_test.go:666`: second Close still includes the first leaf Close failure and transient cleanup-state probe panic; the assertion requires only the completed retry diagnostic.
+  - `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`, `runtime/table_join_distinct_group_cancel_retry_test.go:931`: after repairing the aggregate ledger, Close retry returns nil instead of the stable leaf Close diagnostic.
+- Confirmed all three regressions already live in existing runtime test files. Keep future coverage in these same files; do not create another test file.
+- Reviewed current `main` Group/LocalGroup Close reconciliation. The code distinguishes attempt-local pending diagnostics from completed diagnostics, but the two reported recovery paths show that the parent cache reconciliation is not consistently applying that distinction when a child completes with a diagnostic. The Join/Distinct/Group refund case additionally requires preserving a completed leaf diagnostic independently from reservation recovery.
+- Latest main commit observed through the repository commit listing: `fbc88c3528557a299cc62262abad90cdd49926e4`. The failing run did not include its exact `git rev-parse HEAD` or `git status --short`; do not assume its checkout exactly matches this remote tip.
+- No speculative runtime change or test assertion weakening is made in this checkpoint. Next inspect the exact completed-child diagnostic snapshots and error-removal boundaries in LocalGroup, GroupLazy, validating, Distinct, and Join wrappers; patch only the owner that loses or retains the wrong cause. Then run the three focused regressions, adjacent lifecycle/reservation-transfer tests, `go test ./runtime`, and the full local command. Ignore CI.
+- Current plan progress for this follow-up: 2/5 checkpoints (40%); triage and source/test correlation complete, implementation and local verification pending. No passing Go test result is claimed.
+
+### P10-3909 — Reconcile completed child diagnostics across reservation recovery and nested Join cleanup (2026-12-27)
+
+- [x] Map the three supplied failures to their existing colocated regression tests and identify the shared diagnostic-ownership boundary.
+- [x] Inspect current main's Group/LocalGroup Close reconciliation and confirm that the tests already cover completed retry diagnostics, transient cleanup-state probe panics, and independent reservation refunds.
+- [ ] Trace why prior attempt-local child/probe errors survive the completed retry in the Group and Join-Distinct-Group paths; distinguish composed child durable history from leaf attempt snapshots.
+- [ ] Preserve the stable leaf Close diagnostic when all reservation tokens are eventually refunded, without replaying recovered refund failures or transient probe panics.
+- [ ] Make the smallest runtime correction and, only if necessary, add assertions to the existing three runtime test files; do not create a new test file.
+- [ ] Run focused regressions, adjacent Group/Join/Distinct lifecycle tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. CI results are ignored.
+- Progress: 2/5 checkpoints (40%); investigation in progress. No runtime change or passing test is claimed yet.
+
 ## Continuation checkpoint — 2026-12-27 (latest supplied local test report)
 
 - Latest exact supplied local run: `go test ./... -json -timeout=300s` failed (exit 1), 253 failing tests; only the latest three were retained. CI results are intentionally ignored.
