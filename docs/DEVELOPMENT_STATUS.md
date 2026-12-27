@@ -964,3 +964,6 @@ P10-3881 regression follow-up from the latest local test report (259 failures; t
 
 
 P10-3881 test-review follow-up: strengthened the existing `TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries` in `runtime/table_group_lazy_lifecycle_followup_test.go`. Immediately after the first failed Close, it now asserts both `reservationSourceCloseHistoryRequired` and the retained `reservationReleaseHistoryErr` category, proving the source-coupled classification is established before the retry. This is a diagnostic assertion only; no production behavior or existing expectations were weakened. Test commit: `121d173d6fc5aaf21a46234fd4b51c3014452494`. Local Go formatting and test execution remain pending.
+
+
+P10-3883 comment audit: exact-main inspection found stale Close-path comments that described all recovered refunds as parent-only and referred to a generic direct-Close marker that the implementation does not use. Updated `runtime/table_group_lazy.go` comments to distinguish completed-group parent history from source-coupled refund history, whose direct-Close replay is gated only after the source Close attempt. No runtime behavior changed. Code commit: `b1d785f5f3931b394bca9cfd878fac75427f647b`. Formatting and Go test execution remain pending.
