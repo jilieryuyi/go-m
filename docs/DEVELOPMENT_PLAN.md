@@ -15522,3 +15522,11 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** GitHub source edit committed; Go tests and gofmt were not run in this session. Do not treat the fix as verified until the focused regression passes. CI ignored.
 
 - [x] **P10-3956q / Close the recursive attempt-snapshot leak.** The first handoff-field filter alone could not prevent the LocalGroup attempt accessor from re-importing the same completed leaf through a nested descendant snapshot. The final LocalGroup attempt aggregate now excludes `completedChildCloseErr` after collecting all nested pending owners. Committed as `f7b62033ec956adf0682c1bc7dbfcbaa08064fb6`.
+
+### 2026-12-28 follow-up — separate LocalGroup operation terminal from completed Close history
+
+- [x] **P10-3956r / Classify the new Join → Filter → LocalGroup trace.** The root validator was receiving LocalGroup's stable-terminal accessor with both the predicate/read failure and the already-completed source Close diagnostic. That merged operation and cleanup ownership; the outer validator then treated the aggregate as already reported and explicit Close returned nil.
+- [x] **P10-3956s / Keep LocalGroup's stable terminal channel operation-only.** `tableIteratorStableTerminalError` now returns only LocalGroup's stable operation cause. Completed source Close history remains available through `tableIteratorCompletedCloseDiagnostic` and the Close diagnostic channel. Committed as `2f0a9969f5f233a23f5f651f8d15eafadcb50775`.
+- [ ] **P10-3956t / Verify predicate + source-Close preservation.** Run `go test ./runtime -run '^TestJoinFilterGroupPreservesPredicateAndSourceCloseFailures$' -count=1 -v` and confirm Next retains both causes while explicit Close still reports the source Close failure exactly once.
+- [ ] **P10-3956u / Stabilize terminal result identity and deduplicate validator replay.** Reproduce and repair `TestValidatingIteratorCachesCombinedEvaluationAndCloseErrors` and `TestStreamJoinInitializationErrorIsStable` without weakening retryable cleanup ownership.
+- **Validation:** static source edit only; Go tests/gofmt/race/vet were not run in this GitHub-only session. Latest user run still reports 253 failures; CI ignored.
