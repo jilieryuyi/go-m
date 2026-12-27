@@ -1195,3 +1195,15 @@ P10-3896 implementation follow-up:
 - Updated the global GroupIncremental hash path: an exact canonical scalar-key bucket hit now reuses its candidate directly instead of re-running semantic equality for each repeated source row. Composite/unhashable keys retain the semantic fallback. Existing repeated-key regression remains the validation target.
 - Source commit: `ae963629ee39b1b3488afea0d23ca92c0b761a10`.
 - P10-3933: 6/8 (75%). Two Join cleanup retry failures remain unresolved. No Go tests/gofmt/race/vet run in this GitHub-only session; CI ignored and no pass claimed.
+
+
+## 2026-12-27 — P10-3934 GroupIncremental repeated-key candidate budget
+
+- [x] Trace the reported `TestGroupIncrementalReusesCandidateKeyVectorBudgetForRepeatedGroup` failure against the current `runtime/table_group_accumulator.go` hash path.
+- [x] Move candidate key-vector reservation until after canonical key lookup. A global hashable-key bucket hit now reuses the existing group without reserving a second vector; new groups and local/unhashable semantic-comparison paths still reserve before retaining/comparing the candidate.
+- [x] Preserve the existing canonical scalar-key equality proof and composite/unhashable fallback; no test file added and no assertion weakened.
+- [ ] Add/confirm the focused budget regression in the existing GroupIncremental test file and run it with `-count=1`; then run adjacent GroupIncremental key-encoding, budget, and preflight tests.
+- [ ] Run `gofmt` and local Go validation on the exact resulting main HEAD; then continue with unresolved Join cleanup retry regressions.
+- Progress: 3/5 implementation checkpoints (60%). Source change committed; focused test coverage confirmation, formatting, and Go execution remain pending.
+- Validation: GitHub source review/write only. No Go tests or gofmt executed. CI ignored; no pass claimed.
+- Source commits: `ee00adf1d11efc6f6deea302aef70e80fe723052`, `4286a6b597650ecae08c9755db518c2a6fa1f242`.
