@@ -1,3 +1,16 @@
+#### P10-3956f1 — distinguish completed LocalGroup history from a pending cleanup attempt
+
+- **New evidence:** user reran the full suite; 245 failures. The P10-2327 diagnostic showed that the first explicit Close still replayed the source-read failure. The validator had persisted `localGroupCloseHistoryMustReplay=true` even though the fused/deferred child still reported cleanup pending.
+- [x] **Root-cause refinement:** a descendant's completed-diagnostic slot can temporarily contain an attempted-close diagnostic while ownership is still pending. Presence in that slot alone does not establish durable completed history.
+- [x] **Production fix:** require no stable operation cause and a clean, non-pending child cleanup state before promoting a LocalGroup snapshot into replayable completed history. Preserve the pending handoff for explicit retry.
+- [ ] **Focused validation:** rerun `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`, LocalGroup EOF completed-close tests, and EOF retry tests.
+- [ ] **Regression sweep:** FillUp/Join/Filter, JoinGroup, StreamJoin, then runtime/full suite.
+- **Progress:** implementation 1/3 (33%); validation pending.
+- **Production commit:** `0cccdbb56a7dad609c858aadcad2220f7e84aaf4`.
+- **Validation:** no local Go test runner is available in this session; no test or gofmt pass is claimed. CI ignored.
+
+---
+
 #### P10-3956f0 — make the LocalGroup read-error replay regression assertion explicit
 
 - [x] **Regression assertion:** strengthened the existing P10-2327 test in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`: the first explicit Close must include the pending cleanup failure and must not repeat the source read failure already returned by Next.
