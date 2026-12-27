@@ -2539,7 +2539,16 @@ func (it *validatingTableIterator) Close() error {
 			it.indexReservation = nil
 		}
 	}
-	if it.skipChildCloseOnce && hasLocalGroupNextCloseHandoff(it.inner) {
+	if it.skipChildCloseOnce && fusedCloseHandoff && hasLocalGroupNextCloseHandoff(it.inner) {
+		// The immediate fused Distinct owner and its LocalGroup descendant
+		// describe the same Next-owned cleanup attempt at different layers.
+		// Route the first caller Close through the semantic fused owner so it
+		// consumes both handoff markers together without retrying the source.
+		// Consuming only LocalGroup here would leave fused.skipChildCloseOnce
+		// for a second caller Close and postpone the real retry by one call.
+		it.skipChildCloseOnce = false
+		it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
+	} else if it.skipChildCloseOnce && hasLocalGroupNextCloseHandoff(it.inner) {
 		// A nested LocalGroup has already attempted source Close while Next
 		// was unwinding. The first caller-issued Close must publish that
 		// attempt's diagnostic, not enter the child chain: fused Distinct's
