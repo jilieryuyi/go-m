@@ -1,3 +1,11 @@
+## 2026-12-27 — P10-3851 follow-up: verify diagnostic propagation and retry ownership
+
+- Re-reviewed exact current main after the P10-3851 implementation. The source-Next diagnostic path is retained by the fused owner and LocalGroup, then exposed through `tableIteratorDeferredCleanupDiagnostic` / `tableIteratorPendingCloseDiagnostic`; the deferred adapter forwards the pending diagnostic. The second caller Close advances the LocalGroup retry after consuming the fused handoff.
+- For nested EOF, the outer validator publishes the fused handoff without invoking the fused child. The subsequent Close advances the fused owner, whose retry path clears descendant Next-close provenance when there is no LocalGroup handoff, allowing the nested validator to reach the retained leaf.
+- Reworded a stale contradictory comment in `runtime/table_iterator.go` to match the actual two-boundary behavior. No runtime behavior or tests changed; existing coverage remains colocated in the two Runtime test files.
+- Validation remains source inspection only. The current environment cannot resolve GitHub for a local checkout and cannot execute Go tests; post-fix local output is still required. CI ignored, no test pass claimed.
+- P10-3851: 5/6 checkpoints (83%), with executable validation outstanding.
+
 ## 2026-12-27 — P10-3851: Keep first public Close diagnostic-only for fused Next handoffs
 
 - User's latest local full-suite report: 268 failing tests. The retained failures are the Group/Filter/Project/Distinct source-Next cleanup test and both fused Distinct nested-Validator EOF fusion orders. CI is ignored.

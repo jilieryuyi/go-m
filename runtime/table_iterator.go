@@ -2485,12 +2485,9 @@ func (it *validatingTableIterator) Close() error {
 	// validator's own skip boundary below without entering the child. Keep
 	// descendant provenance intact so a semantic owner such as fused Distinct
 	// retains its one-shot boundary for the following caller Close.
-	// A fused Distinct wrapper is a semantic cleanup owner in its own
-	// right. When it has already published a one-shot handoff, the first
-	// caller Close must reach that owner so it can report the Next-owned
-	// attempt without retrying its child. Clearing the whole descendant
-	// chain here would erase that boundary and make the fused Close enter
-	// LocalGroup again, potentially replaying source work in the same call.
+	// A fused Distinct owner may have published a separate one-shot
+	// handoff during Next. The first caller Close reports that retained
+	// diagnostic; only the next caller Close advances the fused child.
 	// Fused Distinct owns a separate one-shot cleanup handoff. The first
 	// caller-issued Close after Next must publish that retained diagnostic
 	// without entering the fused child, regardless of whether Next ended
