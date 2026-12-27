@@ -1563,7 +1563,11 @@ func (it *localGroupStreamingIterator) Close() error {
 	// must survive even when the first Close was triggered from Next.
 	stableChildTerminalErr := tableIteratorStableTerminalError(it.inner)
 	it.completedChildCloseErr = appendTableIteratorCloseError(it.completedChildCloseErr, stableChildTerminalErr)
-	_, childOwnsRetryHistoryAtClose := it.inner.(*groupLazyIterator)
+	childOwnsRetryHistoryAtClose := false
+	switch it.inner.(type) {
+	case *groupLazyIterator, *validatingTableIterator:
+		childOwnsRetryHistoryAtClose = true
+	}
 	if it.candidateEquality != nil {
 		equalityCleanupErr = it.candidateEquality.Close()
 		// Preserve completed Equality diagnostics independently from a sibling
@@ -1992,11 +1996,10 @@ func (it *localGroupStreamingIterator) Close() error {
 						// durable leaf Close error replayed by the composed child.
 						// Removing that whole handoff here would erase the stable leaf
 						// diagnostic precisely when a sibling reservation retry wins.
-						if _, childOwnsRetryHistory := it.inner.(*groupLazyIterator); !childOwnsRetryHistory {
-							// GroupLazy explicitly retains both concrete failures when a
-							// child reports pending after the first failure and the
-							// completing retry also returns an independent error. Its
-							// completed channel is authoritative for that history.
+						if !childOwnsRetryHistoryAtClose {
+							// Children that reconcile attempt and completed history
+							// internally expose an authoritative completed channel.
+							// Do not subtract the same pre-retry attempt a second time.
 							completedChildDiagnostic = removeTableIteratorRetryAttemptCause(completedChildDiagnostic, priorPendingAttemptDiagnostic)
 						}
 						// Clear only the prior retry-attempt snapshot. The full prior
