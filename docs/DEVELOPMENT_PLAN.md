@@ -5179,3 +5179,13 @@ P10-3888 one-shot reporting refinement:
 - Progress: 7/8 checkpoints (88%). Both failure families now capture live ownership before teardown; production fixes and local verification remain open.
 - Validation: GitHub source edits only. No local Go/gofmt execution; no tests claimed to pass. CI ignored.
 - Follow-up commits: `16a593968fa597040c09ec317b8d446af2a4b6e3`, `cd4706c7864d85120404aa5220b54fd684ec8bce`, `707fe98e4b2c74f4487e7d09bdfe0d37e2195a09`.
+
+
+## 2026-12-27 — P10-3938: cross-context Close diagnostics
+
+- [x] Extend the existing Expand → Unpivot → Combine cross-context test to snapshot the nested reservation owner chain and both contexts' byte balances immediately before explicit Close; include pre/post owner snapshots and balances in the 512-byte failure.
+- [x] Retain the EOF test's pre-EOF owner snapshot in its 1312-byte failure and per-row budget deltas. The Join comparer-failure Close assertion already reports pre-Close owners/tokens and post-Close owners/tokens.
+- [ ] Re-run the three focused regressions against the exact current `main` HEAD. The supplied 128-byte Join failure still has the old post-Close-only message, and the 512-byte composition failure lacks the newly added owner snapshots; therefore that output does not yet exercise the current diagnostics.
+- [ ] Use current pre-cleanup token evidence to fix the production owner lifecycle, then run focused, runtime-wide, and full local Go tests.
+- Progress remains 7/8 checkpoints (88%); diagnostic coverage was extended, but the production leaks are unresolved. No local Go/gofmt execution or passing-test claim. CI ignored.
+- Follow-up commit: `49d0df34bcb9d3acab74ccb4a9bd035479b99dee`.
