@@ -1682,7 +1682,7 @@ func (it *localGroupStreamingIterator) Close() error {
 					if childCloseErr == nil {
 						cleanupAttemptErr = errors.Join(
 							cleanupAttemptErr,
-							tableIteratorPendingCloseDiagnostic(it.inner),
+							tableIteratorPendingCloseAttemptDiagnostic(it.inner),
 							tableIteratorDeferredCleanupError{},
 						)
 					}
@@ -1719,6 +1719,7 @@ func (it *localGroupStreamingIterator) Close() error {
 						// descendant may have copied that synthetic attempt marker
 						// into its durable view during an earlier handoff; never
 						// promote it when the retry finally completes ownership.
+						completedChildDiagnostic = removeTableIteratorCloseCauseFromCleanupOnly(completedChildDiagnostic, errTableIteratorCleanupStateProbePanicked)
 						completedChildDiagnostic = removeTableIteratorCloseCause(completedChildDiagnostic, errTableIteratorCleanupStateProbePanicked)
 						// Only the child's attempt-local snapshot can be stale inside
 						// its completed-diagnostic channel. priorDiagnostic also
@@ -1796,10 +1797,13 @@ func (it *localGroupStreamingIterator) Close() error {
 	// source below, so deciding here would miss a completed child diagnostic
 	// that is discovered later in this same Close call.
 	if reservationCleanupErr != nil && !wasCloseCallFromNext &&
-		!sourceWasAttachedAtCloseStart && !equalityWasAttachedAtCloseStart &&
+		it.inner == nil && it.candidateEquality == nil &&
 		it.terminalReservationErr == nil && it.closeErr == nil &&
-		childCleanupErr == nil && it.candidateEquality == nil &&
-		!it.completedEqualityCloseDiagnostic {
+		childCleanupErr == nil && !it.completedEqualityCloseDiagnostic {
+		// A source attached at Close entry does not make the refund
+		// source-coupled if its Close completed in this same boundary. Once
+		// the source is detached, the still-pending standalone refund is an
+		// independent direct-Close failure and must survive its later repair.
 		it.reservationDirectCloseHistoryRequired = true
 	}
 	// Source-coupled refund history is a direct-Close diagnostic only while
