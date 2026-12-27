@@ -417,6 +417,7 @@ func (it *groupLazyIterator) Close() error {
 		it.closeErr == nil && childCleanupErr == nil && reservationCleanupErr == nil {
 		it.closedBeforeInitialization = true
 	}
+	it.closeErr = appendTableIteratorCloseError(it.closeErr, it.completedChildCloseErr)
 	return cacheTableIteratorResult(&it.closedResultErr, tableIteratorClosedError(it.terminalErr, joinTableIteratorCloseErrors(it.closeErr, childCleanupErr, reservationCleanupErr)))
 }
 
@@ -718,6 +719,8 @@ type localGroupStreamingIterator struct {
 	// recovered reservation failure to leak into a successful Close retry.
 	completedEqualityCloseDiagnostic bool
 	completedEqualityCloseErr error
+	// completedChildCloseErr retains permanent child diagnostics independently of retryable refund handoffs.
+	completedChildCloseErr error
 	terminalErr error
 	// Reservation cleanup failures are retryable and must not become permanent
 	// terminal Next diagnostics after the retained token has been refunded.
@@ -1860,6 +1863,7 @@ func (it *localGroupStreamingIterator) Close() error {
 							completedDuringAttempt, priorPendingAttemptDiagnostic,
 						)
 						completedDuringAttempt = removeTableIteratorCleanupStateProbeError(completedDuringAttempt)
+						it.completedChildCloseErr = appendTableIteratorCloseError(it.completedChildCloseErr, completedDuringAttempt)
 						it.closeErr = appendTableIteratorCloseError(it.closeErr, completedDuringAttempt)
 						cleanupAttemptErr = appendTableIteratorCloseError(cleanupAttemptErr, completedDuringAttempt)
 					}
