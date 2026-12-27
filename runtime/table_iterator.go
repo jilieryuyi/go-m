@@ -1149,9 +1149,15 @@ func tableIteratorPendingCloseAttemptDiagnostic(iterator TableRowIterator) error
 	case *fusedFilterTableIterator:
 		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 	case *distinctTableIterator:
-		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseAttemptDiagnostic(it.inner))
+		return appendTableIteratorCloseError(
+			appendTableIteratorCloseError(it.pendingChildErr, it.resourceReleaseErr),
+			tableIteratorPendingCloseAttemptDiagnostic(it.inner),
+		)
 	case *projectDistinctTableIterator:
-		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseAttemptDiagnostic(it.inner))
+		return appendTableIteratorCloseError(
+			appendTableIteratorCloseError(it.pendingChildErr, it.distinct.resourceReleaseErr),
+			tableIteratorPendingCloseAttemptDiagnostic(it.inner),
+		)
 	case *windowTableIterator:
 		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 	case *transformTableIterator:
@@ -1238,12 +1244,18 @@ func tableIteratorPendingCloseDiagnostic(iterator TableRowIterator) error {
 		)
 	case *distinctTableIterator:
 		return appendTableIteratorCloseError(
-			appendTableIteratorCloseError(it.closeErr, it.pendingChildErr),
+			appendTableIteratorCloseError(
+				appendTableIteratorCloseError(it.closeErr, it.pendingChildErr),
+				it.resourceReleaseErr,
+			),
 			tableIteratorPendingCloseDiagnostic(it.inner),
 		)
 	case *projectDistinctTableIterator:
 		return appendTableIteratorCloseError(
-			appendTableIteratorCloseError(it.closeErr, it.pendingChildErr),
+			appendTableIteratorCloseError(
+				appendTableIteratorCloseError(it.closeErr, it.pendingChildErr),
+				it.distinct.resourceReleaseErr,
+			),
 			tableIteratorPendingCloseDiagnostic(it.inner),
 		)
 	case *windowTableIterator:
