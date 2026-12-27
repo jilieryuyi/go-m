@@ -1,3 +1,12 @@
+# 2026-12-27 continuation — repair ExpandTableColumn compile regression
+
+- [x] **P10-3938a / Restore Next loop scope** — User's latest local build identified two `continue is not in a loop` errors and a trailing package-scope syntax error in `runtime/table_expand_table_column.go`. Inspection found an extra closing brace immediately after the nested EOF Close-error branch, which prematurely ended the nested branch and shifted the enclosing loop scope. Removed that single misplaced brace; the EOF cleanup and its `continue` paths now remain within the iterator loop. Commit: `b47df9d8c5889b5f009cda3f7e585b23fdf0f134`.
+- [ ] **Local verification pending** — This session cannot run the repository's Go test command. Request the next local result for compilation and focused `TestExpandTableColumnRetriesNestedCloseAtEOF`; do not claim the syntax fix is compiler-verified.
+- [ ] The two outstanding behavioral regressions remain: FillUp terminal Close replay and Join/Distinct/Group stable leaf diagnostic loss. Keep their tests in the existing module test files.
+- CI results remain excluded. No test pass or overall plan completion is claimed.
+
+---
+
 # 2026-12-27 continuation — reconcile three current regression failures
 
 - User supplied a fresh local run: `go test ./... -json -timeout=300s` failed with 229 failing tests. CI is intentionally ignored. This is the user's reported result; this GitHub editing session did not execute Go tests.
