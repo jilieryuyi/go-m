@@ -1,3 +1,17 @@
+# 2026-12-28 follow-up — P10-3956ck Join terminal replay and Close-history preservation
+
+Latest supplied local run still reports the same three Join regressions (246 failures overall). The previous guard was too narrow: repeated closed Next depended on terminalErrReportedToClose even though a closed iterator with a stable terminalErr must always replay that operation result. The validator also removed the full joined terminal aggregate from completed Close history, which could erase an independent probe Close leaf.
+
+- [x] P10-3956ck-1 Make closed StreamJoin Next replay terminalErr whenever it exists, independent of the reporting marker; leave cleanup diagnostics on Close channels.
+- [x] P10-3956ck-2 Snapshot the operation-only child terminal cause before validating Close detaches the child, and remove only that cause from completed/pending cleanup channels.
+- [ ] P10-3956ck-3 Verify the three focused Join regressions against the exact updated main HEAD.
+- [ ] P10-3956ck-4 Run broader Runtime/full tests and gofmt.
+
+Code commits:
+- `de9111a3a2242e009cb416e9d98cafec1e075ae5` — unconditional stable terminal replay for closed Join.
+- `b64f3e12e803a96346aa7fb08ba5b1eff9e323c1` — preserve independent Close causes while filtering only the stable operation cause.
+
+Validation: static inspection only; no Go test or gofmt execution available in this GitHub editing session. No passing test is claimed; CI remains out of scope.
 # 2026-12-28 follow-up — P10-3956cj StreamJoin terminal/cleanup diagnostic separation
 
 Scope: address the latest 247-failure report, focusing on the three Join regressions in `runtime/table_iterator_test.go` and `runtime/table_join_group_pipeline_test.go`.
