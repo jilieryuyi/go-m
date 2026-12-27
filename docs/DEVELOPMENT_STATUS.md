@@ -1637,3 +1637,13 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - The Join/Distinct/Group failure excerpt in the user report is truncated before its final assertion, so it is not yet sufficient to identify the precise retained reservation/diagnostic owner. Keep it open pending the complete assertion tail.
 - No local Go compiler/test execution was available in this GitHub editing session. The threshold correction is not claimed tested; no gofmt, targeted tests, full tests, race, or vet are claimed. CI remains ignored as requested.
 - P10-3938 remains 7/8 (88%) pending focused validation and Group/Join cleanup handoff repairs. Overall project estimate remains 43–53% (central estimate 48%, low confidence), unchanged.
+
+
+## 2026-12-27 — P10-3938 continuation: align validation plan and inspect fused Close handoff
+
+- Latest `main` after this continuation: `8b54729fb6ba81a61bdb980bff748a4ce90a3012`.
+- Updated `docs/DEVELOPMENT_PLAN.md` so the FillUp reverse-scratch validation checkpoint consistently names the adjusted 512-byte boundary (the test source was already updated in commit `754ee39d225ad4e17dbe6acc103db0bcf03bbe57`).
+- Re-inspected the fused Filter -> Project -> Distinct Close path and validating iterator handoff. The failing Group test confirms the outer validator's first Close still publishes a joined source-read error plus generic pending-cleanup marker rather than the concrete pending source Close error. The code already snapshots both fused and descendant diagnostics, but the returned aggregate shows the terminal cause is leaking through a diagnostic channel; without executing the focused test or seeing a post-change run, changing the filtering semantics risks erasing stable leaf Close history. Leave production code unchanged until the precise channel is confirmed.
+- Join failure excerpt remains truncated before the final assertion; do not infer the failing owner from budget deltas alone.
+- No local Go toolchain is available in this editing session. The 512-byte threshold and plan update are committed but unverified. No local Go tests, gofmt, race, or vet are claimed. CI remains intentionally ignored.
+- P10-3938 remains 7/8 (88%); Group/Join handoff regressions and local verification remain open. Overall project estimate remains 43–53% (central estimate 48%, low confidence), unchanged.
