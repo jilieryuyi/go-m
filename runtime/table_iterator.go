@@ -2461,11 +2461,23 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 				semanticOperationErr := tableIteratorStableTerminalError(fusedInner)
 				semanticCloseErr := tableIteratorPendingCloseDiagnostic(fusedInner)
 				if group, ok := tableIteratorLocalGroupFromDeferredPipeline(fusedInner); ok {
-					semanticOperationErr = appendTableIteratorCloseError(semanticOperationErr, group.terminalErr)
-					semanticCloseErr = joinTableIteratorCloseErrors(
-						semanticCloseErr, group.closeErr,
-						group.completedChildCloseErr, group.pendingChildErr,
+					// LocalGroup.terminalErr can be a published Next+Close
+					// aggregate, not an operation-only cause. The stable child
+					// channel above already identifies the read failure in this
+					// pipeline; subtract every independently retained cleanup
+					// channel from the LocalGroup aggregate before merging it.
+					// Otherwise removing semanticOperationErr from semanticCloseErr
+					// below also removes the concrete source Close failure, and
+					// the first explicit Close falls back to a generic pending marker.
+					groupCleanupErr := joinTableIteratorCloseErrors(
+						group.closeErr, group.completedChildCloseErr,
+						group.completedEqualityCloseErr, group.pendingChildErr,
+					tableIteratorCompletedCloseDiagnostic(group.inner),
+					tableIteratorPendingCloseDiagnostic(group.inner),
 					)
+				groupOperationErr := removeTableIteratorCloseCause(group.terminalErr, groupCleanupErr)
+				semanticOperationErr = appendTableIteratorCloseError(semanticOperationErr, groupOperationErr)
+				semanticCloseErr = joinTableIteratorCloseErrors(semanticCloseErr, groupCleanupErr)
 				}
 				if semanticOperationErr != nil && it.terminalErr == nil {
 					it.terminalErr = semanticOperationErr
