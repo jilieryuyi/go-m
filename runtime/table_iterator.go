@@ -3502,8 +3502,12 @@ func (it *validatingTableIterator) Close() error {
 		// Publish only the independent cleanup diagnostic at this Close
 		// boundary; replaying the read cause here masks the pending cleanup
 		// failure that the caller needs in order to understand the handoff.
-		diagnostic = removeTableIteratorCloseCauseFromCleanupOnly(diagnostic, it.terminalErr)
-		it.pendingChildErr = removeTableIteratorCloseCauseFromCleanupOnly(it.pendingChildErr, it.terminalErr)
+		// The source-read terminal cause was already returned by Next. The
+		// first explicit Close publishes only the independent pending cleanup
+		// handoff; retaining the read cause here makes callers observe the
+		// terminal error again instead of the retryable Close failure.
+		diagnostic = removeTableIteratorCloseCause(diagnostic, it.terminalErr)
+		it.pendingChildErr = removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr)
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 		diagnostic = appendTableIteratorCloseError(diagnostic, stateErr)
 		if diagnostic == nil && pending {
