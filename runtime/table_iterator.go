@@ -1444,7 +1444,18 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 		closeErr = appendTableIteratorCloseError(closeErr, completed)
 		return closeErr
 	case *streamJoinIterator:
-		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.left))
+		completed := appendTableIteratorCloseError(
+			it.closeErr, tableIteratorCompletedCloseDiagnostic(it.left),
+		)
+		if it.pendingEquality != nil {
+			completed = appendTableIteratorCloseError(
+				completed, it.pendingEquality.cleanupErr,
+			)
+			completed = appendTableIteratorCloseError(
+				completed, it.pendingEquality.terminalErr,
+			)
+		}
+		return completed
 	case *filterThenProjectDistinctTableIterator:
 		return appendTableIteratorCloseError(
 			appendTableIteratorCloseError(it.closeErr, it.distinct.closeErr),
