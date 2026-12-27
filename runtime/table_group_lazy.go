@@ -757,7 +757,17 @@ func (it *localGroupStreamingIterator) releaseCandidateKeyReservation() error {
 			return fmt.Errorf("%w: group candidate key reservation is missing", ErrTableRetainedResourceCleanup)
 		}
 		if err := it.retainedReservation.ReleaseBytes(it.candidateKeyBytes); err != nil {
-			return fmt.Errorf("%w: group candidate key reservation release: %w", ErrTableRetainedResourceCleanup, err)
+			cleanupErr := fmt.Errorf("%w: group candidate key reservation release: %w", ErrTableRetainedResourceCleanup, err)
+			// Candidate-key refunds can fail during Next, before Close has a
+			// chance to classify the reservation against source ownership.
+			// Preserve this published failure as recoverable history: even if
+			// the source closes successfully on the following Close boundary,
+			// repairing the exact token must not erase the diagnostic already
+			// returned to the caller.
+			it.reservationReleaseEverFailed = true
+			it.reservationRecoveryDiagnosticRequired = true
+			it.reservationReleaseHistoryErr = appendTableIteratorCloseError(it.reservationReleaseHistoryErr, cleanupErr)
+			return cleanupErr
 		}
 	}
 	it.candidateKeys = nil
@@ -1454,6 +1464,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// also completes below; later idempotent Close calls must not replay it.
 	sourceWasAttachedAtCloseStart := it.inner != nil
 	sourceRefundHistoryAtCloseStart := it.reservationSourceCloseHistoryRequired
+	reservationRecoveryAtCloseStart := it.reservationRecoveryDiagnosticRequired
 	// A closed Next call publishes the refund history to the caller. Preserve
 	// that diagnostic for the subsequent explicit Close retry even if this
 	// retry also finishes and detaches the child owner.
@@ -1829,7 +1840,7 @@ func (it *localGroupStreamingIterator) Close() error {
 		// / reservationReleaseEverFailed), but do not leave the source-recovery
 		// classification armed after its only source owner has completed.
 		if sourceWasAttachedAtCloseStart && !groupCompletionRefundAtCloseStart &&
-			!it.reservationDirectCloseHistoryRequired {
+			!reservationRecoveryAtCloseStart && !it.reservationDirectCloseHistoryRequired {
 			it.reservationRecoveryDiagnosticRequired = false
 		}
 	}
@@ -1882,6 +1893,12 @@ func (it *localGroupStreamingIterator) Close() error {
 		recoveredSourceReservationErr = it.reservationReleaseHistoryErr
 	}
 	var recoveredDirectCloseErr error
+	if it.reservationRecoveryDiagnosticRequired && it.retainedReservation == nil && it.inner == nil {
+		// A refund failure published by Next (for example, candidate-key
+		// release) remains a stable diagnostic after its token is repaired,
+		// even when the source completes during the subsequent Close.
+		recoveredDirectCloseErr = it.reservationReleaseHistoryErr
+	}
 	if it.reservationDirectCloseHistoryRequired && it.retainedReservation == nil && it.inner == nil {
 		// This marker is set only after the original direct-Close attempt has
 		// detached every source owner while leaving the independent reservation
