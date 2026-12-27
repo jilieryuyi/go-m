@@ -978,12 +978,23 @@ var errTableIteratorCleanupStateProbePanicked = errors.New("table iterator clean
 // tableIteratorCleanupPendingSafely contains panics from optional cleanup-state
 // implementations. A panic is treated conservatively as pending: detaching an
 // iterator whose cleanup status cannot be established could leak its resources.
+// tableIteratorCleanupStateWithError is implemented by transparent owners
+// that can encounter a descendant cleanup-state probe panic while answering
+// the legacy boolean query. The error-aware path preserves that diagnostic
+// across ownership boundaries instead of reducing it to "pending".
+type tableIteratorCleanupStateWithError interface {
+	tableIteratorCleanupPendingWithError() (bool, error)
+}
+
 func tableIteratorCleanupPendingSafely(iterator TableRowIterator) (pending bool, err error) {
 	// A detached owner has no remaining cleanup work. Treat nil as complete
 	// before applying the conservative rule for live iterators that do not
 	// expose an explicit cleanup-state probe.
 	if iterator == nil {
 		return false, nil
+	}
+	if cleanup, ok := iterator.(tableIteratorCleanupStateWithError); ok {
+		return cleanup.tableIteratorCleanupPendingWithError()
 	}
 	cleanup, ok := iterator.(tableIteratorCleanupState)
 	if !ok || cleanup == nil {
@@ -3828,12 +3839,21 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 	return owner.tableIteratorStableTerminalError()
 }
 
-func (it *validatingTableIterator) tableIteratorCleanupPending() bool {
+func (it *validatingTableIterator) tableIteratorCleanupPendingWithError() (bool, error) {
 	// A retained child reference is an ownership relationship, not proof of
-	// outstanding cleanup. Forward the child's actual state and include only
-	// reservations/checkpoints that this validator must still release.
+	// outstanding cleanup. Forward both the child's state and any probe panic;
+	// returning only the boolean would silently discard the diagnostic at
+	// every validator boundary in a composed iterator pipeline.
 	childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
-	return childPending || childStateErr != nil || it.indexReservation != nil || it.pendingRowReservation != nil || it.publishedRowReservation != nil || it.returnedRowReservation != nil
+	pending := childPending || childStateErr != nil ||
+		it.indexReservation != nil || it.pendingRowReservation != nil ||
+		it.publishedRowReservation != nil || it.returnedRowReservation != nil
+	return pending, childStateErr
+}
+
+func (it *validatingTableIterator) tableIteratorCleanupPending() bool {
+	pending, _ := it.tableIteratorCleanupPendingWithError()
+	return pending
 }
 
 // adoptPublishedRowReservation transfers the validator's published-row
