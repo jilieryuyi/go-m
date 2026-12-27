@@ -1,3 +1,12 @@
+# 2026-12-28 follow-up — surface failing expansion boundary details
+
+- [x] **P10-3940g / Enrich NestedJoin-to-ExpandTable failure output** — The regression now reports the joined outer schema, nested payload schema, and nested rows when `ExpandTableColumn` fails. The preceding explicit `valueMatchesType` check remains the discriminator that the deferred NestedJoin payload itself is valid.
+- [x] **P10-3940h / Enrich nested-list ExpandList failure output** — The ExpandTable stage probe returns its independently emitted row; both reservation tests include that row, the ExpandTable schema, the ExpandList schema, and generator call count when the first ExpandList `Next` fails.
+- [ ] **P10-3940i / Run focused tests at the updated HEAD and fix the first failing production boundary** — Awaiting the next focused test output. The supplied report's line 431 is the `ExpandTableColumn` error return after the NestedJoin payload check; list failures are at the first ExpandList cursor `Next`. This narrows the stages but does not yet identify the internal type mismatch.
+- **Diagnostic commits:** `fc797a3427b8abdf3ec9e44ce668da70e1e5d62a`, `e007a8afdf5f041a3a2e808c83513a64e6a4eed5`.
+- **No production change or test pass is claimed.**
+
+---
 # 2026-12-28 follow-up — report Expand stage schemas in reservation regressions
 
 - [x] **P10-3940e / Make the nested-list stage probe report concrete schemas and row shape** — The independent ExpandTable probe now logs the emitted row and complete output `TableColumn` metadata; both ExpandList reservation regressions log the resulting output schema before their first cursor read. This will distinguish a bad inferred output type from a bad row value when run on the exact committed HEAD.
