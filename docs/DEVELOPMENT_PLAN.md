@@ -1,3 +1,11 @@
+### P10-3838 — Advance cleanup-only EOF handoff at the first public Close (2026-12-27)
+
+- [x] Reproduce the reported EOF retry failure from the state trace: the public validator delegated to a fused owner whose `pendingChildErr` was cleanup-only and whose descendant LocalGroup still held the Next-owned Close marker. The generic fused handoff branch consumed a publication boundary instead of advancing the source retry.
+- [x] In both fused iterator variants, detect this exact cleanup-only EOF + LocalGroup handoff combination before selecting the public Close branch. Clear the fused one-shot marker, consume the LocalGroup handoff, and clear descendant Next-close provenance so this first explicit Close reaches the retained child. Keep terminal Next failures and row-producing handoffs on their separate caller-visible publication path. Commit: `01c82502058e204fe6dbdbeaf6ad8e3933a2e754`.
+- [x] Correct the explicit-close regression's source-read expectation: LocalGroup reads the final row and then performs one EOF probe before publishing the completed group, so the expected source calls are Next=2 and Close=1; repeated public Close must not replay either operation. Commit: `34a6cca21923ea2dac5b85101c2149ad9fbe41fd`.
+- [ ] Sync local checkout; run gofmt and focused `TestGroupFilterProjectDistinctPropagatesExplicitCloseFailure`, `TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF`, P10-2327/P10-2323/P10-2324, then adjacent EOF/Close retry regressions, Runtime tests, and `go test ./... -json -timeout=300s`. Ignore CI. Preserve local changes before reset.
+- Progress: 3/4 checkpoints (75%). Remote code and test expectations are committed; Go compilation and behavior remain unverified.
+
 ### P10-3837 — Propagate fused cleanup handoff through deferred root dispatch (2026-12-27)
 
 - [x] Trace the remaining P10-2327 ownership chain beyond the fused iterator. The public validating iterator's cleanup-only dispatch and `finish` handoff publication both used direct `fused.inner.(*validatingTableIterator)` assertions; the actual child was a `deferredTableIterator`, so the root validator never published its own caller-visible Next-close boundary.
