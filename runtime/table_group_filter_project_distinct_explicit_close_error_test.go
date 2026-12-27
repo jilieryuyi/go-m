@@ -227,7 +227,9 @@ func TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures(t *t
 		t.Fatalf("first Next=(ok=%t, err=%v), want pipeline row", ok, err)
 	}
 	for attempt := 1; attempt <= 2; attempt++ {
+		t.Logf("before explicit Close attempt %d: source Next=%d Close=%d iterator=%#v", attempt, source.nextCalls, source.closeCalls, iterator)
 		err := iterator.Close()
+		t.Logf("after explicit Close attempt %d: source Next=%d Close=%d err=%v iterator=%#v", attempt, source.nextCalls, source.closeCalls, err, iterator)
 		if err == nil || !strings.Contains(err.Error(), "P10-2324 pipeline source cleanup remains pending") {
 			t.Fatalf("Close attempt %d=%v, want pending source cleanup error", attempt, err)
 		}
@@ -341,8 +343,9 @@ func TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF(t *testing.T) {
 	if source.closeCalls != 1 {
 		t.Fatalf("source Close calls at EOF failure=%d, want 1 (source Next=%d iterator=%#v)", source.closeCalls, source.nextCalls, iterator)
 	}
+	t.Logf("before EOF cleanup retry: source Next=%d Close=%d iterator=%#v", source.nextCalls, source.closeCalls, iterator)
 	if err := iterator.Close(); err != nil {
-		t.Fatalf("Close retry=%v, want successful EOF cleanup retry", err)
+		t.Fatalf("Close retry=%v, want successful EOF cleanup retry (source Next=%d Close=%d iterator=%#v)", err, source.nextCalls, source.closeCalls, iterator)
 	}
 	if source.closeCalls != 2 {
 		t.Fatalf("source Close calls after retry=%d, want 2", source.closeCalls)
@@ -438,7 +441,9 @@ func TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF(t 
 		t.Fatalf("source Close calls at EOF failure=%d, want 1 (source Next=%d iterator=%#v)", source.closeCalls, source.nextCalls, iterator)
 	}
 
+	t.Logf("before second EOF Close: source Next=%d Close=%d iterator=%#v", source.nextCalls, source.closeCalls, iterator)
 	err = iterator.Close()
+	t.Logf("after second EOF Close: source Next=%d Close=%d err=%v iterator=%#v", source.nextCalls, source.closeCalls, err, iterator)
 	if err == nil || !strings.Contains(err.Error(), "P10-2326 EOF pipeline cleanup remains pending") {
 		t.Fatalf("second Close=%v, want second pending cleanup failure", err)
 	}
