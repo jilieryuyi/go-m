@@ -2,7 +2,7 @@
 
 - [x] Trace the stale closed-Next path to `reservationGroupCompletionHistoryRequired` and add state assertions to the existing regressions.
 - [x] Compare published-result and unpublished-result completion boundaries. The initial unconditional flag clearing was disproven by `TestGroupClearActiveGroupRetainsReservationAfterRefundFailure` and was reverted; unpublished-group terminal history must survive successful Close recovery.
-- [x] Preserve the colocated assertions that published-result refund recovery retires the pending diagnostic requirement while parent recovery history remains available.
+- [x] Preserve the colocated assertions that published-result refund recovery leaves the unpublished-group diagnostic requirement unset while parent recovery history remains available.
 - [ ] Run focused regressions, adjacent LocalGroup cleanup tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`; ignore CI.
 - Progress: investigation and regression coverage committed; final behavior is tracked by P10-3890; local Go execution remains unverified.
 
