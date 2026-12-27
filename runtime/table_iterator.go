@@ -2448,13 +2448,21 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 		}
 	}
 
-	// Publication is committed. The returned row now owns its retained charge
-	// in the publishing context, so the iterator relinquishes the token.
+	// Publication is committed. The returned row normally transfers its
+	// normalized-byte charge to the caller. Eager operators using the internal
+	// unbudgeted scan path consume source rows only as temporary input, so they
+	// refund that staging charge at the publication boundary instead of leaving
+	// hidden input rows charged to the caller's output budget.
 	if it.pendingRowReservation != nil {
 		if owned {
 			// A parent owns this row only until it consumes or replaces the
 			// checkpoint. Keep the token attached so that parent can refund it.
 			it.publishedRowReservation = it.pendingRowReservation
+		} else if !chargeRow {
+			if err := it.pendingRowReservation.Release(); err != nil {
+				it.pendingRowReleaseErr = fmt.Errorf("Table iterator unbudgeted row release: %w", err)
+				return Value{}, false, it.pendingRowReleaseErr
+			}
 		} else {
 			// A public Next publishes the immutable row to the caller. Its
 			// normalized-byte charge now belongs to the caller's evaluation
