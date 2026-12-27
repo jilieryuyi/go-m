@@ -1,3 +1,15 @@
+# 2026-12-27 continuation — reconcile three current regression failures
+
+- User supplied a fresh local run: `go test ./... -json -timeout=300s` failed with 229 failing tests. CI is intentionally ignored. This is the user's reported result; this GitHub editing session did not execute Go tests.
+- [ ] **P10-3938 / ExpandTableColumn EOF cleanup (7/8, 88%)** — `TestExpandTableColumnRetriesNestedCloseAtEOF` now reports an outer validating iterator panic (`runtime error: invalid memory address or nil pointer dereference`) instead of the expected nested EOF cleanup diagnostic. The checked-in regression constructs an Expand iterator with a nested child and no outer child; trace the validating-wrapper/EOF cleanup handoff and nil-owner lifecycle before changing retry semantics. Existing test stays in `runtime/table_expand_table_column_test.go`.
+- [ ] **FillUp terminal Close replay** — `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce` still sees the already-published `FillUp source close failed` from a later outer Close. Current `fillUpTableIterator.Close` clears its completed `closeErr` after terminal publication and filters it from attempt-local retry errors; investigate the parent Join/validator completed-close diagnostic traversal, especially the distinction between FillUp terminal history and independent pending cleanup. Existing test stays in `runtime/table_fill_up_join_close_retry_test.go`.
+- [ ] **Join/Distinct/Group stable leaf diagnostic** — `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` reports zero error on the successful refund retry, despite requiring the stable `errP10801SourceClose` diagnostic. The current Join Close path attempts to preserve `closeErr` when the child has detached; inspect the validator → LocalGroup → Distinct → Join completed-history channels and the first/second Close state before touching reservation accounting. The test already includes a detailed owner ledger in `runtime/table_join_distinct_group_cancel_retry_test.go`; do not add another diagnostic test file.
+- [ ] Re-run the three focused tests on exact current `main`, then `go test ./... -json -timeout=300s`. Capture complete first/second Close diagnostics and owner balance. Do not interpret CI.
+- No production change is justified by the current excerpts alone; no reservation-accounting changes made. Preserve existing grouped test files. No local Go test, gofmt, race, or vet was run in this session.
+- P10-3938 remains 7/8 (88%); overall estimate remains 43–53%, central 48%, low confidence. No completion or test-pass claim.
+
+---
+
 # 2026-12-27 continuation — preserve Join completed Close history
 
 - Join retry diagnostic: `streamJoinIterator.Close` in the `terminalErrReportedToClose` branch replaced its durable `closeErr` cache with a fresh child completed-history snapshot. When the child had already detached, that snapshot could be nil and erase the stable leaf Close error retained during the first attempt. Preserve the already-reconciled Join cache and append the current child snapshot instead. Commit: `a460c99772c3c1020e2141ee07e708f1b314df82`. Static diagnosis; focused test required.
