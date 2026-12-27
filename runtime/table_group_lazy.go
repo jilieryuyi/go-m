@@ -358,6 +358,10 @@ func (it *groupLazyIterator) Close() error {
 	// Retain the exact source iterator while initialization is retryable; Close
 	// is the terminal ownership boundary and must drain it before dropping refs.
 	if it.sourceIterator != nil {
+		// Snapshot completed history before invoking Close: composed source
+		// iterators may detach descendants or reconcile their diagnostic state
+		// during this call, even when the public Close result is nil.
+		priorSourceCompletedDiagnostic := tableIteratorCompletedCloseDiagnostic(it.sourceIterator)
 		sourceCloseErr := invokeTableIteratorClose(it.sourceIterator)
 		pending, stateErr := retainTableIteratorAfterCloseFailure(it.sourceIterator, sourceCloseErr)
 		if pending {
@@ -375,7 +379,10 @@ func (it *groupLazyIterator) Close() error {
 			// terminal Next error. Its later explicit Close may correctly be
 			// nil, but the completed source-close diagnostic must still cross
 			// the Group ownership boundary before the source handle is dropped.
-			completedSourceDiagnostic := tableIteratorCompletedCloseDiagnostic(it.sourceIterator)
+			completedSourceDiagnostic := appendTableIteratorCloseError(
+				priorSourceCompletedDiagnostic,
+				tableIteratorCompletedCloseDiagnostic(it.sourceIterator),
+			)
 			completedSourceDiagnostic = removeTableIteratorCleanupStateProbeError(completedSourceDiagnostic)
 			if sourceCloseErr != nil || stateErr != nil {
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, fmt.Errorf("Table.Group source iterator close: %w", joinTableIteratorCloseErrors(sourceCloseErr, stateErr)))
