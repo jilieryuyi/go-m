@@ -1,3 +1,10 @@
+## 2026-12-28 — P10-3940y/z: unchanged diagnostic requires revision reconciliation
+
+- The newest test output still contains only `Table.ExpandTableColumn outer row fields: M value type mismatch`. However, current main (`e914e3df3914ba9309487b4f152127ea79bfd042`) contains deeper wrappers in `Value.fieldsWithContextCommitCallbackResults`: lazy thunk errors identify `record field %q`; context, embedded-document, and non-record-kind failures each have distinct diagnostics.
+- Since none of those inner messages appears, this output cannot safely identify a new runtime root cause. No additional production change was made; speculative changes to optional/nullability or retry semantics are explicitly deferred.
+- Required next evidence: exact `git rev-parse HEAD` from the local test checkout. If it matches main, capture the full test output and inspect the exact local compiled source.
+- No local Go tests or gofmt were run here. CI ignored.
+
 ## 2026-12-28 — P10-3940v/w: narrow outer-row materialization failure
 
 - The reported output did not contain the `record field %q` wrapper added in P10-3940u. Therefore the failure is not currently localized to a specific lazy thunk; it occurs earlier in `fieldsWithContextCommitCallbackResults`, either at the evaluation-context check, embedded-document delegation, or the record-kind guard.
