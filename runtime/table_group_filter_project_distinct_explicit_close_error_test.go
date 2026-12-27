@@ -628,6 +628,9 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 	// post-Close state alone cannot show which one-shot handoff was missing.
 	t.Logf("after Next failure, before first Close: source Next=%d Close=%d iterator=%#v", source.nextCalls, source.closeCalls, iterator)
 	if outer, ok := iterator.(*validatingTableIterator); ok {
+		if !outer.closeAttemptedFromNext || !outer.skipChildCloseOnce {
+			t.Fatalf("root validator lost deferred fused Next-owned Close handoff: closeAttemptedFromNext=%t skipChildCloseOnce=%t fusedPublished=%t", outer.closeAttemptedFromNext, outer.skipChildCloseOnce, outer.fusedCloseHandoffPublished)
+		}
 		switch fused := outer.inner.(type) {
 		case *filterThenProjectDistinctTableIterator:
 			if !fused.skipChildCloseOnce {
