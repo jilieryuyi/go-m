@@ -296,7 +296,16 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		} else {
 			row, ok, nextErr = iterator.Next(context)
 		}
-		if nextErr != nil { return nil, nextErr }
+		if nextErr != nil {
+			// EOF cleanup is performed by the validating source iterator while
+			// advancing Next. Preserve the source-Close context when that cleanup
+			// panic is recovered at the iterator boundary, just as for the
+			// explicit final Close below.
+			if isTableIteratorClosePanic(nextErr) {
+				return nil, fmt.Errorf("Table.GroupIncremental source iterator close: %w", nextErr)
+			}
+			return nil, nextErr
+		}
 		// A source may cancel the consumer while returning either a row or EOF.
 		// This eager operator aborts the invocation rather than publishing a
 		// partial result; check immediately after the source callback boundary.
