@@ -1536,6 +1536,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	var childCleanupErr error
 	priorPendingChildErr := it.pendingChildErr
 	priorPendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
+	priorCompletedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.inner)
 	if it.candidateEquality != nil {
 		equalityCleanupErr = it.candidateEquality.Close()
 		// Equality can complete one nested cursor with a durable diagnostic
@@ -1701,7 +1702,11 @@ func (it *localGroupStreamingIterator) Close() error {
 				// Completed child Close history is durable independently of this
 				// pending ownership handoff. Cache it separately so a later retry
 				// can clear the attempt without replaying transient leaf failures.
-				completedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.inner)
+				// Only history completed before this Close attempt is durable.
+				// Some wrappers update their completed channel while a Close is
+				// still pending; reading it after the callback would promote this
+				// attempt's transient failure into permanent parent history.
+				completedChildDiagnostic := priorCompletedChildDiagnostic
 				// A composed child may have copied its in-flight Close failure
 				// into the completed view while publishing this handoff. Keep
 				// only diagnostics independent of the retryable attempt; the
