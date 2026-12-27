@@ -1686,3 +1686,16 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run Runtime tests and `go test ./... -json -timeout=300s` locally; inspect remaining failures and update this plan. Ignore CI.
 - Progress: 6/7 checkpoints (86%). Production classification fix and a direct regression assertion are committed; runtime verification is not available in this execution.
 - Production commit: `ef5b000294d7a1367c299df443c132a5960b85e9`; regression commit: `23224c11d0b261ef9a698dd8e29643b3f0676a7d`.
+
+
+### P10-3867 — Complete Group reservation cleanup and preserve nested source Close diagnostics (2026-12-27)
+
+- [x] Reconciled the three newly reported failures against current main sources rather than treating the entire result as stale.
+- [x] Corrected `TestGroupClearActiveGroupRetainsReservationAfterRefundFailure` to assert `terminalReservationErr`, the dedicated cleanup channel used by `clearActiveGroup`; added an assertion that `terminalErr` remains nil.
+- [x] Fixed the LocalGroup `Next` boundary: when a completed group has a deferred reservation refund failure, the next demand now attempts LocalGroup Close once before returning the retained-resource diagnostic. This prevents the cleanup-only early return from leaving the upstream iterator open.
+- [x] Fixed the completed-descendant handoff path in LocalGroup Close: when a child already attempted Next-owned Close and cleanup is complete, capture its concrete pending Close diagnostic before detaching the child.
+- [ ] Run gofmt and the three reported focused regressions on the exact main commit.
+- [ ] Run adjacent Group reservation retry and fused EOF/Close retry regressions, then Runtime and full repository tests. Ignore CI.
+- Progress: 4/6 checkpoints (67%). Source and regression changes are committed; local Go execution remains outstanding.
+- Production commit: `61c682aa8540ad5307636becbea2a9a0a35f939b`.
+- Regression assertion commit: `6e1c0965aad35df07c452a0fc8f33851a1b53732`.
