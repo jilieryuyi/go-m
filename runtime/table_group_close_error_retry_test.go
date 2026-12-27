@@ -70,12 +70,10 @@ func TestGroupCloseRetainsEarlierDiagnosticWhenRetryCompletesWithError(t *testin
 	cases := []struct {
 		name string
 		iterator TableRowIterator
-		inner func() TableRowIterator
 	}{
 		{
 			name: "lazy",
 			iterator: &groupLazyIterator{inner: &p1985RetryingCloseIterator{failures: 2, pendingCalls: 1, callCauses: []error{first, second}}},
-			inner: func() TableRowIterator { return nil },
 		},
 		{
 			name: "local streaming",
