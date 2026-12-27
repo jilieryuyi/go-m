@@ -176,9 +176,16 @@ func TestLocalGroupSourceRowRefundFailureRetriesBeforeCandidateAdvance(t *testin
 		columns: []TableColumn{{Name: "key", TypeName: "text"}},
 		normalizeRows: true,
 	}
+	groupReservation := newRetainedByteReservation(ctx)
+	if err := groupReservation.Reserve(24); err != nil {
+		t.Fatalf("reserve Group candidate checkpoint: %v", err)
+	}
 	group := &localGroupStreamingIterator{
-		inner: child,
-		keys: []string{"key"},
+		inner:               child,
+		keys:                []string{"key"},
+		retainedReservation: groupReservation,
+		candidateCharged:    true,
+		resourceContext:     ctx,
 	}
 
 	if err := group.pullCandidate(ctx); err != nil {
@@ -197,6 +204,9 @@ func TestLocalGroupSourceRowRefundFailureRetriesBeforeCandidateAdvance(t *testin
 	// schema-index reservations cannot mask the published-row refund failure.
 	// Restore this exact balance after asserting that the token stayed attached.
 	balanceBeforeRefund := ctx.BytesConsumed()
+	if balanceBeforeRefund <= groupReservation.Bytes() {
+		t.Fatalf("unexpected aggregate balance=%d, Group checkpoint=%d", balanceBeforeRefund, groupReservation.Bytes())
+	}
 	if !ctx.releaseBytes(balanceBeforeRefund) {
 		t.Fatal("failed to inject child published-row ledger mismatch")
 	}
