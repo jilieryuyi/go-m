@@ -2,7 +2,6 @@ package runtime
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 )
@@ -155,10 +154,10 @@ func TestGroupFilterProjectDistinctRetriesTransientSourceClose(t *testing.T) {
 	if !groupOK {
 		t.Fatalf("fused child type=%T, want *localGroupStreamingIterator", fused.inner)
 	}
-	logCleanupOwners := func(boundary string, err error) {
+	logCleanupOwners := func(boundary string, attempt int, err error) {
 		sourceValidator, sourceValidatorOK := group.inner.(*validatingTableIterator)
-		t.Logf("%s: source Next=%d Close=%d err=%v root(skip=%t fusedPublished=%t pending=%v) fused(skip=%t pending=%v) group(nextClose=%t pending=%v) sourceValidator(ok=%t closed=%t nextClose=%t skip=%t pending=%v closeErr=%v)",
-			boundary, source.nextCalls, source.closeCalls, err,
+		t.Logf("%s explicit Close attempt %d: source Next=%d Close=%d err=%v root(skip=%t fusedPublished=%t pending=%v) fused(skip=%t pending=%v) group(nextClose=%t pending=%v) sourceValidator(ok=%t closed=%t nextClose=%t skip=%t pending=%v closeErr=%v)",
+			boundary, attempt, source.nextCalls, source.closeCalls, err,
 			root.skipChildCloseOnce, root.fusedCloseHandoffPublished, root.pendingChildErr,
 			fused.skipChildCloseOnce, fused.pendingChildErr,
 			group.closeAttemptedFromNext, group.pendingChildErr,
@@ -299,9 +298,9 @@ func TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures(t *t
 		)
 	}
 	for attempt := 1; attempt <= 2; attempt++ {
-		logCleanupOwners(fmt.Sprintf("before explicit Close attempt %d", attempt), nil)
+		logCleanupOwners("before", attempt, nil)
 		err := iterator.Close()
-		logCleanupOwners(fmt.Sprintf("after explicit Close attempt %d", attempt), err)
+		logCleanupOwners("after", attempt, err)
 		if err == nil || !strings.Contains(err.Error(), "P10-2324 pipeline source cleanup remains pending") {
 			t.Fatalf("Close attempt %d=%v, want pending source cleanup error", attempt, err)
 		}
