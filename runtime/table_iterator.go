@@ -4341,6 +4341,12 @@ func (it *validatingTableIterator) Close() error {
 			// the full handoff would erase the stable leaf cause when the refund
 			// succeeds on this retry.
 			it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPendingAttemptDiagnostic)
+			// The validator may have copied its own published handoff into
+			// closeErr when the child was still pending. Once the child detaches,
+			// that handoff is resolved just like the descendant attempt snapshot.
+			// Retire the validator-owned pending channel too; durable child Close
+			// history is restored from priorCompletedChildDiagnostic below.
+			it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPendingChildErr)
 			it.closeErr = removeTableIteratorCleanupStateProbeError(it.closeErr)
 			// Some composed owners detach their leaf after the first Close
 			// while retaining its permanent diagnostic in a completed-history
