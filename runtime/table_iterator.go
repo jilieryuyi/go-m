@@ -2478,6 +2478,11 @@ func (it *validatingTableIterator) Close() error {
 		// Close is itself a retry boundary and would otherwise advance the
 		// source a second time in this same caller operation.
 		it.skipChildCloseOnce = false
+		// Consume the LocalGroup semantic handoff at this public validator
+		// boundary as well. Leaving it for the fused child would make the
+		// next caller Close consume a second one-shot boundary instead of
+		// reaching the retained source Close retry.
+		consumeLocalGroupNextCloseHandoff(it.inner)
 		diagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 		if pending || stateErr != nil {
