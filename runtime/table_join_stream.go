@@ -2286,7 +2286,13 @@ func (it *streamJoinIterator) Close() error {
 		// the completed channel as a whole instead of trying to subtract the
 		// terminal aggregate (which is a superset of closeErr and cannot match
 		// any individual joined cause reliably).
-		it.closeErr = nil
+		// The terminal aggregate may include completed left-child Close
+		// history as well as the terminal read error. Retire the terminal
+		// aggregate, but keep the independently completed child diagnostic:
+		// a later reservation retry must not erase a stable source Close cause.
+		it.closeErr = removeTableIteratorCloseCause(
+			priorLeftCompletedDiagnostic, it.terminalErr,
+		)
 		// A child handoff may retain the already-reported terminal cause
 		// inside joinCleanupOnlyError. That wrapper is an explicit cleanup
 		// classification boundary, so filter its payload rather than keeping
