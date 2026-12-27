@@ -1044,3 +1044,10 @@ P10-3888 retry-reporting refinement: source-coupled refund history must be repor
 - A second recovery route exists besides explicit Close: clearActiveGroup can complete a previously failed refund and move its published terminal error into reservation history. That shared transition previously omitted the durable closed-Next history marker.
 - Set the marker in completeGroupReservationRefund so both in-place and Close-driven recovery retain the same completed-group diagnostic ownership.
 - Static review only; local Go tests remain pending. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3895: Exact-main refund diagnostic reconciliation
+
+- Confirmed current main baseline `4cd59304`; inspected LocalGroup completed-group refund recovery, explicit Close retry, closed-Next snapshot caching, and the three reported regression tests.
+- Recorded the next investigation as an exact-checkout reproduction task. The report alone does not establish which durable provenance flag or cache transition is wrong; avoid speculative state-machine changes.
+- Tests have not been executed in this integration session. CI ignored; no pass claimed.
