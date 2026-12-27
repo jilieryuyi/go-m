@@ -3512,6 +3512,12 @@ func (it *validatingTableIterator) Close() error {
 	closeTerminalErr := it.terminalErr
 	if it.terminalErrReportedToClose {
 		closeTerminalErr = nil
+		// The operation failure was already returned by Next and surfaced
+		// by the first Close handoff. A later Close is solely a cleanup retry:
+		// do not replay the read failure from a descendant's completed-history
+		// cache after that retry successfully detaches the child.
+		it.closeErr = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
+		it.pendingChildErr = removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr)
 	}
 	aggregate := aggregateTableIteratorClosedResult(
 		closeTerminalErr,
