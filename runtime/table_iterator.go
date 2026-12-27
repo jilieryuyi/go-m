@@ -1138,6 +1138,10 @@ func tableIteratorPendingAttemptOnlyDiagnostic(attempt error, child TableRowIter
 	// Cleanup-state probe panics are synthetic observations made by the
 	// parent boundary. They are never a child Close failure and must not be
 	// copied into another owner's retry snapshot.
+	// Preserve the cleanup-only classification while filtering the probe
+	// cause from the aggregate. The generic remover intentionally will not
+	// split contextual multi-error wrappers.
+	attempt = removeTableIteratorCloseCauseFromCleanupOnly(attempt, errTableIteratorCleanupStateProbePanicked)
 	attempt = removeTableIteratorCloseCause(attempt, errTableIteratorCleanupStateProbePanicked)
 	return tableIteratorPendingAttemptExcludingDiagnostic(attempt, tableIteratorCompletedCloseDiagnostic(child))
 }
