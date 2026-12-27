@@ -5319,3 +5319,11 @@ Expand → Unpivot → Combine now logs live reservation owner chains around eve
 - This is diagnostic coverage only. The reported EOF retained-byte issue is not marked fixed; local Go execution remains unavailable in this session. No test pass is claimed. CI ignored.
 - See `docs/DEVELOPMENT_PLAN.md` for the remaining owner-attribution and validation checkpoints.
 - Test diagnostic commit: `554958d5a08b823a509243da6874f50f0aef54fa`; plan update: `ccc6e57e936ea6b9bd669c8a1a92c8ac6268d4ef`.
+
+
+## 2026-12-27 — P10-3938 reservation refund tracing
+
+- Latest supplied run confirms the Join Close residue is the 128-byte left Validator schema-index reservation. Current `validatingTableIterator.Close` explicitly attempts that token's Release, so the next diagnostic must establish whether Close traversal reaches that validator and whether Release is observed for the exact token.
+- Added a reservation-release observer to the existing Join/Filter/Project/Distinct comparer-failure regression. It captures token pointer, EvaluationContext owner, requested refund, before/after aggregate balance, and errors. This is diagnostic-only; no production behavior was changed.
+- Expand/Unpivot/Combine still retains 1312 bytes at EOF versus the 96-byte table schema baseline. The latest owner trace alone does not identify the residual token(s); correlate release observations with live owner snapshots before fixing.
+- No local Go/gofmt execution or test pass is claimed. CI ignored. Diagnostic commit: `46959596c1f07d3abdca974c086eae6ded6efbe7`; plan update: `95b4a116f6126f9a89642fef7bc117af0b0a3290`.
