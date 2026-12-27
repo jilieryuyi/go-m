@@ -5665,3 +5665,15 @@ P10-3888 one-shot reporting refinement:
 - [ ] Join → Distinct → Group still needs a layer-by-layer trace of pending vs completed diagnostics. The prior validator-level reconciliation alone did not clear the reported output; do not add another broad error filter until the exact owner retaining `closeFailure` and the probe panic is identified.
 - Status: LocalGroup source-recovery classification refined; reservation diagnostics made more actionable. Group accounting and composed Join diagnostic failures remain open. P10-3938 remains 7/8 (88%).
 - Validation: source inspection and GitHub commits only. No Go compiler, gofmt, targeted tests, race, or vet ran. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3938: preserve Next-published candidate-key refund history
+
+- [x] Trace `TestLocalGroupCandidateKeyCloseRetriesAfterRefundFailure`: its first failed refund is published by `releaseCandidateKeyReservation` during Next, before the subsequent Close can classify the failure against the source's Close outcome. The earlier source-detach cleanup rule therefore incorrectly cleared the recovery marker for this distinct Next-owned failure.
+- [x] Record candidate-key refund failure in the reservation recovery channel at the point it is returned to the Next caller: set `reservationReleaseEverFailed`, `reservationRecoveryDiagnosticRequired`, and append the concrete cleanup diagnostic to `reservationReleaseHistoryErr`.
+- [x] Snapshot the recovery marker at Close entry and clear it after source detachment only when it was not already published by an earlier Next attempt. When the exact token is later released and all owners detach, return the stable historical cleanup diagnostic to the direct caller.
+- [ ] Re-run `TestLocalGroupCandidateKeyCloseRetriesAfterRefundFailure` and the adjacent LocalGroup source-close/refund classification tests. Confirm same-boundary source cleanup still does not create a new durable direct-Close history, while a previously published candidate-key refund remains visible after repair.
+- [ ] Re-run the Group nested Equality/reservation regression against exact HEAD. Its supplied error text lacks the new `balance=..., release=...` suffix added in commit `1114c0e`; verify the tested checkout includes that commit and determine whether the failing path is a different refund method before changing accounting.
+- [ ] Re-run Join → Distinct → Group probe-panic regression. Current shared close helper filters prior attempt/probe state at ownership completion; no additional broad filter is justified without an exact-HEAD trace showing which wrapper retains the stale cause.
+- Status: candidate-key historical diagnostic correction committed; Group balance and composed Join diagnostic still unverified/open. P10-3938 remains 7/8 (88%).
+- Validation: source inspection and GitHub commit only. No gofmt, compiler, targeted Go tests, race, or vet ran. CI ignored; no test pass claimed.
