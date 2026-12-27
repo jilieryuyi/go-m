@@ -1,3 +1,25 @@
+## Continuation checkpoint — 2026-12-27 (Join completed-child diagnostic propagation)
+
+- [x] Re-check the Join → Distinct → Group refund-retry regression against the current `streamJoinIterator` implementation and the parent diagnostic hooks.
+- [x] Identify the missing diagnostic channel: `streamJoinIterator.closeErr` stores completed child Close diagnostics, but `tableIteratorPendingCloseDiagnostic` omitted it. The attempt-only hook correctly excludes `closeErr`, so the parent can preserve completed leaf diagnostics without preserving stale retry-attempt errors.
+- [x] Expose Join's durable `closeErr` through `tableIteratorPendingCloseDiagnostic`, separately from `closeCleanupErr` and `pendingChildErr`. This keeps the prior attempt snapshot removable while retaining a stable completed leaf Close diagnostic after reservation recovery.
+- [x] Keep the fix in the existing `runtime/table_iterator.go` implementation and rely on the existing `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` regression in `runtime/table_join_distinct_group_cancel_retry_test.go`; no new test file or weakened assertion.
+- [ ] Run gofmt and the three original focused regressions locally; run adjacent Join/Distinct/Group cleanup tests.
+- [ ] Run `go test ./runtime` and full local `go test ./... -json -timeout=300s`. CI remains excluded.
+- Progress: 3/5 checkpoints (60%) for this propagation follow-up; runtime changes are committed, local test verification remains pending.
+- Implementation commit: `d997fbabb103aa32235af5be91b0e3811bead053`.
+
+### P10-3924 — Propagate completed Join child diagnostics through parent handoff (2026-12-27)
+
+- [x] Confirm that Join's durable child diagnostic cache was not visible to enclosing LocalGroup when Join remained pending on an independent reservation refund.
+- [x] Include `streamJoinIterator.closeErr` in the durable pending-close diagnostic snapshot, while keeping it excluded from the attempt-only snapshot.
+- [ ] Verify that the original Join-Distinct-Group regression now returns the stable leaf diagnostic after refund recovery.
+- [ ] Verify the cleanup-state probe panic regression still drops the resolved first-attempt error and transient probe diagnostic.
+- [ ] Verify the direct Group child retry regression still reports only the completing retry diagnostic.
+- [ ] Run focused, runtime-package, and full repository local tests; CI is not an acceptance signal.
+- Progress: 2/6 checkpoints (33%); source-level fix committed, runtime verification pending.
+- Implementation commit: `d997fbabb103aa32235af5be91b0e3811bead053`.
+
 ## Continuation checkpoint — 2026-12-27 (LocalGroup completed-retry reconciliation)
 
 - [x] Re-read the three retained failures against the current main source and existing colocated regression tests.
