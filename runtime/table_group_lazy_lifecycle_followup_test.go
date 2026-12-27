@@ -1269,6 +1269,9 @@ func TestLocalGroupExplicitCloseRefundRecoveryIsReportedOnce(t *testing.T) {
 	if iterator.inner != child || iterator.retainedReservation != reservation {
 		t.Fatal("first Close lost independently retryable child or reservation ownership")
 	}
+	if iterator.reservationDirectCloseHistoryRequired {
+		t.Fatal("refund overlapping a retained child was incorrectly classified as standalone direct-Close history")
+	}
 	if err := ctx.consumeBytes(32); err != nil {
 		t.Fatalf("restore reservation ledger: %v", err)
 	}
