@@ -917,6 +917,11 @@ func TestGroupCloseRetriesNestedEqualityAndGroupReservationIndependently(t *test
 		groupReleaseEvents = append(groupReleaseEvents, event)
 	})
 	defer restoreReleaseObserver()
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("Group reservation lifecycle events: %+v", groupReleaseEvents)
+		}
+	})
 	groupReservation := newRetainedByteReservation(groupContext)
 	if err := groupReservation.Reserve(64); err != nil {
 		t.Fatalf("reserve Group bytes: %v", err)
