@@ -589,6 +589,8 @@ type localGroupStreamingIterator struct {
 	// moved to reservationReleaseHistoryErr for parent diagnostic hooks; it is
 	// no longer a terminal Next/ordinary Close error. The latter is attempt-local.
 	terminalReservationErrFromGroupCompletion bool
+	// Final EOF refunds are reported by Next and must not be replayed by direct Close.
+	terminalReservationErrFromFinalGroupCompletion bool
 	pendingChildErr error
 	reservationReleaseErr error
 	reservationReleaseHistoryErr error
@@ -597,8 +599,7 @@ type localGroupStreamingIterator struct {
 	// caller-owned Close refund from a refund failure first encountered while
 	// Next is publishing EOF. Only the former is replayed by a successful
 	// explicit Close retry; Next-owned recovery remains attempt-local.
-	reservationReleaseFailedDuringExplicitClose bool
-	reservationRecoveryDiagnosticRequired bool
+	reservationReleaseFailedDuringExplicitClose bool	reservationRecoveryDiagnosticRequired bool
 	// Equality-only retries must not promote an unrelated recovered refund
 	// into the generic LocalGroup close diagnostic. The reservation-specific
 	// parent hook still exposes it so cached parent errors can be filtered.
@@ -853,6 +854,7 @@ func (it *localGroupStreamingIterator) clearActiveGroup() {
 		if err := it.retainedReservation.Release(); err != nil {
 			it.terminalReservationErr = errors.Join(it.terminalReservationErr, fmt.Errorf("%w: final group reservation release: %w", ErrTableRetainedResourceCleanup, err))
 			it.terminalReservationErrFromGroupCompletion = true
+			it.terminalReservationErrFromFinalGroupCompletion = true
 		} else {
 			it.retainedReservation = nil
 		}
@@ -1197,8 +1199,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// EOF is already known: release the source before returning the final
 		// group. A close failure is reported on the following Next/Close so the
 		// successfully computed final row is not lost.
-		it.closeCallFromNext = true
-		_ = it.Close()
+		it.closeCallFromNext = true		_ = it.Close()
 		it.closeAttemptedFromNext = true
 	}
 	return result, true, nil
@@ -1532,9 +1533,15 @@ func (it *localGroupStreamingIterator) Close() error {
 	var recoveredReservationErr error
 	if it.reservationRecoveryDiagnosticRequired &&
 		(it.completedEqualityCloseDiagnostic ||
-			it.terminalReservationErrFromGroupCompletion ||
+			(it.terminalReservationErrFromGroupCompletion && !it.terminalReservationErrFromFinalGroupCompletion) ||
 			it.reservationReleaseFailedDuringExplicitClose) {
 		recoveredReservationErr = it.recoveredReservationReleaseDiagnostic()
+	}
+	// A caller-owned refund failure is replayed once, on the first Close that
+	// successfully repairs it. Keep the separate history hook for parent
+	// reconciliation, but do not replay the same recovered marker forever.
+	if recoveredReservationErr != nil && it.reservationReleaseFailedDuringExplicitClose {
+		it.reservationReleaseFailedDuringExplicitClose = false
 	}
 	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr, recoveredReservationErr)
 }
