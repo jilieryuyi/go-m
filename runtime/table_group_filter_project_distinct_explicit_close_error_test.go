@@ -734,6 +734,27 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 }
 
 
+func TestValidatingIteratorPendingCloseAttemptRetainsRetryableCloseError(t *testing.T) {
+	retryFailure := errors.New("validator child Close remains retryable")
+	completedFailure := errors.New("validator child completed Close history")
+	child := &localGroupStreamingIterator{closeErr: completedFailure}
+	iterator := &validatingTableIterator{
+		inner:    child,
+		closeErr: errors.Join(retryFailure, completedFailure),
+	}
+
+	pending := tableIteratorPendingCloseAttemptDiagnostic(iterator)
+	if !errors.Is(pending, retryFailure) {
+		t.Fatalf("pending Close attempt=%v, want retryable Close failure", pending)
+	}
+	if errors.Is(pending, completedFailure) {
+		t.Fatalf("pending Close attempt=%v, unexpectedly includes completed child history", pending)
+	}
+	if completed := tableIteratorCompletedCloseDiagnostic(iterator); !errors.Is(completed, completedFailure) {
+		t.Fatalf("completed Close diagnostic=%v, want independent completed child history", completed)
+	}
+}
+
 type p103800NilClosePendingSource struct {
 	closeCalls int
 	pending    bool
