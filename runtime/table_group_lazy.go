@@ -1193,10 +1193,10 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 	return result, true, nil
 }
 
-// recoveredReservationReleaseDiagnostic identifies the reservation failure
-// that remains visible to direct callers after a successful retry. Parent
-// iterators use the reservation-specific hook to remove only this recovered
-// cause from their cached Close history after detaching the child.
+// recoveredReservationReleaseDiagnostic identifies a reservation failure
+// that has been repaired but remains useful to parent owners reconciling
+// cached Close history after detaching this child. It is not a current
+// Close-attempt failure and is never returned directly by Close().
 var errLocalGroupReservationReleaseRecovered = fmt.Errorf(
 	"%w: %w",
 	ErrTableRetainedResourceCleanup,
@@ -1357,18 +1357,17 @@ func (it *localGroupStreamingIterator) Close() error {
 	if it.retainedReservation != nil {
 		if err := it.retainedReservation.Release(); err == nil {
 			// A refund failure recorded while publishing a completed group is
-			// durable history for direct Close callers even when this retry
-			// repairs the token. A failure first encountered by Close itself is
-			// attempt-local unless it was part of an independently pending child
-			// cleanup sequence.
+			// durable history for parent-cache reconciliation even when this
+			// retry repairs the token. A failure first encountered by Close itself
+			// is attempt-local unless it was part of an independently pending
+			// child cleanup sequence.
 			// Only a refund failure published while completing a group is
 			// durable across successful Close recovery. Explicit-Close refund
 			// failures remain scoped to the attempt that raised them.
 			if it.terminalReservationErrFromGroupCompletion {
 				// The completed group already reported this refund failure from
-				// Next. Preserve a stable recovery marker for direct Close callers
-				// and parent wrappers, while retaining the original terminal cause
-				// for the closed-Next API.
+				// Next. Preserve a stable recovery marker for parent wrappers while
+				// retaining the original terminal cause for the closed-Next API.
 				it.reservationRecoveryDiagnosticRequired = true
 				it.reservationReleaseHistoryErr = appendTableIteratorCloseError(
 					it.reservationReleaseHistoryErr, it.terminalReservationErr,
@@ -1386,8 +1385,8 @@ func (it *localGroupStreamingIterator) Close() error {
 		} else {
 			// A retained reservation remains owned and retryable after a failed
 			// release. Preserve the first cleanup diagnostic as completed history
-			// even if a later Close retry successfully returns the token: callers
-			// must be able to distinguish a clean first close from recovered cleanup.
+			// for closed-Next reporting and parent-cache reconciliation, even if a
+			// later Close retry successfully returns the token.
 			reservationCleanupErr = fmt.Errorf("%w: group retained reservation release: %w", ErrTableRetainedResourceCleanup, err)
 			// Keep the diagnostic for direct Close/closed-Next callers, but
 			// distinguish it from completed child diagnostics. A parent may
