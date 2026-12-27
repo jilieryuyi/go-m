@@ -15206,3 +15206,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] **P10-3944y / Re-run focused and broad runtime tests.** Run the two affected regressions plus go test ./runtime, then go test ./... -json -timeout=300s. CI ignored.
 - **Progress:** fresh failure evidence 2/2 (100%); Group parent-channel correction 0/1; FillUp composed terminal correction 0/1; focused and broad validation 0/1. Overall: 2/5 checkpoints (40%).
 - **Validation:** supplied full-suite run remains failing with 228 failures. The supplied FillUp output proves a repeated terminal/Close aggregate; the Group snapshot proves completed leaf history coexists with pending refund handoff. This GitHub editing session cannot execute Go tests or gofmt. No passing-test claim. CI ignored.
+
+
+### 2026-12-28 follow-up — prevent replay of a completed Next-published Close failure
+
+- [x] **P10-3944z / Trace FillUp's public terminal handoff.** FillUp reports its completed source Close failure from Next; its stable-terminal accessor intentionally excludes that completed cleanup cause. The outer validating iterator therefore uses its fallback terminal snapshot, but previously left the `terminalErrReportedToClose` marker unset.
+- [x] **P10-3950a / Mark the fallback terminal cause as already published.** When the validator has no stable child terminal cause and no child Close-attempt provenance, it now stores the returned error for closed-Next replay and marks it as already published. The existing Close aggregation path then filters that same cause from a later cleanup-only Close while retaining independent Close/retry failures.
+- [ ] **P10-3950b / Verify FillUp and neighboring terminal regressions.** Run `go test ./runtime -run '^(TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce|TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures)$' -count=1 -v` and inspect both full diagnostics.
+- [ ] **P10-3950c / Reconcile Group retry history if it still fails.** Use the complete post-retry snapshot and returned error to distinguish the completed leaf channel from the reservation-refund attempt channel; do not remove a shared sentinel from both channels indiscriminately.
+- [ ] **P10-3950d / Run broader regression.** Run `go test ./runtime` and `go test ./... -json -timeout=300s`. CI ignored.
+- **Progress:** FillUp trace and targeted source correction 2/2 (100%); focused verification 0/1; Group follow-up 0/1; broad validation 0/1. Overall: 2/5 checkpoints (40%).
+- **Validation:** Source change committed, but no Go tests were run in this GitHub editing session. The user's supplied full-suite run remains failing with 228 failures; no passing-test claim. CI ignored.
