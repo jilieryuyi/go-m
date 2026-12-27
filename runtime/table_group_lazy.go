@@ -840,6 +840,23 @@ func (it *localGroupStreamingIterator) activateCandidate(context *EvaluationCont
 	return nil
 }
 
+func (it *localGroupStreamingIterator) completeGroupReservationRelease() {
+	if it.terminalReservationErrFromGroupCompletion {
+		// A retry may complete from clearActiveGroup itself, without passing
+		// through Close. Preserve the published failure for parent reconciliation
+		// before retiring the completed-group provenance and pending diagnostic.
+		it.reservationRecoveryDiagnosticRequired = true
+		it.reservationReleaseHistoryErr = appendTableIteratorCloseError(
+			it.reservationReleaseHistoryErr, it.terminalReservationErr,
+		)
+	}
+	it.terminalReservationErr = nil
+	it.terminalReservationErrFromGroupCompletion = false
+	it.terminalReservationErrFromFinalGroupCompletion = false
+	it.reservationReleaseErr = nil
+	it.retainedReservation = nil
+}
+
 func (it *localGroupStreamingIterator) clearActiveGroup() {
 	// The completed group's rows are no longer retained once its result has
 	// been published. A charged lookahead candidate and its key vector belong
@@ -853,7 +870,7 @@ func (it *localGroupStreamingIterator) clearActiveGroup() {
 			it.terminalReservationErrFromGroupCompletion = true
 			it.terminalReservationErrFromFinalGroupCompletion = true
 		} else {
-			it.retainedReservation = nil
+			it.completeGroupReservationRelease()
 		}
 	} else if it.retainedReservation != nil && (len(it.activeRows) > 0 || it.activeKeyBytes > 0) {
 		released, cleanupErr := tableRetainedRowBytes(len(it.activeRows))
@@ -866,7 +883,7 @@ func (it *localGroupStreamingIterator) clearActiveGroup() {
 		if cleanupErr == nil && it.retainedReservation.Bytes() == 0 {
 			cleanupErr = it.retainedReservation.Release()
 			if cleanupErr == nil {
-				it.retainedReservation = nil
+				it.completeGroupReservationRelease()
 			}
 		}
 		if cleanupErr != nil {
