@@ -2508,7 +2508,15 @@ func (it *validatingTableIterator) Close() error {
 		if fusedCleanupOnlyEOF {
 			child.skipChildCloseOnce = false
 			consumeLocalGroupNextCloseHandoff(child.inner)
-			clearTableIteratorCloseAttemptedFromNext(child.inner)
+			// A nested validating iterator owns a distinct public Close
+			// boundary. Preserve its Next-triggered skip marker here so this
+			// first caller Close surfaces the nested diagnostic; the following
+			// caller Close clears the full chain and reaches the leaf retry.
+			// Non-nested fused pipelines (notably LocalGroup) still advance
+			// their retained cleanup attempt at this boundary.
+			if _, nestedValidator := child.inner.(*validatingTableIterator); !nestedValidator {
+				clearTableIteratorCloseAttemptedFromNext(child.inner)
+			}
 		}
 		fusedCloseHandoff = fusedCleanupOnlyEOF || child.skipChildCloseOnce
 	case *filterProjectDistinctTableIterator:
@@ -2524,7 +2532,15 @@ func (it *validatingTableIterator) Close() error {
 		if fusedCleanupOnlyEOF {
 			child.skipChildCloseOnce = false
 			consumeLocalGroupNextCloseHandoff(child.inner)
-			clearTableIteratorCloseAttemptedFromNext(child.inner)
+			// A nested validating iterator owns a distinct public Close
+			// boundary. Preserve its Next-triggered skip marker here so this
+			// first caller Close surfaces the nested diagnostic; the following
+			// caller Close clears the full chain and reaches the leaf retry.
+			// Non-nested fused pipelines (notably LocalGroup) still advance
+			// their retained cleanup attempt at this boundary.
+			if _, nestedValidator := child.inner.(*validatingTableIterator); !nestedValidator {
+				clearTableIteratorCloseAttemptedFromNext(child.inner)
+			}
 		}
 		fusedCloseHandoff = fusedCleanupOnlyEOF || child.skipChildCloseOnce
 	}
