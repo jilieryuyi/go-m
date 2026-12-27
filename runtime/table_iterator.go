@@ -1165,10 +1165,10 @@ func removeTableIteratorCleanupStateProbeError(result error) error {
 		if filtered == nil {
 			return nil
 		}
-		// Keep a contextual wrapper intact if its child also contains an
-		// independent cause. The probe is removable only when it is the
-		// wrapper's sole underlying diagnostic.
-		return result
+		// Rebuild from the filtered child so a probe nested beside an
+		// independent joined cause is removed without losing that cause.
+		// Context-only wrapper text is intentionally not retained here.
+		return filtered
 	}
 	if errors.Is(result, errTableIteratorCleanupStateProbePanicked) {
 		return nil
