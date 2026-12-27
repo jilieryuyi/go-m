@@ -1,3 +1,11 @@
+# 2026-12-27 continuation — remove extra ExpandTableColumn brace
+
+- [x] **P10-3938j / Correct the Next function's trailing brace count** — The latest compiler error at line 416 was caused by an extra closing brace immediately after the `for` loop and `expandTableColumnIterator.Next` function. Removed only the surplus brace; retained the loop and function closures. Commit: `9978c5f59ce599f0c49b09a90ec5942285430046`.
+- [ ] **Verification pending** — Run `gofmt -w runtime/table_expand_table_column.go`, then `go test ./runtime -run 'ExpandTableColumn' -count=1` and `go test ./... -json -timeout=300s`. This session cannot execute local Go tooling; no pass is claimed.
+- CI remains ignored; no new test file was added.
+
+---
+
 # 2026-12-27 continuation — disambiguate retained nested row local
 
 - [x] **P10-3938i / Remove the remaining ExpandTableColumn short-declaration collision** — The repeated compiler diagnostic at line 205 identifies the second `nestedRow :=` as colliding with the earlier `nestedRow` declaration in the enclosing control-flow scope. Renamed the retained pending-row snapshot to `retainedNestedRow` and updated its deferred restoration and field-access references. This directly removes the duplicate identifier instead of relying on further brace reshuffling. Commit: `bc264e2bfb9f65d9107171a7102c214ef50a6a3d`.
