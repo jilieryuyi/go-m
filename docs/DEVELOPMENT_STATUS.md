@@ -1905,3 +1905,13 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - Commits: implementation `c4a3721d90fa8fec2a3407539ad91033c0081408`; regression `1c1128032daa18d1078fea3017bb0c9a9e6158eb`.
 - **Validation pending:** no local Go test, gofmt, race, or vet execution is available in this session. Focused exact-HEAD test and broader suite remain required. No pass claimed; CI ignored.
 - P10-3974 implementation 1/1 and regression update 1/1 committed; execution validation 0/1. P10-3973 remains separately unverified. Overall project estimate unchanged at 43–53% (central 48%, low confidence).
+
+
+## 2026-12-28 — P10-3975: preserve LocalGroup Close cause across fused handoff
+
+- The reported P10-2327 run showed the source read failure correctly present in the first Next result, but first explicit Close exposed only the generic retained-resource marker. The fused handoff diagnostics showed LocalGroup.terminalErr was a joined read+cleanup aggregate while completedChildCloseErr independently retained the concrete cleanup cause.
+- Fixed `validatingTableIterator.finish` to subtract LocalGroup's independently retained cleanup channels from its terminal aggregate before merging the remaining operation-only cause. The cleanup aggregate remains in the independent Close channel, so removing the read cause no longer erases the source Close failure.
+- Reuses the existing `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`, which checks first Close reports the concrete cleanup failure without replaying the read error and the next Close succeeds with Next=1/Close=2. No new test file.
+- Commit: `c22c4037fceb4f73f013ac981feffb0e92732dea`.
+- **Validation pending:** no local Go tests, gofmt, race, or vet executed. Focused test and full suite still required. Commit is not marked verified; CI ignored.
+- Overall project estimate unchanged at 43–53% (central 48%, low confidence).
