@@ -1,3 +1,13 @@
+# 2026-12-27 continuation — FillUp terminal Close history and Group handoff still open
+
+- FillUp regression: `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce` reports that outer Join.Close replays the already-reported FillUp source Close error. Updated `fillUpTableIterator.Close`: once `terminalErr` exists, clear the durable `closeErr` history after capturing the current attempt's retry errors. The terminal Next result remains the source of truth for the completed diagnostic; only still-pending cleanup errors are returned by later Close. Commit: `f6f8624cb8335b93e0fc98f886fe786ff31df4f2`. This is a static fix and still needs the focused test.
+- Group regression persists on the tested source: first explicit Close still loses the specific `P10-2327 pipeline cleanup remains pending` cause, replacing it with a generic retained-resource diagnostic. The previous `8d1dd57` filter alone was insufficient. Do not count P10-3938 complete; trace how the fused handoff diagnostic is normalized/deduplicated before the outer validator returns it. The current failure proves the test is running a source version containing the prior fix, but does not prove the new FillUp commit is included.
+- Join regression output remains truncated before the decisive post-retry owner snapshot. The shown pre-close ledger is 1266 bytes; need the complete tail after first Close and after retry, especially the final remaining owner list and exact owner balance. Do not change reservation transfer/release logic without that evidence.
+- Validation: no local Go tests or formatting tools executed in this session. Required next: run the FillUp and Group focused tests on current main, then the Join test and full `go test ./... -json -timeout=300s`. CI ignored.
+- P10-3938 remains 7/8 (88%); overall project estimate unchanged (43–53%, central 48%, low confidence).
+
+---
+
 # 2026-12-27 continuation — require exact-head rerun after Close-history fix
 
 - Current main HEAD at this checkpoint: `3d099c650a72e023a24e54c7b2deec537062469e`. It contains the Group validator Close-history filtering change from `8d1dd57efd8f3340f0f151548290b056c8b2e946`.
