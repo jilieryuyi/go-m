@@ -1,3 +1,13 @@
+#### P10-2327 — assert the terminal snapshot used by the Close retry fix (2026-12-28)
+
+- [x] Added a focused assertion to the existing regression in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`: after Next publishes the combined read+pending-cleanup error, the public validator must retain `terminalErrReportedToClose=true` and an operation-only `terminalErr` containing the source-read failure but not the cleanup marker.
+- [x] This directly guards the precondition used by commit `8eab2bf31a658dd392ca7e2eba970b89f5b63d98`; it does not relax retry, call-count, or idempotency assertions.
+- [x] Test assertion committed as `18fcb631ecc6704eb3744f41a878599d6d5d8770`.
+- [ ] Exact-HEAD execution remains unavailable from the GitHub file-editing session. Run the focused test, then runtime/full package tests locally; CI remains excluded.
+- **Progress:** regression precondition is now explicitly asserted; behavioral acceptance remains unverified pending local Go output.
+
+---
+
 #### P10-2327 — retain the reported terminal cause across detached-child Close retry (2026-12-28)
 
 - [x] Reconciled the main-branch regression and prior retry evidence: the expected ownership sequence is Next=1, first source Close=1, retry source Close=2; a prior focused trace showed the retry could still return the already-reported `P10-2327 pipeline source read failure` after the source retry ran.
