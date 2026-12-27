@@ -602,9 +602,10 @@ type localGroupStreamingIterator struct {
 	reservationReleaseHistoryErr error
 	reservationReleaseEverFailed  bool
 	reservationRecoveryDiagnosticRequired bool
-	// A reservation failure discovered by a direct Close (rather than a
-	// completed-group Next boundary) remains a stable direct-Close diagnostic
-	// after the token is recovered.
+	// A reservation failure discovered by a direct Close with no source or
+	// Equality cleanup owner remains a stable direct-Close diagnostic after
+	// the token is recovered. Refunds overlapping an attached owner instead
+	// remain attempt-local unless that owner is still pending after this call.
 	reservationDirectCloseHistoryRequired bool
 	// A refund failure concurrent with retained source cleanup remains a
 	// direct-Close history diagnostic after the source and reservation retry.
@@ -1372,6 +1373,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	var equalityCleanupErr error
 	var childCleanupErr error
 	priorPendingChildErr := it.pendingChildErr
+	equalityWasAttachedAtCloseStart := it.candidateEquality != nil
 	if it.candidateEquality != nil {
 		equalityCleanupErr = it.candidateEquality.Close()
 		// Equality can complete one nested cursor with a durable diagnostic
@@ -1585,6 +1587,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// source below, so deciding here would miss a completed child diagnostic
 	// that is discovered later in this same Close call.
 	if reservationCleanupErr != nil && !wasCloseCallFromNext &&
+		!sourceWasAttachedAtCloseStart && !equalityWasAttachedAtCloseStart &&
 		it.terminalReservationErr == nil && it.closeErr == nil &&
 		childCleanupErr == nil && it.candidateEquality == nil &&
 		!it.completedEqualityCloseDiagnostic {
@@ -1636,10 +1639,11 @@ func (it *localGroupStreamingIterator) Close() error {
 		recoveredSourceReservationErr = it.reservationReleaseHistoryErr
 	} else if reservationRecoveredThisAttempt &&
 		sourceWasAttachedAtCloseStart && sourceRefundHistoryAtCloseStart &&
-		it.retainedReservation == nil && (it.inner != nil || priorPendingChildErr != nil) {
-		// Report recovered source-coupled history when Source remains pending,
-		// or when this retry also resolves a child failure that was pending at
-		// the start of the boundary. Do not replay the resolved child cause.
+		it.retainedReservation == nil && it.inner != nil {
+		// Keep recovered source-coupled history in the direct Close result only
+		// while the source still owns unfinished cleanup. If this retry repairs
+		// both the reservation and the source/child chain, the refund history is
+		// parent-reconciliation metadata, not a failure of the successful retry.
 		recoveredSourceReservationErr = it.reservationReleaseHistoryErr
 	}
 	var recoveredDirectCloseErr error
