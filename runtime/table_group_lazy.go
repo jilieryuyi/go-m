@@ -1001,8 +1001,20 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 	// checkpoint again. Report it before attempting to transfer that checkpoint
 	// into a caller's context; otherwise an unrelated budget/cancellation error
 	// can mask the real terminal cause and postpone deterministic cleanup.
-	if it.terminalErr != nil || it.terminalReservationErr != nil {
-		return Value{}, false, errors.Join(it.terminalErr, it.terminalReservationErr)
+	if it.terminalReservationErr != nil {
+		// A completed group may have been published successfully even though
+		// releasing its retained reservation failed. The next demand reports
+		// that deferred cleanup failure and owns the first source Close attempt;
+		// otherwise the cleanup-only early return would leave the upstream
+		// iterator open indefinitely.
+		reservationErr := it.terminalReservationErr
+		it.closeCallFromNext = true
+		closeErr := it.Close()
+		it.closeAttemptedFromNext = true
+		return Value{}, false, joinTableIteratorCloseErrors(reservationErr, closeErr)
+	}
+	if it.terminalErr != nil {
+		return Value{}, false, it.terminalErr
 	}
 	// A canceled consumer cannot make progress. Check it before transferring
 	// the retained checkpoint so cancellation neither moves ownership to a
@@ -1349,6 +1361,10 @@ func (it *localGroupStreamingIterator) Close() error {
 				childDiagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
 				childCleanupErr = errors.Join(childCleanupErr, it.pendingChildErr, childDiagnostic, stateErr, tableIteratorDeferredCleanupError{})
 			} else {
+				// The descendant completed its Next-owned Close, so cleanup is
+				// no longer pending. Its concrete Close failure is nevertheless a
+				// durable diagnostic and must be captured before detaching it.
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, tableIteratorPendingCloseDiagnostic(it.inner))
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, removeTableIteratorCloseCause(it.terminalErr, tableIteratorStableTerminalError(it.inner)))
 				it.inner = nil
 				it.candidateSourceRowPendingRelease = false
