@@ -6574,3 +6574,11 @@ P10-3888 one-shot reporting refinement:
 
 - [x] Follow-up hardening: filter the pre-retry completed snapshot only against the retry-only portion of the pending diagnostic, and apply that same narrow exclusion when removing stale history from the parent cache. This prevents a previously completed leaf diagnostic from being classified as an attempt merely because a wrapper replayed it inside a mixed handoff.
 - [ ] Exact-HEAD validation remains outstanding; no test pass is claimed.
+
+
+## 2026-12-27 — P10-3938 continuation: accepted-owner first-row boundary
+
+- [x] Made the alias-rejection first-row path consume the explicit accepted-owner ledger segment for the current group, rather than indexing the group accumulator slice that also receives the rejected alias. Normal all-factory success still applies Add only after setup completes; Factory panic still exits before first-row callbacks; alias rejection applies Add only to the successfully claimed prefix.
+- [ ] Re-run the slice and channel cross-aggregation reuse tests plus the Factory-panic matrix test on exact HEAD to confirm the accepted-owner boundary. The reported output does not include the tested Git SHA, so it is not possible to establish whether it included the latest retry-diagnostic commits.
+- [ ] Re-run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` after the shared Close reconciliation changes. Local Go formatting and test execution remain unavailable in this GitHub editing session; no pass is claimed.
+- P10-3938 remains 7/8 (88%); final validation stays open.
