@@ -6810,3 +6810,10 @@ P10-3888 one-shot reporting refinement:
 - [ ] Verify the 300-byte FillUp regression now advances from the one-row publication to the EOF probe and closes its source once before reverse scratch admission fails.
 - [ ] Verify the Join/Distinct/Group retry continues to expose `errP10801SourceClose` after the refund succeeds, while all 1266 retained bytes are released.
 - Status: same-context adoption and completed-child snapshot preservation committed. Not locally tested; no test pass claimed. P10-3938 remains 7/8 (88%) pending verification.
+
+
+### 2026-12-27 compile-blocker follow-up — deferred row-release method
+
+- [x] Removed the duplicate `deferredTableIterator.releasePublishedRowReservation` declaration from `runtime/table_iterator.go`. The canonical implementation remains in `runtime/table_pipeline_fusion.go`, alongside the deferred iterator's other lifecycle methods. The forwarding `adoptPublishedRowReservation` implementation remains in `runtime/table_iterator.go`.
+- [ ] Re-run `go test ./... -json -timeout=300s` to verify compilation and resume the FillUp and Join/Distinct/Group regressions.
+- Status: duplicate declaration fix committed; compilation and tests not run locally. P10-3938 remains 7/8 (88%) pending test verification.
