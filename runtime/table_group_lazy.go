@@ -1829,12 +1829,14 @@ func (it *localGroupStreamingIterator) Close() error {
 					// it was captured before this Close mutates or detaches the
 					// child, and represents completed history rather than the
 					// retryable refund attempt.
+					// This accessor is specifically the completed-history
+					// channel, not the pending handoff. Do not subtract the
+					// pending attempt snapshot here: a mixed handoff can share
+					// the same leaf cause with the durable completed channel,
+					// and removing it would erase the stable source Close error.
 					completedChildDiagnostic = appendTableIteratorCloseError(
 						completedChildDiagnostic,
-						removeTableIteratorRetryAttemptCause(
-							priorCompletedChildDiagnostic,
-							priorPendingAttemptDiagnostic,
-						),
+						removeTableIteratorCleanupStateProbeError(priorCompletedChildDiagnostic),
 					)
 					// Keep the completed leaf channel independent from the
 					// attempt cache below. The latter is reconciled against the
