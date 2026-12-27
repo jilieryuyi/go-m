@@ -1615,6 +1615,9 @@ func (it *localGroupStreamingIterator) Close() error {
 	// attached until a later Close successfully finishes cleanup.
 	var equalityCleanupErr error
 	var childCleanupErr error
+	// Preserve a probe panic observed while deciding whether to retain the
+	// descendant handoff, even if a later probe in this same Close succeeds.
+	childCleanupErr = appendTableIteratorCloseError(childCleanupErr, descendantCleanupStateErr)
 	var completedPriorChildRetryDiagnostic error
 	priorPendingChildErr := it.pendingChildErr
 	priorPublishedHandoffErr := it.pendingCloseHandoffErr
