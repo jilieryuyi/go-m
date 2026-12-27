@@ -2039,6 +2039,11 @@ type validatingTableIterator struct {
 	// surfaced an immediate fused owner's Next-owned cleanup attempt. The
 	// fused marker remains intact until the next explicit Close advances it.
 	fusedCloseHandoffPublished bool
+	// localGroupCloseHistoryMustReplay survives detaching the child after a
+	// Next-owned EOF Close. The first Close may publish the LocalGroup's
+	// completed diagnostic and detach it; later explicit Close calls must
+	// still know that this history is intentionally replayable.
+	localGroupCloseHistoryMustReplay bool
 
 	// Keep a source row when a downstream validation/budget step fails
 	// transiently. The inner iterator has already advanced, so dropping this
@@ -3513,7 +3518,11 @@ func (it *validatingTableIterator) Close() error {
 	// LocalGroup's completed source Close diagnostic is intentionally replayed
 	// by explicit Close even when terminal Next also returned that cause. Keep
 	// this provenance before consuming its one-shot Next handoff below.
-	localGroupCloseHistoryMustReplay := hasLocalGroupNextCloseHandoff(it.inner)
+	localGroupCloseHistoryMustReplay := it.localGroupCloseHistoryMustReplay ||
+		hasLocalGroupNextCloseHandoff(it.inner)
+	if localGroupCloseHistoryMustReplay {
+		it.localGroupCloseHistoryMustReplay = true
+	}
 	priorPendingChildErr := it.pendingChildErr
 	priorPendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
 	// Snapshot completed history before retrying too. A composed descendant
