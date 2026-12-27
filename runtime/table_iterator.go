@@ -2217,9 +2217,9 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		var semanticLocalGroup *localGroupStreamingIterator
 		switch child := it.inner.(type) {
 		case *filterThenProjectDistinctTableIterator:
-			semanticLocalGroup, _ = localGroupFromDeferredPipelineIterator(child.inner)
+			semanticLocalGroup, _ = tableIteratorLocalGroupFromDeferredPipeline(child.inner)
 		case *filterProjectDistinctTableIterator:
-			semanticLocalGroup, _ = localGroupFromDeferredPipelineIterator(child.inner)
+			semanticLocalGroup, _ = tableIteratorLocalGroupFromDeferredPipeline(child.inner)
 		}
 		if semanticLocalGroup != nil {
 			localGroupHandoffAtFinish = localGroupHandoffAtFinish ||
@@ -2227,14 +2227,27 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 			if it.terminalErr == nil {
 				it.terminalErr = semanticLocalGroup.terminalErr
 			}
+			// Capture semantic-owner diagnostics before the common Close path
+			// can detach its deferred/validating chain. The concrete probe
+			// Close cause may remain on a nested Join even when LocalGroup's
+			// own closeErr contains only a generic pending marker.
+			semanticCleanupErr := joinTableIteratorCloseErrors(
+				semanticLocalGroup.closeErr,
+				semanticLocalGroup.completedChildCloseErr,
+				semanticLocalGroup.completedEqualityCloseErr,
+				tableIteratorCompletedCloseDiagnostic(semanticLocalGroup.inner),
+				tableIteratorPendingCloseDiagnostic(semanticLocalGroup.inner),
+			)
+			semanticCleanupErr = removeTableIteratorCloseCause(semanticCleanupErr, semanticLocalGroup.terminalErr)
+			if semanticCleanupErr != nil {
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, semanticCleanupErr)
+				it.terminalErrReportedToClose = true
+			}
 		}
 		if localGroupHandoffAtFinish && it.terminalErr != nil {
 			independentCloseErr := removeTableIteratorCloseCause(err, it.terminalErr)
 			if independentCloseErr != nil {
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, independentCloseErr)
-				// Next already returned the terminal operation cause. Keep it
-				// out of a later explicit Close while retaining the independent
-				// LocalGroup source-Close cause in closeErr.
 				it.terminalErrReportedToClose = true
 			}
 		}
