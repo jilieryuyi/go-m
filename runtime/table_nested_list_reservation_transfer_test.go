@@ -276,7 +276,7 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 		t.Fatal(err)
 	}
 	expandedTable, _ := expandedTableValue.Table()
-	assertNestedListExpandTableStageReadable(t, expandedTable)
+	expandTableProbeRow := assertNestedListExpandTableStageReadable(t, expandedTable)
 	expandedListValue, err := tableExpandListColumn([]Value{
 		TableValue(expandedTable), TextValue("items"),
 	}, NewEvaluationContext())
