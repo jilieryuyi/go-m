@@ -2608,8 +2608,8 @@ func (it *validatingTableIterator) Close() error {
 			it.indexReservation = nil
 		}
 	}
-	fusedEOFCleanupRetry := fusedCloseHandoff && !it.fusedCloseHandoffPublished &&
-		wasNextClose && it.terminalErr == nil
+	fusedEOFCleanupRetry := fusedCleanupOnlyEOF && fusedCloseHandoff &&
+		!it.fusedCloseHandoffPublished && wasNextClose && it.terminalErr == nil
 	if fusedCloseHandoff && !it.fusedCloseHandoffPublished && !fusedEOFCleanupRetry {
 		// A terminal Next failure or a row-producing Next may publish a
 		// caller-visible fused handoff. Surface that already-attempted cleanup
