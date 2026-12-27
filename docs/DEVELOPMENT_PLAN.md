@@ -4784,9 +4784,10 @@ P10-3888 one-shot reporting refinement:
 - [x] Trace the three reported GroupLazy/lazy-group failures to `groupLazyIterator.Close()`: unlike LocalGroup after P10-3921, it still copied a direct child's pending Close failure into permanent `closeErr`.
 - [x] Keep failures from a child that remains pending only in `pendingChildErr`; do not persist the same attempt failure in `closeErr`.
 - [x] On successful ownership completion, remove the previous pending handoff from the current Close result and retain only a distinct diagnostic from the completing attempt.
+- [x] Invalidate `closedResultErr` at each explicit Close boundary so a failed Close/closed Next snapshot cannot mask a successful retry.
 - [ ] Verify `TestGroupIteratorsRetryPendingChildCleanupWithoutStaleErrors`, `TestGroupLazyCloseReleasesPlanWhileRetainingRetryableChild`, and `TestGroupLazyReleasesPlanAcrossRepeatedChildCleanupFailures` locally.
 - [ ] Run adjacent Group lifecycle retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`; ignore CI.
-- Progress: 3/5 checkpoints (60%); production fix committed, formatting and local tests not run. No test pass claimed.
-- Implementation commits: `ae10e2c57658a6ef88e6dda78cf8c1cb93d87464`, `34e9962e5924e1a8f14f04419fef9f3fecf329ec`.
+- Progress: 4/6 checkpoints (67%); attempt-local diagnostic handling and retry-cache invalidation are committed, formatting and local tests not run. No test pass claimed.
+- Implementation commits: `ae10e2c57658a6ef88e6dda78cf8c1cb93d87464`, `34e9962e5924e1a8f14f04419fef9f3fecf329ec`, `91657a69030f1d675ee69518cfb78c4c998d1782`.
 - Test file reused: `runtime/table_group_lazy_lifecycle_followup_test.go`; no new test file created.
 - Constraint: CI results are excluded from acceptance.
