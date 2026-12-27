@@ -1288,6 +1288,21 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// may already contain both the operation failure and this leaf Close
 		// error; explicit Close must still expose the cleanup cause separately.
 		stableOperationErr := tableIteratorStableTerminalError(it.inner)
+		if stableOperationErr == nil {
+			// Transparent/deferred children can publish only their cleanup
+			// handoff through the stable-terminal hook even though this
+			// LocalGroup is currently unwinding a real Next failure. Recover
+			// the operation portion from this exact result by subtracting the
+			// child's independently exposed pending Close channels. Without
+			// this fallback, CompletedCloseDiagnostic may include the child's
+			// joined Next+Close terminal aggregate and LocalGroup would cache
+			// the source-read cause as permanent Close history.
+			knownPendingClose := joinTableIteratorCloseErrors(
+				tableIteratorPendingCloseDiagnostic(it.inner),
+				tableIteratorPendingCloseAttemptDiagnostic(it.inner),
+			)
+			stableOperationErr = removeTableIteratorCloseCause(operationErr, knownPendingClose)
+		}
 		// The child may already have published a joined Next result and then
 		// marked that aggregate as reported to its own Close channel. In that
 		// case its completed-Close accessor intentionally returns no duplicate,
