@@ -1399,7 +1399,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		if kind == JoinKindLeftAnti { nestedRows = nil }
 		restoredRows, restoreErr := nestedJoinRowsRestoreOptionalAbsence(rightMaterialized.columns, nestedRows, context)
 		if restoreErr != nil { return nil, restoreErr }
-		nested, nestedErr := newTableWithContext(rightMaterialized.columns, restoredRows, context)
+		nested, nestedErr := newTableAdoptingRowsWithContext(rightMaterialized.columns, restoredRows, context)
 		if nestedErr != nil { return nil, nestedErr }
 
 		// The per-left-row match slice is temporary staging. Account for its
@@ -1432,7 +1432,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 			
 			restoredRows, restoreErr := nestedJoinRowsRestoreOptionalAbsence(rightMaterialized.columns, []Value{rightRow}, context)
 			if restoreErr != nil { return nil, restoreErr }
-			nested, nestedErr := newTableWithContext(rightMaterialized.columns, restoredRows, context)
+			nested, nestedErr := newTableAdoptingRowsWithContext(rightMaterialized.columns, restoredRows, context)
 			if nestedErr != nil { return nil, nestedErr }
 			fields = append(fields, RecordField{Name: newColumn, Value: tableValueOwned(nested)})
 			row, rowErr := RecordValue(fields...)
