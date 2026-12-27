@@ -658,6 +658,9 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 	if source.nextCalls != 1 || source.closeCalls != 1 {
 		t.Fatalf("source calls immediately after Next failure: Next=%d Close=%d, want 1/1; Next must make exactly one cleanup attempt (iterator=%#v)", source.nextCalls, source.closeCalls, iterator)
 	}
+	if outer, ok := iterator.(*validatingTableIterator); ok && outer.localGroupCloseHistoryMustReplay {
+		t.Fatal("Next marked pending LocalGroup cleanup as completed, replayable Close history")
+	}
 
 	// Preserve the full ownership chain before the first caller Close. The
 	// post-Close state alone cannot show which one-shot handoff was missing.
