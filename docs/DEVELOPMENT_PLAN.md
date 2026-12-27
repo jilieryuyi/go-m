@@ -1,3 +1,16 @@
+### P10-3874 — Keep recovered LocalGroup refund history parent-only (2026-12-27)
+
+- [x] Reconcile the latest 263-failure report: three regressions show that a successfully refunded reservation still leaks the historical `prior group retained reservation release recovered` marker into direct Close results.
+- [x] Remove recovered-reservation history from the LocalGroup direct Close return path. Current failed cleanup attempts and completed child diagnostics remain visible; repaired refund history remains available through the reservation-specific parent diagnostic hook.
+- [x] Preserve independent Equality and child cleanup diagnostics without reclassifying a recovered refund as a current Close failure.
+- [x] Update the LocalGroup ownership comments to state that recovered refund markers are parent-cache metadata only.
+- [x] Align the colocated explicit-Close regression with the contract: successful child and reservation retries return nil while the parent recovery hook retains the historical marker.
+- [x] Remove the now-unused explicit-Close replay provenance bit and stale comments; refund origin remains recorded only where needed for Next and parent-cache reconciliation.
+- [ ] Run the three reported regressions, prior refund retry cases, nested Equality/source independence, and Equality-only recovery tests; run gofmt and Runtime tests.
+- [ ] Run the full local `go test ./... -json -timeout=300s`, classify remaining failures, and update this plan. Ignore CI.
+- Progress: 6/7 checkpoints (86%); code, contract comments, colocated regression expectation, and obsolete-state cleanup committed, exact-main local Go validation outstanding. No test pass is claimed.
+- Production commits: `bcad9046fa5ac98eaaf15a7c43aeb7ec5d33acad`, `f882f44042f94423ce9686decb9b7fbd83376225`. Regression commit: `811ed7afd986ae9fe9f2f3d83e646399b2015cfb`. State cleanup commit: `a06514b552a3b920a7593215f1ffebabf4c1d7d9`.
+
 ### P10-3873 — Separate final-EOF refund recovery from midstream and explicit-Close history (2026-12-27)
 
 - [x] Reconcile the latest 259-failure report: repeated recovered-refund diagnostics arise from distinct ownership paths and must not share one permanent direct-Close replay gate.
@@ -1828,17 +1841,4 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - Production commits: aa368156bfdcc9b4a0ea3e834bb873587167bd48, 4b5c46a8950969d3c787a2c2bb26ea4c32d4cb79.
 
 
-
-### P10-3874 — Keep recovered LocalGroup refund history parent-only (2026-12-27)
-
-- [x] Reconcile the latest 263-failure report: three regressions show that a successfully refunded reservation still leaks the historical `prior group retained reservation release recovered` marker into direct Close results.
-- [x] Remove recovered-reservation history from the LocalGroup direct Close return path. Current failed cleanup attempts and completed child diagnostics remain visible; repaired refund history remains available through the reservation-specific parent diagnostic hook.
-- [x] Preserve independent Equality and child cleanup diagnostics without reclassifying a recovered refund as a current Close failure.
-- [x] Update the LocalGroup ownership comments to state that recovered refund markers are parent-cache metadata only.
-- [x] Align the colocated explicit-Close regression with the contract: successful child and reservation retries return nil while the parent recovery hook retains the historical marker.
-- [x] Remove the now-unused explicit-Close replay provenance bit and stale comments; refund origin remains recorded only where needed for Next and parent-cache reconciliation.
-- [ ] Run the three reported regressions, prior refund retry cases, nested Equality/source independence, and Equality-only recovery tests; run gofmt and Runtime tests.
-- [ ] Run the full local `go test ./... -json -timeout=300s`, classify remaining failures, and update this plan. Ignore CI.
-- Progress: 6/7 checkpoints (86%); code, contract comments, colocated regression expectation, and obsolete-state cleanup committed, exact-main local Go validation outstanding. No test pass is claimed.
-- Production commits: `bcad9046fa5ac98eaaf15a7c43aeb7ec5d33acad`, `f882f44042f94423ce9686decb9b7fbd83376225`. Regression commit: `811ed7afd986ae9fe9f2f3d83e646399b2015cfb`. State cleanup commit: `a06514b552a3b920a7593215f1ffebabf4c1d7d9`.
 
