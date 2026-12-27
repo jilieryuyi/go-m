@@ -2663,8 +2663,14 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 				completedCloseErr := tableIteratorCompletedCloseDiagnostic(it.inner)
 				if completedCloseErr != nil &&
 					removeTableIteratorCloseCause(err, completedCloseErr) == nil {
-					pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-					if !pending && stateErr == nil {
+					// This validator is consuming the child as owned input. Once
+					// the child identifies the returned error as completed Close
+					// history, defer that diagnostic to the semantic parent even
+					// when another child cleanup obligation remains pending. The
+					// parent still owns the child handle and will observe/retry that
+					// cleanup at its own Close boundary.
+					_, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+					if stateErr == nil {
 						return Value{}, false, nil
 					}
 				}
