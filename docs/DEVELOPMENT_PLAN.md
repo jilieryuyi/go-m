@@ -1,3 +1,18 @@
+#### P10-3956e6 — retain independent probe Close diagnostics and snapshot stable causes after cleanup handoff
+
+- **User-run result (2026-12-28):** `go test ./... -json -timeout=300s` failed with 244 cases. Three latest failures:
+  - `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce`: explicit Close replays the completed FillUp source-Close event after Next already surfaced it.
+  - `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`: first Next exposes only the cleanup-pending marker although the fused descendant exposes the stable source-read failure after that call.
+  - `TestJoinGroupPipelinePreservesProbeAndCleanupErrors`: explicit Close returns nil after a terminal probe read failure, losing the independently completed probe Close diagnostic.
+- [x] **Group stable cause timing:** move the stable-child snapshot to immediately after `deferChildCloseAfterAttempt` in the validating iterator cleanup-only branch. That handoff may publish/update descendant terminal state; taking the snapshot before the state transition can miss the source/read cause on the first Next.
+- [x] **Join diagnostic ownership:** only retire Join's completed `closeErr` after terminal Next when `terminalErr == nil` (the pure cleanup-only EOF case). If a stable operation/read cause exists, preserve the independent probe Close diagnostic for explicit Close. This distinguishes the FillUp cleanup-only case from a probe read failure plus Close failure.
+- [ ] Reproduce all three focused tests on the resulting main HEAD; then run `go test ./runtime` and full `go test ./... -json -timeout=300s`.
+- [ ] Inspect whether the FillUp/Join cleanup-only case remains fixed after the Join condition change; if it regresses, capture Join's terminal/close channels and narrow the ownership rule without suppressing independent probe errors.
+- **Progress:** 2/4 checkpoints complete (50%). Two runtime source changes committed directly to main; existing same-module regression tests are reused, with no new test files.
+- **Validation:** source changes committed; no local Go checkout/test runner is available in this session, so no test or gofmt pass is claimed. User-provided suite remains failed (244 cases). CI ignored.
+
+---
+
 #### P10-3956d5 — reconcile the 243-failure report against the current main source
 
 - **User-run result (2026-12-28):** `go test ./... -json -timeout=300s` failed with 243 cases. The three retained cases are:
