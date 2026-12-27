@@ -1929,4 +1929,4 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run gofmt and the three reported LocalGroup refund-recovery regressions against exact main.
 - [ ] Run adjacent LocalGroup cleanup/retry tests, Runtime tests, and full local `go test ./... -json -timeout=300s`. Ignore CI.
 - Progress: 3/5 checkpoints (60%). Production correction committed; local Go formatting and test execution remain outstanding.
-- Production commit: 919712074b0b08b63eb38fe0601c74b9b5d292fd.
+- Production commit: 919712074b0b08b63eb38fe0601c74b9d5d292fd.
