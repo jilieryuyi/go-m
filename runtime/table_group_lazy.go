@@ -731,6 +731,12 @@ type localGroupStreamingIterator struct {
 	// Final EOF refunds are reported by Next and must not be replayed by direct Close.
 	terminalReservationErrFromFinalGroupCompletion bool
 	pendingChildErr error
+	// pendingCloseHandoffErr snapshots the exact diagnostic published when
+	// child Close remained pending. A composed child may cache that same
+	// aggregate in its completed channel during the successful retry; retain
+	// the snapshot until ownership detaches so it can be retired without
+	// discarding the completing retry's independent diagnostic.
+	pendingCloseHandoffErr error
 	reservationReleaseErr error
 	reservationReleaseHistoryErr error
 	reservationReleaseEverFailed  bool
@@ -1541,6 +1547,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	var equalityCleanupErr error
 	var childCleanupErr error
 	priorPendingChildErr := it.pendingChildErr
+	priorPublishedHandoffErr := it.pendingCloseHandoffErr
 	priorPendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
 	priorCompletedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.inner)
 	if it.candidateEquality != nil {
@@ -2004,6 +2011,20 @@ func (it *localGroupStreamingIterator) Close() error {
 		}
 	}
 	it.pendingChildErr = childCleanupErr
+	if childCleanupErr != nil {
+		// Preserve the full handoff as published to parent wrappers. The
+		// descendant's own attempt/completed accessors may not reconstruct
+		// probe panics or retained-resource markers on a later retry.
+		it.pendingCloseHandoffErr = childCleanupErr
+	} else if it.inner == nil {
+		it.pendingCloseHandoffErr = nil
+	}
+	if it.inner == nil && priorPublishedHandoffErr != nil {
+		// The child relinquished ownership during this retry. Its cached
+		// completed result can still contain the exact prior pending handoff;
+		// retire that attempt while keeping any diagnostic from this Close.
+		it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPublishedHandoffErr)
+	}
 	// Equality cleanup is an independent retry owner. Preserve its narrower
 	// reservation-recovery marker when it fails alongside a refund, but do not
 	// promote an unrelated refund into generic history merely because source
