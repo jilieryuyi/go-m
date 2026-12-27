@@ -1223,7 +1223,11 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 		// probe/build Close failures to terminalErr and violate terminal-error
 		// identity. Explicit Close remains the API for observing/retrying the
 		// independent cleanup channel.
-		if it.terminalErrReportedToClose && it.terminalErr != nil {
+		if it.terminalErr != nil {
+			// Once closed, terminalErr is the stable operation result. Cleanup
+			// diagnostics are retained independently for Close and must never be
+			// appended to a later Next replay, including when the reporting flag
+			// was not set by an earlier cleanup-only/terminal transition.
 			return Value{}, false, it.terminalErr
 		}
 		// Cleanup-only and explicit-Close failures have no separately reported
