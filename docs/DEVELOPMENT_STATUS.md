@@ -1468,3 +1468,14 @@ Expanded the existing CandidateKey regression's recovered-Close failure message 
 Join → Distinct → Group remains unresolved. The shared error-removal helper intentionally preserves contextual multi-errors, so the next step is to inspect the precise pending/completed snapshots at the wrapper that owns the contextual Join diagnostic; do not weaken the conservative contextual-error rule globally.
 
 Test-only commits: `3b0f85d4cf62049f44909abc9aab71da8a96d1fd`, `450c29035b6b49f0bf55a76de1834371e13d8e65`, `a92390974793b6dde70d9d0ad5eb4794df466f74`. No production fix claimed for the three supplied failures. No gofmt, compiler, targeted Go tests, race, or vet ran; CI ignored. P10-3938 remains 7/8 (88%).
+
+
+## 2026-12-27 — P10-3938 Group refund history correction
+
+The new LocalGroup test trace shows one successful release of the exact 40-byte token (same token/context, balance 40→0, nil error), followed by a Close error containing the old completed-group failure. The token was not successfully debited twice. Root cause: completed-group recovery set the broad `reservationRecoveryDiagnosticRequired` flag in addition to retaining parent history. That broad flag also activates direct-Close replay, contrary to the field's documented contract that completed-group failures remain parent-reconciliation history and are not replayed by direct Close after repair.
+
+Committed a narrow correction in `runtime/table_group_lazy.go`: completed-group recovery still sets `reservationReleaseEverFailed` and preserves `reservationReleaseHistoryErr`, but no longer arms `reservationRecoveryDiagnosticRequired` in either the successful group-refund completion helper or the Close recovery path. CandidateKey-specific and source-coupled recovery classifications are unchanged. The two existing LocalGroup tests explicitly cover successful direct Close and preserved parent recovery diagnostics.
+
+The Join → Distinct → Group probe-panic test now emits a recursive state snapshot for the outer validator, fused Distinct, Join, and LocalGroup owners when its second-Close assertion fails. This is diagnostic-only and is intended to identify the exact cached owner before changing filtering semantics.
+
+Commits: production correction `071ec52ce9337fcf0bf8e1fffe614f44fc510cc8`; Join diagnostic test `5aa39bcd96f150e1449441c0e828a32e0bc37b9b`. The LocalGroup correction is not yet runtime-verified. No gofmt, compiler, targeted Go tests, race, or vet ran; CI ignored. P10-3938 remains 7/8 (88%).
