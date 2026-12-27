@@ -1255,3 +1255,11 @@ P10-3896 implementation follow-up:
 - No runtime or test source change made in this checkpoint because the GitHub-connected interface cannot execute Go and the exact local failure state is not available for reproduction. This avoids speculative edits to already committed ownership logic.
 - Existing tests reused; no new test file. Focused tests and full local validation remain pending. No test pass claimed; CI ignored.
 - P10-3936: 6/8 (75%) source/test reconciliation; runtime verification pending.
+
+
+## 2026-12-27 — P10-3937: Validator test injection correction and Join diagnostic triage
+
+- Fixed the Validator independent-refund regression's setup: two `releaseBytes` calls were combined with short-circuit `||`, so only the first ledger deficit was actually injected. They are now separate checked operations in the existing `runtime/table_iterator_test.go`.
+- The supplied Join/Distinct/Group results remain actionable production failures: (1) a recovered cleanup-state probe panic and prior leaf failure are still replayed/duplicated on the second Close; (2) the source Close diagnostic disappears after the refund retry succeeds. Both require tracing parent pending-attempt snapshots versus durable completed diagnostics.
+- No speculative production changes made. Existing tests retained in place; no new test file. Focused tests and full local verification remain pending. CI ignored.
+- P10-3937: 2/7 (29%); one confirmed fixture defect committed, two runtime defects open.
