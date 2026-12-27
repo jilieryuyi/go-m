@@ -5274,3 +5274,10 @@ P10-3896 implementation follow-up:
 Added pre-Close owner/token diagnostics for the two-context Expand → Unpivot → Combine regression. Its 512-byte failure will now report the live nested reservation chain and both context balances before and after Close. Existing EOF and Join diagnostics similarly require the current source revision to expose their pre-cleanup snapshots.
 
 The supplied run's messages predate these diagnostic changes, so no production refund change is made on that evidence. P10-3938 remains 7/8 (88%); local Go/gofmt tests have not been run and CI remains ignored.
+
+
+## 2026-12-27 — P10-3938: pinpointed Join token, expanded composition trace
+
+The comparer-failure Close snapshot now proves that the left-side validating iterator's schema-index token remains at 128 bytes after Close, despite its wrapper owner chain being detached. Distinct, callback, Join index, and published-row tokens shown in the same snapshot are refunded. Follow-up work targets the left-validator detach boundary.
+
+Expand → Unpivot → Combine now logs live reservation owner chains around every Next, output release, and EOF boundary, not just aggregate byte totals. The 1312-byte EOF leak remains unresolved pending this per-row attribution. No production fix or passing-test claim; local Go/gofmt not executed; CI ignored.
