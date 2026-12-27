@@ -1,3 +1,15 @@
+## Continuation checkpoint — 2026-12-27 (same-group accumulator alias ordering)
+
+- [x] Reproduced the channel test's control-flow cause from current source: for a newly encountered group, GroupIncremental invoked every aggregation factory before adding the current row to any accumulator. A second factory returning the first accumulator's channel therefore failed ownership validation before the first aggregation had processed the row.
+- [x] Changed new-group initialization to claim each accumulator, invoke its first-row Add, and reconcile its retained-byte accounting before invoking the next aggregation factory. A later aliased factory is rejected before it can Add or acquire duplicate cleanup ownership. Existing-group rows continue through the ordinary Add/accounting path.
+- [x] Kept the change in `runtime/table_group_accumulator.go`; no new test file or test duplication.
+- [ ] Validate `TestGroupIncrementalRejectsChannelAccumulatorReuseAcrossAggregations`, the pointer/slice/map reuse tests, factory panic cleanup, and the accumulator retained-byte budget tests.
+- [ ] Revalidate `TestGroupIncrementalJoinsResultAccumulatorAndSourceCloseFailures`; confirm Result, accumulator Close, and source Close causes all remain discoverable, Close callbacks run once, and temporary bytes return to zero.
+- [ ] Revalidate `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` and the neighboring permanent-vs-transient diagnostic retry tests on exact current `main`.
+- [ ] Run `gofmt`, the focused tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` when a local checkout/toolchain is available. CI results remain explicitly ignored.
+- Status: accumulator factory/Add ordering fix committed; no local Go formatting, compilation, or tests could be run in this GitHub-only editing environment. No test pass claimed.
+- Progress: P10-3938 remains 7/8 (88%); exact-head runtime validation and the two other reported regressions remain open.
+
 ## Continuation checkpoint — 2026-12-27 (236-failure regression triage)
 
 - [x] Confirmed the active target is `main`, HEAD `95a97c4514b59ca7eb1549f3eef9bb5acf6c0a49`; this is the exact commit associated with the supplied 236-failure report.
