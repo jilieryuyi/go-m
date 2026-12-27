@@ -2,9 +2,10 @@
 
 - [x] Correct the active-group regression: a successful direct Close retry returns nil and must not replay a refund diagnostic already retained for the post-close Next/parent history channel.
 - [x] Add explicit reservation-owner and aggregate-ledger assertions around the two reported failed retry boundaries, including state in failure diagnostics.
-- [ ] Re-run the three reported regressions on the exact updated main; use the new context/token diagnostics to identify any remaining owner mismatch.
+- [x] Reconcile the newly supplied 260-failure report against exact main: its first assertion and all three failure messages/line locations correspond to the pre-P10-3880 test revision, not the committed test source. Do not infer that the updated assertions failed.
+- [ ] Obtain a fresh local test run against exact HEAD; use the new context/token diagnostics to identify any remaining owner mismatch.
 - [ ] Fix the reproduced EOF/explicit-Close refund issue without weakening reservation accounting; run adjacent LocalGroup tests, gofmt, Runtime tests, and the full local suite. Ignore CI.
-- Progress: 2/4 checkpoints (50%); contract assertion and retry-state instrumentation committed, Go validation/root-cause reproduction outstanding.
+- Progress: 3/5 checkpoints (60%); contract assertion, retry-state instrumentation, and stale-report reconciliation complete; fresh Go validation/root-cause reproduction outstanding.
 
 ### P10-3879 — Reconcile latest LocalGroup reservation retry failures (2026-12-27)
 

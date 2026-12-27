@@ -881,3 +881,10 @@ P10-3865 progress: 4/5 (80%). Commit is on `main`; gofmt, focused tests, Runtime
 - Added pre-retry assertions and richer failure diagnostics to the final-row EOF and explicit-Close regressions. They verify the token still points at the repaired context, owns the expected bytes, and that the context aggregate ledger contains the matching amount immediately before retry. This distinguishes a bad test repair from a production ownership/context switch if the retry still fails.
 - No production code changed because static control-flow inspection does not yet explain the reported ledger mismatch; bypassing the reservation balance guard would be unsafe. The three tests and Go formatting/tests have not been run in this environment. CI is ignored.
 - Exact main before this test/documentation update: `953172514f8f2782ae37e10a90a31746e687af1c`.
+
+## 2026-12-27 — P10-3880 follow-up: supplied test report is from the prior test revision
+
+- Rechecked exact `main` at `b6530153674086427c8ed1f60849241fd08d8d9b` and compared the supplied failure messages with the committed test files.
+- The supplied active-group failure still expects the old cached historical diagnostic; current line 888 expects nil from a successfully recovered direct Close and separately checks the historical terminal diagnostic through closed Next.
+- The supplied final-row and explicit-Close failures also use the pre-instrumentation error messages. Current diagnostic assertions are at lines 968 and 1106 respectively, with Reservation Context/byte-count/aggregate-ledger values included.
+- Therefore the 260-failure report does not validate or falsify P10-3880. No production changes were made on the basis of this stale report. Need a fresh run against exact `main`; Go tests and gofmt remain unexecuted here. CI ignored.
