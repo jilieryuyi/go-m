@@ -574,6 +574,11 @@ type localGroupStreamingIterator struct {
 	// consumed by Close and must not be confused with the persistent retry marker.
 	closeCallFromNext bool
 	closeErr error
+	// completedEqualityCloseDiagnostic records a durable diagnostic emitted
+	// by a completed Equality owner. It is narrower than closeErr, which can
+	// also contain unrelated source/transfer history and must not cause a
+	// recovered reservation failure to leak into a successful Close retry.
+	completedEqualityCloseDiagnostic bool
 	terminalErr error
 	// Reservation cleanup failures are retryable and must not become permanent
 	// terminal Next diagnostics after the retained token has been refunded.
@@ -1306,6 +1311,9 @@ func (it *localGroupStreamingIterator) Close() error {
 			// while cleanupErr/terminalErr retain already-completed failures.
 			completedEqualityErr := errors.Join(equalityCleanupErr, it.candidateEquality.cleanupErr, it.candidateEquality.terminalErr)
 			it.candidateEquality = nil
+			if completedEqualityErr != nil {
+				it.completedEqualityCloseDiagnostic = true
+			}
 			it.closeErr = appendTableIteratorCloseError(it.closeErr, completedEqualityErr)
 			equalityCleanupErr = nil
 		} else {
@@ -1508,7 +1516,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// retain the public cleanup classification alongside that diagnostic;
 	// reservation-only recovery must still return nil.
 	var recoveredReservationErr error
-	if it.closeErr != nil && it.reservationRecoveryDiagnosticRequired {
+	if it.completedEqualityCloseDiagnostic && it.reservationRecoveryDiagnosticRequired {
 		recoveredReservationErr = it.recoveredReservationReleaseDiagnostic()
 	}
 	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr, recoveredReservationErr)
