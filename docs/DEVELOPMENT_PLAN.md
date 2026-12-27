@@ -15182,3 +15182,16 @@ P10-3888 one-shot reporting refinement:
 - **Progress:** failure reconciliation 1/1 (100%); narrow Expand correction 1/1 (100%); current-checkout Group diagnosis 0/1; focused verification 0/1; broad verification 0/1. Overall this follow-up: 2/5 checkpoints (40%).
 - **Commit:** `5788653334c7be00cee7c929c92ccf9ae56ac81a` — `fix(runtime): retain nested close error beside read failure`.
 - **Validation:** no local Go test execution is available in this GitHub editing session. The supplied 229-failure run remains failing; no passing-test claim. CI ignored.
+
+
+### 2026-12-28 follow-up — reconcile the repeated 228-failure report against current main
+
+- [x] **P10-3944n / Record the latest supplied result.** The latest full-suite snapshot reports 228 failures and still shows `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` and `TestExpandTableColumnAggregatesNestedReadAndBothCloseFailures`.
+- [x] **P10-3944o / Compare Group diagnostics with current main.** The supplied reservation snapshot uses the legacy `group(closed, child, source-row-pending)` format and omits `closeErr`, `completedChildCloseErr`, `pendingChildErr`, `pendingHandoff`, `terminalErr`, `childCompleted`, and `childTerminal`. It also omits the post-first-Close `Close state after first attempt` line. Current main's test source contains both additions; this run is not diagnostic-equivalent to current main.
+- [x] **P10-3944p / Reconcile Expand failure against the production correction.** Current main contains `5788653334c7be00cee7c929c92ccf9ae56ac81a`, which subtracts the nested Close cause only if the operation error already contains it. The reported missing nested Close cause is consistent with executing the pre-correction implementation; do not layer another speculative change without a run that includes this commit.
+- [ ] **P10-3944q / Confirm local source identity.** Update local checkout to main and confirm HEAD is `f079f759c9fe46d7dd9729a36d966099d1f1d04d` or a descendant. Confirm Group snapshot source includes all diagnostic fields and Expand `finish` checks `errors.Is(err, it.nestedCloseErr)`.
+- [ ] **P10-3944r / Re-run focused tests on synchronized checkout.** Run `go test ./runtime -run '^(TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures|TestExpandTableColumnAggregatesNestedReadAndBothCloseFailures)$' -count=1`. Preserve Group's complete post-first-Close state and report whether Expand's read, nested Close, and outer Close sentinels all match with `errors.Is`.
+- [ ] **P10-3944s / Continue production changes only from current-source evidence.** If Group still fails, use completed/pending/terminal state to identify the exact layer dropping the leaf cause. If Expand still fails, inspect exact source revision and sentinel chain before changing de-duplication.
+- [ ] **P10-3944t / Run broader regression.** After focused tests pass, run `go test ./runtime` and `go test ./... -json -timeout=300s`. CI ignored.
+- **Progress:** report reconciliation 3/3 (100%); local source identity 0/1; focused verification 0/1; targeted correction from fresh evidence 0/1; broad verification 0/1. Overall: 3/6 checkpoints (50%).
+- **Validation:** supplied 228-failure run remains failing and lacks current Group diagnostics. This GitHub editing session cannot execute local Go tests or gofmt. No passing-test claim. CI ignored.
