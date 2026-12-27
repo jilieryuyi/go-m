@@ -653,6 +653,11 @@ type localGroupStreamingIterator struct {
 	// closeCallFromNext is scoped to one Next-triggered Close call. It is
 	// consumed by Close and must not be confused with the persistent retry marker.
 	closeCallFromNext bool
+	// descendantNextCloseHandoffPublished records that this LocalGroup has
+	// already exposed a descendant's Next-owned Close attempt to its caller.
+	// Keep the marker through that one publication only; later explicit Close
+	// calls must clear descendant provenance and actually advance cleanup.
+	descendantNextCloseHandoffPublished bool
 	// Preserve consumed Close origin until the reservation Release boundary.
 	// Close clears the one-shot flags before cleanup, so observers cannot read
 	// the original call provenance from those flags directly.
@@ -1402,7 +1407,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// caller-issued Close is unconditionally a fresh retry boundary for its
 	// retained child chain. Descendant markers must not turn that retry into
 	// another deferred handoff.
-	if !wasCloseCallFromNext && !wasNextClose && it.inner != nil && hasTableIteratorCloseAttempted(it.inner) {
+	if !it.descendantNextCloseHandoffPublished && !wasCloseCallFromNext && !wasNextClose && it.inner != nil && hasTableIteratorCloseAttempted(it.inner) {
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 		preserveDescendantNextClose = pending || stateErr != nil
 	}
@@ -1598,6 +1603,9 @@ func (it *localGroupStreamingIterator) Close() error {
 				// and cannot recover the source Close error on its own.
 				childDiagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
 				childCleanupErr = errors.Join(childCleanupErr, it.pendingChildErr, childDiagnostic, stateErr, tableIteratorDeferredCleanupError{})
+				if preserveDescendantNextClose {
+					it.descendantNextCloseHandoffPublished = true
+				}
 			} else {
 				// The descendant completed its Next-owned Close after an earlier
 				// retryable handoff. Its pending diagnostic can still contain the
@@ -1609,6 +1617,7 @@ func (it *localGroupStreamingIterator) Close() error {
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, childDiagnostic)
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, removeTableIteratorCloseCause(it.terminalErr, tableIteratorStableTerminalError(it.inner)))
 				it.inner = nil
+				it.descendantNextCloseHandoffPublished = false
 				it.candidateSourceRowPendingRelease = false
 			}
 		} else {
@@ -1633,6 +1642,7 @@ func (it *localGroupStreamingIterator) Close() error {
 					it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
 				}
 				it.inner = nil
+				it.descendantNextCloseHandoffPublished = false
 				it.candidateSourceRowPendingRelease = false
 			} else {
 				cleanupAttemptErr := joinTableIteratorCloseErrors(
