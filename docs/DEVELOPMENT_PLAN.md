@@ -5130,3 +5130,17 @@ P10-3888 one-shot reporting refinement:
 - Progress: 2/7 checkpoints (29%). One confirmed test-fixture defect corrected and committed; two production diagnostic propagation failures remain unresolved; exact-HEAD Go validation pending.
 - Validation: GitHub source inspection and commit only. No local Go command/gofmt executed; no test pass claimed. CI ignored.
 - Latest main commit for this increment: `d370847a1583fd8a1121d83e8ecfa572f671f125`.
+
+
+## 2026-12-27 — P10-3938: Join/Distinct EOF budget and Expand/Unpivot/Combine working-set leaks
+
+- [x] Map the 272-failure report's three latest failures into two independent ownership paths; do not conflate Join/Distinct retained reservations with Expand/Unpivot temporary working sets.
+- [x] Inspect `filterProjectDistinctTableIterator.Close` and `filterThenProjectDistinctTableIterator.Close`: both explicitly release fused callback reservations and embedded Distinct state, while child cleanup has one-shot EOF handoff semantics. No production edit is justified until the failing run identifies which retained token remains attached.
+- [x] Improve the two existing Join/Filter/Project/Distinct regressions' failure diagnostics to print the full reservation-owner chain and token balances at EOF/Close. Kept the tests in `runtime/table_join_filter_project_distinct_retry_test.go`.
+- [ ] Re-run the focused Join tests and use the new owner/token snapshot to identify whether the 192/128-byte residue belongs to Join, a validating schema index, Distinct index, or callback tuple. Fix the owning layer only.
+- [ ] Trace the 1312-byte Expand/Unpivot/Combine EOF residue through `tableCombineIterator.current`, `unpivotTableIterator.pendingRowOwner/workingSet`, and `expandListColumnIterator.pendingRowOwner/workingSet`. Add narrowly scoped owner snapshots to the existing composition test if the first trace is insufficient.
+- [ ] Add/adjust only behavior-preserving assertions in `runtime/table_pipeline_resource_composition_test.go`; do not change the 96-byte retained Expand schema allowance or weaken the four-row/output contract.
+- [ ] Run the two Join regressions, the Expand/Unpivot/Combine composition regression, adjacent lifecycle tests, then `go test ./runtime` and `go test ./... -json -timeout=300s` locally.
+- Progress: 3/8 checkpoints (38%). Confirmed diagnostic boundaries and added owner-token failure output; production leak locations remain unproven and local Go verification is pending.
+- Validation: GitHub source review and test-diagnostic edit only. No Go command/gofmt executed; no tests claimed to pass. CI ignored.
+- Implementation commit: `ccdec377fb42bb82de787aee9fc25f938785dd09`.
