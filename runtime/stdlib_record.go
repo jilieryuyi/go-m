@@ -765,7 +765,11 @@ func (it *recordFromTableRequiredFieldsIterator) Close() error {
 }
 
 func (it *recordFromTableRequiredFieldsIterator) tableIteratorCleanupPending() bool {
-	return it != nil && it.inner != nil && tableIteratorCleanupPending(it.inner)
+	if it == nil || it.inner == nil {
+		return false
+	}
+	pending, _ := tableIteratorCleanupPendingSafely(it.inner)
+	return pending
 }
 
 // reserveRecordFieldStorage accounts for the retained field slot, map/index
