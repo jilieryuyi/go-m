@@ -412,8 +412,9 @@ func TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure(t *test
 	}
 	t.Logf("reservation Release observations during Close: %s", strings.Join(releaseEvents, " | "))
 	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("context retained %d bytes after Close; want all iterator reservations refunded; pre-Close owners=%s; pre-Close tokens=%s; post-Close owners=%s; post-Close tokens=%s",
-			got, closeOwnersBefore, closeTokensBefore, p10802JoinDistinctReservationOwners(iterator),
+		t.Fatalf("context retained %d bytes after Close; want all iterator reservations refunded; releases=%s; pre-Close owners=%s; pre-Close tokens=%s; post-Close owners=%s; post-Close tokens=%s",
+			got, strings.Join(releaseEvents, " | "), closeOwnersBefore, closeTokensBefore,
+			p10802JoinDistinctReservationOwners(iterator),
 			p10802JoinDistinctReservationSnapshotBalances(p10802JoinDistinctReservationSnapshots(iterator)))
 	}
 	if err := iterator.Close(); err != nil {
