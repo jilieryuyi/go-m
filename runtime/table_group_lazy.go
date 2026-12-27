@@ -302,9 +302,12 @@ func (it *groupLazyIterator) Close() error {
 				removeTableIteratorCloseCause(childCloseErr, priorDiagnostic),
 				removeTableIteratorCloseCause(stateErr, priorDiagnostic),
 			)
-			// Failed attempts are retry state, not completed cleanup history.
-			// Once ownership ends, retain only a distinct diagnostic returned
-			// by this completing attempt; never replay the previous handoff.
+			// Failed attempts are retry state when a retry succeeds. If the completing
+			// attempt still reports an independent diagnostic, retain both the
+			// earlier failure and the final failure for durable diagnosis.
+			if completedAttemptErr != nil {
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
+			}
 			it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAttemptErr)
 			it.pendingChildErr = nil
 			it.inner = nil
