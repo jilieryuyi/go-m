@@ -1809,3 +1809,11 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - Commit: `00793a2ae99ed4b2a4c03c2e723ae038abeb8ecd`.
 - **Progress:** completed-vs-pending contract assertion 1/1; attempt-channel classification fix 1/1 (unexecuted); root-cause production fix for this test 1/1 (unverified); Filter/Group root-cause fix 0/1; StreamJoin identity reproduction pending; exact-head local verification 0/1. This session has no local Go execution environment; no test or formatting pass is claimed. CI ignored.
 - **Current main at this update:** `00793a2ae99ed4b2a4c03c2e723ae038abeb8ecd`.
+
+
+## 2026-12-28 — P10-3956: audit retry-attempt reconciliation call sites
+
+- [x] **P10-3956r / Static call-site audit.** Reviewed the attempt-only accessors for `validatingTableIterator`, `localGroupStreamingIterator`, and `groupLazyIterator`. They all route their mixed pending handoff through `tableIteratorPendingAttemptExcludingDiagnostic` before adding independent live refund/child attempts. The updated retry-specific remover recursively subtracts the completed child causes from contextual wrappers and retains the unrelated joined refund branches. The existing Join → Distinct → Group regression now asserts the public root iterator's completed and pending channels separately. No further production change was justified by static inspection alone.
+- **Verification remains pending:** GitHub source inspection only; this environment cannot run `go test` or `gofmt`. The 253-failure report predates commit `00793a2`, so it does not validate or refute this change. Do not mark the regression or full suite passed until the focused test is run against the latest main.
+- **Progress:** attempt-channel classification fix committed; call-site audit 1/1; Filter/Group root-cause fix 0/1; StreamJoin identity reproduction pending; exact-head local verification 0/1. CI ignored.
+- **Current main at this update:** `8ebea185f106c2677c5d31bfc2f8011e253715d8`.
