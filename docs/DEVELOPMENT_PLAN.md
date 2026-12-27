@@ -8,7 +8,7 @@
 - [ ] Run the focused regression, GroupLazy lifecycle/retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
 - Progress: 5/6 checkpoints (83%). Source and test changes are committed; tests have not been executed in this environment.
 - Production commits: `28b5f62d0a3c9d08ee217b3a0d9d79c68ff12c68`, `8118572ea6cd059f89ed6094ce31878bf6cc13fb`.
-- Regression commit: `eeb23d58b65f8869c6843458d6739f216660fc4b`.
+- Regression commits: `eeb23d58b65f8869c6843458d6739f216660fc4b`, `46299969813af750f9fa59bd5c2af47dc75177af` (fixture initialization correction).
 
 ### P10-3906 — Retain GroupLazy source iterator after nil-but-pending Close (2026-12-27)
 
