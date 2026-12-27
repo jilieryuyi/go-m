@@ -1,3 +1,14 @@
+## Continuation checkpoint — 2026-12-27 (preserve completed history across retry filters)
+
+- [x] Follow-up review found the prior-child carry-forward must include the completed-diagnostic snapshot taken at Close entry even when the completing child Close returns nil. This matters for nested Join/Distinct pipelines where the stable source leaf cause was completed before the reservation refund retry, while the current retry itself is clean.
+- [x] LocalGroup now carries the pre-existing completed child diagnostic through final handoff retirement, then appends any additional durable part of the prior pending handoff only when the completing retry independently reports a concrete failure. The latter still excludes attempt-only causes for non-GroupLazy children and removes deferred/probe markers. Commits: `bfa8e6e6ae41a16f08ca05b3ddbc0e1e90fa3732`, `566b1d83fe88f728b6315addf5cc9d54ccd5f3c8`, `c85779a97f5945af5a301fb82c6016ebfd487855`.
+- [ ] Re-run `TestGroupCloseRetainsEarlierDiagnosticWhenRetryCompletesWithError/local_streaming_with_GroupLazy_child`.
+- [ ] Re-run `TestGroupCloseCachesChildRetryDiagnosticAcrossReservationRecovery`; first child failure must survive a completing retry, while the repaired retained-reservation failure must not.
+- [ ] Re-run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`; preserve stable leaf Close cause while all owner bytes return to zero and source Close remains exactly once.
+- [ ] Re-run prior LocalGroup Equality/source history regressions, adjacent Group/Join/Distinct cleanup tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. CI ignored.
+- Status: code changes committed; local Go compiler/test execution is unavailable in this editing session. No test pass claimed.
+- Progress: P10-3938 remains 7/8 (88%); exact-current-main validation remains open.
+
 ## Continuation checkpoint — 2026-12-27 (preserve prior child cause across completing retry)
 
 - [x] The latest 240-failure report still reproduces the three Group/Join diagnostic regressions. The remaining loss point was later than the previous handoff-retirement fix: LocalGroup's completion reconciliation could filter the prior pending child cause from its own durable channel before all attempt filters had finished.
