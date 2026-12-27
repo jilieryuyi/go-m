@@ -1279,7 +1279,10 @@ func tableIteratorPendingCloseAttemptDiagnostic(iterator TableRowIterator) error
 		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 	case *localGroupStreamingIterator:
 		return appendTableIteratorCloseError(
-			appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it), it.reservationReleaseErr),
+			appendTableIteratorCloseError(
+				appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it), it.pendingCloseHandoffErr),
+				it.reservationReleaseErr,
+			),
 			tableIteratorPendingCloseAttemptDiagnostic(it.inner),
 		)
 	case *streamJoinIterator:
@@ -1389,6 +1392,7 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 			removeTableIteratorCleanupStateProbeError(it.pendingChildErr),
 			tableIteratorCompletedCloseDiagnostic(it.inner),
 		)
+		attempt = appendTableIteratorCloseError(attempt, it.pendingCloseHandoffErr)
 		attempt = appendTableIteratorCloseError(attempt, it.reservationReleaseErr)
 		attempt = appendTableIteratorCloseError(attempt, tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 		closeErr := removeTableIteratorRetryAttemptCause(it.closeErr, attempt)
