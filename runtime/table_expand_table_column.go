@@ -487,12 +487,14 @@ func (it *expandTableColumnIterator) fail(err error) error {
 func (it *expandTableColumnIterator) finish(err error) error {
 	closeErr := it.Close()
 	if closeErr != nil {
-		// The operation error wraps the original nested Close cause with
-		// nested iterator close context, while Close() reconstructs that
-		// context from nestedCloseErr. Subtract the raw retained cause so the
-		// contextual wrapper can be recognized recursively; keep independent
-		// outer/working-set/reservation cleanup errors.
-		closeErr = removeTableIteratorCloseCause(closeErr, it.nestedCloseErr)
+		// Some nested-EOF paths already include the nested Close diagnostic
+		// in the operation error. In that case Close() reconstructs the same
+		// contextual cause from nestedCloseErr, so subtract only that duplicate.
+		// A nested read failure does not contain the later Close diagnostic:
+		// retain it alongside the independent outer/working-set/refund failures.
+		if it.nestedCloseErr != nil && errors.Is(err, it.nestedCloseErr) {
+			closeErr = removeTableIteratorCloseCause(closeErr, it.nestedCloseErr)
+		}
 		if closeErr != nil {
 			err = joinTableIteratorCloseErrors(err, fmt.Errorf("Table.ExpandTableColumn iterator close: %w", closeErr))
 		}
