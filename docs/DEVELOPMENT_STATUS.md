@@ -1749,3 +1749,11 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - Extended the existing TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures in runtime/table_join_distinct_group_cancel_retry_test.go to log the complete per-layer Close diagnostic tree immediately after first Close and after retry. Both summary lines now include the returned error. This makes the distinction between lost leaf history and outstanding token ownership visible even if the aggregate byte count reaches zero.
 - Test-only commit: aa16f5426503f8eded73d0d6cd734e3cd33aed63. No production code or assertions changed.
 - The target test still needs to be run against this revision. No local Go tests/gofmt/race/vet executed in this GitHub-only environment; CI ignored and no pass claimed.
+
+
+## 2026-12-28 — P10-3956: user retry output narrows the failure to completed error history
+
+- User-provided target output: first Close completed with `source-close-calls=1` and `owner-bytes=0`; the restored-ledger second Close also ended at `owner-bytes=0`, but returned `nil` (`leaf-error-preserved=false`). This is evidence that the observed retry failure is not a leaked reservation balance; the completed leaf Close diagnostic is missing from the second Close result.
+- The same run reports `TestJoinFilterGroupPreservesPredicateAndSourceCloseFailures` returning nil from Close, and `TestStreamJoinInitializationErrorIsStable` returning a different error pointer on the second Next. These indicate a broader completed-error replay/identity issue across Join/Group wrapper boundaries.
+- Important version check: the output's first/second Close log formats omit the `err=%v` fields and per-layer traces added in commit `aa16f5426503f8eded73d0d6cd734e3cd33aed63`; therefore the report does not demonstrate the diagnostic version currently on main. No production edit is made until the current-main trace identifies the exact layer dropping completed history.
+- Plan updated with P10-3956g–i. User run remains failing (253 tests). This GitHub-only session cannot execute Go tests or gofmt/race/vet; CI ignored and no pass claimed.
