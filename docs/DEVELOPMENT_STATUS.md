@@ -1,3 +1,10 @@
+## 2026-12-27 — P10-3861: Read the fused owner's deferred diagnostic before consuming its child handoff
+
+- The subsequent 264-failure report showed P10-3860 queried `tableIteratorDeferredCleanupDiagnostic(inner)`, where `inner` was the fused adapter's child. The helper only extracts the fused owner's `pendingChildErr` when called with the fused adapter itself; querying its child skipped that retained source Close cause and returned nil.
+- Changed the snapshot argument to `child` (the fused adapter), preserving its own pending diagnostic together with the nested LocalGroup diagnostic before clearing handoff markers.
+- Existing explicit permanent-failure and transient/repeated-failure tests cover the reported contract; no new test file and no weakened assertions.
+- Validation: static call-graph review only; gofmt/Go tests remain unexecuted in this GitHub-only environment. CI ignored.
+- P10-3861: 2/4 checkpoints (50%), pending exact-HEAD focused and full-suite validation.
 ## 2026-12-27 — P10-3860: Preserve LocalGroup source Close diagnostics while consuming fused EOF handoff
 
 - The 265-failure report showed the concrete source Close error was available only while LocalGroup's Next-close handoff remained armed. `validatingTableIterator.Close` consumed that marker in the `fusedCleanupOnlyEOF` preamble, then recomputed the diagnostic; the recomputed value contained only the fused pending marker, so callers received generic `ErrTableRetainedResourceCleanup` instead of the original transient source error.

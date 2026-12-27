@@ -1,3 +1,10 @@
+### P10-3861 — Read the fused owner's deferred diagnostic before consuming its child handoff (2026-12-27)
+
+- [x] Reconcile the follow-up failures: the P10-3860 snapshot called `tableIteratorDeferredCleanupDiagnostic(inner)`, but that helper intentionally recognizes the fused adapter as its entry point. Passing the adapter's child skipped `pendingChildErr` and returned nil, so the published Close result still degraded to the generic deferred marker.
+- [x] Snapshot with `tableIteratorDeferredCleanupDiagnostic(child)` so both the fused owner's pending error and the nested LocalGroup diagnostic are captured before the handoff markers are consumed.
+- [ ] Verify explicit permanent Close failure propagation and transient/repeated source Close retries, plus source-Next failure and both nested fused EOF orderings.
+- [ ] Run gofmt, focused tests, Runtime package tests, and `go test ./... -json -timeout=300s`; ignore CI.
+- Progress: 2/4 checkpoints (50%); one-line call-site correction committed, test validation outstanding.
 ### P10-3860 — Preserve LocalGroup source Close diagnostics while consuming fused EOF handoff (2026-12-27)
 
 - [x] Reconcile the latest 265-failure report: the fused cleanup-only EOF branch consumed LocalGroup's `closeAttemptedFromNext` marker before reading `tableIteratorDeferredCleanupDiagnostic`, so the concrete source Close failure disappeared and the outer validator published only `tableIteratorDeferredCleanupError`.

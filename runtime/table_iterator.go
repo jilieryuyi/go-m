@@ -2617,7 +2617,7 @@ func (it *validatingTableIterator) Close() error {
 			// LocalGroup exposes the concrete source Close failure only while its
 			// Next-owned handoff is still armed. Snapshot it before consuming that
 			// marker below so the first caller Close reports the real diagnostic.
-			fusedCleanupDiagnostic = tableIteratorDeferredCleanupDiagnostic(inner)
+			fusedCleanupDiagnostic = tableIteratorDeferredCleanupDiagnostic(child)
 			switch fused := child.(type) {
 			case *filterThenProjectDistinctTableIterator:
 				fused.skipChildCloseOnce = false
