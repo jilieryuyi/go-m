@@ -5335,3 +5335,14 @@ P10-3888 one-shot reporting refinement:
 - Progress: diagnostics 3/4 (75%); token identity and all accounting operation types are observable in source, but the remaining Join 128-byte charge and composition EOF residue are not yet attributed to a specific live token. No production fix or passing local test is claimed.
 - Validation: remote source/plan inspection only; no local Go runner or gofmt execution in this session. CI excluded.
 - Latest observed main commit before this checkpoint: 587bc64f5e0eef369bc72ae14ffecb060c589966.
+
+## 2026-12-27 — P10-3938 follow-up: identify the untracked Join reservation
+
+- [x] Analyze the new comparer-failure Close trace by token identity. The 128-byte reservation created at `reserve token=...e740` (balance 318 -> 446) has no matching Release event; it is distinct from the left Validator index token `...e840`, which is released successfully (128 bytes, balance 2942 -> 2814).
+- [x] Reconcile all later refunds: the Distinct token refunds 896 bytes, callback argument tokens refund 768 bytes, Join materialized/index-related tokens refund their observed amounts, and the final context balance is exactly the unrefunded 128-byte reservation.
+- [ ] Extend the existing Join reservation owner/snapshot traversal to include every retained reservation field on `streamJoinIterator` and its pending-left-row ownership state. Identify token `...e740` by pointer, then follow its owning field through Close; current diagnostic traversal does not list that token, so its exact field is not yet proven.
+- [ ] Add a focused assertion in the existing `runtime/table_join_filter_project_distinct_retry_test.go` that the identified token is refunded on Close, including repeated Close and child-close retry behavior. Fix only the owning lifecycle path after confirming the field.
+- [ ] Obtain the complete, untruncated Expand/Unpivot/Combine failure trace. The supplied excerpt establishes temporary reservations accumulating (including repeated 192-byte schema and 160-byte working-set owners) but does not include EOF balances or the full Release/transfer event list; do not infer a production fix from the excerpt.
+- [ ] Run focused regressions and local runtime/full Go suites after syncing exact main. CI remains ignored.
+- Progress: Join diagnosis 2/4 (50%); the orphan is isolated to one 128-byte reservation absent from current owner snapshots, but its owning field and production fix remain open. Composition diagnosis remains open pending complete EOF trace.
+- Validation: analyzed supplied local test output and current main test diagnostics remotely; no local Go/gofmt execution or pass claim.
