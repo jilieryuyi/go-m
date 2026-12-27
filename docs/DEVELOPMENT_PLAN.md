@@ -1,4 +1,14 @@
-### P10-3824 — Isolate the remaining repeated-Close regression before changing retry ownership (2026-12-27)
+### ### P10-3825 — Preserve distinct validator handoffs for terminal Next failure and nested EOF (2026-12-27)
+
+- [x] Reconciled the new local failures: terminal source-Next failure reached a second source Close during the first caller Close, losing the expected pending-cleanup diagnostic; nested-validator EOF also lost the outer validator's required handoff.
+- [x] Kept cleanup-only EOF ownership with fused Distinct for the LocalGroup pipeline, while restoring the outer validator handoff for terminal Next failures.
+- [x] Restored the outer EOF handoff only when fused Distinct directly owns a nested validating iterator, preserving the nested validator's independent retry boundary without adding another skip to the LocalGroup EOF path.
+- [x] In the validator's combined handoff branch, consume only the LocalGroup semantic marker after publishing the diagnostic; do not close the child again in that same caller operation.
+- [ ] Re-run `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`, `TestFusedDistinctEOFRetryReachesNestedValidatingSource`, and the existing successful-row/repeated-EOF retry regressions.
+- [ ] Run Runtime and full `go test ./...`; ignore CI.
+- Progress: 4/6 checkpoints (67%). Static fix committed as `9da9ca0e`; local Go execution remains pending.
+
+P10-3824 — Isolate the remaining repeated-Close regression before changing retry ownership (2026-12-27)
 
 - [x] Reconciled the latest reported Runtime baseline from the ongoing work: 265 failing tests; the retained regression is `TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures`. CI remains excluded.
 - [x] Re-read the current `main` implementations of both fused Distinct Close paths, LocalGroup Close, and validating iterator Close. The successful-row handoff and cleanup-only EOF handoff intentionally follow different retry boundaries; do not merge them with a broad marker-clearing rule.
