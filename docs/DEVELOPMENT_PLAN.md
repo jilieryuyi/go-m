@@ -1,3 +1,15 @@
+## Continuation checkpoint — 2026-12-27 (completed-history accessor boundary)
+
+- [x] Repeated 244-failure report still identifies the same three regressions; previous changes did not pass acceptance.
+- [x] Found the remaining Equality-history bug: the generic LocalGroup completed-diagnostic accessor filtered its own completed Equality cause through the child retry-attempt filter. It now exposes `completedEqualityCloseErr` as an independent completed channel, and LocalGroup Close returns that channel directly on retry. Commits: `f366fa2cc03a2e4fa59a4f4a1519ea607d8243b1`, `8ba4e7eddc16e082a61575e29a3e6c9dc003f0e5`.
+- [x] Found the LocalGroup completed-owner boundary bug: after all cleanup owners detach, the generic completed accessor continued filtering `closeErr` against retired child handoff metadata. It now returns the reconciled durable close cache (plus Equality history) without reclassifying it as an in-flight attempt. Commit: `855d5fff65716f51a20040aa589ab520450ecf6e`.
+- [ ] Re-run `TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries`; expect completed Equality plus one source-coupled reservation history diagnostic after token recovery.
+- [ ] Re-run `TestLocalGroupClosedNextPreservesNestedEqualityAndSourceDiagnostics`; expect only the historical completed Equality diagnostic after retry.
+- [ ] Re-run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`; expect the permanent leaf Close cause to remain visible after LocalGroup and wrapper cleanup completes.
+- [ ] Run adjacent LocalGroup/Join/Distinct retry tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. CI ignored.
+- Status: code fixes committed; local Go execution unavailable in this editing session. No tests claimed passing.
+- Progress: P10-3938 remains 7/8 (88%); exact-current-main validation is still the only open acceptance item.
+
 ## Continuation checkpoint — 2026-12-27 (persist LocalGroup completed Equality history)
 
 - [x] Reconciled the repeated 244-failure report. The three reported regressions remain the same as the prior 246-failure report; prior fixes therefore remain unaccepted until the exact-head local tests pass.
