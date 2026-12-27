@@ -1,3 +1,13 @@
+## 2026-12-27 — P10-3873: Separate final-EOF and explicit-Close refund recovery provenance
+
+- Latest supplied local run: 259 failing tests. The retained failures include `TestGroupCloseRetriesChildAndReservationIndependently`, `TestGroupCloseCachesChildRetryDiagnosticAcrossReservationRecovery`, and `TestGroupClearActiveGroupRetainsReservationAfterRefundFailure`.
+- Updated `runtime/table_group_lazy.go` to distinguish a reservation refund failure raised while publishing the final EOF row from a midstream completed-group refund. The final-row path remains parent-visible through the recovered-reservation hook but does not replay its Next-owned cleanup diagnostic from a successful direct Close retry.
+- A refund failure first encountered by caller-issued Close now replays its recovered classification once on the successful repair Close; later idempotent Close calls do not repeat that marker.
+- Added `TestLocalGroupExplicitCloseRefundRecoveryIsReportedOnce` to the existing `runtime/table_group_lazy_lifecycle_followup_test.go`; no test file was added.
+- Commits: production `72ab7b6a92bbac057917ce11c9ad6e2596c8428f`; regression `1c3d35036374ca0e011e3a6665f460c2119086d4`.
+- Validation: source/test changes are committed on `main`; gofmt, focused Go tests, Runtime tests, and full suite have not been executed here. No pass claimed. CI ignored.
+- P10-3873: 4/6 checkpoints (67%); exact-HEAD local validation outstanding.
+
 ## 2026-12-27 — P10-3872 regression correction: restore refund recovery classification
 
 - Latest local report still showed the same three regressions. Static trace identified two related omissions in the Close recovery gate: completed-group provenance was not included in the direct-Close replay condition, and the parent recovery-classification flag was set only for caller-owned Close failures instead of every failed Release.
@@ -497,7 +507,6 @@
 
 
 ## 2026-12-27 — P10-3741: LocalGroup final-row publication with concurrent cleanup failures
-
 - Confirmed `main` HEAD: `420c21be4412bcb8e85f6b18087fdb1b87ba7571`.
 - Latest user-provided failure to reconcile: `TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures` (part of the reported 291-failure local run; CI is excluded).
 - Inspected `runtime/table_group_lazy.go`: LocalGroup publishes the completed final result before attempting EOF Close; Close independently retries the retained reservation refund and source cleanup, while closed Next assembles terminal, child, and reservation diagnostics.
