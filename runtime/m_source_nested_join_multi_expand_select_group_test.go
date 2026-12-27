@@ -100,7 +100,7 @@ func TestMSourceNestedJoinMultiExpandStageBoundary(t *testing.T) {
 						t.Fatalf("%s row %d column %q declared-type validation: %v", stage.name, rows-1, field.Name, typeErr)
 					}
 					if !matches {
-						t.Fatalf("%s row %d column %q nested payload does not match declared type %s (nested columns: %v)", stage.name, rows-1, field.Name, column.Type.String(), nested.ColumnNames())
+						t.Fatalf("%s row %d column %q nested payload does not match declared type %s (declared row: %+v; actual nested columns: %+v)", stage.name, rows-1, field.Name, column.Type.String(), column.Type.Row, nested.Columns())
 					}
 					nestedIterator, openErr := nested.Iterate()
 					if openErr != nil { t.Fatalf("%s row %d column %q Iterate: %v", stage.name, rows-1, field.Name, openErr) }
