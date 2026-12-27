@@ -1,3 +1,17 @@
+## Continuation checkpoint — 2026-12-27 (FillUp/Join diagnostic reconciliation)
+
+- [x] Corrected the previous FillUp stable-terminal branch: `tableIteratorStableTerminalError(*fillUpTableIterator)` now subtracts the FillUp owner's already-completed `closeErr` from its terminal aggregate. A source Close error that was returned by Next is not reclassified as a stable read error by parent validators; independent read causes remain.
+- [x] Fixed Join's terminal cleanup reconciliation: `streamJoinIterator.Close` now retains the child's explicitly classified completed-close history instead of subtracting `terminalErr` from it. A leaf Close error can be both the terminal error observed by Next and durable completed child history; conflating the two erased it after a sibling reservation refund retry. FillUp does not expose that already-reported terminal Close as completed child history, preserving its distinct "later Close is clean" contract.
+- [x] Added FillUp to `transferTableIteratorRetainedReservations`: parent-driven context handoffs now transfer its retained reverse-buffer token and traverse its still-owned source subtree together.
+- Commits:
+  - `e665455925f8e2b6bfca4e4839ba65e27226e9e2` — FillUp terminal diagnostic classification.
+  - `f4e851309e0a409665f83e357d68c8682c9882ca` — preserve completed Join child Close diagnostics.
+  - `f5de4992b503841cb55f23b8a052080f8df9c1d3` — transfer FillUp retained reservations.
+- [ ] Validate `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce` and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` at the exact head. These are reasoned fixes, not yet test-verified.
+- [ ] The 400-byte FillUp test still needs precise failure-boundary identification: the underlying source has only one Next and zero Close calls, so failure precedes its EOF probe. Adding FillUp subtree transfer is a correctness fix for parent-driven context handoff, but is not claimed as a proven fix for this initial 400-byte admission failure.
+- Validation: source inspection and GitHub commits only; no local Go compiler/test runner available in this editing environment. No test pass is claimed. Ignore CI.
+- Progress: P10-3938 remains 7/8 (88%); all exact-head local validation and unresolved FillUp budget diagnosis remain open.
+
 ## Continuation checkpoint — 2026-12-27 (FillUp terminal diagnostic traversal)
 
 - [x] Identified a concrete wrapper-traversal omission behind the FillUp → Join → Filter Close regression: `fillUpTableIterator` implements cleanup-state reporting and caches `terminalErr`, but was absent from `tableIteratorStableTerminalError`. Parent validators/owners therefore could not recognize the FillUp terminal Next result as an already-published stable cause while reconciling their own Close result.
