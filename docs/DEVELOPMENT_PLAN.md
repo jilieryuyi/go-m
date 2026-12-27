@@ -1671,3 +1671,16 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Synchronize the local checkout to `origin/main` and record `git rev-parse HEAD`; verify it includes `94741de7c223af76447af84b4f7ab585de052cff` or a descendant before rerunning the three reported tests.
 - [ ] If `TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure` still fails on synchronized main, capture the current source/iterator state at the LocalGroup handoff and patch only the reproduced missing diagnostic path. Then run focused cleanup regressions, gofmt, Runtime tests, and the full local suite. Ignore CI.
 - Progress: 2/4 checkpoints (50%). Main-source reconciliation proves the first two diagnostics are stale; the third has not been reproduced against current main. No new production change or test pass is claimed.
+
+
+
+### P10-3866 — Keep Next-owned source Close failures out of terminal read state (2026-12-27)
+
+- [x] Traced the Group → Filter → Project → Distinct EOF path from LocalGroup's final-row publication through fused `fail` and the public validating iterator.
+- [x] Identified the classification gap in `validatingTableIterator.finish`: when the child had already attempted Close during Next and exposed no stable read cause, the fallback assigned the returned concrete Close error to `terminalErr`. An outer Close could then filter that same error as a terminal cause, hiding the independent cleanup diagnostic.
+- [x] Changed the fallback to promote `err` to `terminalErr` only when no child Close-attempt provenance exists. A real stable child read/operation cause is still preserved when present.
+- [x] Reused the existing regression `TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure` in `runtime/table_group_filter_project_distinct_close_error_test.go`; no extra test file was added.
+- [ ] Run gofmt and the focused Group Filter/Project/Distinct terminal Close regression plus adjacent fused EOF/Close retry tests on the exact commit.
+- [ ] Run Runtime tests and `go test ./... -json -timeout=300s` locally; inspect remaining failures and update this plan. Ignore CI.
+- Progress: 4/6 checkpoints (67%). Production classification fix is committed; runtime verification is not available in this execution.
+- Production commit: `ef5b000294d7a1367c299df443c132a5960b85e9`.
