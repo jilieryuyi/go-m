@@ -907,7 +907,7 @@ func TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures(t *testing.T) {
 	}
 	retained := owner.BytesConsumed()
 	beforeCloseOwners := joinDistinctGroupReservationSnapshot(iterator, owner)
-	t.Logf("reservation owners before injected refund failure (bytes=%d): %v", retained, beforeCloseOwners)
+	t.Logf("reservation owners before injected refund failure: bytes=%d, owners=%d, ledger=%s", retained, len(beforeCloseOwners), joinDistinctGroupReservationLedger(beforeCloseOwners))
 	if retained <= 0 { t.Fatal("pipeline retained no budget before cleanup") }
 
 	// Remove the aggregate balance without modifying any reservation token.
