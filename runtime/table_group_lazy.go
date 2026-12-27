@@ -231,27 +231,32 @@ func (it *groupLazyIterator) Close() error {
 	var reservationCleanupErr error
 	priorPendingChildErr := it.pendingChildErr
 	if it.inner != nil {
-		if err := invokeTableIteratorClose(it.inner); err != nil {
-			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, err)
-			if pending {
-				// Keep the latest attempt diagnostic visible through Next while
-				// retaining the child so a later Close can retry cleanup.
-				childCleanupErr = joinTableIteratorCloseErrors(err, stateErr)
-				it.pendingChildErr = childCleanupErr
-			} else {
-				// This attempt completed ownership transfer, but an earlier
-				// pending attempt may already have published a distinct error.
-				// Preserve that history before recording the final attempt.
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, priorPendingChildErr)
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, joinTableIteratorCloseErrors(err, stateErr))
-				it.pendingChildErr = nil
-				it.inner = nil
+		childCloseErr := invokeTableIteratorClose(it.inner)
+		pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, childCloseErr)
+		if pending {
+			// A nil Close result does not prove that a child with an explicit
+			// cleanup-state contract has relinquished its resources. Keep the
+			// child attached and publish a synthetic handoff so the caller knows
+			// another explicit Close boundary is required.
+			childCleanupErr = joinTableIteratorCloseErrors(childCloseErr, stateErr)
+			if childCloseErr == nil {
+				childCleanupErr = errors.Join(
+					childCleanupErr,
+					tableIteratorPendingCloseDiagnostic(it.inner),
+					tableIteratorDeferredCleanupError{},
+				)
 			}
+			it.pendingChildErr = childCleanupErr
 		} else {
-			// The child has now relinquished ownership, but failures already
-			// reported by earlier Close attempts remain durable diagnostics.
-			// Keep them once without replaying the completed cleanup operation.
-			it.closeErr = appendTableIteratorCloseError(it.closeErr, priorPendingChildErr)
+			// This attempt completed ownership transfer, but an earlier
+			// pending attempt may already have published a distinct error.
+			// Preserve concrete history before recording the final attempt;
+			// a synthetic nil-but-pending handoff is not a cleanup failure.
+			priorDiagnostic := removeTableIteratorCloseCause(
+				priorPendingChildErr, tableIteratorDeferredCleanupError{},
+			)
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, joinTableIteratorCloseErrors(childCloseErr, stateErr))
 			it.pendingChildErr = nil
 			it.inner = nil
 		}
