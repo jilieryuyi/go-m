@@ -6016,3 +6016,17 @@ P10-3888 one-shot reporting refinement:
 - Status: found and corrected an asymmetry between nil and non-nil completed-child Close paths; exact-head runtime validation remains pending.
 - Progress: P10-3938 remains 7/8 (88%) pending local execution and remaining retry regressions.
 - Validation: source inspection only; no local Go formatting, compilation, or tests executed in this session. CI ignored.
+
+
+
+## 2026-12-27 — P10-3938: reconcile the supplied regression report with current main
+
+- [x] Recorded the supplied run: 246 failing tests, with the retained failures in nested recovered-reservation Close, Join-Distinct-Group cleanup-state-probe recovery, and retry-attempt diagnostic filtering. CI results are excluded.
+- [x] Compared the report's target paths and assertions with current `main`. The reported run predates the current tip `3432310f019ecce2d433049d937d6a894af45dd1`; current main includes the shared Close reconciliation change in `1827ec18` and its P10-3938 plan record in `3432310f`.
+- [x] Confirmed the three regression tests remain colocated in existing module test files: `runtime/table_iterator_test.go`, `runtime/table_join_distinct_group_budget_transfer_test.go`, and `runtime/table_join_group_reservation_handoff_test.go`. No additional test file is needed.
+- [x] Reviewed the shared ownership boundary in `runtime/table_iterator.go`: completed-child retries reconcile the prior attempt snapshot, completed child diagnostics, cleanup-state probe errors, and the recovered-reservation marker. Pending-child behavior remains separate so retryable errors are not prematurely discarded.
+- [ ] Execute the three exact regressions against the current `main` tip before making another runtime change; the supplied output is not exact-head evidence.
+- [ ] After focused success, run adjacent Join/Distinct/Group Close retry tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. Ignore CI entirely.
+- Status: prior shared fix and colocated regression coverage are committed; exact-current-main local validation remains outstanding. No test pass is claimed.
+- Progress: P10-3938 remains 7/8 (88%); the final checkpoint is exact-head local validation.
+- Validation: GitHub source and commit review only. The execution container cannot resolve `github.com`, so no local Go formatting, compilation, or test execution was possible in this turn. CI ignored.
