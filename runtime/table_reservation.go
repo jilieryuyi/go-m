@@ -214,13 +214,14 @@ func (r *retainedByteReservation) Detach() {
 	if r.released { r.mu.Unlock(); return }
 	context := r.context
 	bytes := r.bytes
+	before := contextBytesConsumed(context)
 	r.released = true
 	r.bytes = 0
 	r.context = nil
 	r.mu.Unlock()
 	notifyRetainedByteReservationRelease(retainedByteReservationReleaseObservation{
 		operation: "detach", reservation: r, context: context, bytes: bytes,
-		before: contextBytesConsumed(context), after: contextBytesConsumed(context),
+		before: before, after: contextBytesConsumed(context),
 	})
 }
 
