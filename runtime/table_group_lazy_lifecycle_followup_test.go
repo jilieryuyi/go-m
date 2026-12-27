@@ -902,6 +902,10 @@ func TestLocalGroupRecoveredRefundRemainsDiagnosticUntilSourceCleanupCompletes(t
 		t.Fatalf("final cleanup state: source=%p pending=%t calls=%d, want nil/false/3",
 			iterator.inner, iterator.tableIteratorCleanupPending(), source.calls)
 	}
+	if iterator.reservationSourceCloseHistoryRequired || iterator.reservationRecoveryDiagnosticRequired {
+		t.Fatalf("source-coupled direct-Close classification survived source detach: sourceHistoryRequired=%t recoveryRequired=%t",
+			iterator.reservationSourceCloseHistoryRequired, iterator.reservationRecoveryDiagnosticRequired)
+	}
 	if recovered := iterator.tableIteratorRecoveredReservationCloseDiagnostic(); !errors.Is(recovered, ErrTableRetainedResourceCleanup) {
 		t.Fatalf("final parent recovery diagnostic=%v, want durable refund history after source detach", recovered)
 	}
