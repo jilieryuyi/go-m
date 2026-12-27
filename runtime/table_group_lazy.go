@@ -1381,6 +1381,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 	// double-counts every published group and makes a retry fail even when its
 	// new context has sufficient budget.
 	result := it.completedResult
+	completedAggregationIndex := it.aggregationIndex
 	it.groupIndex++
 	if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{Groups: 1, RowsOut: 1}) }
 	it.clearActiveGroup()
@@ -1388,11 +1389,14 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		it.done = true
 		// EOF is already known: release the source before returning the final
 		// group. A close failure is reported on the following Next/Close so the
-		// successfully computed final row is not lost.
+		// successfully computed final row is not lost. Close tears down the
+		// active aggregation workspace, but the completed cursor remains the
+		// published checkpoint until another group is activated.
 		it.closeCallFromNext = true
 		_ = it.Close()
 		it.closeAttemptedFromNext = true
 	}
+	it.aggregationIndex = completedAggregationIndex
 	return result, true, nil
 }
 
