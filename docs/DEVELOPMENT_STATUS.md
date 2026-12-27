@@ -1409,3 +1409,10 @@ The supplied compiler report describes an intermediate source state. On current 
 - Local Go validation: not run (no local checkout/Go execution channel available in this session).
 - Required next acceptance: compile exact main, run LocalGroup refund-retry regressions and adjacent Group/Join/Distinct Close tests, then runtime/full suite, race, and vet. No pass is claimed. CI ignored.
 - P10-3938: 7/8 (88%); implementation corrections are committed, execution-based acceptance remains outstanding.
+
+
+## 2026-12-27 — P10-3938 shared Close retry audit
+
+Audited the existing Join → Distinct → LocalGroup regression in `runtime/table_join_distinct_group_budget_transfer_test.go`. It already checks that the first Close exposes the leaf failure and cleanup-state probe panic, the successful ownership retry exposes only the completing retry diagnostic, source Close/probe counts are exactly two, retained bytes return to zero, and a third Close is stable without replay. The shared `closeTableIteratorOnceAttempt` implementation has explicit reconciliation in both completed branches: remove the prior pending-attempt snapshot, strip cleanup-state probe panics from completed diagnostics, and preserve the completing diagnostic. Its pending branch intentionally retains the current attempt while ownership remains pending. LocalGroup's group-completion refund snapshot is correctly declared and consumed within `localGroupStreamingIterator.Close`; the reported GroupLazy compile shape is absent from current main.
+
+No further production edit is justified from source inspection alone. Exact test execution is required to distinguish a remaining runtime defect from a stale local checkout. The local clone attempt failed with `Could not resolve host: github.com`; therefore no Go, gofmt, race, or vet command ran. CI ignored and no pass claimed. P10-3938 remains 7/8 (88%).
