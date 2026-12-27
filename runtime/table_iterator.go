@@ -354,6 +354,13 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			visitEquality(it.pendingEquality)
 			addAll(it.callbackArgumentReservations)
 			visit(it.inner)
+		case *fillUpTableIterator:
+			// FillUp retains its reverse-buffer reservation while it continues
+			// pulling the source and while a parent retries the same checkpoint
+			// under a new EvaluationContext. Move both the buffer token and the
+			// still-owned source subtree as one parent-driven handoff.
+			add(it.reservation)
+			visit(it.sourceIterator)
 		case *streamJoinIterator:
 			// A parent-driven subtree handoff also transfers completed Join
 			// allocations that remain owned until Close. The Join's own Next
