@@ -1683,3 +1683,11 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - Group first-Close diagnostic loss persists after `8d1dd57`: the required `P10-2327 pipeline cleanup remains pending` cause is absent from the returned error. Further trace required; no speculative patch made.
 - Join test output is truncated before post-retry owner accounting. Pre-close ledger shown as 1266 bytes; request full final owner snapshot before modifying accounting logic.
 - No local Go tests/gofmt/race/vet executed. CI ignored. P10-3938 remains 7/8 (88%); project estimate unchanged at 43–53% (central 48%, low confidence).
+
+
+## 2026-12-27 — preserve fused cleanup context (unverified)
+
+- Commit `d00f2e79d30b4ea4ca69976aaca6d1f1b18855d1` changes the validator's first fused Close handoff to join the fused semantic diagnostic and deferred-owner diagnostic without broad-sentinel deduplication. This is intended to preserve `P10-2327 pipeline cleanup remains pending` through the first public Close. Needs focused test verification.
+- FillUp fix `f6f8624cb8335b93e0fc98f886fe786ff31df4f2` also awaits focused validation.
+- Join log remains truncated before post-retry owner accounting; no accounting change made.
+- No local Go tests/gofmt/race/vet executed. CI ignored. P10-3938 remains 7/8 (88%); overall project estimate unchanged at 43–53% (central 48%, low confidence).
