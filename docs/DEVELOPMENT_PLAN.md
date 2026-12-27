@@ -6513,3 +6513,16 @@ P10-3888 one-shot reporting refinement:
 - [ ] The reported compiler output therefore does not match the current remote source snapshot. Re-run after fetching the latest `main`; if it persists, capture the exact local file around line 420 and local HEAD so the discrepancy can be isolated.
 - [ ] Continue the outstanding GroupIncremental structural-type and retained-byte regressions, plus LocalGroup/Join close-diagnostic retry validation, on the exact checked-out commit. No Go compiler, gofmt, or test run is available in this environment; no test pass is claimed. CI ignored.
 - Progress remains P10-3938 7/8 (88%) pending exact-head validation.
+
+
+## 2026-12-27 — P10-3938 continuation: factory panic callback isolation
+
+- [x] Reconciled the new 234-failure report against current remote `main` (starting HEAD `cd22e47b8b68b43c55f41a4d9922efe2b0902f3d`). The factory-panic regression was caused by invoking the first accumulator's first-row `Add` before invoking the next aggregation factory.
+- [x] Changed `runtime/table_group_accumulator.go` so a new group's factories all return non-nil, independently owned accumulators and complete pre-Add retained-byte validation before any first-row `Add` callback is invoked. A later factory panic or ownership-alias rejection therefore cannot leave earlier accepted accumulators partially mutated. Cleanup ownership is still registered immediately after each successful claim, so all accepted accumulators are closed exactly once on failure.
+- [x] Kept the existing regression in `runtime/table_group_accumulator_close_matrix_test.go`; no new test file was added.
+- [ ] Verify `TestGroupIncrementalClosesPreviouslyAcceptedAccumulatorsWhenFactoryPanics` and the cross-aggregation/cross-group alias tests. This ordering intentionally prioritizes atomic factory validation: no accumulator receives the first row until every factory for that group has succeeded.
+- [ ] Investigate why `TestGroupIncrementalJoinsResultAccumulatorAndSourceCloseFailures` still reports that the Result cause is absent, despite the current finalization join carrying `aggregationResultCause`. Trace the exact EOF/Result/Close path before changing error composition; preserve all three `errors.Is` causes and exactly-once Close behavior.
+- [ ] Continue `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`: the successful refund retry must still return the stable leaf diagnostic, clear owner bytes, and avoid a second source Close.
+- [ ] Run gofmt, focused tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` on the exact updated checkout. The GitHub editing environment does not provide a local Go test run; no test pass is claimed. CI remains ignored.
+- Status: factory-panic callback ordering changed and committed; formatting/compilation/runtime validation and the other two reported failures remain open.
+- Progress remains P10-3938 7/8 (88%); exact-head local validation is still the acceptance gate.
