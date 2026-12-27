@@ -10,7 +10,7 @@
 - [x] **Detached fused-owner Close cache:** when the fused Next handoff publishes a semantic LocalGroup cleanup cause and detaches the child, persist only the operation-cause-free cleanup remainder in the public validator's `closeErr`. Explicit Close can therefore replay cleanup without re-reporting the already-returned read cause.
 - [x] **Test placement:** retained the existing regression tests in `table_join_distinct_group_budget_transfer_test.go`, `table_join_group_pipeline_test.go`, and `table_pipeline_composition_acceptance_test.go`; no new test files created.
 - [ ] **Validation:** rerun the three supplied tests, focused LocalGroup/StreamJoin/JoinGroup neighbors, `go test ./runtime -count=1`, then `go test ./... -json -timeout=300s`. Ignore CI results. No local Go execution is available through the GitHub file-edit connector; no test pass is claimed.
-- **Progress:** revision-2 implementation 3/3 targeted ownership corrections committed; all three supplied failure shapes have corresponding code-path changes, but remain unverified. Overall 90%.
+- **Progress:** revision-3 implementation 2/2 newly isolated ownership/classification defects committed; all three supplied failure shapes have targeted code changes, but remain unverified. Overall 92%.
 
 ---
 
