@@ -1,3 +1,13 @@
+## Continuation checkpoint — 2026-12-27 (rework the three persistent Group/Join failures)
+
+- [x] Record the new local report: 247 failing tests; the same three actionable regressions remain. Treat the supplied local run as the evidence; CI is ignored.
+- [x] Recalculate the GroupIncremental fixture from the actual accounting path. The 64-byte one-column validator schema cache, 152-byte group descriptor, 72-byte group-state slot, 24-byte key vector, 64-byte ownership ledger, and first 16-byte accumulator growth total 392 bytes. The repeated-row candidate vector is refunded before Add, so a 392-byte limit admits the first Add and rejects the second growth. The previous 360-byte setting was insufficient because it omitted the validator schema charge. Updated the existing `runtime/table_group_budget_test.go`; no new test file. Commits: `73d5b125`, `3f7eab71`, `b8f9da3f`.
+- [x] Preserve the Equality-only refund provenance after its nested Equality owner completes. Do not reclassify a later refund retry as an independent direct-Close failure; this prevents the third Close from replaying the already repaired 64-byte refund. Updated `runtime/table_group_lazy.go`. Commits: `a76ec027`, `2e37513f`.
+- [x] Reconcile LocalGroup's exact previously published child handoff against the composed child's completed diagnostic cache, and remove that same stale handoff from LocalGroup's own completed cache when ownership finally detaches. This specifically addresses the first leaf Close error and transient cleanup-state probe panic being replayed after the completing retry. Updated the existing Group implementation and retained the regression in `runtime/table_join_distinct_group_budget_transfer_test.go`. Commits: `129974e5`, `93b4d381`.
+- [ ] Run the three exact reported tests against the latest `main`; verify the first GroupIncremental Add is admitted, the second growth is rejected, the Group refund retry completes cleanly, and Join-Distinct-Group reports only the completing retry diagnostic.
+- [ ] Run adjacent Group/Join cleanup tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. Do not use CI results as evidence. No test is marked passed until local output is available.
+- Progress: 4/6 checkpoints (67%); fixes and exact accounting rationale are committed, local verification remains pending.
+
 ## Continuation checkpoint — 2026-12-27 (three supplied Group/Join cleanup regressions)
 
 - [x] Record the latest supplied local report: 246 failing tests, with actionable failures in GroupIncremental accumulator growth admission, LocalGroup Group-reservation retry, and Join-Distinct-Group retry diagnostics. CI results are excluded.
