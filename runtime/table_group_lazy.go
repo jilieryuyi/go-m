@@ -1410,9 +1410,13 @@ func (it *localGroupStreamingIterator) Close() error {
 			// suppress this recovered reservation error once this iterator
 			// proves that all cleanup ownership has been released.
 			it.reservationReleaseEverFailed = true
+			// Every failed Release needs the recovered marker for parent-cache
+			// reconciliation, including a failure encountered while Next owns
+			// EOF cleanup. Direct Close replay is controlled separately by the
+			// provenance flags below.
+			it.reservationRecoveryDiagnosticRequired = true
 			if !wasCloseCallFromNext {
 				it.reservationReleaseFailedDuringExplicitClose = true
-				it.reservationRecoveryDiagnosticRequired = true
 			}
 			it.reservationReleaseHistoryErr = appendTableIteratorCloseError(it.reservationReleaseHistoryErr, reservationCleanupErr)
 		}
@@ -1527,7 +1531,9 @@ func (it *localGroupStreamingIterator) Close() error {
 	// reservation-only recovery must still return nil.
 	var recoveredReservationErr error
 	if it.reservationRecoveryDiagnosticRequired &&
-		(it.completedEqualityCloseDiagnostic || it.reservationReleaseFailedDuringExplicitClose) {
+		(it.completedEqualityCloseDiagnostic ||
+			it.terminalReservationErrFromGroupCompletion ||
+			it.reservationReleaseFailedDuringExplicitClose) {
 		recoveredReservationErr = it.recoveredReservationReleaseDiagnostic()
 	}
 	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr, recoveredReservationErr)
