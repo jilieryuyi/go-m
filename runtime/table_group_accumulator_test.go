@@ -311,6 +311,26 @@ func TestGroupIncrementalRejectsNegativeInitialAccumulatorMemory(t *testing.T) {
 }
 
 
+type structuralTableAggregationAccumulator struct {
+	number semantic.Type
+}
+
+func mustRecordForStructuralAggregation(field RecordField) Value {
+	value, err := RecordValue(field)
+	if err != nil { panic(err) }
+	return value
+}
+
+func (a *structuralTableAggregationAccumulator) Add(Value, *EvaluationContext) error { return nil }
+func (a *structuralTableAggregationAccumulator) Result(*EvaluationContext) (Value, error) {
+	inner, err := NewTable(
+		[]TableColumn{{Name:"value", TypeName:a.number.String(), Type:&a.number}},
+		[]Value{mustRecordForStructuralAggregation(RecordField{Name:"value", Value:NumberFromInt64(1)})},
+	)
+	if err != nil { return Value{}, err }
+	return TableValue(inner), nil
+}
+
 func TestGroupIncrementalPreservesStructuralAggregationType(t *testing.T) {
 	number := semantic.Type{Kind:semantic.TypePrimitive, Name:"number"}
 	rowType := semantic.Type{Kind:semantic.TypeRecord, Fields:[]semantic.TypeField{{Name:"value", Type:number}}}
@@ -322,7 +342,7 @@ func TestGroupIncrementalPreservesStructuralAggregationType(t *testing.T) {
 	result, err := source.GroupIncremental(NewEvaluationContext(), []string{"team"}, []IncrementalTableAggregation{{
 		Name:"summary",
 		Type:&nestedTableType,
-		NewAccumulator:func() TableAccumulator { return &testCountAccumulator{} },
+		NewAccumulator:func() TableAccumulator { return &structuralTableAggregationAccumulator{number:number} },
 	}}, GroupKindGlobal)
 	if err != nil { t.Fatal(err) }
 	columns := result.Columns()
