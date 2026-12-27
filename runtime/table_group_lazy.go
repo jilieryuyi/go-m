@@ -1868,8 +1868,14 @@ func (it *localGroupStreamingIterator) Close() error {
 		// reservation's parent-reconciliation record (reservationReleaseHistoryErr
 		// / reservationReleaseEverFailed), but do not leave the source-recovery
 		// classification armed after its only source owner has completed.
-		if sourceWasAttachedAtCloseStart && !groupCompletionRefundAtCloseStart &&
-			!reservationRecoveryAtCloseStart && !it.reservationDirectCloseHistoryRequired {
+		if sourceWasAttachedAtCloseStart && sourceRefundHistoryAtCloseStart &&
+			!groupCompletionRefundAtCloseStart && !it.reservationDirectCloseHistoryRequired {
+			// This recovery marker was armed only because a retained source
+			// and the reservation were both pending. Once the source owner
+			// detaches, keep the refund history for parent reconciliation but
+			// stop replaying it as a direct Close failure. Do not gate this on
+			// reservationRecoveryAtCloseStart: that flag is precisely the
+			// source-coupled classification being retired here.
 			it.reservationRecoveryDiagnosticRequired = false
 		}
 	}
