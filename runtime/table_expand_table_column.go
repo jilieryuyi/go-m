@@ -25,6 +25,7 @@ type expandTableColumnIterator struct {
 	pendingOuterOwner TableRowIterator
 	hasPendingSourceRow bool
 	pendingNestedRow Value
+	pendingNestedState string // diagnostic provenance for the retained nested row
 	pendingNestedOwner TableRowIterator
 	hasPendingNestedRow bool
 	nested TableRowIterator
@@ -142,6 +143,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 				}
 				if ok {
 					it.pendingNestedRow = nestedRow
+					it.pendingNestedState = "nested row accepted"
 					it.pendingNestedOwner = it.nested
 					it.hasPendingNestedRow = true
 					// Commit the nested cursor result before surfacing cancellation.
@@ -253,6 +255,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 					if resultErr == nil { resultErr = cleanupErr } else { resultErr = joinTableIteratorCloseErrors(resultErr, cleanupErr) }
 					if resultOK {
 						it.pendingNestedRow = retainedNestedRow
+						it.pendingNestedState = "nested row restored after working set refund"
 						it.hasPendingNestedRow = true
 					}
 					result = Value{}
@@ -272,9 +275,9 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 			outerFields, err := it.pendingOuter.fieldsWithContextCommitCallbackResults(ctx)
 			if err != nil {
 				return Value{}, false, it.fail(fmt.Errorf(
-					"Table.ExpandTableColumn outer row fields (kind %d; outerState=%q; hasSource=%t sourceKind=%d sourceOwner=%t hasNested=%t nestedRowKind=%d nestedOwner=%t outerOwner=%t nested=%T outer=%T): %w",
+					"Table.ExpandTableColumn outer row fields (kind %d; outerState=%q; hasSource=%t sourceKind=%d sourceOwner=%t hasNested=%t nestedRowKind=%d nestedState=%q nestedOwner=%t outerOwner=%t nested=%T outer=%T): %w",
 					it.pendingOuter.Kind(), it.pendingOuterState, it.hasPendingSourceRow, it.pendingSourceRow.Kind(), it.pendingSourceOwner != nil,
-					it.hasPendingNestedRow, it.pendingNestedRow.Kind(), it.pendingNestedOwner != nil, it.pendingOuterOwner != nil,
+					it.hasPendingNestedRow, it.pendingNestedRow.Kind(), it.pendingNestedState, it.pendingNestedOwner != nil, it.pendingOuterOwner != nil,
 					it.nested, it.outer, err))
 			}
 			if len(outerFields) > it.outerColumnCount {
@@ -334,6 +337,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 				it.pendingNestedOwner = nil
 			}
 			it.pendingNestedRow = Value{}
+			it.pendingNestedState = "nested row consumed"
 			it.hasPendingNestedRow = false
 			// The output row is detached from both input rows. Keep the
 			// immutable outer snapshot for subsequent nested rows, but release
@@ -346,6 +350,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 					// nested row so a retry can rebuild this exact output after
 					// the outer reservation refund succeeds.
 					it.pendingNestedRow = retainedNestedRow
+					it.pendingNestedState = "nested row restored after outer reservation refund"
 					it.hasPendingNestedRow = true
 					return Value{}, false, fmt.Errorf("outer row reservation release: %w", releaseErr)
 				}
@@ -584,6 +589,7 @@ func (it *expandTableColumnIterator) Close() error {
 	if !it.closed {
 		it.closed = true
 		it.pendingNestedRow = Value{}
+		it.pendingNestedState = "iterator close"
 		it.hasPendingNestedRow = false
 		// Row-reservation owners are released below, independently. Do not
 		// discard these handles here: a failed refund must remain retryable.
