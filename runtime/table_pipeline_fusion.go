@@ -229,9 +229,9 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 					// handoff, the caller's first explicit Close is the retry.
 					// Consume LocalGroup's semantic marker here so Close does not
 					// spend an additional caller boundary merely publishing it.
-					if hasLocalGroupNextCloseHandoff(it.inner) {
-						consumeLocalGroupNextCloseHandoff(it.inner)
-					}
+					// Keep LocalGroup's semantic marker intact while Next unwinds.
+					// The first caller-issued Close consumes this handoff and reports
+					// the already-attempted cleanup; retry happens on the next Close.
 					_, nestedValidator := it.inner.(*validatingTableIterator)
 					it.skipChildCloseOnce = nestedValidator && hasTableIteratorCloseAttempted(it.inner)
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
@@ -741,9 +741,9 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					// handoff, the caller's first explicit Close is the retry.
 					// Consume LocalGroup's semantic marker here so Close does not
 					// spend an additional caller boundary merely publishing it.
-					if hasLocalGroupNextCloseHandoff(it.inner) {
-						consumeLocalGroupNextCloseHandoff(it.inner)
-					}
+					// Keep LocalGroup's semantic marker intact while Next unwinds.
+					// The first caller-issued Close consumes this handoff and reports
+					// the already-attempted cleanup; retry happens on the next Close.
 					_, nestedValidator := it.inner.(*validatingTableIterator)
 					it.skipChildCloseOnce = nestedValidator && hasTableIteratorCloseAttempted(it.inner)
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
