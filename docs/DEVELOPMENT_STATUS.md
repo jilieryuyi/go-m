@@ -934,3 +934,12 @@ P10-3865 progress: 4/5 (80%). Commit is on `main`; gofmt, focused tests, Runtime
 - Changed closed Next to distinguish non-final group completion from final-group EOF. A recovered non-final group keeps its original history diagnostic; a recovered final group still produces clean EOF. Explicit Close continues to return nil after a successful retry.
 - The two other supplied failures do not match the exact-main test diagnostics: current test assertions include per-token release-attempt snapshots, which are absent from the report. Their local run therefore still appears to use an older test revision; no production accounting change was inferred from those messages.
 - Go tests and gofmt remain unexecuted here; CI ignored.
+
+
+## 2026-12-27 — P10-3881: Stop replaying recovered refund after source cleanup completes
+
+The 261-failure report exposed a shared stale-diagnostic path in LocalGroup Close. When a retained reservation refund failed while source cleanup was also pending, `reservationSourceCloseHistoryRequired` preserved the refund history for parent-cache reconciliation. After a later Close successfully released the reservation and detached the source, the final Close aggregation still returned that historical refund error through `recoveredSourceReservationErr`. This made a fully recovered Close appear to fail and caused subsequent closed Next calls to retain stale cleanup diagnostics.
+
+Narrowed the direct-Close replay condition: recovered source-coupled refund history is included in the direct Close result only while the source iterator remains attached. The durable history remains available through `tableIteratorRecoveredReservationCloseDiagnostic` for parent-cache reconciliation. This preserves independent child/refund ownership and does not bypass byte-ledger validation.
+
+Reused the existing LocalGroup final-row/concurrent source+reservation cleanup and explicit-Close refund regressions; no new test file was added and no assertion was weakened. Production commit: `919712074b0b08b63eb38fe0601c74b9d5d292fd`. The repository integration cannot run gofmt or local Go tests, so focused regressions, Runtime tests, and the full suite remain unverified. CI is ignored; no pass is claimed.
