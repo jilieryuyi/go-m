@@ -1,3 +1,11 @@
+# 2026-12-28 follow-up — keep the early-close probe row available
+
+- [x] **P10-3940j / Capture the ExpandTable probe row in both reservation regressions** — The early-close test now retains the helper's returned row, matching the cross-context reservation test, so its failure diagnostic can report the same source-stage evidence.
+- [ ] **P10-3940i / Run focused tests at the updated HEAD and fix the first failing production boundary** — Still pending. This GitHub editing session cannot execute Go tests or gofmt.
+- **Diagnostic commit:** `20accb56865b3dab170a764597e4a4d15d2f19c8`.
+- **No production change or test pass is claimed.**
+
+---
 # 2026-12-28 follow-up — surface failing expansion boundary details
 
 - [x] **P10-3940g / Enrich NestedJoin-to-ExpandTable failure output** — The regression now reports the joined outer schema, nested payload schema, and nested rows when `ExpandTableColumn` fails. The preceding explicit `valueMatchesType` check remains the discriminator that the deferred NestedJoin payload itself is valid.
