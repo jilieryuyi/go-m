@@ -1,3 +1,15 @@
+#### P10-3956ed — remove obsolete classification state and recheck close replay boundaries
+
+- **Latest user-run full-suite result:** 244 failures, with FillUp one-shot propagation and LocalGroup retry-boundary regressions in the supplied excerpt. No newer test output has been supplied since that run.
+- [x] **Compile hygiene:** removed the now-obsolete StreamJoin classification local left behind after broadening the cleanup-only completed-Close rule. It was an unused local and would prevent the runtime package from compiling.
+- [x] **Rechecked LocalGroup history subtraction:** the stable terminal cause is captured before child Close/detach and subtracted from the completed LocalGroup snapshot before restoring explicit-Close diagnostics.
+- [ ] User-run focused tests: FillUp Join one-shot propagation; LocalGroup fused retry; JoinGroup mixed probe/cleanup; StreamJoin retained-build-state and EOF completed-probe Close replay.
+- [ ] After focused tests, run runtime tests, full suite, and gofmt.
+- **Progress:** 2/4 checkpoints complete (50%). Production commits: `b12b290d`, `a0599bb4`.
+- **Validation:** no local Go checkout/test runner is available in this session. No Go test or gofmt pass is claimed. CI ignored.
+
+---
+
 #### P10-3956ec — separate nested LocalGroup replay from read causes and consume wrapped FillUp EOF Close once
 
 - **Latest user-run full-suite result (2026-12-28):** 244 failures. The latest three include:
