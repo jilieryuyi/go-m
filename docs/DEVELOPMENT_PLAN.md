@@ -5199,3 +5199,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run the four focused regressions on current main, then adjacent runtime tests and the full local Go suite.
 - Progress remains 7/8 (88%); concrete Join token identified, composition token attribution still pending, and no production fix has yet been verified. No local Go/gofmt execution; CI ignored.
 - Follow-up commit: `c946fae6c9350f25f2f31ef745fd580e4f2b5c63`.
+
+
+## 2026-12-27 — P10-3938: expose Join child detach checkpoint
+
+- [x] Extend the Join reservation-owner diagnostic with `leftCloseComplete` and `leftAttached`. This distinguishes a validator schema token lost while Join believes child Close already completed from a still-attached retryable child.
+- [x] Add per-row and EOF boundary owner-chain logging to the Expand → Unpivot → Combine regression; byte deltas now have matching owner snapshots before Next, before output release, after output release, and at EOF.
+- [ ] Run the focused regressions against this exact `main` HEAD. In particular, inspect the Join flags alongside the still-live 128-byte left index token and attribute composition growth to named reservation owners.
+- [ ] Correct the proven ownership transition and verify focused/runtime/full local tests.
+- Progress remains 7/8 (88%); diagnosis is more specific, but production fixes and local verification remain open. No local Go/gofmt execution; CI ignored.
+- Follow-up commit: `0206d1010aa91f6dddf926d6b4c529a70230c8e6`.
