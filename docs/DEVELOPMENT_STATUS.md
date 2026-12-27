@@ -1090,3 +1090,10 @@ P10-3896 implementation follow-up:
 - The excerpt ends before the third-Close observer records/count and final assertion. It therefore does not identify which token, if any, fails after restoration, and does not justify changing reservation release semantics or the eight-entry expected order.
 - Current-main source audit: `retainedByteReservation.Release` leaves token state intact on a failed refund and clears it only after a successful context refund; `validatingTableIterator.Close` retries still-attached published-row/index tokens on later calls. This is consistent with the intentional first/second-close states in the supplied trace.
 - No production or test expectation change. P10-3904 remains 4/6 (67%); exact-HEAD focused/runtime/full Go validation remains pending. Need complete focused-test tail containing `recovery token release`, `recovery release observations`, and the final assertion, together with checkout HEAD/status. CI ignored.
+
+
+## 2026-12-27 — P10-3904 exact Close-order audit
+
+- Re-read the current `validatingTableIterator.Close`, `localGroupStreamingIterator.Close`, and `streamJoinIterator.Close` implementations. The post-repair release order is rooted in the actual ownership call graph: root published-row/index (112, 128), LocalGroup retained (48), Join-left validator published-row/index (112, 128), Join build/index (176, 264), then Distinct index (298).
+- Join independently attempts child Close even when its left-row refund fails, and retains the validator handle when that row refund remains pending; a completed leaf Source is not retried after `leftCloseComplete` becomes true. LocalGroup attempts its retained refund before traversing its child. These mechanics match the intended independent-progress contract.
+- This static audit validates the expected observer order, not the runtime result. The supplied log is still truncated before the third-Close observer count/final assertion. No production change; P10-3904 remains 4/6 (67%). Go tests not run in this GitHub-only session; CI ignored.

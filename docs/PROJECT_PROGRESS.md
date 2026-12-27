@@ -5181,3 +5181,10 @@ P10-3896 implementation follow-up:
 - Confirmed the supplied rerun's first two Close snapshots match the injected scenario: 1266 bytes/eight unique tokens retained initially; balance forced to zero; second Close finishes the leaf source without detaching parent reservations; balance restored to 1266 for the third Close.
 - The user-provided excerpt truncates before the third-Close release observer output, so no first failing token can be named and no production change can be safely inferred. Preserve the existing token order and assertions until the complete observer tail and exact tested HEAD/status are available.
 - Progress unchanged at 4/6 (67%); no test pass claimed. CI ignored.
+
+
+## 2026-12-27 — P10-3904 Close-order audit
+
+- Verified the expected recovery observer order from current-main Close implementations: 112, 128, 48, 112, 128, 176, 264, 298 bytes. The order is root validator, LocalGroup, Join-left validator, Join retained reservations, then Distinct.
+- Confirmed Join keeps the left validator reachable when its owned-row refund fails while independently advancing child Close; once child Close completes, `leftCloseComplete` prevents another leaf Close. This supports the regression's independent retry requirement.
+- The user's latest log does not include the recovery observer tail, so the audit cannot identify an unexpected token or prove the third Close outcome. No speculative runtime edit; P10-3904 remains 4/6 (67%). No Go tests executed; CI ignored.
