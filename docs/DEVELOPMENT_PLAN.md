@@ -5606,3 +5606,13 @@ P10-3888 one-shot reporting refinement:
 - Progress: three source corrections committed for the current failure cluster; execution-based acceptance remains open.
 - Implementation commit: `43c475d342b6b9b0149c060724dc607ceeb856b2`.
 - Validation: source-level GitHub inspection only; no Go test execution in this session.
+
+
+## 2026-12-27 — P10-3938 follow-up: reconcile resolved retry attempts at shared Close boundary
+
+- **Implemented:** updated `runtime/table_iterator.go` shared `closeTableIteratorOnceAttempt` reconciliation. When a child transitions from pending cleanup to completed ownership, its completed-diagnostic snapshot now excludes the exact prior pending-attempt diagnostic and synthetic cleanup-state probe panic. The completing attempt's diagnostic is filtered by the same probe rule before it is cached.
+- **Why:** the Join → Distinct → Group regression showed that filtering only at the immediate Join child snapshot was insufficient: a transparent/composed wrapper could already have copied the transient leaf Close failure or probe panic into its completed diagnostic channel. The shared ownership-completion boundary is the common point where that retry attempt is known to be resolved.
+- **Commit:** `719b6190dd0652dd4bdfdfa18a10a95adf2350ce`.
+- **Regression status:** the supplied `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` is still unverified; no Go test was run in this environment. The supplied LocalGroup failures are also still open: one trace shows the 40-byte token successfully released once (40 → 0), while the returned Close aggregate still contains both the retained-reservation and group-completion refund diagnostics. Do not treat the successful token release as evidence that those stale diagnostic channels are reconciled.
+- **Next:** run the three supplied regressions against this commit. If LocalGroup still fails, inspect its terminal/completion diagnostic ownership separately; do not add another Release call or make `Release` silently idempotent to hide the duplicate diagnostic.
+- **Validation:** source-level change only; Go tests, race tests, and vet remain pending. CI results are intentionally ignored.
