@@ -1,3 +1,11 @@
+## 2026-12-28 — P10-3940r/s: reconcile unchanged mismatch report
+
+- The newest user report still contains the bare `M value type mismatch` at the independent NestedJoin ExpandTable probe and both NestedList ExpandTable probes. It contains none of the field-operation prefixes introduced in P10-3940p.
+- Current `main` has contextual wrappers for source-column lookup, outer-row field materialization, selected nested-row field lookup, and non-transient nested-cursor failures. Thus the supplied output cannot yet distinguish a stale checkout from a transient branch that deliberately returns the original sentinel unchanged.
+- A brief experiment to wrap transient cursor sentinels was reverted immediately because that path intentionally preserves sentinel identity for retry semantics. No runtime behavior change is retained from that experiment.
+- Next required evidence: local `git rev-parse HEAD` plus full focused-test output from that revision. Do not change type validation, optional/null semantics, or reservation ownership without this evidence.
+- Current main before this documentation update: `1f414ec71634b6c3aee9dc48401e906f6b0c47c3`. No local tests run here; CI ignored.
+
 ## 2026-12-28 — P10-3940o/p: localize the shared ExpandTable mismatch
 
 - Latest local test output confirms `TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes` fails at the independent lazy cursor probe's first `Next`, before the eager `ExpandTableColumn` call. The nested-list reservation tests fail at the same `expandTableColumnIterator` stage.
