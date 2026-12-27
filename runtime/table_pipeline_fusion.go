@@ -523,6 +523,12 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 				stateErr,
 				tableIteratorDeferredCleanupError{},
 			)
+		} else {
+			// The descendant may have completed its Next-owned Close while
+			// retaining a concrete failure as durable history. No cleanup is
+			// pending, but the first public Close must still report that
+			// independent diagnostic instead of treating the handoff as empty.
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, diagnostic)
 		}
 		if wasCloseCallFromNext {
 			// Keep the LocalGroup handoff intact while this Next-owned Close
@@ -1057,6 +1063,12 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 				stateErr,
 				tableIteratorDeferredCleanupError{},
 			)
+		} else {
+			// The descendant may have completed its Next-owned Close while
+			// retaining a concrete failure as durable history. No cleanup is
+			// pending, but the first public Close must still report that
+			// independent diagnostic instead of treating the handoff as empty.
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, diagnostic)
 		}
 		if wasCloseCallFromNext {
 			// Keep the LocalGroup handoff intact while this Next-owned Close
