@@ -1,3 +1,17 @@
+### 2026-12-28 follow-up — P10-3956 iterator Next/Close ownership handoff
+
+- [x] **P10-3956cg-1 / Correct the ordinary Filter owned-EOF handoff.** The actual failing path is `filterTableIterator.next(..., ownSource=true)`, not the similarly shaped fused Filter implementation. When the child has published a completed Close diagnostic, ordinary Filter now returns clean EOF to its semantic owner and retains that diagnostic in its own durable `closeErr` history. Commit: `1156c7e751447e3aad7b09c8de65a45da620f819`.
+- [x] **P10-3956cg-2 / Keep the fix scoped to ordinary Filter.** Reverted the unrelated fused Filter branch so the behavior change does not silently alter a separate ownership path. Commit: `2ad857d002e5cf24b550bf36fea81342abd3bd54`.
+- [x] **P10-3956cg-3 / Separate Join read-terminal and completed-Close channels.** `streamJoinIterator.next` no longer folds `closeErr` into `terminalErr` before the public result is aggregated. This prevents the validator from subtracting the independent completed probe-Close diagnostic together with the terminal read failure. Commit: `948557a1b19e5115d5d8618c6e6265678e9bc2ff`.
+- [x] **P10-3956cg-4 / Correct the diagnosis and record the exact ownership path.** The previous attempt changed fused Filter instead of the ordinary Filter used by the regression; the progress log now records that correction. Commit: `7560483331ebdc9b44f8bdd9915207de075ba2da`.
+- [ ] **P10-3956cg-5 / Re-run the three focused regressions on exact main HEAD.** Include `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`, `TestValidatingIteratorOwnedEOFDefersCompletedFilterCloseToOwner`, and `TestJoinGroupPipelinePreservesProbeAndCleanupErrors`. For the first test, verify the source remains at exactly one Close immediately after the failing Next; if it still reports 1/2 on this exact revision, trace the fused Distinct -> LocalGroup handoff before changing cleanup logic.
+- [ ] **P10-3956cg-6 / Broader local verification.** Only after focused tests pass, run `go test ./runtime`, then `go test ./... -json -timeout=300s`; ignore all CI results.
+- **Progress:** 4/6 checkpoints complete (67%). Production changes and diagnosis correction are committed to `main`; executable validation is still open. Do not mark the runtime defect fixed until focused tests pass.
+- **Revision checkpoint:** GitHub `main` latest commit observed: `7560483331ebdc9b44f8bdd9915207de075ba2da`. The supplied 245-failure report does not include its tested `HEAD`, so it cannot establish whether these commits were included. Reconcile the local test checkout before interpreting the three failures as regressions in the latest source.
+- **Validation:** Static source/diff inspection only. This GitHub editing session cannot execute `gofmt` or Go tests; no pass is claimed. CI ignored.
+
+---
+
 ### 2026-12-28 follow-up — retryable reservation refunds across Join → Distinct → Group
 
 - [x] **P10-3956a / Reconcile the checked-in regression contracts and ownership checkpoints.** Inspected the complete tests in `runtime/table_join_distinct_group_cancel_retry_test.go`. The target test requires first Close to report the leaf Source.Close cause and independent refund failures, second Close to preserve the stable leaf cause, restore the owner ledger to zero, and avoid replaying leaf Close. The adjacent retry test already traces each token's Release attempts, byte totals, and atomic balance transitions. Keep both tests in this existing file.
