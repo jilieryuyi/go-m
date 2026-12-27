@@ -451,19 +451,22 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			groups = append(groups, state)
 			newGroupCreated = true
 			stats.addOperator("GroupIncremental", TableOperatorStats{GroupRetainedBytes:uint64(keyVectorBytes)})
+			groupAccumulatorStart := len(createdAccumulators)
 			applyFirstRow := func(limit int) error {
 				for i := 0; i < limit; i++ {
 					aggregation := aggregations[i]
-				// Run first-row callbacks after factory setup. The alias-rejection
-				// path invokes this only for previously accepted aggregations.
-				if addErr := invokeTableAccumulatorAdd(groups[match].accumulators[i], row, context); addErr != nil {
+					// Read from the ownership ledger, not the group slot that may
+					// already contain the rejected alias. This makes the accepted
+					// prefix explicit on the partial-factory error path.
+					accumulator := createdAccumulators[groupAccumulatorStart+i]
+					if addErr := invokeTableAccumulatorAdd(accumulator, row, context); addErr != nil {
 					return fmt.Errorf("Table.GroupIncremental row %d aggregation %q: %w", rowIndex, aggregation.Name, addErr)
 				}
 				stats.addOperator("GroupIncremental", TableOperatorStats{AccumulatorAdds: 1})
 				if cancelErr := context.HostContext().Err(); cancelErr != nil {
 					return cancelErr
 				}
-				if memory, ok := groups[match].accumulators[i].(TableAccumulatorMemory); ok {
+				if memory, ok := accumulator.(TableAccumulatorMemory); ok {
 					retained, memoryErr := invokeTableAccumulatorRetainedBytes(memory)
 					if memoryErr != nil {
 						return fmt.Errorf("Table.GroupIncremental aggregation %q retained-byte callback after Add: %w", aggregation.Name, memoryErr)
