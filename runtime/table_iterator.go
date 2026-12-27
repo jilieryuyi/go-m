@@ -2202,6 +2202,18 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		// stats later mistake the joined aggregate for the terminal cause and
 		// strip the real cleanup error from CloseError.
 		it.terminalErr = tableIteratorStableTerminalError(it.inner)
+		if it.terminalErr == nil && it.lastInnerNextErr != nil && completedCloseAtFinish != nil {
+			// A transparent child can detach its semantic diagnostic owner while
+			// returning a joined read+Close error. Recover the operation-only
+			// portion from the exact immediate Next result before the completed
+			// Close accessor disappears with that child.
+			knownCloseCauses := joinTableIteratorCloseErrors(
+				completedCloseAtFinish,
+				tableIteratorPendingCloseDiagnostic(it.inner),
+				tableIteratorPendingCloseAttemptDiagnostic(it.inner),
+			)
+			it.terminalErr = removeTableIteratorCloseCause(it.lastInnerNextErr, knownCloseCauses)
+		}
 		// LocalGroup deliberately owns a replayable source-Close diagnostic
 		// when a terminal probe/read failure and source cleanup failure are
 		// published together. Some fused/deferred chains expose the combined
@@ -2288,6 +2300,7 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 			tableIteratorPendingCloseAttemptDiagnostic(it.inner),
 		)
 		completedCloseAlreadyPublished := completedChildClose != nil &&
+			stableTerminalForCloseClassification == nil &&
 			removeTableIteratorCloseCause(errWithoutStableTerminal, knownChildCloseCauses) == nil &&
 			!lastNRetainsCloseDiagnostic && !streamJoinRetainsCloseDiagnostic
 		// FillUp intentionally hides its completed Close diagnostic from the
