@@ -2309,9 +2309,6 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		if semanticLocalGroup != nil {
 			localGroupHandoffAtFinish = localGroupHandoffAtFinish ||
 				hasLocalGroupNextCloseHandoff(semanticLocalGroup)
-			if it.terminalErr == nil {
-				it.terminalErr = semanticLocalGroup.terminalErr
-			}
 			// Capture semantic-owner diagnostics before the common Close path
 			// can detach its deferred/validating chain. The concrete probe
 			// Close cause may remain on a nested Join even when LocalGroup's
@@ -2324,10 +2321,23 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 				tableIteratorPendingCloseDiagnostic(semanticLocalGroup.inner),
 			)
 			// terminalErr may itself be a joined operation+Close aggregate.
-			// Subtract only the stable operation cause already assigned to this
-			// validator; excluding the whole LocalGroup aggregate can erase the
-			// exact completed-child Close diagnostic we are trying to retain.
-			semanticCleanupErr = removeTableIteratorCloseCause(semanticCleanupErr, it.terminalErr)
+			// Keep the operation cause and cleanup diagnostics separate even
+			// when this wrapper has not yet captured a stable operation cause.
+			semanticOperationErr := it.terminalErr
+			if semanticOperationErr == nil {
+				semanticOperationErr = tableIteratorStableTerminalError(semanticLocalGroup.inner)
+			}
+			if semanticOperationErr == nil {
+				semanticOperationErr = removeTableIteratorCloseCause(
+					semanticLocalGroup.terminalErr, semanticCleanupErr,
+				)
+			}
+			if it.terminalErr == nil {
+				it.terminalErr = semanticOperationErr
+			}
+			semanticCleanupErr = removeTableIteratorCloseCause(
+				semanticCleanupErr, semanticOperationErr,
+			)
 			if semanticCleanupErr != nil {
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, semanticCleanupErr)
 				it.terminalErrReportedToClose = true
