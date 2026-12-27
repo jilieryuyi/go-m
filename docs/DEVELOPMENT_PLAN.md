@@ -1,3 +1,10 @@
+### P10-3881 — Repair undefined LocalGroup test diagnostic (2026-12-27)
+
+- [x] Trace the compile error to the out-of-scope `releaseObservationsSnapshot()` call in `TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures`.
+- [x] Remove only the unavailable diagnostic argument; retain reservation context, token byte count, and owner-ledger diagnostics. Preserve all behavioral assertions and keep the regression in the existing LocalGroup lifecycle test file.
+- [ ] Run gofmt, the focused regression, adjacent LocalGroup lifecycle tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` on this exact HEAD.
+- Progress: 2/3 checkpoints (67%); source-level compile defect corrected, execution validation pending. CI is ignored.
+
 ### P10-3880 — Align recovered-refund Close contract and expose retry ledger state (2026-12-27)
 
 - [x] Correct the active-group regression: a successful direct Close retry returns nil and must not replay a refund diagnostic already retained for the post-close Next/parent history channel.
