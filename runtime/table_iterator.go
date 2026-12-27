@@ -2429,7 +2429,16 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 					// not replay the already-returned source read failure.
 					it.terminalErrReportedToClose = true
 				}
-				return errors.Join(err, semanticOperationErr, semanticCloseErr, it.pendingChildErr)
+				// The fused/deferred Next result may already contain the semantic
+				// operation and cleanup causes. Re-adding those snapshots with
+				// errors.Join duplicates the source read and Close failures (often
+				// once per transparent wrapper). Merge them through the iterator
+				// diagnostic normalizer so independent causes survive exactly once.
+				publishedErr := err
+				publishedErr = appendTableIteratorCloseError(publishedErr, semanticOperationErr)
+				publishedErr = appendTableIteratorCloseError(publishedErr, semanticCloseErr)
+				publishedErr = appendTableIteratorCloseError(publishedErr, it.pendingChildErr)
+				return publishedErr
 			}
 		}
 	}
