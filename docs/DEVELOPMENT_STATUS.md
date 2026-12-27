@@ -1853,3 +1853,15 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - **Verification pending:** the user-provided 253-failure output predates this fix. GitHub source edits only; Go tests and gofmt have not run in this environment. CI ignored.
 - **Progress:** pending-attempt helper classification fix committed; clean-retry history preservation committed; LocalGroup handoff leak fix committed; direct helper regression committed; Filter → LocalGroup integration test committed but unexecuted; StreamJoin initialization identity follow-up pending; focused/full suite unverified.
 - **Current main at this update:** `7ca6190972b66383a4ed4a7bdd5dc6bac1cc97fe`.
+
+
+## 2026-12-28 — P10-3970: wrapped cancellation in lazy list-slicing adapters
+
+- The latest main already contains the iterator-level wrapped-cancellation classifier and its RemoveLastN table-iterator use. A follow-up source audit found 19 remaining `isTransientEvaluationError` checks in `runtime/stdlib_list_slices.go`, including LastN/RemoveLastN source-length, indexed-read, and predicate paths.
+- Replaced those 19 checks with `isTransientTableIteratorError`, preserving `errors.Is(err, context.Canceled)` and `errors.Is(err, context.DeadlineExceeded)` through adapter-added `%w` context while retaining the existing runtime transient classification.
+- Added `TestListLastNAdaptersRetryWrappedCancellation` to the existing `runtime/stdlib_list_lastn_retry_test.go`. It verifies that LastN and RemoveLastN condition callbacks can return wrapped cancellation, that the first consumer sees cancellation, and that a fresh consumer retries to the expected suffix/prefix and reaches EOF. No new test file and no weakened assertions.
+- Code commit: `a2f8f67a22af571fde6e2cbab123407279695d97`; test commit: `8e530a0bd7e57e3ce97e06a28c12c51ef30ede19`.
+- Related main history reconciled: wrapped cancellation in validating iterator/RemoveLastN was committed as `4dd5f2862f495c947db9a8c90d10d5569ab89975` and `5f8b34a4aba547625fff3283e86f9b6b0ee027ab`; misplaced LocalGroup probe handling was removed in `c8925f44997cbdd8b19e109b88263f87a935d117`, with checkpoint `587889a1c169bbdd67dded8330bf47a341818c6f`.
+- **Validation:** no Go test, gofmt, race, or vet command was executable in this GitHub-only session. The new test is committed but unexecuted. CI results are intentionally ignored.
+- **Progress:** implementation 1/1 and regression addition 1/1 committed; exact-HEAD focused/full validation 0/1. Overall project estimate unchanged at 43–53% (central 48%, low confidence).
+- **Current main:** `8e530a0bd7e57e3ce97e06a28c12c51ef30ede19`.
