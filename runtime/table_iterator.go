@@ -5726,7 +5726,7 @@ func (t *Table) ToRecordsWithContext(_ *EvaluationContext) (Value, error) {
 	// Register cleanup as an explicit terminal-generator retry hook. The
 	// callback is independent of the producer function, which is discarded
 	// when the first source/cleanup failure becomes cached.
-	generator := &listGeneratorData{next: state.next, retryCleanup: state.retryPendingClose}
+	generator := &listGeneratorData{next: state.next, records: state, retryCleanup: state.retryPendingClose}
 	return Value{kind: KindList, listGenerator: generator}, nil
 }
 
