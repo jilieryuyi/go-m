@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	stdRuntime "runtime"
 	"sort"
 	"sync"
 )
@@ -45,7 +46,7 @@ func (r *retainedByteReservation) Reserve(bytes int64) error {
 	r.mu.Unlock()
 	notifyRetainedByteReservationRelease(retainedByteReservationReleaseObservation{
 		operation: "reserve", reservation: r, context: context, bytes: bytes,
-		before: before, after: context.BytesConsumed(),
+		before: before, after: context.BytesConsumed(), callsite: retainedByteReservationCallsite(),
 	})
 	return nil
 }
@@ -320,6 +321,7 @@ func transferRetainedReservations(reservations []*retainedByteReservation, conte
 
 type retainedByteReservationReleaseObservation struct {
 	operation   string
+	callsite    string
 	reservation *retainedByteReservation
 	context     *EvaluationContext
 	bytes       int64
@@ -348,6 +350,17 @@ func setRetainedByteReservationReleaseObserver(observer func(retainedByteReserva
 func contextBytesConsumed(context *EvaluationContext) int64 {
 	if context == nil { return 0 }
 	return context.BytesConsumed()
+}
+
+// retainedByteReservationCallsite identifies the allocation site for a new token.
+// It is captured only when the diagnostic observer is installed.
+func retainedByteReservationCallsite() string {
+	var pcs [1]uintptr
+	if stdRuntime.Callers(3, pcs[:]) == 0 { return "unknown" }
+	fn := stdRuntime.FuncForPC(pcs[0])
+	if fn == nil { return "unknown" }
+	file, line := fn.FileLine(pcs[0])
+	return fmt.Sprintf("%s:%d", file, line)
 }
 
 func notifyRetainedByteReservationRelease(observation retainedByteReservationReleaseObservation) {
