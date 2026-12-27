@@ -1290,10 +1290,17 @@ func tableIteratorPendingCloseAttemptDiagnostic(iterator TableRowIterator) error
 	case *filterProjectDistinctTableIterator:
 		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 	case *localGroupStreamingIterator:
+		var equalityAttempt error
+		if it.candidateEquality != nil {
+			equalityAttempt = it.candidateEquality.pendingCloseAttemptDiagnostic()
+		}
 		return appendTableIteratorCloseError(
 			appendTableIteratorCloseError(
-				appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it), it.pendingCloseHandoffErr),
-				it.reservationReleaseErr,
+				appendTableIteratorCloseError(
+					appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it), it.pendingCloseHandoffErr),
+					it.reservationReleaseErr,
+				),
+				equalityAttempt,
 			),
 			tableIteratorPendingCloseAttemptDiagnostic(it.inner),
 		)
