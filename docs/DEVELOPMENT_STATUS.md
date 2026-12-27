@@ -1154,3 +1154,13 @@ P10-3896 implementation follow-up:
 - Commits: `54ae1ed978b8f7f267b69ab2c01445ddb7a5b23f` (LocalGroup completed-diagnostic snapshot); `ddfcc7465a704a7536dd146bf15e2f3373fd922d` (direct-leaf history assertion aligned with existing retry contract).
 - Next: run exact focused regressions on this HEAD; if #2 or #3 remains, inspect the complete child ownership/diagnostic snapshot at the LocalGroup detach boundary before changing other wrappers.
 - Constraint: ignore CI results.
+
+
+## 2026-12-27 — P10-3929 exact-checkout gate
+
+- Remote main HEAD verified as `5d6d8299947451352203a0fc0a4ee023f981346c`.
+- The supplied first failure is stale relative to current main: its reported line-455 message is `second Close() retained transient failures`, while current committed test line 455 reports `second Close() lost completed child history or retained reservation failure`. Commit `ddfcc7465a704a7536dd146bf15e2f3373fd922d` updates this exact file.
+- Both LocalGroup completion branches in current `runtime/table_group_lazy.go` use `tableIteratorCompletedCloseDiagnostic`.
+- Therefore this report cannot validate or invalidate the latest main changes. No runtime/test changes made.
+- Pending: obtain local `git rev-parse HEAD` and `git status --short`; synchronize to exact main HEAD; rerun all three focused tests with `-count=1`, retaining full output; then run adjacent tests and full suite.
+- P10-3929: 4/6 (67%). GitHub source inspection only; no Go tests or gofmt executed. CI ignored; no pass claimed.
