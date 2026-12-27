@@ -1,3 +1,13 @@
+# 2026-12-27 continuation — Expand EOF and FillUp terminal Close
+
+- ExpandTableColumn: nested EOF Close could fail once, succeed on retry, then fall through and call Next on a nil outer iterator in partially constructed/terminal test setup. Preserve the first nested Close diagnostic for the current Next boundary and treat a nil outer owner as EOF. Commit: `9633aafbb3e0ed87b50cf5f25abfaa401a797662`. Static change; not yet tested.
+- FillUp: terminal Next already publishes completed source Close history. A later Close could reintroduce that same history through the shared child's retry result. Filter the already-cached `closeErr` causes from `closeRetryErr`, leaving independent retry failures. Commit: `5498e12df40916ec962ec061ecaf527db6aa838e`. Static change; not yet tested.
+- Join/Group: the latest focused failure now reaches the second Close, which returns nil instead of the stable leaf source Close diagnostic. Reservation cleanup reaches zero in the expected successful retry path (assertion after retry was not included in the excerpt); investigate completed-child diagnostic classification before changing accounting. No budget accounting changes made.
+- Validation: no local Go tests, gofmt, race, or vet executed. Re-run the three reported tests plus the Group fused handoff test, then full `go test ./... -json -timeout=300s`. CI ignored.
+- P10-3938 remains 7/8 (88%); overall estimate unchanged at 43–53%, central 48%, low confidence.
+
+---
+
 # 2026-12-27 continuation — preserve fused cleanup publication context
 
 - Group first-Close handoff: the validator assembled the fused snapshot and deferred-owner diagnostic with `appendTableIteratorCloseError`, whose retry deduplication can collapse distinct contextual wrappers sharing the broad retained-resource sentinel. The publication boundary must preserve the semantic owner's specific `pipeline cleanup remains pending` context. Changed this handoff to use `errors.Join` for both snapshot composition and publication into `pendingChildErr`. Commit: `d00f2e79d30b4ea4ca69976aaca6d1f1b18855d1`. Static rationale only; focused test still required.
