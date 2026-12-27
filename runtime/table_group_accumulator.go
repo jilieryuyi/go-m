@@ -300,9 +300,15 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		}
 		if nextErr != nil {
 			// EOF may be joined with a source Close diagnostic by a validating
-			// iterator. EOF ends input consumption, but it must not bypass
-			// aggregation Result callbacks or the common cleanup join below.
-			if errors.Is(nextErr, io.EOF) && nextErr != io.EOF {
+			// iterator. Some wrappers return only the Close diagnostic after
+			// their Next-owned EOF cleanup, so use the explicit Close-attempt
+			// marker plus the absence of a stable source/read error to recognize
+			// that boundary. Result callbacks must still run before cleanup errors
+			// are joined into the final operator error.
+			closeAttempted := hasTableIteratorCloseAttempted(iterator)
+			stableSourceErr := tableIteratorStableTerminalError(iterator)
+			if (errors.Is(nextErr, io.EOF) && nextErr != io.EOF) ||
+				(closeAttempted && stableSourceErr == nil && !errors.Is(nextErr, io.EOF)) {
 				sourceIterationCloseErr = nextErr
 				break
 			}
