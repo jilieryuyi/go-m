@@ -24,9 +24,7 @@
 - [x] Static-review the aggregation path and confirm the helper uses only ordinary single-cause wrappers for context extraction; genuine joins remain component-wise.
 - Progress: 5/7 checkpoints (71%); production change and colocated regressions committed. Exact-HEAD Go execution and P10-3900 regression reassessment remain pending; no passing result claimed. CI ignored.
 - Production commits: `fb6acd49b2d160bba9d183c361c906221c3843ce`, `89d0cd4965a09ccb9f5a413254225d8fba8cc70c`.
-- Validation environment note: this session has no repository checkout and cannot resolve GitHub from the local shell, so Go tests/gofmt were not executed here.
-- Production commit: `fb6acd49b2d160bba9d183c361c906221c3843ce`.
-- Regression commit: `386699fc37bd0d8119dfa6c527c26497ea9f12cd`.
+- Validation environment note: this session has no repository checkout and cannot execute Go tests or gofmt locally; no test pass is claimed. CI is intentionally ignored.
 
 ### P10-3900 — Classify LocalGroup direct refund history after child cleanup (2026-12-27)
 
