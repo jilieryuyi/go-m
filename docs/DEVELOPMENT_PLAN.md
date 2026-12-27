@@ -1,9 +1,15 @@
+# 2026-12-27 continuation — retain completed child Close errors as validator terminal results
+
+- [x] **P10-3938o / Complete the Next-published diagnostic handoff** — Follow-up review of P10-3938n found a boundary where the child had already attempted Close during `Next`, so its stable-terminal accessor correctly excluded the completed Close cause, but the outer validator's own Close still captured that cause. The validator now promotes that captured diagnostic to `terminalErr` only after its cleanup-pending probe confirms the EOF cleanup is complete, then marks it as already published by `Next`. Pending cleanup remains retryable and is not terminalized. This lets closed `Next` replay the terminal result while preventing parent completed-history and later explicit `Close` from reporting it again. Commits: `0afe065303963bafec344de144668cbdda428280`, `b5d0ae5f1a60f16d9cfff3ac88c3a1b5692bcb63`.
+- [ ] **Verification pending** — Run `go test ./runtime -run '^TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce$' -count=1`, adjacent FillUp/Join cleanup tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. No local Go test/gofmt is available here; no pass is claimed. Ignore CI.
+
+---
+
 # 2026-12-27 continuation — do not replay Next-published terminal Close diagnostics
 
 - [x] **P10-3938n / Mark validator terminal Close snapshots as already published by Next** — Traced `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce` through FillUp → validating iterator → Join. A validator's terminal `Next` path called `Close` and retained its terminal/completed Close snapshot, but did not mark that snapshot as already returned to the caller. A parent Join could then promote the same cause through `tableIteratorCompletedCloseDiagnostic`, causing a later explicit Close to replay the FillUp source Close failure. The validator now marks non-cleanup terminal snapshots as Next-published after its automatic Close, and its completed-history accessor filters only that already-published terminal cause while retaining distinct completed child diagnostics. No reservation accounting or source Close behavior changed. Commit: `aa33c8009f5eb37ceaf6cb1c40225567a4c51841`.
 - [ ] **Verification pending** — Run `go test ./runtime -run '^TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce$' -count=1`, then adjacent FillUp/Join Close retry tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. No local Go test/gofmt is available in this editing session; no pass is claimed. Ignore CI.
 
----
 
 # 2026-12-27 continuation — preserve durable nested EOF Close diagnostics
 
