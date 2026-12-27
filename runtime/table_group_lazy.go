@@ -1541,7 +1541,14 @@ func (it *localGroupStreamingIterator) Close() error {
 				// The descendant completed its Next-owned Close, so cleanup is
 				// no longer pending. Its concrete Close failure is nevertheless a
 				// durable diagnostic and must be captured before detaching it.
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, tableIteratorPendingCloseDiagnostic(it.inner))
+				// The descendant completed its Next-owned Close after an earlier
+				// retryable handoff. Its pending diagnostic can still contain the
+				// previous attempt's failure (including a transient cleanup-state
+				// probe panic); remove that exact handoff before preserving any
+				// diagnostic produced by the completing attempt.
+				childDiagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
+				childDiagnostic = removeTableIteratorCloseCause(childDiagnostic, priorPendingChildErr)
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, childDiagnostic)
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, removeTableIteratorCloseCause(it.terminalErr, tableIteratorStableTerminalError(it.inner)))
 				it.inner = nil
 				it.candidateSourceRowPendingRelease = false
