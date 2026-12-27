@@ -6,6 +6,7 @@ import (
 	"reflect"
 	stdRuntime "runtime"
 	"sort"
+	"strings"
 	"sync"
 )
 
@@ -359,14 +360,23 @@ func retainedByteReservationCallsite() string {
 	observed := retainedByteReservationReleaseObserver.fn != nil
 	retainedByteReservationReleaseObserver.RUnlock()
 	if !observed { return "" }
-	var pcs [1]uintptr
-	// Skip Callers, this helper, Reserve, and (when present) the schema wrapper
-	// so diagnostics identify the actual reservation owner rather than ReserveSchema.
-	if stdRuntime.Callers(4, pcs[:]) == 0 { return "unknown" }
-	fn := stdRuntime.FuncForPC(pcs[0])
-	if fn == nil { return "unknown" }
-	file, line := fn.FileLine(pcs[0])
-	return fmt.Sprintf("%s:%d", file, line)
+	var pcs [8]uintptr
+	// Start at Reserve, then skip reservation wrappers by function name. This
+	// handles both direct Reserve calls and ReserveSchema -> Reserve without
+	// shifting direct-Reserve callsites one frame too far up the stack.
+	n := stdRuntime.Callers(2, pcs[:])
+	frames := stdRuntime.CallersFrames(pcs[:n])
+	for {
+		frame, more := frames.Next()
+		if !strings.HasSuffix(frame.Function, ").Reserve") &&
+			!strings.HasSuffix(frame.Function, ").ReserveSchema") {
+			return fmt.Sprintf("%s:%d", frame.File, frame.Line)
+		}
+		if !more {
+			break
+		}
+	}
+	return "unknown"
 }
 
 func notifyRetainedByteReservationRelease(observation retainedByteReservationReleaseObservation) {
