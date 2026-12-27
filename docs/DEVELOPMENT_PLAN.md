@@ -6537,3 +6537,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run gofmt, focused runtime tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` on the exact updated checkout. This GitHub editing session has no local Go toolchain/test execution; do not treat CI as acceptance evidence (CI remains intentionally ignored).
 - Status: all three reported failure paths have targeted code changes committed; compilation, formatting, regression tests, and the remaining suite failures are still unverified.
 - Progress remains P10-3938 7/8 (88%); keep the final plan item open until exact-head local validation is reported clean.
+
+
+## 2026-12-27 — P10-3938 continuation: EOF terminal classification and retry history
+
+- [x] Tightened GroupIncremental's EOF cleanup classification: a validating iterator may retain `io.EOF` as its stable terminal cause while returning only the Close diagnostic from `Next`. Treating that stable EOF as a source/read failure skipped aggregation `Result`; the predicate now accepts either no stable terminal cause or a stable EOF, while continuing to reject stable non-EOF read failures.
+- [x] Adjusted LocalGroup's successful child-close retry reconciliation. A prior child handoff can contain a completed leaf Close diagnostic plus retryable cleanup. Preserve the durable part after the retry succeeds instead of dropping the whole prior handoff merely because the completing attempt returned nil; synthetic deferred/probe and composed-child attempt causes are still filtered by the existing reconciliation logic.
+- [x] No additional test files created; the existing close-matrix, ownership, and join/distinct retry regression files remain the test homes.
+- [ ] Re-run the three reported regressions on a checkout whose `HEAD` exactly matches the current `main` commit. The supplied test log does not identify its source commit, so it cannot yet establish whether the previous factory-ordering fix or the two follow-up changes were present in the tested tree.
+- [ ] Investigate the remaining Factory-panic/Add report if it reproduces at exact current HEAD. The current code runs the first-row Add loop only after every factory in the new group has returned and passed ownership validation; with the shown single-row/two-factory test, Add should be unreachable when the second factory panics. Verify checkout identity before changing this path again.
+- [ ] Run gofmt, focused tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` on exact HEAD. No local Go toolchain is available in this GitHub editing session; no test pass is claimed and CI remains ignored.
+- Status: EOF terminal classification and LocalGroup retry-history reconciliation have new commits; the three regression outcomes remain unverified. P10-3938 stays 7/8 (88%) until exact-head local validation.
