@@ -3335,15 +3335,13 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
 		}
-		// LocalGroup snapshots a detached child's stable Next/EOF cause in
-		// completedChildCloseErr before releasing the final ownership handle.
-		// Keep that cause visible to outer validators after the child detaches;
-		// otherwise a later successful refund retry can erase the only copy of
-		// the leaf diagnostic from the pipeline's stable terminal channel.
-		return errors.Join(
-			removeTableIteratorCloseCause(it.terminalErr, it.closeErr),
-			it.completedChildCloseErr,
-		)
+		// Keep the operation's stable Next/EOF cause separate from completed
+		// child Close history. The completed diagnostic has its own accessor
+		// (tableIteratorCompletedCloseDiagnostic); folding it into this channel
+		// makes an outer validator cache predicate/read failures and source
+		// Close failures as one terminal error, then suppress the source Close
+		// when explicit Close is called after Next.
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
 	}
 	owner, ok := iterator.(interface{ tableIteratorStableTerminalError() error })
 	if !ok {
