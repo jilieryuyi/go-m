@@ -1555,6 +1555,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	priorPublishedHandoffErr := it.pendingCloseHandoffErr
 	priorPendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
 	priorCompletedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.inner)
+	completedPriorChildRetryDiagnostic = priorCompletedChildDiagnostic
 	_, childOwnsRetryHistoryAtClose := it.inner.(*groupLazyIterator)
 	if it.candidateEquality != nil {
 		equalityCleanupErr = it.candidateEquality.Close()
@@ -1858,17 +1859,20 @@ func (it *localGroupStreamingIterator) Close() error {
 					// attempt history remains durable. A completed child diagnostic
 					// is retained even when Close also replays a terminal read cause.
 					if cleanupAttemptErr != nil && priorPendingChildErr != nil {
-						completedPriorChildRetryDiagnostic = priorPendingChildErr
+						priorRetryDiagnostic := priorPendingChildErr
 						if !childOwnsRetryHistoryAtClose {
-							completedPriorChildRetryDiagnostic = removeTableIteratorRetryAttemptCause(
-								completedPriorChildRetryDiagnostic, priorPendingAttemptDiagnostic,
+							priorRetryDiagnostic = removeTableIteratorRetryAttemptCause(
+								priorRetryDiagnostic, priorPendingAttemptDiagnostic,
 							)
 						}
-						completedPriorChildRetryDiagnostic = removeTableIteratorCloseCause(
-							completedPriorChildRetryDiagnostic, tableIteratorDeferredCleanupError{},
+						priorRetryDiagnostic = removeTableIteratorCloseCause(
+							priorRetryDiagnostic, tableIteratorDeferredCleanupError{},
 						)
-						completedPriorChildRetryDiagnostic = removeTableIteratorCleanupStateProbeError(
-							completedPriorChildRetryDiagnostic,
+						priorRetryDiagnostic = removeTableIteratorCleanupStateProbeError(
+							priorRetryDiagnostic,
+						)
+						completedPriorChildRetryDiagnostic = appendTableIteratorCloseError(
+							completedPriorChildRetryDiagnostic, priorRetryDiagnostic,
 						)
 					}
 					priorDiagnostic := priorPendingChildErr
