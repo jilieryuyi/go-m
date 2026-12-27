@@ -138,7 +138,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 					return Value{}, false, it.finish(fmt.Errorf("nested iterator: %w", err))
 				}
 				if ok {
-					it.pendingNestedRow = nestedRow
+					it.pendingNestedRow = retainedNestedRow
 					it.pendingNestedOwner = it.nested
 					it.hasPendingNestedRow = true
 					// Commit the nested cursor result before surfacing cancellation.
@@ -203,7 +203,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 					continue
 
 			}
-			nestedRow := it.pendingNestedRow
+			retainedNestedRow := it.pendingNestedRow
 			// This row's detached field vectors and replacement record are
 			// ephemeral: Materialize separately accounts the retained output row.
 			// Reserve before asking lazy records to allocate their field slices.
@@ -217,7 +217,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 					it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
 					if resultErr == nil { resultErr = cleanupErr } else { resultErr = joinTableIteratorCloseErrors(resultErr, cleanupErr) }
 					if resultOK {
-						it.pendingNestedRow = nestedRow
+						it.pendingNestedRow = retainedNestedRow
 						it.hasPendingNestedRow = true
 					}
 					result = Value{}
@@ -267,7 +267,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 			// non-nullable column is never asked to accept a supplied null.
 			expanded := make([]RecordField, 0, len(it.fields))
 			for i, name := range it.fields {
-				value, found, fieldErr := nestedRow.FieldWithContext(name, ctx)
+				value, found, fieldErr := retainedNestedRow.FieldWithContext(name, ctx)
 				if fieldErr != nil { return Value{}, false, it.fail(fieldErr) }
 				if !found {
 					if !it.optionalFields[name] { return Value{}, false, it.finish(fmt.Errorf("nested row is missing field %q", name)) }
