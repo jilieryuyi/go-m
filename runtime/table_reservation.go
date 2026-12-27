@@ -412,8 +412,13 @@ func (r *retainedByteReservation) Release() error {
 	}
 	if !released {
 		// Keep the token live and intact: the caller may retry after the
-		// aggregate accounting inconsistency has been repaired.
-		releaseErr = fmt.Errorf("evaluation context byte balance is smaller than retained reservation release")
+		// aggregate accounting inconsistency has been repaired. Include the
+		// atomic balance snapshot so a repeated failure distinguishes a stale
+		// owner token from an intervening refund of the same context.
+		releaseErr = fmt.Errorf(
+			"evaluation context byte balance is smaller than retained reservation release (balance=%d, release=%d)",
+			before, bytes,
+		)
 	} else {
 		r.released = true
 		r.bytes = 0
