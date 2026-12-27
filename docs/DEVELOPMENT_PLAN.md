@@ -1,3 +1,14 @@
+### P10-3829 — Resume Group cleanup retry diagnosis from the latest main baseline (2026-12-27)
+
+- [x] Synchronize against the current `main` head: `d796096c1763507fc46176e62b47f6fa1c396dfe`.
+- [x] Confirm the P10-2324/P10-2325/P10-2326/P10-2327 regressions are already colocated in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; keep follow-up coverage in this file.
+- [x] Re-read the current LocalGroup `Next`/`Close`, both fused Filter/Project/Distinct `Next`/`Close` paths, and validating iterator `finish`/`Close`. The code has separate successful-row, source-Next-failure, and cleanup-only EOF handoff paths; a shared marker-clearing change is unsafe.
+- [x] Record the latest user-supplied local result: 267 failing tests. The repeated Group → Filter → Project → Distinct source-cleanup retry remains unresolved; do not treat prior static commits or CI as validation.
+- [ ] Trace the first owner that consumes or duplicates the caller-visible retry boundary using the complete failing iterator-state diagnostics, including the P10-2324 successful-row path and P10-2325/P10-2326 EOF paths.
+- [ ] Apply the smallest production correction and add/adjust regression assertions in the existing Runtime test file only.
+- [ ] Run the focused retry cases, adjacent nested-validator/LocalGroup cleanup tests, Runtime tests, and local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 4/7 checkpoints (57%). Current-main source and colocated regression coverage have been reviewed; the retry owner is not yet conclusively isolated, and no local test pass is claimed.
+
 ### P10-3828 — Diagnose renewed Group source-read and EOF retry regressions (2026-12-27)
 
 - [x] Record the latest local result: 266 failing tests. Visible failures are (1) source Next unexpectedly advances during repeated explicit Close after a successful row, (2) EOF Close retry returns the original P10-2325 cleanup error instead of completing, and (3) the second EOF Close does not reach source Close attempt #2.
