@@ -1,3 +1,17 @@
+### 2026-12-28 follow-up — recognize contextual wrappers around completed FillUp Close
+
+- [x] **P10-3950s / Identify why the prior equality check missed FillUp.** The child's completed channel contains the source Close error, while the Next result may carry a contextual `Table.FillUp iterator close` wrapper. Exact cause-set equality is too strict for this single-cause context wrapper and leaves the same completed Close in the public validator's `closeErr`.
+- [x] **P10-3950t / Filter only the already-published completed cause.** Updated `runtime/table_iterator.go` to classify the result as already published when `removeTableIteratorCloseCause(err, completedChildClose)` leaves no diagnostic. Unlike `errors.Is`, this preserves any independent joined cleanup cause and does not strip a contextual multi-error that contains additional failures.
+- [x] **P10-3950u / Improve the existing Group retry regression diagnostics.** Updated `runtime/table_join_distinct_group_cancel_retry_test.go` to log the second Close result, remaining owner bytes, source Close count, and complete reservation-owner snapshot unconditionally. Kept the regression in its existing module test file.
+- [ ] **P10-3950v / Verify both focused regressions locally.** Run the FillUp and Join/Distinct/Group tests with `-count=1 -v`; inspect the new post-retry snapshot. Require FillUp's later explicit Close to be nil; require Group to preserve the leaf error, refund every reservation, and call source Close once.
+- [ ] **P10-3950w / Fix any remaining Group retry ownership/history defect revealed by the post-retry snapshot.** Do not change LocalGroup's large history state machine without the second-attempt evidence.
+- [ ] **P10-3950x / Run Runtime and repository-wide tests.** Run `go test ./runtime` and `go test ./... -json -timeout=300s` after focused tests. CI ignored.
+- **Commits:** contextual FillUp Close classifier `c9dd3b8c028fbb89397d8835c0f21f330b989883`; Group retry diagnostics `59ee6a5d9ed1ef4bde7243a7fe779aa99e9b3f4a`.
+- **Progress:** FillUp diagnosis and source refinement 3/3 (100%), FillUp local verification 0/1, Group retry observability 1/1 (100%), Group retry root-cause/fix 0/1, focused and broad verification 0/1. Overall: 4/7 checkpoints (57%).
+- **Validation:** no Go compiler, gofmt, or test execution is available in this GitHub-only session. Latest user-provided full-suite state remains 227 failures; no passing-test claim. CI ignored.
+
+---
+
 ### 2026-12-28 follow-up — classify terminal/completed-Close overlap and finish Group retry evidence
 
 - [x] **P10-3950k / Reconcile the 227-failure FillUp diagnostics.** The latest run still returns the same FillUp source Close failure from a later explicit Close. The public validator's terminal and completed-close channels can both contain the same completed event when a composed child exposes a stable terminal cause; the previous classifier only marked the cause as already published when the stable-terminal channel was empty.
