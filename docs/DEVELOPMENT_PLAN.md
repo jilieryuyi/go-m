@@ -16477,3 +16477,14 @@ P10-3888 one-shot reporting refinement:
 - [x] **Implementation commit:** ebd5a4498db1c45672e03cfa2ad5f03aa12b700f (runtime/table_iterator.go).
 - [ ] **Validation:** exact-HEAD focused regression, runtime/full Go tests, gofmt, race, and vet remain unexecuted in this GitHub-only editing session. CI ignored. Do not mark this workstream complete until the supplied regression passes, including first Close concrete diagnostic and second Close recovery with source Next/Close counts 1/2.
 - **Progress:** targeted implementation 1/1 committed; regression exists in runtime/table_group_filter_project_distinct_explicit_close_error_test.go; execution validation 0/1. No new test file.
+
+
+### P10-2327 follow-up — Keep concrete Close snapshots when filtering fused handoff
+
+- **Failure evidence:** The latest focused regression still reported only the generic retained-resource marker on the first explicit Close. Diagnostics showed LocalGroup already held the concrete `P10-2327 pipeline cleanup remains pending` in `closeErr` and `completedChildCloseErr`, while the public validator's terminal channel held only the source-read failure.
+- **Root cause:** The fused handoff assembled explicit LocalGroup/child Close snapshots, then subtracted `tableIteratorStableTerminalError(group.inner)` before publishing them. A nested validating wrapper can include the concrete Close diagnostic in its stable terminal aggregate; subtracting that aggregate at the semantic-owner boundary can erase the cleanup diagnostic along with the already-reported read cause.
+- **Correction:** Stop subtracting the nested stable terminal value from the LocalGroup Close snapshots. Keep the explicit Close channels intact, join them independently with the fused diagnostic, and let the public validator remove only its own already-reported terminal cause at the final publication boundary.
+- **Implementation commit:** `07e5b7d11db541e76ad8a18dcb0d1a92dd664f0e`.
+- **Regression coverage:** Reuses `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; no new test file added.
+- **Validation:** Pending exact-HEAD focused regression, runtime package tests, full `go test ./... -json -timeout=300s`, gofmt, race, and vet. CI results remain intentionally ignored.
+- **Progress:** Targeted implementation 1/1 committed; regression assertions already present; execution validation 0/1. Do not mark P10-2327 complete until the focused regression and broader runtime tests pass.
