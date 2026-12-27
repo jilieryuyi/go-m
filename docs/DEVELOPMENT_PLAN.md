@@ -1,3 +1,12 @@
+# 2026-12-27 follow-up — validate deferred nested payloads against their published structural type
+
+- [x] **P10-3939p / Assert the nested payload conforms to the outer column's declared table type at every diagnostic stage** — Extended `TestMSourceNestedJoinMultiExpandStageBoundary` to call `valueMatchesType` with the actual nested payload and the corresponding outer `TableColumn.Type` before opening the nested iterator. A failure now distinguishes a payload/schema mismatch from a nested iterator row-validation or cleanup failure, and reports stage, row, column, declared type, and actual nested column names.
+- [ ] **P10-3939q / Run the strengthened stage diagnostic on exact main HEAD** — Required to determine whether the first NestedJoin publishes an invalid deferred payload or whether a later operator introduces the mismatch. No Go execution is available in this editing session.
+- [ ] **P10-3939r / Fix the first confirmed producer/consumer mismatch and verify sibling consumers** — Do not weaken type checking; repair the schema or value at the first failing boundary.
+- **P10-3939 status: 8/15 checkpoints complete (53%).** The new completed item strengthens diagnosis only; production behavior is unchanged and no test pass is claimed.
+- **Commit:** `e22d2e3ea04fac5614ee13eb24d2ef601089156c` (the preceding test commit `93b1a7a40190cd02d7594e6bb17b2957c88131e2` was immediately superseded to ensure the invalid-table guard runs before type validation).
+
+---
 # 2026-12-27 follow-up — narrow the nested payload validation boundary
 
 - [x] **P10-3939m / Separate first NestedJoin payload validity from second NestedJoin revalidation** — Extended `TestMSourceNestedJoinMultiExpandStageBoundary` with a `first-join-nested-payloads` stage. The first join is now consumed independently before the test evaluates the second join, so a bad payload produced by the first join is distinguishable from a mismatch introduced when the second join rebuilds its outer rows.
