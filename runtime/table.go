@@ -956,9 +956,13 @@ func newTableAdoptingRowsWithContextMode(columns []TableColumn, rows []Value, co
 		}
 		indexes[column.Name] = index
 	}
-	// The temporary lookup is discarded after schema validation; its charge
-	// remains part of the detached table's retained schema accounting.
+	// The lookup map is temporary constructor workspace, not retained table
+	// state. Refund its reservation as soon as schema validation is complete;
+	// only the detached schema snapshot and row/payload storage remain charged.
 	indexes = nil
+	if err := reservation.ReleaseBytes(lookupBytes); err != nil {
+		return nil, fmt.Errorf("Table row adoption schema lookup release: %w", err)
+	}
 	if err := reserveTableResultSlotsWithReservation(reservation, int64(len(rows)), "Table row adoption rows"); err != nil {
 		return nil, err
 	}
