@@ -3,8 +3,9 @@
 - [x] Reinspect the P10-3843 predicate against both EOF production paths in the fused iterators. When a child returns a cleanup-only error from Next, the fused owner retains the returned `joinCleanupOnlyError`; when EOF is clean but cleanup state remains pending, it synthesizes and retains `tableIteratorDeferredCleanupError`.
 - [x] Identify the gap in P10-3843: checking only `tableIteratorDeferredCleanupError` handles the synthetic pending-state path but misses the concrete cleanup-error path (including P10-2326's repeated source Close failures). This leaves the outer validator on the extra handoff path and prevents the intended retry boundary from advancing.
 - [x] Update both fused-order branches in `validatingTableIterator.Close` to recognize either retained diagnostic type while still requiring `skipChildCloseOnce`. Commit: `abbae05ba1dd9d8c0e53d27c1e193be2914d088f`.
+- [x] Re-read the nested-validator regression and the repeated-source-close regression against the updated predicate. The tests exercise different retained states (a nil-returning Close with pending cleanup versus repeated concrete Close failures); static inspection confirms the predicate covers both diagnostic shapes, but does not prove the outer validator reaches the correct retry boundary.
 - [ ] Run `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF`, both `TestFusedDistinctEOFRetryReachesNestedValidatingSource` subtests, and the explicit-Close persistent-error regression. Then run P10-2323–P10-2327, Runtime package tests, and the full local Go test command. Ignore CI.
-- Progress: 3/4 checkpoints (75%). The two retained EOF diagnostic shapes are now recognized statically; Go compilation and behavior remain unverified because this environment cannot resolve GitHub for a local checkout.
+- Progress: 4/5 checkpoints (80%). Both diagnostic shapes and both regression setups have been statically audited. The remaining checkpoint is executable verification; no test result is inferred from source inspection.
 
 ### P10-3843 — Route retained cleanup-only EOF markers into the fused retry path (2026-12-27)
 
