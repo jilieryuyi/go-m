@@ -201,7 +201,8 @@ func TestMSourceNestedJoinExpandConcurrentConsumersShareLazyNestedTableSafely(t 
 	const consumers = 2
 	start := make(chan struct{})
 	var wg sync.WaitGroup
-	errs := make(chan error, consumers)
+	// Each consumer can report one Next failure and one deferred Close failure.
+	errs := make(chan error, consumers*2)
 	for consumer := 0; consumer < consumers; consumer++ {
 		wg.Add(1)
 		go func(id int) {
