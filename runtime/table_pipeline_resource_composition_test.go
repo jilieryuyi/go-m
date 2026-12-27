@@ -56,8 +56,8 @@ func TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets(t *testing.
 	var releaseEvents []string
 	restoreReleaseObserver := setRetainedByteReservationReleaseObserver(func(event retainedByteReservationReleaseObservation) {
 		if event.context != ctx { return }
-		releaseEvents = append(releaseEvents, fmt.Sprintf("token=%p owner=%p bytes=%d balance=%d->%d err=%v",
-			event.reservation, event.context, event.bytes, event.before, event.after, event.err))
+		releaseEvents = append(releaseEvents, fmt.Sprintf("%s token=%p owner=%p bytes=%d balance=%d->%d err=%v",
+			event.operation, event.reservation, event.context, event.bytes, event.before, event.after, event.err))
 	})
 	defer restoreReleaseObserver()
 
