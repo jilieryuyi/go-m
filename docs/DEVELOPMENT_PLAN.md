@@ -1,3 +1,16 @@
+## Continuation checkpoint — 2026-12-27 (FillUp admission boundary re-evaluation)
+
+- [x] Re-read the exact existing regression assertions and current `fillUpTableIterator.initialize` / `fillReverse` implementation.
+- [x] Corrected the previous checkpoint's overly strong diagnosis: in `TestTableFillUpReverseScratchBudgetTransfersOnRetry`, the underlying source reports `Next calls=1, Close calls=0`. The EOF probe did not reach the underlying source. Therefore the 400-byte failure occurs before the expected EOF/Close boundary (potentially during validator reservation transfer/admission or FillUp row/capacity accounting); it is not yet proven to be a reverse-scratch-only failure. The test's comment describes the intended budget boundary, not proof of the actual failing operation.
+- [x] Confirmed the FillUp implementation currently adopts a validating source's published-row reservation, releases the source row token, then reserves row-buffer capacity before asking the source for the next row. The next investigation must instrument or trace each of these exact reservation boundaries and the validator's retained-reservation transfer, without changing the budget contract speculatively.
+- [x] Reconfirmed the terminal-close regression: terminal Next observes the source Close error and both underlying sources have exactly one Close call; the subsequent outer Join Close nevertheless returns the same FillUp source error. The fix must preserve the terminal result while preventing completed source-close history from being reclassified as pending outer cleanup.
+- [x] Reconfirmed the nested Join → Distinct → LocalGroup refund regression: the 1266-byte owner ledger is intentionally damaged, then restored; the retry is expected to refund all owners while retaining the permanent leaf Close diagnostic. Trace the completed-diagnostic channel across the exact outer wrapper types before changing reconciliation.
+- [ ] Add narrow temporary or permanent diagnostics to identify the first failing reservation operation in the 400-byte FillUp case; prefer extending the existing test helper/logging in `runtime/table_fill_up_test.go`, and remove temporary noise after root cause is established.
+- [ ] Fix and test each proven ownership/accounting defect in its existing module test file. Do not bundle unrelated changes.
+- [ ] Run the three focused regressions and adjacent tests on the exact local checkout; then run the runtime package and full suite. Record the tested HEAD and actual output. Ignore CI.
+- Status: this checkpoint corrects the previous hypothesis and narrows the next investigation. No production-code change or passing test is claimed. This GitHub-only path still does not expose a local Go test runner.
+- Progress: P10-3938 remains 7/8 (88%); all three supplied regressions and exact-head local validation remain open.
+
 ## Continuation checkpoint — 2026-12-27 (230-failure FillUp and Join/Distinct retry report)
 
 - [x] Recorded the latest local test report: 230 failing tests; the three retained failures are `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce`, `TestTableFillUpReverseScratchBudgetTransfersOnRetry`, and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`.
