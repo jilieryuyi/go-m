@@ -2083,8 +2083,16 @@ func (it *validatingTableIterator) finish(err error) error {
 		// strip the real cleanup error from CloseError.
 		it.terminalErr = tableIteratorStableTerminalError(it.inner)
 		completedChildClose := tableIteratorCompletedCloseDiagnostic(it.inner)
-		if it.terminalErr == nil && (!hasTableIteratorCloseAttempted(it.inner) ||
-			sameTableIteratorCloseCauses(err, completedChildClose)) {
+		// A composed operator can expose the same completed Close event through
+		// both its stable-terminal channel and its completed-Close channel. The
+		// presence of a stable terminal cause must not make that already-published
+		// Close diagnostic eligible for replay by a later explicit Close.
+		if sameTableIteratorCloseCauses(err, completedChildClose) {
+			if it.terminalErr == nil {
+				it.terminalErr = err
+			}
+			it.terminalErrReportedToClose = true
+		} else if it.terminalErr == nil && !hasTableIteratorCloseAttempted(it.inner) {
 			// Some child operators (notably FillUp) publish a completed source
 			// Close failure directly from Next without exposing a stable read
 			// terminal cause or a separate Close-attempt marker. Preserve that
