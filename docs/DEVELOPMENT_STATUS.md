@@ -1875,3 +1875,13 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - **Validation:** no Go test, gofmt, race, or vet command was executable in this GitHub-only session. The new test is committed but unexecuted. CI results are intentionally ignored.
 - **Progress:** implementation 1/1 and regression addition 1/1 committed; exact-HEAD focused/full validation 0/1. Overall project estimate unchanged at 43–53% (central 48%, low confidence).
 - **Current main:** `8e530a0bd7e57e3ce97e06a28c12c51ef30ede19`.
+
+
+## 2026-12-28 — P10-3972: wrapped cancellation in TransformColumns
+
+- Replaced all five remaining `isTransientEvaluationError` checks in `runtime/table_transform_columns_iterator.go` with `isTransientTableIteratorError`. This covers source reads, row field materialization, cell callbacks, output type validation, and the shared failure helper, so wrapped cancellation/deadline errors remain retryable.
+- Updated the existing `TestTransformColumnsMultiCellRetryDoesNotReplayCompletedCells` in `runtime/table_transform_columns_progress_test.go` to return `fmt.Errorf("second cell callback: %w", context.Canceled)`. The regression retains the no-replay and clean-EOF assertions; no test file added.
+- Commits: implementation `07e9913b73feb711018d459eac12afe171a8280b`; test `96f3778645e038af8c032d69aba0afaa67cac277`.
+- **Validation pending:** no local Go test, gofmt, race, or vet execution is available in this editing session. Do not mark the regression passed. CI ignored.
+- **Separate unresolved case:** `TestRemoveLastNResumesAfterTransientReadError` still requires root-cause isolation. `removeLastNTableIterator.Next` already classifies wrapped cancellation with `isTransientTableIteratorError`; continue at the nested Validator EOF/Close handoff rather than duplicating that change.
+- P10-3972 implementation 1/1; regression update 1/1; exact-HEAD verification 0/1. Overall project estimate remains 43–53% (central 48%, low confidence).
