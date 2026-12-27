@@ -2304,9 +2304,12 @@ func (it *streamJoinIterator) Close() error {
 		// history as well as the terminal read error. Retire the terminal
 		// aggregate, but keep the independently completed child diagnostic:
 		// a later reservation retry must not erase a stable source Close cause.
-		it.closeErr = removeTableIteratorCloseCause(
-			leftCompletedDiagnostic, it.terminalErr,
-		)
+		// The child completed-history accessor has already separated durable
+		// Close diagnostics from its terminal/attempt channels. A leaf Close
+		// failure may also be the terminal error returned by Next; subtracting
+		// terminalErr here would erase that independently completed history and
+		// make a later successful reservation retry return nil.
+		it.closeErr = leftCompletedDiagnostic
 		it.closeErr = appendTableIteratorCloseError(
 			it.closeErr, priorEqualityCompletedDiagnostic,
 		)
