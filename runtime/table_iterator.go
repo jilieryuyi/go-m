@@ -1227,12 +1227,17 @@ func tableIteratorPendingCloseDiagnostic(iterator TableRowIterator) error {
 			tableIteratorPendingCloseDiagnostic(it.inner),
 		)
 	case *streamJoinIterator:
-		// closeCleanupErr contains diagnostics from a child Close that has
-		// completed, while pendingChildErr is replaced as the retry advances.
-		// Expose both so an enclosing LocalGroup can distinguish the previous
-		// failed attempt from a stable diagnostic returned by the completing one.
+		// closeErr contains durable diagnostics from child Close attempts that
+		// completed even if a sibling refund kept Join itself pending. Keep it
+		// separate from tableIteratorPendingCloseAttemptDiagnostic below, so a
+		// parent can remove the previous retry handoff without erasing a stable
+		// leaf Close diagnostic. closeCleanupErr and pendingChildErr describe
+		// the current/retryable cleanup boundary.
 		return appendTableIteratorCloseError(
-			appendTableIteratorCloseError(it.closeCleanupErr, it.pendingChildErr),
+			appendTableIteratorCloseError(
+				appendTableIteratorCloseError(it.closeErr, it.closeCleanupErr),
+				it.pendingChildErr,
+			),
 			tableIteratorPendingCloseDiagnostic(it.left),
 		)
 	case *filterTableIterator:
