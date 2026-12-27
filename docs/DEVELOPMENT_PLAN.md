@@ -1,3 +1,16 @@
+#### P10-3956ee — keep LocalGroup read failures out of explicit-Close replay
+
+- **Latest user-run full-suite result:** 244 failures. The supplied LocalGroup regression shows Next already returns the source read failure together with the pending cleanup diagnostic, while the first explicit Close replays the read failure again.
+- [x] **Root-cause isolation:** the public validator inferred replayable LocalGroup history from a Next-close handoff plus completed history, without distinguishing EOF from a terminal source-read failure.
+- [x] **Production fix:** only infer a new LocalGroup completed-history replay boundary when the public validator has no already-published terminal operation error. Preserve explicit EOF replay semantics.
+- [ ] **Focused validation:** rerun TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure; verify first Close reports pending cleanup only, retry Close reaches Source.Close and succeeds, and the read cause is not replayed.
+- [ ] **Regression sweep:** rerun FillUp/Join, LocalGroup fused pipeline, JoinGroup, and StreamJoin targeted tests; then runtime and full Go suites.
+- **Progress:** 2/4 checkpoints complete (50%); implementation committed, validation pending.
+- **Production commit:** `90bdf2bb872d62fbbf7dd30c1e5ffeca94c825bd`.
+- **Validation:** no local Go checkout/test runner is available in this session. User-run tests remain authoritative. CI ignored.
+
+---
+
 #### P10-3956ed — remove obsolete classification state and recheck close replay boundaries
 
 - **Latest user-run full-suite result:** 244 failures, with FillUp one-shot propagation and LocalGroup retry-boundary regressions in the supplied excerpt. No newer test output has been supplied since that run.
