@@ -1,3 +1,8 @@
+## 2026-12-27 — P10-3872 recovered-diagnostic contract audit
+
+- Audited `recoveredReservationReleaseDiagnostic` and its direct Close/parent diagnostic consumers. Its old comment incorrectly claimed the marker was never returned by Close; current behavior intentionally replays the classification after a failed caller-issued Close is repaired, and also for the independent completed-Equality case. Next-owned recovery without that independent condition remains parent-only.
+- Corrected the helper comment. No runtime logic or test assertions changed. Local Go test execution remains outstanding.
+
 ## 2026-12-27 — P10-3872 implementation audit
 
 - Re-read the exact-main LocalGroup refund fields, mutation sites, Close recovery branch, and parent diagnostic hooks. The new explicit-Close provenance flag is set only when a caller-issued Close's own Release attempt fails; the successful retry gate requires that flag or a separate completed Equality diagnostic.
