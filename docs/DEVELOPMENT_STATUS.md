@@ -1399,3 +1399,13 @@ Candidate-key refund history is retained when source cleanup completes in the sa
 ## 2026-12-27 — P10-3938: deterministic refund and probe follow-up
 
 Relaxed standalone refund-history classification so an earlier Next diagnostic does not suppress independent refund history. The source-row refund test now redirects only the child reservation to an empty ledger under its mutex, then restores the original context before retry. Probe filtering reconstructs contextual wrappers from filtered causes, removing nested probe panic while preserving independent joined failures. Tests/gofmt/race/vet remain unexecuted here; no pass claimed. P10-3938 remains 7/8 (88%); CI ignored.
+
+
+## 2026-12-27 — P10-3938 compile-report reconciliation
+
+The supplied compiler report describes an intermediate source state. On current main, `groupLazyIterator.Close` has no `groupCompletionRefundAtCloseStart` snapshot and no reference to `terminalReservationErrFromGroupCompletion`. The snapshot is correctly scoped to `localGroupStreamingIterator.Close`, where that field exists and is consumed by the direct-Close refund-history classification. This correction is already present in runtime commit `a0ee78106b043170efb2e6e5d94b80e2492726a3`; the branch head before this documentation update was `b8c9e3bdd08f8229903c453306046830537cd6aa`. No duplicate source change was made.
+
+- Compile-source inspection: corrected shape confirmed by reading both Close implementations.
+- Local Go validation: not run (no local checkout/Go execution channel available in this session).
+- Required next acceptance: compile exact main, run LocalGroup refund-retry regressions and adjacent Group/Join/Distinct Close tests, then runtime/full suite, race, and vet. No pass is claimed. CI ignored.
+- P10-3938: 7/8 (88%); implementation corrections are committed, execution-based acceptance remains outstanding.
