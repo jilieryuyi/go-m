@@ -2492,70 +2492,18 @@ func (it *validatingTableIterator) Close() error {
 	// chain here would erase that boundary and make the fused Close enter
 	// LocalGroup again, potentially replaying source work in the same call.
 	fusedCloseHandoff := false
-	// A cleanup-only EOF result is already the caller-visible failure
-	// boundary. If the fused owner retained that result while a descendant
-	// LocalGroup still carries its Next-owned Close marker, the first explicit
-	// Close must advance the retained source cleanup now, not publish another
-	// synthetic boundary. Terminal Next failures and row-producing handoffs
-	// keep their separate first-Close publication semantics.
-	var fusedCleanupOnlyEOF bool
+	// Fused Distinct owns a separate one-shot cleanup handoff. The first
+	// caller-issued Close after Next must publish that retained diagnostic
+	// without entering the fused child, regardless of whether Next ended
+	// with a source error or cleanup-only EOF. A later Close is the retry
+	// boundary. EOF classification must not consume the LocalGroup or fused
+	// marker before the caller can observe the failure.
+	fusedCloseHandoff := false
 	switch child := it.inner.(type) {
 	case *filterThenProjectDistinctTableIterator:
-		// The fused owner may retain either the cleanup-only Next error
-		// or a synthetic deferred-cleanup marker for nil-but-pending state.
-		// Both represent an EOF cleanup boundary that the first explicit
-		// Close must advance rather than publish a second synthetic handoff.
-		var cleanupOnly joinCleanupOnlyError
-		var deferredCleanup tableIteratorDeferredCleanupError
-		nestedValidator := tableIteratorNestedValidatingChild(child.inner)
-		cleanupOnlyCause := error(nil)
-		if errors.As(child.pendingChildErr, &cleanupOnly) {
-			cleanupOnlyCause = cleanupOnly.err
-		}
-		cleanupDiagnostic := tableIteratorPendingCloseDiagnostic(child.inner)
-		hasNonCleanupCause := removeTableIteratorCloseCause(cleanupOnlyCause, cleanupDiagnostic) != nil
-		fusedCleanupOnlyEOF = (errors.As(child.pendingChildErr, &cleanupOnly) ||
-			errors.As(child.pendingChildErr, &deferredCleanup)) &&
-			child.skipChildCloseOnce &&
-			nestedValidator == nil &&
-			!hasNonCleanupCause &&
-			tableIteratorStableTerminalError(child.inner) == nil
-		if fusedCleanupOnlyEOF {
-			child.skipChildCloseOnce = false
-			if nestedValidator == nil {
-				consumeLocalGroupNextCloseHandoff(child.inner)
-				clearTableIteratorCloseAttemptedFromNext(child.inner)
-			}
-		}
-		fusedCloseHandoff = fusedCleanupOnlyEOF || child.skipChildCloseOnce
+		fusedCloseHandoff = child.skipChildCloseOnce
 	case *filterProjectDistinctTableIterator:
-		// The fused owner may retain either the cleanup-only Next error
-		// or a synthetic deferred-cleanup marker for nil-but-pending state.
-		// Both represent an EOF cleanup boundary that the first explicit
-		// Close must advance rather than publish a second synthetic handoff.
-		var cleanupOnly joinCleanupOnlyError
-		var deferredCleanup tableIteratorDeferredCleanupError
-		nestedValidator := tableIteratorNestedValidatingChild(child.inner)
-		cleanupOnlyCause := error(nil)
-		if errors.As(child.pendingChildErr, &cleanupOnly) {
-			cleanupOnlyCause = cleanupOnly.err
-		}
-		cleanupDiagnostic := tableIteratorPendingCloseDiagnostic(child.inner)
-		hasNonCleanupCause := removeTableIteratorCloseCause(cleanupOnlyCause, cleanupDiagnostic) != nil
-		fusedCleanupOnlyEOF = (errors.As(child.pendingChildErr, &cleanupOnly) ||
-			errors.As(child.pendingChildErr, &deferredCleanup)) &&
-			child.skipChildCloseOnce &&
-			nestedValidator == nil &&
-			!hasNonCleanupCause &&
-			tableIteratorStableTerminalError(child.inner) == nil
-		if fusedCleanupOnlyEOF {
-			child.skipChildCloseOnce = false
-			if nestedValidator == nil {
-				consumeLocalGroupNextCloseHandoff(child.inner)
-				clearTableIteratorCloseAttemptedFromNext(child.inner)
-			}
-		}
-		fusedCloseHandoff = fusedCleanupOnlyEOF || child.skipChildCloseOnce
+		fusedCloseHandoff = child.skipChildCloseOnce
 	}
 	if !wasNextClose && !it.skipChildCloseOnce && (!fusedCloseHandoff || it.fusedCloseHandoffPublished) &&
 		(!hasLocalGroupNextCloseHandoff(it.inner) || (fusedCloseHandoff && it.fusedCloseHandoffPublished)) &&
@@ -2608,12 +2556,10 @@ func (it *validatingTableIterator) Close() error {
 			it.indexReservation = nil
 		}
 	}
-	fusedEOFCleanupRetry := fusedCleanupOnlyEOF && fusedCloseHandoff &&
-		!it.fusedCloseHandoffPublished && wasNextClose && it.terminalErr == nil
-	if fusedCloseHandoff && !it.fusedCloseHandoffPublished && !fusedEOFCleanupRetry {
-		// A terminal Next failure or a row-producing Next may publish a
-		// caller-visible fused handoff. Surface that already-attempted cleanup
-		// without entering the fused child; the following Close is its retry.
+	if fusedCloseHandoff && !it.fusedCloseHandoffPublished {
+		// Surface the Next-owned cleanup attempt without entering the fused
+		// child. This first caller boundary is diagnostic publication only;
+		// the following explicit Close performs the actual cleanup retry.
 		it.fusedCloseHandoffPublished = true
 		// Consume the outer validator's own one-shot boundary now. The fused
 		// owner's independent marker remains set for the next public Close.
@@ -2626,11 +2572,8 @@ func (it *validatingTableIterator) Close() error {
 		}
 		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
 	} else if fusedCloseHandoff {
-		// A cleanup-only EOF returned directly from Next is already the
-		// caller-visible cleanup boundary. Its first explicit Close must retry
-		// the retained child now, rather than spending an additional synthetic
-		// publication boundary. For other handoffs, this is the retry after the
-		// earlier public Close surfaced the Next-owned attempt.
+		// The handoff was already surfaced by an earlier caller Close. This
+		// explicit Close is now allowed to advance the retained child cleanup.
 		it.fusedCloseHandoffPublished = false
 		// The first public Close already surfaced the Next-owned attempt.
 		// This subsequent public Close is the retry boundary: consume all

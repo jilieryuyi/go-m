@@ -1,3 +1,12 @@
+### P10-3851 — Keep first public Close diagnostic-only for fused Next handoffs (2026-12-27)
+
+- [x] Reconcile the latest local report (268 failing tests) against exact main at 7d69c466e5745b3171cc9e1a2cf95681d2a0ead3. The retained failures are TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure and both TestFusedDistinctEOFRetryReachesNestedValidatingSource fusion orders.
+- [x] Trace the shared state transition: validatingTableIterator.Close classified cleanup-only EOF separately, cleared the fused skipChildCloseOnce marker, consumed LocalGroup's Next-close handoff, and then allowed the same first caller Close to enter fused Close. This bypassed the nested diagnostic-publication boundary.
+- [x] Remove eager cleanup-only-EOF handoff consumption. The first caller Close now treats every already-published fused Next handoff consistently: surface the retained diagnostic without entering the fused child. Only a subsequent explicit Close may clear descendant provenance and advance cleanup.
+- [x] Keep existing tests in runtime/table_group_filter_project_distinct_explicit_close_error_test.go and runtime/table_iterator_test.go; no new test file.
+- [ ] Run the two reported focused regressions, repeated-EOF-close cases, adjacent P10-2323–P10-2327 tests, Runtime package tests, and go test ./... -json -timeout=300s locally. Ignore CI.
+- Progress: 4/5 checkpoints (80%). Source transition corrected and existing regression assertions cover both source-Next and nested EOF contracts; executable verification remains outstanding. No pass inferred.
+
 ### P10-3850 — Consume the LocalGroup handoff when fused retry advances after source Next failure (2026-12-27)
 
 - [x] Reconcile the latest local full-suite report (269 failing tests) with exact main at 657f6ea7df82501ee6738e88ec36cf382276133a; the recurring regression is TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure. The existing test already lives in runtime/table_group_filter_project_distinct_explicit_close_error_test.go; no new test file is needed.

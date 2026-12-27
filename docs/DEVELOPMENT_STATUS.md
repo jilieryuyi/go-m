@@ -1,3 +1,12 @@
+## 2026-12-27 — P10-3851: Keep first public Close diagnostic-only for fused Next handoffs
+
+- User's latest local full-suite report: 268 failing tests. The retained failures are the Group/Filter/Project/Distinct source-Next cleanup test and both fused Distinct nested-Validator EOF fusion orders. CI is ignored.
+- Root cause: validatingTableIterator.Close had a cleanup-only-EOF fast path that cleared the fused skipChildCloseOnce marker and consumed LocalGroup's Next-close handoff before the caller observed the retained cleanup diagnostic. It then entered fused Close during the first explicit Close. This violates the caller boundary contract required by source-Next failure and nested Validator EOF tests.
+- Updated runtime/table_iterator.go: removed the cleanup-only-EOF special case from fused handoff classification. Every already-published fused Next handoff now follows one protocol: first explicit Close publishes the retained diagnostic without entering the fused child; a later explicit Close clears descendant provenance and advances cleanup. The LocalGroup handoff is no longer consumed prematurely.
+- Reused existing regression coverage in runtime/table_group_filter_project_distinct_explicit_close_error_test.go and runtime/table_iterator_test.go. No new test files.
+- Validation: source-level review only. This GitHub editing interface cannot execute gofmt or Go tests; focused tests, Runtime package tests, and full local suite remain unrun. No pass claimed. CI intentionally ignored.
+- P10-3851: 4/5 checkpoints (80%), pending exact-HEAD local execution. Whole-project estimate unchanged; this is runtime lifecycle correctness hardening, not a new capability milestone.
+
 ## 2026-12-27 — P10-3850: Advance LocalGroup retry after fused source-Next failure
 
 - Latest user-supplied full local test report: 269 failing tests; the recurring retained failure is TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure. CI is ignored.
