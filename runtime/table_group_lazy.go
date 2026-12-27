@@ -301,11 +301,15 @@ func (it *groupLazyIterator) Close() error {
 				removeTableIteratorCloseCause(childCloseErr, priorDiagnostic),
 				removeTableIteratorCloseCause(stateErr, priorDiagnostic),
 			)
-			if completedAttemptErr != nil ||
-				(!tableIteratorHasComposedCloseDiagnostics(it.inner) && priorDiagnostic != nil) {
+			composedChild := tableIteratorHasComposedCloseDiagnostics(it.inner)
+			if !composedChild {
+				// A direct leaf has no internal retry owner to reconcile its
+				// failed attempt, so retain that history at this boundary.
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAttemptErr)
 			}
+			// A composed child reconciles its own failed attempts. Once cleanup
+			// completes, retain only the diagnostic from this completing attempt.
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAttemptErr)
 			it.pendingChildErr = nil
 			it.inner = nil
 		}
