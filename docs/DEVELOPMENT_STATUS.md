@@ -1,3 +1,10 @@
+## 2026-12-27 — P10-3866 follow-up: Scope recovered refund classification to Equality provenance
+
+- The latest local run still failed the three reservation-recovery regressions. The token release itself succeeded (the streaming test observer recorded a 40-byte refund from 40 to 0 with no Release error), but Close appended the recovered marker.
+- The previous guard used aggregate `closeErr != nil`. That field is not an Equality identity: it can contain unrelated durable source/transfer diagnostics. Using it to preserve the Equality-specific compatibility classification was over-broad.
+- Added `completedEqualityCloseDiagnostic`, set only when candidate Equality finishes with a durable cleanup diagnostic. Direct Close now includes the recovered reservation classification only under that explicit provenance.
+- No assertions removed or weakened; no new test file. Local Go validation remains pending.
+
 ## 2026-12-27 — P10-3866 follow-up: Clear resolved terminal refund while retaining parent history
 
 - Further review identified two distinct consumers of refund failure state: direct Close/closed-Next must stop reporting a refund once the reservation token is released, while parent wrappers still need a stable history marker to reconcile cached errors.
