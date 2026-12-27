@@ -1,3 +1,10 @@
+# 2026-12-27 continuation — do not replay Next-published terminal Close diagnostics
+
+- [x] **P10-3938n / Mark validator terminal Close snapshots as already published by Next** — Traced `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce` through FillUp → validating iterator → Join. A validator's terminal `Next` path called `Close` and retained its terminal/completed Close snapshot, but did not mark that snapshot as already returned to the caller. A parent Join could then promote the same cause through `tableIteratorCompletedCloseDiagnostic`, causing a later explicit Close to replay the FillUp source Close failure. The validator now marks non-cleanup terminal snapshots as Next-published after its automatic Close, and its completed-history accessor filters only that already-published terminal cause while retaining distinct completed child diagnostics. No reservation accounting or source Close behavior changed. Commit: `aa33c8009f5eb37ceaf6cb1c40225567a4c51841`.
+- [ ] **Verification pending** — Run `go test ./runtime -run '^TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce$' -count=1`, then adjacent FillUp/Join Close retry tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. No local Go test/gofmt is available in this editing session; no pass is claimed. Ignore CI.
+
+---
+
 # 2026-12-27 continuation — preserve durable nested EOF Close diagnostics
 
 - [x] **P10-3938m / Keep completed Close failures distinct from retryable cleanup** — Narrowed P10-3938l after tracing the existing `TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailuresWithReplay`: only a Close that reports cleanup pending and then succeeds on retry is a local, non-terminal nested EOF diagnostic. A Close error from an already-completed child remains terminal and still runs iterator-wide cleanup so independently owned outer Close failures are joined and replayed. Commit: `038aff0229450f43f785da17157af61d883904ff`.
