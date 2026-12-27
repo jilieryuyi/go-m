@@ -1741,3 +1741,11 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - Updated the exact `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` regression to call `invokeTableIteratorNextOwned` rather than the per-layer budget tracing helper. The test still performs an owned read and retains the compact reservation ledger, first-Close summary, second-Close summary, and failure-only owner snapshots.
 - This is diagnostic-only: no production code, resource ownership, expected errors, or cleanup assertions changed.
 - Commit: `ffa734bc420a37de59afababc98665d607c17b70`. Local Go tests remain unavailable in this environment; no test pass is claimed. CI ignored.
+
+
+## 2026-12-28 — P10-3956: trace retry state at each iterator boundary
+
+- Further static review covered the full validatingTableIterator.Close path, its published-row refund helper, localGroupStreamingIterator.Close, and streamJoinIterator.Close. Failed reservation tokens remain reachable on the inspected failure paths; no unambiguous production defect could be proven from the available first-Close-only output.
+- Extended the existing TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures in runtime/table_join_distinct_group_cancel_retry_test.go to log the complete per-layer Close diagnostic tree immediately after first Close and after retry. Both summary lines now include the returned error. This makes the distinction between lost leaf history and outstanding token ownership visible even if the aggregate byte count reaches zero.
+- Test-only commit: aa16f5426503f8eded73d0d6cd734e3cd33aed63. No production code or assertions changed.
+- The target test still needs to be run against this revision. No local Go tests/gofmt/race/vet executed in this GitHub-only environment; CI ignored and no pass claimed.
