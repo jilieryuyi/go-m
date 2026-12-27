@@ -1,3 +1,11 @@
+### P10-3856 — Consume the outer validator boundary after fused EOF retry (2026-12-27)
+
+- [x] Reconcile the latest 266-failure report with the exact `validatingTableIterator.Close` state transition. In the repeated EOF regression, the second explicit Close reaches `source.Close` (count 1 → 2) and returns its second concrete failure, but leaves the outer validator's `skipChildCloseOnce=true`.
+- [x] Identify the resulting extra no-op boundary: the next Close sees the still-armed outer skip flag and consumes it without invoking the retained child, so the third source Close never occurs.
+- [x] Clear the outer validator's one-shot skip flag when the fused retry branch consumes the published handoff. This is paired with clearing `fusedCloseHandoffPublished` and the fused child's skip state; it does not alter the initial diagnostic-publication branch.
+- [ ] Validate the repeated EOF failure regression and verify the next explicit Close advances the retained source, then run the repeated non-EOF Close regression and adjacent source-Next/nested-validator cases.
+- [ ] Run gofmt, focused Go tests, Runtime package tests, and full `go test ./... -json -timeout=300s` locally. Ignore CI.
+- Progress: 3/5 checkpoints (60%). Targeted state-transition correction committed; compilation and test results remain unverified. The P10-2324 diagnostic-content mismatch is a separate outstanding issue and is not claimed fixed.
 ### P10-3855 — Diagnose the remaining fused EOF retry gate (2026-12-27)
 
 - [x] Reconcile the latest local report (264 failing tests) with the current `main` regression assertions in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`: both `TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF` and `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF` still fail before the retained source receives its next Close attempt.
