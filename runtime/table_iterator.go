@@ -3173,7 +3173,16 @@ func (it *validatingTableIterator) adoptPublishedRowReservation(ctx *EvaluationC
 	if requiredBytes > ownedBytes {
 		additional = requiredBytes - ownedBytes
 	}
-	if err := token.TransferAndReserve(ctx, additional); err != nil {
+	// Transfer and grow as two reservation operations. Transfer is a
+	// no-op when the source and destination are already the same context;
+	// TransferAndReserve's cross-owner path would otherwise attempt an
+	// unnecessary combined handoff for this common case. If growth is
+	// rejected, the token remains attached to this validator (possibly
+	// owned by the retry context) and can be transferred again on retry.
+	if err := token.Transfer(ctx); err != nil {
+		return nil, false, err
+	}
+	if err := token.Reserve(additional); err != nil {
 		return nil, false, err
 	}
 	// Iterators are single-consumer state machines. Keep the identity check as
