@@ -5515,3 +5515,8 @@ Added context-scoped `transfer-out` and `transfer-in` observations for successfu
 ## 2026-12-28 — ExpandTable EOF Close-boundary recheck
 
 The latest local report now provides the full pre-cleanup state snapshot: `pendingOuter` was cleared to Null while a nested row and its owner were retained. The earlier guard only checked `hasPendingNestedRow` before invoking nested Close; it did not revalidate state after that cleanup boundary. `runtime/table_expand_table_column.go` now checks again immediately before destructive EOF cleanup and preserves the outer snapshot if Close has committed a final nested row. The existing regression fixture was moved to publish its row from `Close`, deterministically exercising that boundary without concurrent cursor use. Commits: production `16f7c6b3a7c11d6749439b38b141019d19fc7f0f`; test `5a9999a0b4084b417b0b784b4853b1515d7c4d8e`. Awaiting focused local verification; no Go tests/gofmt run in this editing session; CI ignored.
+
+
+## 2026-12-28 — completed Close history and duplicate-cause correction
+
+The 231-failure report isolates two independent cleanup-history defects. ExpandTable.finish now removes the nested Close cause already present in its operation error before merging the final Close aggregate, retaining independent cleanup failures without duplicating the nested context. LocalGroup.Close now snapshots completed descendant Close history into its own durable history channel before retrying/detaching the child, separate from retryable reservation handoffs. Commits: 7ba86246cc6ac26c135f140be9cb3888d9bc3ad4, b3423a2574ed464005df74db373848a9aa523da4. Both fixes await focused local verification; no Go tests/gofmt run here; CI ignored.
