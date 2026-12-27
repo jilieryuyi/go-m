@@ -2400,6 +2400,14 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 						group.completedChildCloseErr, group.pendingChildErr,
 					)
 				}
+				if semanticOperationErr != nil && it.terminalErr == nil {
+					it.terminalErr = semanticOperationErr
+					// The fused handoff result below publishes this stable
+					// operation cause together with the independent cleanup
+					// diagnostic. The later explicit Close must retry cleanup,
+					// not replay the already-returned source read failure.
+					it.terminalErrReportedToClose = true
+				}
 				return errors.Join(err, semanticOperationErr, semanticCloseErr, it.pendingChildErr)
 			}
 		}
