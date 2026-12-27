@@ -180,3 +180,15 @@ func TestLocalGroupRecoveredRefundFilteringPreservesIndependentCleanupCause(t *t
 	}
 }
 
+
+
+func TestLocalGroupCompletedCloseDiagnosticIncludesValidatorPublishedEOFClose(t *testing.T) {
+	closeFailure := errors.New("validator published EOF close failure")
+	validator := &validatingTableIterator{
+		terminalErr: closeFailure,
+		terminalErrReportedToClose: true,
+	}
+	if got := tableIteratorCompletedCloseDiagnostic(validator); !errors.Is(got, closeFailure) {
+		t.Fatalf("completed Close diagnostic=%v, want validator-published EOF close failure", got)
+	}
+}
