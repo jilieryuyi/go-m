@@ -1346,7 +1346,7 @@ func tableIteratorPendingCloseAttemptDiagnostic(iterator TableRowIterator) error
 		if it.candidateEquality != nil {
 			equalityAttempt = it.candidateEquality.pendingCloseAttemptDiagnostic()
 		}
-		return appendTableIteratorCloseError(
+		attempt := appendTableIteratorCloseError(
 			appendTableIteratorCloseError(
 				appendTableIteratorCloseError(
 					appendTableIteratorCloseError(
@@ -1360,6 +1360,13 @@ func tableIteratorPendingCloseAttemptDiagnostic(iterator TableRowIterator) error
 				equalityAttempt,
 			),
 			tableIteratorPendingCloseAttemptDiagnostic(it.inner),
+		)
+		// Descendant attempt snapshots can repeat a leaf Close error that this
+		// LocalGroup already classified as completed. Apply the exclusion after
+		// recursively collecting every pending owner so the attempt channel
+		// contains only retryable cleanup work.
+		return tableIteratorPendingAttemptExcludingDiagnostic(
+			attempt, it.completedChildCloseErr,
 		)
 	case *streamJoinIterator:
 		// closeErr is durable completed-child history and is intentionally
