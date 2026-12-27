@@ -1,3 +1,17 @@
+### 2026-12-28 follow-up — enforce Record.FromTable row presence and preserve dual iterator failures
+
+- [x] **P10-3951c / Preserve missing-vs-explicit-null information in Record.FromTable.** Root cause: the generic validating iterator normalizes optional schema columns by synthesizing null for omissions. `Record.FromTable` now iterates a shallow Table copy whose `Name` and `Value` columns are required, without mutating the caller's schema. Explicitly present null remains valid. Added `TestRecordFromTableAcceptsExplicitNullValueInOptionalSchema` beside the malformed-row regression in the existing `runtime/stdlib_record_test.go`.
+- [x] **P10-3951d / Preserve delayed materialization read and Close errors.** Root cause: `validatingTableIterator.finish` returned nil when child Close succeeded, discarding the terminal Next error; when Close failed it returned only the Close error, discarding the independent read failure. It now preserves the Next error after successful cleanup and joins independent Next/Close failures. Existing delayed-buffer permanent-failure regression in `runtime/stdlib_table_buffer_delayed_test.go` covers repeated cached reads and both causes; no new file added.
+- [ ] **P10-3951b / Verify Record.ToTable's exact and one-byte-short boundaries locally.** Run `TestRecordToTableChargesRowRecordBeforeAllocation` and related lazy-field reservation tests.
+- [ ] **P10-3951c-v / Verify Record.FromTable missing/explicit-null and rollback cases locally.** Run malformed-row, explicit-null, duplicate-name, lazy Value failure, and reservation rollback tests.
+- [ ] **P10-3951d-v / Verify delayed materialization permanent and concurrent failures locally.** Run permanent cached failure, concurrent shared failure, and direct delayed iterator terminal-failure tests.
+- [ ] **P10-3951e / Run focused and broad local validation.** Run focused Record/Table.Buffer tests, then `go test ./runtime` and `go test ./... -json -timeout=300s`. CI results ignored.
+- **Commits:** ToTable row reservation `1e989fa1984a86992c9ea21880e6fc8bc66ab4f6`; FromTable required columns `3a80b044e1cf29b44df497cd487a8b801cae5e70`; explicit-null regression `d1544240234f83517d587ce979608d94dbca2163`; terminal Next/Close error preservation `e57e3de7832571eaec91c76d51dc408156383064`.
+- **Progress:** ToTable source correction 1/2 (50%); FromTable source correction and explicit-null regression 2/2 (100%), local verification 0/1; delayed-buffer root-cause/source correction 1/1 (100%), local verification 0/1; focused and broad validation 0/1. Overall source checkpoints 4/5 (80%); validation remains outstanding.
+- **Validation:** All four commits are on `main`. This session has no local checkout/runtime to run Go, gofmt, or tests; no pass is claimed. Latest user-provided full-suite baseline remains 133 failures and timed out. CI ignored.
+
+---
+
 ### 2026-12-28 follow-up — Record conversion and delayed-buffer failure regressions
 
 - [x] **P10-3951a / Reconcile Record.ToTable's pre-allocation budget boundary.** The existing iterator reserved 176 bytes for a row, while the new regression establishes a 352-byte retained row boundary. A 351-byte context therefore incorrectly passed. Increased the atomic reservation to 352 bytes before forcing the source field; kept the regression in the existing `runtime/stdlib_record_test.go`.
