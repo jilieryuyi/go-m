@@ -938,6 +938,17 @@ func TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures(t *testing.T) {
 	}
 	t.Logf("first Close completed: source-close-calls=%d owner-bytes=%d err=%v", source.closeCalls, owner.BytesConsumed(), firstCloseErr)
 	logJoinDistinctGroupCloseDiagnostics(t, "after first Close", iterator)
+	completedCloseErr := tableIteratorCompletedCloseDiagnostic(iterator)
+	pendingCloseAttemptErr := tableIteratorPendingCloseAttemptDiagnostic(iterator)
+	if !errors.Is(completedCloseErr, errP10801SourceClose) {
+		t.Fatalf("completed Close history=%v, want durable leaf source Close diagnostic", completedCloseErr)
+	}
+	if errors.Is(pendingCloseAttemptErr, errP10801SourceClose) {
+		t.Fatalf("pending Close attempt=%v, unexpectedly contains completed leaf source Close diagnostic", pendingCloseAttemptErr)
+	}
+	if pendingCloseAttemptErr == nil {
+		t.Fatal("pending Close attempt is nil, want retryable reservation refund failures")
+	}
 
 	// Restore the aggregate ledger. The source is already closed, but every
 	// failed reservation must remain reachable and be refunded by Close retry.
