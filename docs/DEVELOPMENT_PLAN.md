@@ -1,3 +1,15 @@
+#### P10-3956f6 — preserve probe failures and mixed read/Close diagnostics through transparent wrappers
+
+- [x] **Probe-panic handoff:** LocalGroup now retains the cleanup-state probe error observed while deciding whether a descendant Next-close handoff must be preserved. A later probe that recovers during the same Close call no longer erases the first boundary's diagnostic.
+- [x] **Mixed terminal/cleanup classification:** the validating iterator now subtracts completed, pending, and attempt-local child Close diagnostics before classifying a Next result as a completed-Close-only event. A remaining source/read failure prevents the Close diagnostic from being incorrectly marked consumed.
+- [x] **Existing regression coverage:** the current Join-Distinct-Group probe-panic test, JoinGroup mixed probe/read+Close test, and Window/Filter/Project repeated terminal-error test cover the three reported failure shapes; no extra test file was added.
+- [ ] **Validation:** rerun those three tests plus focused LocalGroup/StreamJoin retry tests, then runtime/full suite.
+- **Progress:** implementation 2/3 (67%); validation pending.
+- **Production commits:** `0428e5584116576f335920e8a7c69aba11c37dd9`, `d363ffe0724bcfe179bdd8ae777b5a9c9fecb97c`.
+- **Validation:** no local Go test runner is available in this session; no test or gofmt pass is claimed. CI ignored.
+
+---
+
 #### P10-3956f5 — deduplicate semantic LocalGroup Next diagnostics
 
 - [x] **New root cause from the 245-failure report:** the validator's fused-LocalGroup handoff branch returned `errors.Join(err, semanticOperationErr, semanticCloseErr, pendingChildErr)`. The fused/deferred error already contained these causes, so each transparent layer appended another copy; P10-2327 consequently repeated both the source read failure and cleanup failure several times during the first Next.
