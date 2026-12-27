@@ -3,9 +3,10 @@
 - [x] Reconcile the 262-failure report: three final-row/active-group refund retry tests all failed because `Close()` appended `errLocalGroupReservationReleaseRecovered` after the retained token had been successfully released.
 - [x] Separate current cleanup outcome from historical parent-cache metadata: direct `Close()` now returns only current terminal/child/equality/refund-attempt diagnostics; recovered refund history remains available through the dedicated reservation diagnostic hooks.
 - [x] Reuse the three existing regressions in `table_group_lazy_lifecycle_followup_test.go` and `table_group_streaming_refund_retry_test.go`; no new test file and no weakened assertions.
+- [x] Reconcile comments with the ownership contract: recovered refund history is exposed to parent-cache reconciliation and closed-Next diagnostics, never replayed as a successful direct `Close()` result.
 - [ ] Validate all three refund-recovery regressions, independent source/refund retry, Equality-only recovery, fused EOF and Source.Next retry cases; run gofmt and Runtime package tests.
 - [ ] Run full `go test ./... -json -timeout=300s` locally; ignore CI.
-- Progress: 3/5 checkpoints (60%); production fix committed, exact-HEAD local Go validation outstanding.
+- Progress: 4/6 checkpoints (67%); production fix and contract-comment audit committed, exact-HEAD local Go validation outstanding.
 
 ### P10-3865 — Preserve completed fused EOF Close failures and reconcile LocalGroup refund assertions (2026-12-27)
 
