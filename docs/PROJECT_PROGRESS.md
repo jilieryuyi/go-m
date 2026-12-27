@@ -1,3 +1,8 @@
+# 2026-12-28 — P10-3956co: stable Join replay identity
+
+A final consistency review found that rebuilding StreamJoin's terminal aggregate on each closed Next should still pass through the existing stable-result cache. It now replaces a stale Close-only snapshot when the terminal aggregate differs, then reuses the same cached error when later aggregates are equivalent. Commit: `5a4246fb95a7b91bec0f6ddffc22424e09fc2b02`.
+
+Validation remains pending. No Go tests or gofmt were run; no pass claimed. CI ignored.
 # 2026-12-28 — P10-3956cn: retry boundary and terminal replay repair
 
 The latest local report exposed two state-channel bugs. LocalGroup's own Next-close marker was incorrectly included in the condition that suppresses clearing descendant markers, so an explicit retry could leave the child in a deferred-handoff state. The retry now clears the descendant chain unless a nested owner has explicitly published a handoff that must be preserved.
