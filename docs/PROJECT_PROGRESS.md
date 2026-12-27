@@ -5510,3 +5510,8 @@ Added diagnostic events for ReleaseBytes and DetachBytes so partial budget mutat
 ## 2026-12-27 — reservation transfer diagnostics
 
 Added context-scoped `transfer-out` and `transfer-in` observations for successful retained-token transfers, plus `reserve-via-transfer` for same-context growth. Token identity and source/destination budget boundaries are captured, completing visibility for token Reserve, partial/full Release, partial/full Detach, and single-token transfer paths. The 128-byte Join index token is already proven refunded by the supplied trace; next run must identify the separate remaining charge. No iterator behavior changed; no tests/gofmt run here; CI ignored. P10-3938 remains 7/8 (88%). Commit: `59624c5866058e291208c2878906acd91fea313f`.
+
+
+## 2026-12-28 — ExpandTable EOF Close-boundary recheck
+
+The latest local report now provides the full pre-cleanup state snapshot: `pendingOuter` was cleared to Null while a nested row and its owner were retained. The earlier guard only checked `hasPendingNestedRow` before invoking nested Close; it did not revalidate state after that cleanup boundary. `runtime/table_expand_table_column.go` now checks again immediately before destructive EOF cleanup and preserves the outer snapshot if Close has committed a final nested row. The existing regression fixture was moved to publish its row from `Close`, deterministically exercising that boundary without concurrent cursor use. Commits: production `16f7c6b3a7c11d6749439b38b141019d19fc7f0f`; test `5a9999a0b4084b417b0b784b4853b1515d7c4d8e`. Awaiting focused local verification; no Go tests/gofmt run in this editing session; CI ignored.
