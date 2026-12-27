@@ -1,3 +1,10 @@
+### P10-3849 — Gate immediate fused retry on proven cleanup-only EOF (2026-12-27)
+
+- [x] Follow the first-Close state machine after tightening P10-3848: `fusedCleanupOnlyEOF` could be false for a source-read failure or nested validator, while `fusedEOFCleanupRetry` was still independently true from the broader handoff bit.
+- [x] Require the immediate retry branch to be backed by the narrowly classified `fusedCleanupOnlyEOF` state. Other Next-owned handoffs now publish their retained diagnostic first and leave retry to the next explicit Close. Commit: `f8392c6897a8f8a5e988bccf3673f7d7d4f68594`.
+- [ ] Run the three focused regressions from P10-3848, then P10-2323–P10-2327, Runtime package tests, and full local Go tests. Ignore CI.
+- Progress: 2/3 checkpoints (67%). The state-machine branch is aligned with the narrower classification; executable verification remains outstanding.
+
 ### P10-3848 — Preserve Next failure causes and nested Close publication boundaries (2026-12-27)
 
 - [x] Re-evaluate the unchanged P10-2327 failure: the source read error is retained inside `joinCleanupOnlyError.err`, not in `terminalErr`, so terminal-state inspection alone cannot distinguish it from cleanup-only EOF.
