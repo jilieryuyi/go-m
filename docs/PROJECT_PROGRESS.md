@@ -1,3 +1,12 @@
+# 2026-12-28 — P10-3956cm: restore full Join replay and isolate cleanup channels
+
+The latest local report exposed an overcorrection: the direct StreamJoin tests require repeated Next to replay the original aggregate containing both operation and completed Close failures. Closed Next now replays the cached `closedResultErr` snapshot rather than only `terminalErr`, preserving exact public error identity.
+
+The pipeline explicit-Close regression also remained. StreamJoin's stable-operation accessor now subtracts all separately retained cleanup channels (`closeErr`, `pendingChildErr`, `closeCleanupErr`, `resourceCleanupErr`, and the probe's pending attempt diagnostic), so semantic parents do not classify cleanup leaves as operation errors and erase them during reconciliation.
+
+Commits: `146692362e4e784b3719d77442745cbfa2c8d3d0`, `badff67b4068c0eca01bd47c664cc88a141e6bf7`.
+
+Focused tests remain pending. No Go tests or gofmt were run in this GitHub editing session; no pass claimed. CI ignored.
 # 2026-12-28 — P10-3956cl: preserve StreamJoin operation cause for semantic cleanup owners
 
 Located the Join → LocalGroup explicit-Close diagnostic loss. Once StreamJoin had published its terminal aggregate, `tableIteratorStableTerminalError` returned nil. LocalGroup then used its entire Next aggregate as the fallback operation cause, which included the independent probe Source.Close failure. Filtering that aggregate from the subsequent Close result erased the very cleanup diagnostic the caller expected.
