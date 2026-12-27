@@ -5377,3 +5377,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Use the 318→446 token's callsite to identify its allocating function and missing owner; use the full composition EOF trace to identify any surviving temporary reservation. Keep regressions in the existing test files.
 - Progress: trace interpretation 2/2 (100%); root-cause attribution remains blocked by stale/missing callsite output and truncated composition logs. No production lifecycle change is justified by this run.
 - Validation: compared supplied output with current `main` source; no local Go test or gofmt execution performed. CI remains ignored.
+
+## 2026-12-27 — P10-3938 follow-up: narrow the unowned 128-byte charge
+
+- [x] Rechecked the current owner-snapshot traversal against the reservation implementation. It enumerates Distinct comparer argument tokens, fused/filter callback argument tokens, Validator index/pending/published tokens, and all Join-owned tokens; the 128-byte token reserved at balance 318→446 is absent from that live graph even though the later Validator index token is present and released.
+- [x] Inspected the callback reservation paths: `invokeTableDistinctComparer` appends its 128-byte tuple token to the Distinct-owned reservation slice before entering the host comparer; the owned filter callback helper appends its token after invocation, and scoped callback tuples defer a refund. This makes the orphan's precise origin/escape path impossible to establish from byte counts alone; the allocation callsite is still required.
+- [x] Verified `retainedByteReservationCallsite` uses an opt-in stack capture and that current Join/Composition test formatters include `event.callsite`. The user-provided output has no `callsite=` values, so it cannot be treated as a run of the current diagnostic sources.
+- [ ] Re-run from a clean checkout of current main and confirm that the event for the 318→446 token contains a callsite. If it resolves to the Distinct comparer helper, inspect whether the actual caller passed the intended reservation slice and whether the slice is later replaced/copied; otherwise follow the reported function's ownership handoff.
+- [ ] Obtain the untruncated composition EOF trace with callsites and fix only proven leaked ownership paths.
+- Progress: static owner-graph and callback-path review complete; exact 128-byte allocation site remains unobserved. No production release change made.
+- Validation: source review only; no local Go runner available, no gofmt/test pass claimed; CI ignored.
