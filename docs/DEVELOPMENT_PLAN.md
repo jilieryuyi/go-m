@@ -5306,3 +5306,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] Re-run the two focused tests on the latest main. Reconcile every token by address; for Join, identify the 128-byte token's last lifecycle event; for composition, sum active token balances and distinguish the intentionally detached Expand schema from temporary reservations.
 - No production iterator behavior changed. This is diagnostic instrumentation only. No local test or gofmt execution here; CI ignored. P10-3938 remains 7/8 (88%).
 - Commits: `10b0da146d2143872340785c7bcf48a1d8bf9cc6`, `b43080f021b2574659e7f1b58d219a615c5eda77`, `cd73811e3dff2438df5a8bc6e2050b29d72e10ff`, `05c42b6f343de3d8d253297f0ee59fcf01266d7b`.
+
+
+## 2026-12-27 — complete partial-token lifecycle visibility
+
+- [x] Extend the reservation observer to include partial `ReleaseBytes` and `DetachBytes` operations, not only full Reserve/Detach/Release. The trace now covers every public byte-accounting mutation exposed by retainedByteReservation, with token identity and before/after context balance.
+- [x] Latest supplied Join trace proves the 128-byte left-validator index token was successfully released (`128` bytes, nil error). Therefore it is not the remaining 128-byte balance; investigation must move to another charge not represented by that token, including partial detach paths or direct context accounting.
+- [ ] Latest supplied output still lacks operation labels (it prints only `token=`), so it predates the operation-labelled observer source. Sync latest main and rerun the two focused tests to capture Reserve/Detach/ReleaseBytes/DetachBytes/Release by token.
+- No iterator production behavior changed. Diagnostic only; no local tests or gofmt executed here; CI ignored. P10-3938 remains 7/8 (88%).
+- Commit: `02f00eedee4f9566f65c31464b4ba36e39f131e6`.
