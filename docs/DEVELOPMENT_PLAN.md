@@ -1,3 +1,14 @@
+## Continuation checkpoint — 2026-12-27 (terminal aggregation checkpoint and cleanup handoff owner)
+
+- [x] Record latest user report: 246 failures. LocalGroup still reports a zero aggregation cursor; GroupIncremental reports `adds=1 retained=16`; Join-Distinct-Group still replays the old leaf Close/probe diagnostic.
+- [x] Preserve `aggregationIndex` through LocalGroup's first Close cleanup. The prior change moved reset out of `clearActiveGroup`, but the first-attempt Close teardown still reset it. Reset remains at `activateCandidate`, the next group's ownership boundary. Existing file: `runtime/table_group_lazy.go`. Commit: `725580b6`.
+- [x] Fix the common child-close handoff reconciler, not only Join's local cache. When a retry succeeds, `closeTableIteratorOnceAttempt` now removes the prior pending diagnostic through `removeTableIteratorCloseCauseFromCleanupOnly` from both parent `closeErr` and the child's completed diagnostic channel. This covers cleanup-only wrappers propagated by nested LocalGroup/Distinct/Join owners. Existing file: `runtime/table_iterator.go`. Commit: `c33fd533`.
+- [!] The latest GroupIncremental report says `retained=16`, while current `main`'s `runtime/table_group_budget_test.go` accumulator Add increments by 1024 and asserts 2048 after two Adds. This is a source-version mismatch: the supplied test output is from a checkout that does not contain commit `564431ef` (or a later equivalent fixture). Do not further tune the current main budget from that stale measurement; synchronize the test checkout to current main before using this case to infer current behavior.
+- [ ] Re-run the focused LocalGroup aggregation and Join nested cleanup regressions against current main.
+- [ ] Re-run GroupIncremental budget regression against current main and capture the actual error/add count; investigate only if it still fails on the 1024-byte fixture.
+- [ ] Run the prior Group reservation retry regression, adjacent Group/Join cleanup tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. CI remains excluded. No test is marked passed without local output.
+- Progress: 4/7 checkpoints (57%); two root-owner fixes committed, budget fixture source mismatch identified, local verification pending. Repository changes are made through GitHub; no local Go execution has been available in this turn.
+
 ## Continuation checkpoint — 2026-12-27 (aggregation cursor, growth-budget fixture, Join handoff)
 
 - [x] Record latest local report: 245 failures. Newly surfaced: completed LocalGroup aggregation cursor resets to zero after successful retry; GroupIncremental growth fixture fails before first Add; Join-Distinct-Group still replays the prior cleanup-only handoff. CI remains excluded.
