@@ -307,8 +307,12 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			// are joined into the final operator error.
 			closeAttempted := hasTableIteratorCloseAttempted(iterator)
 			stableSourceErr := tableIteratorStableTerminalError(iterator)
+			completedCloseErr := tableIteratorCompletedCloseDiagnostic(iterator)
 			if (errors.Is(nextErr, io.EOF) && nextErr != io.EOF) ||
-				(closeAttempted && (stableSourceErr == nil || errors.Is(stableSourceErr, io.EOF)) && !errors.Is(nextErr, io.EOF)) {
+				(closeAttempted &&
+					(stableSourceErr == nil || errors.Is(stableSourceErr, io.EOF) ||
+						sameTableIteratorCloseCauses(nextErr, completedCloseErr)) &&
+					!errors.Is(nextErr, io.EOF)) {
 				sourceIterationCloseErr = nextErr
 				break
 			}
