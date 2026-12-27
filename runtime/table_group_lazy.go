@@ -1614,14 +1614,14 @@ func (it *localGroupStreamingIterator) Close() error {
 			childCloseErr := invokeTableIteratorClose(it.inner)
 			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, childCloseErr)
 			if childCloseErr == nil && !pending && stateErr == nil {
-				// A nil Close result is not enough to detach an owner: wrappers
-				// can defer cleanup while retaining the source. Only detach after
-				// the cleanup-state contract confirms that the whole child chain
-				// has relinquished its resources.
-				// Earlier child errors described attempts that still owned cleanup.
-				// Once a later Close proves ownership is complete, discard those
-				// transient failures; only a diagnostic from the completing attempt
-				// (if any) is durable Close history.
+				// A nil Close result proves ownership is complete, but concrete
+				// diagnostics from earlier pending attempts remain useful history
+				// for LocalGroup's explicit Close contract. Do not retain the
+				// synthetic nil-but-pending handoff marker.
+				priorDiagnostic := removeTableIteratorCloseCause(
+					priorPendingChildErr, tableIteratorDeferredCleanupError{},
+				)
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
 				it.inner = nil
 				it.candidateSourceRowPendingRelease = false
 			} else {
@@ -1648,7 +1648,12 @@ func (it *localGroupStreamingIterator) Close() error {
 					// A completed child cleanup diagnostic is permanent history,
 					// even when the same Close result also replays a terminal
 					// read cause already returned by Next.
-					it.closeErr = appendTableIteratorCloseError(it.closeErr, cleanupAttemptErr)
+					priorDiagnostic := removeTableIteratorCloseCause(
+						priorPendingChildErr, tableIteratorDeferredCleanupError{},
+					)
+					completedAttemptErr := removeTableIteratorCloseCause(cleanupAttemptErr, priorDiagnostic)
+					it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
+					it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAttemptErr)
 					it.inner = nil
 					it.candidateSourceRowPendingRelease = false
 				}
