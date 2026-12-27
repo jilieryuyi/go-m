@@ -2945,6 +2945,16 @@ func (it *validatingTableIterator) releasePublishedRowReservation() error {
 	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
 		return err
 	}
+	// The published row is the caller-visible handoff and is refunded
+	// before the validator's schema cache. The aggregate preflight above makes
+	// this pair atomic with respect to ledger exhaustion while preserving the
+	// established release-observer order (row token, then index token).
+	if it.publishedRowReservation != nil {
+		if err := it.publishedRowReservation.Release(); err != nil {
+			return err
+		}
+		it.publishedRowReservation = nil
+	}
 	if it.indexReservation != nil {
 		if err := it.indexReservation.Release(); err != nil {
 			return fmt.Errorf("Table iterator schema index published-row release: %w", err)
@@ -2952,12 +2962,6 @@ func (it *validatingTableIterator) releasePublishedRowReservation() error {
 		it.indexReservation = nil
 	}
 	it.columnIndexes = nil
-	if it.publishedRowReservation != nil {
-		if err := it.publishedRowReservation.Release(); err != nil {
-			return err
-		}
-		it.publishedRowReservation = nil
-	}
 	return nil
 }
 
