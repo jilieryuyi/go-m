@@ -4095,14 +4095,12 @@ func (it *filterTableIterator) next(context *EvaluationContext, ownSource bool) 
 				if ownSource && tableIteratorStableTerminalError(it.inner) == nil {
 					completedCloseErr := tableIteratorCompletedCloseDiagnostic(it.inner)
 					if completedCloseErr != nil && removeTableIteratorCloseCause(err, completedCloseErr) == nil {
-						pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-						if !pending && stateErr == nil {
-							// The source validator has already published this
-							// completed Close diagnostic through its EOF result.
-							// Retain it on Filter as well: an owned parent may
-							// defer the diagnostic until its own Close boundary,
-							// after the source validator's Close has become
-							// idempotent and can no longer reproduce the error.
+						// The source has completed this Close attempt and published
+						// its diagnostic. Even if it retains a separate cleanup
+						// obligation, the owned parent must receive clean EOF and
+						// retain the child handle for its own Close boundary.
+						_, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+						if stateErr == nil {
 							it.closeErr = appendTableIteratorCloseError(it.closeErr, completedCloseErr)
 							return Value{}, false, nil
 						}
