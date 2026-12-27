@@ -1067,3 +1067,11 @@ P10-3895 follow-up audit: current main code blobs were re-fetched and the three 
 P10-3896 implementation follow-up:
 - Changed LocalGroup Close to snapshot whether closed Next had already cached/published a diagnostic before the retry. The source-coupled historical refund is now returned on the recovery boundary only when that prior closed-Next observation exists; a direct Close retry no longer repeats the same history merely because a child was pending.
 - Commit: `38e92fb55215879d2d670e7b8fcdab836a0fec1c`. This is a source-level change only; no Go tests were run. The two streaming refund recovery failures still need separate state-transition analysis.
+
+
+## 2026-12-27 — P10-3897: Distinguish observed closed Next from Close's own cache
+
+- Added `closedNextObserved` to LocalGroup. `Close()` populates `closedResultErr` as part of its own return caching, so that cache cannot prove that a caller previously invoked closed `Next()`. Source-coupled recovered history now requires the explicit observation bit.
+- Removed unconditional completed-group replay promotion during successful Close recovery. The replay marker is established at the failed group-refund boundary only for the no-row checkpoint; when a completed row was present, recovered history remains available to parent diagnostic hooks without leaking into closed Next.
+- This addresses the state distinctions in the supplied tests without deleting parent recovery history or weakening their assertions.
+- Commit: `a9b0e37d9f00a525a56e90895e4692443026d786`. Static source review only; Go tests have not been run. CI ignored; no pass claimed.
