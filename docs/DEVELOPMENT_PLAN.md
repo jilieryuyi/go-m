@@ -1,3 +1,14 @@
+# 2026-12-28 follow-up — preserve sparse optional rows in NestedJoin payload tables
+
+- [x] **P10-3940m / Stop re-normalizing already validated right-side rows when constructing NestedJoin payload tables** — Both ordinary left-side matches and synthesized right-only matches now use `newTableAdoptingRowsWithContext` after `nestedJoinRowsRestoreOptionalAbsence`. The right input has already passed its validating iterator; adopting its detached rows preserves omitted optional/non-nullable members instead of eagerly converting omission to explicit NULL, which a later iterator would reject against the non-nullable field type.
+- [x] **P10-3940n / Add a regression assertion for retained optional-field absence** — Extended the existing optional/nullable NestedJoin test in `runtime/table_nested_join_zero_row_schema_test.go` to assert that `optionalText` is still absent in the nested payload row before expansion. No new test file.
+- [ ] **P10-3940i / Run the focused regressions on current main** — Pending user-side local Go execution; this GitHub editing session cannot run `go test` or `gofmt`. The earlier supplied failures predate the committed independent cursor probe. Do not mark the production fix verified until the focused tests pass.
+- **Production fix commit:** `17c9d9c23fa4ffdd7fd2608aaeeb9055651e0bc3`.
+- **Regression assertion commit:** `f2c50054320f62714d5e498b8778ff18a5205b8d`.
+- **Current main HEAD before plan/progress update:** `f2c50054320f62714d5e498b8778ff18a5205b8d`.
+- **CI ignored; no local test pass claimed.**
+
+---
 # 2026-12-28 follow-up — reconcile local test output with current main probe
 
 - [x] **P10-3940l / Compare supplied failure diagnostics with the committed diagnostic test** — The supplied failure still prints the pre-probe message `ExpandTableColumn after valid NestedJoin payload` at line 458. Current `main` contains the independent lazy-cursor probe before eager materialization and uses the distinct failure prefix `ExpandTableColumn after valid NestedJoin payload and successful lazy cursor probe`; the current test's relevant block is now later in the file. The supplied output therefore does not demonstrate execution of the current `main` test revision.
