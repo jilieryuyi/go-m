@@ -2351,20 +2351,19 @@ func (it *streamJoinIterator) Close() error {
 		// terminal aggregate (which is a superset of closeErr and cannot match
 		// any individual joined cause reliably).
 		// The terminal aggregate may include completed left-child Close
-		// history as well as the terminal read error. Retire the terminal
-		// aggregate, but keep the independently completed child diagnostic:
-		// a later reservation retry must not erase a stable source Close cause.
-		// The child completed-history accessor has already separated durable
-		// Close diagnostics from its terminal/attempt channels. A leaf Close
-		// failure may also be the terminal error returned by Next; subtracting
-		// terminalErr here would erase that independently completed history and
-		// make a later successful reservation retry return nil.
-		// Keep completed history already reconciled into Join.closeErr by
-		// earlier Close attempts. The probe child may have been detached after
-		// its own Close completed, in which case a fresh completed-history
-		// snapshot is nil even though Join still owns the durable leaf error.
-		// Replacing closeErr with that fresh snapshot loses the stable source
-		// diagnostic when a sibling reservation refund is retried successfully.
+		// history as well as the terminal read error. Preserve independently
+		// completed child diagnostics unless the entire Join closeErr was
+		// already included in the Next result. A pure probe Close failure can
+		// itself be the terminal result (for example FillUp EOF): replaying the
+		// same closeErr from this later explicit Close would report one completed
+		// cleanup event twice. Subtract only that fully published snapshot.
+		if it.closeErr != nil && removeTableIteratorCloseCause(it.terminalErr, it.closeErr) == nil {
+			it.closeErr = nil
+		}
+		// Keep any remaining completed history already reconciled into Join.closeErr
+		// by earlier Close attempts. The probe child may have been detached after
+		// its own Close completed, in which case a fresh completed-history snapshot
+		// is nil even though Join still owns an independent durable leaf error.
 		it.closeErr = appendTableIteratorCloseError(it.closeErr, leftCompletedDiagnostic)
 		it.closeErr = appendTableIteratorCloseError(
 			it.closeErr, priorEqualityCompletedDiagnostic,
