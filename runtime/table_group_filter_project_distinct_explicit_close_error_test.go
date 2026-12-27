@@ -699,6 +699,9 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 	if strings.Contains(closeErr.Error(), "P10-2327 pipeline source read failure") {
 		t.Fatalf("first Close replayed the source read failure already returned by Next: Close=%v (source Next=%d Close=%d)", closeErr, source.nextCalls, source.closeCalls)
 	}
+	if got := strings.Count(closeErr.Error(), "P10-2327 pipeline cleanup remains pending"); got != 1 {
+		t.Fatalf("first Close contains cleanup failure %d times, want exactly once: %v", got, closeErr)
+	}
 	if source.closeCalls != 1 {
 		t.Fatalf("source Close calls after first attempt=%d, want 1 (source Next=%d iterator=%#v)", source.closeCalls, source.nextCalls, iterator)
 	}
