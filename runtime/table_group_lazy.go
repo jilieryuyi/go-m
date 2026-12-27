@@ -614,6 +614,9 @@ type localGroupStreamingIterator struct {
 	// handoff as a stable cleanup diagnostic.
 	pendingTransferErr error
 	closedResultErr error
+	// closedNextObserved distinguishes a caller-observed closed-Next result from
+	// the cache populated internally by Close itself.
+	closedNextObserved bool
 	stats *TableExecutionStats
 	nodeID string
 	resourceContext *EvaluationContext
@@ -858,11 +861,6 @@ func (it *localGroupStreamingIterator) completeGroupReservationRefund() {
 		it.reservationReleaseHistoryErr = appendTableIteratorCloseError(
 			it.reservationReleaseHistoryErr, it.terminalReservationErr,
 		)
-		// This refund was already published as a completed-group Next
-		// diagnostic. If clearActiveGroup itself later completes the retry,
-		// closed Next must retain that history just as it does when Close
-		// recovers the same reservation.
-		it.reservationGroupCompletionHistoryRequired = true
 	}
 	it.terminalReservationErr = nil
 	it.terminalReservationErrFromGroupCompletion = false
@@ -911,6 +909,11 @@ func (it *localGroupStreamingIterator) clearActiveGroup() {
 		}
 		if cleanupErr != nil {
 			it.terminalReservationErrFromGroupCompletion = true
+			// With no completed rows, this checkpoint has no result boundary
+			// that can carry the cleanup diagnostic. Preserve it for closed Next;
+			// when rows were published, a later closed Next must be clean after
+			// Close repairs the reservation.
+			it.reservationGroupCompletionHistoryRequired = len(it.activeRows) == 0
 			// The completed output row is still returned by this Next call.
 			// Surface the cleanup failure on the next call, where Close can
 			// retry the retained token without losing the already-published row.
@@ -1008,6 +1011,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 	// Once closed, preserve terminal and cleanup diagnostics even when the
 	// caller's context has since been canceled.
 	if it.closed {
+		it.closedNextObserved = true
 		// Reservation diagnostics are relevant only while refund ownership
 		// remains pending. The shared helper caches the resulting diagnostic
 		// snapshot so repeated closed Next calls preserve error identity;
@@ -1343,7 +1347,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// report on the following retry only when that observation actually
 	// happened; a successful retry after Close already reported the failure
 	// must not emit the same refund history again.
-	closedNextObservedBeforeClose := it.closedResultErr != nil
+	closedNextObservedBeforeClose := it.closedNextObserved
 	reservationRecoveredThisAttempt := false
 	// A completed nested Equality diagnostic is durable independently of
 	// retryable sibling cleanup. Determine whether one exists after invoking
@@ -1450,7 +1454,6 @@ func (it *localGroupStreamingIterator) Close() error {
 				it.reservationReleaseHistoryErr = joinTableIteratorCloseErrors(
 					it.reservationReleaseHistoryErr, it.terminalReservationErr,
 				)
-				it.reservationGroupCompletionHistoryRequired = true
 			}
 			// A successful Release resolves the reservation failure regardless
 			// of whether it originated in Next or explicit Close. Preserve only
