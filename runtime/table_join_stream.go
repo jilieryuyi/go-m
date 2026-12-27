@@ -2170,10 +2170,19 @@ func (it *streamJoinIterator) Close() error {
 		// durable. Snapshot that channel at the Join ownership boundary before
 		// a later refund retry can detach the validator and clear its internals.
 		// The helper deliberately excludes pending-attempt/probe diagnostics.
-		it.closeErr = appendTableIteratorCloseError(
-			it.closeErr,
-			tableIteratorCompletedCloseDiagnostic(it.left),
+		completedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.left)
+		// The child can still be pending after Close returns an error or its
+		// cleanup-state probe panics. Its completed-diagnostic view may include
+		// a cached copy of that in-flight attempt through a nested wrapper.
+		// Snapshot only diagnostics outside the child's current retry channel;
+		// the failed Close and synthetic probe belong to this attempt and must
+		// disappear if the next Close completes ownership.
+		completedChildDiagnostic = removeTableIteratorCloseCause(
+			completedChildDiagnostic,
+			tableIteratorPendingCloseAttemptDiagnostic(it.left),
 		)
+		completedChildDiagnostic = removeTableIteratorCleanupStateProbeError(completedChildDiagnostic)
+		it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
 		if child == nil {
 			it.leftCloseComplete = true
 		}
