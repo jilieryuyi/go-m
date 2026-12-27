@@ -6098,3 +6098,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Continue investigating the GroupLazy and Join/Distinct/LocalGroup diagnostic cases. The current handoff filters do not yet explain why the reported stale aggregate survives; avoid broad error-tree rewriting until the exact cached wrapper and cause identity are established.
 - Status: source cleanup ordering correction committed; all three reported regressions remain unverified. No test pass is claimed. CI ignored.
 - Progress: P10-3938 remains 7/8 (88%) pending local validation.
+
+
+## 2026-12-27 — P10-3938: reconcile eager Group output accounting and Join handoff cache
+
+- [x] Re-triaged the 240-failure report. The GroupIncremental memory-shrinkage assertion exposed a 392-byte charge retained by the eager result-table constructor, separate from the Group working-set reservation. Added a transient constructor mode that still performs schema/row reservations and validation under the caller's EvaluationContext, but refunds that staging reservation after successful finalization rather than detaching it as a long-lived iterator-owned charge. GroupIncremental uses this mode; failure paths still roll back through the constructor's deferred reservation cleanup.
+- [x] Corrected the structural aggregation-type regression fixture. It declared a nested table result type while returning a number; the runtime correctly rejected that value. The fixture now returns a table whose row schema/value conform to the declared structural type, so the test can actually assert metadata preservation without weakening validation.
+- [x] Fixed a missing Join cleanup-cache reconciliation: Join already captured the full previously published pending handoff (pendingChildErr plus the descendant attempt snapshot), but on retry it removed only the attempt-only snapshot from its own closeErr. It now also retires the exact full handoff before importing the child's post-retry completed diagnostics, which preserves independently completed diagnostics while dropping the failed attempt/probe aggregate.
+- [ ] Re-run the structural type, accumulator memory-shrinkage, and Join→Distinct→Group cleanup-state-probe regressions on exact current main.
+- [ ] Continue validating GroupLazy handoff reconciliation and adjacent completed-diagnostic preservation. Then run go test ./runtime and go test ./... -json -timeout=300s locally. CI ignored.
+- Status: three narrowly scoped corrections committed; no exact-head Go test or gofmt run is available in this environment. No test pass is claimed.
+- Progress: P10-3938 remains 7/8 (88%) pending local validation.
