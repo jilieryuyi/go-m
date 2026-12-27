@@ -192,6 +192,8 @@ func TestJoinFilterGroupPreservesPredicateAndSourceCloseFailures(t *testing.T) {
 	}
 
 	_, ok, nextErr := iterator.Next(NewEvaluationContext())
+	t.Logf("first terminal Next: ok=%t err=%v", ok, nextErr)
+	logJoinDistinctGroupCloseDiagnostics(t, "after first terminal Next", iterator)
 	if ok || !errors.Is(nextErr, predicateFailure) || !errors.Is(nextErr, closeFailure) {
 		t.Fatalf("Next=(ok=%t, err=%v), want predicate and close failures", ok, nextErr)
 	}
@@ -199,11 +201,16 @@ func TestJoinFilterGroupPreservesPredicateAndSourceCloseFailures(t *testing.T) {
 		t.Fatalf("source Close calls=%d, want exactly one", source.closeCalls)
 	}
 	_, ok, retryErr := iterator.Next(NewEvaluationContext())
+	t.Logf("repeated terminal Next: ok=%t err=%v", ok, retryErr)
+	logJoinDistinctGroupCloseDiagnostics(t, "after repeated terminal Next", iterator)
 	if ok || !errors.Is(retryErr, predicateFailure) || !errors.Is(retryErr, closeFailure) {
 		t.Fatalf("terminal retry=(ok=%t, err=%v), want both cached failures", ok, retryErr)
 	}
-	if err := iterator.Close(); !errors.Is(err, closeFailure) {
-		t.Fatalf("Close=%v, want cached source close failure", err)
+	closeErr := iterator.Close()
+	t.Logf("explicit Close: err=%v", closeErr)
+	logJoinDistinctGroupCloseDiagnostics(t, "after explicit Close", iterator)
+	if !errors.Is(closeErr, closeFailure) {
+		t.Fatalf("Close=%v, want cached source close failure", closeErr)
 	}
 	if source.closeCalls != 1 {
 		t.Fatalf("source Close calls after repeated terminal operations=%d, want exactly one", source.closeCalls)
