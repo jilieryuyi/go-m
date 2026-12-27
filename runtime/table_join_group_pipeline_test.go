@@ -543,8 +543,9 @@ func TestJoinGroupPipelinePreservesProbeAndCleanupErrors(t *testing.T) {
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("Join-owned build/index bytes after terminal pipeline failure = %d; want 0", got)
 	}
+	t.Logf("JoinGroup full ownership snapshot before explicit Close: %T %#v", iterator, iterator)
 	if outer, ok := iterator.(*validatingTableIterator); ok {
-		t.Logf("JoinGroup before explicit Close: root terminal=%v close=%v pending=%v terminal-reported=%t child=%T completed=%v stable=%v", outer.terminalErr, outer.closeErr, outer.pendingChildErr, outer.terminalErrReportedToClose, outer.inner, tableIteratorCompletedCloseDiagnostic(outer.inner), tableIteratorStableTerminalError(outer.inner))
+		t.Logf("JoinGroup before explicit Close: root terminal=%v close=%v pending=%v terminal-reported=%t child=%T completed=%v stable=%v pendingDiagnostic=%v", outer.terminalErr, outer.closeErr, outer.pendingChildErr, outer.terminalErrReportedToClose, outer.inner, tableIteratorCompletedCloseDiagnostic(outer.inner), tableIteratorStableTerminalError(outer.inner), tableIteratorPendingCloseDiagnostic(outer.inner))
 		if fused, ok := outer.inner.(*filterThenProjectDistinctTableIterator); ok {
 			t.Logf("JoinGroup fused: terminal=%v close=%v pending=%v child=%T completed=%v stable=%v", fused.terminalErr, fused.closeErr, fused.pendingChildErr, fused.inner, tableIteratorCompletedCloseDiagnostic(fused.inner), tableIteratorStableTerminalError(fused.inner))
 			if group, ok := fused.inner.(*localGroupStreamingIterator); ok {
