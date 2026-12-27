@@ -1227,7 +1227,7 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 			err := aggregateTableIteratorClosedResult(
 				it.terminalErr, it.closeErr, it.pendingChildErr, it.closeCleanupErr,
 			)
-			it.closedResultErr = err
+			err = cacheTableIteratorResult(&it.closedResultErr, err)
 			return Value{}, false, err
 		}
 		err, _ := tableIteratorClosedNextResult(
