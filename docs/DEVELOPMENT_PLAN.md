@@ -2098,3 +2098,6 @@ P10-3888 one-shot reporting refinement:
 - [ ] Reconcile the existing assertions that distinguish completed-group history from active-group refund cleanup without weakening either contract; add/update tests only in the existing LocalGroup test files.
 - [ ] Run focused refund recovery tests, adjacent lifecycle tests, gofmt, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
 - Progress: 2/5 checkpoints (40%); static trace complete, publication-boundary reproduction and fix pending. No test pass claimed.
+
+- [x] Gate the one-shot source-coupled refund replay on a cached closed-Next observation; a retry after the first Close already reported the error must not report it again.
+- Implementation commit: `38e92fb55215879d2d670e7b8fcdab836a0fec1c`. Runtime tests have not been run; remaining recovery expectations are still under investigation.
