@@ -2120,8 +2120,22 @@ func (it *localGroupStreamingIterator) Close() error {
 						)
 					}
 					priorDiagnostic := priorPendingChildErr
-					completedAttemptErr := cleanupAttemptErr
+					// A composed child can return its previous retry diagnostic
+					// again from Close even after detaching its leaf. That result
+					// is not a new completed failure: it is the same attempt that
+					// LocalGroup already published while ownership was pending.
+					// Retire it before cleanupAttemptErr is copied into either
+					// completedChildCloseErr or closeErr below.
 					if tableIteratorHasComposedCloseDiagnostics(it.inner) {
+						cleanupAttemptErr = removeTableIteratorRetryAttemptCause(
+							cleanupAttemptErr, priorPendingAttemptDiagnostic,
+						)
+						cleanupAttemptErr = removeTableIteratorRetryAttemptCause(
+							cleanupAttemptErr, priorPendingChildErr,
+						)
+					}
+					completedAttemptErr := cleanupAttemptErr
+				if tableIteratorHasComposedCloseDiagnostics(it.inner) {
 						// Reconcile both the prior handoff cached by this
 						// LocalGroup and the descendant-owned attempt snapshot.
 						// The former also contains cleanup-state probe errors
