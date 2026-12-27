@@ -266,7 +266,11 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 			}
 			outerFields, err := it.pendingOuter.fieldsWithContextCommitCallbackResults(ctx)
 			if err != nil {
-				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn outer row fields (kind %d): %w", it.pendingOuter.Kind(), err))
+				return Value{}, false, it.fail(fmt.Errorf(
+					"Table.ExpandTableColumn outer row fields (kind %d; hasSource=%t sourceKind=%d sourceOwner=%t hasNested=%t nestedRowKind=%d nestedOwner=%t outerOwner=%t nested=%T outer=%T): %w",
+					it.pendingOuter.Kind(), it.hasPendingSourceRow, it.pendingSourceRow.Kind(), it.pendingSourceOwner != nil,
+					it.hasPendingNestedRow, it.pendingNestedRow.Kind(), it.pendingNestedOwner != nil, it.pendingOuterOwner != nil,
+					it.nested, it.outer, err))
 			}
 			if len(outerFields) > it.outerColumnCount {
 				if err := workingSet.ReserveItems(len(outerFields)-it.outerColumnCount, 24); err != nil {
