@@ -459,6 +459,12 @@ func TestFusedDistinctEOFRetryReachesNestedValidatingSource(t *testing.T) {
 				}
 			}
 			assertFusedHandoff(true)
+			if outer.skipChildCloseOnce {
+				t.Fatal("first explicit Close did not consume the outer validator handoff")
+			}
+			if !outer.fusedCloseHandoffPublished {
+				t.Fatal("first explicit Close did not record the surfaced fused handoff")
+			}
 			if nested, ok := fusedInner.(*validatingTableIterator); ok {
 				pending, stateErr := tableIteratorCleanupPendingSafely(nested.inner)
 				t.Logf("before second explicit Close: nested=%#v leaf=%T leafPending=%t leafStateErr=%v leafCloseAttempted=%t", nested, nested.inner, pending, stateErr, hasTableIteratorCloseAttempted(nested.inner))
@@ -467,6 +473,9 @@ func TestFusedDistinctEOFRetryReachesNestedValidatingSource(t *testing.T) {
 				t.Fatalf("second explicit Close=%v, want nil after cleanup completes", err)
 			}
 			assertFusedHandoff(false)
+			if outer.fusedCloseHandoffPublished {
+				t.Fatal("second explicit Close retained the surfaced fused handoff")
+			}
 			if nested, ok := fusedInner.(*validatingTableIterator); ok {
 				pending, stateErr := tableIteratorCleanupPendingSafely(nested.inner)
 				t.Logf("after second explicit Close: nested=%#v leaf=%T leafPending=%t leafStateErr=%v leafCloseAttempted=%t", nested, nested.inner, pending, stateErr, hasTableIteratorCloseAttempted(nested.inner))
