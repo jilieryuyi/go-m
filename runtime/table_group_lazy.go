@@ -1507,6 +1507,13 @@ func (it *localGroupStreamingIterator) Close() error {
 		it.reservationRecoveryDiagnosticRequired = true
 		it.reservationSourceCloseHistoryRequired = true
 	}
+	// Source-coupled refund history is a direct-Close diagnostic only while
+	// the source still owns unfinished cleanup. Once this attempt detaches the
+	// source, keep the durable history for parent cache reconciliation but do
+	// not replay it on later idempotent Close calls.
+	if it.inner == nil {
+		it.reservationSourceCloseHistoryRequired = false
+	}
 	it.pendingChildErr = childCleanupErr
 	// Equality cleanup is an independent retry owner. Preserve its narrower
 	// reservation-recovery marker when it fails alongside a refund, but do not
@@ -1539,7 +1546,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// contextual child diagnostics.
 	recoveredReservationErr := it.recoveredReservationReleaseDiagnostic()
 	var recoveredSourceReservationErr error
-	if it.reservationSourceCloseHistoryRequired && it.retainedReservation == nil {
+	if it.reservationSourceCloseHistoryRequired && it.inner != nil && it.retainedReservation == nil {
 		// This history was promoted only after a refund failure overlapped a
 		// still-attached source owner. Report it on Close retries even when that
 		// same retry completes the source: callers must observe the recovered
