@@ -1,11 +1,11 @@
-### 2026-12-28 follow-up — remove all scoped `err` reuse from NestedJoin restoration
+### 2026-12-28 follow-up — remove scoped errors and clarify NestedJoin lazy validation
 
-- [x] **P10-3953x / Make both restoration error paths independently scoped.** Field loading now uses `loadedFields, fieldErr :=`; record construction uses `restoredRow, recordErr :=`. The helper no longer references a generic `err` identifier at all, eliminating the exact out-of-scope identifier pattern from this function.
-- [ ] **P10-3953w / Confirm the tested checkout contains the latest main commit and rerun validation.** Verify the tested revision is at least `be3536dcb2df267cd7f75e14342a2d9907cf64c5`. The previous supplied diagnostics did not match the already-correct source fetched from GitHub `main`; this additional change makes the helper independent of generic `err` scope entirely.
-- **Progress:** 1/2 items complete (50%); build/test confirmation remains open.
-- **Commits:** `be3536dcb2df267cd7f75e14342a2d9907cf64c5` (remove scoped `err` reuse); `f1504227278eeddfcb5587c2c66a80485273919a` (dedicated record-construction error); `adcc5fa6f7ceddb44151edfa2617379469bc4e86` (initial scope correction).
-- **Validation:** GitHub `main` source was inspected and the complete helper now contains no generic `err` references. No local Go test execution is available; compilation and runtime behavior remain unverified. CI ignored.
-
+- [x] **P10-3953x / Make both restoration error paths independently scoped.** Field loading uses `loadedFields, fieldErr :=`; record construction uses `restoredRow, recordErr :=`. The helper contains no generic `err` identifier.
+- [x] **P10-3953y / Align NestedJoin execution-schema comments with implementation.** The implementation clears structural types on every execution-only right column to prevent generic lazy-row normalization from forcing all payload fields. Key types are validated explicitly after forcing only key fields; non-key validation remains deferred. Corrected the stale comment that incorrectly said key types were retained in the execution schema.
+- [ ] **P10-3953w / Confirm the tested checkout contains the latest main commit and rerun validation.** Verify the tested revision is at least `02842682f7484d3b6a0041d543d11831049787b3`. The prior supplied diagnostics did not match the already-correct source fetched from GitHub `main`; the helper now has no generic `err` references.
+- **Progress:** 2/3 items complete (67%); build/test confirmation remains open.
+- **Commits:** `02842682f7484d3b6a0041d543d11831049787b3` (comment correction); `be3536dcb2df267cd7f75e14342a2d9907cf64c5` (independent error scopes); `f1504227278eeddfcb5587c2c66a80485273919a` (record error variable); `adcc5fa6f7ceddb44151edfa2617379469bc4e86` (initial scope correction).
+- **Validation:** GitHub `main` was re-read after changes. The restoration helper has zero generic `err` identifier references. The NestedJoin comments now match the all-types-cleared execution schema and explicit key validation. No local Go execution is available; compilation and runtime behavior remain unverified. CI ignored.
 
 ### 2026-12-28 follow-up — fix NestedJoin optional restoration compile regression
 
