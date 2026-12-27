@@ -1,10 +1,20 @@
-### P10-3889 — Retire completed-group refund requirement after successful recovery (2026-12-27)
+### P10-3889 — Reconcile completed-group refund history after recovery (2026-12-27)
 
-- [x] Trace the stale closed-Next path to `reservationGroupCompletionHistoryRequired`: it is set when completed-group refund fails without a published row, but was not cleared when a later refund retry succeeded.
-- [x] Clear the pending-refund history requirement in both successful recovery paths: `completeGroupReservationRefund` and the successful retained-token release branch in `Close`. Preserve `reservationReleaseHistoryErr` and recovery markers for parent-cache reconciliation.
-- [x] Add assertions to the existing final-row, active-group refund, and completed-group refund regressions that the pending-refund requirement is retired after successful recovery. Keep tests in their existing module files.
-- [ ] Run the three focused regressions, adjacent LocalGroup cleanup tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`; fix any remaining failures and update progress. Ignore CI.
-- Progress: 3/4 checkpoints (75%); production fix and colocated regression assertions committed; local Go execution remains unverified.
+- [x] Trace the stale closed-Next path to `reservationGroupCompletionHistoryRequired` and add state assertions to the existing regressions.
+- [x] Compare published-result and unpublished-result completion boundaries. The initial unconditional flag clearing was disproven by `TestGroupClearActiveGroupRetainsReservationAfterRefundFailure` and was reverted; unpublished-group terminal history must survive successful Close recovery.
+- [x] Preserve the colocated assertions that published-result refund recovery retires the pending diagnostic requirement while parent recovery history remains available.
+- [ ] Run focused regressions, adjacent LocalGroup cleanup tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`; ignore CI.
+- Progress: investigation and regression coverage committed; final behavior is tracked by P10-3890; local Go execution remains unverified.
+
+### P10-3890 — Preserve refund diagnostics by their cleanup origin (2026-12-27)
+
+- [x] Reconcile the three newly supplied failures: direct-Close reservation failures require stable Close history; unpublished-group failures retain their closed-Next terminal diagnostic after token recovery; source-coupled refund history must be emitted on the successful refund-recovery boundary even without an intervening closed-Next observation.
+- [x] Revert unconditional clearing of `reservationGroupCompletionHistoryRequired`; preserve that bit as the discriminator for unpublished-group terminal history.
+- [x] Add `reservationDirectCloseHistoryRequired` for direct-Close-origin refund failures, keeping the diagnostic stable after token recovery without changing Next-origin group completion behavior.
+- [x] Remove the unnecessary `closedNextObserved` gate from source-coupled refund history emission; retain the requirement that the source was attached, source-coupled history was pending, and this attempt actually recovered the reservation.
+- [x] Add assertions in the existing Close-reservation and LocalGroup lifecycle test files for all three diagnostic ownership distinctions.
+- [ ] Run the three supplied regressions, adjacent LocalGroup cleanup tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`; fix any remaining failures. Ignore CI.
+- Progress: 5/6 checkpoints (83%); production changes and colocated regression assertions committed; local Go execution remains unverified.
 
 ### P10-3888 — Separate closed-Next diagnostic channels after refund recovery (2026-12-27)
 
