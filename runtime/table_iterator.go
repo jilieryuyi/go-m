@@ -687,7 +687,10 @@ func removeTableIteratorCloseCauseFromCleanupOnly(result, excluded error) error 
 		}
 		return joinCleanupOnlyError{err: filtered}
 	default:
-		return removeTableIteratorCloseCause(result, excluded)
+		// Only cleanup-only handoffs are retryable snapshots. A plain error in
+		// completed history may be a permanent child Close diagnostic and must
+		// survive a successful retry of an independent reservation/refund.
+		return result
 	}
 }
 
