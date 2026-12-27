@@ -718,7 +718,11 @@ func tableIteratorHasComposedCloseDiagnostics(iterator TableRowIterator) bool {
 	case *filterTableIterator, *distinctTableIterator,
 		*filterProjectTableIterator, *projectFilterTableIterator,
 		*filterThenProjectDistinctTableIterator, *filterProjectDistinctTableIterator,
-		*fusedFilterTableIterator, *projectDistinctTableIterator:
+		*fusedFilterTableIterator, *projectDistinctTableIterator,
+		*localGroupStreamingIterator:
+		// LocalGroup owns a retryable child chain and reconciles its attempt-local
+		// cleanup diagnostics before publishing a completed Close result. Parents
+		// must not promote a failed refund/probe attempt into permanent history.
 		return true
 	case *validatingTableIterator:
 		// Iterate() places a validator around the semantic operator. The
