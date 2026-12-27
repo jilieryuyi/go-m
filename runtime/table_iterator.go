@@ -3759,7 +3759,12 @@ func (it *validatingTableIterator) Close() error {
 	// leaf Close failure that explicit Close must continue to report.
 	stableTerminalCauseAtCloseStart := tableIteratorStableTerminalError(it.inner)
 	localGroupCloseHistoryMustReplay := it.localGroupCloseHistoryMustReplay ||
-		(localGroupNextHandoff && priorCompletedChildDiagnostic != nil)
+		// A completed LocalGroup snapshot is replayable after EOF, where there
+		// is no operation failure already published by Next. When Next failed
+		// while source cleanup was pending, that read cause has already crossed
+		// the public boundary; the first explicit Close must publish only the
+		// independent cleanup handoff, not replay the read+Close aggregate.
+		(localGroupNextHandoff && priorCompletedChildDiagnostic != nil && it.terminalErr == nil)
 	if localGroupCloseHistoryMustReplay {
 		it.localGroupCloseHistoryMustReplay = true
 	}
