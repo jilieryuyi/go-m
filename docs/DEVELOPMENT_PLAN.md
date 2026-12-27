@@ -3,10 +3,10 @@
 - [x] Reproduce the 262-failure report against current main. The nested Equality regression configured a 256-byte ledger while valueEqualityPairRetainedBytes requires 768 bytes; the test failed during setup before exercising independent cleanup.
 - [x] Correct the Equality test's isolated ledger to 1024 bytes, preserving the separate 256-byte Group ledger and the intended refund-failure scenario.
 - [x] Align the completed-group refund regression with LocalGroup's explicit terminalReservationErr checkpoint. clearActiveGroup intentionally records retryable reservation cleanup separately from permanent operation terminalErr; Next joins and surfaces that dedicated cleanup diagnostic.
-- [x] Trace fused Filter/Project/Distinct terminal EOF: fail treated a completed LocalGroup Next-owned Close failure as a terminal read error whenever cleanup was no longer pending. The fused Close then filtered the same cause as terminalErr, so explicit Close returned nil. Preserve any error accompanied by descendant Close-attempt provenance as a cleanup diagnostic, regardless of whether the descendant still owns resources.
+- [x] Trace both fused Filter→Project→Distinct and Project→Filter→Distinct terminal EOF paths: fail treated a completed LocalGroup Next-owned Close failure as a terminal read error whenever cleanup was no longer pending. The fused Close then filtered the same cause as terminalErr, so explicit Close returned nil. Apply the same provenance-based cleanup classification to both fusion orders, regardless of whether the descendant still owns resources.
 - [ ] Validate the three reported regressions, source-Next failure and repeated transient/permanent Close cases in both fused orders; run gofmt and Runtime package tests.
 - [ ] Run go test ./... -json -timeout=300s locally and classify remaining failures; ignore CI results.
-- Progress: 4/6 checkpoints (67%). Production control-flow correction and two colocated test-fixture/assertion corrections are committed; exact-HEAD Go validation remains outstanding. Commits: 170099a, b69824c, 88a4889.
+- Progress: 4/6 checkpoints (67%). Production control-flow correction and two colocated test-fixture/assertion corrections are committed; exact-HEAD Go validation remains outstanding. Commits: 170099a, b69824c, 88a4889, 4047bfb, c439251.
 
 ### P10-3864 — Include completed nested Validator Close errors in handoff diagnostics (2026-12-27)
 
