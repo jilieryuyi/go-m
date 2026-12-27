@@ -1331,6 +1331,14 @@ func (it *localGroupStreamingIterator) Close() error {
 	var reservationCleanupErr error
 	if it.retainedReservation != nil {
 		if err := it.retainedReservation.Release(); err == nil {
+			// A refund failure recorded while publishing a completed group is
+			// durable history for direct Close callers even when this retry
+			// repairs the token. A failure first encountered by Close itself is
+			// attempt-local unless it was part of an independently pending child
+			// cleanup sequence.
+			if it.terminalReservationErr != nil && !wasCloseCallFromNext {
+				it.reservationRecoveryDiagnosticRequired = true
+			}
 			it.retainedReservation = nil
 			it.terminalReservationErr = nil
 			// The reservation token is now released, so no retryable refund
@@ -1443,12 +1451,13 @@ func (it *localGroupStreamingIterator) Close() error {
 	// independently retryable too, but an Equality-only failure must not
 	// promote an unrelated refund into durable recovery history.
 	if reservationCleanupErr != nil && !wasCloseCallFromNext {
-		// A retained child reference can outlive its cleanup ownership when
-		// Close completed with a durable diagnostic. Promote the refund into
-		// the same recovery history only when the source still reports pending
-		// cleanup (or its state probe itself fails conservatively).
-		if pending, stateErr := tableIteratorCleanupPendingSafely(it.inner); it.inner != nil && (pending || stateErr != nil) {
-			it.reservationRecoveryDiagnosticRequired = true
+		// A refund failure that first occurs during Close is not promoted to
+		// durable direct-Close history merely because a sibling child is also
+		// retryable. The child's retry diagnostic owns that recovery sequence.
+		// A previously published terminalReservationErr is promoted separately
+		// when its retained token is successfully released above.
+		if _, stateErr := tableIteratorCleanupPendingSafely(it.inner); stateErr != nil {
+			// Keep the conservative state-probe result local to this attempt.
 		} else if it.candidateEquality != nil {
 			// Equality remains independently retryable, but its failure must
 			// not promote an unrelated reservation refund to generic history.
