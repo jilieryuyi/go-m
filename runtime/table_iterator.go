@@ -474,7 +474,14 @@ func containsEquivalentIteratorCloseError(current, candidate error) bool {
 	if currentHasWrapper && candidateHasWrapper {
 		currentContext := tableIteratorCloseContextSignature(current)
 		candidateContext := tableIteratorCloseContextSignature(candidate)
-		return currentContext == "" || candidateContext == "" || currentContext == candidateContext
+		// A shared context signature is not enough: two wrappers may carry
+		// unrelated causes. First require the same concrete leaf-cause identity,
+		// then retain both wrappers only when they identify different resource
+		// operations.
+		if currentContext != candidateContext {
+			return false
+		}
+		return sameTableIteratorCloseCauseIdentities(current, candidate)
 	}
 	if currentHasWrapper {
 		return containsEquivalentIteratorCloseError(currentWrapped.Unwrap(), candidate)
