@@ -2467,6 +2467,7 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 				// it in the validator's independent Close channel as well: the
 				// fused owner may detach during the same unwind, leaving explicit
 				// Close with no child from which to reconstruct the diagnostic.
+				semanticCloseErr = removeTableIteratorCloseCause(semanticCloseErr, semanticOperationErr)
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, semanticCloseErr)
 				// The fused/deferred Next result may already contain the semantic
 				// operation and cleanup causes. Re-adding those snapshots with
