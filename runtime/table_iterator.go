@@ -1418,7 +1418,13 @@ func (it *validatingTableIterator) finish(err error) error {
 		// stats later mistake the joined aggregate for the terminal cause and
 		// strip the real cleanup error from CloseError.
 		it.terminalErr = tableIteratorStableTerminalError(it.inner)
-		if it.terminalErr == nil {
+		if it.terminalErr == nil && !hasTableIteratorCloseAttempted(it.inner) {
+			// A concrete Close error can be returned directly by Next after a
+			// child has already attempted its Next-owned Close (notably when
+			// LocalGroup publishes its final row before surfacing source cleanup).
+			// In that case the error is a cleanup diagnostic, not a stable read
+			// failure. Promoting it to terminalErr makes outer Close filtering
+			// erase the same cause from the cleanup channel.
 			it.terminalErr = err
 		}
 	}
