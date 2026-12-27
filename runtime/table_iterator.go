@@ -2735,17 +2735,6 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 				err = joinCleanupOnlyError{err: err}
 				cleanupOnly = true
 			}
-			if cleanupOnly {
-				// A semantic descendant can retain an independent source/read
-				// failure while its Next boundary publishes only a retryable
-				// cleanup handoff. Snapshot that stable operation cause before
-				// transparent validators return early from the cleanup-only path.
-				stableChildErr := tableIteratorStableTerminalError(it.inner)
-				if stableChildErr != nil && !errors.Is(err, stableChildErr) {
-					err = errors.Join(stableChildErr, err)
-				}
-			}
-
 			// A direct nested validator can return a cleanup-only error after
 			// reaching EOF and retaining its child. In that case this validator
 			// is the next distinct EOF owner boundary, and finish already knows
@@ -2796,6 +2785,14 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 			if err != nil {
 				if cleanupOnly {
 					it.deferChildCloseAfterAttempt(err)
+					// Defer may publish the descendant's stable operation cause
+					// while recording the cleanup handoff. Read the cause after
+					// that state transition so the outer validator does not return
+					// only the synthetic cleanup marker on this first Next.
+					stableChildErr := tableIteratorStableTerminalError(it.inner)
+					if stableChildErr != nil && !errors.Is(err, stableChildErr) {
+						err = errors.Join(stableChildErr, err)
+					}
 					// Fused Distinct is the authoritative owner of its EOF
 					// retry boundary. Mirroring its marker here creates two
 					// sequential skips: the public Close consumes this validator's
