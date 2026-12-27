@@ -1597,11 +1597,19 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 		return nil
 	}
 	child := *inner
+	// Snapshot completed history separately from the retryable attempt. A
+	// mixed handoff can publish a permanent leaf Close diagnostic alongside
+	// a refundable reservation failure; retrying the reservation must retire
+	// only the latter, not erase the already-completed leaf diagnostic.
+	priorCompletedDiagnostic := tableIteratorCompletedCloseDiagnostic(child)
 	// Snapshot the child's retryable diagnostic before invoking Close. A
 	// successful retry completes that pending attempt; its earlier failure or
 	// cleanup-state probe panic must be removed from any parent history that
 	// was populated by an intermediate wrapper during the handoff.
 	priorPendingDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(child)
+	priorPendingAttemptOnly := removeTableIteratorCloseCause(
+		priorPendingDiagnostic, priorCompletedDiagnostic,
+	)
 	err := invokeTableIteratorClose(child)
 	if err == nil {
 		// Close may deliberately defer one child boundary (for example, after
@@ -1638,8 +1646,14 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 		// completed history: preserve only diagnostics independent of the
 		// attempt that this retry just resolved. The retry-specific remover
 		// descends through the cleanup-only/context wrappers in these caches.
-		completedDiagnostic = removeTableIteratorRetryAttemptCause(completedDiagnostic, priorPendingDiagnostic)
+		completedDiagnostic = removeTableIteratorRetryAttemptCause(completedDiagnostic, priorPendingAttemptOnly)
 		completedDiagnostic = removeTableIteratorCleanupStateProbeError(completedDiagnostic)
+		// The child's completed channel may have been temporarily obscured by
+		// a composed wrapper's pending handoff. Preserve the pre-retry snapshot
+		// independently so resolving that handoff cannot erase permanent history.
+		completedDiagnostic = appendTableIteratorCloseError(
+			completedDiagnostic, priorCompletedDiagnostic,
+		)
 		*closeErr = appendTableIteratorCloseError(*closeErr, completedDiagnostic)
 		// A child can complete successfully on a retry while still exposing
 		// a recovered diagnostic for direct callers. Remove that history from
