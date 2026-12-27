@@ -7345,3 +7345,9 @@ P10-3888 one-shot reporting refinement:
 - [x] Extended the existing nested-list ExpandTable probe helper to print the captured child type/error and the validator's terminal/child-close diagnostics after cleanup. Commit: `af4d6554a801eb73920a9546b615dc2be5347278`.
 - [ ] **P10-3940i / Run the three focused regressions against these diagnostics.** The supplied 313-failure report predates this instrumentation; it still cannot identify the failing child boundary.
 - [ ] **P10-3940l / Correct the demonstrated production defect.** No semantic or reservation behavior has been changed. The new fields are diagnostic snapshots only; Go tests and gofmt were not run in this editing session. CI remains ignored.
+
+
+### 2026-12-28 follow-up — restore diagnostic test compilation
+
+- [x] Added the missing `fmt` import required by the field-level NestedJoin diagnostic assertions in `runtime/table_nested_join_zero_row_schema_test.go`. Commit: `1ac8c64ad2edb0101c16d8f4c9ed1375fb00a394`.
+- [ ] Re-run the focused three-test command to obtain the newly retained child-iterator diagnostics; this session has no local Go test runner, so compilation and runtime status remain unverified. CI results ignored.
