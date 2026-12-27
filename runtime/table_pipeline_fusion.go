@@ -228,10 +228,11 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 					if !nestedValidator {
 						consumeLocalGroupNextCloseHandoff(it.inner)
 					}
-					it.skipChildCloseOnce = nestedValidator && (hasTableIteratorCloseAttempted(it.inner) || func() bool {
-						nested, ok := it.inner.(*validatingTableIterator)
-						return ok && nested.pendingChildErr != nil
-					}())
+					nestedPendingDiagnostic := false
+					if nested, ok := it.inner.(*validatingTableIterator); ok {
+						nestedPendingDiagnostic = nested.pendingChildErr != nil
+					}
+					it.skipChildCloseOnce = nestedValidator && (hasTableIteratorCloseAttempted(it.inner) || nestedPendingDiagnostic)
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
@@ -572,9 +573,21 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 				it.pendingChildErr = nil
 			} else {
 				it.pendingChildErr = errors.Join(diagnostic, attemptErr, stateErr)
+				// A Close initiated by Next may itself be the first attempt
+				// that discovers pending cleanup. Publish that attempt as a
+				// fused-owner handoff so the first public Close reports it
+				// instead of immediately retrying the same child.
+				if wasCloseCallFromNext {
+					it.skipChildCloseOnce = true
+				}
 			}
 		} else {
-			it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+			attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+			it.pendingChildErr = errors.Join(attemptErr, stateErr)
+			if wasCloseCallFromNext && (pending || stateErr != nil) {
+				it.skipChildCloseOnce = true
+			}
 		}
 	}
 
@@ -738,10 +751,11 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					if !nestedValidator {
 						consumeLocalGroupNextCloseHandoff(it.inner)
 					}
-					it.skipChildCloseOnce = nestedValidator && (hasTableIteratorCloseAttempted(it.inner) || func() bool {
-						nested, ok := it.inner.(*validatingTableIterator)
-						return ok && nested.pendingChildErr != nil
-					}())
+					nestedPendingDiagnostic := false
+					if nested, ok := it.inner.(*validatingTableIterator); ok {
+						nestedPendingDiagnostic = nested.pendingChildErr != nil
+					}
+					it.skipChildCloseOnce = nestedValidator && (hasTableIteratorCloseAttempted(it.inner) || nestedPendingDiagnostic)
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
@@ -1086,9 +1100,21 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 				it.pendingChildErr = nil
 			} else {
 				it.pendingChildErr = errors.Join(diagnostic, attemptErr, stateErr)
+				// A Close initiated by Next may itself be the first attempt
+				// that discovers pending cleanup. Publish that attempt as a
+				// fused-owner handoff so the first public Close reports it
+				// instead of immediately retrying the same child.
+				if wasCloseCallFromNext {
+					it.skipChildCloseOnce = true
+				}
 			}
 		} else {
-			it.pendingChildErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+			attemptErr := closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
+			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+			it.pendingChildErr = errors.Join(attemptErr, stateErr)
+			if wasCloseCallFromNext && (pending || stateErr != nil) {
+				it.skipChildCloseOnce = true
+			}
 		}
 	}
 
