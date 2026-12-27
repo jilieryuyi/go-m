@@ -2021,3 +2021,12 @@ P10-3888 one-shot reporting refinement:
 - [x] Keep the source-history flag cleared after detachment so a later idempotent Close does not replay the refund.
 - [ ] Validate the three reported LocalGroup lifecycle regressions, adjacent Runtime tests, and full Go suite locally. CI ignored.
 - Production commit: `a42c62e2049cbc530ca8c77d58c2c2b2be715d27`.
+
+
+### P10-3889 — Reconcile LocalGroup source-coupled refund diagnostics against exact main (2026-12-27)
+
+- [x] Audit the current main implementation of localGroupStreamingIterator.Close and the three existing LocalGroup regressions. The source-coupled promotion is currently performed after child cleanup when a reservation Release fails and it.inner remains attached; the one-shot recovery report is gated by the source-history snapshot captured at Close entry.
+- [ ] Reconcile the latest local report (260 failures) with the exact checkout SHA. The reported reservationSourceCloseHistoryRequired=false conflicts with the current-main branch condition when both the refund remains failed and the source owner remains attached; do not make another speculative state-machine change until the exact checkout and assertion order are confirmed.
+- [ ] If the report reproduces on exact main, fix the ownership/provenance transition and extend the existing runtime/table_group_local_key_equality_retry_test.go regressions. Do not create another test file for this same module.
+- [ ] Run gofmt, the three focused LocalGroup regressions, adjacent LocalGroup lifecycle tests, go test ./runtime, and the full local go test ./... -json -timeout=300s. Ignore CI.
+- Progress: 1/4 checkpoints (25%); exact-main static audit complete, reproduction and local verification pending. No test pass claimed. CI ignored.

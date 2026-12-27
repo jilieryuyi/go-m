@@ -1000,3 +1000,11 @@ P10-3888 source-coupling regression fix: latest local run reported three failure
 
 
 P10-3888 retry-reporting refinement: source-coupled refund history must be reported exactly on the Close retry that successfully releases the retained reservation, even if that same retry also completes Source cleanup. Capture the pre-retry source/history state and whether the reservation was recovered in this attempt; return the history only for that recovery attempt. The source-history flag is still cleared when Source detaches, so later idempotent Close calls do not replay the refund. Parent recovery history remains durable. Production commit: `a42c62e2049cbc530ca8c77d58c2c2b2be715d27`. Tests remain pending local execution; CI ignored.
+
+
+## 2026-12-27 — P10-3889: Reconcile LocalGroup source-coupled refund diagnostics
+
+- Audited runtime/table_group_lazy.go on current main: a failed reservation Release is promoted to source-coupled history after child cleanup only when it.inner remains attached; successful source cleanup clears the direct-Close source-history flag. The one-shot recovery diagnostic is emitted only when the retry starts with that history and successfully releases the reservation.
+- The latest local report (260 failures) says reservationSourceCloseHistoryRequired=false while expecting the source-coupled refund history. That state is inconsistent with the current-main branch condition when both the refund failure and attached source owner survive the same Close attempt. The exact local checkout SHA and assertion ordering must be reconciled before changing production state transitions.
+- Reused the existing runtime/table_group_local_key_equality_retry_test.go cases; no new test file and no assertion weakening. No production code changed in this audit.
+- P10-3889: 1/4 (25%); exact-main static audit complete, synchronized local reproduction and follow-up implementation pending. Local gofmt/Go tests not run through the GitHub editing integration. CI ignored; no pass claimed.

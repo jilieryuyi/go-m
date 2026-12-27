@@ -5098,3 +5098,11 @@ P10-3888 test refinement: strengthened the new refund recovery regression to ass
 - Parent reservation recovery history remains durable after source detachment.
 - Production commit: `a42c62e2049cbc530ca8c77d58c2c2b2be715d27`.
 - No local Go test or gofmt execution available; validation pending. CI ignored.
+
+
+## 2026-12-27 — P10-3889: LocalGroup refund/source diagnostic reconciliation
+
+- Audited the current main Close path and existing regressions. Source-coupled history is set after child cleanup when reservation Release fails and the source iterator remains attached; the one-shot recovered refund is reported on the retry that releases the reservation, using the history snapshot captured at retry entry.
+- Latest supplied local report: 260 failures. The reported missing source-history flag conflicts with the current-main ownership gate for the state asserted by the existing regression. The next required evidence is the exact local HEAD and focused test output from that checkout; no speculative production change was made.
+- Tests remain consolidated in runtime/table_group_local_key_equality_retry_test.go; no new test file.
+- P10-3889: 1/4 (25%). Local gofmt and Go tests were not executable through the GitHub editing integration. CI ignored; no passing result claimed.
