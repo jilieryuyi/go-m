@@ -1511,10 +1511,13 @@ func tableIteratorPendingCloseDiagnostic(iterator TableRowIterator) error {
 		// the current/retryable cleanup boundary.
 		return appendTableIteratorCloseError(
 			appendTableIteratorCloseError(
-				appendTableIteratorCloseError(it.closeErr, it.closeCleanupErr),
-				it.pendingChildErr,
+				appendTableIteratorCloseError(
+					appendTableIteratorCloseError(it.closeCleanupErr, it.resourceCleanupErr),
+					it.pendingChildErr,
+				),
+				tableIteratorPendingCloseAttemptDiagnostic(it.left),
 			),
-			tableIteratorPendingCloseDiagnostic(it.left),
+			tableIteratorPendingCloseAttemptDiagnostic(it.pendingEqualityIterator()),
 		)
 	case *filterTableIterator:
 		return appendTableIteratorCloseError(
