@@ -1915,3 +1915,14 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - Commit: `c22c4037fceb4f73f013ac981feffb0e92732dea`.
 - **Validation pending:** no local Go tests, gofmt, race, or vet executed. Focused test and full suite still required. Commit is not marked verified; CI ignored.
 - Overall project estimate unchanged at 43–53% (central 48%, low confidence).
+
+## 2026-12-28 — P10-2327: current-main retry failure checkpoint
+
+- Reconciled the repository directly against `main`; the pre-update HEAD was `a59d60a6e34ac5d700b774f8c56e2bccc5821ad8`. Recent source history includes the P10-3973 deferred Next operation-cause publication, P10-3975 LocalGroup operation/Close-channel split, and the subsequent correction that removes a detached child's stable terminal cause from the parent's retry-attempt result.
+- Latest user-provided local result: `go test ./... -json -timeout=300s` failed with 244 test cases. The retained failing case remains `runtime.TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`.
+- The current failure report contains only the test name and suite count, not the focused assertion/log trace. The exact failing boundary therefore remains unclassified; do not infer whether it is Next publication, first explicit Close, successful retry, or source call counts.
+- Updated `docs/P10-2327.md` with the exact-main checkpoint and acceptance contract. The regression remains in the existing `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; no new test file was created.
+- **Next:** obtain the complete focused test output from the exact new HEAD, identify the first failing assertion and owner layer, then make one narrow correction. Acceptance remains: Next reports source-read failure exactly once plus the independent pending cleanup diagnostic exactly once; first Close reports only the pending cleanup failure; retry Close succeeds; source counts are Next=1/Close=2.
+- **Validation:** no local Go test, `gofmt`, race, or vet execution is available in this GitHub-only session. No pass is claimed. CI results are ignored as requested.
+- **Progress:** P10-2327 implementation attempts remain unverified; behavioral acceptance 2/4 (50%). Overall project estimate unchanged at 43–53% (central 48%, low confidence).
+- **Current main after this documentation update:** `c7842018512587d8c2cf3cbf8af47c96f99d53c3`.
