@@ -683,7 +683,10 @@ func (it *statsTableIterator) Next(context *EvaluationContext) (Value, bool, err
 		// Repeat Close at this boundary to give deferred child cleanup a final
 		// attempt before inspecting nested cleanup state: a Close failure can be
 		// created by this very call and must be visible as the EOF Next error.
-		_ = it.inner.Close()
+		closeErr := it.inner.Close()
+		if closeErr != nil {
+			err = appendTableIteratorCloseError(err, closeErr)
+		}
 		if err == nil && !ok {
 			if closeErr := tableIteratorNestedStatsCloseError(it.inner); closeErr != nil {
 				err = closeErr
@@ -698,6 +701,11 @@ func (it *statsTableIterator) Next(context *EvaluationContext) (Value, bool, err
 }
 func (it *statsTableIterator) Close() error {
 	err := it.inner.Close()
+	// Semantic owners can retain a completed source Close diagnostic even
+	// when the public validating wrapper's own Close result is nil. Publish
+	// that independent cleanup channel through the stats wrapper's explicit
+	// Close boundary as well as through the live stats snapshot.
+	err = appendTableIteratorCloseError(err, tableIteratorNestedStatsCloseError(it.inner))
 	it.stats.finish(tableIteratorStatsCloseError(it.inner, err))
 	return err
 }
