@@ -259,7 +259,16 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 					// cleanup; otherwise the first public Close repeats that attempt.
 					it.skipChildCloseOnce = descendantCloseAttempted || nestedPendingDiagnostic
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
-					return Value{}, false, err
+					// The descendant may have a stable source/read failure in
+					// its operation channel while returning only a cleanup-only
+					// handoff from Next. Publish both at this boundary without
+					// moving the retryable cleanup diagnostic into terminalErr.
+					publishedErr := err
+					if stableChildErr := tableIteratorStableTerminalError(it.inner); stableChildErr != nil &&
+						removeTableIteratorCloseCause(err, stableChildErr) != nil {
+						publishedErr = errors.Join(stableChildErr, err)
+					}
+					return Value{}, false, publishedErr
 				}
 				if isTransientEvaluationError(err) {
 					return Value{}, false, err
@@ -813,7 +822,16 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					// cleanup; otherwise the first public Close repeats that attempt.
 					it.skipChildCloseOnce = descendantCloseAttempted || nestedPendingDiagnostic
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
-					return Value{}, false, err
+					// The descendant may have a stable source/read failure in
+					// its operation channel while returning only a cleanup-only
+					// handoff from Next. Publish both at this boundary without
+					// moving the retryable cleanup diagnostic into terminalErr.
+					publishedErr := err
+					if stableChildErr := tableIteratorStableTerminalError(it.inner); stableChildErr != nil &&
+						removeTableIteratorCloseCause(err, stableChildErr) != nil {
+						publishedErr = errors.Join(stableChildErr, err)
+					}
+					return Value{}, false, publishedErr
 				}
 				if isTransientEvaluationError(err) {
 					return Value{}, false, err
