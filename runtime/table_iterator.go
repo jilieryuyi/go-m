@@ -3996,7 +3996,16 @@ func (it *validatingTableIterator) Close() error {
 	// subtracting that whole value later would also erase the independent
 	// leaf Close failure that explicit Close must continue to report.
 	stableTerminalCauseAtCloseStart := tableIteratorStableTerminalError(it.inner)
-	cleanupPendingAtCloseStart, cleanupStateErrAtCloseStart := tableIteratorCleanupPendingSafely(it.inner)
+	cleanupPendingAtCloseStart := false
+	var cleanupStateErrAtCloseStart error
+	// LocalGroup is the semantic owner of its Next-triggered descendant
+	// handoff and performs the cleanup-state probe at its own Close boundary.
+	// Probing the same transparent chain here makes a one-shot/panicking leaf
+	// callback run twice during one public Close. Let LocalGroup capture and
+	// publish that probe result instead of observing it again at the validator.
+	if !hasLocalGroupNextCloseHandoff(it.inner) {
+		cleanupPendingAtCloseStart, cleanupStateErrAtCloseStart = tableIteratorCleanupPendingSafely(it.inner)
+	}
 	localGroupCloseHistoryMustReplay := it.localGroupCloseHistoryMustReplay ||
 		// Only a fully completed LocalGroup Close snapshot is replayable after
 		// EOF. A descendant can cache a diagnostic from an attempted Close while
