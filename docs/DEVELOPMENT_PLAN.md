@@ -1,4 +1,13 @@
-### ### P10-3826 — Preserve LocalGroup handoff through fused Distinct failure propagation (2026-12-27)
+### ### P10-3827 — Preserve cleanup-only handoffs across fused and outer validators (2026-12-27)
+
+- [x] Reproduced the two remaining failure signatures against user-provided results: the LocalGroup handoff was consumed during fused Next propagation, and nested-validator EOF returned before the outer validator's finish boundary.
+- [x] Removed eager consumption of LocalGroup's semantic marker from both fused Distinct cleanup-only Next branches. The fused Close path remains the owner that consumes this marker on the first caller-issued Close.
+- [x] Routed cleanup-only EOF through the outer validator finish boundary only when a fused Distinct owner has published a handoff and directly wraps a nested validating iterator. This publishes the independent outer retry boundary without changing unrelated cleanup-only propagation.
+- [ ] Verify the source-Next failure call counts, both fused nested-validator EOF subtests, LocalGroup EOF/repeated-Close regressions, and successful-row handoff cases.
+- [ ] Run Runtime and full `go test ./...`; ignore CI.
+- Progress: 3/5 checkpoints (60%). Static fixes committed as `bef69552` and `78d9beaa`; local Go execution remains pending.
+
+### P10-3826 — Preserve LocalGroup handoff through fused Distinct failure propagation (2026-12-27)
 
 - [x] Traced the reported Next-failure call-count regression through LocalGroup.Next's terminal-error defer, fused Distinct.Close, and outer validatingTableIterator.finish.
 - [x] Identified the missing signal: LocalGroup had already attempted source Close and retained its semantic handoff, but the fused Distinct deferred-diagnostic accessor exposed only the fused wrapper's own skip marker. The outer validator therefore entered Close during the same Next unwind and retried the source prematurely.
