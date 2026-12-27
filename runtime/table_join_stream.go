@@ -1253,6 +1253,10 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 	// publishing any right-tail rows, and keep a completed Close diagnostic
 	// observable on every subsequent Next without invoking the child again.
 	if it.leftDone && it.left != nil && !it.leftCloseComplete {
+		// This preflight is a probe Close initiated by Next just like the
+		// loadLeft EOF path. Retain that provenance after detaching the child:
+		// a completed diagnostic remains replayable from an explicit Close.
+		it.leftCloseAttemptedFromNext = true
 		// This is also the first cleanup boundary for callers that enter with
 		// leftDone already set. Clear stale Next-triggered deferrals so a
 		// retained child can advance its own cleanup instead of replaying it.
@@ -2381,6 +2385,7 @@ func (it *streamJoinIterator) Close() error {
 			publishedCleanupResult = it.closedResultErr
 		}
 		if it.terminalErr == nil && it.closeErr != nil &&
+			!it.leftCloseAttemptedFromNext &&
 			sameTableIteratorCloseCauses(publishedCleanupResult, it.closeErr) {
 			it.closeErr = nil
 		}
