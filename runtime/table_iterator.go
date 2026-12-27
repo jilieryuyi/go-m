@@ -5561,9 +5561,6 @@ type tableRecordsListState struct {
 	index     int64
 	closed    bool
 	closeErr  error
-	// Defer the generator's immediate cleanup hook after fail() has already
-	// attempted Close. The next cached-error access may retry pending cleanup.
-	deferPendingCloseRetry bool
 }
 
 // diagnosticSnapshot renders at most limit rows through an independent
@@ -5622,10 +5619,6 @@ func (s *tableRecordsListState) retryPendingClose() error {
 	if !s.closed || s.iterator == nil {
 		return nil
 	}
-	if s.deferPendingCloseRetry {
-		s.deferPendingCloseRetry = false
-		return nil
-	}
 	return s.closeIteratorLocked()
 }
 
@@ -5638,10 +5631,6 @@ func (s *tableRecordsListState) fail(err error) error {
 	if closeErr != nil {
 		s.closed = true
 		s.table = nil
-		// The list generator invokes retryPendingClose while publishing this
-		// callback's cached terminal error. That hook belongs to the same
-		// ListItem attempt, so defer it; a later cached-error access can retry.
-		s.deferPendingCloseRetry = s.iterator != nil
 		return joinTableIteratorCloseErrors(err, fmt.Errorf("Table.ToRecords iterator close: %w", closeErr))
 	}
 	if isTransientEvaluationError(err) {
