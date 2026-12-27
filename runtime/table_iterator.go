@@ -276,11 +276,32 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			add(it.pendingResultReservation)
 			visit(it.inner)
 		case *expandListColumnIterator:
-			// ExpandList can retain its source row owner across cancellation.
-			// Its child validator (and any nested retained checkpoint) must
-			// follow the public cursor when a parent resumes this subtree.
+			// ExpandList can retain its source row owner, list cursor, and
+			// per-row working set across cancellation. Its byte token and child
+			// validator must follow the public cursor when a parent resumes this
+			// subtree under a different EvaluationContext.
+			if it.workingSet != nil {
+				add(it.workingSet.reservation)
+			}
 			visit(it.inner)
 			visit(it.pendingRowOwner)
+		case *unpivotTableIterator:
+			// Unpivot keeps a source-row working set alive between emitted
+			// attribute rows. Move both working-set owners and the explicit
+			// source-row owner together with its nested validator checkpoint.
+			if it.workingSet != nil {
+				add(it.workingSet.reservation)
+			}
+			if it.outputWorkingSet != nil {
+				add(it.outputWorkingSet.reservation)
+			}
+			visit(it.inner)
+			visit(it.pendingRowOwner)
+		case *tableCombineIterator:
+			// Combine owns the currently opened input iterator until its EOF
+			// boundary. Traverse it so nested Unpivot/Expand reservations are
+			// transferred even though Combine itself has no retained byte token.
+			visit(it.current)
 		case *expandTableColumnIterator:
 			// ExpandTable owns two independent cursor branches and may retain
 			// rows from either branch while assembling an output record.
