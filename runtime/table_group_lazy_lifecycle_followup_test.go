@@ -870,7 +870,6 @@ func TestLocalGroupFinalRowSurvivesReservationReleaseRetry(t *testing.T) {
 		resourceContext: owner,
 	}
 
-
 	result, ok, nextErr := iterator.Next(NewEvaluationContext())
 	if nextErr != nil || !ok {
 		t.Fatalf("final group Next=(ok=%t, err=%v), want published final row", ok, nextErr)
@@ -950,6 +949,7 @@ func TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures
 		}
 	})
 	defer restoreReleaseObserver()
+
 	result, ok, nextErr := iterator.Next(NewEvaluationContext())
 	if nextErr != nil || !ok {
 		t.Fatalf("final group Next=(ok=%t, err=%v), want completed row before cleanup diagnostics", ok, nextErr)
