@@ -6911,13 +6911,6 @@ func (it *deferredTableIterator) adoptPublishedRowReservation(ctx *EvaluationCon
 	return owner.adoptPublishedRowReservation(ctx, requiredBytes)
 }
 
-func (it *deferredTableIterator) releasePublishedRowReservation() error {
-	if it == nil || it.inner == nil {
-		return nil
-	}
-	return releaseOwnedTableIteratorRow(it.inner)
-}
-
 // releaseTableIteratorTransientCaches drops per-iterator lookup caches after
 // a parent hits a retryable budget boundary. The cursor and pending row remain
 // intact; the cache is rebuilt on the next demand under that demand's context.
