@@ -720,7 +720,8 @@ func tableIteratorHasComposedCloseDiagnostics(iterator TableRowIterator) bool {
 		*filterThenProjectDistinctTableIterator, *filterProjectDistinctTableIterator,
 		*fusedFilterTableIterator, *projectDistinctTableIterator,
 		*streamJoinIterator, *localGroupStreamingIterator, *groupLazyIterator,
-		*windowTableIterator, *lastNTableIterator, *transformColumnsTableIterator:
+		*windowTableIterator, *lastNTableIterator, *transformColumnsTableIterator,
+		*renameTableRowsIterator, *demoteHeadersIterator:
 		// These operators retain completed child Close history in closeErr,
 		// separately from retryable pending-child diagnostics. A parent must
 		// reconcile both channels when ownership completes so it preserves
@@ -1316,9 +1317,9 @@ func tableIteratorPendingCloseDiagnostic(iterator TableRowIterator) error {
 	case *conditionTableIterator:
 		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
 	case *renameTableRowsIterator:
-		return tableIteratorPendingCloseDiagnostic(it.inner)
+		return appendTableIteratorCloseError(it.closeErr, tableIteratorPendingCloseDiagnostic(it.inner))
 	case *demoteHeadersIterator:
-		return tableIteratorPendingCloseDiagnostic(it.inner)
+		return appendTableIteratorCloseError(it.closeErr, tableIteratorPendingCloseDiagnostic(it.inner))
 	case *groupLazyIterator:
 		return appendTableIteratorCloseError(
 			appendTableIteratorCloseError(it.closeErr, it.pendingChildErr),
