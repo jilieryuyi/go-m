@@ -1836,8 +1836,9 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Preserve independent Equality and child cleanup diagnostics without reclassifying a recovered refund as a current Close failure.
 - [x] Update the LocalGroup ownership comments to state that recovered refund markers are parent-cache metadata only.
 - [x] Align the colocated explicit-Close regression with the contract: successful child and reservation retries return nil while the parent recovery hook retains the historical marker.
+- [x] Remove the now-unused explicit-Close replay provenance bit and stale comments; refund origin remains recorded only where needed for Next and parent-cache reconciliation.
 - [ ] Run the three reported regressions, prior refund retry cases, nested Equality/source independence, and Equality-only recovery tests; run gofmt and Runtime tests.
 - [ ] Run the full local `go test ./... -json -timeout=300s`, classify remaining failures, and update this plan. Ignore CI.
-- Progress: 5/6 checkpoints (83%); code, contract comments, and colocated regression expectation committed, exact-main local Go validation outstanding. No test pass is claimed.
-- Production commits: `bcad9046fa5ac98eaaf15a7c43aeb7ec5d33acad`, `f882f44042f94423ce9686decb9b7fbd83376225`. Regression commit: `811ed7afd986ae9fe9f2f3d83e646399b2015cfb`.
+- Progress: 6/7 checkpoints (86%); code, contract comments, colocated regression expectation, and obsolete-state cleanup committed, exact-main local Go validation outstanding. No test pass is claimed.
+- Production commits: `bcad9046fa5ac98eaaf15a7c43aeb7ec5d33acad`, `f882f44042f94423ce9686decb9b7fbd83376225`. Regression commit: `811ed7afd986ae9fe9f2f3d83e646399b2015cfb`. State cleanup commit: `a06514b552a3b920a7593215f1ffebabf4c1d7d9`.
 
