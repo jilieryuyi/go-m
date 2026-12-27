@@ -267,7 +267,11 @@ func TestGroupIncrementalClosesSourceOnCancellationAndBudgetFailure(t *testing.T
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			sourceIterator := &lifecycleGroupIterator{rows:[]Value{row}}
+			rows := []Value{row}
+			if tc.name == "row budget" {
+				rows = append(rows, mustRecord(t, RecordField{Name:"key", Value:TextValue("y")}))
+			}
+			sourceIterator := &lifecycleGroupIterator{rows:rows}
 			source, err := NewLazyTable([]TableColumn{{Name:"key"}}, func() (TableRowIterator, error) {
 				return sourceIterator, nil
 			})
@@ -557,8 +561,12 @@ func TestGroupIncrementalRefundsAccumulatorMemoryShrinkage(t *testing.T) {
 	if got := accumulator.addBudget[1]-accumulator.addBudget[2]; got != 112 {
 		t.Fatalf("budget refunded between second and third Add = %d, want 112", got)
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("temporary GroupIncremental bytes after return=%d, want 0", got)
+	expected := NewEvaluationContext()
+	if _, err := newTableWithContext(result.columns, result.rows, expected); err != nil {
+		t.Fatalf("rebuild GroupIncremental output budget: %v", err)
+	}
+	if got, want := ctx.BytesConsumed(), expected.BytesConsumed(); got != want {
+		t.Fatalf("GroupIncremental retained bytes=%d, want output-only budget %d", got, want)
 	}
 }
 
