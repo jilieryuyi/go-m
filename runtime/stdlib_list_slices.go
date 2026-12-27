@@ -200,7 +200,7 @@ func listCountPrefixValue(source Value, count int64, context *EvaluationContext,
 		value, ok, nextErr := state.iterator.NextWithContext(callContext)
 		if nextErr != nil {
 			wrapped := fmt.Errorf("%s item %d: %w", operation, index, nextErr)
-			if isTransientEvaluationError(nextErr) {
+			if isTransientTableIteratorError(nextErr) {
 				return Value{}, false, wrapped
 			}
 			return Value{}, false, finishListStreamIterator(&state.iterator, wrapped, operation)
@@ -256,7 +256,7 @@ func listFirstNCondition(source, predicate Value, context *EvaluationContext) (V
 			item, ok, nextErr := iterator.NextWithContext(callContext)
 			if nextErr != nil {
 				wrapped := fmt.Errorf("List.FirstN item %d: %w", sourceIndex, nextErr)
-				if isTransientEvaluationError(nextErr) {
+				if isTransientTableIteratorError(nextErr) {
 					return Value{}, false, wrapped
 				}
 				return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.FirstN")
@@ -276,7 +276,7 @@ func listFirstNCondition(source, predicate Value, context *EvaluationContext) (V
 			restore()
 			if callErr != nil {
 				wrapped := fmt.Errorf("List.FirstN predicate item %d: %w", sourceIndex, callErr)
-				if isTransientEvaluationError(callErr) {
+				if isTransientTableIteratorError(callErr) {
 					return Value{}, false, wrapped
 				}
 				return Value{}, false, finishListStreamIterator(&iterator, wrapped, "List.FirstN")
@@ -359,7 +359,7 @@ func listLastNCondition(source, predicate Value, context *EvaluationContext) (Va
 			discoveredLength, err := source.ListLengthWithContext(callContext)
 			if err != nil {
 				wrapped := fmt.Errorf("List.LastN length: %w", err)
-				if isTransientEvaluationError(err) {
+				if isTransientTableIteratorError(err) {
 					return Value{}, false, wrapped
 				}
 				terminalErr = wrapped
@@ -380,7 +380,7 @@ func listLastNCondition(source, predicate Value, context *EvaluationContext) (Va
 				item, err := source.listItemWithContextMode(callContext, scanIndex, true)
 				if err != nil {
 					wrapped := fmt.Errorf("List.LastN item %d: %w", scanIndex, err)
-					if isTransientEvaluationError(err) {
+					if isTransientTableIteratorError(err) {
 						return Value{}, false, wrapped
 					}
 					terminalErr = wrapped
@@ -398,7 +398,7 @@ func listLastNCondition(source, predicate Value, context *EvaluationContext) (Va
 				restore()
 				if err != nil {
 					wrapped := fmt.Errorf("List.LastN predicate item %d: %w", scanIndex, err)
-					if isTransientEvaluationError(err) {
+					if isTransientTableIteratorError(err) {
 						return Value{}, false, wrapped
 					}
 					terminalErr = wrapped
@@ -438,7 +438,7 @@ func listLastNCondition(source, predicate Value, context *EvaluationContext) (Va
 		item, err := source.listItemWithContextMode(callContext, suffixStart+outputIndex, true)
 		if err != nil {
 			wrapped := fmt.Errorf("List.LastN output item %d: %w", suffixStart+outputIndex, err)
-			if isTransientEvaluationError(err) {
+			if isTransientTableIteratorError(err) {
 				return Value{}, false, wrapped
 			}
 			terminalErr = wrapped
@@ -493,7 +493,7 @@ func listLastNCountView(source Value, count int64, context *EvaluationContext) V
 			discoveredLength, err := source.ListLengthWithContext(callContext)
 			if err != nil {
 				wrapped := fmt.Errorf("List.LastN length: %w", err)
-				if isTransientEvaluationError(err) {
+				if isTransientTableIteratorError(err) {
 					return Value{}, false, wrapped
 				}
 				terminalErr = wrapped
@@ -518,7 +518,7 @@ func listLastNCountView(source Value, count int64, context *EvaluationContext) V
 		item, err := source.listItemWithContextMode(callContext, itemIndex, true)
 		if err != nil {
 			wrapped := fmt.Errorf("List.LastN item %d: %w", itemIndex, err)
-			if isTransientEvaluationError(err) {
+			if isTransientTableIteratorError(err) {
 				return Value{}, false, wrapped
 			}
 			terminalErr = wrapped
@@ -559,7 +559,7 @@ func listSkipCountView(source Value, count int64, context *EvaluationContext, fu
 			_, ok, nextErr := iterator.NextWithContext(callContext)
 			if nextErr != nil {
 				wrapped := fmt.Errorf("%s skip item %d: %w", functionName, skipped, nextErr)
-				if isTransientEvaluationError(nextErr) {
+				if isTransientTableIteratorError(nextErr) {
 					return Value{}, false, wrapped
 				}
 				return Value{}, false, finishListStreamIterator(&iterator, wrapped, functionName)
@@ -575,7 +575,7 @@ func listSkipCountView(source Value, count int64, context *EvaluationContext, fu
 		value, ok, nextErr := iterator.NextWithContext(callContext)
 		if nextErr != nil {
 			wrapped := fmt.Errorf("%s item %d: %w", functionName, skipped, nextErr)
-			if isTransientEvaluationError(nextErr) {
+			if isTransientTableIteratorError(nextErr) {
 				return Value{}, false, wrapped
 			}
 			return Value{}, false, finishListStreamIterator(&iterator, wrapped, functionName)
@@ -663,7 +663,7 @@ func listSkipCondition(source, predicate Value, context *EvaluationContext, func
 				item, ok, nextErr := iterator.NextWithContext(callContext)
 				if nextErr != nil {
 					wrapped := fmt.Errorf("%s item %d: %w", functionName, sourceIndex, nextErr)
-					if isTransientEvaluationError(nextErr) {
+					if isTransientTableIteratorError(nextErr) {
 						return Value{}, false, wrapped
 					}
 					terminalErr = finishListStreamIterator(&iterator, wrapped, functionName)
@@ -686,7 +686,7 @@ func listSkipCondition(source, predicate Value, context *EvaluationContext, func
 				restore()
 				if callErr != nil {
 					wrapped := fmt.Errorf("%s condition item %d: %w", functionName, sourceIndex, callErr)
-					if isTransientEvaluationError(callErr) {
+					if isTransientTableIteratorError(callErr) {
 						return Value{}, false, wrapped
 					}
 					terminalErr = finishListStreamIterator(&iterator, wrapped, functionName)
@@ -778,7 +778,7 @@ func listRemoveLastNCondition(source, predicate Value, context *EvaluationContex
 			value, err := source.ListLengthWithContext(callContext)
 			if err != nil {
 				wrapped := fmt.Errorf("List.RemoveLastN length: %w", err)
-				if isTransientEvaluationError(err) {
+				if isTransientTableIteratorError(err) {
 					return Value{}, false, wrapped
 				}
 				terminalErr = wrapped
@@ -797,7 +797,7 @@ func listRemoveLastNCondition(source, predicate Value, context *EvaluationContex
 				item, err := source.listItemWithContextMode(callContext, scanIndex, true)
 				if err != nil {
 					wrapped := fmt.Errorf("List.RemoveLastN item %d: %w", scanIndex, err)
-					if isTransientEvaluationError(err) {
+					if isTransientTableIteratorError(err) {
 						return Value{}, false, wrapped
 					}
 					terminalErr = wrapped
@@ -815,7 +815,7 @@ func listRemoveLastNCondition(source, predicate Value, context *EvaluationContex
 				restore()
 				if err != nil {
 					wrapped := fmt.Errorf("List.RemoveLastN condition item %d: %w", scanIndex, err)
-					if isTransientEvaluationError(err) {
+					if isTransientTableIteratorError(err) {
 						return Value{}, false, wrapped
 					}
 					terminalErr = wrapped
@@ -854,7 +854,7 @@ func listRemoveLastNCondition(source, predicate Value, context *EvaluationContex
 		item, err := source.listItemWithContextMode(callContext, outputIndex, true)
 		if err != nil {
 			wrapped := fmt.Errorf("List.RemoveLastN output item %d: %w", outputIndex, err)
-			if isTransientEvaluationError(err) {
+			if isTransientTableIteratorError(err) {
 				return Value{}, false, wrapped
 			}
 			terminalErr = wrapped
@@ -909,7 +909,7 @@ func listRemoveLastNCountView(source Value, count int64, context *EvaluationCont
 			length, err := source.ListLengthWithContext(callContext)
 			if err != nil {
 				wrapped := fmt.Errorf("List.RemoveLastN length: %w", err)
-				if isTransientEvaluationError(err) {
+				if isTransientTableIteratorError(err) {
 					return Value{}, false, wrapped
 				}
 				terminalErr = wrapped
@@ -936,7 +936,7 @@ func listRemoveLastNCountView(source Value, count int64, context *EvaluationCont
 		item, err := source.listItemWithContextMode(callContext, outputIndex, true)
 		if err != nil {
 			wrapped := fmt.Errorf("List.RemoveLastN output item %d: %w", outputIndex, err)
-			if isTransientEvaluationError(err) {
+			if isTransientTableIteratorError(err) {
 				return Value{}, false, wrapped
 			}
 			terminalErr = wrapped
