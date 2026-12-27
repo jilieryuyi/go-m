@@ -1,3 +1,11 @@
+## Continuation checkpoint — 2026-12-27 (latest supplied local test report)
+
+- Latest supplied local run reports `go test ./... -json -timeout=300s` failed with 253 failing tests; the retained sample includes `runtime.TestGroupLazyCloseDeduplicatesRepeatedChildDiagnostics`. CI results are intentionally excluded.
+- Re-read the exact current `main` sources for `groupLazyIterator.Close` and the colocated regression in `runtime/table_group_close_error_retry_test.go`. The current implementation persists concrete errors from direct leaf children while cleanup is pending, deduplicates them in `closeErr`, and reconciles the prior attempt diagnostic when cleanup completes. The existing regression already covers three pending attempts, the completing retry, and repeated Close; no new test file is needed.
+- Current remote `main` tip observed: `0243a7ceaf87b90d0a8440e41fa6c63e3c46bbbb`. The supplied local test report does not include its tested `git rev-parse HEAD` or `git status --short`, so it cannot yet be attributed to this exact source snapshot.
+- No speculative runtime edit made: the current source path statically matches the regression's intended behavior, and the reported excerpt does not identify which of the 253 failures remain after synchronizing to this main tip. The next step is to compare the failing checkout's HEAD/worktree with this exact tip, then use the complete focused output to isolate the first reproducible failure before changing production code.
+- Existing P10-3908 and earlier Group cleanup tasks remain implementation-complete with local Go verification pending; do not mark tests passed based on CI. No additional test file introduced.
+
 ### P10-3908 — Reconcile LocalGroup leaf diagnostics and isolate EOF retry fixture (2026-12-27)
 
 - [x] Trace `TestLocalGroupCloseDeduplicatesRepeatedChildDiagnostics` and `TestGroupCloseRetainsEarlierDiagnosticWhenRetryCompletesWithError/local_streaming` to the ordinary explicit-Close child-completion branch; it did not reconcile prior pending diagnostics.
