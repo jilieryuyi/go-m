@@ -4044,9 +4044,13 @@ func (it *validatingTableIterator) Close() error {
 				tableIteratorCompletedCloseDiagnostic(group.inner),
 				tableIteratorPendingCloseDiagnostic(group.inner),
 			)
-			groupCleanupDiagnostic = removeTableIteratorCloseCause(
-				groupCleanupDiagnostic, tableIteratorStableTerminalError(group.inner),
-			)
+			// These channels are explicit LocalGroup/child Close snapshots.
+			// Do not subtract the child's stable terminal value here: a
+			// validator can retain the concrete Close diagnostic in that value
+			// alongside the read cause, and the subtraction would erase the
+			// very cleanup message this caller boundary must publish. The
+			// public validator filters its already-reported terminal cause
+			// from the combined diagnostic below.
 			// The fused pending channel may contain only a synthetic deferred
 			// marker. Preserve the semantic owner's concrete cleanup diagnostic
 			// as a separate branch; appendTableIteratorCloseError can consider
