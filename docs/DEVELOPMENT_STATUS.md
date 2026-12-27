@@ -1626,3 +1626,14 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - No local Go toolchain/test execution is available through this GitHub editing session. No tests, formatting, race, or vet checks are claimed as run. CI results are intentionally excluded per user instruction.
 - P10-3938 remains 7/8 (88%); exact-current-main focused validation and the final Join/Group diagnostic regressions remain open. Overall project estimate remains 43–53% (central estimate 48%, low confidence), unchanged because this is runtime lifecycle hardening rather than a completed new M capability.
 - Next: obtain the complete local output for `TestTableFillUpReverseScratchBudgetTransfersOnRetry` (especially the first-error/context-bytes line and recursive iterator dump), then make the smallest ownership/admission fix and keep any additional regression in the existing `runtime/table_fill_up_test.go` or other same-module test file.
+
+
+## 2026-12-27 — P10-3938 continuation: FillUp admission boundary correction
+
+- User-provided local regression output confirms the 400-byte FillUp test fails before EOF: outer validating iterator -> FillUp (`initialized=false`, `sourceDone=false`, `pendingRow=true`, `pendingReserved=true`, `rows=0`, `capacity=0`) -> source validator -> source leaf. The source has only one Next call and no Close call. This is the minimal row-buffer admission boundary, not reverse carry-state/scratch.
+- Updated the existing `runtime/table_fill_up_test.go` regression threshold from 400 to 512 bytes and corrected its comment. The intended boundary is now: source row + minimal one-slot buffer + EOF probe fit, while reverse carry-state plus per-row scratch exceed the budget. Kept the test in the existing module test file; no new test file created.
+- Commit: `754ee39d225ad4e17dbe6acc103db0bcf03bbe57`.
+- The supplied Group regression shows the first explicit Close still returns the source-read terminal cause plus a generic retained-cleanup marker instead of the concrete pending Source.Close failure. The fused validator has a handoff snapshot, but the diagnostic is not correctly reduced to the pending cleanup cause. This remains open; no speculative production change was made without local test execution and a full third-failure dump.
+- The Join/Distinct/Group failure excerpt in the user report is truncated before its final assertion, so it is not yet sufficient to identify the precise retained reservation/diagnostic owner. Keep it open pending the complete assertion tail.
+- No local Go compiler/test execution was available in this GitHub editing session. The threshold correction is not claimed tested; no gofmt, targeted tests, full tests, race, or vet are claimed. CI remains ignored as requested.
+- P10-3938 remains 7/8 (88%) pending focused validation and Group/Join cleanup handoff repairs. Overall project estimate remains 43–53% (central estimate 48%, low confidence), unchanged.
