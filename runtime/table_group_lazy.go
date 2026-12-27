@@ -2011,19 +2011,19 @@ func (it *localGroupStreamingIterator) Close() error {
 		}
 	}
 	it.pendingChildErr = childCleanupErr
-	if childCleanupErr != nil {
+	if it.inner == nil {
+		if priorPublishedHandoffErr != nil {
+			// The child relinquished ownership during this retry. Its cached
+			// completed result can still contain the exact prior pending handoff;
+			// retire that attempt while keeping any diagnostic from this Close.
+			it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPublishedHandoffErr)
+		}
+		it.pendingCloseHandoffErr = nil
+	} else if childCleanupErr != nil {
 		// Preserve the full handoff as published to parent wrappers. The
 		// descendant's own attempt/completed accessors may not reconstruct
 		// probe panics or retained-resource markers on a later retry.
 		it.pendingCloseHandoffErr = childCleanupErr
-	} else if it.inner == nil {
-		it.pendingCloseHandoffErr = nil
-	}
-	if it.inner == nil && priorPublishedHandoffErr != nil {
-		// The child relinquished ownership during this retry. Its cached
-		// completed result can still contain the exact prior pending handoff;
-		// retire that attempt while keeping any diagnostic from this Close.
-		it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPublishedHandoffErr)
 	}
 	// Equality cleanup is an independent retry owner. Preserve its narrower
 	// reservation-recovery marker when it fails alongside a refund, but do not
