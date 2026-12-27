@@ -3884,6 +3884,20 @@ func (it *validatingTableIterator) Close() error {
 		// completed-history accessor; independent leaf Close history survives.
 		it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildHistory)
 	}
+	if localGroupCloseHistoryMustReplay {
+		// LocalGroup deliberately retains a completed EOF source-Close result
+		// for the caller's explicit Close, even when EOF Next already published
+		// the same cause. Preserve the pre-retry completed snapshot here too:
+		// the child may already be detached, in which case Close itself has no
+		// live owner left from which to reconstruct that diagnostic.
+		completedLocalGroupHistory := removeTableIteratorRetryAttemptCause(
+			priorCompletedChildDiagnostic, priorPendingAttemptDiagnostic,
+		)
+		completedLocalGroupHistory = removeTableIteratorCleanupStateProbeError(
+			completedLocalGroupHistory,
+		)
+		it.closeErr = appendTableIteratorCloseError(it.closeErr, completedLocalGroupHistory)
+	}
 	aggregate := aggregateTableIteratorClosedResult(
 		closeTerminalErr,
 		it.closeErr,
