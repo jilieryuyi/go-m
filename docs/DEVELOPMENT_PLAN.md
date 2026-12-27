@@ -1,3 +1,11 @@
+# 2026-12-27 continuation — restore ExpandTableColumn EOF branch scope
+
+- [x] **P10-3938h / Close the nested EOF error branch before advancing outer EOF** — User's latest compile failure at `table_expand_table_column.go:205` was caused by a missing closing brace after the nested Close-error return. The outer-EOF row-release code and the subsequent pending-row processing were unintentionally still nested inside `if closeErr != nil` / the preceding branch, causing `nestedRow :=` to collide with the earlier declaration's scope. Added the missing brace so successful nested Close follows the normal outer-row release path and the nested-row processing returns to the intended loop scope. Commit: `8b8c11e0a409a62beadf9d5a036b4c5250a1b274`.
+- [ ] **Verification pending** — Re-run the focused ExpandTableColumn and Join/Distinct/Group tests, then `go test ./... -json -timeout=300s`. This session cannot execute local Go tests or gofmt; no pass is claimed.
+- Existing test files remain the regression locations; CI remains ignored.
+
+---
+
 # 2026-12-27 continuation — ExpandTableColumn EOF cleanup compile correction
 
 - [x] **P10-3938g / Fix short-declaration collision in nested EOF cleanup** — User's latest full-suite run stopped at compile time: `table_expand_table_column.go:201:14: no new variables on left side of :=`. Renamed the EOF-close cleanup probe locals to `pendingAfterClose` and `stateAfterCloseErr`, including the retry-loop updates, to avoid colliding with the other nested-cleanup branch's lexical scope. Commit: `f328295a3fbe01cfb3dd3ab7fa90ffc01d8f9c63`.
