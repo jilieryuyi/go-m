@@ -15520,3 +15520,5 @@ P10-3888 one-shot reporting refinement:
 - [ ] **P10-3956p / Verify neighboring Join/Distinct/Group retry tests and full suite.** Run related focused tests, `go test ./runtime`, then `go test ./... -json -timeout=300s`. Ignore CI results.
 - **Progress:** trace classification 1/1; production handoff correction 1/1; focused verification 0/1; neighboring/broad validation 0/1. Overall: 2/4 checkpoints (50%).
 - **Validation:** GitHub source edit committed; Go tests and gofmt were not run in this session. Do not treat the fix as verified until the focused regression passes. CI ignored.
+
+- [x] **P10-3956q / Close the recursive attempt-snapshot leak.** The first handoff-field filter alone could not prevent the LocalGroup attempt accessor from re-importing the same completed leaf through a nested descendant snapshot. The final LocalGroup attempt aggregate now excludes `completedChildCloseErr` after collecting all nested pending owners. Committed as `f7b62033ec956adf0682c1bc7dbfcbaa08064fb6`.
