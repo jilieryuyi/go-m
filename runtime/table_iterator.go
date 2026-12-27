@@ -1129,10 +1129,6 @@ func tableIteratorDeferredCleanupDiagnostic(iterator TableRowIterator) error {
 	return nil
 }
 
-// tableIteratorPendingCloseAttemptDiagnostic returns only retryable attempt
-// state. Unlike tableIteratorPendingCloseDiagnostic, it deliberately excludes
-// completed closeErr history so a successful retry cannot erase an unrelated
-// diagnostic that was completed before the pending attempt began.
 // tableIteratorPendingAttemptOnlyDiagnostic removes completed descendant
 // history that a wrapper may have replayed inside its pending Close result.
 // The parent still needs the attempt-local causes, but must not classify a
