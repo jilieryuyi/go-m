@@ -1367,18 +1367,27 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 		// history until the attempt resolves. Exclude the live attempt channel
 		// here; independently completed descendant diagnostics remain visible
 		// through the recursive child snapshot below.
-		closeErr := removeTableIteratorRetryAttemptCause(
-			it.closeErr, tableIteratorPendingCloseAttemptDiagnostic(it),
+		attempt := tableIteratorPendingAttemptExcludingDiagnostic(
+			removeTableIteratorCleanupStateProbeError(it.pendingChildErr),
+			tableIteratorCompletedCloseDiagnostic(it.inner),
 		)
+		attempt = appendTableIteratorCloseError(attempt, it.indexReleaseErr)
+		attempt = appendTableIteratorCloseError(attempt, it.pendingRowReleaseErr)
+		attempt = appendTableIteratorCloseError(attempt, tableIteratorPendingCloseAttemptDiagnostic(it.inner))
+		closeErr := removeTableIteratorRetryAttemptCause(it.closeErr, attempt)
 		closeErr = removeTableIteratorCleanupStateProbeError(closeErr)
 		return appendTableIteratorCloseError(closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
 	case *localGroupStreamingIterator:
 		// LocalGroup may publish a pending child handoff in closeErr while
 		// retaining the source. Do not promote that in-flight attempt into the
 		// completed channel observed by an ancestor on a later retry.
-		closeErr := removeTableIteratorRetryAttemptCause(
-			it.closeErr, tableIteratorPendingCloseAttemptDiagnostic(it),
+		attempt := tableIteratorPendingAttemptExcludingDiagnostic(
+			removeTableIteratorCleanupStateProbeError(it.pendingChildErr),
+			tableIteratorCompletedCloseDiagnostic(it.inner),
 		)
+		attempt = appendTableIteratorCloseError(attempt, it.reservationReleaseErr)
+		attempt = appendTableIteratorCloseError(attempt, tableIteratorPendingCloseAttemptDiagnostic(it.inner))
+		closeErr := removeTableIteratorRetryAttemptCause(it.closeErr, attempt)
 		closeErr = removeTableIteratorCleanupStateProbeError(closeErr)
 		return appendTableIteratorCloseError(closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
 	case *streamJoinIterator:
