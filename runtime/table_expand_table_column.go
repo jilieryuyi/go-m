@@ -447,6 +447,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 		// Publish ownership of the newly opened iterator before checking
 		// cancellation: a fresh context can resume it, and Close still owns it.
 		it.pendingOuter = outerRow
+		it.pendingOuterState = "outer row accepted"
 		it.pendingSourceRow = Value{}
 		it.hasPendingSourceRow = false
 		it.pendingOuterOwner = it.pendingSourceOwner // retain outer row charge while nested rows are expanded
