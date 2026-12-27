@@ -2101,3 +2101,13 @@ P10-3888 one-shot reporting refinement:
 
 - [x] Gate the one-shot source-coupled refund replay on a cached closed-Next observation; a retry after the first Close already reported the error must not report it again.
 - Implementation commit: `38e92fb55215879d2d670e7b8fcdab836a0fec1c`. Runtime tests have not been run; remaining recovery expectations are still under investigation.
+
+
+### P10-3897 — Separate Close cache from observed closed-Next and scope group replay (2026-12-27)
+
+- [x] Track an actual closed-Next observation independently from the result cache populated by Close.
+- [x] Use the observation state for one-shot source-coupled refund replay, preventing a second explicit Close from treating its own cached result as a caller observation.
+- [x] Scope recovered completed-group replay to the no-row checkpoint; when a completed output row existed, recovered refund history remains parent-facing and closed Next returns clean EOF.
+- [ ] Run the explicit-Close recovery regression, both streaming refund regressions, the legacy empty-row completed-checkpoint regression, adjacent LocalGroup lifecycle tests, gofmt, and full local Go tests. Ignore CI.
+- Progress: 3/4 checkpoints; production state transitions committed, local verification pending. No test pass claimed.
+- Implementation commit: `a9b0e37d9f00a525a56e90895e4692443026d786`.
