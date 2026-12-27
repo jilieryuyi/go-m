@@ -1,3 +1,10 @@
+## 2026-12-27 — P10-3938: preserve LocalGroup completed Equality and stable child diagnostics
+
+- New report: 246 tests failed; actionable failures include completed Equality history lost across sibling/source retries and a permanent Join leaf Close diagnostic lost after reservation refund repair.
+- `3a02cb9`: LocalGroup now snapshots Equality state's completed `cleanupErr` and terminal diagnostic independently of a still-pending sibling cleanup handoff, and returns this durable history on retry.
+- `8a74d1a` + `532c00a`: LocalGroup retry reconciliation now restores the pre-retry completed-child diagnostic snapshot after removing only retry-attempt causes and cleanup-state probe panics. This protects permanent leaf Close history from being erased with a composite reservation handoff.
+- Reuse existing tests: `table_group_lazy_lifecycle_followup_test.go` and `table_join_distinct_group_cancel_retry_test.go`; no new test file.
+- Validation pending on exact current `main`: the three reported regressions, adjacent retry-preservation tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. No local test pass claimed; CI ignored.
 ## 2026-12-27 — P10-3938: retire direct validator retry caches
 
 - Static trace found a remaining diagnostic path: the outer validator retired a probe-panic handoff from its completed-diagnostic accessor but could still return the same pre-retry completed snapshot from its own `closeErr` / `pendingChildErr`.
