@@ -1379,3 +1379,8 @@ A remaining diagnostic-channel overlap was corrected in `runtime/table_iterator.
 ## 2026-12-27 — P10-3938: owner-history and attempt-snapshot correction
 
 The retry snapshot now subtracts each iterator's own completed Close history in addition to descendant history. LocalGroup reconciles only the attempt snapshot, preserving stable Join leaf diagnostics across refund recovery. GroupLazy completed history is authoritative when a child remained explicitly pending and a later retry also returns a concrete failure, so both failures remain observable. LocalGroup also removes resolved synthetic cleanup-state probe panics from durable cache. The four targeted regressions and broader Go validation remain pending; no pass is claimed. P10-3938 remains 7/8 (88%); CI ignored.
+
+
+## 2026-12-27 — P10-3938 follow-up: sanitize parent retry handoffs
+
+Attempt-only diagnostics now exclude synthetic cleanup-state probe panics. LocalGroup reconciles its previous handoff only after subtracting completed child history, preserving stable StreamJoin leaf diagnostics across independent refund retries. For a direct GroupLazy child, the parent retains an earlier concrete failure when an explicitly pending child retry also completes with a distinct concrete error; synthetic markers and probe panics are excluded. Targeted/runtime/full/race/vet validation remains pending. No tests are claimed as passing. P10-3938 remains 7/8 (88%); CI ignored.
