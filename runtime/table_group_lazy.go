@@ -1623,6 +1623,13 @@ func (it *localGroupStreamingIterator) Close() error {
 	priorPublishedHandoffErr := it.pendingCloseHandoffErr
 	priorPendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
 	priorCompletedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.inner)
+	// Cleanup-state probe panics describe this retry boundary, not a completed
+	// descendant Close. Keeping one in the completed snapshot makes the final
+	// pending-attempt exclusion remove the very probe error that Close must
+	// publish to its caller.
+	priorCompletedChildDiagnostic = removeTableIteratorCleanupStateProbeError(
+		priorCompletedChildDiagnostic,
+	)
 	// Completed descendant Close history is independent of the retryable
 	// reservation handoff. Snapshot it before any child retry can detach or
 	// normalize its diagnostic channels; retain it on LocalGroup itself so a
