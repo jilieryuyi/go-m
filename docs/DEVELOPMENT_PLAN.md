@@ -4704,7 +4704,7 @@ P10-3888 one-shot reporting refinement:
 
 - [x] Re-read the 289-failure report and inspect the exact recovery trace: all eight retained tokens release once with nil errors and the owner balance reaches zero; the residual errors are stale Close diagnostics.
 - [x] Trace both retry regressions through `closeTableIteratorOnceAttempt`, the common primitive used by Join and multiple iterator owners. Intermediate wrappers can cache the first pending Close/probe snapshot before the semantic child finally completes.
-- [x] Capture `tableIteratorPendingCloseDiagnostic(child)` before invoking Close, then remove that exact prior pending snapshot from parent permanent history when the child completes, in both nil-Close and completed-error branches.
+- [x] Capture `tableIteratorPendingCloseAttemptDiagnostic(child)` before invoking Close, excluding durable `closeErr` history; remove that exact prior pending snapshot from parent permanent history when the child completes, in both nil-Close and completed-error branches.
 - [x] Remove the prior snapshot from the completing attempt result before promoting the result to durable history; retain independent diagnostics produced by the completing attempt and the existing recovered-reservation filtering.
 - [ ] Run gofmt and the three focused Join → Distinct → Group retry regressions against exact main.
 - [ ] Run adjacent Join/Distinct/Group cleanup tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`; ignore CI.
