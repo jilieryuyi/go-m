@@ -7495,3 +7495,11 @@ P10-3888 one-shot reporting refinement:
 - [x] Re-audited the current `expandTableColumnIterator.Next` transitions: `pendingOuter` is assigned from the source row only after the nested iterator opens; explicit Null resets occur on optional/missing source, Null nested source, or nested EOF/cleanup completion. Normal output publication retains the nested row and does not clear the outer snapshot.
 - [ ] Root cause remains unproven without a local failure line containing the expanded snapshot. The current short `kind 1` report cannot distinguish an invalid source row from an unexpected reset after nested open.
 - **Decision:** no production change this round. Do not coerce Null to an empty record, weaken `fieldsWithContextCommitCallbackResults`, or alter reservation ownership without the snapshot evidence. Await the focused local rerun; CI remains out of scope.
+
+### 2026-12-28 follow-up — 314-failure report still runs the pre-snapshot diagnostic
+
+- [x] The new local report again contains only `outer row fields (kind 1)` at all three relevant call sites; it does not contain the expanded snapshot format committed in `7fb6f28298d22502b464b4dec02ba8880d959ffb`.
+- [x] Verified on GitHub that `7fb6f28` is an ancestor of current `main`; current `main` is three commits ahead of it. The current `runtime/table_expand_table_column.go` error construction includes the full pre-`fail()` state snapshot.
+- [ ] Root-cause diagnosis remains blocked: this test run cannot reveal whether the local source is behind, the test is running from another checkout/worktree, or a stale test binary/build path is involved. Do not interpret the 314 count as evidence for a particular ExpandTable state transition.
+- **Required local verification:** run `git rev-parse HEAD`, `git status --short`, and inspect the error format around `fieldsWithContextCommitCallbackResults` in the exact checkout used for `go test`. It must contain `hasSource=%t` and `hasNested=%t`. Then rerun the three focused tests with `-count=1`.
+- **Production change:** none. No evidence supports changing ExpandTable ownership or Null/record semantics. CI remains out of scope.
