@@ -907,7 +907,19 @@ func tableColumnsRequireMaterialization(columns []TableColumn) bool {
 // operator. Unlike the public constructors, it does not normalize or revalidate
 // source records against required-column presence: row-preserving operators
 // such as Distinct must not rewrite or reject sparse source records.
-func newTableAdoptingRowsWithContext(columns []TableColumn, rows []Value, context *EvaluationContext) (_ *Table, resultErr error) {
+func newTableAdoptingRowsWithContext(columns []TableColumn, rows []Value, context *EvaluationContext) (*Table, error) {
+	return newTableAdoptingRowsWithContextMode(columns, rows, context, false)
+}
+
+// newTableAdoptingRowsWithContextAndPayload preserves sparse physical records
+// while independently charging their retained Record/field-vector payloads.
+// NestedJoin uses this after restoring omitted optional fields: normalizing
+// through newTableWithContext would synthesize explicit NULL fields again.
+func newTableAdoptingRowsWithContextAndPayload(columns []TableColumn, rows []Value, context *EvaluationContext) (*Table, error) {
+	return newTableAdoptingRowsWithContextMode(columns, rows, context, true)
+}
+
+func newTableAdoptingRowsWithContextMode(columns []TableColumn, rows []Value, context *EvaluationContext, reservePayload bool) (_ *Table, resultErr error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
@@ -949,6 +961,26 @@ func newTableAdoptingRowsWithContext(columns []TableColumn, rows []Value, contex
 	}
 	if err := reserveTableResultSlotsWithReservation(reservation, int64(len(rows)), "Table row adoption rows"); err != nil {
 		return nil, err
+	}
+	if reservePayload {
+		for rowIndex, row := range rows {
+			if row.Kind() != KindRecord {
+				return nil, fmt.Errorf("Table row adoption row %d: expected record", rowIndex)
+			}
+			fields, ok := row.recordFieldsView()
+			if !ok {
+				var fieldsErr error
+				fields, fieldsErr = row.FieldsWithContext(context)
+				if fieldsErr != nil {
+					return nil, fmt.Errorf("Table row adoption row %d fields: %w", rowIndex, fieldsErr)
+				}
+			}
+			if err := reserveTableConversionBytesWithReservation(
+				reservation, 1, int64(len(fields)), "Table row adoption payload",
+			); err != nil {
+				return nil, fmt.Errorf("Table row adoption row %d payload: %w", rowIndex, err)
+			}
+		}
 	}
 	columnCopy := cloneTableColumns(columns)
 	for index := range columnCopy {
@@ -1399,7 +1431,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		if kind == JoinKindLeftAnti { nestedRows = nil }
 		restoredRows, restoreErr := nestedJoinRowsRestoreOptionalAbsence(rightMaterialized.columns, nestedRows, context)
 		if restoreErr != nil { return nil, restoreErr }
-		nested, nestedErr := newTableWithContext(rightMaterialized.columns, restoredRows, context)
+		nested, nestedErr := newTableAdoptingRowsWithContextAndPayload(rightMaterialized.columns, restoredRows, context)
 		if nestedErr != nil { return nil, nestedErr }
 
 		// The per-left-row match slice is temporary staging. Account for its
@@ -1432,7 +1464,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 			
 			restoredRows, restoreErr := nestedJoinRowsRestoreOptionalAbsence(rightMaterialized.columns, []Value{rightRow}, context)
 			if restoreErr != nil { return nil, restoreErr }
-			nested, nestedErr := newTableWithContext(rightMaterialized.columns, restoredRows, context)
+			nested, nestedErr := newTableAdoptingRowsWithContextAndPayload(rightMaterialized.columns, restoredRows, context)
 			if nestedErr != nil { return nil, nestedErr }
 			fields = append(fields, RecordField{Name: newColumn, Value: tableValueOwned(nested)})
 			row, rowErr := RecordValue(fields...)
