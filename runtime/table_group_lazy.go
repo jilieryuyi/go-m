@@ -1449,8 +1449,9 @@ func (it *localGroupStreamingIterator) Close() error {
 			if it.terminalReservationErrFromGroupCompletion {
 				// Next already published the failed refund. Move that cause into
 				// the recovered-history channel before clearing the retryable
-				// terminal field: closed Next must become clean after the token is
-				// released, while parent owners can still reconcile cached errors.
+				// terminal field. The publication-boundary flag below determines
+				// whether closed Next retains this history; parent owners can always
+				// reconcile it through the recovered-history channel.
 				it.reservationReleaseEverFailed = true
 				it.reservationRecoveryDiagnosticRequired = true
 				it.reservationReleaseHistoryErr = joinTableIteratorCloseErrors(
