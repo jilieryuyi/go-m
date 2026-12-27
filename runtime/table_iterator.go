@@ -3677,6 +3677,13 @@ func (it *validatingTableIterator) Close() error {
 			priorCompletedChildDiagnostic, priorPendingAttemptDiagnostic,
 		)
 		completedChildHistory = removeTableIteratorCleanupStateProbeError(completedChildHistory)
+		// A composed child may classify its stable Next terminal cause as
+		// completed child history so that it survives detachment. At this
+		// public validator boundary that same operation error has already
+		// been returned by Next; it is not an independent Close diagnostic.
+		// Filter it before restoring completed history, while preserving any
+		// distinct leaf Close error recorded alongside the terminal cause.
+		completedChildHistory = removeTableIteratorCloseCause(completedChildHistory, it.terminalErr)
 		// The operation failure was already returned by Next and surfaced
 		// by the first Close handoff. A later Close is solely a cleanup retry:
 		// do not replay the read failure from a descendant's completed-history
