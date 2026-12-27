@@ -2249,6 +2249,12 @@ func (it *streamJoinIterator) Close() error {
 	if it.pendingEquality != nil {
 		equalityCleanupErr := it.pendingEquality.Close()
 		if !it.pendingEquality.hasPendingCleanup() {
+			// Equality.Close returns only this attempt's retryable failures.
+			// Completed nested leaf Close diagnostics live separately in
+			// cleanupErr; preserve them before resetting the equality owner.
+			it.closeErr = appendTableIteratorCloseError(
+				it.closeErr, it.pendingEquality.cleanupErr,
+			)
 			it.resetPendingEquality()
 			it.closeErr = appendTableIteratorCloseError(it.closeErr, equalityCleanupErr)
 		} else {
