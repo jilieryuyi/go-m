@@ -2164,18 +2164,16 @@ func (it *streamJoinIterator) Close() error {
 	if it.left != nil && !it.leftCloseComplete {
 		child := it.left
 		it.pendingChildErr = closeTableIteratorOnceAttempt(&child, &it.closeErr)
-		if leftRowReleaseErr != nil && child == nil {
-			// The child Close is now conclusively complete, but Join still
-			// retains the original validator solely to retry the independent
-			// probe-row refund. Preserve its durable diagnostic before that
-			// handle is detached. A non-nil child means Close is still pending
-			// (including a cleanup-state probe panic); never promote that
-			// attempt-local diagnostic into completed history.
-			it.closeErr = appendTableIteratorCloseError(
-				it.closeErr,
-				tableIteratorCompletedCloseDiagnostic(it.left),
-			)
-		}
+		// A nested validator can finish its source Close while retaining an
+		// independent published-row refund token. In that state the validator
+		// remains attached, but its completed-diagnostic channel is already
+		// durable. Snapshot that channel at the Join ownership boundary before
+		// a later refund retry can detach the validator and clear its internals.
+		// The helper deliberately excludes pending-attempt/probe diagnostics.
+		it.closeErr = appendTableIteratorCloseError(
+			it.closeErr,
+			tableIteratorCompletedCloseDiagnostic(it.left),
+		)
 		if child == nil {
 			it.leftCloseComplete = true
 		}
