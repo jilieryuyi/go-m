@@ -283,11 +283,12 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		if !ok { break }
 		stats.addOperator("GroupIncremental", TableOperatorStats{RowsIn:1, GroupRows:1})
 
-		// Reserve the candidate key vector before materializing it. When the
-		// row matches an existing group this allocation is scratch and can be
-		// refunded; for a new group it becomes that group's retained key vector.
-		if err := workingSet.ReserveItems(len(keys), 24); err != nil { return nil, err }
+		// Materialize the key before reserving its vector. A global hash hit
+		// proves equality from the canonical scalar encoding, so repeated rows
+		// need no second candidate-vector reservation. New groups and paths
+		// that require semantic comparison still reserve the vector below.
 		keyVectorBytes := int64(len(keys)) * 24
+		keyVectorReserved := false
 		values := make([]Value, len(keys))
 		for i, key := range keys {
 			value, found, fieldErr := row.FieldWithContext(key, context)
@@ -306,19 +307,28 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 				// The scalar key encoding is canonical and unambiguous for every
 				// supported hashable value. An exact directory hit is therefore
 				// already an equality proof; re-running structural value equality
-				// here needlessly spends the caller's row-comparison budget once
-				// per repeated source row.
+					// or reserving a second key vector would waste work/budget for
+					// every repeated source row.
 				if candidates := buckets[encoded]; len(candidates) > 0 {
 					match = candidates[0]
+				} else {
+					if err := workingSet.ReserveItems(len(keys), 24); err != nil { return nil, err }
+					keyVectorReserved = true
 				}
 			} else {
 				// Composite/unhashable keys still require semantic equality.
+				if err := workingSet.ReserveItems(len(keys), 24); err != nil { return nil, err }
+				keyVectorReserved = true
 				for _, candidate := range unhashableGroups {
 					equal, compareErr := tableGroupKeysEqual(values, groups[candidate].keys, Value{}, context)
 					if compareErr != nil { return nil, compareErr }
 					if equal { match = candidate; break }
 				}
 			}
+		}
+		if kind == GroupKindLocal {
+			if err := workingSet.ReserveItems(len(keys), 24); err != nil { return nil, err }
+			keyVectorReserved = true
 		}
 		if kind == GroupKindLocal && len(groups) > 0 {
 			last := len(groups)-1
@@ -455,9 +465,9 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 					unhashableGroups = append(unhashableGroups, match)
 				}
 			}
-		} else {
-			// Existing groups already own their key vectors; refund this
-			// candidate vector immediately after the equality lookup.
+		} else if keyVectorReserved {
+			// Existing groups already own their key vectors; refund a candidate
+			// vector only on paths that needed to reserve one for comparison.
 			if err := workingSet.ReleaseBytes(keyVectorBytes); err != nil {
 				return nil, fmt.Errorf("Table.GroupIncremental row %d key-vector release: %w", rowIndex, err)
 			}
