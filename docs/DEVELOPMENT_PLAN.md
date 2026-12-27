@@ -6650,3 +6650,14 @@ P10-3888 one-shot reporting refinement:
 - [x] Confirmed the current test source at `runtime/table_iterator_test.go` explicitly reads `list.listGenerator.records`, matching the reported nil-state symptom if an older runtime implementation was compiled.
 - [ ] No runtime patch is justified by this report: the observed Project root and nil records field contradict the exact current source. Obtain the test checkout's `git rev-parse HEAD`, `git status --short`, and the exact `runtime/table_iterator.go` ToRecordsWithContext body before making further code changes.
 - Status: current main source contains the prior fixes; this test report still cannot be attributed to current main. Local Go tests remain unexecuted from this GitHub editing environment.
+
+
+## 2026-12-27 — P10-3938 continuation: hold speculative accounting work behind runtime baseline
+
+- [x] Rechecked the current `main` head and the ToRecords generator, adapter, and projection-plan implementation. The reported nil `listGenerator.records` and `Project` root symptoms remain inconsistent with the committed source.
+- [x] Reviewed open investigation Issue #12: its acceptance sequence requires exact-HEAD reproduction and grouping of deterministic runtime failures before speculative lazy-table accounting optimization. Issue #3 explicitly remains blocked until the broad runtime failures are understood and mandatory gates are executable.
+- [x] Reconfirmed Issue #3's proposed normalization optimization is not a safe next patch while iterator budget ownership, cancellation, retry, and cleanup regressions remain unresolved.
+- [ ] Obtain the test runner's exact `git rev-parse HEAD` and `git status --short`; do not attribute diagnostics to `main` without this evidence.
+- [ ] On the exact test HEAD, reproduce one representative failure from each deterministic runtime family, record Go version and OS, then fix shared production paths before taking on Issue #3.
+- [ ] Keep the required exact-HEAD validation gates open; no Go test, race, vet, fuzz, or Unicode pass is claimed from this GitHub editing session. CI remains ignored as requested.
+- Status: no speculative runtime change made. P10-3938 remains 7/8 (88%) pending reproducible exact-HEAD validation and acceptance.
