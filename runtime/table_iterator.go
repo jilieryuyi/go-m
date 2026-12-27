@@ -2082,7 +2082,9 @@ func (it *validatingTableIterator) finish(err error) error {
 		// stats later mistake the joined aggregate for the terminal cause and
 		// strip the real cleanup error from CloseError.
 		it.terminalErr = tableIteratorStableTerminalError(it.inner)
-		if it.terminalErr == nil && !hasTableIteratorCloseAttempted(it.inner) {
+		completedChildClose := tableIteratorCompletedCloseDiagnostic(it.inner)
+		if it.terminalErr == nil && (!hasTableIteratorCloseAttempted(it.inner) ||
+			sameTableIteratorCloseCauses(err, completedChildClose)) {
 			// Some child operators (notably FillUp) publish a completed source
 			// Close failure directly from Next without exposing a stable read
 			// terminal cause or a separate Close-attempt marker. Preserve that
