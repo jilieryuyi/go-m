@@ -2034,12 +2034,6 @@ func (it *localGroupStreamingIterator) Close() error {
 						// durable leaf Close error replayed by the composed child.
 						// Removing that whole handoff here would erase the stable leaf
 						// diagnostic precisely when a sibling reservation retry wins.
-						if !childOwnsRetryHistoryAtClose {
-							// Children that reconcile attempt and completed history
-							// internally expose an authoritative completed channel.
-							// Do not subtract the same pre-retry attempt a second time.
-							completedChildDiagnostic = removeTableIteratorRetryAttemptCause(completedChildDiagnostic, priorPendingAttemptDiagnostic)
-						}
 						// Clear only the prior retry-attempt snapshot. The full prior
 						// handoff may also contain durable child Close history (Join
 						// caches that history independently of refund ownership).
