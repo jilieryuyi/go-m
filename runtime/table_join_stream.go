@@ -2309,7 +2309,13 @@ func (it *streamJoinIterator) Close() error {
 		// failure may also be the terminal error returned by Next; subtracting
 		// terminalErr here would erase that independently completed history and
 		// make a later successful reservation retry return nil.
-		it.closeErr = leftCompletedDiagnostic
+		// Keep completed history already reconciled into Join.closeErr by
+		// earlier Close attempts. The probe child may have been detached after
+		// its own Close completed, in which case a fresh completed-history
+		// snapshot is nil even though Join still owns the durable leaf error.
+		// Replacing closeErr with that fresh snapshot loses the stable source
+		// diagnostic when a sibling reservation refund is retried successfully.
+		it.closeErr = appendTableIteratorCloseError(it.closeErr, leftCompletedDiagnostic)
 		it.closeErr = appendTableIteratorCloseError(
 			it.closeErr, priorEqualityCompletedDiagnostic,
 		)
