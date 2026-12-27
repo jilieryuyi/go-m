@@ -542,10 +542,13 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 
 	_, _, nextErr := iterator.Next(NewEvaluationContext())
 	if nextErr == nil || !strings.Contains(nextErr.Error(), "P10-2327 pipeline source read failure") {
-		t.Fatalf("Next error=%v, want source read failure", nextErr)
+		t.Fatalf("Next error=%v, want source read failure (source Next=%d Close=%d)", nextErr, source.nextCalls, source.closeCalls)
 	}
-	if source.nextCalls != 1 {
-		t.Fatalf("source Next calls=%d, want 1", source.nextCalls)
+	if !strings.Contains(nextErr.Error(), "P10-2327 pipeline cleanup remains pending") {
+		t.Fatalf("Next error=%v, want the independent cleanup failure preserved alongside the source read failure (source Next=%d Close=%d)", nextErr, source.nextCalls, source.closeCalls)
+	}
+	if source.nextCalls != 1 || source.closeCalls != 1 {
+		t.Fatalf("source calls immediately after Next failure: Next=%d Close=%d, want 1/1; Next must make exactly one cleanup attempt (iterator=%#v)", source.nextCalls, source.closeCalls, iterator)
 	}
 
 	// Preserve the full ownership chain before the first caller Close. The
