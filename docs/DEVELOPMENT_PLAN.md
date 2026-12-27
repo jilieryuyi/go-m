@@ -15578,3 +15578,10 @@ P10-3888 one-shot reporting refinement:
 - [x] **P10-3956as / Recognize completed Close-only errors through validating wrappers.** LocalGroup now removes the child's completed Close diagnostic from the returned aggregate before deciding whether an independent operation error remains. This preserves the final accumulated group when the only failure is EOF cleanup. Commit: `ee7638ea170da8c963ee8309372314710213ec1a`.
 - [x] **P10-3956at / Include completed child/equality diagnostics in LocalGroup handoff provenance.** The LocalGroup handoff predicate now recognizes completed diagnostics even when they are retained outside the direct `closeErr` field. Commit: `02606be822e62d2ca9524abc014186d2693b7d73`.
 - [ ] **P10-3956au / Verify LocalGroup EOF close replay and filtered-source final-row publication.** Run the focused tests in `runtime/table_group_local_streaming_close_error_test.go`, then runtime and full `go test ./...`. Tests and gofmt are not executable in this GitHub-only session; status remains unverified. CI ignored.
+
+
+### 2026-12-28 follow-up — Validator-published EOF Close history
+
+- [x] **P10-3956av / Expose Validator terminal results already classified as completed Close diagnostics.** `tableIteratorCompletedCloseDiagnostic` now includes `terminalErr` when `terminalErrReportedToClose` is set. This preserves the diagnostic for LocalGroup's final-row/EOF handoff without making Validator.Close replay it independently. Commit: `2315e08d8ae0dfb26f2a41c21b4e9863aebc6d8e`.
+- [x] **P10-3956aw / Add a focused regression for Validator completed EOF Close provenance.** Added to the existing `runtime/table_group_local_streaming_close_error_test.go`; no new test file. Commit: `52a64388bf6848783faabb7e9d72bab8916a8f66`.
+- [ ] **P10-3956ax / Verify the LocalGroup filtered-source and explicit Close regressions.** Run the focused file tests and full `go test ./...`; tests and gofmt remain unverified in this GitHub-only session. CI ignored.
