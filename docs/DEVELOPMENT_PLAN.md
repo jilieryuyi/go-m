@@ -1,3 +1,15 @@
+## Continuation checkpoint — 2026-12-27 (236-failure regression triage)
+
+- [x] Confirmed the active target is `main`, HEAD `95a97c4514b59ca7eb1549f3eef9bb5acf6c0a49`; this is the exact commit associated with the supplied 236-failure report.
+- [x] Reconciled the three reported failures with P10-3938. They are acceptance failures, not CI signals: (1) channel accumulator reuse is rejected before the first aggregation's Add is observed; (2) the EOF/Result/accumulator-Close/source-Close composition path still fails to preserve all causes; (3) Join/Distinct loses its stable leaf Close diagnostic after refund retry.
+- [x] Confirmed the existing focused test files already contain the regressions: `table_group_accumulator_ownership_test.go` and `table_join_distinct_group_cancel_retry_test.go`. Keep additions in these module test files; do not create more files.
+- [ ] Fix accumulator initialization/ownership sequencing so the first accepted aggregation runs exactly once and a later alias is rejected before the aliased aggregation can run or be closed twice.
+- [ ] Trace the exact GroupIncremental Result/EOF finalization error chain; preserve Result, accumulator Close, and source Close causes while invoking each Close exactly once and refunding temporary bytes to zero.
+- [ ] Trace the Join -> Distinct -> Group -> validating iterator completed-diagnostic handoff after the 1266-byte refund retry; retain the stable leaf Close cause without replaying repaired refund failures.
+- [ ] Re-run the three reported tests plus adjacent accumulator ownership/result-memory and Join/Distinct refund-retry regressions, then `go test ./runtime` and `go test ./... -json -timeout=300s`. Ignore CI.
+- Status: exact-head source/test inspection completed; source fixes and local test verification remain open. Do not claim tests pass.
+- Progress: P10-3938 remains 7/8 (88%).
+
 ## Continuation checkpoint — 2026-12-27 (GroupIncremental EOF cleanup handoff)
 
 - [x] The prior cleanup aggregation change still missed an important control-flow boundary: a validating source iterator can return EOF joined with a source-Close diagnostic. Treating every non-nil Next error as an immediate return skipped accumulator Result callbacks and prevented the Result cause from joining source/accumulator cleanup diagnostics.
