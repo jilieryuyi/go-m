@@ -1062,3 +1062,8 @@ P10-3895 follow-up audit: current main code blobs were re-fetched and the three 
 - Current Close success clears `terminalReservationErr`, `reservationReleaseErr`, and the retained token while preserving `reservationReleaseHistoryErr` for parent reconciliation. The closed-Next path separately filters recovered history unless `reservationGroupCompletionHistoryRequired` is set. Source-coupled Close can intentionally return that history on the retry boundary that also resolves a previously pending child.
 - The new tests expose a need to distinguish history already observed by a caller from history that should remain parent-only. There are also different expectations across existing tests depending on whether closed Next observed the pending error before retry. Do not collapse these channels or change assertions without a focused state-transition reproduction.
 - GitHub current main still resolves to `d8a982badaeb5f4da41a43c05b9b1ccbc1b9dc9a`; user-provided test run does not include a local HEAD, so exact checkout identity is unconfirmed. Local Go execution is unavailable through this integration; CI ignored and no pass claimed.
+
+
+P10-3896 implementation follow-up:
+- Changed LocalGroup Close to snapshot whether closed Next had already cached/published a diagnostic before the retry. The source-coupled historical refund is now returned on the recovery boundary only when that prior closed-Next observation exists; a direct Close retry no longer repeats the same history merely because a child was pending.
+- Commit: `38e92fb55215879d2d670e7b8fcdab836a0fec1c`. This is a source-level change only; no Go tests were run. The two streaming refund recovery failures still need separate state-transition analysis.
