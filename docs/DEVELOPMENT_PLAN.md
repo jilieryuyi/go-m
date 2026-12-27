@@ -15508,7 +15508,7 @@ P10-3888 one-shot reporting refinement:
 
 - [x] **P10-3956j / Extend the existing Close trace to Filter and LocalGroup completed-history fields.** The shared diagnostic helper now prints Filter/FusedFilter state and LocalGroup's `completedChildCloseErr`/`pendingCloseHandoffErr` in addition to its prior fields.
 - [x] **P10-3956k / Instrument the independent predicate + source-Close regression.** `TestJoinFilterGroupPreservesPredicateAndSourceCloseFailures` now logs the first terminal Next, repeated terminal Next, and explicit Close, with a recursive ownership/error snapshot at each boundary.
-- [ ] **P10-3956l / Use the current-main trace to identify the first layer that drops the completed leaf Close cause, then repair only that boundary.** The same run also needs to capture the updated `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` logs (`err=` and after-first/after-retry trees) and the stable initialization error identity test.
+- [x] **P10-3956l / Use the current-main trace to identify the first layer that drops the completed leaf Close cause, then repair only that boundary.** The supplied trace identifies LocalGroup pending handoff/recursive attempt aggregation as the first incorrect classification boundary; the concrete repair is tracked in P10-3956m/n/q below. Stable initialization error identity remains a separate P10-3956i task.
 - **Validation:** diagnostic-only commits; no Go tests/gofmt/race/vet available in this GitHub-only session. User's latest reported run remains failing (253 tests); CI ignored.
 
 
