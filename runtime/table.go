@@ -1629,9 +1629,9 @@ func nestedJoinRowsRestoreOptionalAbsence(columns []TableColumn, rows []Value, c
 			}
 			kept = append(kept, field)
 		}
-		restoredRow, err := RecordValue(kept...)
-		if err != nil {
-			return nil, fmt.Errorf("Table.NestedJoin nested row %d: %w", rowIndex, err)
+		restoredRow, recordErr := RecordValue(kept...)
+		if recordErr != nil {
+			return nil, fmt.Errorf("Table.NestedJoin nested row %d: %w", rowIndex, recordErr)
 		}
 		restored[rowIndex] = restoredRow
 	}
