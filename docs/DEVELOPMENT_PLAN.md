@@ -6673,3 +6673,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` remains unresolved: the supplied trace shows the second Close returning nil after the first Close combined the leaf Close cause with independent refund failures. The current LocalGroup path has dedicated completed-child history, but this trace demonstrates a remaining handoff/reconciliation gap in the nested validating/Distinct/Join chain. Continue tracing the completed diagnostic accessor and the outer validating iterator before editing it.
 - [ ] Capture `git rev-parse HEAD` and `git status --short` from the test checkout. The three supplied failures do not identify the tested commit.
 - Status: two targeted source/test changes committed; the nested Close diagnostic regression and full exact-HEAD validation remain open. P10-3938 remains 7/8 (88%). CI remains ignored.
+
+
+## 2026-12-27 — P10-3938 continuation: validating-child completed Close history
+
+- [x] Traced the nested `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` regression to LocalGroup's completed-child reconciliation. It subtracted the pre-retry attempt snapshot from the completed-diagnostic accessor a second time for every composed child except `groupLazyIterator`. A `validatingTableIterator` already reconciles its completed channel against its own pending attempt; the second subtraction could erase a durable leaf Close cause that shared the earlier handoff with a refund failure.
+- [x] Updated `localGroupStreamingIterator.Close` to trust the completed-diagnostic channel for both `groupLazyIterator` and `validatingTableIterator`, while retaining the existing retry-attempt filtering for other composed children. Commit: `69ead0f5bf48a9325bdffdf27f2ae6d38ac557bc`.
+- [ ] Re-run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` and adjacent Group/Distinct/Join Close-retry tests on the exact current HEAD. This is a source-level diagnosis and patch, not a verified test pass.
+- [ ] Re-run the FillUp ownership and logical SelectColumns plan tests after commits `72f3d655` and `760f7563`.
+- Status: targeted Close diagnostic reconciliation patch committed; exact-HEAD test validation remains open. P10-3938 remains 7/8 (88%). CI remains ignored.
