@@ -1613,8 +1613,15 @@ func (it *localGroupStreamingIterator) Close() error {
 			// child-close history. Once the token is actually released, remove
 			// that attempt from closeErr so a later idempotent Close cannot replay
 			// the stale refund error as if cleanup were still failing.
-			if it.reservationEqualityOnlyRecovery && it.reservationReleaseHistoryErr != nil {
+			if it.reservationEqualityOnlyRecovery {
+				// This token's failed refund overlapped only Equality's
+				// independent retry owner. Once the token is released, its
+				// history remains available to parent reconciliation, but it
+				// must not survive in any direct-Close recovery classification.
 				it.closeErr = removeTableIteratorCloseCause(it.closeErr, it.reservationReleaseHistoryErr)
+				it.reservationRecoveryDiagnosticRequired = false
+				it.reservationSourceCloseHistoryRequired = false
+				it.reservationDirectCloseHistoryRequired = false
 			}
 			it.retainedReservation = nil
 			// The completed-group provenance applies only while its refund is
