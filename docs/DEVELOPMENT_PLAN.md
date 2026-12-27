@@ -1,3 +1,12 @@
+### 2026-12-28 follow-up — retryable reservation refunds across Join → Distinct → Group
+
+- [ ] **P10-3956a / Reproduce the nested refund retry failure with complete assertion output.** The new report reaches `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`. Before the first Close, the diagnostic snapshot accounts for 1,266 bytes across the validating wrappers, Group, Distinct, and StreamJoin/Join owners. The test deliberately removes the aggregate context balance while leaving reservation tokens intact; first-Close refund failures are therefore expected and must remain retryable.
+- [ ] **P10-3956b / Verify second-Close token recovery and stable leaf Close history.** The current report is truncated before the final assertion and does not show the post-restore retry result. Do not change reservation semantics until the exact second-Close assertion and post-retry owner snapshot identify which token remains or which diagnostic is lost.
+- **Progress:** 0/2 items complete; diagnosis in progress. CI ignored.
+- **Required focused reproduction:** `go test ./runtime -run '^TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures$' -count=1 -v` on the synchronized checkout, retaining the complete output from `Close retry result` and `Close state after retry`.
+- **Static review:** `retainedByteReservation.Release` leaves token bytes and owner context unchanged when the aggregate refund fails; Join, Group, and validating iterators retain failed token pointers for a later Close. The supplied excerpt confirms this intended first-attempt behavior but omits the assertion that actually fails after retry.
+- **Validation:** No local Go execution available in this session.
+
 ### 2026-12-28 follow-up — snapshot Group diagnostics before child Close
 
 - [x] **P10-3955a / Capture completed source-close history before invoking child Close.** Group now snapshots the source iterator's completed diagnostic before the Close call, then merges it with the post-call view and the current attempt result. This protects durable errors from composed children that detach descendants or reconcile diagnostic state during Close.
