@@ -1,3 +1,9 @@
+## 2026-12-27 — P10-3872 regression correction: restore refund recovery classification
+
+- Latest local report still showed the same three regressions. Static trace identified two related omissions in the Close recovery gate: completed-group provenance was not included in the direct-Close replay condition, and the parent recovery-classification flag was set only for caller-owned Close failures instead of every failed Release.
+- Updated `Close()`: every failed retained-token Release now sets `reservationRecoveryDiagnosticRequired` for parent reconciliation; direct-Close replay additionally requires completed-group provenance, completed Equality diagnostics, or explicit-Close failure provenance. This preserves Next-owned EOF recovery as attempt-local for direct Close when neither independent durable condition applies.
+- No tests or assertions were weakened. Local Go validation remains outstanding; this commit is not claimed as passing.
+
 ## 2026-12-27 — P10-3872 recovered-diagnostic contract audit
 
 - Audited `recoveredReservationReleaseDiagnostic` and its direct Close/parent diagnostic consumers. Its old comment incorrectly claimed the marker was never returned by Close; current behavior intentionally replays the classification after a failed caller-issued Close is repaired, and also for the independent completed-Equality case. Next-owned recovery without that independent condition remains parent-only.
