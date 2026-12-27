@@ -2952,10 +2952,7 @@ func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
 	case *validatingTableIterator:
 		return it.closeAttemptedFromNext || it.skipChildCloseOnce || hasTableIteratorCloseAttempted(it.inner)
 	case *localGroupStreamingIterator:
-		// A Next-owned EOF Close can already have returned its diagnostic
-		// through the public validating wrapper. Keep the semantic Close
-		// history eligible for the subsequent explicit Close as well.
-		return it.closeAttemptedFromNext || (it.done && it.closed && it.closeErr != nil) || hasTableIteratorCloseAttempted(it.inner)
+		return it.closeAttemptedFromNext || hasTableIteratorCloseAttempted(it.inner)
 	case *streamJoinIterator:
 		return it.leftCloseAttemptedFromNext || hasTableIteratorCloseAttempted(it.left)
 	case *conditionTableIterator:
