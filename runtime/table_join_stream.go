@@ -259,10 +259,14 @@ type streamJoinIterator struct {
 	// terminal aggregate. A later explicit Close is a cleanup retry boundary
 	// and must not replay completed child diagnostics from that aggregate.
 	terminalErrReportedToClose bool
-	// closedResultErr caches the stable closed/Next aggregate across repeated
-	// calls while returning the same error identity when the causes match.
+	// closedResultErr caches the latest closed/Next cleanup aggregate. It may
+	// be refreshed by an explicit Close independently of the terminal result.
 	closedResultErr error
-	terminalErr     error
+	// terminalResultErr is the exact aggregate published by the first permanent
+	// failing Next. Repeated Next must replay it verbatim rather than re-aggregate
+	// later Close diagnostics into a different terminal result.
+	terminalResultErr error
+	terminalErr       error
 	stats           *TableExecutionStats
 	nodeID          string
 	// outputReservation owns the provisional charge for one unpublished row.
@@ -1217,6 +1221,12 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 	// Closed Next only replays the last Close attempt; explicit Close owns
 	// retries for any child or resource cleanup that remains pending.
 	if it.closed {
+		// Once a permanent Next failure has been published, its aggregate is an
+		// immutable result snapshot. Explicit Close may refresh cleanup history,
+		// but it must not retroactively change what repeated Next replays.
+		if it.terminalResultErr != nil {
+			return Value{}, false, it.terminalResultErr
+		}
 		// A terminal operation error and completed cleanup diagnostics are
 		// separate durable channels. Rebuild their public aggregate from those
 		// channels on every closed Next: closedResultErr may have been populated
@@ -1403,6 +1413,7 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 		// boundary. Replace that snapshot with the normalized result returned
 		// by this Next so repeated reads replay the original factory error.
 		it.closedResultErr = resultErr
+		it.terminalResultErr = resultErr
 		// Next is about to publish this terminal result to its caller. Mark
 		// the boundary only after Close has completed so the Close performed
 		// above can still collect all cleanup diagnostics for that result.
