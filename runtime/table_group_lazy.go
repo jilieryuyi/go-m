@@ -270,15 +270,22 @@ func (it *groupLazyIterator) Close() error {
 	// Retain the exact source iterator while initialization is retryable; Close
 	// is the terminal ownership boundary and must drain it before dropping refs.
 	if it.sourceIterator != nil {
-		if err := invokeTableIteratorClose(it.sourceIterator); err != nil {
-			pending, stateErr := retainTableIteratorAfterCloseFailure(it.sourceIterator, err)
-			if pending {
-				childCleanupErr = errors.Join(childCleanupErr, fmt.Errorf("Table.Group source iterator close: %w", joinTableIteratorCloseErrors(err, stateErr)))
-			} else {
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, fmt.Errorf("Table.Group source iterator close: %w", joinTableIteratorCloseErrors(err, stateErr)))
-				it.sourceIterator = nil
+		sourceCloseErr := invokeTableIteratorClose(it.sourceIterator)
+		pending, stateErr := retainTableIteratorAfterCloseFailure(it.sourceIterator, sourceCloseErr)
+		if pending {
+			sourceCleanupErr := joinTableIteratorCloseErrors(sourceCloseErr, stateErr)
+			if sourceCloseErr == nil {
+				sourceCleanupErr = errors.Join(
+					sourceCleanupErr,
+					tableIteratorPendingCloseDiagnostic(it.sourceIterator),
+					tableIteratorDeferredCleanupError{},
+				)
 			}
+			childCleanupErr = errors.Join(childCleanupErr, fmt.Errorf("Table.Group source iterator close: %w", sourceCleanupErr))
 		} else {
+			if sourceCloseErr != nil || stateErr != nil {
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, fmt.Errorf("Table.Group source iterator close: %w", joinTableIteratorCloseErrors(sourceCloseErr, stateErr)))
+			}
 			it.sourceIterator = nil
 		}
 	}
