@@ -274,6 +274,12 @@ func (it *groupLazyIterator) Close() error {
 	if it.inner != nil {
 		childCloseErr := invokeTableIteratorClose(it.inner)
 		pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, childCloseErr)
+		if errors.Is(stateErr, errTableIteratorCleanupStateProbePanicked) {
+			// This post-Close probe is part of the current Close boundary.
+			// Preserve it independently so completed-history filtering cannot
+			// erase it alongside the leaf's completed Close diagnostic.
+			descendantCleanupStateErr = appendTableIteratorCloseError(descendantCleanupStateErr, stateErr)
+		}
 		if pending {
 			// A nil Close result does not prove that a child with an explicit
 			// cleanup-state contract has relinquished its resources. Keep the
