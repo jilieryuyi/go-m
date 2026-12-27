@@ -1,3 +1,10 @@
+## 2026-12-28 — P10-39410: add ExpandTable outer-row kind diagnostic
+
+- Static inspection confirmed the failing boundary is `pendingOuter.fieldsWithContextCommitCallbackResults(ctx)` after the nested iterator yields a row. The outer row is saved directly from the outer iterator before the nested cursor is opened.
+- Added `pendingOuter.Kind()` to that boundary's error context in `runtime/table_expand_table_column.go`. This is diagnostic-only; it does not change row ownership, optional-field handling, or validation behavior.
+- Commit: `75ed1f032e038be2340e7546d00611e391ddd254`.
+- No local Go tests or gofmt were run here. CI ignored.
+
 ## 2026-12-28 — P10-3940y/z: unchanged diagnostic requires revision reconciliation
 
 - The newest test output still contains only `Table.ExpandTableColumn outer row fields: M value type mismatch`. However, current main (`e914e3df3914ba9309487b4f152127ea79bfd042`) contains deeper wrappers in `Value.fieldsWithContextCommitCallbackResults`: lazy thunk errors identify `record field %q`; context, embedded-document, and non-record-kind failures each have distinct diagnostics.
