@@ -2429,9 +2429,11 @@ func (it *validatingTableIterator) finish(err error) error {
 		}
 		return joinCleanupOnlyError{err: diagnostic}
 	}
-	// Preserve independent terminal-read and Close failures. The Close
-	// diagnostic is additional cleanup information, not a substitute for the
-	// operation that caused this terminalization.
+	// Preserve independent terminal-read and Close failures. A composed
+	// child Close can return an aggregate that already contains the terminal
+	// Next cause; subtract that cause before joining at this validator boundary
+	// so the first terminal result matches the later cached replay.
+	closeErr = removeTableIteratorCloseCause(closeErr, err)
 	return joinTableIteratorCloseErrors(err, closeErr)
 }
 
