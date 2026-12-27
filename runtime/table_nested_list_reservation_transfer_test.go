@@ -22,7 +22,11 @@ func assertNestedListExpandTableStageReadable(t *testing.T, table *Table) Value 
 	// and output-row validation failure without advancing either cursor again.
 	cursorState := fmt.Sprintf("cursor=%T", iterator)
 	if validation, valid := iterator.(*validatingTableIterator); valid {
-		cursorState += fmt.Sprintf(" inner=%T", validation.inner)
+		cursorState += fmt.Sprintf(
+			" inner=%T childNextType=%q childNextErr=%v terminalErr=%v pendingChildErr=%v",
+			validation.inner, validation.lastInnerNextType, validation.lastInnerNextErr,
+			validation.terminalErr, validation.pendingChildErr,
+		)
 		if expand, expanded := validation.inner.(*expandTableColumnIterator); expanded {
 			cursorState += fmt.Sprintf(
 				" expand{column=%q fields=%v outputNames=%v hasSource=%v hasNested=%v nested=%T outer=%T}",
