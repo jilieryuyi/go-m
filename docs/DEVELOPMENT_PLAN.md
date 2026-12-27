@@ -1,3 +1,14 @@
+### P10-3903 — Preserve Group child cleanup diagnostics after successful retry (2026-12-27)
+
+- [x] Reconcile `TestGroupLazyCloseDeduplicatesRepeatedChildDiagnostics`: GroupLazy retained the child while cleanup was pending, but discarded the last published attempt diagnostic when a later Close completed successfully.
+- [x] Preserve the prior pending-child diagnostic in durable `closeErr` when GroupLazy confirms the child has relinquished ownership; do not invoke the completed child again on subsequent Close calls.
+- [x] Reconcile `TestLocalGroupCloseDeduplicatesRepeatedChildDiagnostics`: LocalGroup's successful child retry removed the earlier pending diagnostic from `closeErr`; retain it once instead, using the existing close-error deduplicator.
+- [x] Reconcile `TestGroupIteratorsObserveCancellationAfterClose/lazy`: when Close cleanly abandons a GroupLazy iterator before initialization, a later Next with an already-canceled context returns the context cancellation before the synthetic closed-before-initialization diagnostic. Other established terminal/cleanup diagnostics keep their existing precedence.
+- [x] Keep regression tests colocated in `runtime/table_group_close_error_retry_test.go`; no new test file.
+- [ ] Run the three supplied regressions, adjacent Group/LocalGroup cleanup retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 5/6 checkpoints (83%); production fixes committed to main. Exact-HEAD local Go validation remains pending; no passing result claimed. CI ignored.
+- Production commits: `f41b90f0894d1686673cb9ff6a089221c5d91562` (GroupLazy diagnostic retention and cancellation precedence), `de8665396acc98b010b74f09e66912f3064a894a` (LocalGroup diagnostic retention).
+
 ### P10-3902 — Keep recovered Group refund history out of successful Close retries (2026-12-27)
 
 - [x] Reconcile the three reported failures with `localGroupStreamingIterator.Close`: refund history was retained for parent reconciliation, but the final return path replayed it after source/child retry had completed; direct-Close history classification also ignored owners that participated earlier in the same lifecycle.
