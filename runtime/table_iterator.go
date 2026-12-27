@@ -2348,12 +2348,21 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 				if it.pendingChildErr == nil {
 					it.pendingChildErr = tableIteratorDeferredCleanupError{}
 				}
-				// This branch publishes a Next-owned handoff without entering
-				// the fused Close chain again. Include the semantic owner's
-				// concrete completed Close diagnostic in the same public Next
-				// result; the retained-resource marker alone loses the source
-				// cleanup cause that the next explicit Close must retry.
-				return joinTableIteratorCloseErrors(err, it.pendingChildErr)
+				// The fused/deferred adapter may expose only a generic pending
+				// marker while LocalGroup retains the operation and source-Close
+				// causes in its semantic channels. Publish those causes at this
+				// boundary instead of allowing the marker to replace the actual
+				// read failure and independent cleanup diagnostic.
+				semanticOperationErr := tableIteratorStableTerminalError(fusedInner)
+				semanticCloseErr := tableIteratorPendingCloseDiagnostic(fusedInner)
+				if group, ok := localGroupFromDeferredPipelineIterator(fusedInner); ok {
+					semanticOperationErr = appendTableIteratorCloseError(semanticOperationErr, group.terminalErr)
+					semanticCloseErr = joinTableIteratorCloseErrors(
+						semanticCloseErr, group.closeErr,
+						group.completedChildCloseErr, group.pendingChildErr,
+					)
+				}
+				return errors.Join(err, semanticOperationErr, semanticCloseErr, it.pendingChildErr)
 			}
 		}
 	}
