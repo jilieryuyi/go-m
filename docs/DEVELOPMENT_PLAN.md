@@ -1,3 +1,15 @@
+### P10-3905 — Retain GroupLazy children after nil-but-pending Close (2026-12-27)
+
+- [x] Audit the GroupLazy child Close boundary against the shared cleanup-state contract. Found that GroupLazy detached its child whenever `Close()` returned nil, without consulting `tableIteratorCleanupPending()`; LocalGroup already probes the state.
+- [x] Change GroupLazy to run `retainTableIteratorAfterCloseFailure` after every child Close result, including nil. Keep a still-pending child attached and publish the deferred-cleanup marker so the caller receives a retry boundary.
+- [x] On a later completed retry, filter the synthetic nil-but-pending marker from durable Close history while preserving concrete diagnostics from earlier failed attempts.
+- [x] Add `TestGroupIteratorsRetainNilButPendingChildCleanup` beside existing Group/LocalGroup cleanup retry tests in `runtime/table_group_close_error_retry_test.go`; cover both GroupLazy and LocalGroup without adding a new test file.
+- [ ] Run the focused regression, adjacent Group cleanup retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 4/5 checkpoints (80%); implementation and colocated regression are committed to main. Go execution is not available in this session; no passing test result claimed.
+- Production commit: `2a2a549564c50851efb2345cb560e7e86b83f685`.
+- Regression commit: `8470bd9e7fbd9ad5b6be49fce9a682c05cb4eb68`.
+- Static review confirms the shared helper probes cleanup state on nil Close for iterators implementing the cleanup-state contract, and treats absent probes as completed after nil Close. The new regression fixture returns nil from Close while reporting pending on the first attempt, then reports complete on the second. Exact-HEAD test execution remains pending.
+
 ## Continuation checkpoint — 2026-12-27
 
 - Reviewed remote `main` at `ce7172dd746e3ead8926a26a04afaa0db7e97ca7`; the plan and runtime sources below were read from that branch.
