@@ -5056,3 +5056,12 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Reused existing LocalGroup lifecycle and streaming refund test files. No new test files and no weakened assertions.
 - Production commits: `476cb83d9d194c828be24fd256f753588284af12`, `b5e1516d04e9789d5a52fde72928f76fe27b1b40`.
 - Focused tests, gofmt, Runtime suite, and full Go suite have not been run in this integration. Exact-HEAD local verification remains required; CI ignored. P10-3887: 4/6 checkpoints (67%), no test pass claimed.
+
+
+## 2026-12-27 — P10-3888: Clear recovered reservation state at every LocalGroup release site
+
+- Follow-up to the user's 263-failure run: terminal Next still surfaced the old byte-ledger refund after successful cleanup.
+- Static review found that P10-3887 had corrected the Close-owned Release path but missed the second success path in `clearActiveGroup`, which could set `retainedReservation=nil` without retiring `terminalReservationErr` and completed-group provenance.
+- Added `completeGroupReservationRelease` to preserve the parent-facing recovered marker/history and clear pending terminal/retry state consistently; wired both final full-release and zero-byte incremental-release success paths to it.
+- Production commit: `6c6e2c66dfded9fc61cfea38a74ddf03ff242a63`.
+- No test files added; existing three regressions remain the acceptance set. No gofmt or Go tests executed in this integration; exact-HEAD verification pending, CI ignored. P10-3888: 3/5 checkpoints (60%).
