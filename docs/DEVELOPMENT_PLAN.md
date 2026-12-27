@@ -1,3 +1,14 @@
+### P10-3901 — Preserve sibling iterator cleanup causes across contextual wrapping (2026-12-27)
+
+- [x] Reconcile the latest three failures with the exact main implementation: the cleanup deduplicator unwrapped both contextual errors and compared only their shared leaf classification, collapsing distinct schema-index, pending-row, and published-row release steps.
+- [x] Change retry deduplication to treat independently-created contextual wrappers as distinct while still recognizing the exact same wrapper and matching a wrapped cause against an unwrapped cause. Keep genuine `errors.Join` aggregates component-wise.
+- [x] Add a regression beside the existing aggregation tests in `runtime/table_iterator_test.go` for distinct contextual cleanup steps sharing one classification cause; retain the same-message/different-identity regression.
+- [ ] Run the three supplied tests plus the new contextual-wrapper regression on the exact updated main checkout; then adjacent validating-iterator cleanup tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- [ ] Reassess P10-3900 LocalGroup cleanup regressions and update their validation state only from local Go results.
+- Progress: 3/5 checkpoints (60%); production change and colocated regression committed. Exact-HEAD Go execution remains pending; no passing result claimed. CI ignored.
+- Production commit: `fb6acd49b2d160bba9d183c361c906221c3843ce`.
+- Regression commit: `386699fc37bd0d8119dfa6c527c26497ea9f12cd`.
+
 ### P10-3900 — Classify LocalGroup direct refund history after child cleanup (2026-12-27)
 
 - [x] Trace the remaining sibling-diagnostic failures to Close ordering: reservation Release is attempted before the source/child Close, so the earlier direct-history predicate could not see a completed child diagnostic produced later in the same call.
