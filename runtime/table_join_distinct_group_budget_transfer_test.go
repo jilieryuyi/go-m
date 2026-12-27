@@ -569,6 +569,7 @@ type p10JoinGroupProbePanicSource struct {
 	index       int
 	closeCalls  int
 	probeCalls  int
+	probePanicked bool
 	closeError  error
 	retryError  error
 }
@@ -592,7 +593,11 @@ func (it *p10JoinGroupProbePanicSource) Close() error {
 
 func (it *p10JoinGroupProbePanicSource) tableIteratorCleanupPending() bool {
 	it.probeCalls++
-	if it.probeCalls == 1 {
+	// This fixture targets a panic while deciding whether a failed Close
+	// retained ownership. Earlier non-Close observations are legitimate and
+	// must not consume the one-shot failure before the cleanup boundary.
+	if it.closeCalls > 0 && !it.probePanicked {
+		it.probePanicked = true
 		panic("transient cleanup-state probe panic")
 	}
 	return false
