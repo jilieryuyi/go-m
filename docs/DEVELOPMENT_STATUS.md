@@ -1,3 +1,11 @@
+## 2026-12-27 — P10-3865: Reconcile completed fused EOF Close diagnostics and LocalGroup refund assertions
+
+- Latest local report before the fixture correction: 261 failing tests; the retained setup failure was `TestGroupCloseRetriesNestedEqualityAndGroupReservationIndependently`, whose isolated 256-byte evaluation ledger could not reserve the 768-byte Equality frame. This was a test-fixture budget mismatch, not evidence of a production cleanup regression.
+- Corrected that Equality-only fixture to use a 1024-byte ledger while keeping the separate 256-byte Group reservation scenario intact. The completed-group refund assertion now follows LocalGroup's explicit `terminalReservationErrFromGroupCompletion` checkpoint.
+- Static review confirms both fused Distinct fusion orders snapshot descendant Close diagnostics before consuming Next-owned handoff provenance, and the nested Validator diagnostic traversal includes its own durable `closeErr`.
+- Validation remains outstanding on the exact current main HEAD: no post-correction local Go output has been supplied to this work session. Run focused refund/fused EOF/Source.Next retry tests, Runtime package tests, and full `go test ./... -json -timeout=300s`; ignore CI.
+- P10-3865: 4/6 checkpoints (67%); fixture/assertion correction and production control-flow correction committed; no post-fix test pass is claimed.
+
 ## 2026-12-27 — P10-3864: Retain nested Validator's completed Close diagnostic
 
 - Static trace found the remaining gap after P10-3863: `tableIteratorPendingCloseDiagnostic` handled LocalGroup's `closeErr`, but the `validatingTableIterator` case returned only `pendingChildErr` plus descendant diagnostics. A nested Validator can retain a completed child Close failure in its own `closeErr`, so the fused snapshot could still collapse to the generic deferred marker.
