@@ -255,3 +255,26 @@ func TestGroupIteratorsObserveCancellationAfterClose(t *testing.T) {
 		})
 	}
 }
+
+func TestGroupLazyCleanRetryRemovesPendingHandoffFromRetainedCloseError(t *testing.T) {
+	cause := errors.New("GroupLazy pending close diagnostic")
+	child := &p1985RetryingCloseIterator{failures: 1, cause: cause}
+	iterator := &groupLazyIterator{
+		inner: child,
+		// Model a prior cleanup path that already retained the same handoff.
+		closeErr: cause,
+	}
+
+	if err := iterator.Close(); !errors.Is(err, cause) {
+		t.Fatalf("first Close() = %v, want pending child diagnostic", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("successful retry = %v, want stale pending diagnostic removed", err)
+	}
+	if iterator.closeErr != nil {
+		t.Fatalf("successful retry retained stale closeErr: %v", iterator.closeErr)
+	}
+	if iterator.pendingChildErr != nil || iterator.inner != nil {
+		t.Fatalf("successful retry retained child state: pending=%v inner=%T", iterator.pendingChildErr, iterator.inner)
+	}
+}
