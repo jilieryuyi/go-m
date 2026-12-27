@@ -1,3 +1,11 @@
+### P10-3846 — Separate fused EOF cleanup from terminal source-read failure (2026-12-27)
+
+- [x] Incorporate the latest local report: P10-2327's source-read failure was misclassified as cleanup-only EOF because the outer fused validator matched `joinCleanupOnlyError` without checking the nested validator's stable terminal state.
+- [x] Use `tableIteratorNestedValidatingChild` to inspect through deferred adapters. The EOF fast path now requires the nested validator to have no terminal Next error; a real source-read failure therefore retains the LocalGroup first-caller Close boundary.
+- [x] Preserve the nested validator's independent handoff in the actual fused retry branch as well; do not recursively clear its marker before the fused Close has surfaced that boundary. Commit: `15ca686533e18694bda1c72bd4e12eb02c022ac3`.
+- [ ] Run `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`, both `TestFusedDistinctEOFRetryReachesNestedValidatingSource` subtests, and `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF`; then run P10-2323–P10-2327, Runtime package tests, and full local Go tests. Ignore CI.
+- Progress: 3/4 checkpoints (75%). The source-read/EOF distinction and nested-boundary handling are updated; executable verification remains outstanding.
+
 ### P10-3845 — Preserve nested validator EOF retry boundaries (2026-12-27)
 
 - [x] Trace the nil-but-pending nested-validator regression: the fused child directly owns a nested `validatingTableIterator`, whose Next-triggered skip marker represents a separate public Close boundary.
