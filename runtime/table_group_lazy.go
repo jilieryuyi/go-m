@@ -1661,8 +1661,15 @@ func (it *localGroupStreamingIterator) Close() error {
 				// pending ownership handoff. Cache it separately so a later retry
 				// can clear the attempt without replaying transient leaf failures.
 				completedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.inner)
-				completedChildDiagnostic = removeTableIteratorCloseCauseFromCleanupOnly(completedChildDiagnostic, errTableIteratorCleanupStateProbePanicked)
-				completedChildDiagnostic = removeTableIteratorCloseCause(completedChildDiagnostic, errTableIteratorCleanupStateProbePanicked)
+				// A composed child may have copied its in-flight Close failure
+				// into the completed view while publishing this handoff. Keep
+				// only diagnostics independent of the retryable attempt; the
+				// attempt remains owned by pendingChildErr until a later Close.
+				completedChildDiagnostic = removeTableIteratorCloseCause(
+					completedChildDiagnostic,
+					tableIteratorPendingCloseAttemptDiagnostic(it.inner),
+				)
+				completedChildDiagnostic = removeTableIteratorCleanupStateProbeError(completedChildDiagnostic)
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
 				childCleanupErr = errors.Join(childCleanupErr, it.pendingChildErr, childDiagnostic, stateErr, tableIteratorDeferredCleanupError{})
 				if preserveDescendantNextClose {
@@ -1760,11 +1767,16 @@ func (it *localGroupStreamingIterator) Close() error {
 						// history. Pending diagnostics also contain transient probe
 						// failures and must not be promoted to permanent history.
 						completedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.inner)
-						// Cleanup-state probe panics are produced by the retry
-						// boundary, not by a completed child Close. A composed
-						// descendant may have copied that synthetic attempt marker
-						// into its durable view during an earlier handoff; never
-						// promote it when the retry finally completes ownership.
+						// A composed descendant can expose a cached aggregate in
+						// its completed channel while its child is still pending.
+						// Exclude the exact retryable handoff before promoting that
+						// channel into LocalGroup's durable Close history.
+						completedChildDiagnostic = removeTableIteratorCloseCause(
+							completedChildDiagnostic,
+							priorPendingAttemptDiagnostic,
+						)
+						// Probe panics are synthetic retry-boundary diagnostics,
+						// never completed child Close history.
 						completedChildDiagnostic = removeTableIteratorCleanupStateProbeError(completedChildDiagnostic)
 						// Only the child's attempt-local snapshot can be stale inside
 						// its completed-diagnostic channel. priorDiagnostic also
