@@ -4965,3 +4965,17 @@ P10-3888 one-shot reporting refinement:
 - Current main HEAD observed: `f4f6f1c62850c1353d5f1bd2b4e5efc53346d387`.
 - Existing tests reused: `runtime/table_group_preflight_per_group_test.go`, `runtime/table_group_capacity_budget_test.go`, and `runtime/table_group_close_error_retry_test.go`. No new test file created.
 - Constraint: ignore all CI results.
+
+
+## Continuation checkpoint — 2026-12-27 (P10-3928: completed Close history vs retry-attempt diagnostics)
+
+- [x] Reproduce the three supplied failure mechanisms against the current-main source and test assertions by static path tracing: LocalGroup was using the broad pending-diagnostic channel after child ownership completed; that channel can include transient cleanup-state probe failures and stale attempt diagnostics.
+- [x] In both LocalGroup child-completion paths (nil Close with cleanup state complete, and non-nil Close with ownership complete), switch the parent snapshot to `tableIteratorCompletedCloseDiagnostic`. This copies durable `closeErr` history from composed descendants while excluding retryable `pendingChildErr` and transient probe failures. The helper already traverses Join, Distinct, validators, GroupLazy, and transparent wrappers.
+- [x] Reconcile the reservation-recovery regression's contract with the existing `TestGroupCloseRetainsEarlierDiagnosticWhenRetryCompletesWithError`: when a direct leaf reports a distinct error on the attempt that completes cleanup, preserve both concrete child Close causes; only the independent reservation-refund failure is transient and must disappear after its token is released. Updated the colocated assertion to require both child causes and reject the recovered reservation failure.
+- [x] Keep all regression coverage in the existing module files: `runtime/table_group_close_reservation_retry_test.go`, `runtime/table_join_distinct_group_budget_transfer_test.go`, and `runtime/table_join_distinct_group_cancel_retry_test.go`. No new test file created and no assertion was weakened.
+- [ ] Execute the three reported focused tests with `-count=1` on the exact resulting main commit; then run adjacent Group/Join cleanup tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`.
+- Progress: 4/5 implementation/reconciliation checkpoints (80%). The durable-vs-attempt diagnostic fix and the contradictory direct-leaf test expectation are updated on main; Go formatting and runtime execution are not available through the connected GitHub repository interface, so all runtime validation remains unverified.
+- Validation: source/test review and GitHub commit operations only. No `gofmt`, Go tests, race, or vet executed. CI ignored; no pass claimed.
+- Commits: `54ae1ed978b8f7f267b69ab2c01445ddb7a5b23f` (LocalGroup completed-diagnostic snapshot); `ddfcc7465a704a7536dd146bf15e2f3373fd922d` (direct-leaf history assertion aligned with existing retry contract).
+- Next: run exact focused regressions on this HEAD; if #2 or #3 remains, inspect the complete child ownership/diagnostic snapshot at the LocalGroup detach boundary before changing other wrappers.
+- Constraint: ignore CI results.
