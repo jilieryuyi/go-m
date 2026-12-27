@@ -1338,6 +1338,12 @@ func (it *localGroupStreamingIterator) Close() error {
 	// also completes below; later idempotent Close calls must not replay it.
 	sourceWasAttachedAtCloseStart := it.inner != nil
 	sourceRefundHistoryAtCloseStart := it.reservationSourceCloseHistoryRequired
+	// A prior closed-Next call may already have published the pending child
+	// and reservation diagnostics. Preserve the one-shot source-coupled refund
+	// report on the following retry only when that observation actually
+	// happened; a successful retry after Close already reported the failure
+	// must not emit the same refund history again.
+	closedNextObservedBeforeClose := it.closedResultErr != nil
 	reservationRecoveredThisAttempt := false
 	// A completed nested Equality diagnostic is durable independently of
 	// retryable sibling cleanup. Determine whether one exists after invoking
@@ -1612,9 +1618,9 @@ func (it *localGroupStreamingIterator) Close() error {
 		// Keep its independently recovered source-coupled refund diagnostic
 		// alongside it, including on idempotent Close calls.
 		recoveredSourceReservationErr = it.reservationReleaseHistoryErr
-	} else if reservationRecoveredThisAttempt && sourceWasAttachedAtCloseStart &&
-		sourceRefundHistoryAtCloseStart && it.retainedReservation == nil &&
-		(it.inner != nil || priorPendingChildErr != nil) {
+	} else if closedNextObservedBeforeClose && reservationRecoveredThisAttempt &&
+		sourceWasAttachedAtCloseStart && sourceRefundHistoryAtCloseStart &&
+		it.retainedReservation == nil && (it.inner != nil || priorPendingChildErr != nil) {
 		// Report recovered source-coupled history when Source remains pending,
 		// or when this retry also resolves a child failure that was pending at
 		// the start of the boundary. Do not replay the resolved child cause.
