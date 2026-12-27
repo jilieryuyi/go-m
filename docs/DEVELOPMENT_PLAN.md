@@ -1,3 +1,14 @@
+# 2026-12-28 follow-up — isolate NestedJoin and nested-list Expand type failures
+
+- [x] **P10-3940a / Inspect the reported NestedJoin optional/nullable failure boundary** — Confirmed the failing source line is the eager `Table.ExpandTableColumn` wrapper's `Materialize` error return. Added a pre-expansion assertion that extracts the `matches` payload and validates it against the published nested-table column type, printing the declared schema, actual nested columns, and rows on mismatch.
+- [x] **P10-3940b / Separate ExpandTable from ExpandList in nested-list reservation regressions** — Added a fresh-cursor probe of the `ExpandTableColumn` result before `ExpandListColumn` is built in both reservation tests. This does not consume the list generator, so generator-call and ownership assertions remain meaningful.
+- [ ] **P10-3940c / Run both focused diagnostics on exact main HEAD** — Required to establish whether the mismatch is already present in the NestedJoin payload, in ExpandTable's output materialization, or only in the subsequent ExpandList cursor.
+- [ ] **P10-3940d / Repair the first proven type mismatch and re-run the broader regression suite** — Preserve nullable/optional semantics and iterator reservation ownership; do not suppress `ErrTypeMismatch` or weaken validation.
+- **Latest user test baseline: 313 failing cases.** The reported failures include `TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes` and two nested-table/list reservation tests. The 313 count is a user-reported full-suite result, not a locally reproduced result.
+- **No production fix or passing test is claimed.** This session can inspect and commit repository changes but cannot execute Go tests.
+- **Diagnostic commits:** `37dd7eac38f6aa3eeb7ce7d71cac7d594e26f2e8` (NestedJoin payload boundary); `cbbfeb5284c208c84542cf03060417725073aa49` (ExpandTable stage probe); `23f623670d182e23f8e171e9375fa13575539b28` (defensive schema guards).
+
+---
 # 2026-12-27 follow-up — validate deferred nested payloads against their published structural type
 
 - [x] **P10-3939p / Assert the nested payload conforms to the outer column's declared table type at every diagnostic stage** — Extended `TestMSourceNestedJoinMultiExpandStageBoundary` to call `valueMatchesType` with the actual nested payload and the corresponding outer `TableColumn.Type` before opening the nested iterator. A failure now distinguishes a payload/schema mismatch from a nested iterator row-validation or cleanup failure, and reports stage, row, column, declared type, and actual nested column names.
