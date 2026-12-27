@@ -1682,11 +1682,18 @@ func (it *localGroupStreamingIterator) Close() error {
 					if tableIteratorHasComposedCloseDiagnostics(it.inner) {
 						completedAttemptErr = removeTableIteratorCloseCause(completedAttemptErr, priorDiagnostic)
 					}
-					if completedAttemptErr != nil ||
-						(!tableIteratorHasComposedCloseDiagnostics(it.inner) && priorDiagnostic != nil) {
+					composedChild := tableIteratorHasComposedCloseDiagnostics(it.inner)
+					if !composedChild {
+						// A direct leaf has no internal retry owner to reconcile
+						// its failed attempt. Preserve that historical diagnostic
+						// alongside the completing attempt's result.
 						it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
-						it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAttemptErr)
 					}
+					// A composed child owns its retry history. Once it completes,
+					// retain only the diagnostic from this completing attempt;
+					// replaying priorDiagnostic here would resurrect stale refund
+					// failures or cleanup-state probe panics after recovery.
+					it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAttemptErr)
 					it.inner = nil
 					it.descendantNextCloseHandoffPublished = false
 					it.candidateSourceRowPendingRelease = false
