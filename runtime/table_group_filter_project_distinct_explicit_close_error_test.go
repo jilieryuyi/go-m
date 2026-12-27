@@ -551,19 +551,26 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 		t.Fatalf("first Close=%v, want pending cleanup failure (source Next=%d Close=%d iterator=%#v)", closeErr, source.nextCalls, source.closeCalls, iterator)
 	}
 	if source.closeCalls != 1 {
-		t.Fatalf("source Close calls after first attempt=%d, want 1", source.closeCalls)
+		t.Fatalf("source Close calls after first attempt=%d, want 1 (source Next=%d iterator=%#v)", source.closeCalls, source.nextCalls, iterator)
 	}
-	if err := iterator.Close(); err != nil {
-		t.Fatalf("Close retry=%v, want successful cleanup", err)
+	if source.nextCalls != 1 {
+		t.Fatalf("first Close replayed source reads: Next=%d Close=%d iterator=%#v", source.nextCalls, source.closeCalls, iterator)
+	}
+	t.Logf("after first explicit Close: source Next=%d Close=%d err=%v iterator=%#v", source.nextCalls, source.closeCalls, closeErr, iterator)
+	t.Logf("before retry Close: source Next=%d Close=%d iterator=%#v", source.nextCalls, source.closeCalls, iterator)
+	retryErr := iterator.Close()
+	t.Logf("after retry Close: source Next=%d Close=%d err=%v iterator=%#v", source.nextCalls, source.closeCalls, retryErr, iterator)
+	if retryErr != nil {
+		t.Fatalf("Close retry=%v, want successful cleanup (source Next=%d Close=%d iterator=%#v)", retryErr, source.nextCalls, source.closeCalls, iterator)
 	}
 	if source.closeCalls != 2 || source.nextCalls != 1 {
-		t.Fatalf("source calls after recovery: Next=%d Close=%d, want 1/2", source.nextCalls, source.closeCalls)
+		t.Fatalf("source calls after recovery: Next=%d Close=%d, want 1/2 (iterator=%#v)", source.nextCalls, source.closeCalls, iterator)
 	}
 	if err := iterator.Close(); err != nil {
-		t.Fatalf("terminal Close=%v, want idempotent success", err)
+		t.Fatalf("terminal Close=%v, want idempotent success (iterator=%#v)", err, iterator)
 	}
 	if source.closeCalls != 2 || source.nextCalls != 1 {
-		t.Fatalf("terminal Close replayed source work: Next=%d Close=%d", source.nextCalls, source.closeCalls)
+		t.Fatalf("terminal Close replayed source work: Next=%d Close=%d (iterator=%#v)", source.nextCalls, source.closeCalls, iterator)
 	}
 }
 
