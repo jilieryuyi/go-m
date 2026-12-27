@@ -223,6 +223,9 @@ func TestValidatingIteratorOwnedEOFDefersCompletedFilterCloseToOwner(t *testing.
 	if _, ok, nextErr := invokeTableIteratorNextOwned(iterator, NewEvaluationContext()); nextErr != nil || !ok {
 		t.Fatalf("owned first Next=(ok=%t, err=%v), want first row", ok, nextErr)
 	}
+	if err := releaseOwnedTableIteratorRow(iterator); err != nil {
+		t.Fatalf("release owned first row: %v", err)
+	}
 	if _, ok, nextErr := invokeTableIteratorNextOwned(iterator, NewEvaluationContext()); nextErr != nil || ok {
 		t.Fatalf("owned EOF Next=(ok=%t, err=%v), want clean EOF handoff", ok, nextErr)
 	}
