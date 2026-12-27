@@ -272,6 +272,13 @@ func (it *groupLazyIterator) Close() error {
 				)
 			}
 			it.pendingChildErr = childCleanupErr
+			// A direct leaf has no wrapper layer that can reconcile its
+			// attempt history. Persist concrete Close failures as they occur;
+			// pendingChildErr is only the latest handoff snapshot and is
+			// replaced on every retry.
+			if !tableIteratorHasComposedCloseDiagnostics(it.inner) {
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, childCloseErr)
+			}
 		} else {
 			// This attempt completed ownership transfer, but an earlier
 			// pending attempt may already have published a distinct error.
