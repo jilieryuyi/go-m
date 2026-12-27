@@ -30,17 +30,23 @@ func (r *retainedByteReservation) Reserve(bytes int64) error {
 	if r == nil { return ErrEvaluationByteLimit }
 	if bytes < 0 { return fmt.Errorf("negative retained reservation: %d", bytes) }
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.released { return fmt.Errorf("retained byte reservation already released") }
-	if bytes == 0 { return nil }
-	if r.context == nil { return ErrEvaluationByteLimit }
+	if r.released { r.mu.Unlock(); return fmt.Errorf("retained byte reservation already released") }
+	if bytes == 0 { r.mu.Unlock(); return nil }
+	if r.context == nil { r.mu.Unlock(); return ErrEvaluationByteLimit }
 	const maxInt64 = int64(^uint64(0) >> 1)
-	if r.bytes > maxInt64-bytes { return fmt.Errorf("retained byte reservation overflow") }
+	if r.bytes > maxInt64-bytes { r.mu.Unlock(); return fmt.Errorf("retained byte reservation overflow") }
+	context := r.context
+	before := context.BytesConsumed()
 	// Use the combined admission primitive even for a byte-only token.
 	// It commits neither budget dimension when the byte limit rejects the
 	// reservation, keeping failed callback admission at zero net consumption.
-	if err := r.context.consumeResources(0, bytes); err != nil { return err }
+	if err := context.consumeResources(0, bytes); err != nil { r.mu.Unlock(); return err }
 	r.bytes += bytes
+	r.mu.Unlock()
+	notifyRetainedByteReservationRelease(retainedByteReservationReleaseObservation{
+		operation: "reserve", reservation: r, context: context, bytes: bytes,
+		before: before, after: context.BytesConsumed(),
+	})
 	return nil
 }
 
@@ -205,11 +211,17 @@ func (r *retainedByteReservation) DetachBytes(bytes int64) error {
 func (r *retainedByteReservation) Detach() {
 	if r == nil { return }
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.released { return }
+	if r.released { r.mu.Unlock(); return }
+	context := r.context
+	bytes := r.bytes
 	r.released = true
 	r.bytes = 0
 	r.context = nil
+	r.mu.Unlock()
+	notifyRetainedByteReservationRelease(retainedByteReservationReleaseObservation{
+		operation: "detach", reservation: r, context: context, bytes: bytes,
+		before: contextBytesConsumed(context), after: contextBytesConsumed(context),
+	})
 }
 
 // transferRetainedReservations moves a set of independently-owned tokens
@@ -279,6 +291,7 @@ func transferRetainedReservations(reservations []*retainedByteReservation, conte
 }
 
 type retainedByteReservationReleaseObservation struct {
+	operation   string
 	reservation *retainedByteReservation
 	context     *EvaluationContext
 	bytes       int64
@@ -302,6 +315,11 @@ func setRetainedByteReservationReleaseObserver(observer func(retainedByteReserva
 		retainedByteReservationReleaseObserver.fn = previous
 		retainedByteReservationReleaseObserver.Unlock()
 	}
+}
+
+func contextBytesConsumed(context *EvaluationContext) int64 {
+	if context == nil { return 0 }
+	return context.BytesConsumed()
 }
 
 func notifyRetainedByteReservationRelease(observation retainedByteReservationReleaseObservation) {
@@ -343,7 +361,7 @@ func (r *retainedByteReservation) Release() error {
 	}
 	r.mu.Unlock()
 	notifyRetainedByteReservationRelease(retainedByteReservationReleaseObservation{
-		reservation: r, context: context, bytes: bytes, before: before, after: after, err: releaseErr,
+		operation: "release", reservation: r, context: context, bytes: bytes, before: before, after: after, err: releaseErr,
 	})
 	return releaseErr
 }
