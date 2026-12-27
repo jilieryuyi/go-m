@@ -5288,3 +5288,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run the two focused regressions on the synchronized main checkout and inspect token-to-release matches.
 - No production code changed; tests and gofmt have not been run in this environment. CI ignored. P10-3938 remains 7/8 (88%).
 - Diagnostic commits: `d7ff51e707b4cf92d284e16339949dcba1f054ce`, `c5e4d2553f1a67116101d7c874646736b53b68f0`.
+
+
+## 2026-12-27 — make release evidence part of assertion failures
+
+- [x] Embed the context-filtered Release event list directly in both failing assertions, in addition to verbose logs. This ensures the critical token/refund evidence is preserved by test-output collectors that retain failure lines but omit preceding test logs.
+- [x] The latest user-supplied run still reflects older test sources: Join output has no `indexToken` and no Release list; composition output has no reservation token pointers. The committed main sources contain all three diagnostics.
+- [ ] Re-run the two focused tests after syncing the local checkout to latest main; only then use the Release event list to determine whether Join's 128-byte token was released and which composition tokens survive EOF.
+- No production code changed; no tests/gofmt executed here. CI ignored. P10-3938 remains 7/8 (88%).
+- Diagnostic commits: `93085dfacb9837a121c9c3d3bd7adf0941862dcb`, `2690a988b6094ef8f1ea8fc9caa2e8a4118199de`.
