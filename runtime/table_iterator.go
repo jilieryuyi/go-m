@@ -736,7 +736,7 @@ func removeTableIteratorRetryAttemptCause(result, excluded error) error {
 		// is not an independent completed diagnostic. When filtering retires
 		// one branch of a contextual multi-error, do not leave that marker
 		// attached to an unrelated permanent child cause.
-		if changed && len(remaining) > 1 {
+		if changed {
 			for _, cause := range remaining {
 				if sameTableIteratorCloseCauses(cause, ErrTableRetainedResourceCleanup) {
 					continue
