@@ -6060,3 +6060,15 @@ P10-3888 one-shot reporting refinement:
 - Status: three targeted code paths updated and committed; exact-head compilation and runtime behavior remain unverified. No test pass is claimed.
 - Progress: P10-3938 remains 7/8 (88%) until exact-current-main local validation passes.
 - Validation: reviewed the four runtime commit diffs and current source through GitHub. This execution container has no mounted go-m working tree, and GitHub DNS is unavailable from the container, so local gofmt, compilation, and tests could not be run. CI ignored.
+
+
+
+## 2026-12-27 — P10-3938: reconcile pending LocalGroup diagnostics before promotion
+
+- [x] Captured the composed child's completed-Close diagnostic before invoking LocalGroup's child Close. The pending branch now publishes only history that was already complete at the start of the attempt; a wrapper's post-callback cache cannot promote the in-flight failure or cleanup-state panic.
+- [x] On a later successful composed-child retry, filtered the full previously published pending handoff from the child's post-retry completed channel and returned attempt result. The parent's previously completed history remains separately cached.
+- [x] Kept the changes in `runtime/table_group_lazy.go`, alongside the existing LocalGroup and GroupLazy lifecycle implementation and regression coverage.
+- [ ] Re-run `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` and the Group/Join dual-failure and completed-child-diagnostic preservation tests to verify that transient causes are retired without losing independent completed diagnostics.
+- Status: pending-vs-completed diagnostic promotion corrected at the LocalGroup ownership boundary; validation remains outstanding.
+- Progress: P10-3938 remains 7/8 (88%) pending exact-head local tests.
+- Validation: reviewed commit `b79c8b8` and follow-up `50207f0`; no local compilation or tests executed. CI ignored.
