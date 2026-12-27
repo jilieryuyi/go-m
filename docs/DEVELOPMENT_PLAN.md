@@ -15565,3 +15565,10 @@ P10-3888 one-shot reporting refinement:
 
 - [x] **P10-3956an / Align fused Filter EOF cleanup with semantic-owner handoff.** The fused Filter path previously returned its completed Close error directly for every EOF pull, unlike the unfused Filter path. When nested under LocalGroup this prematurely surfaced cleanup failure and discarded the final accumulated group. Fused Filter now marks standalone EOF cleanup failures as cleanup-only and defers the diagnostic to its semantic owner when nextOwned is used. Commit: `6d9e4654b95d5c9d0bd0f0ba728d0d50c1a3e820`.
 - [ ] **P10-3956ao / Verify LocalGroup EOF Close replay and fused Filter handoff.** Re-run the focused LocalGroup regression cluster, then broader runtime tests and `go test ./...`; inspect explicit Close replay after EOF Next. Tests and formatting remain unverified in this GitHub-only session. CI ignored.
+
+
+### 2026-12-28 follow-up — LocalGroup EOF diagnostics across Filter and Validator
+
+- [x] **P10-3956ap / Preserve completed child EOF Close failures through owned Filter pulls.** Ordinary and fused Filter now classify a child error as a cleanup-only EOF handoff only when the completed Close diagnostic accounts for the entire error, there is no stable operation error, and child cleanup is complete. This lets LocalGroup publish its accumulated final group before reporting the diagnostic. Commit: `d85ee6d3d14270ee0a1c9d806756fa3d38025427`.
+- [x] **P10-3956aq / Replay LocalGroup completed Close history at the public Validator boundary.** When the validator consumes a LocalGroup Next-owned handoff, it now combines the pending attempt diagnostic with the LocalGroup's completed Close diagnostic instead of consulting only the pending-attempt channel. Commit: `d85ee6d3d14270ee0a1c9d806756fa3d38025427`.
+- [ ] **P10-3956ar / Verify LocalGroup EOF Close regression cluster and full Go suite.** Run the existing focused tests in `runtime/table_group_local_streaming_close_error_test.go`, then `go test ./...`. This GitHub-only session cannot execute Go tests or gofmt; test status remains unverified. CI ignored.
