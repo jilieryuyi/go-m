@@ -1,3 +1,7 @@
+## 2026-12-28 — P10-3940: retain early-close stage probe row
+
+- Follow-up review found the early-close test needed to retain the `Value` returned by the enhanced ExpandTable probe so its expanded failure diagnostic could include the row. Corrected that call site in `20accb56865b3dab170a764597e4a4d15d2f19c8`.
+- No production code changed; tests and gofmt have not been run in this editing environment.
 ## 2026-12-28 — P10-3940: report failing expansion boundary details
 
 - The latest supplied line 431 maps to `t.Fatal(err)` immediately after `joined.ExpandTableColumn`; the test's explicit NestedJoin payload `valueMatchesType` check occurs before it and passes. This points the NestedJoin regression at the ExpandTableColumn operation/iteration boundary rather than the initial deferred payload declaration check.
