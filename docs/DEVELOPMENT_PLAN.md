@@ -5755,3 +5755,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Compile and run the focused LocalGroup and Join regressions against the updated main HEAD; then use the recursive Join state dump to locate any remaining stale diagnostic owner.
 - Status: compile-time test instrumentation defect fixed; runtime behavior remains unverified. P10-3938 remains 7/8 (88%).
 - Validation: GitHub source inspection only; no gofmt, compiler, Go tests, race, or vet ran. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3938: remove obsolete Close snapshot compile error
+
+- [x] Removed the now-unused `reservationRecoveryAtCloseStart` local from `localGroupStreamingIterator.Close`; the source-coupled recovery transition no longer depends on that pre-retry snapshot.
+- [x] Re-checked the current main version of `table_join_distinct_group_budget_transfer_test.go`: the invalid concrete-field accesses reported by the user are already replaced with `p10JoinGroupCloseState(iterator)`, which accepts the `TableRowIterator` interface.
+- [ ] User must synchronize the local checkout to current main before rerunning. The supplied compiler output still contains the pre-fix test formatter, so it is from a checkout older than commit `ef262c3` (or the file was not updated locally).
+- [ ] Run focused LocalGroup/Join regressions and inspect any runtime failures.
+- Status: current-main compile defects identified in source are fixed; no local compilation or tests executed here. P10-3938 remains 7/8 (88%).
+- Validation: GitHub source inspection only; no gofmt, compiler, Go tests, race, or vet ran. CI ignored; no pass claimed.
