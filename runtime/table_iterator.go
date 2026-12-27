@@ -2959,6 +2959,13 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 			}
 		}
 
+		// A successful child advance supersedes the previous failed attempt.
+		// Keep lastInnerNextErr only while handling the exact failing call;
+		// otherwise finish(nil) at EOF can promote a recovered cancellation
+		// into a permanent terminal error.
+		it.lastInnerNextType = ""
+		it.lastInnerNextErr = nil
+
 		// A previous child Next may have surfaced an attempt-local EOF
 		// cleanup failure. The wrapper deliberately deferred its own Close
 		// once so the child could retry on a later demand. If this successful
