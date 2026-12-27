@@ -15502,3 +15502,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] **P10-3956h / Re-run the instrumented regression on current main before production edits.** The supplied output omits the current test's `err=%v` suffix and both per-layer diagnostic traces, so it does not appear to include commit `aa16f542`. Pull current main and capture the instrumented result before changing the close-history reconciliation logic.
 - [ ] **P10-3956i / Investigate stable Join initialization error identity.** The same run reports pointer identity changing on repeated Next for a permanent lazy-source factory error. Trace the result through streamJoinIterator and the outer validating wrapper; preserve the exact cached result rather than recreating equivalent wrappers.
 - **Validation:** user run remains failing (253 tests). No local Go tests/gofmt/race/vet available in this GitHub-only session; CI ignored.
+
+
+### 2026-12-28 follow-up — trace Join → Filter → Group error ownership
+
+- [x] **P10-3956j / Extend the existing Close trace to Filter and LocalGroup completed-history fields.** The shared diagnostic helper now prints Filter/FusedFilter state and LocalGroup's `completedChildCloseErr`/`pendingCloseHandoffErr` in addition to its prior fields.
+- [x] **P10-3956k / Instrument the independent predicate + source-Close regression.** `TestJoinFilterGroupPreservesPredicateAndSourceCloseFailures` now logs the first terminal Next, repeated terminal Next, and explicit Close, with a recursive ownership/error snapshot at each boundary.
+- [ ] **P10-3956l / Use the current-main trace to identify the first layer that drops the completed leaf Close cause, then repair only that boundary.** The same run also needs to capture the updated `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` logs (`err=` and after-first/after-retry trees) and the stable initialization error identity test.
+- **Validation:** diagnostic-only commits; no Go tests/gofmt/race/vet available in this GitHub-only session. User's latest reported run remains failing (253 tests); CI ignored.
