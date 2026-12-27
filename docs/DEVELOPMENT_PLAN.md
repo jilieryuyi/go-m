@@ -1,3 +1,13 @@
+## Continuation checkpoint — 2026-12-27 (isolate Group growth admission and retire exact retry handoffs)
+
+- [x] Record the latest local report: 247 failures; GroupIncremental still stops after one Add, Group reservation refund is reported after the ledger is repaired, and Join-Distinct-Group replays the first leaf Close/probe diagnostic. CI is excluded.
+- [x] Rework the GroupIncremental regression fixture to remove source normalization from the growth test without bypassing GroupIncremental itself: the existing test now wraps its already-normalized records in a test iterator that implements `tableRowsAlreadyNormalized()`. This removes the validator's schema-index and per-row staging reservations, leaving a deterministic 455-byte retained baseline; a 471-byte limit admits the first 16-byte Add and rejects only the second 16-byte growth. The original source Close assertion remains. Existing file only: `runtime/table_group_budget_test.go`. Commit: `6047f6e0`.
+- [x] On successful Group reservation release after an Equality-only retry, clear stale source/direct-Close recovery classifications as well as removing the refund attempt from LocalGroup's direct completed-close cache. Preserve `reservationReleaseHistoryErr` for parent reconciliation. Existing file: `runtime/table_group_lazy.go`. Commit: `f3cf6879`.
+- [x] In Join Close, snapshot the exact prior published `pendingChildErr` in addition to the descendant attempt-only view. On successful child retry, remove that exact handoff (including parent-created cleanup-state probe panic) from both the child's completed diagnostic snapshot and Join's own cached `closeErr`, before retaining the completing retry's durable diagnostic. Existing file: `runtime/table_join_stream.go`. Commit: `7510a82b`.
+- [ ] Run the three exact reported tests against the current main tip; verify GroupIncremental reports two Adds/32 retained bytes and releases the source, the third Group Close succeeds after ledger repair, and Join second Close contains only the completing retry diagnostic.
+- [ ] Run adjacent Group/Join cleanup tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. CI remains excluded; no test is marked passed without local output.
+- Progress: 4/6 checkpoints (67%); targeted source/fixture changes are committed, local verification remains pending. Go is installed in the execution container, but cloning the repository is currently blocked by DNS/network access, so no local Go test has been run in this turn.
+
 ## Continuation checkpoint — 2026-12-27 (recalculate the Group growth fixture and retry provenance)
 
 - [x] Record the latest supplied local report: 247 failing tests; the same three Group/Join regressions remain actionable. CI is excluded.
