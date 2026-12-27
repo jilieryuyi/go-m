@@ -1583,7 +1583,16 @@ func (it *localGroupStreamingIterator) Close() error {
 	// caller-issued Close is unconditionally a fresh retry boundary for its
 	// retained child chain. Descendant markers must not turn that retry into
 	// another deferred handoff.
-	if !it.descendantNextCloseHandoffPublished && !wasCloseCallFromNext && !wasNextClose && it.inner != nil && hasTableIteratorCloseAttempted(it.inner) {
+	// A probe panic from the preceding Close is already a conservative
+	// pending-state observation. Re-probing at the start of the next explicit
+	// retry would consume the one-shot callback before the descendant's Close
+	// gets its own post-Close ownership check, producing two probes for one
+	// retry boundary. Let the retry proceed directly; its Close path will
+	// establish the new ownership state.
+	priorCleanupProbePanicked := errors.Is(it.pendingChildErr, errTableIteratorCleanupStateProbePanicked) ||
+		errors.Is(it.pendingCloseHandoffErr, errTableIteratorCleanupStateProbePanicked)
+	if !it.descendantNextCloseHandoffPublished && !wasCloseCallFromNext && !wasNextClose &&
+		!priorCleanupProbePanicked && it.inner != nil && hasTableIteratorCloseAttempted(it.inner) {
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 		descendantCleanupPending = pending
 		descendantCleanupStateErr = stateErr
