@@ -1,3 +1,10 @@
+### P10-3821 — Guard LocalGroup handoff consumption from clearing validator provenance (2026-12-27)
+
+- [x] Added regression coverage for both fused Distinct Close orders with a nested validating iterator and LocalGroup.
+- [x] Asserted that consuming the semantic LocalGroup handoff clears only the LocalGroup marker, preserves the descendant validator's Next-Close provenance, and leaves full-chain clearing to the next explicit retry boundary.
+- [ ] Run focused regression tests and the broader Runtime/full Go test suites; ignore CI.
+- Progress: 3/4 checkpoints (75%). Regression committed; execution remains pending.
+
 ### P10-3820 — Consume only the semantic LocalGroup handoff on first fused Close (2026-12-27)
 
 - [x] Revisited the handoff contract after adding the StreamJoin consumer: the first caller Close must consume the LocalGroup semantic marker only, while preserving descendant validator/adapter Close-attempt provenance.

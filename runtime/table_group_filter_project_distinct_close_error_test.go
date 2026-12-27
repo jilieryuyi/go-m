@@ -145,6 +145,59 @@ func TestStreamJoinPropagatesLocalGroupCloseHandoff(t *testing.T) {
 	}
 }
 
+func TestConsumeLocalGroupHandoffPreservesValidatorCloseProvenance(t *testing.T) {
+	builders := []struct {
+		name string
+		wrap func(TableRowIterator) TableRowIterator
+	}{
+		{
+			name: "project-filter-distinct",
+			wrap: func(inner TableRowIterator) TableRowIterator {
+				return &filterProjectDistinctTableIterator{inner: inner, distinct: distinctTableIterator{seen: make(map[string]struct{})}}
+			},
+		},
+		{
+			name: "filter-project-distinct",
+			wrap: func(inner TableRowIterator) TableRowIterator {
+				return &filterThenProjectDistinctTableIterator{inner: inner, distinct: distinctTableIterator{seen: make(map[string]struct{})}}
+			},
+		},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			localGroup := &localGroupStreamingIterator{closeAttemptedFromNext: true}
+			validator := &validatingTableIterator{inner: localGroup, closeAttemptedFromNext: true}
+			fused := builder.wrap(validator)
+
+			if !hasLocalGroupNextCloseHandoff(fused) {
+				t.Fatal("fused wrapper did not find nested LocalGroup handoff")
+			}
+			if !consumeLocalGroupNextCloseHandoff(validator) {
+				t.Fatal("first fused Close boundary did not consume LocalGroup handoff")
+			}
+			if localGroup.closeAttemptedFromNext {
+				t.Fatal("LocalGroup handoff marker remains set after consumption")
+			}
+			if !validator.closeAttemptedFromNext {
+				t.Fatal("consuming LocalGroup handoff cleared descendant validator provenance")
+			}
+			if hasLocalGroupNextCloseHandoff(fused) {
+				t.Fatal("consumed LocalGroup handoff is still reported")
+			}
+			if !hasTableIteratorCloseAttempted(fused) {
+				t.Fatal("descendant validator Close provenance was lost")
+			}
+
+			// The next explicit retry boundary, not the handoff consumer,
+			// clears the retained descendant one-shot marker.
+			clearTableIteratorCloseAttemptedFromNext(validator)
+			if validator.closeAttemptedFromNext || hasTableIteratorCloseAttempted(fused) {
+				t.Fatal("fresh retry boundary did not clear descendant provenance")
+			}
+		})
+	}
+}
+
 func TestFusedDistinctWrappersRetainPendingChildCleanup(t *testing.T) {
 	closeFailure := errors.New("fused distinct child cleanup pending")
 	builders := []struct {
