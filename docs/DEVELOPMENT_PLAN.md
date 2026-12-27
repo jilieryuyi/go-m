@@ -10,7 +10,7 @@
 - [x] Add before/after first-Close and retry-Close iterator snapshots to P10-2323, so the next local run identifies whether the extra source Next occurs during the first public Close or the subsequent retry. Keep the diagnostics in the same existing Runtime test file. Commit: `daa2f86d90e77ad94ee458cc217b2e43213201d4`.
 - [x] Correct P10-2323's read-count invariant to capture `source.nextCalls` after the first published row and assert that cleanup/retry leaves that baseline unchanged. LocalGroup legitimately reads ahead once to determine the contiguous-group boundary, so an absolute expectation of one source Next was invalid. Commit: `f9fa2eaddb285de50b61b017ce4d4ee58b970f7b`.
 - [ ] Run the three focused retry cases, adjacent nested-validator/LocalGroup cleanup tests, Runtime tests, and local `go test ./... -json -timeout=300s`. Ignore CI. If failures remain, retain the full nested iterator state at the first failing owner boundary and refine the ownership rule without broad marker clearing.
-- Progress: 6/7 checkpoints (86%). A narrowly scoped production correction is committed to main; local test execution is not available in this session, so the correction is unverified and no test pass is claimed.
+- Progress: 8/9 checkpoints (89%). The production handoff correction and the P10-2323 read-ahead test-contract correction are committed to main; local test execution is not available in this session, so neither is reported as validated.
 
 ### P10-3828 — Diagnose renewed Group source-read and EOF retry regressions (2026-12-27)
 
