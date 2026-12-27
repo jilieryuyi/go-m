@@ -192,3 +192,44 @@ func TestLocalGroupCompletedCloseDiagnosticIncludesValidatorPublishedEOFClose(t 
 		t.Fatalf("completed Close diagnostic=%v, want validator-published EOF close failure", got)
 	}
 }
+
+func TestValidatingIteratorOwnedEOFDefersCompletedFilterCloseToOwner(t *testing.T) {
+	closeFailure := errors.New("owned filter EOF close failed")
+	source := &p8203GroupCloseSource{
+		row: mustRecord(t, RecordField{Name: "region", Value: TextValue("North")}),
+		closeErr: closeFailure,
+	}
+	table, err := NewLazyTable([]TableColumn{{Name: "region", TypeName: "text"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicate := FunctionValue(&NativeFunction{
+		Name:       "KeepRegion",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			return LogicalValue(true), nil
+		},
+	})
+	filtered, err := table.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := filtered.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, nextErr := invokeTableIteratorNextOwned(iterator, NewEvaluationContext()); nextErr != nil || !ok {
+		t.Fatalf("owned first Next=(ok=%t, err=%v), want first row", ok, nextErr)
+	}
+	if _, ok, nextErr := invokeTableIteratorNextOwned(iterator, NewEvaluationContext()); nextErr != nil || ok {
+		t.Fatalf("owned EOF Next=(ok=%t, err=%v), want clean EOF handoff", ok, nextErr)
+	}
+	if closeErr := iterator.Close(); !errors.Is(closeErr, closeFailure) {
+		t.Fatalf("owner Close()=%v, want deferred Filter Close failure", closeErr)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly one", source.closeCalls)
+	}
+}
