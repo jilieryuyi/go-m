@@ -1472,6 +1472,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	var equalityCleanupErr error
 	var childCleanupErr error
 	priorPendingChildErr := it.pendingChildErr
+	priorPendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
 	equalityWasAttachedAtCloseStart := it.candidateEquality != nil
 	if it.candidateEquality != nil {
 		equalityCleanupErr = it.candidateEquality.Close()
@@ -1641,15 +1642,23 @@ func (it *localGroupStreamingIterator) Close() error {
 			childCloseErr := invokeTableIteratorClose(it.inner)
 			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, childCloseErr)
 			if childCloseErr == nil && !pending && stateErr == nil {
-				// A successful retry resolves the previous attempt-local
-				// diagnostic, including for a direct leaf. Only diagnostics
-				// produced by a completed retry are durable; replaying the
-				// earlier Close failure here makes an otherwise successful
-				// explicit Close look like it failed again.
+				// Reconcile only the previous attempt snapshot for composed
+				// children. Their durable Close history remains queryable after
+				// the retry and must be copied before detaching the owner.
+				// A direct leaf has no diagnostic owner to reconcile, so its
+				// prior failed Close result is the whole attempt snapshot.
 				priorDiagnostic := removeTableIteratorCloseCause(
 					priorPendingChildErr, tableIteratorDeferredCleanupError{},
 				)
+				completedChildDiagnostic := error(nil)
+				if tableIteratorHasComposedCloseDiagnostics(it.inner) {
+					priorDiagnostic = priorPendingAttemptDiagnostic
+					completedChildDiagnostic = removeTableIteratorCloseCause(
+						tableIteratorPendingCloseDiagnostic(it.inner), priorPendingAttemptDiagnostic,
+					)
+				}
 				it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
 				it.inner = nil
 				it.descendantNextCloseHandoffPublished = false
 				it.candidateSourceRowPendingRelease = false
@@ -1687,19 +1696,23 @@ func (it *localGroupStreamingIterator) Close() error {
 						priorPendingChildErr, tableIteratorDeferredCleanupError{},
 					)
 					completedAttemptErr := cleanupAttemptErr
-					composedChild := tableIteratorHasComposedCloseDiagnostics(it.inner)
-					// The previous pending snapshot describes an unsuccessful
-					// attempt, not completed history. Reconcile it regardless of
-					// whether the immediate child is itself a composed owner:
-					// transparent validators/deferred wrappers can make a direct
-					// leaf appear at this boundary. Preserve only diagnostics
-					// returned by the completing attempt below.
-					it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
+					if tableIteratorHasComposedCloseDiagnostics(it.inner) {
+						// Composed owners separate retryable attempt state from
+						// durable completed Close history. Reconcile the former,
+						// then preserve the latter after the retry completes.
+						priorDiagnostic = priorPendingAttemptDiagnostic
+						completedChildDiagnostic := removeTableIteratorCloseCause(
+							tableIteratorPendingCloseDiagnostic(it.inner), priorPendingAttemptDiagnostic,
+						)
+						it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
+						it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
+					} else {
+						// A direct leaf has no internal history cache. Its prior
+						// pending Close result is attempt-local and is replaced by
+						// the diagnostic returned by this completing attempt.
+						it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
+					}
 					completedAttemptErr = removeTableIteratorCloseCause(completedAttemptErr, priorDiagnostic)
-					// A composed child owns its retry history. Once it completes,
-					// retain only the diagnostic from this completing attempt;
-					// replaying priorDiagnostic here would resurrect stale refund
-					// failures or cleanup-state probe panics after recovery.
 					it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAttemptErr)
 					it.inner = nil
 					it.descendantNextCloseHandoffPublished = false
