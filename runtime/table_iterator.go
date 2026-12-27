@@ -1154,7 +1154,7 @@ func tableIteratorPendingCloseAttemptDiagnostic(iterator TableRowIterator) error
 	case *validatingTableIterator:
 		return appendTableIteratorCloseError(
 			appendTableIteratorCloseError(
-				tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it.inner),
+				tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it),
 				it.indexReleaseErr,
 			),
 			appendTableIteratorCloseError(
@@ -1163,12 +1163,12 @@ func tableIteratorPendingCloseAttemptDiagnostic(iterator TableRowIterator) error
 			),
 		)
 	case *filterThenProjectDistinctTableIterator:
-		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it.inner), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
+		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 	case *filterProjectDistinctTableIterator:
-		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it.inner), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
+		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 	case *localGroupStreamingIterator:
 		return appendTableIteratorCloseError(
-			appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it.inner), it.reservationReleaseErr),
+			appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it), it.reservationReleaseErr),
 			tableIteratorPendingCloseAttemptDiagnostic(it.inner),
 		)
 	case *streamJoinIterator:
@@ -1177,37 +1177,37 @@ func tableIteratorPendingCloseAttemptDiagnostic(iterator TableRowIterator) error
 		// that history alongside a retryable child/refund failure; subtract the
 		// completed left-child snapshot before exposing the attempt channel.
 		return appendTableIteratorCloseError(
-			tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it.left),
+			tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it),
 			tableIteratorPendingCloseAttemptDiagnostic(it.left),
 		)
 	case *filterTableIterator:
-		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it.inner), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
+		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 	case *projectFilterTableIterator:
-		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it.inner), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
+		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 	case *filterProjectTableIterator:
-		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it.inner), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
+		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 	case *fusedFilterTableIterator:
-		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it.inner), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
+		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 	case *distinctTableIterator:
 		return appendTableIteratorCloseError(
-			appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it.inner), it.resourceReleaseErr),
+			appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it), it.resourceReleaseErr),
 			tableIteratorPendingCloseAttemptDiagnostic(it.inner),
 		)
 	case *projectDistinctTableIterator:
 		return appendTableIteratorCloseError(
-			appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it.inner), it.distinct.resourceReleaseErr),
+			appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it), it.distinct.resourceReleaseErr),
 			tableIteratorPendingCloseAttemptDiagnostic(it.inner),
 		)
 	case *windowTableIterator:
-		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it.inner), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
+		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 	case *transformTableIterator:
-		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it.inner), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
+		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 	case *lastNTableIterator:
-		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it.inner), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
+		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 	case *deferredTableIterator:
 		return tableIteratorPendingCloseAttemptDiagnostic(it.inner)
 	case *transformColumnsTableIterator:
-		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it.inner), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
+		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 	case *expandListColumnIterator:
 		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.closeRetryErr, it.inner), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 	case *expandTableColumnIterator:
@@ -1221,15 +1221,18 @@ func tableIteratorPendingCloseAttemptDiagnostic(iterator TableRowIterator) error
 	case *tableViewIterator:
 		return tableIteratorPendingCloseAttemptDiagnostic(it.inner)
 	case *conditionTableIterator:
-		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it.inner), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
+		return appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it), tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 	case *renameTableRowsIterator:
 		return tableIteratorPendingCloseAttemptDiagnostic(it.inner)
 	case *demoteHeadersIterator:
 		return tableIteratorPendingCloseAttemptDiagnostic(it.inner)
 	case *groupLazyIterator:
 		completed := appendTableIteratorCloseError(
-			tableIteratorCompletedCloseDiagnostic(it.sourceIterator),
-			tableIteratorCompletedCloseDiagnostic(it.inner),
+			it.closeErr,
+			appendTableIteratorCloseError(
+				tableIteratorCompletedCloseDiagnostic(it.sourceIterator),
+				tableIteratorCompletedCloseDiagnostic(it.inner),
+			),
 		)
 		return appendTableIteratorCloseError(
 			tableIteratorPendingAttemptExcludingDiagnostic(it.pendingChildErr, completed),
