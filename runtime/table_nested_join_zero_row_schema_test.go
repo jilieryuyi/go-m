@@ -428,8 +428,28 @@ func TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes(t *testing.
 		t.Fatalf("NestedJoin matches declared-type check: %v; nested columns=%+v", typeErr, nestedValue.table.Columns())
 	}
 	if !matches {
-		t.Fatalf("NestedJoin matches payload does not conform: declared=%+v actual=%+v rows=%+v",
-			joinedColumns[1].Type, nestedValue.table.Columns(), nestedValue.table.Rows())
+		actualColumns := nestedValue.table.Columns()
+		typeDetails := make([]string, 0, len(joinedColumns[1].Type.Row.Fields))
+		for _, expectedField := range joinedColumns[1].Type.Row.Fields {
+			actualIndex := tableColumnIndex(actualColumns, expectedField.Name)
+			if actualIndex < 0 {
+				typeDetails = append(typeDetails, fmt.Sprintf("%s: missing (optional=%v expected=%s)", expectedField.Name, expectedField.Optional, expectedField.Type.String()))
+				continue
+			}
+			actualColumn := actualColumns[actualIndex]
+			actualType := semanticTypeFromName(actualColumn.TypeName)
+			if actualColumn.Type != nil { actualType = *actualColumn.Type }
+			typeDetails = append(typeDetails, fmt.Sprintf("%s: actual=%s optional=%v assignable=%v expected=%s optional=%v",
+				expectedField.Name, actualType.String(), actualColumn.Optional,
+				semantic.IsAssignable(actualType, expectedField.Type), expectedField.Type.String(), expectedField.Optional))
+		}
+		rowDetails := make([]string, 0, len(nestedValue.table.rows))
+		for rowIndex, nestedRow := range nestedValue.table.rows {
+			rowMatches, rowErr := valueMatchesType(nestedRow, *joinedColumns[1].Type.Row, NewEvaluationContext())
+			rowDetails = append(rowDetails, fmt.Sprintf("row[%d] matches=%v err=%v value=%s", rowIndex, rowMatches, rowErr, nestedRow.String()))
+		}
+		t.Fatalf("NestedJoin matches payload does not conform: declared=%s open=%v actual=%+v fieldChecks=%v rowChecks=%v rows=%+v",
+			joinedColumns[1].Type.String(), joinedColumns[1].Type.Row.Open, actualColumns, typeDetails, rowDetails, nestedValue.table.Rows())
 	}
 	expanded, err := joined.ExpandTableColumn(NewEvaluationContext(), "matches",
 		[]string{"requiredNullable", "optionalText"}, nil)
