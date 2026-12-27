@@ -1375,10 +1375,12 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 			return
 		}
 		_ = it.Close()
+		// Keep the stable terminal channel limited to the probe/read failure.
+		// A completed probe Close diagnostic has its own durable closeErr
+		// channel; folding it into terminalErr makes validating parents treat
+		// the cleanup cause as part of the already-reported read failure and
+		// subtract it from later explicit Close results.
 		it.terminalErr = primaryErr
-		if it.closeErr != nil {
-			it.terminalErr = errors.Join(primaryErr, it.closeErr)
-		}
 		aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.closeCleanupErr)
 		// The source factory's permanent initialization error can cross both
 		// the materialization and Join Close boundaries. Collapse only a tree
