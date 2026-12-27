@@ -176,7 +176,7 @@ func TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation(t *testing.T
 		t.Fatalf("second context retained %d bytes after EOF, want 0", got)
 	}
 	if got := eofContext.BytesConsumed(); got != 0 {
-		t.Fatalf("EOF context retained %d iterator bytes after terminal cleanup, want 0", got)
+		t.Fatalf("EOF context retained %d iterator bytes after terminal cleanup, want 0; owners=%s; tokens=%s", got, p10802JoinDistinctReservationOwners(iterator), p10802JoinDistinctReservationSnapshotBalances(p10802JoinDistinctReservationSnapshots(iterator)))
 	}
 	if source.nextCalls != 3 || source.closeCalls != 1 {
 		t.Fatalf("source calls/closes=%d/%d, want 3/1", source.nextCalls, source.closeCalls)
@@ -392,7 +392,7 @@ func TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure(t *test
 		t.Fatalf("first Close: %v", err)
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("context retained %d bytes after Close; want all iterator reservations refunded", got)
+		t.Fatalf("context retained %d bytes after Close; want all iterator reservations refunded; owners=%s; tokens=%s", got, p10802JoinDistinctReservationOwners(iterator), p10802JoinDistinctReservationSnapshotBalances(p10802JoinDistinctReservationSnapshots(iterator)))
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("second Close: %v", err)
