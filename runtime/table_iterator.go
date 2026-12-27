@@ -1343,6 +1343,22 @@ func (it *validatingTableIterator) finish(err error) error {
 		// additional validator skip here would consume an unnecessary public
 		// Close and strand the retained source cleanup.
 		it.closeAttemptedFromNext = true
+		// A terminal Next failure still needs this validator's caller-visible
+			// handoff: the first explicit Close publishes the cleanup attempt
+			// made while Next unwound, and the following Close performs its retry.
+			// Cleanup-only EOF normally belongs to the fused owner; mirror its
+			// boundary only when a nested validator is the immediate fused child,
+			// because that nested validator has its own independent Close boundary.
+			publishOuterHandoff := !cleanupOnly
+			if cleanupOnly {
+				switch child := it.inner.(type) {
+				case *filterThenProjectDistinctTableIterator:
+					_, publishOuterHandoff = child.inner.(*validatingTableIterator)
+				case *filterProjectDistinctTableIterator:
+					_, publishOuterHandoff = child.inner.(*validatingTableIterator)
+				}
+			}
+			it.skipChildCloseOnce = publishOuterHandoff
 		if err != nil {
 			return joinTableIteratorCloseErrors(err, deferredErr)
 		}
@@ -2489,6 +2505,10 @@ func (it *validatingTableIterator) Close() error {
 		} else {
 			it.pendingChildErr = diagnostic
 		}
+		// This validator boundary and the LocalGroup semantic handoff describe
+		// the same Next-owned attempt. Consume only the LocalGroup marker here;
+		// do not enter the child chain until the next caller-issued Close.
+		consumeLocalGroupNextCloseHandoff(it.inner)
 	} else if it.skipChildCloseOnce {
 		it.skipChildCloseOnce = false
 		// This validator consumes only its own published handoff. Preserve
