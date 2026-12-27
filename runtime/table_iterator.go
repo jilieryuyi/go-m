@@ -877,16 +877,24 @@ func tableIteratorDeferredCleanupDiagnostic(iterator TableRowIterator) error {
 	}
 	switch it := iterator.(type) {
 	case *filterThenProjectDistinctTableIterator:
-		if it.skipChildCloseOnce {
-			if it.pendingChildErr != nil {
-				return it.pendingChildErr
+		if it.skipChildCloseOnce || hasLocalGroupNextCloseHandoff(it.inner) {
+			diagnostic := it.pendingChildErr
+			if hasLocalGroupNextCloseHandoff(it.inner) {
+				diagnostic = appendTableIteratorCloseError(diagnostic, tableIteratorPendingCloseDiagnostic(it.inner))
+			}
+			if diagnostic != nil {
+				return diagnostic
 			}
 			return tableIteratorDeferredCleanupError{}
 		}
 	case *filterProjectDistinctTableIterator:
-		if it.skipChildCloseOnce {
-			if it.pendingChildErr != nil {
-				return it.pendingChildErr
+		if it.skipChildCloseOnce || hasLocalGroupNextCloseHandoff(it.inner) {
+			diagnostic := it.pendingChildErr
+			if hasLocalGroupNextCloseHandoff(it.inner) {
+				diagnostic = appendTableIteratorCloseError(diagnostic, tableIteratorPendingCloseDiagnostic(it.inner))
+			}
+			if diagnostic != nil {
+				return diagnostic
 			}
 			return tableIteratorDeferredCleanupError{}
 		}
