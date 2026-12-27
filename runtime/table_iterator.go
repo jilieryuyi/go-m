@@ -1362,9 +1362,25 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 	}
 	switch it := iterator.(type) {
 	case *validatingTableIterator:
-		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
+		// A validator can cache a child Close handoff in closeErr while the
+		// child still owns retryable cleanup. That cache is not completed
+		// history until the attempt resolves. Exclude the live attempt channel
+		// here; independently completed descendant diagnostics remain visible
+		// through the recursive child snapshot below.
+		closeErr := removeTableIteratorRetryAttemptCause(
+			it.closeErr, tableIteratorPendingCloseAttemptDiagnostic(it),
+		)
+		closeErr = removeTableIteratorCleanupStateProbeError(closeErr)
+		return appendTableIteratorCloseError(closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
 	case *localGroupStreamingIterator:
-		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
+		// LocalGroup may publish a pending child handoff in closeErr while
+		// retaining the source. Do not promote that in-flight attempt into the
+		// completed channel observed by an ancestor on a later retry.
+		closeErr := removeTableIteratorRetryAttemptCause(
+			it.closeErr, tableIteratorPendingCloseAttemptDiagnostic(it),
+		)
+		closeErr = removeTableIteratorCleanupStateProbeError(closeErr)
+		return appendTableIteratorCloseError(closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
 	case *streamJoinIterator:
 		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.left))
 	case *filterThenProjectDistinctTableIterator:
