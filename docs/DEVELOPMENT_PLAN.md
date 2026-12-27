@@ -1,3 +1,19 @@
+#### P10-3956eb — preserve mixed probe terminal/Close causes through transparent filters
+
+- **Latest user-run full-suite result (2026-12-28):** still 245 failures; the same three diagnostics remain. This report was produced before the latest commits below.
+- **Root cause refinement — JoinGroup:** `completedCloseAlreadyPublished` compared the full Next aggregate against a completed-child snapshot. When that snapshot itself included both the stable probe-read cause and the independent Close cause, removing it from Next left nil and incorrectly set `completedCloseOnlyReportedToClose`. The classification now removes the stable terminal cause from Next first, then compares the remaining cleanup-only portion.
+- **Root cause refinement — transparent filter chain:** the JoinGroup fixture's immediate child is `*filterProjectTableIterator`, not one of the two fused Distinct wrappers previously recognized. The semantic-owner traversal now crosses Filter/Project wrappers and the validator uses that traversal generically before detaching the child.
+- **Root cause refinement — StreamJoin EOF:** the direct preflight cleanup path did not set `leftCloseAttemptedFromNext`, unlike the loadLeft EOF path. As a result, Close treated a completed Next-triggered probe diagnostic as already-consumed generic cleanup. The preflight now records the provenance, and Join Close retains that completed diagnostic when the attempt originated from Next.
+- [x] **Cause-aware classification:** compare the Next cleanup remainder after removing the stable read cause.
+- [x] **Semantic owner discovery:** traverse `filterProjectTableIterator`, `filterTableIterator`, and `projectFilterTableIterator` to recover LocalGroup diagnostics before detach.
+- [x] **StreamJoin EOF provenance:** mark the direct preflight as Next-triggered and preserve its completed Close diagnostic through explicit Close.
+- [ ] Re-run the JoinGroup mixed read/Close test, both StreamJoin completed-close tests, and FillUp regression test. Confirm error identity/counts and reservation bytes.
+- [ ] Run the full Go suite and gofmt after focused tests pass.
+- **Progress:** 4/5 checkpoints complete (80%). Production commits: `82f75220`, `91077c64`, `dc350b6e`, `a66f5490`.
+- **Validation:** no local Go checkout/test runner is available in this session. No Go test or gofmt pass is claimed. Latest user-provided suite remains failed (245 cases); CI ignored.
+
+---
+
 #### P10-3956ea — distinguish joined probe read/Close history and retain StreamJoin EOF diagnostics
 
 - **Latest user-run full-suite result (2026-12-28):** 245 failures. New retained diagnostics:
