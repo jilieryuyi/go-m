@@ -252,10 +252,6 @@ func (it *groupLazyIterator) Close() error {
 	it.closedResultErr = nil
 	if wasNextClose { clearTableIteratorCloseAttemptedFromNext(it.inner); clearTableIteratorCloseAttemptedFromNext(it.sourceIterator) }
 	firstAttempt := !it.closed
-	// A failed group-completion refund was already published by Next. If this
-	// Close retries that same token, its recovery is not a new direct-Close
-	// failure even when the source owner also detaches during this boundary.
-	groupCompletionRefundAtCloseStart := it.terminalReservationErrFromGroupCompletion
 	it.closed = true
 	// A child may own retryable resources even after the lazy Group has
 	// released its materialized-plan references. Keep that ownership handle
@@ -1415,6 +1411,10 @@ func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
 }
 
 func (it *localGroupStreamingIterator) Close() error {
+	// A failed group-completion refund was already published by Next. If this
+	// Close retries that same token, its recovery is not a new direct-Close
+	// failure even when the source owner also detaches during this boundary.
+	groupCompletionRefundAtCloseStart := it.terminalReservationErrFromGroupCompletion
 	wasCloseCallFromNext := it.closeCallFromNext
 	wasNextClose := it.closeAttemptedFromNext
 	it.reservationReleaseWasCloseCallFromNext = wasCloseCallFromNext
