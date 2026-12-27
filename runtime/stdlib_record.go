@@ -576,15 +576,31 @@ func recordFromTable(args []Value, context *EvaluationContext) (result Value, re
 	if context == nil {
 		context = NewEvaluationContext()
 	}
-	// Record.FromTable has a stricter row contract than a general table:
-	// both Name and Value must be present, even when the source table schema
-	// marks a column optional. A validating table iterator otherwise fills an
-	// omitted optional column with null before this converter can distinguish
-	// omission from an explicitly supplied null.
-	conversionTable := *table
-	conversionTable.columns = cloneTableColumns(table.columns)
-	conversionTable.columns[tableColumnIndex(conversionTable.columns, "Name")].Optional = false
-	conversionTable.columns[tableColumnIndex(conversionTable.columns, "Value")].Optional = false
+	// Record.FromTable requires both columns to be physically present in
+	// every source row. Validate the raw row before the generic table iterator
+	// can normalize sparse optional columns into explicit null values.
+	conversionTable, err := NewLazyTable(cloneTableColumns(table.columns), func() (TableRowIterator, error) {
+		var source TableRowIterator
+		if table.iteratorFactory == nil {
+			source = &sliceTableIterator{rows: table.rows}
+		} else {
+			var openErr error
+			source, openErr = invokeTableIteratorFactory(table.iteratorFactory)
+			if openErr != nil {
+				if source != nil {
+					openErr = joinTableIteratorCloseErrors(openErr, invokeTableIteratorClose(source))
+				}
+				return nil, openErr
+			}
+			if source == nil {
+				return nil, fmt.Errorf("Record.FromTable source iterator factory returned nil")
+			}
+		}
+		return &recordFromTableRequiredFieldsIterator{inner: source}, nil
+	})
+	if err != nil {
+		return Value{}, fmt.Errorf("Record.FromTable table: %w", err)
+	}
 	iterator, err := conversionTable.Iterate()
 	if err != nil {
 		return Value{}, fmt.Errorf("Record.FromTable iterator: %w", err)
@@ -691,6 +707,65 @@ func recordFromTable(args []Value, context *EvaluationContext) (result Value, re
 		published = true
 	}
 	return result, resultErr
+}
+
+// recordFromTableRequiredFieldsIterator checks field presence on the raw
+// source row, before validatingTableIterator can synthesize nulls for optional
+// schema columns. It deliberately inspects names only and never forces a lazy
+// Value thunk.
+type recordFromTableRequiredFieldsIterator struct {
+	inner TableRowIterator
+}
+
+func (it *recordFromTableRequiredFieldsIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	row, ok, err := invokeTableIteratorNext(it.inner, context)
+	if err != nil || !ok {
+		return row, ok, err
+	}
+	backing, valid := row.recordBackingValue()
+	if !valid {
+		return row, true, nil
+	}
+	foundName, foundValue := false, false
+	if backing.lazyFields != nil {
+		for _, field := range backing.lazyFields {
+			switch field.Name {
+			case "Name":
+				foundName = true
+			case "Value":
+				foundValue = true
+			}
+		}
+	} else {
+		for _, field := range backing.record {
+			switch field.Name {
+			case "Name":
+				foundName = true
+			case "Value":
+				foundValue = true
+			}
+		}
+	}
+	if !foundName {
+		return Value{}, false, fmt.Errorf("Record.FromTable source row is missing Name")
+	}
+	if !foundValue {
+		return Value{}, false, fmt.Errorf("Record.FromTable source row is missing Value")
+	}
+	return row, true, nil
+}
+
+func (it *recordFromTableRequiredFieldsIterator) Close() error {
+	if it == nil || it.inner == nil {
+		return nil
+	}
+	inner := it.inner
+	it.inner = nil
+	return invokeTableIteratorClose(inner)
+}
+
+func (it *recordFromTableRequiredFieldsIterator) tableIteratorCleanupPending() bool {
+	return it != nil && it.inner != nil && tableIteratorCleanupPending(it.inner)
 }
 
 // reserveRecordFieldStorage accounts for the retained field slot, map/index
