@@ -1,3 +1,11 @@
+# 2026-12-28 follow-up — report Expand stage schemas in reservation regressions
+
+- [x] **P10-3940e / Make the nested-list stage probe report concrete schemas and row shape** — The independent ExpandTable probe now logs the emitted row and complete output `TableColumn` metadata; both ExpandList reservation regressions log the resulting output schema before their first cursor read. This will distinguish a bad inferred output type from a bad row value when run on the exact committed HEAD.
+- [ ] **P10-3940f / Execute the updated focused tests on exact main HEAD** — Still required. The latest supplied line numbers correspond to an older checkout and do not include the committed stage probes, so they cannot establish whether ExpandTable passed.
+- **Diagnostic commit:** `8450dbca2ed62f6d57324f9b2ead18ebd9835073`.
+- **No production change or test pass is claimed.**
+
+---
 # 2026-12-28 follow-up — isolate NestedJoin and nested-list Expand type failures
 
 - [x] **P10-3940a / Inspect the reported NestedJoin optional/nullable failure boundary** — Confirmed the failing source line is the eager `Table.ExpandTableColumn` wrapper's `Materialize` error return. Added a pre-expansion assertion that extracts the `matches` payload and validates it against the published nested-table column type, printing the declared schema, actual nested columns, and rows on mismatch.
