@@ -1538,9 +1538,6 @@ func (it *localGroupStreamingIterator) Close() error {
 				childDiagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
 				childCleanupErr = errors.Join(childCleanupErr, it.pendingChildErr, childDiagnostic, stateErr, tableIteratorDeferredCleanupError{})
 			} else {
-				// The descendant completed its Next-owned Close, so cleanup is
-				// no longer pending. Its concrete Close failure is nevertheless a
-				// durable diagnostic and must be captured before detaching it.
 				// The descendant completed its Next-owned Close after an earlier
 				// retryable handoff. Its pending diagnostic can still contain the
 				// previous attempt's failure (including a transient cleanup-state
