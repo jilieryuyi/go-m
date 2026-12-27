@@ -4602,3 +4602,14 @@ P10-3888 one-shot reporting refinement:
 - Observer semantics audit: release callbacks run after both reservation and evaluation-context locks are released; failed and successful release attempts are observed, while already-released tokens do not emit duplicate callbacks. The target test now restores the package-level observer with `defer` around the third Close, so an unexpected panic cannot leak instrumentation into later tests. No production behavior or assertions changed.
 
 - Output-collector finding: the retry test's ownership-tree helper emitted several dozen token/state lines before the third-Close recovery summary, so the supplied 303-failure excerpt was truncated before the decisive trace. The helper now suppresses verbose tree logging only for `leaf-retry-*` labels while still collecting the same balance/reachable-token values; other tests keep their detailed logs. This makes the compact third-Close observer summary the first large diagnostic block. No assertions or production behavior changed.
+
+
+### P10-3909 — Preserve composed cleanup retry semantics through iterator adapters (2026-12-27)
+
+- [x] Trace the latest Join → Distinct → LocalGroup refund retry failure to the diagnostic-owner classifier: LocalGroup received the public `validatingTableIterator` adapter, but `tableIteratorHasComposedCloseDiagnostics` classified only the immediate concrete type.
+- [x] Make the classifier recurse through `validatingTableIterator` and the transparent `tableViewIterator` adapter so a wrapped composed operator remains the owner of its attempt-local cleanup diagnostics.
+- [x] Keep the change in the existing iterator implementation and reuse the existing Join/Distinct/Group retry regressions; no new test file and no assertion weakening.
+- [ ] Run `gofmt` and the focused `TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently`, `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`, and `TestJoinDistinctGroupCloseRetriesAllReservationRefunds` against exact main.
+- [ ] Run adjacent Join/Distinct/Group cleanup retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore all CI results.
+- Progress: 3/5 checkpoints (60%); implementation committed, local formatting and test execution pending. Do not claim test success until local output is supplied.
+- Implementation commits: `438f3c7be6ae038e39582690a358a730a2a92e1e`, `23f97504c8a2e7a509072fafe72b0bc62d4d2f5c`.
