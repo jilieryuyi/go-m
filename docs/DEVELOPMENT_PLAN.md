@@ -15115,3 +15115,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Root-cause diagnosis remains blocked: this test run cannot reveal whether the local source is behind, the test is running from another checkout/worktree, or a stale test binary/build path is involved. Do not interpret the 314 count as evidence for a particular ExpandTable state transition.
 - **Required local verification:** run `git rev-parse HEAD`, `git status --short`, and inspect the error format around `fieldsWithContextCommitCallbackResults` in the exact checkout used for `go test`. It must contain `hasSource=%t` and `hasNested=%t`. Then rerun the three focused tests with `-count=1`.
 - **Production change:** none. No evidence supports changing ExpandTable ownership or Null/record semantics. CI remains out of scope.
+
+
+### 2026-12-28 follow-up — revalidate EOF after nested Close
+
+- [x] The latest 314-failure report includes the expanded pre-Close snapshot and confirms the invalid state precisely: `pendingOuter` is Null (`outerState="nested EOF"`) while an accepted nested row and its owner remain present.
+- [x] Found a second state boundary not covered by the earlier guard: the nested iterator's EOF `Close` (including a cleanup retry) runs after the initial `!hasPendingNestedRow` check. The parent previously cleared its outer snapshot without checking whether that Close boundary had published/committed a final row.
+- [x] Added a second guard immediately before ordinary EOF destruction, and a preservation/error boundary before clearing the snapshot after a Close failure. A row accepted during Close now keeps the outer snapshot and is materialized on the next loop/Next demand.
+- [x] Changed the existing regression fixture in `runtime/table_expand_table_column_test.go` to publish the accepted row from `Close` rather than from `Next`, covering the newly identified check-to-cleanup window without concurrent access to a cursor.
+- **Commits:** production `16f7c6b3a7c11d6749439b38b141019d19fc7f0f`; regression `5a9999a0b4084b417b0b784b4853b1515d7c4d8e`.
+- [ ] **P10-39444 / Validate nested Close publication boundary.** Run the focused EOF regression and the three reported NestedJoin/NestedTableList failures on the latest main. If the same state recurs, capture whether the row is published during `Close` or during a later cleanup retry and trace that exact owner transition.
+- **Validation:** No local Go test or gofmt execution is available in this GitHub editing session. CI ignored; no passing-test claim.
