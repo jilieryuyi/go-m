@@ -879,6 +879,9 @@ func TestLocalGroupRecoveredRefundRemainsDiagnosticUntilSourceCleanupCompletes(t
 	if iterator.inner != source || iterator.retainedReservation != nil || reservation.Bytes() != 0 {
 		t.Fatal("second Close did not independently recover the reservation while retaining source ownership")
 	}
+	if !iterator.reservationSourceCloseHistoryRequired {
+		t.Fatal("source-coupled refund history was cleared while source cleanup remains pending")
+	}
 	if recovered := iterator.tableIteratorRecoveredReservationCloseDiagnostic(); !errors.Is(recovered, ErrTableRetainedResourceCleanup) {
 		t.Fatalf("parent recovery diagnostic=%v, want retained refund history while source remains attached", recovered)
 	}
