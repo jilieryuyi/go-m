@@ -1,3 +1,13 @@
+## Continuation checkpoint — 2026-12-27 (234-failure Group/Join cleanup report)
+
+- [x] Reconciled the latest supplied local test summary with the existing P10-3938 cleanup/retry work. The report states 234 failing tests and names `TestGroupJoinGroupCleanupKeepsPartialSuccessAcrossLevels` among the retained recent failures.
+- [ ] Trace the multi-level Group → Join → Group cleanup ownership path and identify which level's successfully completed cleanup is being lost or incorrectly replayed when another level remains pending.
+- [ ] Preserve partial success across levels: completed child owners must detach exactly once; still-pending owners must remain reachable for retry; permanent diagnostics must remain distinguishable from retryable attempt errors; reservation bytes must be refunded exactly once.
+- [ ] Add/adjust regression coverage in the existing Group/Join cleanup test file for this module; do not create a new test file unless the current test layout makes reuse genuinely impossible.
+- [ ] Re-run the named test and adjacent multi-level partial-cleanup/retry cases on the exact tested checkout, then package and full local test suites. Record the tested SHA and actual command output. Do not use CI results as acceptance evidence.
+- Status: failure name and aggregate count recorded; the complete assertion/error output and exact local checkout SHA are not present in this checkpoint, so no speculative source change or test-pass claim is made.
+- Progress: P10-3938 remains 7/8 (88%); multi-level partial-success diagnosis and exact-head validation are open.
+
 ## Continuation checkpoint — 2026-12-27 (compile fix: diagnostic field scope)
 
 - [x] Fixed the compile error reported at `table_group_lazy.go:420`: the completed-child diagnostic append had been placed in `groupLazyIterator.Close`, which does not own that field.
