@@ -5723,3 +5723,15 @@ P10-3888 one-shot reporting refinement:
 - [ ] Use the new Join failure-state dump to remove only the stale attempt/probe diagnostic from its actual caching owner, preserving the completed retry diagnostic.
 - Status: one narrowly scoped production correction committed; Join change is diagnostic-only. P10-3938 remains 7/8 (88%) pending regression verification and Join reconciliation.
 - Validation: GitHub source inspection only; no gofmt, compiler, Go tests, race, or vet ran. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3938: completed Group refund must not become source-coupled
+
+- [x] Re-read the new failure sequence and Close ordering. The first explicit Close after a Next-published completed-group refund can fail its token refund while the source is still attached. The post-refund classifier then incorrectly set both `reservationRecoveryDiagnosticRequired` and `reservationSourceCloseHistoryRequired` solely because `it.inner != nil`.
+- [x] Root cause: this classifier did not exclude `groupCompletionRefundAtCloseStart`. The later cleanup branch intentionally avoids clearing the generic marker for this provenance, so after the repaired token is released the old `group completed reservation release` and `group retained reservation release` history is replayed as a direct Close error.
+- [x] Guarded source-coupled classification with `!groupCompletionRefundAtCloseStart`. Next-published completed-group refunds remain in parent-reconciliation history even when an explicit retry fails while the source is attached. Independent refunds discovered by Close retain existing source-coupled behavior.
+- [x] Strengthened both existing streaming refund regressions to assert that completed-group recovery never arms the generic/source-coupled markers, including the failed first Close retry case.
+- [ ] Run both LocalGroup regressions on the current main HEAD. The supplied Join failure text still uses the old assertion message and omits the recursive state dump committed in `5aa39bc`; synchronize the test checkout to current main before collecting that diagnostic.
+- [ ] Use the Join recursive state dump to identify and reconcile the exact stale diagnostic owner without changing global contextual-error filtering.
+- Status: precise production classification fix and assertions committed; runtime verification pending. P10-3938 remains 7/8 (88%).
+- Validation: source-level inspection only; no gofmt, compiler, Go tests, race, or vet ran. CI ignored; no pass claimed.
