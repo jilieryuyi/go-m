@@ -156,7 +156,10 @@ func TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce(t *testing.T) {
 	}
 	t.Logf("terminal iterator diagnostics: type=%T completed=%v pending=%v stable-terminal=%v", iterator, tableIteratorCompletedCloseDiagnostic(iterator), tableIteratorPendingCloseAttemptDiagnostic(iterator), tableIteratorStableTerminalError(iterator))
 	if validator, ok := iterator.(*validatingTableIterator); ok {
-		t.Logf("outer validator diagnostics: child=%T terminal=%v close=%v pending-child=%v completed-child=%v", validator.inner, validator.terminalErr, validator.closeErr, validator.pendingChildErr, tableIteratorCompletedCloseDiagnostic(validator.inner))
+		t.Logf("outer validator diagnostics: child=%T terminal=%v close=%v pending-child=%v completed-child=%v terminal-reported=%t close-only-reported=%t", validator.inner, validator.terminalErr, validator.closeErr, validator.pendingChildErr, tableIteratorCompletedCloseDiagnostic(validator.inner), validator.terminalErrReportedToClose, validator.completedCloseOnlyReportedToClose)
+		if join, ok := validator.inner.(*streamJoinIterator); ok {
+			t.Logf("Join before explicit Close: terminal=%v terminal-result=%v terminal-reported=%t close=%v pending-child=%v completed-left=%v left=%T left-close-complete=%t closed-result=%v", join.terminalErr, join.terminalResultErr, join.terminalErrReportedToClose, join.closeErr, join.pendingChildErr, tableIteratorCompletedCloseDiagnostic(join.left), join.left, join.leftCloseComplete, join.closedResultErr)
+		}
 	}
 	if closeErr := iterator.Close(); closeErr != nil {
 		t.Fatalf("Close after terminal failure=%v, want cleanup already completed", closeErr)
