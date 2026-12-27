@@ -497,8 +497,7 @@ func TestGroupFilterDistinctNestedCleanupSurvivesRepeatedFailures(t *testing.T) 
 				if !state.tableIteratorCleanupPending() {
 					t.Fatalf("cleanup ownership lost after failed attempt %d", attempt)
 				}
-				if source.calls != attempt {
-					t.Fatalf("source Close calls after attempt %d = %d", attempt, source.calls)
+				if source.calls != attempt {					t.Fatalf("source Close calls after attempt %d = %d", attempt, source.calls)
 				}
 			}
 
@@ -997,8 +996,7 @@ func TestGroupLazySourceCloseRetryDiagnosticSurvivesClosedNextAndRefreshes(t *te
 	if ok || repeatedNextErr != firstNextErr {
 		t.Fatalf("repeated closed Next() = (ok=%v, err=%v), want stable cached error %v", ok, repeatedNextErr, firstNextErr)
 	}
-	if source.calls != 1 {
-		t.Fatalf("source Close calls from closed Next = %d, want 1", source.calls)
+	if source.calls != 1 {		t.Fatalf("source Close calls from closed Next = %d, want 1", source.calls)
 	}
 
 	if err := iterator.Close(); err != nil {
@@ -1013,5 +1011,55 @@ func TestGroupLazySourceCloseRetryDiagnosticSurvivesClosedNextAndRefreshes(t *te
 	_, ok, finalNextErr := iterator.Next(closedContext)
 	if ok || !errors.Is(finalNextErr, context.Canceled) || errors.Is(finalNextErr, cleanupErr) {
 		t.Fatalf("closed Next after successful retry = (ok=%v, err=%v), want caller cancellation without stale cleanup error", ok, finalNextErr)
+	}
+}
+
+// A recovered refund from an explicit Close is replayed on the successful
+// retry boundary once, then remains available only through parent diagnostics.
+func TestLocalGroupExplicitCloseRefundRecoveryIsReportedOnce(t *testing.T) {
+	cleanupErr := errors.New("LocalGroup child cleanup pending during refund recovery")
+	child := &groupSiblingRetryCloseIterator{cause: cleanupErr}
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(32); err != nil {
+		t.Fatalf("reserve retained checkpoint: %v", err)
+	}
+	if !ctx.releaseBytes(32) {
+		t.Fatal("failed to inject retained reservation refund fault")
+	}
+	iterator := &localGroupStreamingIterator{
+		inner: child,
+		resourceContext: ctx,
+		retainedReservation: reservation,
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, cleanupErr) || !errors.Is(firstErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first Close=%v, want child and reservation failures", firstErr)
+	}
+	if iterator.inner != child || iterator.retainedReservation != reservation {
+		t.Fatal("first Close lost independently retryable child or reservation ownership")
+	}
+	if err := ctx.consumeBytes(32); err != nil {
+		t.Fatalf("restore reservation ledger: %v", err)
+	}
+
+	secondErr := iterator.Close()
+	if !errors.Is(secondErr, ErrTableRetainedResourceCleanup) || errors.Is(secondErr, cleanupErr) {
+		t.Fatalf("recovery Close=%v, want only the recovered refund classification", secondErr)
+	}
+	if iterator.inner != nil || iterator.retainedReservation != nil {
+		t.Fatal("successful retry retained child or reservation ownership")
+	}
+	if recovered := iterator.tableIteratorRecoveredReservationCloseDiagnostic(); !errors.Is(recovered, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("parent recovery diagnostic=%v, want retained refund history", recovered)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("third Close=%v, want idempotent success without replaying recovered refund", err)
+	}
+	if child.calls != 2 || reservation.Bytes() != 0 || ctx.BytesConsumed() != 0 {
+		t.Fatalf("final cleanup state: child calls=%d reservation bytes=%d context bytes=%d, want 2/0/0",
+			child.calls, reservation.Bytes(), ctx.BytesConsumed())
 	}
 }
