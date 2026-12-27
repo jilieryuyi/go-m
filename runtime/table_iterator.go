@@ -429,7 +429,12 @@ func containsEquivalentIteratorCloseError(current, candidate error) bool {
 	if current == nil || candidate == nil {
 		return false
 	}
-	if errors.Is(current, candidate) || errors.Is(candidate, current) {
+	// errors.Is alone is too broad for contextual cleanup diagnostics:
+	// two independent steps may both wrap ErrTableRetainedResourceCleanup.
+	// Compare their leaf diagnostic identity instead, which still deduplicates
+	// fresh wrappers around the same underlying failure without collapsing
+	// different contextual multi-errors that share only a classification.
+	if sameTableIteratorCloseCauses(current, candidate) {
 		return true
 	}
 	if many, ok := current.(interface{ Unwrap() []error }); ok {
