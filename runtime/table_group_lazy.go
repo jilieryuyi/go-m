@@ -271,14 +271,11 @@ func (it *groupLazyIterator) Close() error {
 					tableIteratorDeferredCleanupError{},
 				)
 			}
+			// A failure from a child that still owns cleanup is attempt-local.
+			// pendingChildErr carries the retry handoff; copying the same
+			// failure into closeErr would make a successful retry report it
+			// forever. Completed diagnostics are handled after ownership ends.
 			it.pendingChildErr = childCleanupErr
-			// A direct leaf has no wrapper layer that can reconcile its
-			// attempt history. Persist concrete Close failures as they occur;
-			// pendingChildErr is only the latest handoff snapshot and is
-			// replaced on every retry.
-			if !tableIteratorHasComposedCloseDiagnostics(it.inner) {
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, childCloseErr)
-			}
 		} else {
 			// This attempt completed ownership transfer, but an earlier
 			// pending attempt may already have published a distinct error.
@@ -307,13 +304,11 @@ func (it *groupLazyIterator) Close() error {
 				// history when this composed child finally completes its retry.
 				it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
 			}
-			if !composedChild {
-				// A direct leaf has no internal retry owner to reconcile its
-				// failed attempt, so retain that history at this boundary.
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
-			}
-			// A composed child reconciles its own failed attempts. Once cleanup
-			// completes, retain only the diagnostic from this completing attempt.
+			// Failed attempts are retry state, not completed cleanup history,
+			// for both direct leaves and composed children. Once ownership ends,
+			// retain only a distinct diagnostic returned by this completing
+			// attempt; never replay the previous pending handoff.
+			_ = composedChild
 			it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAttemptErr)
 			it.pendingChildErr = nil
 			it.inner = nil
