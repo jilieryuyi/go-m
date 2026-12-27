@@ -1,3 +1,15 @@
+## 2026-12-28 — P10-39440–39443: close the full stale-EOF cleanup scope
+
+- Revisited the three reported failures, which shared the exact contradictory snapshot: `outerState="nested EOF"` together with `nestedState="nested row accepted"`, while the retained outer value was Null.
+- The previous guard in `runtime/table_expand_table_column.go` protected only the nested iterator Close call. The outer-owner refund, `pendingOuter = NullValue()`, source-owner refund, and outer-loop `continue` remained outside the guard and still ran after the accepted-row condition was detected.
+- Moved the entire empty-nested-EOF transition under `else if !it.hasPendingNestedRow`. When a nested row is already pending, EOF cleanup is skipped and the normal output path materializes that accepted row against its retained outer snapshot.
+- Kept the deterministic regression in the existing `runtime/table_expand_table_column_test.go`: `TestExpandTableColumnPreservesAcceptedNestedRowWhenEOFBecomesStale`.
+- Commits: `e3705ccbbc2984ccac9693714fd4306999ac5535` (initial scope edit), `4afa2f21e8b18db1437486d708c9a8edf811ace6` (completed brace/scope correction), `b77048adf92bca52430794dcd3f90d9c7dde1f88` (development plan).
+- Current source has been fetched again from `main`; the EOF cleanup now closes inside the `else if` block. Iterator contract remains single-consumer; this fix does not add concurrency guarantees.
+- **Validation pending:** this editing session cannot run `gofmt` or Go tests. Run the four focused ExpandTable regressions and then `go test ./... -json -timeout=300s` locally. No test pass is claimed. CI ignored.
+
+---
+
 ## 2026-12-28 — P10-39410: add ExpandTable outer-row kind diagnostic
 
 - Static inspection confirmed the failing boundary is `pendingOuter.fieldsWithContextCommitCallbackResults(ctx)` after the nested iterator yields a row. The outer row is saved directly from the outer iterator before the nested cursor is opened.
