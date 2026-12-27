@@ -2496,8 +2496,13 @@ func (it *validatingTableIterator) Close() error {
 	var fusedCleanupOnlyEOF bool
 	switch child := it.inner.(type) {
 	case *filterThenProjectDistinctTableIterator:
-		var cleanupOnly joinCleanupOnlyError
-		fusedCleanupOnlyEOF = errors.As(child.pendingChildErr, &cleanupOnly) &&
+		// The fused owner stores the cleanup diagnostic itself in
+		// pendingChildErr; joinCleanupOnlyError wraps the value returned by
+		// Next and is not necessarily retained in this field. Detect the
+		// retained deferred-cleanup marker so both concrete Close failures
+		// and nil-but-pending descendants take the immediate EOF retry path.
+		var deferredCleanup tableIteratorDeferredCleanupError
+		fusedCleanupOnlyEOF = errors.As(child.pendingChildErr, &deferredCleanup) &&
 			child.skipChildCloseOnce
 		if fusedCleanupOnlyEOF {
 			child.skipChildCloseOnce = false
@@ -2506,8 +2511,13 @@ func (it *validatingTableIterator) Close() error {
 		}
 		fusedCloseHandoff = fusedCleanupOnlyEOF || child.skipChildCloseOnce
 	case *filterProjectDistinctTableIterator:
-		var cleanupOnly joinCleanupOnlyError
-		fusedCleanupOnlyEOF = errors.As(child.pendingChildErr, &cleanupOnly) &&
+		// The fused owner stores the cleanup diagnostic itself in
+		// pendingChildErr; joinCleanupOnlyError wraps the value returned by
+		// Next and is not necessarily retained in this field. Detect the
+		// retained deferred-cleanup marker so both concrete Close failures
+		// and nil-but-pending descendants take the immediate EOF retry path.
+		var deferredCleanup tableIteratorDeferredCleanupError
+		fusedCleanupOnlyEOF = errors.As(child.pendingChildErr, &deferredCleanup) &&
 			child.skipChildCloseOnce
 		if fusedCleanupOnlyEOF {
 			child.skipChildCloseOnce = false
