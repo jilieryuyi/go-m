@@ -5362,3 +5362,8 @@ The existing context-filtered observer now records successful Reserve, Detach, a
 ## 2026-12-27 — partial reservation lifecycle visibility
 
 Added diagnostic events for ReleaseBytes and DetachBytes so partial budget mutations are visible alongside Reserve, Detach and Release. User-provided Join trace confirms the 128-byte left-validator index token did successfully release; it is not the remaining 128-byte balance. Their trace lacks operation labels and therefore predates the latest operation-labelled source. Awaiting focused rerun on current main. No iterator behavior changed; no tests/gofmt run here; CI ignored. P10-3938 remains 7/8 (88%). Commit: `02f00eedee4f9566f65c31464b4ba36e39f131e6`.
+
+
+## 2026-12-27 — reservation transfer diagnostics
+
+Added context-scoped `transfer-out` and `transfer-in` observations for successful retained-token transfers, plus `reserve-via-transfer` for same-context growth. Token identity and source/destination budget boundaries are captured, completing visibility for token Reserve, partial/full Release, partial/full Detach, and single-token transfer paths. The 128-byte Join index token is already proven refunded by the supplied trace; next run must identify the separate remaining charge. No iterator behavior changed; no tests/gofmt run here; CI ignored. P10-3938 remains 7/8 (88%). Commit: `59624c5866058e291208c2878906acd91fea313f`.
