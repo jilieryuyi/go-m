@@ -16608,3 +16608,10 @@ P10-3888 one-shot reporting refinement:
 - [ ] **Exact-HEAD tests required:** rerun P10-2327, P10-2361, and `TestJoinGroupPipelinePreservesProbeAndCleanupErrors`; then `go test ./runtime -count=1` and `go test ./... -json -timeout=300s`. Verify P10-2327 retry Close=nil with source Next=1/Close=2; P10-2361 calls Close=2/probe=2 and only retry diagnostic on second Close; JoinGroup retains both probe and cleanup errors. CI ignored.
 - **Progress:** P10-2327 targeted production reconciliation 2/2 committed; acceptance remains pending. P10-2361 targeted duplicate-probe correction 2/2 committed; acceptance remains pending. No new test files.
 
+
+#### JoinGroup probe/cleanup error trace refinement (2026-12-28)
+
+- [x] Replaced the oversized `%#v` ownership dump in `TestJoinGroupPipelinePreservesProbeAndCleanupErrors` with compact per-layer snapshots for the public validator, fused Filter/Project/Distinct, LocalGroup, and stream Join. The test now also logs the explicit Close result and probe lifecycle before asserting the cached cleanup cause.
+- [ ] JoinGroup production correction remains open: the latest user-provided test output was truncated at the pre-Close ownership snapshot, so the exact failing explicit-Close result and post-Close owner channels are not yet available. Use the new compact trace on the next targeted run before changing ownership reconciliation.
+- **Validation:** no Go test runner is available through the GitHub repository connection. Do not infer success from commits; run the three targeted regressions and runtime/full suite in the user's Go environment. CI remains ignored.
+
