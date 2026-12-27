@@ -1773,3 +1773,12 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - **Progress:** diagnostic instrumentation 4/4 complete; current-head reproduction 0/1; root-cause fixes 0/2; local verification 0/1. Production fix intentionally remains open until the current-main trace identifies the exact boundary.
 - **Current main at review:** `dbdee6ac55bb59d7e7b149df0858ac02e719d3ef`. Latest user report says 252 failures, but its log format does not match the checked-in diagnostic test revision. No test pass is claimed.
 - **Validation:** GitHub source inspection only; this session has no local checkout/runtime to run Go tests or gofmt. CI ignored.
+
+
+## 2026-12-28 — P10-3956: expose StreamJoin error identity handoff
+
+- [x] **P10-3956n / Trace StreamJoin initialization error identity at the public validator boundary.** Extended the existing `TestStreamJoinInitializationErrorIsStable` in `runtime/table_join_stream_test.go` to log the outer validating iterator's terminal/close/pending/cached result errors and, when directly wrapped, the inner StreamJoin's `initErr` and lifecycle fields after each Next attempt. The trace includes dynamic error types and pointer identities, so the first layer that substitutes the cached error is visible. No new test file and no assertion changes.
+- Commit: `75a8aac7dfb26a596efee70ba4415f9f8ecb1d9d`.
+- Static review of `localGroupStreamingIterator.Close`, `validatingTableIterator.Close`, `streamJoinIterator.Close`, and the completed/stable diagnostic accessors found several explicit history-preservation paths, but did not prove which state transition causes the user's observed nil Close or changed pointer. No production patch is justified until the new trace is run on this exact head.
+- **Progress:** existing Join/Filter trace 4/4 complete; StreamJoin boundary trace 1/1 complete; current-head reproduction 0/1; root-cause fixes 0/2; local verification 0/1. CI ignored.
+- **Current main at this update:** `75a8aac7dfb26a596efee70ba4415f9f8ecb1d9d`. Go tests and gofmt were not run in this GitHub-only environment; no pass is claimed.
