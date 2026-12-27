@@ -5065,3 +5065,6 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 - Added `completeGroupReservationRelease` to preserve the parent-facing recovered marker/history and clear pending terminal/retry state consistently; wired both final full-release and zero-byte incremental-release success paths to it.
 - Production commit: `6c6e2c66dfded9fc61cfea38a74ddf03ff242a63`.
 - No test files added; existing three regressions remain the acceptance set. No gofmt or Go tests executed in this integration; exact-HEAD verification pending, CI ignored. P10-3888: 3/5 checkpoints (60%).
+
+
+P10-3888 refinement: split completed-group refund recovery from full reservation release. Successful `ReleaseBytes` now retires the recovered group's stale terminal diagnostic even if lookahead bytes keep the shared reservation alive; successful final Release additionally clears the token pointer. Production commit: `0b113e66bd7d63f405a20a432f22baeb6881a7b6`. Focused tests and gofmt still pending; no pass claimed.
