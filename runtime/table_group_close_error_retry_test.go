@@ -9,10 +9,10 @@ import (
 )
 
 type p1985RetryingCloseIterator struct {
-	calls int
-	failures int
-	cause error
-	callCauses []error
+	calls       int
+	failures    int
+	cause       error
+	callCauses  []error
 	pendingCalls int
 }
 
@@ -29,7 +29,9 @@ func (it *p1985RetryingCloseIterator) Close() error {
 	return nil
 }
 func (it *p1985RetryingCloseIterator) tableIteratorCleanupPending() bool {
-	if it.pendingCalls > 0 { return it.calls <= it.pendingCalls }
+	if it.pendingCalls > 0 {
+		return it.calls <= it.pendingCalls
+	}
 	return it.calls <= it.failures
 }
 
@@ -78,7 +80,6 @@ func TestGroupCloseRetainsEarlierDiagnosticWhenRetryCompletesWithError(t *testin
 		{
 			name: "local streaming",
 			iterator: &localGroupStreamingIterator{inner: &p1985RetryingCloseIterator{failures: 2, pendingCalls: 1, callCauses: []error{first, second}}},
-			inner: func() TableRowIterator { return nil },
 		},
 	}
 	for _, test := range cases {
@@ -92,7 +93,9 @@ func TestGroupCloseRetainsEarlierDiagnosticWhenRetryCompletesWithError(t *testin
 			}
 			switch iterator := test.iterator.(type) {
 			case *groupLazyIterator:
-				if iterator.inner != nil { t.Fatalf("completed retry retained child %T", iterator.inner) }
+				if iterator.inner != nil {
+					t.Fatalf("completed retry retained child %T", iterator.inner)
+				}
 			case *localGroupStreamingIterator:
 				if iterator.inner != nil { t.Fatalf("completed retry retained child %T", iterator.inner) }
 			}
