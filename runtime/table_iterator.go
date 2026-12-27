@@ -2247,7 +2247,9 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 			tableIteratorPendingCloseDiagnostic(group.inner),
 		)
 		if stableOperationAtFinish == nil {
-			stableOperationAtFinish = group.terminalErr
+			stableOperationAtFinish = removeTableIteratorCloseCause(
+				group.terminalErr, groupCleanupErr,
+			)
 		}
 		// LocalGroup.terminalErr may be a joined operation+Close result.
 		// Keep the operation cause out of the cleanup channel, but retain
@@ -2256,11 +2258,6 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		semanticCleanupAtFinish = removeTableIteratorCloseCause(
 			groupCleanupErr, stableOperationAtFinish,
 		)
-		if stableOperationAtFinish == nil {
-			stableOperationAtFinish = removeTableIteratorCloseCause(
-				group.terminalErr, groupCleanupErr,
-			)
-		}
 	}
 	if cleanupOnly && stableOperationAtFinish != nil {
 		// Preserve the semantic operation and concrete cleanup channels on
