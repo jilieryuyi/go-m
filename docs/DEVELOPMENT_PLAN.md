@@ -2066,4 +2066,5 @@ P10-3888 one-shot reporting refinement:
 - [x] Keep closed-Next reservation history when a current refund error or completed-group history still owns a diagnostic; continue filtering unrelated recovered refunds.
 - [x] Return source-coupled refund history on the retry boundary that also resolves a previously pending child cleanup, without replaying the resolved child error.
 - [ ] Run the three reported regressions, adjacent LocalGroup cleanup tests, gofmt, and full local Go tests. Ignore CI.
+- Static follow-up: verified the durable history marker, closed-Next retention predicate, non-deduplicating contextual join, and resolved-child retry condition on the committed source.
 - Progress: 3/4 checkpoints; code and plan committed, local verification pending. No test pass claimed.

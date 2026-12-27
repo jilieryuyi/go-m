@@ -1610,9 +1610,9 @@ func (it *localGroupStreamingIterator) Close() error {
 	} else if reservationRecoveredThisAttempt && sourceWasAttachedAtCloseStart &&
 		sourceRefundHistoryAtCloseStart && it.retainedReservation == nil &&
 		(it.inner != nil || priorPendingChildErr != nil) {
-		// When Source itself remains pending after this refund retry, report
-		// the recovered source-coupled history on this boundary. If Source
-		// completes in the same attempt, keep the refund parent-facing only.
+		// Report recovered source-coupled history when Source remains pending,
+		// or when this retry also resolves a child failure that was pending at
+		// the start of the boundary. Do not replay the resolved child cause.
 		recoveredSourceReservationErr = it.reservationReleaseHistoryErr
 	}
 	return joinTableIteratorCloseErrors(
