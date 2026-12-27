@@ -1,3 +1,11 @@
+### P10-3857 — Preserve nested Next-close provenance and isolate cleanup diagnostics (2026-12-27)
+
+- [x] Analyze the latest 268-failure report: nested validators can own a caller-visible retry boundary through `closeAttemptedFromNext` even when `skipChildCloseOnce` is false. Requiring the skip flag incorrectly collapses that independent owner boundary.
+- [x] Classify a nested cleanup handoff using actual close-attempt provenance plus a cleanup-only/deferred pending diagnostic, rather than the skip flag alone.
+- [x] When the outer validator publishes a fused handoff after a terminal source-Next failure, remove its already-reported stable `terminalErr` from the handoff diagnostic so Close reports the independent pending cleanup failure rather than replaying the read error.
+- [ ] Validate `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`, both `TestFusedDistinctEOFRetryReachesNestedValidatingSource` subtests, and the repeated EOF/non-EOF Close retry regressions.
+- [ ] Run gofmt, focused Go tests, Runtime package tests, and full `go test ./... -json -timeout=300s` locally. Ignore CI.
+- Progress: 3/5 checkpoints (60%). Narrow state/diagnostic correction committed; compile and test results remain unverified.
 ### P10-3856 — Consume the outer validator boundary after fused EOF retry (2026-12-27)
 
 - [x] Reconcile the latest 266-failure report with the exact `validatingTableIterator.Close` state transition. In the repeated EOF regression, the second explicit Close reaches `source.Close` (count 1 → 2) and returns its second concrete failure, but leaves the outer validator's `skipChildCloseOnce=true`.
