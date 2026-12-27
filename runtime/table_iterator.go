@@ -2449,7 +2449,7 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 	// Next cause; subtract that cause before joining at this validator boundary
 	// so the first terminal result does not duplicate the operation failure.
 	closeErr = removeTableIteratorCloseCause(closeErr, err)
-	result := joinTableIteratorCloseErrors(err, closeErr)
+	result = joinTableIteratorCloseErrors(err, closeErr)
 	if result != nil {
 		// Keep the exact first terminal result for repeated Next calls. Explicit
 		// Close starts a fresh cleanup attempt and invalidates this snapshot.
