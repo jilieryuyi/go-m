@@ -4698,3 +4698,16 @@ P10-3888 one-shot reporting refinement:
 - Progress: 4/6 checkpoints (67%); implementation committed, local formatting and tests pending. No test pass claimed.
 - Implementation commit: `18e7709f4641d4c008b3150d09b63a427d048aef`.
 - Related commits: `993bf6586e6b208487fdf11fb9f7b908ac55581c`, `9d4e06392b251e7807e6e5bbf9b5edd03f33b387`.
+
+
+### P10-3916 — Reconcile the prior pending snapshot at the shared child-close completion boundary (2026-12-27)
+
+- [x] Re-read the 289-failure report and inspect the exact recovery trace: all eight retained tokens release once with nil errors and the owner balance reaches zero; the residual errors are stale Close diagnostics.
+- [x] Trace both retry regressions through `closeTableIteratorOnceAttempt`, the common primitive used by Join and multiple iterator owners. Intermediate wrappers can cache the first pending Close/probe snapshot before the semantic child finally completes.
+- [x] Capture `tableIteratorPendingCloseDiagnostic(child)` before invoking Close, then remove that exact prior pending snapshot from parent permanent history when the child completes, in both nil-Close and completed-error branches.
+- [x] Remove the prior snapshot from the completing attempt result before promoting the result to durable history; retain independent diagnostics produced by the completing attempt and the existing recovered-reservation filtering.
+- [ ] Run gofmt and the three focused Join → Distinct → Group retry regressions against exact main.
+- [ ] Run adjacent Join/Distinct/Group cleanup tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`; ignore CI.
+- Progress: 4/6 checkpoints (67%); shared-boundary implementation committed, local formatting and tests pending. No test pass claimed.
+- Implementation commit: `d209a4f3ae82f4fadfb2aabe3126ae0420824b48`.
+- Related diagnostic ownership commits: `5e154706f5ff28c897f01e39374d3a990c8d1edc`, `18e7709f4641d4c008b3150d09b63a427d048aef`.
