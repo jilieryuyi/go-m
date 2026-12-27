@@ -1775,6 +1775,14 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run final-row refund, concurrent Source/refund, active-group refund, and completed-Equality regressions on exact main; then Runtime and full local suite. Ignore CI.
 - Progress: 3/4 checkpoints (75%); ownership semantics and stale field comment reconciled, local Go validation outstanding.
 
+#### P10-3872 — Preserve explicit-Close refund history without leaking Next-owned EOF recovery
+
+- [x] Reconcile the three reported failures: successful explicit Close retries must retain the historical refund classification when an earlier caller-issued Close itself failed to refund, including when child cleanup has since recovered.
+- [x] Track explicit-Close refund failure provenance separately from Next-owned EOF cleanup. Set the recovered direct-Close classification only for the explicit-Close failure path or an independent completed Equality diagnostic.
+- [x] Preserve the opposite contract: a refund first attempted/reported by Next and repaired by the first explicit Close returns nil when no independent durable Equality diagnostic exists; parent diagnostic hooks still retain reservation history.
+- [ ] Run the three reported regressions plus final-row Next-owned refund recovery and Equality-only retry tests on exact main; then Runtime and full local suite. Ignore CI.
+- Progress: 3/4 checkpoints (75%); provenance correction committed, local Go validation outstanding.
+
 ### P10-3871 — Separate completed-group refund history from explicit-Close retries (2026-12-27)
 
 - [x] Reclassified reservation failures by provenance instead of treating every retained-token refund as durable recovery history. Refunds first raised by explicit Close remain attempt-local; failures already published by clearActiveGroup are durable.
