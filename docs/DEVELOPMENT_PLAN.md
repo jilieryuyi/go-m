@@ -6856,3 +6856,12 @@ P10-3888 one-shot reporting refinement:
 - [x] When Join's terminal Next aggregate has already been reported, preserve the independently completed left-child Close diagnostic while retiring the aggregate. This keeps stable source Close history visible after a sibling reservation refund succeeds.
 - [ ] Re-run `TestGroupJoinGroupCleanupKeepsPartialSuccessAcrossLevels`, `TestGroupJoinGroupCleanupRetainsOwnershipAcrossRepeatedFailures`, and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`.
 - Status: diagnostic-channel fixes committed by static inspection; no local Go test execution available. P10-3938 remains 7/8 (88%).
+
+
+### 2026-12-27 follow-up — nested Equality retry ownership
+
+- [x] Added an attempt-only diagnostic accessor for nested table cursors owned by `valueEqualityState`. It deliberately excludes `cleanupErr`, which stores completed leaf diagnostics rather than retryable work.
+- [x] Included `streamJoinIterator`'s equality cursor attempts, `closeCleanupErr`, and `resourceCleanupErr` in Join's pending-attempt snapshot. Included `localGroupStreamingIterator.candidateEquality` cursor attempts in the Group snapshot. This lets each parent retire the exact failed attempt after a later successful retry instead of promoting it into durable history.
+- [x] Preserved `valueEqualityState.cleanupErr` when Join successfully releases and resets its pending Equality owner, including when the Join terminal aggregate has already been reported and retired.
+- [ ] Re-run `TestGroupJoinGroupCleanupKeepsPartialSuccessAcrossLevels`, `TestGroupJoinGroupCleanupRetainsOwnershipAcrossRepeatedFailures`, and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` against this commit set.
+- Status: nested Equality attempt/completed diagnostic channels corrected by static inspection; no local Go test execution available. P10-3938 remains 7/8 (88%).
