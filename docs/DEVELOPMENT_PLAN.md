@@ -7302,3 +7302,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] Revisit `TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations`, which reports the same generic mismatch at the first expanded row. Its manually constructed untyped schema is a separate reproducer and should help distinguish list iteration from nested-table schema validation.
 - [ ] Revisit `TestWindowFilterProjectPreservesSourceAndCloseErrorChain` independently; the new report does not include a result for that focused test.
 - Validation report received: `go test ./... -json -timeout=300s` exceeded 5m15s, exit 1; 89 failures were reported, including the three NestedJoin/Expand cases above. This is not a successful validation and the timeout must not be interpreted as a pass. No local Go test or gofmt execution was available during this change.
+
+# 2026-12-28 follow-up — expose the live ExpandTable cursor state
+
+- [x] **P10-3940j / Capture the ExpandTable probe row in both reservation regressions** — Completed in commit `20accb56865b3dab170a764597e4a4d15d2f19c8`.
+- [x] **P10-3940k / Report the live ExpandTable iterator state before cleanup** — The shared probe helper now records the validating wrapper's concrete inner iterator and, when present, the ExpandTable column/field mapping, pending source/nested-row flags, and nested/outer cursor types before Close mutates ownership state. Both nested-list reservation tests reuse this helper; no new test file. Commit: `d2247621bed90102ef523a5c1bcd75b5eda1c73b`.
+- [ ] **P10-3940i / Run focused tests at the updated HEAD and fix the first failing production boundary** — Still pending. Latest user baseline: 312 failing cases; the visible failures remain the NestedJoin optional/nullable expansion regression and two nested-list reservation regressions. The new diagnostic has not been executed locally in this GitHub editing session.
+- [ ] **P10-3940l / Apply and verify the narrow production correction** — Pending the concrete cursor-state evidence. Do not weaken `valueMatchesType`, erase `ErrTypeMismatch`, or alter reservation ownership speculatively.
+- **Latest diagnostic-only commit:** `d2247621bed90102ef523a5c1bcd75b5eda1c73b`.
+- **Production code unchanged; no Go test pass or gofmt run is claimed. CI results are intentionally ignored.**
