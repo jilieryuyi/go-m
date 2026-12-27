@@ -5301,3 +5301,13 @@ Expand → Unpivot → Combine now logs live reservation owner chains around eve
 - [ ] Fix the confirmed detach/refund transition, then run focused and full local Go tests.
 - Progress remains 7/8 (88%). No production behavior changed, no local Go/gofmt execution or pass claim; CI ignored.
 - Diagnostic commit: `d822daf99a8248dccab215ccf55b0a0a06696e8e`.
+
+
+## 2026-12-27 — P10-3938: expose opaque composition iterator nodes
+
+- [x] Extend `p10802CompositionReservationOwners` with an explicit `untrackedIterator` entry for iterator implementations not covered by its reservation-owner traversal. An empty owner list can no longer silently imply that every adapter in the chain was visited.
+- [x] Reconfirm current main contains the expanded Validator Close-state fields (`closed`, `skipChildCloseOnce`, `closeAttemptedFromNext`, `schemaReservationTransferRejected`, `indexOwner`). The supplied Join log still uses the pre-expansion format and therefore does not represent the current test source.
+- [ ] Re-run focused tests after syncing exact current main; inspect Join's Validator flags and any opaque composition iterator nodes before changing production cleanup behavior.
+- [ ] Attribute the remaining composition budget (1312 bytes at EOF, versus 96 retained schema bytes) to concrete owners, then implement and locally verify the production fix.
+- Progress remains 7/8 (88%); this is diagnostic progress only. No production behavior changed and no local Go test/gofmt execution is claimed. CI ignored.
+- Diagnostic commit: `9bf366983f47385c2e488f8dc61a568db2f6ed18`.
