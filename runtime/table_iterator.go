@@ -3089,7 +3089,7 @@ func (it *validatingTableIterator) Close() error {
 	}
 	it.pendingRowReleaseErr = nil
 	if err := it.releasePublishedRowReservation(); err != nil {
-		it.pendingRowReleaseErr = err
+		it.pendingRowReleaseErr = fmt.Errorf("Table iterator published row release: %w", err)
 	}
 	if it.pendingRowReservation != nil {
 		if err := it.pendingRowReservation.Release(); err != nil {
