@@ -1256,10 +1256,17 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// cleanup chain can detach its last owner. The public Next aggregate
 		// may already contain both the operation failure and this leaf Close
 		// error; explicit Close must still expose the cleanup cause separately.
+		stableOperationErr := tableIteratorStableTerminalError(it.inner)
+		// The child may already have published a joined Next result and then
+		// marked that aggregate as reported to its own Close channel. In that
+		// case its completed-Close accessor intentionally returns no duplicate,
+		// but LocalGroup still needs to split the independently reported Close
+		// leaf from the operation error it is caching. Derive that remainder
+		// from this exact Next result before the child is detached.
+		operationCloseErr := removeTableIteratorCloseCause(operationErr, stableOperationErr)
 		completedClose := tableIteratorCompletedCloseDiagnostic(it.inner)
-		completedClose = removeTableIteratorCloseCause(
-			completedClose, tableIteratorStableTerminalError(it.inner),
-		)
+		completedClose = removeTableIteratorCloseCause(completedClose, stableOperationErr)
+		completedClose = appendTableIteratorCloseError(completedClose, operationCloseErr)
 		it.completedChildCloseErr = appendTableIteratorCloseError(it.completedChildCloseErr, completedClose)
 		it.closeErr = appendTableIteratorCloseError(it.closeErr, completedClose)
 		// Publish the operation failure before cleanup starts. Nested cleanup
