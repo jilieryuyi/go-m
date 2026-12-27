@@ -1616,11 +1616,11 @@ func nestedJoinRowsRestoreOptionalAbsence(columns []TableColumn, rows []Value, c
 				restored[rowIndex] = row
 				continue
 			}
-			var err error
-			fields, err = row.FieldsWithContext(context)
-			if err != nil {
-				return nil, fmt.Errorf("Table.NestedJoin nested row %d fields: %w", rowIndex, err)
+			loadedFields, fieldErr := row.FieldsWithContext(context)
+			if fieldErr != nil {
+				return nil, fmt.Errorf("Table.NestedJoin nested row %d fields: %w", rowIndex, fieldErr)
 			}
+			fields = loadedFields
 		}
 		kept := make([]RecordField, 0, len(fields))
 		for _, field := range fields {
