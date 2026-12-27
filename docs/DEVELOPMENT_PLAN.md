@@ -1,3 +1,14 @@
+#### P10-3956cv — Reconcile repeated stale GroupLazy compile report
+
+- **Repeated user-run result:** the same compiler diagnostics were reported again at `runtime/table_iterator_test.go:2838`, claiming the GroupLazy test still references Join-only variables and fields.
+- **Current main verification:** fetched the current `main` version of `runtime/table_iterator_test.go` (content SHA `958e89c7fe0969dc62c77dd14fe2459a297af29f`). The reported line 2838 is now the ordinary repeated-Next assertion; the GroupLazy test contains no `Join build replay` log. The Join Build diagnostic remains correctly located in `TestJoinPermanentBuildInitializationFailureClosesAndReleasesState` at line 2891.
+- **Conclusion:** the repeated diagnostics do not match the current `main` source and therefore do not justify another source edit. The likely issue is a stale local checkout, an unpulled commit, or testing a different worktree/ref; this cannot be distinguished from the report alone.
+- **Required next check:** in the user's test worktree, run `git rev-parse HEAD`, `git status --short`, and `git show HEAD:runtime/table_iterator_test.go` around the GroupLazy test; ensure commit `f104ab0ff2e12a7e81944811154c3d6df43cdd31` (or a descendant containing it) is checked out, then rerun the exact test command.
+- **Validation status:** GitHub `main` source inspected; no Go compiler/test runner is available in this session. No test pass is claimed. CI ignored.
+- **Progress:** source-side compile defect remains corrected; the repeated report is currently classified as a source/ref mismatch pending the local revision identity.
+
+---
+
 #### P10-3956cu — Restore runtime test compilation after misplaced diagnostic
 
 - **Latest user-run result:** package compilation failed before tests ran. The compiler identified a Join-specific diagnostic accidentally inserted into `TestGroupLazyPermanentInitializationFailureClosesAndReleasesState`, where `firstErr`, `terminalResultErr`, and `closeCleanupErr` do not exist on `groupLazyIterator`.
