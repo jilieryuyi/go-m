@@ -1,3 +1,14 @@
+#### P10-2327 — failed focused retry trace (2026-12-28, user run)
+
+- [x] Received a fresh `go test ./... -json -timeout=300s` result: 245 failed tests; CI is explicitly excluded from evaluation.
+- [x] Parsed the supplied focused trace. The first Next has already called source Close once (`Next=1, Close=1`), and returns three distinct channels: source-read failure, generic deferred-cleanup marker, and the concrete pending-cleanup diagnostic.
+- [x] The trace confirms the ownership handoff survives the first explicit Close: root validator is closed with `fusedCloseHandoffPublished=true`; fused iterator still has `skipChildCloseOnce=true`; the deferred LocalGroup chain still reports `localGroupHandoff=true`; LocalGroup is closed but not done and still retains its pending diagnostic. This rules out the earlier hypothesis that the first public Close fully consumed the fused/LocalGroup handoff.
+- [ ] **Current blocker:** second explicit Close must advance the *same* retained LocalGroup source owner, perform exactly one additional source Close, and retire the attempt-local generic/deferred markers. The user-provided excerpt truncates immediately after the retry log prefix, before the retry result and post-retry owner-state lines; no exact failing return value or post-retry owner can be inferred safely from the excerpt.
+- [ ] Next code change is gated on the remainder of the same test output (from `after retry Close:` through the failure line), especially `P10-2327 retry root/fused/group`. Use it to distinguish: (a) retry not reaching LocalGroup, (b) LocalGroup retaining a stale pending marker after source Close succeeds, or (c) source Close returning a real second-attempt error. Do not weaken the Next/Close call-count or exactly-once error assertions.
+- **Progress:** source/test review and diagnostic instrumentation remain complete; runtime behavior is **still failing**. Focused retry acceptance 0/1; P10-2327 remains **in progress**. No production behavior change or test pass is claimed from this trace alone.
+
+---
+
 #### P10-2327 — latest-main retry-boundary diagnosis (2026-12-28)
 
 - [x] Reconciled the current branch: development remains directly on `main`; latest inspected HEAD is `0474d69e8fabfbf17b245a97cc62bd73561dc3ab`.
