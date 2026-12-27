@@ -888,3 +888,10 @@ P10-3865 progress: 4/5 (80%). Commit is on `main`; gofmt, focused tests, Runtime
 - The supplied active-group failure still expects the old cached historical diagnostic; current line 888 expects nil from a successfully recovered direct Close and separately checks the historical terminal diagnostic through closed Next.
 - The supplied final-row and explicit-Close failures also use the pre-instrumentation error messages. Current diagnostic assertions are at lines 968 and 1106 respectively, with Reservation Context/byte-count/aggregate-ledger values included.
 - Therefore the 260-failure report does not validate or falsify P10-3880. No production changes were made on the basis of this stale report. Need a fresh run against exact `main`; Go tests and gofmt remain unexecuted here. CI ignored.
+
+## 2026-12-27 — P10-3880 follow-up: repeated report still does not match main
+
+- Rechecked branch HEAD `7cb3193312ece5386dd9fa34df0befa2ee59f535` and the exact committed regression source.
+- The reported active-group assertion still expects the removed text `want cached historical refund diagnostic`; current main expects successful retry (nil) and separately asserts the post-close Next diagnostic.
+- The reported final-row and explicit-Close messages still omit the committed context/token/ledger diagnostics. Current main includes those diagnostics in the corresponding retry failure messages.
+- No production change is justified by this report because it is not evidence from the current committed test revision. Request the local HEAD and working-tree status, then rerun only after updating to origin/main. Go tests and gofmt remain unexecuted here; CI ignored.
