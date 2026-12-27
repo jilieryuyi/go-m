@@ -15494,3 +15494,11 @@ P10-3888 one-shot reporting refinement:
 - [x] **P10-3956e / Log the target iterator's diagnostic ownership tree at both Close boundaries.** The exact regression now logs the first Close error and the existing per-layer Close diagnostic trace, then logs the retry error and the post-retry trace. This distinguishes a missing leaf diagnostic from a still-attached reservation owner without changing production behavior or assertions.
 - [ ] **P10-3956f / Verify second-Close behavior and repair the confirmed owner boundary.** Obtain the focused test output from the current main revision; only modify production code after the retry trace identifies the layer retaining bytes or dropping the leaf error.
 - **Progress:** existing source-contract audit and diagnostic improvements complete; retry evidence/root-cause repair/validation remain open. No Go test, gofmt, race, or vet execution is available in this GitHub-only session; CI ignored.
+
+
+### 2026-12-28 follow-up — classify reported Join/Group terminal-history failures
+
+- [x] **P10-3956g / Classify the new retry result.** The supplied run reports first Close with one leaf Close call and zero owner bytes, followed by second Close returning nil with zero bytes. This isolates the reported failure to completed leaf-error history, not a remaining reservation balance.
+- [ ] **P10-3956h / Re-run the instrumented regression on current main before production edits.** The supplied output omits the current test's `err=%v` suffix and both per-layer diagnostic traces, so it does not appear to include commit `aa16f542`. Pull current main and capture the instrumented result before changing the close-history reconciliation logic.
+- [ ] **P10-3956i / Investigate stable Join initialization error identity.** The same run reports pointer identity changing on repeated Next for a permanent lazy-source factory error. Trace the result through streamJoinIterator and the outer validating wrapper; preserve the exact cached result rather than recreating equivalent wrappers.
+- **Validation:** user run remains failing (253 tests). No local Go tests/gofmt/race/vet available in this GitHub-only session; CI ignored.
