@@ -2504,7 +2504,7 @@ func (it *validatingTableIterator) Close() error {
 			consumeLocalGroupNextCloseHandoff(child.inner)
 			clearTableIteratorCloseAttemptedFromNext(child.inner)
 		}
-		fusedCloseHandoff = child.skipChildCloseOnce
+		fusedCloseHandoff = fusedCleanupOnlyEOF || child.skipChildCloseOnce
 	case *filterProjectDistinctTableIterator:
 		var cleanupOnly joinCleanupOnlyError
 		fusedCleanupOnlyEOF = errors.As(child.pendingChildErr, &cleanupOnly) &&
@@ -2514,7 +2514,7 @@ func (it *validatingTableIterator) Close() error {
 			consumeLocalGroupNextCloseHandoff(child.inner)
 			clearTableIteratorCloseAttemptedFromNext(child.inner)
 		}
-		fusedCloseHandoff = child.skipChildCloseOnce
+		fusedCloseHandoff = fusedCleanupOnlyEOF || child.skipChildCloseOnce
 	}
 	if !wasNextClose && !it.skipChildCloseOnce && (!fusedCloseHandoff || it.fusedCloseHandoffPublished) &&
 		(!hasLocalGroupNextCloseHandoff(it.inner) || (fusedCloseHandoff && it.fusedCloseHandoffPublished)) &&
