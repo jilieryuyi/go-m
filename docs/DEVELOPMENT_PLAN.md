@@ -1,3 +1,11 @@
+### P10-3899 — Keep recovered LocalGroup refunds attempt-local beside completed child diagnostics (2026-12-27)
+
+- [x] Trace the three reported failures to `reservationDirectCloseHistoryRequired` being set for every explicit-Close refund failure, including failures concurrent with a completed Equality/child diagnostic or a still-pending child owner.
+- [x] Restrict durable direct-Close refund history to a standalone refund failure: no prior completed cleanup diagnostic and no child cleanup still pending. Independent completed diagnostics remain stable; repaired sibling refunds are removed from direct Close results.
+- [x] Reuse the existing regressions for completed Equality diagnostics, partial Equality/reservation handoff, and retryable reservation errors beside a completed child diagnostic. No new test file and no weakened assertions.
+- [ ] Run those three regressions plus `TestGroupLocalCloseRetainsReservationAfterRefundFailure`, adjacent LocalGroup retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s` on the exact HEAD. Ignore CI.
+- Progress: 3/4 checkpoints (75%); production condition fix committed, exact-HEAD local Go validation pending. No test pass claimed.
+
 ### P10-3898 — Preserve independent contextual cleanup diagnostics (2026-12-27)
 
 - [x] Trace the missing completed-group diagnostic to cleanup aggregation: two contextual errors both wrapped the broad `ErrTableRetainedResourceCleanup` classification, and `containsEquivalentIteratorCloseError` used `errors.Is` to mistake them for the same failure.
