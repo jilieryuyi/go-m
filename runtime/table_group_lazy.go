@@ -1563,7 +1563,8 @@ func (it *localGroupStreamingIterator) Close() error {
 		it.groupBoundary = false
 		it.aggregationSubtable = nil
 		it.aggregationFields = nil
-		it.aggregationIndex = 0
+		// Preserve the completed aggregation cursor for observers of the
+		// terminal checkpoint. A subsequent group resets it in activateCandidate.
 		it.pendingAggregationValue = Value{}
 		it.hasPendingAggregationValue = false
 		it.completedResult = Value{}
