@@ -6702,3 +6702,17 @@ P10-3888 one-shot reporting refinement:
 - [ ] Once checkout identity is established, rerun the focused FillUp retry/budget tests, the existing FillUp pipeline retry tests, `go test ./runtime`, and the full local suite. CI remains ignored.
 - Status: source inspection and test-presence reconciliation complete; no speculative code change made. No test pass is claimed.
 - Progress: P10-3938 remains 7/8 (88%); exact-checkout validation remains the acceptance gate.
+
+
+## Continuation checkpoint — 2026-12-27 (229-failure report: FillUp + Join/Distinct/Group)
+
+- [x] Reconciled the supplied failures against current remote `main` (HEAD before this checkpoint: `e4c20b839f37cd7acd48c78f65bf39ddc2bcfbef`). All three named tests are present in the current tree, including the reverse-scratch test in the existing `runtime/table_fill_up_test.go`; no additional test file is needed.
+- [x] `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce`: the leaf Close diagnostic is correctly surfaced by terminal `Next`, but explicit outer `Close` replays the already-completed diagnostic. The required distinction is between stable closed-`Next` history and the result of a subsequent cleanup attempt; a completed one-shot leaf Close must not be invoked again or reported as unfinished cleanup.
+- [x] `TestTableFillUpReverseScratchBudgetTransfersOnRetry`: current `fillReverse` uses attempt-local `ctx.consumeBytes(scratchBytes)` / `releaseBytes`, while retained row/carry state uses `retainedByteReservation.Transfer(ctx)`. The observed source lifecycle (one row read, zero Close calls) shows buffering exits before the source Close boundary under the 300-byte context; trace the exact reservation/validator failure point before changing retry semantics. Preserve the row and never reread it on retry.
+- [x] `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`: current LocalGroup completed-history accessors and Join Close retry both preserve separate completed-vs-attempt channels. The supplied trace shows the first Close retains the leaf diagnostic and injected refund failures, but after restoring the aggregate ledger the second Close returns nil; the test requires the completed leaf diagnostic to remain visible while the refund attempt clears. Trace the exact LocalGroup -> validator -> Distinct -> Join completed diagnostic handoff at the retry boundary; do not preserve the repaired refund failure.
+- [ ] Fix the terminal-Next/explicit-Close distinction without dropping the stable completed diagnostic from parent diagnostic accessors.
+- [ ] Fix FillUp's reverse-scratch budget boundary so the source Close lifecycle is completed exactly once before a scratch-only retry failure is returned, while retaining the reverse buffer and transferring retained charges to the retry context.
+- [ ] Fix the Join/Distinct/Group completed leaf diagnostic handoff so retry returns the stable leaf cause and clears only the refunded reservation failures; retain all reservation handles until refunds succeed.
+- [ ] Add any focused assertions to existing module test files only. Run the three named tests, adjacent FillUp/Join/Distinct/Group retry tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`; ignore CI results.
+- Status: current-main code and test paths inspected; failure semantics narrowed to three independent ownership/reporting boundaries. No speculative runtime change made and no test pass claimed.
+- Progress: P10-3938 remains 7/8 (88%); the three regression gates above remain open.
