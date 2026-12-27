@@ -1303,3 +1303,10 @@ P10-3896 implementation follow-up:
 The Expand → Unpivot → Combine handoff regression now captures the nested owner chain and byte balances for both EvaluationContexts immediately before Close. The failure reports pre-Close and post-Close state. Existing EOF diagnostics capture the last pre-EOF owner chain; Join comparer-failure Close diagnostics capture pre-Close and post-Close token state.
 
 The latest supplied failure text does not contain these newer diagnostics (the Join failure is still post-Close-only; the composition Close failure has no owner snapshot), so it cannot identify a safe production fix. Re-run against current `main` HEAD before changing refund behavior. P10-3938 remains 7/8 (88%); production root cause and local verification are open. No local Go/gofmt execution; CI ignored.
+
+
+## 2026-12-27 — P10-3938: orphaned Join schema token identified
+
+The latest pre/post token balances narrow the Join leak: `root.inner.inner.inner.inner.left.index` is still 128 bytes (`128→128`) after Close, while the enclosing iterator chain is detached. The other visible Distinct/callback/Join/published-row reservations are released. This is evidence of a left-validator schema-index ownership/detach bug, not a general failure of all Join cleanup.
+
+The composition test now logs the nested owner chain at every row boundary, before and after output-row release, and at EOF. This should identify which operator's reservation accounts for the growing 784/512/192/512-byte deltas. Production fix remains open; no local Go/gofmt run or pass claim. P10-3938 remains 7/8 (88%); CI ignored.
