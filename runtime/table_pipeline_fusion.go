@@ -508,7 +508,8 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		// its iterator; retry the row release before child Close next time.
 		it.skipChildCloseOnce = false
 		it.pendingChildErr = sourceRowErr
-	} else if wasCloseCallFromNext && hasTableIteratorCloseAttempted(it.inner) {
+	} else if wasCloseCallFromNext && hasTableIteratorCloseAttempted(it.inner) &&
+		!hasLocalGroupNextCloseHandoff(it.inner) {
 		// A descendant (often a validating wrapper immediately above the
 		// source) already spent its one cleanup attempt while this fused
 		// iterator's Next was unwinding. Do not enter that child again from
@@ -1065,7 +1066,8 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		// its iterator; retry the row release before child Close next time.
 		it.skipChildCloseOnce = false
 		it.pendingChildErr = sourceRowErr
-	} else if wasCloseCallFromNext && hasTableIteratorCloseAttempted(it.inner) {
+	} else if wasCloseCallFromNext && hasTableIteratorCloseAttempted(it.inner) &&
+		!hasLocalGroupNextCloseHandoff(it.inner) {
 		// A descendant (often a validating wrapper immediately above the
 		// source) already spent its one cleanup attempt while this fused
 		// iterator's Next was unwinding. Do not enter that child again from
