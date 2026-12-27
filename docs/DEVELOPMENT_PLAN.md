@@ -1,3 +1,16 @@
+### P10-3902 — Keep recovered Group refund history out of successful Close retries (2026-12-27)
+
+- [x] Reconcile the three reported failures with `localGroupStreamingIterator.Close`: refund history was retained for parent reconciliation, but the final return path replayed it after source/child retry had completed; direct-Close history classification also ignored owners that participated earlier in the same lifecycle.
+- [x] Track whether a source or nested Equality owner was attached when the Close attempt began. A refund overlapping either owner is not promoted to standalone direct-Close history merely because that owner completes during this attempt.
+- [x] Return recovered source-coupled refund history from direct Close only while source cleanup remains attached, or alongside an independently completed Equality diagnostic. If the retry repairs both refund and source/child cleanup, retain history only through the parent recovery hook.
+- [x] Keep durable direct-Close history for the genuinely standalone case where no source or Equality owner participates; adapt the existing regression fixture to exercise that boundary.
+- [x] Strengthen the source-success regression to assert that neither source-coupled nor direct-Close history is promoted after source Close succeeds.
+- [ ] Run the three supplied regressions, adjacent LocalGroup/Group reservation retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 5/6 checkpoints (83%); production fix and colocated regression updates committed. Exact-HEAD Go execution remains pending; no passing result claimed. CI ignored.
+- Production commit: `d5dcd00c933b48db856ad54417c6f9f33321bf10`.
+- Direct-refund regression commit: `539140968c0f9c1977e91b0884663ff6d0ac4499`.
+- Source-success regression commit: `1ec14be7e99391f26f86557792f9e40726f8d7a2`.
+
 ### P10-3901 — Preserve sibling iterator cleanup causes across contextual wrapping (2026-12-27)
 
 - [x] Reconcile the latest three failures with the exact main implementation: the cleanup deduplicator unwrapped both contextual errors and compared only their shared leaf classification, collapsing distinct schema-index, pending-row, and published-row release steps.
@@ -19,7 +32,8 @@
 - [ ] Run the three reported regressions plus standalone LocalGroup refund-history cases on exact main; then adjacent LocalGroup lifecycle tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
 - [x] Re-audit the final Close aggregation boundary: recovered direct history is emitted only when its provenance flag is set and the token is gone; completed child diagnostics remain in `closeErr`, pending child diagnostics remain attempt-local, and parent-only refund history stays outside direct Close results.
 - [x] Confirm the three target regression shapes exercise distinct guards: completed Equality diagnostic (`closeErr`), pending nested Equality owner (`candidateEquality`/child attempt), and completed ordinary child diagnostic (`closeErr`). The standalone refund case remains eligible for durable direct-Close history.
-- Progress: 5/6 checkpoints (83%); static control-flow audit complete and colocated assertions committed, exact-HEAD Go validation pending. No test pass claimed.
+- [x] Follow-up P10-3902 narrows standalone direct-Close history to attempts that begin without an attached source or Equality owner, and prevents successful source/child recovery from returning parent-only refund history. The source-success regression now asserts that no direct/source history is promoted.
+- Progress: 5/6 checkpoints (83%); static control-flow audit and regression coverage committed, exact-HEAD Go validation pending. No test pass claimed.
 
 ### P10-3899 — Keep recovered LocalGroup refunds attempt-local beside completed child diagnostics (2026-12-27)
 
