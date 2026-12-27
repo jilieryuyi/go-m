@@ -133,6 +133,10 @@ func TestGroupFilterProjectDistinctRetriesTransientSourceClose(t *testing.T) {
 	if !found || region.String() != `"North"` {
 		t.Fatalf("region=%v found=%t, want North", region, found)
 	}
+	// LocalGroup reads ahead once to establish the contiguous-group boundary.
+	// Cleanup must not advance beyond the count already observed after the
+	// successfully published row.
+	nextCallsAfterFirstRow := source.nextCalls
 
 	t.Logf("before first explicit Close: source Next=%d Close=%d iterator=%#v", source.nextCalls, source.closeCalls, iterator)
 	firstCloseErr := iterator.Close()
@@ -152,14 +156,14 @@ func TestGroupFilterProjectDistinctRetriesTransientSourceClose(t *testing.T) {
 	if source.closeCalls != 2 {
 		t.Fatalf("source Close calls after retry=%d, want 2 (source Next=%d iterator=%#v)", source.closeCalls, source.nextCalls, iterator)
 	}
-	if source.nextCalls != 1 {
-		t.Fatalf("source Next calls=%d, want 1; cleanup retry must not replay reads (source Close=%d iterator=%#v)", source.nextCalls, source.closeCalls, iterator)
+	if source.nextCalls != nextCallsAfterFirstRow {
+		t.Fatalf("source Next calls=%d, want unchanged post-row baseline %d; cleanup retry must not replay reads (source Close=%d iterator=%#v)", source.nextCalls, nextCallsAfterFirstRow, source.closeCalls, iterator)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("repeated Close=%v, want idempotent success", err)
 	}
-	if source.closeCalls != 2 || source.nextCalls != 1 {
-		t.Fatalf("repeated Close replayed source work: Next=%d Close=%d, want 1/2", source.nextCalls, source.closeCalls)
+	if source.closeCalls != 2 || source.nextCalls != nextCallsAfterFirstRow {
+		t.Fatalf("repeated Close replayed source work: Next=%d (baseline=%d) Close=%d, want unchanged reads and 2 closes", source.nextCalls, nextCallsAfterFirstRow, source.closeCalls)
 	}
 }
 
