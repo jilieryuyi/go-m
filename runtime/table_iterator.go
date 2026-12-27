@@ -1374,9 +1374,13 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 		attempt = appendTableIteratorCloseError(attempt, it.indexReleaseErr)
 		attempt = appendTableIteratorCloseError(attempt, it.pendingRowReleaseErr)
 		attempt = appendTableIteratorCloseError(attempt, tableIteratorPendingCloseAttemptDiagnostic(it.inner))
+		attempt = appendTableIteratorCloseError(attempt, it.completedCloseHandoffErr)
 		closeErr := removeTableIteratorRetryAttemptCause(it.closeErr, attempt)
 		closeErr = removeTableIteratorCleanupStateProbeError(closeErr)
-		return appendTableIteratorCloseError(closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
+		completed := tableIteratorCompletedCloseDiagnostic(it.inner)
+		completed = removeTableIteratorRetryAttemptCause(completed, it.completedCloseHandoffErr)
+		completed = removeTableIteratorCleanupStateProbeError(completed)
+		return appendTableIteratorCloseError(closeErr, completed)
 	case *localGroupStreamingIterator:
 		// LocalGroup may publish a pending child handoff in closeErr while
 		// retaining the source. Do not promote that in-flight attempt into the
@@ -1827,6 +1831,11 @@ type validatingTableIterator struct {
 	closed           bool
 	closeAttemptedFromNext bool
 	closeErr         error
+	// completedCloseHandoffErr remembers a probe-panic handoff after the
+	// child has recovered. The descendant may retain the same aggregate in
+	// its completed cache, but that cache entry still belongs to the failed
+	// boundary and must not be promoted as durable history.
+	completedCloseHandoffErr error
 	terminalErr      error
 	// terminalErr remains available to closed Next and parent terminal-state
 	// inspection, but Close must not replay a terminal failure already returned
@@ -3413,6 +3422,18 @@ func (it *validatingTableIterator) Close() error {
 		if errors.As(it.closeErr, &deferred) {
 			it.closeErr = removeTableIteratorCloseCause(it.closeErr, deferred)
 		}
+	}
+	// A cleanup-state probe panic makes the published handoff attempt-local.
+	// Once a later Close completes that handoff, remember its exact cause
+	// separately: composed descendants can retain the same aggregate in their
+	// completed cache even after their live pending/attempt channels are clear.
+	// Filter it from completed-history snapshots without touching diagnostics
+	// that were completed before this retry boundary.
+	if priorPendingDiagnostic != nil && it.pendingChildErr == nil &&
+		errors.Is(priorPendingDiagnostic, errTableIteratorCleanupStateProbePanicked) {
+		it.completedCloseHandoffErr = appendTableIteratorCloseError(
+			it.completedCloseHandoffErr, priorPendingDiagnostic,
+		)
 	}
 	// The same completed child Close cause can be retained in closeErr
 	// and replayed through pendingChildErr by nested wrappers. Keep it in
