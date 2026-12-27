@@ -4229,7 +4229,10 @@ func (it *validatingTableIterator) Close() error {
 		// terminal error again instead of the retryable Close failure.
 		diagnostic = removeTableIteratorCloseCause(diagnostic, it.terminalErr)
 		it.pendingChildErr = removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr)
-		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+		// The pre-Close probe above already established the descendant
+		// state for this publication boundary. Reuse its result rather than
+		// re-entering a potentially panicking user cleanup-state callback.
+		pending, stateErr := cleanupPendingAtCloseStart, cleanupStateErrAtCloseStart
 		diagnostic = appendTableIteratorCloseError(diagnostic, stateErr)
 		if diagnostic == nil && pending {
 			diagnostic = tableIteratorDeferredCleanupError{}
@@ -4279,7 +4282,10 @@ func (it *validatingTableIterator) Close() error {
 		if localGroupCloseHistoryMustReplay {
 			diagnostic = appendTableIteratorCloseError(diagnostic, tableIteratorCompletedCloseDiagnostic(it.inner))
 		}
-		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+		// Reuse the pre-Close ownership probe. A nested probe may panic
+		// once and recover on a second call; probing again in this same Close
+		// boundary would erase the first diagnostic and duplicate user code.
+		pending, stateErr := cleanupPendingAtCloseStart, cleanupStateErrAtCloseStart
 		if pending || stateErr != nil {
 			it.pendingChildErr = errors.Join(
 				diagnostic,
