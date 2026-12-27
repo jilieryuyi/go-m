@@ -96,6 +96,36 @@ func (it *deferredTableIterator) Close() error {
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
+// tableIteratorLocalGroupFromDeferredPipeline finds the semantic LocalGroup
+// owner through transparent lazy-open and validation wrappers. Production
+// ownership reconciliation must not depend on helpers declared only in tests.
+func tableIteratorLocalGroupFromDeferredPipeline(iterator TableRowIterator) (*localGroupStreamingIterator, bool) {
+	for iterator != nil {
+		switch child := iterator.(type) {
+		case *localGroupStreamingIterator:
+			return child, true
+		case *deferredTableIterator:
+			iterator = child.inner
+		case *validatingTableIterator:
+			iterator = child.inner
+		case *filterThenProjectDistinctTableIterator:
+			iterator = child.inner
+		case *filterProjectDistinctTableIterator:
+			iterator = child.inner
+		case *streamJoinIterator:
+			iterator = child.left
+		case *groupLazyIterator:
+			if group, ok := tableIteratorLocalGroupFromDeferredPipeline(child.sourceIterator); ok {
+				return group, true
+			}
+			iterator = child.inner
+		default:
+			return nil, false
+		}
+	}
+	return nil, false
+}
+
 // tableIteratorNestedValidatingChild finds a validating owner hidden only
 // behind deferred lazy-open wrappers. Those wrappers preserve cleanup
 // ownership, but direct type assertions would miss the child's published
@@ -253,6 +283,17 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 					// consumed, but the source-read failure must still cross this
 					// fused boundary alongside the retryable cleanup sentinel.
 					stableChildErr := tableIteratorStableTerminalError(it.inner)
+					semanticCleanupErr := error(nil)
+					if group, ok := tableIteratorLocalGroupFromDeferredPipeline(it.inner); ok {
+						stableChildErr = appendTableIteratorCloseError(stableChildErr, group.terminalErr)
+						semanticCleanupErr = joinTableIteratorCloseErrors(
+							group.closeErr, group.completedChildCloseErr,
+							group.completedEqualityCloseErr,
+							tableIteratorCompletedCloseDiagnostic(group.inner),
+							tableIteratorPendingCloseDiagnostic(group.inner),
+						)
+						semanticCleanupErr = removeTableIteratorCloseCause(semanticCleanupErr, group.terminalErr)
+					}
 					nestedValidator := tableIteratorNestedValidatingChild(it.inner)
 					if nestedValidator == nil {
 						consumeLocalGroupNextCloseHandoff(it.inner)
@@ -270,8 +311,11 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 					// handoff from Next. Publish both at this boundary without
 					// moving the retryable cleanup diagnostic into terminalErr.
 					publishedErr := err
-					if stableChildErr != nil && !errors.Is(err, stableChildErr) {
-						publishedErr = errors.Join(stableChildErr, err)
+					if stableChildErr != nil && !errors.Is(publishedErr, stableChildErr) {
+						publishedErr = errors.Join(stableChildErr, publishedErr)
+					}
+					if semanticCleanupErr != nil && !errors.Is(publishedErr, semanticCleanupErr) {
+						publishedErr = errors.Join(publishedErr, semanticCleanupErr)
 					}
 					return Value{}, false, publishedErr
 				}
