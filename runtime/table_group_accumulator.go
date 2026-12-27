@@ -260,8 +260,19 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 
 	iterator, err := t.Iterate()
 	if err != nil { return nil, err }
+	// The source iterator owns published input-row reservations in the same
+	// evaluation context. Close it before accumulator callbacks: a callback
+	// may cancel the host context, and cleanup must not be delayed until then.
+	sourceIteratorClosed := false
+	closeSourceIterator := func() error {
+		if sourceIteratorClosed { return nil }
+		closeErr := invokeTableIteratorClose(iterator)
+		pending, stateErr := retainTableIteratorAfterCloseFailure(iterator, closeErr)
+		if !pending && stateErr == nil { sourceIteratorClosed = true }
+		return joinTableIteratorCloseErrors(closeErr, stateErr)
+	}
 	defer func() {
-		if closeErr := invokeTableIteratorClose(iterator); closeErr != nil && !errors.Is(resultErr, closeErr) {
+		if closeErr := closeSourceIterator(); closeErr != nil && !errors.Is(resultErr, closeErr) {
 			resultErr = errors.Join(resultErr, fmt.Errorf("Table.GroupIncremental source iterator close: %w", closeErr))
 			// A table is not a successful result when its source failed to
 			// release resources. Do not return a usable-looking partial result.
@@ -574,13 +585,18 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		stats.addOperator("GroupIncremental", TableOperatorStats{RowsOut:1})
 	}
 	result, resultErr = newTableWithContextAndFinalize(columns, rows, context, func() error {
+		// All input rows have been consumed. Release the source iterator's
+		// published-row/schema reservations before user callbacks can cancel
+		// the host context; a failed Close remains eligible for deferred retry.
+		sourceCloseErr := closeSourceIterator()
+		if sourceCloseErr != nil {
+			sourceCloseErr = fmt.Errorf("Table.GroupIncremental source iterator close: %w", sourceCloseErr)
+		}
 		// Group's working set is temporary: all group/accumulator result rows
-		// have been built. Refund it before invoking user Close callbacks,
-		// because a callback may cancel the host context. The deferred Release
-		// below remains as an idempotent retry if this refund fails.
+		// have been built. Refund it before invoking user Close callbacks.
 		workingSetErr := workingSet.Release()
 		accumulatorErr := closeAccumulators()
-		return errors.Join(workingSetErr, accumulatorErr)
+		return errors.Join(sourceCloseErr, workingSetErr, accumulatorErr)
 	})
 	if resultErr != nil { return nil, resultErr }
 	result.planOperation = "GroupIncremental"
