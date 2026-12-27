@@ -5025,3 +5025,18 @@ P10-3888 one-shot reporting refinement:
 - Progress: 5/8 (62.5%) for this nested diagnostic audit. No source/test change in this checkpoint.
 - Validation: GitHub source inspection only; no local Go tests, gofmt, race, or vet executed. No pass claimed. CI ignored.
 - Next: local exact-HEAD focused test evidence; then repair the earliest proven state/diagnostic boundary.
+
+
+## Continuation checkpoint — 2026-12-27 (P10-3932: probe-panic and refund retry branch audit)
+
+- [x] Reconfirm exact source HEAD: `dbb4ad001cefdf9e78af3d566fcf1191c69e92de`.
+- [x] Trace `tableIteratorCleanupPendingSafely` and `retainTableIteratorAfterCloseFailure`: a panic in the optional cleanup-state probe returns pending=true plus a typed state error; callers must carry that error as attempt-local state and must not promote it into completed Close history.
+- [x] Trace both LocalGroup source-close paths: descendant Next-handoff preservation and ordinary explicit Close retry. The ordinary path snapshots `priorPendingChildErr` plus `tableIteratorPendingCloseAttemptDiagnostic`, removes that attempt snapshot when ownership completes, and imports only `tableIteratorCompletedCloseDiagnostic` from composed children.
+- [x] Reconfirm the probe-panic fixture's intended sequence: one source Close failure, one cleanup-state probe panic, then a second Close returning a distinct completed diagnostic; third Close must be idempotent.
+- [x] Reconfirm the refund fixture injects an owner-ledger deficit without mutating reservation tokens, then restores the ledger before retry. It requires the source Close diagnostic to survive independent reservation refunds.
+- [ ] No deterministic source defect can be distinguished from a stale local checkout or changed runtime behavior without executing these tests on this exact HEAD. Obtain full focused output plus local HEAD/status before editing.
+- [ ] If reproducing, capture the per-layer fields already exposed by `joinDistinctGroupReservationSnapshot` and compare root Validator, Group, Distinct, and Join after each Close. Keep any temporary logging local and remove it before commit.
+- [ ] After focused fixes pass, run adjacent Group/Distinct/Join cleanup tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`.
+- Progress: 5/8 (62.5%) for the exact-reproduction workstream; source-path audit is complete, execution gate remains open.
+- Validation: static GitHub source/test inspection only; no local Go tests, gofmt, race, or vet. No pass claimed. CI ignored.
+- Next: local exact-HEAD focused test output and worktree status.
