@@ -1,3 +1,13 @@
+# 2026-12-27 continuation — preserve fused cleanup publication context
+
+- Group first-Close handoff: the validator assembled the fused snapshot and deferred-owner diagnostic with `appendTableIteratorCloseError`, whose retry deduplication can collapse distinct contextual wrappers sharing the broad retained-resource sentinel. The publication boundary must preserve the semantic owner's specific `pipeline cleanup remains pending` context. Changed this handoff to use `errors.Join` for both snapshot composition and publication into `pendingChildErr`. Commit: `d00f2e79d30b4ea4ca69976aaca6d1f1b18855d1`. Static rationale only; focused test still required.
+- FillUp terminal Close history fix remains unverified: `f6f8624cb8335b93e0fc98f886fe786ff31df4f2` clears already-published completed source Close history while retaining current retry errors.
+- Join owner-accounting failure still lacks its decisive post-retry output. The visible pre-close owner ledger is 1266 bytes; do not modify accounting until full final owner snapshot/error tail is available.
+- Validation: no local Go tests, gofmt, race, or vet executed in this session. Required focused tests: `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce`, `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`, and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`, then full `go test ./... -json -timeout=300s`. CI ignored.
+- P10-3938 remains 7/8 (88%); overall estimate unchanged (43–53%, central 48%, low confidence).
+
+---
+
 # 2026-12-27 continuation — FillUp terminal Close history and Group handoff still open
 
 - FillUp regression: `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce` reports that outer Join.Close replays the already-reported FillUp source Close error. Updated `fillUpTableIterator.Close`: once `terminalErr` exists, clear the durable `closeErr` history after capturing the current attempt's retry errors. The terminal Next result remains the source of truth for the completed diagnostic; only still-pending cleanup errors are returned by later Close. Commit: `f6f8624cb8335b93e0fc98f886fe786ff31df4f2`. This is a static fix and still needs the focused test.
