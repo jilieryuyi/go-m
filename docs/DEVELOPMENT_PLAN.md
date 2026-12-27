@@ -1,3 +1,16 @@
+#### P10-3956cs — Correct Join replay diagnostics and establish next verification gate
+
+- [x] Corrected the diagnostic label accidentally attached to the build-initialization test: it now reports `Join build replay`.
+- [x] Added the corresponding state-channel log to the actual hash-index-key failure test, so both Join cases report first/repeated Next, `terminalErr`, `terminalResultErr`, `initErr`, `closeErr`, pending-child, cleanup, and closed-result channels.
+- **Commit:** `248a7d3047776e86163c42911f397e005217dfa5`.
+- **Why no speculative production patch:** the current `streamJoinIterator.next` source sets `terminalResultErr` after automatic Close and the closed-Next fast path replays it verbatim. Both permanent materialization and permanent hash-key extraction paths set `initErr`. The previously reported mismatch therefore needs a fresh run against the current `main` and the now-correct logs before altering terminal-channel ownership. The older failure report may predate the latest replay patch.
+- **Current regression status:** P2327 fused pipeline source Next/Close ownership, permanent Join build replay, and permanent Join hash-key replay are still unverified. No production fix is claimed. The other omitted failures remain unclassified.
+- **Next gate:** run the three named focused tests with `-count=1 -v`; then `go test ./runtime`; only after that run the full suite. Keep all tests in the existing module test files. No CI results are considered.
+- **Environment:** GitHub source editing only; no executable Go checkout/test runner available in this session. No test/gofmt result claimed.
+- **Progress:** diagnostic wiring for all three cases complete; production fixes verified 0/3.
+
+---
+
 #### P10-3956cr — Add diagnostics at the first failing publication boundary
 
 - [x] Add pre-assertion logging to the existing P2327 fused-pipeline regression. It now records the first returned Next error, source call counts, public Validator channels, fused Distinct channels, and reachable LocalGroup terminal/Close/pending/completed-child diagnostics. This makes the log reachable even when the first assertion fails.
