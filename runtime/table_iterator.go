@@ -721,11 +721,11 @@ func tableIteratorHasComposedCloseDiagnostics(iterator TableRowIterator) bool {
 		*fusedFilterTableIterator, *projectDistinctTableIterator,
 		*streamJoinIterator, *localGroupStreamingIterator, *groupLazyIterator,
 		*windowTableIterator, *lastNTableIterator, *transformColumnsTableIterator:
-		// Join and LocalGroup own retryable child chains. Their pending child
-		// diagnostics describe the current cleanup attempt; completed child
-		// diagnostics are reconciled into closeErr only after ownership ends.
-		// Parents must not promote an earlier failed refund/probe attempt into
-		// permanent history while either semantic owner remains retryable.
+		// These operators retain completed child Close history in closeErr,
+		// separately from retryable pending-child diagnostics. A parent must
+		// reconcile both channels when ownership completes so it preserves
+		// stable diagnostics without promoting an earlier failed cleanup
+		// attempt into permanent history.
 		return true
 	case *deferredTableIterator:
 		// Deferred iterator creation is transparent to diagnostic ownership.
