@@ -1421,6 +1421,14 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 		completed = removeTableIteratorRetryAttemptCause(completed, it.completedCloseHandoffErr)
 		completed = removeTableIteratorCleanupStateProbeError(completed)
 		return appendTableIteratorCloseError(closeErr, completed)
+	case *fillUpTableIterator:
+		// FillUp's terminal Next result already publishes its completed source
+		// Close diagnostic. Do not promote that same error into a parent's
+		// completed-child history, or a later explicit Close will replay it.
+		if it.terminalErr != nil {
+			return nil
+		}
+		return it.closeErr
 	case *localGroupStreamingIterator:
 		// Once every LocalGroup cleanup owner has detached, closeErr is the
 		// reconciled durable history. Do not reclassify that completed result
