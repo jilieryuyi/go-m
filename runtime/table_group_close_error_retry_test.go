@@ -131,8 +131,6 @@ func TestGroupLazyMaterializeSourceRetriesEOFChildCloseWithoutNext(t *testing.T)
 	iterator := &groupLazyIterator{
 		source: &Table{},
 		sourceIterator: child,
-		sourceColumns: []TableColumn{},
-		sourceSchemaReady: true,
 	}
 	context := NewEvaluationContext()
 
