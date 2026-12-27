@@ -5688,3 +5688,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Re-run `TestLocalGroupCandidateKeyCloseRetriesAfterRefundFailure` against main containing `689b145`; its new history channel should preserve the Next-published candidate-key refund after token repair and Source detachment.
 - Status: GroupLazy attempt snapshot correction committed; Group accounting and CandidateKey runtime outcomes remain execution-unverified. P10-3938 remains 7/8 (88%).
 - Validation: GitHub source inspection only; no Go compiler, gofmt, targeted tests, race, or vet ran. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3938: reservation history and Join child retry follow-up
+
+- [x] Candidate-key refund failures now have a dedicated monotonic history bit, separate from the broader reservation-recovery classification. A repaired token plus detached source therefore still qualifies for stable direct-Close history even if another cleanup classification changes.
+- [x] `ReleaseBytes` now uses the atomic `releaseBytesWithBalance` snapshot and includes `balance` and `release` in mismatch diagnostics, matching whole-token `Release`. This is diagnostic-only; no accounting semantics changed.
+- [x] Join snapshots the full pending left-child diagnostic at Close entry and subtracts that exact handoff from the child's completed view when ownership completes. Independently retained Join history remains in Join's own `closeErr` channel.
+- [ ] Re-run the three supplied regressions on exact HEAD. In particular, verify that CandidateKey returns its stable history on recovered and repeated Close; Group token release must be investigated further if the balance still falls from the test's repaired 64 to zero before Release; Join second Close must contain only the completing retry diagnostic.
+- [ ] Group reservation balance discrepancy remains unresolved. Current test preconditions assert balance 64 and token ownership 64 after manual repair, but the third Close reports atomic balance 0 for release 64. Do not weaken the reservation invariant or make refunds saturating. Next diagnostic step is to trace every release charged to `groupContext` during the third Close, including nested Equality and source cleanup, using release-observer instrumentation or an isolated test assertion.
+- Status: three targeted code changes committed; no runtime confirmation. P10-3938 remains 7/8 (88%).
+- Validation: GitHub source inspection only; no gofmt, compiler, Go tests, race, or vet ran. CI ignored; no pass claimed.
