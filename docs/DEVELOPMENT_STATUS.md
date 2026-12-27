@@ -1,3 +1,13 @@
+## 2026-12-27 — P10-3829 remote-main reconciliation
+
+- Re-read the latest Group → Filter → Project → Distinct cleanup retry plan and confirmed the targeted regressions remain colocated in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; no new test file was added.
+- Verified the live `main` ref is `ac75d752db50419b8644d171133af75d912a1800`. Its parent source commit is `d7885d08e8386885f73f8d433388ebe9c98fe886`, which contains the latest validator-to-fused-owner handoff correction; the current tip adds only the plan update.
+- The latest user-supplied local baseline remains 266 failing tests, with the Group source-Next-failure and EOF/repeated-Close cleanup signatures recorded in `docs/DEVELOPMENT_PLAN.md`. These results are not independently reproducible in this GitHub-only environment.
+- No further production edit was made: the ownership paths now distinguish successful-row LocalGroup handoff, terminal source-Next failure, and cleanup-only EOF. Changing shared marker logic without the full local failure-state snapshot would be speculative.
+- Validation: no `gofmt`, focused Go test, Runtime test, or `go test ./... -json -timeout=300s` was executed in this environment. No test pass is claimed. CI is intentionally ignored.
+- Workstream P10-3829: 14/15 checkpoints (93%); local execution is the remaining gate. Whole-project estimate unchanged; confidence remains low pending exact-HEAD local validation and the broader conformance inventory.
+- Latest HEAD before this documentation sync: `ac75d752db50419b8644d171133af75d912a1800`. Next: run the three existing Group retry regressions against this exact main revision, inspect complete iterator snapshots on any failure, then run adjacent Runtime and full local tests.
+
 
 
 ## 2026-12-27 — P10-3729: Repeated cancellation in Window/Filter/Project/Distinct
