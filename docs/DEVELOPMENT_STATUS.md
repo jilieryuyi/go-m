@@ -1,3 +1,9 @@
+## 2026-12-27 — P10-3881: Repair undefined LocalGroup test diagnostic
+
+- The supplied build failed because `releaseObservationsSnapshot()` was referenced from `TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures` outside the helper's function scope. The helper is local to a different regression, so exporting or duplicating it would add unnecessary test scaffolding.
+- Removed that argument and retained reservation context, token bytes, and owner ledger in the failure diagnostic. Assertions for refund, source Close retry, ownership detachment, and terminal EOF are unchanged. No new test file was created.
+- P10-3881: 2/3 (67%); gofmt and focused/adjacent/Runtime/full-suite validation remain pending in a local Go environment. CI ignored; no pass claimed.
+
 ## 2026-12-27 — P10-3877: Classify refund history after source cleanup outcome
 
 - Static review found that checking `it.inner != nil` at the refund-failure point over-classified a refund as source-coupled even when that source closed successfully later in the same Close call.
