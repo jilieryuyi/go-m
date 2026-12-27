@@ -1912,7 +1912,8 @@ func (it *localGroupStreamingIterator) Close() error {
 	// promote an unrelated refund into generic history merely because source
 	// cleanup is also pending. A previously published terminal reservation
 	// failure is handled separately at the successful refund boundary above.
-	if reservationCleanupErr != nil && !wasCloseCallFromNext && it.candidateEquality != nil && it.inner == nil {
+	if reservationCleanupErr != nil && !wasCloseCallFromNext &&
+		(it.candidateEquality != nil || it.completedEqualityCloseDiagnostic) && it.inner == nil {
 		// Without a retained source, this refund is coupled only to Equality's
 		// independent retry owner. Keep its parent-cache marker narrow and do
 		// not classify it as source-coupled reservation recovery.
