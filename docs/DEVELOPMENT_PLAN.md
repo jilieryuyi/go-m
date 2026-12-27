@@ -6582,3 +6582,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] Re-run the slice and channel cross-aggregation reuse tests plus the Factory-panic matrix test on exact HEAD to confirm the accepted-owner boundary. The reported output does not include the tested Git SHA, so it is not possible to establish whether it included the latest retry-diagnostic commits.
 - [ ] Re-run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` after the shared Close reconciliation changes. Local Go formatting and test execution remain unavailable in this GitHub editing session; no pass is claimed.
 - P10-3938 remains 7/8 (88%); final validation stays open.
+
+
+## 2026-12-27 — P10-3938 continuation: projection plan and cached cleanup retry
+
+- [x] Restore the lazy projection plan node name to `Project`. The context-aware eager-compatible API continues to represent its public `SelectColumns` boundary through its explicit wrapper node.
+- [x] Remove the extra one-read deferral from `tableRecordsListState.retryPendingClose`. The list generator invokes the cleanup hook only when a subsequent read observes the cached terminal error; deferring again skipped the required second Close attempt.
+- [ ] Re-run `TestFilterProjectDistinctFusesAndUsesSourcePredicateShape` and `TestTableToRecordsListRetriesCleanupAfterCachedGeneratorFailure` on exact HEAD. These changes have not been executed locally in this editing session.
+- [ ] Continue tracing `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`; the stable leaf diagnostic is still missing after the reservation retry, so this remains unresolved.
+- P10-3938 remains 7/8 (88%); final validation stays open.
