@@ -1,3 +1,12 @@
+### P10-3855 — Diagnose the remaining fused EOF retry gate (2026-12-27)
+
+- [x] Reconcile the latest local report (264 failing tests) with the current `main` regression assertions in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`: both `TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF` and `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF` still fail before the retained source receives its next Close attempt.
+- [x] Map the reported pre-Close state to `validatingTableIterator.Close`: the public validator has `closeAttemptedFromNext=true`, `skipChildCloseOnce=true`, and `fusedCloseHandoffPublished=false`; after Close it publishes a handoff while source Close remains 1. This proves the immediate retry predicate `fusedEOFCleanupRetry` was not selected.
+- [ ] Inspect the exact runtime error chain and each conjunct of `fusedCleanupOnlyEOF` on the failing Group → Filter → Project → Distinct topology (retained pending error classification, nested-validator ownership, non-cleanup cause subtraction, and stable terminal error). Do not weaken the source-Next failure or independent nested-validator publication boundaries.
+- [ ] Apply the narrowest production correction and extend the existing colocated EOF retry test only if it lacks a direct assertion for the misclassified predicate; do not create a new test file.
+- [ ] Run both reported EOF retry tests, the source-Next failure test, both nested-validator fusion orders, repeated Close cases, P10-2323–P10-2327, Runtime package tests, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 2/5 checkpoints (40%). The failing branch is localized to the fused cleanup-only EOF classification gate; exact failing conjunct and executable validation remain open. No fix or test pass is claimed.
+
 ### P10-3854 — Consume only independent nested EOF handoffs during fused retry (2026-12-27)
 
 - [x] Re-read P10-3853's exact-main Close path and existing P10-2325/P10-2326 assertions. The cleanup-only EOF classifier can correctly recognize a nested source Validator with a concrete Close failure, but the later retry branch still used the mere presence of any nested Validator to preserve its handoff.
