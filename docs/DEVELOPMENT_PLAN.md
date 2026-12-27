@@ -2000,3 +2000,6 @@ P10-3888 parent-history follow-up:
 - [ ] Run gofmt, the four targeted LocalGroup refund tests, adjacent cleanup tests, Runtime suite, and full local Go suite; CI ignored.
 - Progress: 6/9 checkpoints (67%) across the combined P10-3888 follow-up; code and regression committed, execution pending.
 - Commits: `a151cba4b93c9dbab9fdefafac2fd7cbe15ff51a`, `55f49cc15bd648cb414fd79c9e220df4b900b133`.
+
+
+P10-3888 test refinement: the new first-Close recovery regression now checks both `tableIteratorRecoveredReservationCloseDiagnostic` and `tableIteratorRecoveredCloseDiagnostic`, ensuring the specialized parent-cache hook and generic recovery marker both retain the recovered refund history. Test commit: `db07a91571e13be423a85511a5f84764ccd4d18b`. Execution remains pending; do not mark validation complete.
