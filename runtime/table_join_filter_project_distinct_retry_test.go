@@ -661,10 +661,10 @@ func p10802JoinDistinctReservationOwners(iterator TableRowIterator) string {
 				equalityBytes = reservationBytes(it.pendingEquality.pendingReservation)
 				equalityDepth = len(it.pendingEquality.pending)
 			}
-			parts = append(parts, fmt.Sprintf("%s{materializedRight=%d fallbackKeys=%d output=%d publishedOutput=%d returnedOutput=%d index=%d matchTracking=%d equality=%d equalityDepth=%d leftRowOwned=%t}",
+			parts = append(parts, fmt.Sprintf("%s{materializedRight=%d fallbackKeys=%d output=%d publishedOutput=%d returnedOutput=%d index=%d matchTracking=%d equality=%d equalityDepth=%d leftRowOwned=%t leftCloseComplete=%t leftAttached=%t}",
 				label, reservationBytes(it.materializedRightReservation), reservationBytes(it.fallbackLeftKeyValuesReservation),
 				reservationBytes(it.outputReservation), reservationBytes(it.publishedOutputReservation), reservationBytes(it.returnedOutputReservation),
-				reservationBytes(it.indexReservation), reservationBytes(it.matchTrackingReservation), equalityBytes, equalityDepth, it.leftRowOwned))
+				reservationBytes(it.indexReservation), reservationBytes(it.matchTrackingReservation), equalityBytes, equalityDepth, it.leftRowOwned, it.leftCloseComplete, it.left != nil))
 			visit(label+".left", it.left)
 		default:
 			parts = append(parts, fmt.Sprintf("%s{type=%T}", label, current))
