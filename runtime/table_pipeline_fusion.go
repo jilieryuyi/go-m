@@ -514,7 +514,7 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		// iterator's Next was unwinding. Do not enter that child again from
 		// this same Next stack, even when the semantic LocalGroup marker is
 		// hidden behind the validator. Publish a fused handoff for the caller.
-		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+		_, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 		diagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
 		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
 		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, stateErr)
@@ -525,7 +525,6 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		// second Close call merely to rediscover the completed diagnostic.
 		// The caller's first explicit Close consumes this publication boundary.
 		it.skipChildCloseOnce = true
-		_ = pending
 	} else if hasLocalGroupNextCloseHandoff(it.inner) {
 		// LocalGroup already spent a Close attempt while its Next stack was
 		// unwinding. Both a Next-owned Close and the first caller-issued Close
@@ -1072,7 +1071,7 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		// iterator's Next was unwinding. Do not enter that child again from
 		// this same Next stack, even when the semantic LocalGroup marker is
 		// hidden behind the validator. Publish a fused handoff for the caller.
-		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+		_, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 		diagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
 		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
 		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, stateErr)
@@ -1083,7 +1082,6 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		// second Close call merely to rediscover the completed diagnostic.
 		// The caller's first explicit Close consumes this publication boundary.
 		it.skipChildCloseOnce = true
-		_ = pending
 	} else if hasLocalGroupNextCloseHandoff(it.inner) {
 		// LocalGroup already spent a Close attempt while its Next stack was
 		// unwinding. Both a Next-owned Close and the first caller-issued Close
