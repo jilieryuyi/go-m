@@ -294,7 +294,8 @@ func (it *groupLazyIterator) Close() error {
 				removeTableIteratorCloseCause(childCloseErr, priorDiagnostic),
 				removeTableIteratorCloseCause(stateErr, priorDiagnostic),
 			)
-			if completedAttemptErr != nil {
+			if completedAttemptErr != nil ||
+				(!tableIteratorHasComposedCloseDiagnostics(it.inner) && priorDiagnostic != nil) {
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAttemptErr)
 			}
@@ -1621,7 +1622,9 @@ func (it *localGroupStreamingIterator) Close() error {
 				priorDiagnostic := removeTableIteratorCloseCause(
 					priorPendingChildErr, tableIteratorDeferredCleanupError{},
 				)
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
+				if !tableIteratorHasComposedCloseDiagnostics(it.inner) {
+					it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
+				}
 				it.inner = nil
 				it.candidateSourceRowPendingRelease = false
 			} else {
@@ -1651,9 +1654,15 @@ func (it *localGroupStreamingIterator) Close() error {
 					priorDiagnostic := removeTableIteratorCloseCause(
 						priorPendingChildErr, tableIteratorDeferredCleanupError{},
 					)
-					completedAttemptErr := removeTableIteratorCloseCause(cleanupAttemptErr, priorDiagnostic)
-					it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
-					it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAttemptErr)
+					completedAttemptErr := cleanupAttemptErr
+					if tableIteratorHasComposedCloseDiagnostics(it.inner) {
+						completedAttemptErr = removeTableIteratorCloseCause(completedAttemptErr, priorDiagnostic)
+					}
+					if completedAttemptErr != nil ||
+						(!tableIteratorHasComposedCloseDiagnostics(it.inner) && priorDiagnostic != nil) {
+						it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
+						it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAttemptErr)
+					}
 					it.inner = nil
 					it.candidateSourceRowPendingRelease = false
 				}
