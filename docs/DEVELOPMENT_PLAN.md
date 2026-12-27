@@ -1,3 +1,13 @@
+#### P10-3956f8 — keep wrapped cancellation retryable across iterator layers
+
+- [x] **Regression report:** two TransformColumns retry tests successfully publish their pending row but then replay the first cell callback's `context.Canceled` at EOF; RemoveLastN likewise resumes after a transient source error but returns `context.Canceled` at terminal Next.
+- [x] **Root cause:** cancellation can be wrapped with operator context (for example `Table.TransformColumns row 0 column "second": context canceled`). The generic validator's transient classifier did not explicitly preserve `errors.Is(..., context.Canceled/DeadlineExceeded)` semantics at that outer boundary, allowing the contextualized transient result to enter terminal-error caching. RemoveLastN had the same wrapped-error classification gap when its child validator returned contextualized cancellation.
+- [x] **Production fix:** add `isTransientTableIteratorError`, which composes the existing runtime retry classifier with `errors.Is` checks for context cancellation and deadline expiration. Use it at the validating-iterator propagation boundary and in RemoveLastN's source-error branch. Existing callback error context is preserved; cancellation is not swallowed.
+- [ ] **Validation:** rerun the two supplied TransformColumns tests and `TestRemoveLastNResumesAfterTransientReadError`, then focused retry/cancellation tests, `go test ./runtime -count=1`, and `go test ./... -json -timeout=300s`. No local Go test execution is available through the GitHub connector; no pass is claimed.
+- **Progress:** revision-5 implementation committed; targeted validation pending. Overall 95%.
+
+---
+
 #### P10-3956f7 — reconcile the three remaining Close-diagnostic regressions
 
 - [x] **Reconciled the supplied 245-failure report against current `main`:** all three reported tests are already present in their existing runtime test files; no new test file is needed.
