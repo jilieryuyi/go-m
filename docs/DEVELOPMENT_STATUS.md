@@ -1934,3 +1934,12 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - No speculative production change or additional test file was added: the latest supplied failure report still omits the first failed assertion and the existing `t.Logf` output needed to distinguish which one-shot handoff is being consumed incorrectly.
 - Next local command (not CI): `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v`. Use its complete output to make one owner-layer correction; keep the existing assertions and test grouping.
 - Updated `docs/P10-2327.md`. Behavioral acceptance remains 2/4 (50%); no local Go test/gofmt/race/vet pass is claimed. CI results ignored.
+
+
+## 2026-12-28 — P10-2327 current-main source-path recheck
+
+- Current main before this entry: `829b82bf402347217cca74daabe2f06f9139eac7`.
+- Re-read LocalGroup Next/Close, fused Filter/Project/Distinct fail/Close, and validating iterator Next/Close. The test source deterministically returns a read error from Next, a distinct cleanup error from its first Close, then succeeds on the next Close. Existing regression logs the ownership chain at each lifecycle boundary.
+- The ownership protocol contains separate LocalGroup, fused-owner, and public-validator one-shot markers. Without the actual first failed assertion and `t.Logf` output, the incorrect transition cannot be safely isolated; no speculative production patch was made.
+- Next evidence: local focused command `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v`. Keep tests in the existing runtime file. CI results ignored.
+- P10-2327 remains 2/4 (50%), behavior not accepted. No local Go test/gofmt/race/vet pass claimed. Detailed checkpoint: `docs/P10-2327.md`.
