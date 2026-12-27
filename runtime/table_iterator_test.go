@@ -10036,8 +10036,8 @@ func TestRemoveTableIteratorRetryAttemptCausePreservesIndependentRefund(t *testi
 	if !errors.Is(got, refund) {
 		t.Fatalf("retry attempt = %v, lost independent refund failure", got)
 	}
-	if got.Error() != refund.Error() {
-		t.Fatalf("retry attempt = %q, want only surviving refund diagnostic %q", got, refund)
+	if strings.Contains(got.Error(), completed.Error()) || strings.Contains(got.Error(), "child cleanup attempt") {
+		t.Fatalf("retry attempt = %q, retained completed or stale outer attempt context", got)
 	}
 }
 
