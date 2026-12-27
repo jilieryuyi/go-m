@@ -6594,3 +6594,12 @@ P10-3888 one-shot reporting refinement:
 
 - [x] Narrowed LocalGroup's parent-cache reconciliation to the child's retryable attempt snapshot. The previous equality shortcut could clear the entire cached handoff when it matched `priorPendingChildErr`, discarding a permanent leaf Close diagnostic bundled with the refundable reservation failure.
 - [ ] Re-run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` and adjacent LocalGroup/Join refund-retry tests to verify that the stable leaf cause survives without replaying the resolved refund attempt.
+
+
+## 2026-12-27 — P10-3938 continuation: terminal retry hook and reported read-error boundary
+
+- [x] Register `tableRecordsListState.retryPendingClose` directly as the list generator's terminal cleanup retry hook when constructing `Table.ToRecordsWithContext`. This keeps the adapter's retained child cleanup reachable after the generator discards its producer callback on a cached permanent error.
+- [x] In the public validating iterator, once the terminal Next error has already been reported at the first Close handoff, remove that exact read cause from both completed and pending Close channels after a later cleanup retry. The retry result must report only cleanup diagnostics, not replay the already-reported source Next failure.
+- [ ] Re-run `TestTableToRecordsListRetriesCleanupAfterCachedGeneratorFailure` and `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` on exact HEAD; no local Go test execution is available in this editing session.
+- [ ] Re-run Join/Distinct/Group refund-retry diagnostics and the projection-plan regression test to ensure prior fixes remain intact.
+- P10-3938 remains 7/8 (88%); final validation stays open.
