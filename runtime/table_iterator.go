@@ -1083,7 +1083,15 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 	}
 	pending, stateErr := retainTableIteratorAfterCloseFailure(child, err)
 	if pending {
-		return joinTableIteratorCloseErrors(err, stateErr)
+		// A retained wrapper may return only its generic cleanup sentinel while
+		// a descendant still owns the concrete source Close failure. Preserve
+		// that diagnostic on the retryable path just as we do when Close returns
+		// nil but the cleanup-state probe reports pending ownership.
+		return joinTableIteratorCloseErrors(
+			err,
+			tableIteratorPendingCloseDiagnostic(child),
+			stateErr,
+		)
 	}
 	*inner = nil
 	completedErr := joinTableIteratorCloseErrors(err, stateErr)

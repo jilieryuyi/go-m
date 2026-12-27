@@ -1,3 +1,10 @@
+## 2026-12-27 — P10-3862: Preserve descendant Close diagnostics on the error-plus-pending path
+
+- Static call-path review identified a second loss point beyond the P10-3861 snapshot: `closeTableIteratorOnceAttempt` preserved nested diagnostics only when child Close returned nil with pending ownership. If Close returned a generic error while cleanup remained pending, it returned that error and the state-probe error without querying `tableIteratorPendingCloseDiagnostic(child)`.
+- Updated the error-plus-pending branch to merge the retained descendant diagnostic. This preserves concrete LocalGroup/source Close failures under intermediate wrappers while keeping the child attached for retry.
+- Existing `TestGroupFilterProjectDistinctPropagatesExplicitCloseFailure`, transient/repeated source Close retry tests, and adjacent EOF/Next-failure tests are the regression set; no test expectations weakened and no new test file added.
+- Validation: static call-path review only; gofmt and Go tests not executed in this environment. CI ignored.
+- P10-3862: 2/4 checkpoints (50%), exact-HEAD validation outstanding.
 ## 2026-12-27 — P10-3861: Read the fused owner's deferred diagnostic before consuming its child handoff
 
 - The subsequent 264-failure report showed P10-3860 queried `tableIteratorDeferredCleanupDiagnostic(inner)`, where `inner` was the fused adapter's child. The helper only extracts the fused owner's `pendingChildErr` when called with the fused adapter itself; querying its child skipped that retained source Close cause and returned nil.

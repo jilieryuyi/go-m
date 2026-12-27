@@ -1,3 +1,10 @@
+### P10-3862 — Preserve descendant Close diagnostics when a wrapper returns an error and retains ownership (2026-12-27)
+
+- [x] Trace the explicit-Close failure path through `closeTableIteratorOnceAttempt`: when a child Close returns a generic error and `tableIteratorCleanupPending` remains true, the helper returned only `(err, stateErr)`, unlike the nil-error/pending branch which also collected `tableIteratorPendingCloseDiagnostic(child)`.
+- [x] Include the retained descendant diagnostic in the error-plus-pending branch. This keeps the concrete LocalGroup/source Close cause reachable even when an intermediate fused/validating wrapper reports only `ErrTableRetainedResourceCleanup`.
+- [ ] Validate permanent explicit Close propagation and transient/repeated source Close retries; ensure retryable errors remain attempt-local and no duplicate source Close occurs.
+- [ ] Revalidate source-Next failure, both fused EOF orderings, Runtime package tests, and full `go test ./... -json -timeout=300s`; run gofmt. Ignore CI.
+- Progress: 2/4 checkpoints (50%); shared close-path fix committed, test validation outstanding.
 ### P10-3861 — Read the fused owner's deferred diagnostic before consuming its child handoff (2026-12-27)
 
 - [x] Reconcile the follow-up failures: the P10-3860 snapshot called `tableIteratorDeferredCleanupDiagnostic(inner)`, but that helper intentionally recognizes the fused adapter as its entry point. Passing the adapter's child skipped `pendingChildErr` and returned nil, so the published Close result still degraded to the generic deferred marker.
