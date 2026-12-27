@@ -1131,9 +1131,15 @@ func tableIteratorPendingCloseAttemptDiagnostic(iterator TableRowIterator) error
 	case *filterProjectDistinctTableIterator:
 		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 	case *localGroupStreamingIterator:
-		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseAttemptDiagnostic(it.inner))
+		return appendTableIteratorCloseError(
+			appendTableIteratorCloseError(it.pendingChildErr, it.reservationReleaseErr),
+			tableIteratorPendingCloseAttemptDiagnostic(it.inner),
+		)
 	case *streamJoinIterator:
-		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseAttemptDiagnostic(it.left))
+		return appendTableIteratorCloseError(
+			appendTableIteratorCloseError(it.pendingChildErr, it.closeCleanupErr),
+			tableIteratorPendingCloseAttemptDiagnostic(it.left),
+		)
 	case *filterTableIterator:
 		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 	case *projectFilterTableIterator:
