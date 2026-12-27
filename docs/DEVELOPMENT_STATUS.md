@@ -1263,3 +1263,12 @@ P10-3896 implementation follow-up:
 - The supplied Join/Distinct/Group results remain actionable production failures: (1) a recovered cleanup-state probe panic and prior leaf failure are still replayed/duplicated on the second Close; (2) the source Close diagnostic disappears after the refund retry succeeds. Both require tracing parent pending-attempt snapshots versus durable completed diagnostics.
 - No speculative production changes made. Existing tests retained in place; no new test file. Focused tests and full local verification remain pending. CI ignored.
 - P10-3937: 2/7 (29%); one confirmed fixture defect committed, two runtime defects open.
+
+
+## 2026-12-27 — P10-3938: Triage Join/Distinct and Expand/Unpivot/Combine budget leaks
+
+- Classified the latest 272-failure report into two separate lifecycle regressions: Join → Filter → Project → Distinct retains 192 bytes after EOF / 128 bytes after explicit Close; Expand → Unpivot → Combine retains 1312 temporary bytes after EOF.
+- Reviewed fused Distinct Close paths: both fusion orders release callback reservations and embedded Distinct state, so no speculative source change was made without an exact remaining-token owner.
+- Enhanced existing Join regression failures to print reservation-owner chains and retained token balances. This makes the next focused local run identify the leaking owner rather than only reporting an aggregate byte count.
+- Expand/Unpivot/Combine ownership trace and focused local tests remain pending. No new test files; no assertions weakened. No Go/gofmt run in this session; no test pass claimed. CI ignored.
+- P10-3938: 3/8 (38%); diagnostic improvement committed, production leak causes still open.
