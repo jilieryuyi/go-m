@@ -1,3 +1,13 @@
+## Continuation checkpoint — 2026-12-27 (nested retry-attempt diagnostic reconciliation)
+
+- [x] Add `removeTableIteratorRetryAttemptCause` in `runtime/table_iterator.go`. It recursively walks contextual single-cause wrappers and genuine joined errors, removes only causes captured in the prior attempt snapshot, and preserves independent completed diagnostics. This is intentionally separate from the conservative generic diagnostic remover. Commit: `34552e06`.
+- [x] Use the retry-specific remover at Join and LocalGroup ownership handoffs so stale descendant Close/probe causes are retired from cached completed diagnostics without erasing permanent child errors. Files: `runtime/table_join_stream.go`, `runtime/table_group_lazy.go`. Commits: `22e477d4`, `e8d5b387`.
+- [x] Add a focused regression in the existing reservation-handoff test file: a retry cause nested in a contextual wrapper is removed while an independent permanent child diagnostic survives. File: `runtime/table_join_group_reservation_handoff_test.go`. Commit: `62ef5bfa`.
+- [x] Retain the LocalGroup completed aggregation cursor across the automatic final-group Close by snapshotting and restoring the cursor at result publication (prior commit `dad51722`). Current source has only the new-group activation reset at `activateCandidate`.
+- [ ] Run `TestLocalGroupRetainsCompletedAggregationWhenCallbackCancels`, `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`, `TestJoinRetainsPermanentGroupCloseDiagnosticAfterRefundRetry`, and the new helper regression against current main.
+- [ ] Run adjacent Group/Join/Distinct/Validator cleanup tests, `go test ./runtime`, then full `go test ./... -json -timeout=300s`. No tests are marked passed without actual local output; CI remains excluded.
+- Progress: 5/8 checkpoints (62%); retry-specific reconciliation and focused regression committed, execution verification pending.
+
 ## Continuation checkpoint — 2026-12-27 (permanent Close diagnostics vs retryable handoffs)
 
 - [x] Record latest user report: 245 failures. Newly surfaced regression: `TestJoinRetainsPermanentGroupCloseDiagnosticAfterRefundRetry` expects a permanent child Close diagnostic to survive reservation repair; previous cleanup-only filtering erased it.
