@@ -1478,7 +1478,14 @@ func (it *localGroupStreamingIterator) Close() error {
 			// reporting while ownership remains pending and for parent-cache
 			// reconciliation after a later Close retry returns the token.
 			reservationCleanupErr = fmt.Errorf("%w: group retained reservation release: %w", ErrTableRetainedResourceCleanup, err)
-			if !wasCloseCallFromNext && it.terminalReservationErr == nil {
+			if !wasCloseCallFromNext && it.terminalReservationErr == nil &&
+				it.closeErr == nil && childCleanupErr == nil &&
+				!it.completedEqualityCloseDiagnostic {
+				// Preserve a direct-Close refund failure as stable history only
+				// when it is the sole cleanup diagnostic at this boundary.
+				// If an independent child/Equality diagnostic is already durable
+				// (or a child still owns retryable cleanup), the refund remains
+				// attempt-local and must disappear when its token is repaired.
 				it.reservationDirectCloseHistoryRequired = true
 			}
 			// Keep the diagnostic for direct Close/closed-Next callers, but
