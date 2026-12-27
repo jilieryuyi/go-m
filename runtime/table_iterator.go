@@ -719,7 +719,8 @@ func tableIteratorHasComposedCloseDiagnostics(iterator TableRowIterator) bool {
 		*filterProjectTableIterator, *projectFilterTableIterator,
 		*filterThenProjectDistinctTableIterator, *filterProjectDistinctTableIterator,
 		*fusedFilterTableIterator, *projectDistinctTableIterator,
-		*streamJoinIterator, *localGroupStreamingIterator, *groupLazyIterator:
+		*streamJoinIterator, *localGroupStreamingIterator, *groupLazyIterator,
+		*windowTableIterator, *lastNTableIterator, *transformColumnsTableIterator:
 		// Join and LocalGroup own retryable child chains. Their pending child
 		// diagnostics describe the current cleanup attempt; completed child
 		// diagnostics are reconciled into closeErr only after ownership ends.
@@ -1279,18 +1280,27 @@ func tableIteratorPendingCloseDiagnostic(iterator TableRowIterator) error {
 			tableIteratorPendingCloseDiagnostic(it.inner),
 		)
 	case *windowTableIterator:
-		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
+		return appendTableIteratorCloseError(
+			appendTableIteratorCloseError(it.closeErr, it.pendingChildErr),
+			tableIteratorPendingCloseDiagnostic(it.inner),
+		)
 	case *transformTableIterator:
 		return appendTableIteratorCloseError(
 			appendTableIteratorCloseError(it.closeErr, it.pendingChildErr),
 			tableIteratorPendingCloseDiagnostic(it.inner),
 		)
 	case *lastNTableIterator:
-		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
+		return appendTableIteratorCloseError(
+			appendTableIteratorCloseError(it.closeErr, it.pendingChildErr),
+			tableIteratorPendingCloseDiagnostic(it.inner),
+		)
 	case *deferredTableIterator:
 		return tableIteratorPendingCloseDiagnostic(it.inner)
 	case *transformColumnsTableIterator:
-		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
+		return appendTableIteratorCloseError(
+			appendTableIteratorCloseError(it.closeErr, it.pendingChildErr),
+			tableIteratorPendingCloseDiagnostic(it.inner),
+		)
 	case *expandListColumnIterator:
 		return appendTableIteratorCloseError(it.closeRetryErr, tableIteratorPendingCloseDiagnostic(it.inner))
 	case *expandTableColumnIterator:
