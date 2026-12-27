@@ -5140,3 +5140,10 @@ P10-3888 test refinement: strengthened the new refund recovery regression to ass
 
 - Unified closed-Next history retention across both refund recovery paths by setting the durable marker in completeGroupReservationRefund, where a previously published completed-group error is moved into reservation history.
 - P10-3894: 2/3 checkpoints; local verification pending. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3895: Exact-main refund diagnostic reconciliation
+
+- Added P10-3895 to the development plan after inspecting main `4cd59304` and the three supplied regression locations.
+- Current focus remains the closed-Next group-completion history, current-plus-historical reservation diagnostics, and source-coupled refund recovery boundary.
+- Progress: 2/5 checkpoints; exact-main static inspection complete, reproduction and validation pending. No test pass claimed; CI ignored.
