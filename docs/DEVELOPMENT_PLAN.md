@@ -5,21 +5,25 @@
 - [x] Return recovered source-coupled refund history from direct Close only while source cleanup remains attached, or alongside an independently completed Equality diagnostic. If the retry repairs both refund and source/child cleanup, retain history only through the parent recovery hook.
 - [x] Keep durable direct-Close history for the genuinely standalone case where no source or Equality owner participates; adapt the existing regression fixture to exercise that boundary.
 - [x] Strengthen the source-success regression to assert that neither source-coupled nor direct-Close history is promoted after source Close succeeds.
+- [x] Add a final return-boundary guard: standalone direct-Close history is emitted only when the recovery attempt also began without an attached source, has no source-history provenance, and ends with no source owner; add an assertion that child-coupled refunds never acquire the standalone marker.
 - [ ] Run the three supplied regressions, adjacent LocalGroup/Group reservation retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
-- Progress: 5/6 checkpoints (83%); production fix and colocated regression updates committed. Exact-HEAD Go execution remains pending; no passing result claimed. CI ignored.
-- Production commit: `d5dcd00c933b48db856ad54417c6f9f33321bf10`.
+- Progress: 6/7 checkpoints (86%); production fix and colocated regression updates committed. Exact-HEAD Go execution remains pending; no passing result claimed. CI ignored.
+- Production commits: `d5dcd00c933b48db856ad54417c6f9f33321bf10`, `ced38f3651751660c2942df5279c488259f599c8`.
 - Direct-refund regression commit: `539140968c0f9c1977e91b0884663ff6d0ac4499`.
 - Source-success regression commit: `1ec14be7e99391f26f86557792f9e40726f8d7a2`.
+- Child-coupled history assertion commit: `be867280b066dfb3a25bc7f3602e99a03dca8768`.
 
 ### P10-3901 — Preserve sibling iterator cleanup causes across contextual wrapping (2026-12-27)
 
 - [x] Reconcile the latest three failures with the exact main implementation: the cleanup deduplicator unwrapped both contextual errors and compared only their shared leaf classification, collapsing distinct schema-index, pending-row, and published-row release steps.
-- [x] Change retry deduplication to treat independently-created contextual wrappers as distinct while still recognizing the exact same wrapper and matching a wrapped cause against an unwrapped cause. Keep genuine `errors.Join` aggregates component-wise.
-- [x] Add a regression beside the existing aggregation tests in `runtime/table_iterator_test.go` for distinct contextual cleanup steps sharing one classification cause; retain the same-message/different-identity regression.
-- [ ] Run the three supplied tests plus the new contextual-wrapper regression on the exact updated main checkout; then adjacent validating-iterator cleanup tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- [x] Change retry deduplication to compare exact wrapper identity first, then deduplicate independently-created wrappers by shared leaf cause unless their extracted resource/operation context identifies distinct cleanup steps. Keep genuine `errors.Join` aggregates component-wise.
+- [x] Add a regression beside the existing aggregation tests in `runtime/table_iterator_test.go` for distinct contextual cleanup steps sharing one classification cause; retain same-message/different-identity, wrapped-cause retry, and nested-join retry regressions.
+- [x] Restore retry deduplication for generic contextual layers (`first layer`/`retry layer`) and nested join retries while preserving distinct resource contexts such as schema-index vs pending-row release. Context signatures are derived from recognized resource/operation terms in single-cause wrappers.
+- [ ] Run the supplied wrapped-cause and nested-join regressions, the three contextual cleanup cases, adjacent validating-iterator cleanup tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
 - [ ] Reassess P10-3900 LocalGroup cleanup regressions and update their validation state only from local Go results.
-- [x] Static-review the final aggregation path: distinct plain errors are compared by concrete identity, independently-created contextual wrappers are not collapsed through a shared classification sentinel, and exact repeated wrapper instances remain retry-deduplicable. Existing same-message regression and new sibling-context regression remain colocated in `runtime/table_iterator_test.go`.
-- Progress: 4/6 checkpoints (67%); production change, colocated regressions, and static aggregation audit complete. Exact-HEAD Go execution and P10-3900 regression reassessment remain pending; no passing result claimed. CI ignored.
+- [x] Static-review the aggregation path and confirm the helper uses only ordinary single-cause wrappers for context extraction; genuine joins remain component-wise.
+- Progress: 5/7 checkpoints (71%); production change and colocated regressions committed. Exact-HEAD Go execution and P10-3900 regression reassessment remain pending; no passing result claimed. CI ignored.
+- Production commits: `fb6acd49b2d160bba9d183c361c906221c3843ce`, `89d0cd4965a09ccb9f5a413254225d8fba8cc70c`.
 - Validation environment note: this session has no repository checkout and cannot resolve GitHub from the local shell, so Go tests/gofmt were not executed here.
 - Production commit: `fb6acd49b2d160bba9d183c361c906221c3843ce`.
 - Regression commit: `386699fc37bd0d8119dfa6c527c26497ea9f12cd`.
