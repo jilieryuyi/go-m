@@ -1,3 +1,13 @@
+### P10-3907 — Filter replayed pending diagnostics after GroupLazy child cleanup completes (2026-12-27)
+
+- [x] Reconcile the three reported GroupLazy regressions against current `runtime/table_group_lazy.go`: a composed child can replay its previous pending Close diagnostic on the attempt that finally reports cleanup complete.
+- [x] Keep the prior pending diagnostic available for reconciliation, but remove that exact cause from the completing Close/state-probe result before deciding whether a new durable diagnostic exists.
+- [x] Preserve both the earlier failure and an independent error from the completing attempt; discard the old attempt diagnostic when it is merely replayed.
+- [x] Reuse the existing colocated regressions `TestGroupFilterDistinctNestedCleanupSurvivesRepeatedFailures`, `TestGroupLazyCloseReleasesPlanWhileRetainingRetryableChild`, and `TestGroupLazyReleasesPlanAcrossRepeatedChildCleanupFailures`; no test file added.
+- [ ] Run the three focused regressions, adjacent Group cleanup retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 4/5 checkpoints (80%). Production change is committed; local Go tests and gofmt are unavailable in this execution environment, so no passing result is claimed.
+- Production commit: `952abc8ed6adf2556c655e66895c410761d31558`.
+
 ### P10-3906 follow-up — Preserve EOF across GroupLazy source Close retries (2026-12-27)
 
 - [x] Reproduced the EOF cleanup ownership gap by tracing `materializeSource`: it previously called Close after EOF and discarded the source iterator on nil without consulting cleanup state.
