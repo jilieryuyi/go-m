@@ -339,7 +339,10 @@ func (it *groupLazyIterator) Close() error {
 				// Close also reports an independent diagnostic.
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
 			} else {
-				it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPendingAttemptDiagnostic)
+				// A direct child has no separate completed-diagnostic channel.
+				// Its entire previous pending handoff is therefore attempt-local
+				// when a clean retry completes; retire it from the parent's cache.
+				it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPendingDiagnostic)
 			}
 			it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAttemptErr)
 			it.pendingChildErr = nil
