@@ -1,3 +1,16 @@
+#### P10-3956f5 — deduplicate semantic LocalGroup Next diagnostics
+
+- [x] **New root cause from the 245-failure report:** the validator's fused-LocalGroup handoff branch returned `errors.Join(err, semanticOperationErr, semanticCloseErr, pendingChildErr)`. The fused/deferred error already contained these causes, so each transparent layer appended another copy; P10-2327 consequently repeated both the source read failure and cleanup failure several times during the first Next.
+- [x] **Production fix:** merge the semantic operation, cleanup, and pending snapshots with `appendTableIteratorCloseError` instead of raw `errors.Join`, preserving independent causes while suppressing equivalent duplicates.
+- [x] **Regression assertion:** the existing P10-2327 test now requires the source read failure and pending cleanup diagnostic to appear exactly once in the first Next result.
+- [ ] **Validation:** rerun focused P10-2327 and LocalGroup/StreamJoin EOF retry tests, then runtime/full suite.
+- **Progress:** implementation 2/3 (67%); validation pending.
+- **Production commit:** `20157cb57d7d624e2273ebf41b9bbb90dfa7ec46`.
+- **Test commit:** `00db9d25a5d78c85cfd471dc1e9db4423db52c0b`.
+- **Validation:** no local Go test runner is available in this session; no test or gofmt pass is claimed. CI ignored.
+
+---
+
 #### P10-3956f4 — let the fused retry pass through the LocalGroup validator handoff
 
 - [x] **New root cause from P10-2327 trace:** after the first explicit Close, the fused iterator still owns the LocalGroup handoff. The nested-validator heuristic could treat a validator between the deferred adapter and LocalGroup as a second independent handoff, consuming another public Close boundary before the retained source was retried.
