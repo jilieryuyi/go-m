@@ -2268,6 +2268,14 @@ func (it *validatingTableIterator) finish(err error) error {
 	// while the current Next call is still unwinding.
 	it.closeAttemptedFromNext = true
 	closeErr := it.Close()
+	// When the child already attempted Close while Next was unwinding, its
+	// stable-terminal accessor can intentionally exclude that completed Close
+	// diagnostic. If this validator's own Close captured it and cleanup is no
+	// longer pending (the branch below), retain it as the terminal Next result
+	// so closed Next can replay it without a later explicit Close duplicating it.
+	if !cleanupOnly && it.terminalErr == nil && closeErr != nil {
+		it.terminalErr = closeErr
+	}
 	// The Next result below publishes both the terminal operation failure and
 	// the completed Close snapshot. Future explicit Close calls are cleanup
 	// retries only; keep terminalErr for closed-Next replay but exclude it from
