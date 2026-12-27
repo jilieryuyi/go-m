@@ -1,3 +1,14 @@
+### 2026-12-28 follow-up — use the confirmed Null outer snapshot state
+
+- [x] **P10-39417 / Reconcile the three focused failures** — The report confirms one shared ExpandTable failure, not three independent defects: both NestedList reservation tests and the NestedJoin Optional/Nullable test reach the same output assembly boundary with `hasPendingNestedRow=true`, `nestedRowKind=KindRecord`, `pendingOuter.Kind()==KindNull`, `hasPendingSourceRow=false`, and no remaining outer-row owner. The nested child has produced a valid record; the missing value is the outer snapshot required to assemble the expanded output.
+- [x] **P10-39418 / Eliminate schema and nested-row hypotheses** — The failing call is `pendingOuter.fieldsWithContextCommitCallbackResults(ctx)`. The selected nested row is already retained, so neither nested field type compatibility nor nested row materialization explains this error. The same failure in a plain `NewTable` → `ExpandTableColumn` → nested-list case rules out NestedJoin as the sole producer.
+- [ ] **P10-39419 / Find the transition that clears the outer snapshot while retaining the nested row** — Audit every transition that can run between `pendingOuter = outerRow` and outer field materialization, including child iterator callbacks and reservation ownership helpers. Add a narrowly scoped invariant/regression in the existing `runtime/table_nested_join_zero_row_schema_test.go` and `runtime/table_nested_list_reservation_transfer_test.go` only if needed; do not change optional/nullable type semantics or bypass record validation.
+- [ ] **P10-39420 / Repair and validate the shared ExpandTable state machine** — Once the clearing transition is identified, preserve the immutable outer snapshot for every pending nested row, including retry/cancellation/cleanup paths. Verify the three reported focused tests and then `go test ./... -json -timeout=300s` locally. CI results remain out of scope.
+- **Current main before this plan update:** `998320da7e364a38c51c0bf1218d6b6b99fb898b`.
+- **Progress:** shared failing state confirmed; source transition still under investigation; no production fix or local test pass claimed. CI ignored.
+
+---
+
 ### 2026-12-28 follow-up — trace the producer boundary for the Null outer snapshot
 
 - [x] **P10-39415 / Audit NestedJoin's row-construction contract** — `Table.NestedJoin` is eager: each left-side output is appended from an existing materialized left row, while each right-only output is explicitly built with `RecordValue(fields...)`. The final result passes through `newTableWithContext(columns, outputRows, context, newColumn)`, which normalizes and validates table rows. Thus the NestedJoin constructor does not intentionally publish a `NullValue` as an outer row; right/full outer nullability applies to fields inside a record, not to the row value itself.
