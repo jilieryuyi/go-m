@@ -2485,21 +2485,45 @@ func (it *validatingTableIterator) Close() error {
 	// validator's own skip boundary below without entering the child. Keep
 	// descendant provenance intact so a semantic owner such as fused Distinct
 	// retains its one-shot boundary for the following caller Close.
-	// A fused Distinct owner may have published a separate one-shot
-	// handoff during Next. The first caller Close reports that retained
-	// diagnostic; only the next caller Close advances the fused child.
-	// Fused Distinct owns a separate one-shot cleanup handoff. The first
-	// caller-issued Close after Next must publish that retained diagnostic
-	// without entering the fused child, regardless of whether Next ended
-	// with a source error or cleanup-only EOF. A later Close is the retry
-	// boundary. EOF classification must not consume the LocalGroup or fused
-	// marker before the caller can observe the failure.
+	// A cleanup-only EOF with no nested validating owner is different: Next
+	// has already returned the cleanup failure to the caller, so this first
+	// explicit Close is the retry itself. A nested validator retains its own
+	// caller-visible boundary and must still publish before its child retries.
 	fusedCloseHandoff := false
+	fusedCleanupOnlyEOF := false
 	switch child := it.inner.(type) {
-	case *filterThenProjectDistinctTableIterator:
-		fusedCloseHandoff = child.skipChildCloseOnce
-	case *filterProjectDistinctTableIterator:
-		fusedCloseHandoff = child.skipChildCloseOnce
+	case *filterThenProjectDistinctTableIterator, *filterProjectDistinctTableIterator:
+		var pendingErr error
+		var skip bool
+		var inner TableRowIterator
+		switch fused := child.(type) {
+		case *filterThenProjectDistinctTableIterator:
+			pendingErr, skip, inner = fused.pendingChildErr, fused.skipChildCloseOnce, fused.inner
+		case *filterProjectDistinctTableIterator:
+			pendingErr, skip, inner = fused.pendingChildErr, fused.skipChildCloseOnce, fused.inner
+		}
+		var cleanupOnly joinCleanupOnlyError
+		var deferredCleanup tableIteratorDeferredCleanupError
+		cleanupCause := error(nil)
+		if errors.As(pendingErr, &cleanupOnly) {
+			cleanupCause = cleanupOnly.err
+		}
+		cleanupDiagnostic := tableIteratorPendingCloseDiagnostic(inner)
+		hasNonCleanupCause := removeTableIteratorCloseCause(cleanupCause, cleanupDiagnostic) != nil
+		fusedCleanupOnlyEOF = (errors.As(pendingErr, &cleanupOnly) || errors.As(pendingErr, &deferredCleanup)) &&
+			skip && tableIteratorNestedValidatingChild(inner) == nil && !hasNonCleanupCause &&
+			tableIteratorStableTerminalError(inner) == nil
+		if fusedCleanupOnlyEOF {
+			switch fused := child.(type) {
+			case *filterThenProjectDistinctTableIterator:
+				fused.skipChildCloseOnce = false
+			case *filterProjectDistinctTableIterator:
+				fused.skipChildCloseOnce = false
+			}
+			consumeLocalGroupNextCloseHandoff(inner)
+			clearTableIteratorCloseAttemptedFromNext(inner)
+		}
+		fusedCloseHandoff = fusedCleanupOnlyEOF || skip
 	}
 	if !wasNextClose && !it.skipChildCloseOnce && (!fusedCloseHandoff || it.fusedCloseHandoffPublished) &&
 		(!hasLocalGroupNextCloseHandoff(it.inner) || (fusedCloseHandoff && it.fusedCloseHandoffPublished)) &&
@@ -2552,7 +2576,9 @@ func (it *validatingTableIterator) Close() error {
 			it.indexReservation = nil
 		}
 	}
-	if fusedCloseHandoff && !it.fusedCloseHandoffPublished {
+	fusedEOFCleanupRetry := fusedCleanupOnlyEOF && fusedCloseHandoff &&
+		!it.fusedCloseHandoffPublished && wasNextClose && it.terminalErr == nil
+	if fusedCloseHandoff && !it.fusedCloseHandoffPublished && !fusedEOFCleanupRetry {
 		// Surface the Next-owned cleanup attempt without entering the fused
 		// child. This first caller boundary is diagnostic publication only;
 		// the following explicit Close performs the actual cleanup retry.
@@ -2568,8 +2594,9 @@ func (it *validatingTableIterator) Close() error {
 		}
 		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
 	} else if fusedCloseHandoff {
-		// The handoff was already surfaced by an earlier caller Close. This
-		// explicit Close is now allowed to advance the retained child cleanup.
+		// Either a prior caller Close surfaced this handoff, or a cleanup-only
+		// EOF was already returned by Next. In both cases this caller boundary
+		// is now allowed to advance the retained child cleanup.
 		it.fusedCloseHandoffPublished = false
 		// The first public Close already surfaced the Next-owned attempt.
 		// This subsequent public Close is the retry boundary: consume all

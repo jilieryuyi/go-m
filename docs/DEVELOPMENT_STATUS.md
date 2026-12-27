@@ -1,3 +1,12 @@
+## 2026-12-27 — P10-3852: restore immediate retry for cleanup-only EOF without nested Validator
+
+- Latest user-supplied full local test report: 265 failures. `TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF` and `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF` show that the first explicit Close after cleanup-only EOF did not retry Source.Close; source Close remained 1.
+- Root cause: P10-3851 generalized the diagnostic-only first-Close handoff to cleanup-only EOF cases where no nested validating owner exists. Unlike a source-Next operation failure, cleanup-only EOF has already surfaced the cleanup failure through Next, so the first explicit Close is the retry boundary.
+- Updated `runtime/table_iterator.go`: restore a narrow cleanup-only-EOF classification for fused Distinct only when no nested validating owner, no non-cleanup cause, and no stable terminal error are present. Consume the matching LocalGroup handoff before entering fused Close. Source-Next failures and nested-validator EOF handoffs retain P10-3851's diagnostic publication boundary.
+- Reused existing tests in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go` and `runtime/table_iterator_test.go`; no new test files. CI ignored.
+- Validation: source-level change only; this environment cannot execute gofmt or Go tests. The focused regressions, Runtime package, and full suite remain unrun. No pass claimed.
+- P10-3852: 5/6 checkpoints (83%), pending exact-HEAD local execution.
+
 ## 2026-12-27 — P10-3851 follow-up: verify diagnostic propagation and retry ownership
 
 - Re-reviewed exact current main after the P10-3851 implementation. The source-Next diagnostic path is retained by the fused owner and LocalGroup, then exposed through `tableIteratorDeferredCleanupDiagnostic` / `tableIteratorPendingCloseDiagnostic`; the deferred adapter forwards the pending diagnostic. The second caller Close advances the LocalGroup retry after consuming the fused handoff.

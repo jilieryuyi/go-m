@@ -1,3 +1,12 @@
+### P10-3852 — Restore direct retry for fused cleanup-only EOF without nested Validator (2026-12-27)
+
+- [x] Reconcile the latest local report (265 failing tests) against main at 4d45dfa9500ce9c8fc159a6bba134af0556b2f65. The retained failures `TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF` and `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF` show Source.Close remains at 1 after the expected first EOF cleanup retry.
+- [x] Identify the over-generalization in P10-3851: treating every fused Next handoff as diagnostic-only delayed cleanup-only EOF retries by an extra public Close. For this case Next has already surfaced the cleanup failure, so the first explicit Close must retry immediately.
+- [x] Restore the narrow cleanup-only-EOF classification only when the fused child has no nested validating owner, no non-cleanup cause, and no stable terminal error. Consume the matching LocalGroup marker before entering fused Close so the source retry occurs exactly once.
+- [x] Preserve P10-3851's diagnostic-only first Close for source-Next failures and for EOF handoffs with a nested validating owner. Reuse existing regressions in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go` and `runtime/table_iterator_test.go`; no new test files.
+- [ ] Run the reported EOF retry tests, source-Next regression, both nested-validator EOF fusion orders, repeated-close cases, adjacent P10-2323–P10-2327 tests, Runtime package, and full `go test ./... -json -timeout=300s` locally. Ignore CI.
+- Progress: 5/6 checkpoints (83%). The state transition is narrowed by cause and nested-owner topology; executable validation is outstanding and no pass is claimed.
+
 ### P10-3851 follow-up — Verify diagnostic source and retry ownership (2026-12-27)
 
 - [x] Re-read the exact current-main `validatingTableIterator.Close` branch after P10-3851 and trace both reported paths without relying on CI: source-Next failure obtains the fused/LocalGroup retained diagnostic through `tableIteratorDeferredCleanupDiagnostic` → `tableIteratorPendingCloseDiagnostic` (including the `deferredTableIterator` adapter); nested EOF publishes the fused synthetic/concrete diagnostic while leaving the nested validating owner attached.
