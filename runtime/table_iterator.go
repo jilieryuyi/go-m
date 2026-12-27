@@ -2487,10 +2487,33 @@ func (it *validatingTableIterator) Close() error {
 	// chain here would erase that boundary and make the fused Close enter
 	// LocalGroup again, potentially replaying source work in the same call.
 	fusedCloseHandoff := false
+	// A cleanup-only EOF result is already the caller-visible failure
+	// boundary. If the fused owner retained that result while a descendant
+	// LocalGroup still carries its Next-owned Close marker, the first explicit
+	// Close must advance the retained source cleanup now, not publish another
+	// synthetic boundary. Terminal Next failures and row-producing handoffs
+	// keep their separate first-Close publication semantics.
+	var fusedCleanupOnlyEOF bool
 	switch child := it.inner.(type) {
 	case *filterThenProjectDistinctTableIterator:
+		var cleanupOnly joinCleanupOnlyError
+		fusedCleanupOnlyEOF = errors.As(child.pendingChildErr, &cleanupOnly) &&
+			hasLocalGroupNextCloseHandoff(child.inner)
+		if fusedCleanupOnlyEOF {
+			child.skipChildCloseOnce = false
+			consumeLocalGroupNextCloseHandoff(child.inner)
+			clearTableIteratorCloseAttemptedFromNext(child.inner)
+		}
 		fusedCloseHandoff = child.skipChildCloseOnce
 	case *filterProjectDistinctTableIterator:
+		var cleanupOnly joinCleanupOnlyError
+		fusedCleanupOnlyEOF = errors.As(child.pendingChildErr, &cleanupOnly) &&
+			hasLocalGroupNextCloseHandoff(child.inner)
+		if fusedCleanupOnlyEOF {
+			child.skipChildCloseOnce = false
+			consumeLocalGroupNextCloseHandoff(child.inner)
+			clearTableIteratorCloseAttemptedFromNext(child.inner)
+		}
 		fusedCloseHandoff = child.skipChildCloseOnce
 	}
 	if !wasNextClose && !it.skipChildCloseOnce && (!fusedCloseHandoff || it.fusedCloseHandoffPublished) &&
