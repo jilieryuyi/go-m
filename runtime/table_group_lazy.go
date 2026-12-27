@@ -893,8 +893,14 @@ func (it *localGroupStreamingIterator) pullCandidate(context *EvaluationContext)
 		// preserve the final active group and defer the diagnostic to the
 		// following Next/explicit Close instead of discarding that group.
 		if completedCloseErr != nil && stableChildErr == nil {
+			// A wrapper can suppress its stable terminal channel after it has
+			// published a terminal aggregate through Close. Do not mistake that
+			// completed aggregate for EOF when it still contains an independent
+			// read/predicate failure. EOF is established only when removing the
+			// child's completed Close history leaves no operation error behind.
+			operationRemainder := removeTableIteratorCloseCause(err, completedCloseErr)
 			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-			completedEOFSignal = completedEOFSignal || (!pending && stateErr == nil)
+			completedEOFSignal = completedEOFSignal || (operationRemainder == nil && !pending && stateErr == nil)
 		}
 		if errors.As(err, &cleanupOnly) || completedEOFSignal {
 			// EOF is durable, but cleanup-only can describe either a completed
