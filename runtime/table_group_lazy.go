@@ -361,6 +361,12 @@ func (it *groupLazyIterator) Close() error {
 			it.inner = nil
 		}
 	}
+	// A cleanup-state probe can fail before or after the descendant Close
+	// callback. Keep that boundary diagnostic even when the callback completed
+	// ownership and the ordinary child handoff branch therefore did not run.
+	// appendTableIteratorCloseError deduplicates it when the pending branch has
+	// already included the same probe failure.
+	childCleanupErr = appendTableIteratorCloseError(childCleanupErr, descendantCleanupStateErr)
 	// Retain the exact source iterator while initialization is retryable; Close
 	// is the terminal ownership boundary and must drain it before dropping refs.
 	if it.sourceIterator != nil {
