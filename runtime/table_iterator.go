@@ -893,6 +893,46 @@ func joinTableIteratorCloseErrors(errs ...error) error {
 // deduplicating a cause even when one attempt adds contextual wrapping. Joined
 // errors are processed component-by-component so a new independent cause is
 // never discarded just because another component was already observed.
+// tableIteratorSingleUnderlyingError returns the unique leaf cause when an
+// error tree contains only one underlying cause (possibly repeated through
+// wrappers or errors.Join). It leaves genuinely independent multi-cause errors
+// untouched. Lazy source factories use this to preserve their exact permanent
+// initialization error identity across materialization and Close handoffs.
+func tableIteratorSingleUnderlyingError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var leaves []error
+	var visit func(error)
+	visit = func(current error) {
+		if current == nil {
+			return
+		}
+		if joined, ok := current.(interface{ Unwrap() []error }); ok {
+			for _, child := range joined.Unwrap() {
+				visit(child)
+			}
+			return
+		}
+		if wrapped, ok := current.(interface{ Unwrap() error }); ok {
+			visit(wrapped.Unwrap())
+			return
+		}
+		leaves = append(leaves, current)
+	}
+	visit(err)
+	if len(leaves) == 0 {
+		return err
+	}
+	first := leaves[0]
+	for _, leaf := range leaves[1:] {
+		if !errors.Is(first, leaf) || !errors.Is(leaf, first) {
+			return err
+		}
+	}
+	return first
+}
+
 func appendTableIteratorCloseError(current, next error) error {
 	if next == nil {
 		return current
