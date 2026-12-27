@@ -866,6 +866,10 @@ func (it *localGroupStreamingIterator) completeGroupReservationRefund() {
 	it.terminalReservationErrFromGroupCompletion = false
 	it.terminalReservationErrFromFinalGroupCompletion = false
 	it.reservationReleaseErr = nil
+	// This flag only keeps a failed completed-group refund visible while its
+	// reservation is still awaiting recovery. The durable history above remains
+	// available to parent owners, but closed Next must become clean after refund.
+	it.reservationGroupCompletionHistoryRequired = false
 }
 
 func (it *localGroupStreamingIterator) completeGroupReservationRelease() {
@@ -1469,6 +1473,11 @@ func (it *localGroupStreamingIterator) Close() error {
 			// Direct Close replay is decided separately from the source-coupled
 			// history flag after the source cleanup attempt.
 			it.reservationReleaseErr = nil
+			// The completed-group history requirement describes pending refund
+			// ownership only. Once this Close retry releases the token, keep the
+			// durable history for parent reconciliation but stop replaying it on
+			// this iterator's closed Next boundary.
+			it.reservationGroupCompletionHistoryRequired = false
 		} else {
 			// A retained reservation remains owned and retryable after a failed
 			// release. Preserve the first cleanup diagnostic for closed-Next
