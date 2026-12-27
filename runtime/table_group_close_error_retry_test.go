@@ -60,7 +60,7 @@ func TestLocalGroupCloseDeduplicatesRepeatedChildDiagnostics(t *testing.T) {
 		if got := strings.Count(err.Error(), cause.Error()); got != 1 { t.Fatalf("attempt %d diagnostic count=%d: %v", attempt, got, err) }
 		if iterator.inner != child { t.Fatalf("attempt %d detached pending child", attempt) }
 	}
-	if err := iterator.Close(); err != nil { t.Fatalf("successful retry=%v, want nil after recovered attempts", err) }
+	if err := iterator.Close(); err != nil { t.Fatalf("successful retry=%v (type %T, nil interface=%t), want nil after recovered attempts", err, err, err == nil) }
 	if iterator.inner != nil || child.calls != 4 { t.Fatalf("completed retry child=%p calls=%d", iterator.inner, child.calls) }
 	if err := iterator.Close(); err != nil || child.calls != 4 { t.Fatalf("repeated Close=%v calls=%d, want idempotent success", err, child.calls) }
 }
