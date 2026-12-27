@@ -2180,12 +2180,14 @@ func (it *streamJoinIterator) Close() error {
 		// a later refund retry can detach the validator and clear its internals.
 		// The helper deliberately excludes pending-attempt/probe diagnostics.
 		completedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.left)
-		if child != nil {
-			// The descendant still owns cleanup. Its post-Close completed view
-			// may contain the failed attempt that just produced this handoff;
-			// preserve only history known to be completed before this attempt.
-			completedChildDiagnostic = priorLeftCompletedDiagnostic
-		}
+		// A child can complete one independent cleanup obligation (and
+		// publish its permanent Close diagnostic) while retaining a sibling
+		// reservation refund. Keep that newly completed history even though
+		// the child remains attached. The post-Close channel can also contain
+		// this attempt's retryable failure, so subtract only the attempt
+		// snapshot below rather than replacing the channel with its pre-call
+		// value; doing the latter loses permanent diagnostics first observed
+		// during a partially successful Close.
 		// Do not subtract the full pending handoff from completed history.
 		// That aggregate can contain a permanent child Close diagnostic which
 		// completed independently of the retryable reservation refund. Only
