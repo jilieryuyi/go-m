@@ -1641,16 +1641,15 @@ func (it *localGroupStreamingIterator) Close() error {
 			childCloseErr := invokeTableIteratorClose(it.inner)
 			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, childCloseErr)
 			if childCloseErr == nil && !pending && stateErr == nil {
-				// A nil Close result proves ownership is complete, but concrete
-				// diagnostics from earlier pending attempts remain useful history
-				// for LocalGroup's explicit Close contract. Do not retain the
-				// synthetic nil-but-pending handoff marker.
+				// A successful retry resolves the previous attempt-local
+				// diagnostic, including for a direct leaf. Only diagnostics
+				// produced by a completed retry are durable; replaying the
+				// earlier Close failure here makes an otherwise successful
+				// explicit Close look like it failed again.
 				priorDiagnostic := removeTableIteratorCloseCause(
 					priorPendingChildErr, tableIteratorDeferredCleanupError{},
 				)
-				if !tableIteratorHasComposedCloseDiagnostics(it.inner) {
-					it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
-				}
+				it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
 				it.inner = nil
 				it.descendantNextCloseHandoffPublished = false
 				it.candidateSourceRowPendingRelease = false
@@ -1689,20 +1688,14 @@ func (it *localGroupStreamingIterator) Close() error {
 					)
 					completedAttemptErr := cleanupAttemptErr
 					composedChild := tableIteratorHasComposedCloseDiagnostics(it.inner)
-					if composedChild {
-						// A prior pending snapshot may already have reached this
-						// owner's permanent cache through an earlier handoff layer.
-						// Reconcile that exact attempt when the composed child now
-						// proves cleanup complete, not only in the new attempt result.
-						it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
-						completedAttemptErr = removeTableIteratorCloseCause(completedAttemptErr, priorDiagnostic)
-					}
-					if !composedChild {
-						// A direct leaf has no internal retry owner to reconcile
-						// its failed attempt. Preserve that historical diagnostic
-						// alongside the completing attempt's result.
-						it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
-					}
+					// The previous pending snapshot describes an unsuccessful
+					// attempt, not completed history. Reconcile it regardless of
+					// whether the immediate child is itself a composed owner:
+					// transparent validators/deferred wrappers can make a direct
+					// leaf appear at this boundary. Preserve only diagnostics
+					// returned by the completing attempt below.
+					it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
+					completedAttemptErr = removeTableIteratorCloseCause(completedAttemptErr, priorDiagnostic)
 					// A composed child owns its retry history. Once it completes,
 					// retain only the diagnostic from this completing attempt;
 					// replaying priorDiagnostic here would resurrect stale refund
