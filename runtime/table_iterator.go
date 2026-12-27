@@ -1137,13 +1137,43 @@ func tableIteratorDeferredCleanupDiagnostic(iterator TableRowIterator) error {
 func tableIteratorPendingAttemptOnlyDiagnostic(attempt error, child TableRowIterator) error {
 	// Cleanup-state probe panics are synthetic observations made by the
 	// parent boundary. They are never a child Close failure and must not be
-	// copied into another owner's retry snapshot.
-	// Preserve the cleanup-only classification while filtering the probe
-	// cause from the aggregate. The generic remover intentionally will not
-	// split contextual multi-error wrappers.
-	attempt = removeTableIteratorCloseCauseFromCleanupOnly(attempt, errTableIteratorCleanupStateProbePanicked)
-	attempt = removeTableIteratorCloseCause(attempt, errTableIteratorCleanupStateProbePanicked)
+	// copied into another owner's retry snapshot. Remove only the single-cause
+	// wrappers created by the probe boundary; genuine multi-error wrappers
+	// with additional cleanup causes remain intact.
+	attempt = removeTableIteratorCleanupStateProbeError(attempt)
 	return tableIteratorPendingAttemptExcludingDiagnostic(attempt, tableIteratorCompletedCloseDiagnostic(child))
+}
+
+// removeTableIteratorCleanupStateProbeError removes a synthetic cleanup-state
+// probe failure through ordinary single-cause wrappers and errors.Join nodes.
+// It deliberately does not split contextual multi-errors, which may represent
+// an independent operation failure alongside the probe.
+func removeTableIteratorCleanupStateProbeError(result error) error {
+	if result == nil {
+		return nil
+	}
+	if isTableIteratorJoinedError(result) {
+		var filtered error
+		for _, cause := range result.(interface{ Unwrap() []error }).Unwrap() {
+			filtered = appendTableIteratorCloseError(filtered, removeTableIteratorCleanupStateProbeError(cause))
+		}
+		return filtered
+	}
+	if wrapped, ok := result.(interface{ Unwrap() error }); ok {
+		cause := wrapped.Unwrap()
+		if errors.Is(cause, errTableIteratorCleanupStateProbePanicked) {
+			return nil
+		}
+		filtered := removeTableIteratorCleanupStateProbeError(cause)
+		if filtered == nil {
+			return nil
+		}
+		return result
+	}
+	if errors.Is(result, errTableIteratorCleanupStateProbePanicked) {
+		return nil
+	}
+	return result
 }
 
 func tableIteratorPendingAttemptExcludingDiagnostic(attempt, completed error) error {
