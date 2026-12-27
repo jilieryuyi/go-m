@@ -1296,3 +1296,10 @@ P10-3896 implementation follow-up:
 - The Expand → Unpivot → Combine regression now snapshots each live validator schema/row token, operator working-set token, and owner context before the EOF-producing Next. Failure output includes both pre-EOF and post-EOF chains, alongside existing per-row budget deltas.
 - The Join tests already snapshot the owner chain before EOF/Close; no production Join refund change is justified until those snapshots identify the exact detached token.
 - P10-3938: 7/8 (88%). The remaining checkpoint is production root-cause correction plus local verification. No local Go/gofmt execution; no tests claimed to pass. CI ignored.
+
+
+## 2026-12-27 — P10-3938: cross-context Close snapshot
+
+The Expand → Unpivot → Combine handoff regression now captures the nested owner chain and byte balances for both EvaluationContexts immediately before Close. The failure reports pre-Close and post-Close state. Existing EOF diagnostics capture the last pre-EOF owner chain; Join comparer-failure Close diagnostics capture pre-Close and post-Close token state.
+
+The latest supplied failure text does not contain these newer diagnostics (the Join failure is still post-Close-only; the composition Close failure has no owner snapshot), so it cannot identify a safe production fix. Re-run against current `main` HEAD before changing refund behavior. P10-3938 remains 7/8 (88%); production root cause and local verification are open. No local Go/gofmt execution; CI ignored.
