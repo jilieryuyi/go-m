@@ -14,6 +14,13 @@ import (
 	"github.com/jilieryuyi/go-m/semantic"
 )
 
+type nonComparableTableIteratorCloseError []string
+
+func (err nonComparableTableIteratorCloseError) Error() string {
+	return strings.Join(err, ":")
+}
+
+
 // ---- runtime/table_iterator_callback_panic_test.go ----
 func TestSelectRowsLazyPredicatePanicReturnsEvaluationError(t *testing.T) {
 	source, err := TableFromRecords([]Value{
@@ -2227,6 +2234,18 @@ func TestAppendTableIteratorCloseErrorPreservesContextualStepsSharingClassificat
 	}
 	if count := strings.Count(got.Error(), classification.Error()); count != 2 {
 		t.Fatalf("shared classification appears %d times, want both contextual steps: %v", count, got)
+	}
+}
+
+func TestSameTableIteratorCloseCausesHandlesNonComparableErrors(t *testing.T) {
+	first := nonComparableTableIteratorCloseError{"same", "cleanup"}
+	second := nonComparableTableIteratorCloseError{"same", "cleanup"}
+	if !sameTableIteratorCloseCauses(first, second) {
+		t.Fatal("same-text non-comparable cleanup causes should be treated as equivalent")
+	}
+	third := nonComparableTableIteratorCloseError{"different", "cleanup"}
+	if sameTableIteratorCloseCauses(first, third) {
+		t.Fatal("different non-comparable cleanup causes should remain distinct")
 	}
 }
 
