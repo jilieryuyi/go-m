@@ -1,3 +1,13 @@
+## Continuation checkpoint — 2026-12-27 (retire validator's direct stale diagnostic caches)
+
+- [x] Traced the Join → Distinct → LocalGroup retry handoff one level beyond the completed-diagnostic accessor. When a cleanup-state probe panic makes the pre-retry completed snapshot attempt-local, the validator excluded that snapshot from its completed-history view but could still retain a copy in its own direct `closeErr` or `pendingChildErr` return channels.
+- [x] Updated `validatingTableIterator.Close` to subtract the exact pre-retry completed-child snapshot from both direct caches at the same narrow retirement boundary (probe-panic handoff present and child pending-attempt channel cleared). The completing retry's newly produced diagnostic is outside the snapshot and remains reportable. Commit: `7a1ad1cc353db392aea110361676df69436193a4`.
+- [x] Reused the existing regression `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` in `runtime/table_join_distinct_group_budget_transfer_test.go`; no new test file.
+- [ ] Run that regression plus neighboring Join/Distinct/Group Close-retry and independent-completed-diagnostic preservation tests on the exact current `main`.
+- [ ] Run focused GroupIncremental tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. CI remains ignored.
+- Status: targeted direct-cache retirement fix committed; local compilation and Go tests remain unverified in this GitHub editing session. No test pass claimed.
+- Progress: P10-3938 remains 7/8 (88%); final acceptance requires exact-head local test validation.
+
 ## Continuation checkpoint — 2026-12-27 (reconcile P10-3938 report against current main)
 
 - [x] Rechecked the exact current source for `GroupIncremental`: its result-memory regression compares retained bytes with a freshly reconstructed output-only table budget. The reported `528, want 0` assertion belongs to an older local test revision and must not be used to remove caller-owned result reservation.
