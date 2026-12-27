@@ -374,7 +374,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			if groupChargeBytes < keyVectorBytes { return nil, fmt.Errorf("incremental group key-vector reservation accounting underflow") }
 			accumulatorChargeBytes, chargeErr := addIncrementalGroupReservationBytes(ownershipBytes, declaredInitialBytes)
 			if chargeErr != nil { return nil, chargeErr }
-			if err := reserveIncrementalGroupWorkingSet(workingSet, stats, groupChargeBytes-keyVectorBytes, hashChargeBytes, accumulatorChargeBytes); err != nil { return nil, err }
+			if err := reserveIncrementalGroupWorkingSet(workingSet, stats, groupChargeBytes-keyVectorBytes, hashChargeBytes, accumulatorChargeBytes, declaredInitialBytes); err != nil { return nil, err }
 			stats.addOperator("GroupIncremental", TableOperatorStats{GroupRetainedBytes:uint64(keyVectorBytes)})
 
 			var legacyInitialBytes int64
@@ -603,8 +603,8 @@ func addIncrementalGroupReservationBytes(left, right int64) (int64, error) {
 	return left + right, nil
 }
 
-func reserveIncrementalGroupWorkingSet(workingSet *tableWorkingSet, stats *TableExecutionStats, groupBytes, indexBytes, accumulatorBytes int64) error {
-	if groupBytes < 0 || indexBytes < 0 || accumulatorBytes < 0 {
+func reserveIncrementalGroupWorkingSet(workingSet *tableWorkingSet, stats *TableExecutionStats, groupBytes, indexBytes, accumulatorBytes, reportedAccumulatorBytes int64) error {
+	if groupBytes < 0 || indexBytes < 0 || accumulatorBytes < 0 || reportedAccumulatorBytes < 0 || reportedAccumulatorBytes > accumulatorBytes {
 		return fmt.Errorf("negative incremental group reservation: group=%d index=%d accumulator=%d", groupBytes, indexBytes, accumulatorBytes)
 	}
 	maxInt64 := int64(^uint64(0) >> 1)
@@ -619,7 +619,7 @@ func reserveIncrementalGroupWorkingSet(workingSet *tableWorkingSet, stats *Table
 		stats.addOperator("GroupIncremental", TableOperatorStats{
 			GroupRetainedBytes: uint64(groupBytes),
 			GroupHashIndexBytes: uint64(indexBytes),
-			GroupAccumulatorBytes: uint64(accumulatorBytes),
+			GroupAccumulatorBytes: uint64(reportedAccumulatorBytes),
 		})
 	}
 	return nil
