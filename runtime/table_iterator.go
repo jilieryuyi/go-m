@@ -2339,7 +2339,19 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 				semanticCleanupErr, semanticOperationErr,
 			)
 			if semanticCleanupErr != nil {
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, semanticCleanupErr)
+				// A diagnostic captured while the semantic owner still reports
+				// pending cleanup belongs to this retry attempt, not durable
+				// completed-Close history. Keeping it in closeErr would replay
+				// the first failed source Close even after a later Close succeeds.
+				if cleanupPendingAtFinish || cleanupStateErrAtFinish != nil {
+					it.pendingChildErr = appendTableIteratorCloseError(
+						it.pendingChildErr, semanticCleanupErr,
+					)
+				} else {
+					it.closeErr = appendTableIteratorCloseError(
+						it.closeErr, semanticCleanupErr,
+					)
+				}
 				it.terminalErrReportedToClose = true
 			}
 		}
