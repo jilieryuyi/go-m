@@ -998,21 +998,42 @@ func tableIteratorPendingCloseDiagnostic(iterator TableRowIterator) error {
 	case *streamJoinIterator:
 		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.left))
 	case *filterTableIterator:
-		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
+		return appendTableIteratorCloseError(
+			appendTableIteratorCloseError(it.closeErr, it.pendingChildErr),
+			tableIteratorPendingCloseDiagnostic(it.inner),
+		)
 	case *projectFilterTableIterator:
-		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
+		return appendTableIteratorCloseError(
+			appendTableIteratorCloseError(it.closeErr, it.pendingChildErr),
+			tableIteratorPendingCloseDiagnostic(it.inner),
+		)
 	case *filterProjectTableIterator:
-		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
+		return appendTableIteratorCloseError(
+			appendTableIteratorCloseError(it.closeErr, it.pendingChildErr),
+			tableIteratorPendingCloseDiagnostic(it.inner),
+		)
 	case *fusedFilterTableIterator:
-		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
+		return appendTableIteratorCloseError(
+			appendTableIteratorCloseError(it.closeErr, it.pendingChildErr),
+			tableIteratorPendingCloseDiagnostic(it.inner),
+		)
 	case *distinctTableIterator:
-		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
+		return appendTableIteratorCloseError(
+			appendTableIteratorCloseError(it.closeErr, it.pendingChildErr),
+			tableIteratorPendingCloseDiagnostic(it.inner),
+		)
 	case *projectDistinctTableIterator:
-		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
+		return appendTableIteratorCloseError(
+			appendTableIteratorCloseError(it.closeErr, it.pendingChildErr),
+			tableIteratorPendingCloseDiagnostic(it.inner),
+		)
 	case *windowTableIterator:
 		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
 	case *transformTableIterator:
-		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
+		return appendTableIteratorCloseError(
+			appendTableIteratorCloseError(it.closeErr, it.pendingChildErr),
+			tableIteratorPendingCloseDiagnostic(it.inner),
+		)
 	case *lastNTableIterator:
 		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
 	case *deferredTableIterator:

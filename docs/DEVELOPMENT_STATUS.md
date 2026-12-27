@@ -731,3 +731,12 @@ The latest local report (264 failures) reproduced the same two EOF retry regress
 Updated `validatingTableIterator.Close` to inspect the nested Validator's own `pendingChildErr`. The extra publication boundary is retained only when that nested owner itself carries a cleanup-only or synthetic deferred handoff. A concrete source Close failure no longer blocks the cleanup-only EOF retry classification. Existing tests remain in their current files; no new test file was added.
 
 P10-3853 progress: 3/4 (75%). This GitHub editing interface cannot run gofmt, compile Go, or execute tests. The reported regressions and full suite remain unverified; CI is ignored and no pass is claimed.
+
+
+## 2026-12-27 — P10-3865: Include transparent-wrapper Close diagnostics in retained cleanup handoffs
+
+A follow-up audit found a second layer of diagnostic loss in `tableIteratorPendingCloseDiagnostic`. Several transparent wrappers retain their own completed Close failure in `closeErr`, but the recursive collector previously read only their `pendingChildErr` and descendants. If an ancestor published a deferred handoff while one of those wrappers owned the concrete failure, the caller could still receive only the generic retained-resource marker.
+
+Updated the collector for Filter, Project/Filter, Filter/Project, fused Filter, Distinct, Project/Distinct, and Transform wrappers to aggregate each wrapper's durable `closeErr` before its pending child and descendant diagnostics. Extended the existing regression in `runtime/table_iterator_test.go` to assert that a wrapper-owned Close failure and nested Validator errors are both discoverable. No new test file was added.
+
+P10-3865 progress: 4/5 (80%). Commit is on `main`; gofmt, focused tests, Runtime tests, and the full suite have not been executed in this environment. CI remains ignored; no test pass is claimed.

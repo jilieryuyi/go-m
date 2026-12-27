@@ -1641,3 +1641,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Static trace of the nested validating case: the inner validator records its Next-triggered Close attempt and retains the concrete failure; the outer cleanup-only EOF boundary then invokes the bounded retry helper, which clears stale Next-close markers and advances the nested owner until the leaf's third Close settles ownership.
 - [ ] Confirm the expected 3-call sequence and the three P10-3795 regressions with local Go tests on current `main`; run full suite only after focused tests pass. Ignore CI.
 - Progress: 10/11 checkpoints (91%) across P10-3795 and its static follow-ups. Code-path inspection is complete; runtime confirmation remains outstanding.
+
+
+### P10-3865 — Preserve diagnostics owned by transparent iterator wrappers (2026-12-27)
+
+- [x] Audited the recursive pending-close diagnostic traversal after P10-3864.
+- [x] Found that several transparent wrappers retained their own completed Close error in `closeErr`, but the traversal returned only `pendingChildErr` and descendant diagnostics. This could hide a concrete wrapper-owned Close failure when an ancestor published a deferred cleanup handoff.
+- [x] Updated Filter, Project/Filter, Filter/Project, fused Filter, Distinct, Project/Distinct, and Transform wrapper cases to include their own `closeErr` while retaining descendant traversal and deduplication.
+- [x] Extended the existing transparent-wrapper regression in `runtime/table_iterator_test.go` to require both wrapper-owned and nested Validator diagnostics.
+- [ ] Run gofmt, the focused diagnostic and fused cleanup retry tests, then Runtime and full repository tests on the exact commit. Ignore CI.
+- Progress: 4/5 checkpoints (80%); implementation is committed, runtime verification remains outstanding.
