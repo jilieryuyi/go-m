@@ -1051,3 +1051,6 @@ P10-3888 retry-reporting refinement: source-coupled refund history must be repor
 - Confirmed current main baseline `4cd59304`; inspected LocalGroup completed-group refund recovery, explicit Close retry, closed-Next snapshot caching, and the three reported regression tests.
 - Recorded the next investigation as an exact-checkout reproduction task. The report alone does not establish which durable provenance flag or cache transition is wrong; avoid speculative state-machine changes.
 - Tests have not been executed in this integration session. CI ignored; no pass claimed.
+
+
+P10-3895 follow-up audit: current main code blobs were re-fetched and the three supplied failure paths were traced through clearActiveGroup, successful reservation recovery in Close, closed-Next diagnostic aggregation, and the source-coupled retry snapshot. The static path appears to retain the expected diagnostics, so no speculative production change was made. The report must be reproduced against the exact current local SHA before choosing another state-machine edit. Current main head at this audit: b7b3308b792cfb499ea39473aabff89791ee59a2 (documentation-only commits after code baseline 4cd59304ab04290e7be8c2ef18dc8a278bc63586). Local Go execution remains unavailable through this GitHub integration; CI ignored and no pass claimed.
