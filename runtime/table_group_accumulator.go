@@ -198,18 +198,28 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 	}()
 	createdAccumulators := make([]TableAccumulator, 0)
 	ownership := newTableAccumulatorOwnershipRegistry()
-	defer func() {
-		for i := len(createdAccumulators)-1; i >= 0; i-- {
-			closer, ok := createdAccumulators[i].(TableAccumulatorCloser)
-			if !ok { continue }
+	closeAccumulators := func() error {
+		owned := createdAccumulators
+		createdAccumulators = nil
+		var cleanupErr error
+		for i := len(owned)-1; i >= 0; i-- {
+			closer, ok := owned[i].(TableAccumulatorCloser)
+			if !ok {
+				continue
+			}
 			if closeErr := invokeTableAccumulatorClose(closer); closeErr != nil {
-				resultErr = errors.Join(resultErr, fmt.Errorf("Table.GroupIncremental accumulator close: %w", closeErr))
-				result = nil
+				cleanupErr = errors.Join(cleanupErr, fmt.Errorf("Table.GroupIncremental accumulator close: %w", closeErr))
 			}
-			if cancelErr := context.HostContext().Err(); cancelErr != nil && !errors.Is(resultErr, cancelErr) {
-				resultErr = errors.Join(resultErr, cancelErr)
-				result = nil
+			if cancelErr := context.HostContext().Err(); cancelErr != nil && !errors.Is(cleanupErr, cancelErr) {
+				cleanupErr = errors.Join(cleanupErr, cancelErr)
 			}
+		}
+		return cleanupErr
+	}
+	defer func() {
+		if cleanupErr := closeAccumulators(); cleanupErr != nil {
+			resultErr = errors.Join(resultErr, cleanupErr)
+			result = nil
 		}
 	}()
 	if len(keys) == 0 { return nil, fmt.Errorf("Table.GroupIncremental requires at least one key column") }
@@ -563,7 +573,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		rows = append(rows, record)
 		stats.addOperator("GroupIncremental", TableOperatorStats{RowsOut:1})
 	}
-	result, resultErr = newTableWithContext(columns, rows, context)
+	result, resultErr = newTableWithContextAndFinalize(columns, rows, context, closeAccumulators)
 	if resultErr != nil { return nil, resultErr }
 	result.planOperation = "GroupIncremental"
 	result.planDetails = fmt.Sprintf("kind=%s, keys=[%s], aggregations=%d", groupKindName(kind), strings.Join(keys, ","), len(aggregations))
