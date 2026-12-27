@@ -487,7 +487,14 @@ func (it *expandTableColumnIterator) fail(err error) error {
 func (it *expandTableColumnIterator) finish(err error) error {
 	closeErr := it.Close()
 	if closeErr != nil {
-		err = joinTableIteratorCloseErrors(err, fmt.Errorf("Table.ExpandTableColumn iterator close: %w", closeErr))
+		// The operation error may already carry the nested Close diagnostic
+		// that Close() retained in nestedCloseErr. Remove that completed cause
+		// from the cleanup aggregate before joining it, while preserving
+		// independent outer/working-set/reservation failures.
+		closeErr = removeTableIteratorCloseCause(closeErr, err)
+		if closeErr != nil {
+			err = joinTableIteratorCloseErrors(err, fmt.Errorf("Table.ExpandTableColumn iterator close: %w", closeErr))
+		}
 	}
 	it.terminalErr = err
 	return err
