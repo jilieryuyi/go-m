@@ -7,9 +7,10 @@
 - [x] **First implementation attempt rejected by supplied test result:** the 246-failure report reproduced all three regressions; do not treat the prior 80% implementation as effective.
 - [x] **LocalGroup probe panic correction (revision 2):** capture cleanup-state probe panics from both the pre-Close and post-Close cleanup-state inspections, then re-append the current-boundary probe diagnostic *after* completed-history subtraction. The previous fix only excluded probe errors from one completed snapshot and did not protect them from the final pending-attempt filter.
 - [x] **Joined read+cleanup correction (revision 2):** compute the stable operation cause before classifying `errors.As(err, joinCleanupOnlyError)`. Recover it from the exact immediate Next result after subtracting only pending Close/attempt channels; a joined read+cleanup error must not enter the cleanup-only EOF path.
+- [x] **Detached fused-owner Close cache:** when the fused Next handoff publishes a semantic LocalGroup cleanup cause and detaches the child, persist only the operation-cause-free cleanup remainder in the public validator's `closeErr`. Explicit Close can therefore replay cleanup without re-reporting the already-returned read cause.
 - [x] **Test placement:** retained the existing regression tests in `table_join_distinct_group_budget_transfer_test.go`, `table_join_group_pipeline_test.go`, and `table_pipeline_composition_acceptance_test.go`; no new test files created.
 - [ ] **Validation:** rerun the three supplied tests, focused LocalGroup/StreamJoin/JoinGroup neighbors, `go test ./runtime -count=1`, then `go test ./... -json -timeout=300s`. Ignore CI results. No local Go execution is available through the GitHub file-edit connector; no test pass is claimed.
-- **Progress:** revision-2 implementation 2/2 targeted root-cause corrections committed; the repeated-Next case is covered by the same joined read+cleanup classification change but remains unverified. Overall 85%.
+- **Progress:** revision-2 implementation 3/3 targeted ownership corrections committed; all three supplied failure shapes have corresponding code-path changes, but remain unverified. Overall 90%.
 
 ---
 
