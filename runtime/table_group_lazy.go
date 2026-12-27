@@ -1305,6 +1305,14 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		}
 		completedClose := tableIteratorCompletedCloseDiagnostic(it.inner)
 		completedClose = removeTableIteratorCloseCause(completedClose, stableOperationErr)
+		// A child may expose the Close attempt that is currently failing
+		// through both its completed snapshot and its live attempt channel.
+		// This Next-triggered cleanup is still retryable while the child owns
+		// resources; do not promote that attempt into LocalGroup's permanent
+		// completed history before Close has reconciled the ownership state.
+		completedClose = removeTableIteratorRetryAttemptCause(
+			completedClose, tableIteratorPendingCloseAttemptDiagnostic(it.inner),
+		)
 		completedClose = appendTableIteratorCloseError(completedClose, operationCloseErr)
 		it.completedChildCloseErr = appendTableIteratorCloseError(it.completedChildCloseErr, completedClose)
 		it.closeErr = appendTableIteratorCloseError(it.closeErr, completedClose)
