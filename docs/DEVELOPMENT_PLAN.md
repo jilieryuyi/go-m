@@ -1,3 +1,14 @@
+# 2026-12-27 checkpoint — fused Close handoff regression and FillUp budget boundary
+
+- P10-3938 remains 7/8 (88%); no test-pass or completion claim.
+- Latest user report includes recursive FillUp wrapper diagnostics but omits the `FillUp first budget failure: err=... context-bytes=...` line that is present in current `main`'s `runtime/table_fill_up_test.go`. The report therefore does not appear to have been produced from the latest test source (or that line was deliberately filtered). Current main test instrumentation is confirmed to contain this log. Do not infer the exact byte-admission failure from the incomplete output.
+- The recursive state confirms FillUp has retained the first row but has not reached EOF. Production code path after row acquisition is: adopt the source validator's published-row reservation, release the source-owned row checkpoint, reserve the one-slot row backing array, then probe EOF. The exact returned error and context byte balance are needed to distinguish which of those steps is rejecting the 400-byte context.
+- Fixed a newly exposed fused Filter/Project/Distinct + LocalGroup Close handoff: the first caller Close now removes the already-published source-read terminal cause from the entire diagnostic, not only cleanup-only wrappers, and publishes the independent pending cleanup failure. Commit: `df19803e62b1834a19cfaf1d22b6dbd6243c4827`.
+- No local Go test runner is available in this workflow; changes are not compiled or executed here. CI remains intentionally ignored.
+- Next validation must use current main and include the full output for `TestTableFillUpReverseScratchBudgetTransfersOnRetry`, especially the first-error/context-bytes line, plus the complete failing assertion from `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`.
+
+---
+
 # 2026-12-27 checkpoint — FillUp/Join/Group cleanup retry follow-up
 
 - Current focus remains P10-3938 (7/8, 88%); no completion claim is made.
