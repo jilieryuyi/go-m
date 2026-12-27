@@ -1783,10 +1783,11 @@ func (it *localGroupStreamingIterator) Close() error {
 							completedChildDiagnostic,
 							priorPendingAttemptDiagnostic,
 						)
-						// Also remove attempt-only causes cached by LocalGroup's
-						// previous handoff but absent from the composed child's own
-						// attempt snapshot. Excluding the child's completed channel
-						// first preserves independent, durable descendant diagnostics.
+						// The exact prior handoff is the attempt result published
+						// by this LocalGroup when the descendant first remained
+						// pending. A composed descendant may have copied that result
+						// into its completed channel, making its own attempt-only
+						// snapshot insufficient to identify the stale handoff.
 						completedChildDiagnostic = removeTableIteratorCloseCause(
 							completedChildDiagnostic,
 							priorPendingChildErr,
