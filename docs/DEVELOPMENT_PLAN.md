@@ -1,3 +1,11 @@
+### P10-3839 — Detect consumed LocalGroup EOF handoff at fused owner (2026-12-27)
+
+- [x] Trace the P10-3838 predicate against the fused Next path. Cleanup-only EOF consumes the descendant LocalGroup semantic marker before returning, while retaining `skipChildCloseOnce` and the `joinCleanupOnlyError` in the fused owner. Therefore checking `hasLocalGroupNextCloseHandoff(child.inner)` in public Close is stale: it is already false for the exact retry case.
+- [x] Detect the retained owner-level state instead: require the cleanup-only classification in the fused `pendingChildErr` and its `skipChildCloseOnce`. Then clear the fused one-shot marker, consume any still-present descendant LocalGroup marker, and clear descendant Next-close provenance before the first public Close reaches the retained child. Apply to both fusion orders. Commit: `d27bcf71a7f57ca7576d1c14c2522d5ea94d7602`.
+- [x] Strengthen `TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF` to assert the fused owner still has the cleanup-only handoff before public Close, for both fusion variants. Commit: `a4c7f82b78a139e07a7bd003fdad19fadb61ec20`.
+- [ ] Sync local checkout; run gofmt and focused `TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF`, `TestGroupFilterProjectDistinctPropagatesExplicitCloseFailure`, P10-2327/P10-2323/P10-2324, then adjacent EOF/Close retry regressions, Runtime tests, and `go test ./... -json -timeout=300s`. Ignore CI. Preserve local changes before reset.
+- Progress: 3/4 checkpoints (75%). Remote fix and targeted assertion are committed; Go compilation and behavior remain unverified.
+
 ### P10-3838 — Advance cleanup-only EOF handoff at the first public Close (2026-12-27)
 
 - [x] Reproduce the reported EOF retry failure from the state trace: the public validator delegated to a fused owner whose `pendingChildErr` was cleanup-only and whose descendant LocalGroup still held the Next-owned Close marker. The generic fused handoff branch consumed a publication boundary instead of advancing the source retry.
