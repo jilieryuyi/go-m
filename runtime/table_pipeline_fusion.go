@@ -229,7 +229,7 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				// transient check so the fused owner publishes its one-shot Close
 				// boundary instead of returning with no handoff state.
 				var cleanupOnlyErr joinCleanupOnlyError
-				if errors.As(err, &cleanupOnlyErr) {
+				if errors.As(err, &cleanupOnlyErr) || errors.Is(err, ErrTableRetainedResourceCleanup) {
 					// The child has already returned its cleanup-only EOF diagnostic.
 					// Its Next-triggered Close attempt, if any, is therefore complete;
 					// the caller's first explicit Close must advance that retry rather
@@ -792,7 +792,7 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 				// retained-resource classification, just as in the opposite fusion
 				// order. It must publish this owner's one-shot Close handoff.
 				var cleanupOnlyErr joinCleanupOnlyError
-				if errors.As(err, &cleanupOnlyErr) {
+				if errors.As(err, &cleanupOnlyErr) || errors.Is(err, ErrTableRetainedResourceCleanup) {
 					// The child has already returned its cleanup-only EOF diagnostic.
 					// Its Next-triggered Close attempt, if any, is therefore complete;
 					// the caller's first explicit Close must advance that retry rather
