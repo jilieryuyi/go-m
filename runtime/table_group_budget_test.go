@@ -52,10 +52,11 @@ func TestGroupIncrementalAccumulatorGrowthBudgetFailureClosesSource(t *testing.T
 	// Use the global scalar-key index so the repeated row is a hash hit and
 	// does not need a temporary candidate-key/equality reservation. The
 	// one-column schema cache (64), hash-index base (64), group descriptor
-	// and slot (224), key vector (24), ownership ledger (64), encoded-key
-	// entry (95), and bucket slot (8) total 543 bytes before accumulator
-	// growth. The first 16-byte Add is admitted; the second is rejected.
-	ctx := NewEvaluationContextWithLimits(nil, 100, 559)
+	// and slot including its key vector (224), ownership ledger (64),
+	// encoded-key entry (95), and bucket slot (8) total 519 bytes before
+	// accumulator growth. The first 16-byte Add is admitted; the second is
+	// rejected at 535 bytes.
+	ctx := NewEvaluationContextWithLimits(nil, 100, 535)
 	result, stats, err := source.GroupIncrementalWithStats(ctx, []string{"key"}, []IncrementalTableAggregation{{
 		Name: "count", NewAccumulator: func() TableAccumulator { return accumulator },
 	}}, GroupKindGlobal)
