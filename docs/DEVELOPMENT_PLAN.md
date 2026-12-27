@@ -5624,3 +5624,12 @@ P10-3888 one-shot reporting refinement:
 - **Commit:** `a0ee78106b043170efb2e6e5d94b80e2492726a3`.
 - **Validation:** source-level scope correction only. The user's compiler report is addressed by the source change, but compilation and Go tests have not been executed in this environment. CI remains ignored.
 - **Next:** rerun `go test ./...` (or at minimum compile `go test ./runtime -run '^$'`) against this commit before interpreting any runtime regression results.
+
+
+## 2026-12-27 — P10-3938 compile-report reconciliation: LocalGroup refund snapshot scope
+
+- [x] Reconcile the reported compile errors against the current `main` source. The invalid `groupCompletionRefundAtCloseStart` snapshot is absent from `groupLazyIterator.Close`; the snapshot is declared at the beginning of `localGroupStreamingIterator.Close`, where `terminalReservationErrFromGroupCompletion` is owned and later consumed.
+- [x] Confirm the corresponding source correction is already present in commit `a0ee78106b043170efb2e6e5d94b80e2492726a3`; latest main documentation head at review time is `b8c9e3bdd08f8229903c453306046830537cd6aa`. No duplicate runtime patch was added.
+- [ ] Compile and execute focused regressions on an actual Go checkout, then run `go test ./runtime`, `go test ./... -json -timeout=300s`, race, and vet. This GitHub source-review session cannot execute Go locally; no test pass is claimed. CI results are ignored.
+- Workstream status: compile fix is present in main; behavioral acceptance remains open. Keep P10-3938 at 7/8 (88%) until exact-HEAD execution validates the outstanding resource ownership regressions.
+- Validation: inspected `runtime/table_group_lazy.go` around both Close methods and the exact branch head. No Go command was run.
