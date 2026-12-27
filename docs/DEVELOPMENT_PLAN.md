@@ -1,5 +1,18 @@
 #### P10-3956e6 — retain independent probe Close diagnostics and snapshot stable causes after cleanup handoff
 
+- **Latest supplied full-suite result (2026-12-28):** `go test ./... -json -timeout=300s` failed with 244 cases. The retained failures were FillUp→Join completed-Close replay, fused Group first-Next stable source-cause loss, and Join→Group explicit Close losing the independent probe Close error. No newer test result or tested SHA has been supplied since the two runtime commits below.
+- [x] **Group stable cause timing:** read the stable descendant operation cause immediately after `deferChildCloseAfterAttempt`, since that handoff may publish/update descendant terminal state.
+- [x] **Join diagnostic ownership:** keep the Join completed Close channel when a stable operation/read failure exists; only consume the already-published pure cleanup-only EOF diagnostic.
+- [x] **Focused diagnostics:** expanded the existing same-module tests (no new test files) to log validator and Join ownership channels immediately before explicit Close. This distinguishes stale cached validator history from Join's own `terminalErr`, `terminalResultErr`, `closeErr`, pending child and completed-left channels. Commits: `83319856`, `955a13fe`.
+- [ ] Reproduce the three focused tests on current main and inspect the new pre-Close channel snapshots; make the next production change only after the responsible owner is identified.
+- [ ] Run `go test ./runtime`, full `go test ./... -json -timeout=300s`, and gofmt; record actual outcomes.
+- **Progress:** 3/5 checkpoints complete (60%). Two runtime changes and two focused-test diagnostic edits are committed directly to main. No new test files.
+- **Validation:** no local Go checkout/test runner is available in this session. No Go test or gofmt pass is claimed. User-provided suite remains failed (244 cases); CI ignored.
+
+---
+
+#### P10-3956e6 — retain independent probe Close diagnostics and snapshot stable causes after cleanup handoff
+
 - **User-run result (2026-12-28):** `go test ./... -json -timeout=300s` failed with 244 cases. Three latest failures:
   - `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce`: explicit Close replays the completed FillUp source-Close event after Next already surfaced it.
   - `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`: first Next exposes only the cleanup-pending marker although the fused descendant exposes the stable source-read failure after that call.
