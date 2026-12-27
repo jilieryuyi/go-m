@@ -1875,6 +1875,18 @@ func (it *localGroupStreamingIterator) Close() error {
 			// an independent cleanup diagnostic that outer owners must retain.
 			stableChildTerminalErr := tableIteratorStableTerminalError(it.inner)
 			it.completedChildCloseErr = appendTableIteratorCloseError(it.completedChildCloseErr, stableChildTerminalErr)
+			// Direct leaves do not expose the optional stable-terminal channel.
+			// When their Close result repeats the exact non-cleanup Next error,
+			// subtract that known operation cause from the Close attempt without
+			// promoting it into completed Close history. Cleanup-only EOF markers
+			// are excluded: their cause is itself the permanent Close diagnostic.
+			operationCauseForClose := stableChildTerminalErr
+			if operationCauseForClose == nil && it.terminalErr != nil {
+				var cleanupOnly joinCleanupOnlyError
+				if !errors.As(it.terminalErr, &cleanupOnly) {
+					operationCauseForClose = it.terminalErr
+				}
+			}
 			childCloseErr := invokeTableIteratorClose(it.inner)
 			pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, childCloseErr)
 			if childCloseErr == nil && !pending && stateErr == nil {
@@ -1946,8 +1958,8 @@ func (it *localGroupStreamingIterator) Close() error {
 				it.candidateSourceRowPendingRelease = false
 			} else {
 				cleanupAttemptErr := joinTableIteratorCloseErrors(
-					removeTableIteratorCloseCause(childCloseErr, stableChildTerminalErr),
-					removeTableIteratorCloseCause(stateErr, stableChildTerminalErr),
+					removeTableIteratorCloseCause(childCloseErr, operationCauseForClose),
+					removeTableIteratorCloseCause(stateErr, operationCauseForClose),
 				)
 				if pending || stateErr != nil {
 					// A wrapper may return nil while retaining a descendant's
