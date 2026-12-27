@@ -2178,9 +2178,11 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		hasLocalGroupNextCloseHandoff(it.inner) {
 		it.localGroupCloseHistoryMustReplay = true
 	}
+	_, streamJoinCleanupHistoryMustReplay := it.inner.(*streamJoinIterator)
 	if cleanupOnly && completedCloseAtFinish != nil &&
 		removeTableIteratorCloseCause(err, completedCloseAtFinish) == nil &&
-		!hasLocalGroupNextCloseHandoff(it.inner) {
+		!hasLocalGroupNextCloseHandoff(it.inner) &&
+		!streamJoinCleanupHistoryMustReplay {
 		// Join can wrap a completed FillUp source-Close result as a
 		// cleanup-only EOF signal. The Close diagnostic has already crossed
 		// this public Next boundary; remember that narrow case so explicit
@@ -2271,11 +2273,12 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		// must be able to replay it from Close and execution stats.
 		_, lastNRetainsCloseDiagnostic := it.inner.(*lastNTableIterator)
 		_, streamJoinRetainsCloseDiagnostic := it.inner.(*streamJoinIterator)
+		errWithoutStableTerminal := removeTableIteratorCloseCause(err, stableTerminalForCloseClassification)
 		completedCloseIsLastNCloseOnly := lastNRetainsCloseDiagnostic &&
 			completedChildClose != nil &&
-			removeTableIteratorCloseCause(err, completedChildClose) == nil
+			removeTableIteratorCloseCause(errWithoutStableTerminal, completedChildClose) == nil
 		completedCloseAlreadyPublished := completedChildClose != nil &&
-			removeTableIteratorCloseCause(err, completedChildClose) == nil &&
+			removeTableIteratorCloseCause(errWithoutStableTerminal, completedChildClose) == nil &&
 			!lastNRetainsCloseDiagnostic && !streamJoinRetainsCloseDiagnostic
 		// FillUp intentionally hides its completed Close diagnostic from the
 		// generic completed-history accessor after storing it in terminalErr.
