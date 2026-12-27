@@ -15305,3 +15305,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] **P10-3952p / Verify delayed Buffer fix and previous Record fixes.** Run the three focused tests, then runtime/full suite. No local Go test execution is available in this GitHub-only session; CI ignored.
 - **Progress:** mixed-error classification fix committed 1/1; Record.FromTable reproduction 0/1; Record.ToTable path reproduction 0/1; focused/broad validation 0/1. Overall: 1/4 checkpoints (25%).
 - **Validation:** source change committed; no Go tests or gofmt executed. Latest user-provided run remains failing (133 failures, 5m15s timeout). The CountRows/Materialize change is not yet verified. CI ignored.
+
+### 2026-12-28 follow-up — add iterator-boundary assertions for Record conversions
+
+- [x] **P10-3952q / Make Record.ToTable iterator mode observable in its regression.** Extended the existing exact-budget test to assert that the iterator returned by `Table.Iterate` is the public validating wrapper and that its `normalizeRows` flag is false for the `recordTableIterator` marker. If the schema-lookup charge persists, the next failure will distinguish an unexpected outer normalization path from a nested allocation.
+- [x] **P10-3952r / Probe malformed-row validation before Record.FromTable.** Extended the existing malformed-row test to open a separate iterator, assert that normalization is enabled, and require the malformed second row to fail at the iterator boundary before invoking the conversion. This separates schema normalization from Record.FromTable's own field lookup and avoids consuming the conversion iterator.
+- [ ] **P10-3952s / Diagnose and fix the first failing boundary.** Run the two instrumented Record tests and inspect the new diagnostic, then make the smallest production correction. Keep explicit null distinct from an absent field.
+- [ ] **P10-3952t / Verify mixed delayed Buffer error propagation.** Run `TestTableBufferDelayedCachesPermanentMaterializationFailure` against the stricter cleanup-only classification; if it still returns nil, trace the exact error as it crosses delayedBufferState and validatingTableIterator.
+- [ ] **P10-3952u / Validate all three regressions and broader suites.** Run the three focused tests, then runtime/full suite. This session can update GitHub source but cannot execute local Go tests or gofmt; CI ignored.
+- **Progress:** iterator-mode assertions 2/2; production diagnosis/fix 0/1; delayed Buffer verification 0/1; focused/broad validation 0/1. Overall: 2/5 checkpoints (40%).
+- **Validation:** test-only assertions committed; no Go tests or gofmt executed. Latest user-provided run remains failing (133 failures, 5m15s timeout). The production cleanup classification change remains unverified. CI ignored.
