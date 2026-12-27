@@ -727,8 +727,8 @@ func tableIteratorHasComposedCloseDiagnostics(iterator TableRowIterator) bool {
 		// cleanup-state probe panic is not promoted into LocalGroup.closeErr
 		// merely because the validator sits between the two owners.
 		return tableIteratorHasComposedCloseDiagnostics(it.inner)
-	case *deferredTableIterator, *tableViewIterator:
-		// These adapters forward Close diagnostics without owning a separate
+	case *tableViewIterator:
+		// Table.View forwards Close diagnostics without owning a separate
 		// completed-diagnostic history.
 		return tableIteratorHasComposedCloseDiagnostics(it.inner)
 	default:
