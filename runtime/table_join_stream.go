@@ -604,6 +604,11 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) (resultErr erro
 		right, it.materializedRightReservation, err = it.right.materializeWithReservation(ctx, 0)
 		if err != nil {
 			if !isTransientEvaluationError(err) {
+				// Materialization can observe the same source-factory failure
+				// through both Next and the iterator's Close handoff. Normalize
+				// that aggregate before caching it so every initialization retry
+				// returns the original stable error value, not a duplicate Join.
+				err = appendTableIteratorCloseError(nil, err)
 				it.initialized = true
 				it.initErr = err
 			}
