@@ -360,7 +360,9 @@ func retainedByteReservationCallsite() string {
 	retainedByteReservationReleaseObserver.RUnlock()
 	if !observed { return "" }
 	var pcs [1]uintptr
-	if stdRuntime.Callers(3, pcs[:]) == 0 { return "unknown" }
+	// Skip Callers, this helper, Reserve, and (when present) the schema wrapper
+	// so diagnostics identify the actual reservation owner rather than ReserveSchema.
+	if stdRuntime.Callers(4, pcs[:]) == 0 { return "unknown" }
 	fn := stdRuntime.FuncForPC(pcs[0])
 	if fn == nil { return "unknown" }
 	file, line := fn.FileLine(pcs[0])
