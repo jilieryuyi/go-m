@@ -813,16 +813,6 @@ func isTableIteratorDeferredCleanupError(err error) bool {
 }
 
 func isOnlyTableIteratorDeferredCleanupError(err error) bool {
-	if err == nil {
-		return false
-	}
-	// Closed Next results are wrapped in joinCleanupOnlyError. Inspect the
-	// cleanup payload rather than comparing the outer classification wrapper:
-	// that wrapper intentionally preserves its own diagnostic identity.
-	var cleanupOnly joinCleanupOnlyError
-	if errors.As(err, &cleanupOnly) && cleanupOnly.err != nil {
-		err = cleanupOnly.err
-	}
 	return onlyTableIteratorDeferredCleanupCause(err)
 }
 
@@ -837,9 +827,19 @@ func onlyTableIteratorDeferredCleanupCause(err error) bool {
 	if err == nil {
 		return false
 	}
-	switch err.(type) {
+	switch typed := err.(type) {
 	case tableIteratorDeferredCleanupError, *tableIteratorDeferredCleanupError:
 		return true
+	case joinCleanupOnlyError:
+		// Inspect the wrapper's own payload without using errors.As: an
+		// errors.Join containing this wrapper and a concrete sibling must
+		// retain both branches during the all-synthetic classification.
+		return onlyTableIteratorDeferredCleanupCause(typed.err)
+	case *joinCleanupOnlyError:
+		if typed == nil {
+			return false
+		}
+		return onlyTableIteratorDeferredCleanupCause(typed.err)
 	}
 	if many, ok := err.(interface{ Unwrap() []error }); ok {
 		children := many.Unwrap()
