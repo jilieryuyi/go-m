@@ -1,3 +1,10 @@
+### P10-3883 — Synchronize LocalGroup refund provenance comments (2026-12-27)
+
+- [x] Audit the exact-main `Close` and recovered-diagnostic paths against the provenance comments for completed-group refunds, source-coupled refunds, and unrelated recovered history.
+- [x] Correct stale comments that incorrectly described all recovered refunds as parent-only or referred to a nonexistent generic direct-Close marker. Direct Close replay is gated by the source-coupled history classification; completed-group and unrelated recovered history remain parent-facing.
+- [ ] Run gofmt and the focused LocalGroup provenance/retry regressions, then adjacent Runtime and full local suites. Ignore CI.
+- Progress: 2/3 checkpoints (67%); comment contract synchronized on main, Go formatting and execution validation outstanding.
+
 ### P10-3882 — Correct LocalGroup release observer scope (2026-12-27)
 
 - [x] Reconcile both compiler diagnostics: the release observer snapshot closure was declared in `TestLocalGroupFinalRowSurvivesReservationReleaseRetry` but used by the concurrent source/reservation cleanup regression.
