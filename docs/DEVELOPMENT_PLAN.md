@@ -1,3 +1,10 @@
+### P10-3847 — Forward stable terminal errors through deferred iterators (2026-12-27)
+
+- [x] Trace the remaining P10-2327 misclassification: `deferredTableIterator` was transparent for cleanup ownership and LocalGroup handoff, but `tableIteratorStableTerminalError` stopped at the deferred wrapper and returned nil.
+- [x] Forward stable terminal-error lookup through the deferred wrapper, and require both nested-validator terminal state and the full child chain's stable terminal state to be clear before taking the fused cleanup-only EOF fast path. Commit: `b8b04133e421e4abf2c1e8bc2227f0d93820e6e9`.
+- [ ] Run `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`, both `TestFusedDistinctEOFRetryReachesNestedValidatingSource` subtests, and `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF`; then run P10-2323–P10-2327, Runtime package tests, and full local Go tests. Ignore CI.
+- Progress: 2/3 checkpoints (67%). Static trace now reaches the LocalGroup terminal cause through the deferred adapter; executable verification remains outstanding.
+
 ### P10-3846 — Separate fused EOF cleanup from terminal source-read failure (2026-12-27)
 
 - [x] Incorporate the latest local report: P10-2327's source-read failure was misclassified as cleanup-only EOF because the outer fused validator matched `joinCleanupOnlyError` without checking the nested validator's stable terminal state.
