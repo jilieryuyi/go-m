@@ -2181,8 +2181,7 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 	_, streamJoinCleanupHistoryMustReplay := it.inner.(*streamJoinIterator)
 	if cleanupOnly && completedCloseAtFinish != nil &&
 		removeTableIteratorCloseCause(err, completedCloseAtFinish) == nil &&
-		!hasLocalGroupNextCloseHandoff(it.inner) &&
-		!streamJoinCleanupHistoryMustReplay {
+		!hasLocalGroupNextCloseHandoff(it.inner) {
 		// Join can wrap a completed FillUp source-Close result as a
 		// cleanup-only EOF signal. The Close diagnostic has already crossed
 		// this public Next boundary; remember that narrow case so explicit
@@ -4148,6 +4147,12 @@ func (it *validatingTableIterator) Close() error {
 		)
 		completedLocalGroupHistory = removeTableIteratorCleanupStateProbeError(
 			completedLocalGroupHistory,
+		)
+		// The completed snapshot may retain the original read+Close aggregate.
+		// Next has already published the stable read cause; only the independent
+		// source cleanup diagnostic belongs in this explicit Close replay.
+		completedLocalGroupHistory = removeTableIteratorCloseCause(
+			completedLocalGroupHistory, stableTerminalCauseAtCloseStart,
 		)
 		it.closeErr = appendTableIteratorCloseError(it.closeErr, completedLocalGroupHistory)
 	}
