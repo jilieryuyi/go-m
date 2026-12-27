@@ -53,11 +53,16 @@ func TestGroupFilterProjectDistinctPropagatesExplicitCloseFailure(t *testing.T) 
 		t.Fatalf("region=%v found=%t, want North", region, found)
 	}
 
-	if err := iterator.Close(); !errors.Is(err, closeFailure) {
-		t.Fatalf("Close()=%v, want propagated source close failure", err)
+	t.Logf("before explicit Close: source Next=%d Close=%d iterator=%#v", source.nextCalls, source.closeCalls, iterator)
+	firstCloseErr := iterator.Close()
+	t.Logf("after explicit Close: source Next=%d Close=%d err=%v iterator=%#v", source.nextCalls, source.closeCalls, firstCloseErr, iterator)
+	if !errors.Is(firstCloseErr, closeFailure) {
+		t.Fatalf("Close()=%v, want propagated source close failure (source Next=%d Close=%d iterator=%#v)", firstCloseErr, source.nextCalls, source.closeCalls, iterator)
 	}
-	if err := iterator.Close(); !errors.Is(err, closeFailure) {
-		t.Fatalf("repeated Close()=%v, want cached source close failure", err)
+	repeatedCloseErr := iterator.Close()
+	t.Logf("after repeated explicit Close: source Next=%d Close=%d err=%v iterator=%#v", source.nextCalls, source.closeCalls, repeatedCloseErr, iterator)
+	if !errors.Is(repeatedCloseErr, closeFailure) {
+		t.Fatalf("repeated Close()=%v, want cached source close failure (source Next=%d Close=%d iterator=%#v)", repeatedCloseErr, source.nextCalls, source.closeCalls, iterator)
 	}
 	if source.nextCalls != 1 || source.closeCalls != 1 {
 		t.Fatalf("source calls Next=%d Close=%d, want 1/1", source.nextCalls, source.closeCalls)
@@ -545,7 +550,7 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 
 	// Preserve the full ownership chain before the first caller Close. The
 	// post-Close state alone cannot show which one-shot handoff was missing.
-	t.Logf("before first Close: iterator=%#v", iterator)
+	t.Logf("after Next failure, before first Close: source Next=%d Close=%d iterator=%#v", source.nextCalls, source.closeCalls, iterator)
 	closeErr := iterator.Close()
 	if closeErr == nil || !strings.Contains(closeErr.Error(), "P10-2327 pipeline cleanup remains pending") {
 		t.Fatalf("first Close=%v, want pending cleanup failure (source Next=%d Close=%d iterator=%#v)", closeErr, source.nextCalls, source.closeCalls, iterator)
