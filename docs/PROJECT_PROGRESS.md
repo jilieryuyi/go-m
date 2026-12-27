@@ -1,3 +1,13 @@
+# 2026-12-28 — P10-3956cj: StreamJoin terminal replay and cleanup split
+
+Latest reported local test run: 247 failures; latest three include two permanent Join terminal replay failures and one Join→LocalGroup explicit-Close diagnostic failure.
+
+Changes committed directly to main:
+- `65afa2a2f6053accc9b6f468b6d86f5593293983` — after terminal Next has published its complete result, repeated Join Next now returns the stable operation terminal cause rather than appending completed cleanup history again.
+- `d63ade69587d33a4a5b467f2c533e4b0a844815b` — validating terminal decomposition now removes the terminal value only when it exactly equals the remaining stable diagnostic; a joined Next+Close result retains its read cause after cleanup causes are split out.
+
+P10-3956cj implementation checkpoints: 2/4 complete (50%); focused tests and broad validation remain pending. No Go tests or gofmt were run in this editing session; do not interpret these commits as test-passing. CI results remain out of scope.
+
 ## 2026-12-28 — P10-3956cg: ordinary Filter EOF and Join diagnostic handoff
 
 - Corrected the ownership-path diagnosis: `TestValidatingIteratorOwnedEOFDefersCompletedFilterCloseToOwner` exercises ordinary `filterTableIterator.next(..., ownSource=true)`, not the similarly shaped fused Filter branch. Ordinary Filter now defers the completed child Close diagnostic to its semantic owner while retaining it for the parent's explicit Close. Commit: `1156c7e751447e3aad7b09c8de65a45da620f819`.
