@@ -1,3 +1,10 @@
+### P10-3884 — Preserve completed-group terminal refund after Close recovery (2026-12-27)
+
+- [x] Reconcile the reported `TestGroupClearActiveGroupRetainsReservationAfterRefundFailure` contract with the closed-Next token ownership rule.
+- [x] Preserve the already-published `clearActiveGroup` terminal refund history after a successful Close refund retry; ordinary Close-only refund history remains parent-facing and is not replayed by closed Next.
+- [ ] Re-run the three reported regressions on this exact main HEAD, then adjacent LocalGroup cleanup/retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 2/3 checkpoints (67%); targeted production change committed, execution validation pending.
+
 ### P10-3883 — Synchronize LocalGroup refund provenance comments (2026-12-27)
 
 - [x] Audit the exact-main `Close` and recovered-diagnostic paths against the provenance comments for completed-group refunds, source-coupled refunds, and unrelated recovered history.
