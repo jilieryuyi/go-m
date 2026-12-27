@@ -1,3 +1,15 @@
+## Continuation checkpoint — 2026-12-27 (retire only retry-local handoff causes)
+
+- [x] Followed the latest 241-failure report into LocalGroup's final ownership-detach block. Even after retry reconciliation preserved a stable child diagnostic in `closeErr`, the final `priorPublishedHandoffErr` retirement removed the entire aggregate and erased that stable cause.
+- [x] LocalGroup now retires only the child's attempt-only snapshot, the synthetic deferred-cleanup marker, and cleanup-state probe diagnostics. It no longer subtracts the entire published handoff from durable completed history. Commit: `895030b9ff3cf38d8dd233e9f44f43681af42f68`.
+- [x] Snapshot whether the retained child is GroupLazy before detaching it. GroupLazy's completed-history channel intentionally preserves both the first failed Close and an independently failing completing retry; LocalGroup must not filter the first cause a second time after the child handle becomes nil. Commit: `5418cf8795d89676b8680e3585ed7f1942441d04`.
+- [ ] Re-run `TestGroupCloseRetainsEarlierDiagnosticWhenRetryCompletesWithError/local_streaming_with_GroupLazy_child` and verify both errors remain discoverable after the retry and repeated Close.
+- [ ] Re-run `TestGroupCloseCachesChildRetryDiagnosticAcrossReservationRecovery` and verify the completed child diagnostic remains while the repaired retained-reservation error disappears.
+- [ ] Re-run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` and verify the stable source leaf diagnostic remains, all owner bytes are refunded, and source Close remains exactly once.
+- [ ] Re-run the earlier LocalGroup Equality/source regressions, adjacent Group/Join/Distinct cleanup tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. CI ignored.
+- Status: source fixes committed; local Go compiler/test execution is unavailable in this editing session. No test pass claimed.
+- Progress: P10-3938 remains 7/8 (88%); exact-current-main validation remains open.
+
 ## Continuation checkpoint — 2026-12-27 (preserve completed retry causes)
 
 - [x] Reconciled the 241-failure report: two newly surfaced Group/LocalGroup history regressions and the existing Join/Distinct leaf-diagnostic regression share a dangerous reconciliation step.
