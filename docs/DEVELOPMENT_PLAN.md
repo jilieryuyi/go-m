@@ -3,11 +3,12 @@
 - [x] Synchronize against the current `main` head: `d796096c1763507fc46176e62b47f6fa1c396dfe`.
 - [x] Confirm the P10-2324/P10-2325/P10-2326/P10-2327 regressions are already colocated in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; keep follow-up coverage in this file.
 - [x] Re-read the current LocalGroup `Next`/`Close`, both fused Filter/Project/Distinct `Next`/`Close` paths, and validating iterator `finish`/`Close`. The code has separate successful-row, source-Next-failure, and cleanup-only EOF handoff paths; a shared marker-clearing change is unsafe.
-- [x] Record the latest user-supplied local result: 267 failing tests. The repeated Group → Filter → Project → Distinct source-cleanup retry remains unresolved; do not treat prior static commits or CI as validation.
-- [ ] Trace the first owner that consumes or duplicates the caller-visible retry boundary using the complete failing iterator-state diagnostics, including the P10-2324 successful-row path and P10-2325/P10-2326 EOF paths.
-- [ ] Apply the smallest production correction and add/adjust regression assertions in the existing Runtime test file only.
-- [ ] Run the focused retry cases, adjacent nested-validator/LocalGroup cleanup tests, Runtime tests, and local `go test ./... -json -timeout=300s`. Ignore CI.
-- Progress: 4/7 checkpoints (57%). Current-main source and colocated regression coverage have been reviewed; the retry owner is not yet conclusively isolated, and no local test pass is claimed.
+- [x] Record the latest user-supplied local result: 265 failing tests. The three visible signatures are source Next replay during cleanup, a repeated-Close attempt that does not reach the source, and source-Next-failure cleanup that returns success too early. Ignore CI.
+- [x] Trace the shared boundary loss to `validatingTableIterator.Close`: its recursive `clearTableIteratorCloseAttemptedFromNext` could erase an immediate fused Distinct owner's independent `skipChildCloseOnce` handoff when the LocalGroup semantic marker had already been consumed. The next fused Close then entered LocalGroup in the same public Close boundary instead of publishing the retained attempt diagnostic.
+- [x] Preserve the immediate `filterThenProjectDistinctTableIterator` / `filterProjectDistinctTableIterator` handoff in the validator's pre-Close marker-clearing guard. The following explicit Close remains responsible for clearing descendant provenance and reaching the real source retry. Commit: `e36a56a5953ac1cb630684979e2ad410e408995c`.
+- [x] Keep all regression coverage in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; the existing P10-2323/P10-2324/P10-2327 cases already exercise transient cleanup, repeated failures, and source-Next failure. No new test file added.
+- [ ] Run the three focused retry cases, adjacent nested-validator/LocalGroup cleanup tests, Runtime tests, and local `go test ./... -json -timeout=300s`. Ignore CI. If failures remain, retain the full nested iterator state at the first failing owner boundary and refine the ownership rule without broad marker clearing.
+- Progress: 6/7 checkpoints (86%). A narrowly scoped production correction is committed to main; local test execution is not available in this session, so the correction is unverified and no test pass is claimed.
 
 ### P10-3828 — Diagnose renewed Group source-read and EOF retry regressions (2026-12-27)
 
