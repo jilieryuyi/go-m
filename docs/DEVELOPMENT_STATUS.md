@@ -816,3 +816,4 @@ A follow-up audit found a second layer of diagnostic loss in `tableIteratorPendi
 Updated the collector for Filter, Project/Filter, Filter/Project, fused Filter, Distinct, Project/Distinct, and Transform wrappers to aggregate each wrapper's durable `closeErr` before its pending child and descendant diagnostics. Extended the existing regression in `runtime/table_iterator_test.go` to assert that a wrapper-owned Close failure and nested Validator errors are both discoverable. No new test file was added.
 
 P10-3865 progress: 4/5 (80%). Commit is on `main`; gofmt, focused tests, Runtime tests, and the full suite have not been executed in this environment. CI remains ignored; no test pass is claimed.
+
