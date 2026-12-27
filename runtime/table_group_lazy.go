@@ -293,6 +293,12 @@ func (it *groupLazyIterator) Close() error {
 			// forever. Completed diagnostics are handled after ownership ends.
 			it.pendingChildErr = childCleanupErr
 		} else {
+			// A direct leaf has no separate completed-diagnostic channel.
+			// Retire its complete previous handoff from the parent's cache
+			// before considering any independent diagnostic from this retry.
+			if !tableIteratorHasComposedCloseDiagnostics(it.inner) {
+				it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPendingChildErr)
+			}
 			// This attempt completed ownership transfer, but an earlier
 			// pending attempt may already have published a distinct error.
 			// Preserve concrete history before recording the final attempt;
@@ -1826,15 +1832,19 @@ func (it *localGroupStreamingIterator) Close() error {
 							completedChildDiagnostic,
 							priorPendingChildErr,
 						)
+						// Reconcile the parent's own cached Close result too.
+						// The descendant may have copied the full pending handoff
+						// into its completed channel, while LocalGroup.closeErr
+						// still retains the exact aggregate it published upstream.
+						it.closeErr = removeTableIteratorRetryAttemptCause(
+							it.closeErr,
+							priorPendingChildErr,
+						)
 						// The exact prior handoff is the attempt result published
 						// by this LocalGroup when the descendant first remained
 						// pending. A composed descendant may have copied that result
 						// into its completed channel, making its own attempt-only
 						// snapshot insufficient to identify the stale handoff.
-						completedChildDiagnostic = removeTableIteratorRetryAttemptCause(
-							completedChildDiagnostic,
-							priorPendingChildErr,
-						)
 						// Probe panics are synthetic retry-boundary diagnostics,
 						// never completed child Close history.
 						completedChildDiagnostic = removeTableIteratorCleanupStateProbeError(completedChildDiagnostic)
