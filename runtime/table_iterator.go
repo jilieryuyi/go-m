@@ -1309,7 +1309,12 @@ func removeTableIteratorCleanupStateProbeError(result error) error {
 }
 
 func tableIteratorPendingAttemptExcludingDiagnostic(attempt, completed error) error {
-	return removeTableIteratorCloseCause(attempt, completed)
+	// Pending-attempt snapshots may be contextual multi-errors that combine
+	// an already-completed leaf Close diagnostic with independent retryable
+	// reservation refunds. The conservative Close-history filter deliberately
+	// keeps such wrappers intact; attempt reconciliation must instead remove
+	// only the completed causes and retain the still-pending siblings.
+	return removeTableIteratorRetryAttemptCause(attempt, completed)
 }
 
 // tableIteratorPendingCloseAttemptDiagnostic returns only retryable attempt
