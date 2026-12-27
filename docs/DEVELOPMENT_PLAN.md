@@ -1,3 +1,10 @@
+### P10-3860 — Preserve LocalGroup source Close diagnostics while consuming fused EOF handoff (2026-12-27)
+
+- [x] Reconcile the latest 265-failure report: the fused cleanup-only EOF branch consumed LocalGroup's `closeAttemptedFromNext` marker before reading `tableIteratorDeferredCleanupDiagnostic`, so the concrete source Close failure disappeared and the outer validator published only `tableIteratorDeferredCleanupError`.
+- [x] Snapshot the fused deferred cleanup diagnostic before consuming LocalGroup/descendant Next-close provenance; merge that snapshot into the first caller-visible fused handoff diagnostic after the marker is consumed.
+- [ ] Validate `TestGroupFilterProjectDistinctRetriesTransientSourceClose` and `TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures`; first Close must report the concrete prior failure and later Close attempts must retry exactly once each.
+- [ ] Revalidate `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`, nested fused EOF handoff in both fusion orders, EOF/repeated Close retry regressions, Runtime package tests, and full `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 2/4 checkpoints (50%). Targeted production fix committed; exact-HEAD local formatting and Go test execution remain outstanding.
 ### P10-3859 — Preserve nil-but-pending nested EOF handoff without masking concrete Close errors (2026-12-27)
 
 - [x] Trace the pure nested EOF handoff through both fused Distinct orders and identify the nested Validator diagnostic shape: `ErrTableRetainedResourceCleanup` can represent a nil-but-pending Close result without using the dedicated deferred-marker type.

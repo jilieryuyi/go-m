@@ -2563,6 +2563,10 @@ func (it *validatingTableIterator) Close() error {
 	// caller-visible boundary and must still publish before its child retries.
 	fusedCloseHandoff := false
 	fusedCleanupOnlyEOF := false
+	// Capture the diagnostic before consuming a LocalGroup Next-close marker.
+	// The marker gates access to the semantic owner's retained source Close
+	// error; clearing it first would leave only the generic deferred sentinel.
+	var fusedCleanupDiagnostic error
 	nestedValidatorHandoff := false
 	switch child := it.inner.(type) {
 	case *filterThenProjectDistinctTableIterator, *filterProjectDistinctTableIterator:
@@ -2610,6 +2614,10 @@ func (it *validatingTableIterator) Close() error {
 			skip && !nestedValidatorHandoff && !hasNonCleanupCause &&
 			tableIteratorStableTerminalError(inner) == nil
 		if fusedCleanupOnlyEOF {
+			// LocalGroup exposes the concrete source Close failure only while its
+			// Next-owned handoff is still armed. Snapshot it before consuming that
+			// marker below so the first caller Close reports the real diagnostic.
+			fusedCleanupDiagnostic = tableIteratorDeferredCleanupDiagnostic(inner)
 			switch fused := child.(type) {
 			case *filterThenProjectDistinctTableIterator:
 				fused.skipChildCloseOnce = false
@@ -2683,7 +2691,9 @@ func (it *validatingTableIterator) Close() error {
 		// Consume the outer validator's own one-shot boundary now. The fused
 		// owner's independent marker remains set for the next public Close.
 		it.skipChildCloseOnce = false
-		diagnostic := tableIteratorDeferredCleanupDiagnostic(it.inner)
+		diagnostic := appendTableIteratorCloseError(
+			tableIteratorDeferredCleanupDiagnostic(it.inner), fusedCleanupDiagnostic,
+		)
 		// The public validator already reports the stable Next failure.
 		// Publish only the independent cleanup diagnostic at this Close
 		// boundary; replaying the read cause here masks the pending cleanup

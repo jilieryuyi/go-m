@@ -1,3 +1,10 @@
+## 2026-12-27 — P10-3860: Preserve LocalGroup source Close diagnostics while consuming fused EOF handoff
+
+- The 265-failure report showed the concrete source Close error was available only while LocalGroup's Next-close handoff remained armed. `validatingTableIterator.Close` consumed that marker in the `fusedCleanupOnlyEOF` preamble, then recomputed the diagnostic; the recomputed value contained only the fused pending marker, so callers received generic `ErrTableRetainedResourceCleanup` instead of the original transient source error.
+- Snapshot `tableIteratorDeferredCleanupDiagnostic(inner)` before consuming LocalGroup/descendant provenance and merge it into the subsequent first-caller handoff publication. This preserves the concrete diagnostic while retaining the existing one-shot boundary and retry ownership.
+- Reused the existing regressions in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; no new test file and no assertion weakening.
+- Validation: static source review only; gofmt/Go tests cannot be executed through the GitHub editing interface. Focused source-close transient/repeated-failure tests and source-Next failure regression remain mandatory, followed by Runtime and full suite. CI ignored; no pass claimed.
+- P10-3860: 2/4 checkpoints (50%); implementation committed, exact-HEAD validation outstanding.
 ## 2026-12-27 — P10-3859: Preserve nil-but-pending nested EOF handoff without masking concrete Close errors
 
 - Reconciled the existing `TestFusedDistinctEOFRetryReachesNestedValidatingSource` contract with the source-Next retry regressions. A nested Validator can retain `ErrTableRetainedResourceCleanup` after its child Close returned nil while cleanup ownership remains pending; that is a synthetic ownership handoff even though it is not represented by `tableIteratorDeferredCleanupError`.
