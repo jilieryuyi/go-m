@@ -1,3 +1,13 @@
+### P10-3824 — Isolate the remaining repeated-Close regression before changing retry ownership (2026-12-27)
+
+- [x] Reconciled the latest reported Runtime baseline from the ongoing work: 265 failing tests; the retained regression is `TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures`. CI remains excluded.
+- [x] Re-read the current `main` implementations of both fused Distinct Close paths, LocalGroup Close, and validating iterator Close. The successful-row handoff and cleanup-only EOF handoff intentionally follow different retry boundaries; do not merge them with a broad marker-clearing rule.
+- [x] Confirmed the existing regression is already in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; no new test file is warranted.
+- [ ] Obtain the complete local failure assertion (attempt number, returned error, source Next/Close counters, and iterator state) for the retained test; the test name/count alone do not distinguish a skipped handoff from a lost concrete diagnostic.
+- [ ] Apply the smallest owner-boundary correction in the existing iterator implementation and add/adjust assertions in the same existing test file.
+- [ ] Re-run the repeated-Close test, the adjacent source-Next-failure and EOF retry tests, then Runtime and full `go test ./...`; ignore CI.
+- Progress: 3/6 checkpoints (50%). Current-main ownership audit completed; no speculative production change made while the exact local assertion is unavailable.
+
 ### P10-3823 — Unify cleanup-only EOF retry ownership at fused Distinct boundary (2026-12-27)
 
 - [x] Consume a nested LocalGroup Next-close handoff when fused Distinct propagates a cleanup-only EOF diagnostic; the first caller-issued Close is then the retry, not another diagnostic-only boundary.
