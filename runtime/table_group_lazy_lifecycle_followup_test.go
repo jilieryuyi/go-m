@@ -497,7 +497,8 @@ func TestGroupFilterDistinctNestedCleanupSurvivesRepeatedFailures(t *testing.T) 
 				if !state.tableIteratorCleanupPending() {
 					t.Fatalf("cleanup ownership lost after failed attempt %d", attempt)
 				}
-				if source.calls != attempt {					t.Fatalf("source Close calls after attempt %d = %d", attempt, source.calls)
+				if source.calls != attempt {
+					t.Fatalf("source Close calls after attempt %d = %d", attempt, source.calls)
 				}
 			}
 
@@ -996,7 +997,8 @@ func TestGroupLazySourceCloseRetryDiagnosticSurvivesClosedNextAndRefreshes(t *te
 	if ok || repeatedNextErr != firstNextErr {
 		t.Fatalf("repeated closed Next() = (ok=%v, err=%v), want stable cached error %v", ok, repeatedNextErr, firstNextErr)
 	}
-	if source.calls != 1 {		t.Fatalf("source Close calls from closed Next = %d, want 1", source.calls)
+	if source.calls != 1 {
+		t.Fatalf("source Close calls from closed Next = %d, want 1", source.calls)
 	}
 
 	if err := iterator.Close(); err != nil {
