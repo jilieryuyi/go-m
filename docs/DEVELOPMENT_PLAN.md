@@ -16664,3 +16664,10 @@ P10-3888 one-shot reporting refinement:
 - [x] **Targeted correction committed:** skip only that initial preflight when `pendingChildErr` or `pendingCloseHandoffErr` already contains `errTableIteratorCleanupStateProbePanicked`. The retry then reaches the descendant Close directly, which remains responsible for establishing the new post-Close state. Ordinary handoff preflights and panic propagation remain unchanged. Commit: `a5ece6f2dc5c09b0171d7ae3239ccf25aaad7f1d`.
 - [ ] **Validation:** `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` must report Close=2/Probe=2, retain the retry diagnostic, and keep third Close idempotent. Also rerun P10-2327 and JoinGroup pipeline tests. Go tests not executable through the repository connector; CI ignored.
 
+
+#### P10-2361 / JoinGroup diagnostics — make the existing regression actionable (2026-12-28)
+
+- [x] Replaced the duplicated, very large internal ownership snapshots in `TestJoinGroupPipelinePreservesProbeAndCleanupErrors` with the actual public Close result and lifecycle counters. The prior diagnostic blocks repeated overlapping snapshots and obscured the relevant assertion.
+- [x] Strengthened the same existing test to call Close again and assert that the completed cleanup diagnostic is cached without invoking the source Close a second time. No new test file was added.
+- [ ] Validation remains pending: run the JoinGroup pipeline test and the P10-2361/P10-2327 targeted tests after syncing `main`. No local Go test execution is available here; CI is intentionally not consulted.
+
