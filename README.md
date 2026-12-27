@@ -1,3 +1,4 @@
+- [P10-3944u — Reconcile fresh FillUp terminal replay and Group retry diagnostics](docs/DEVELOPMENT_PLAN.md)
 - [P10-3944n — Reconcile repeated failures against current main](docs/DEVELOPMENT_PLAN.md)
 - [P10-3557 — Repair lazy projection metadata and SelectRows admission regression](docs/DEVELOPMENT_PLAN.md)
 - [P10-3556 — Reconcile SelectRows predicate-admission failure against current main](docs/DEVELOPMENT_PLAN.md)
