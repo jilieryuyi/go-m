@@ -302,12 +302,22 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		if kind == GroupKindGlobal {
 			encoded, canHash, err = tableValuesKey(values)
 			if err != nil { return nil, err }
-			candidates := unhashableGroups
-			if canHash { candidates = buckets[encoded] }
-			for _, candidate := range candidates {
-				equal, compareErr := tableGroupKeysEqual(values, groups[candidate].keys, Value{}, context)
-				if compareErr != nil { return nil, compareErr }
-				if equal { match = candidate; break }
+			if canHash {
+				// The scalar key encoding is canonical and unambiguous for every
+				// supported hashable value. An exact directory hit is therefore
+				// already an equality proof; re-running structural value equality
+				// here needlessly spends the caller's row-comparison budget once
+				// per repeated source row.
+				if candidates := buckets[encoded]; len(candidates) > 0 {
+					match = candidates[0]
+				}
+			} else {
+				// Composite/unhashable keys still require semantic equality.
+				for _, candidate := range unhashableGroups {
+					equal, compareErr := tableGroupKeysEqual(values, groups[candidate].keys, Value{}, context)
+					if compareErr != nil { return nil, compareErr }
+					if equal { match = candidate; break }
+				}
 			}
 		}
 		if kind == GroupKindLocal && len(groups) > 0 {
