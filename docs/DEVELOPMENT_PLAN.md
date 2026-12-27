@@ -1737,3 +1737,14 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run adjacent Group reservation/Close retry and aggregation type tests, then Runtime and full repository tests. Ignore CI.
 - Progress: 4/6 checkpoints (67%). Source changes are committed; local Go execution remains outstanding.
 - Production commits: 02d8f788f5829efc0ad06ec974aea2f47bdef434, ed108f014daf2295fcfefec143267f6bff059e17, 16e28ee141bf3da8e575a0893cf3e3015fae599a, 4b24aa616d6883ec02cb4eeffeb6d8ccf11eaf60.
+
+
+### P10-3871 — Separate completed-group refund history from explicit-Close retries (2026-12-27)
+
+- [x] Reclassified reservation failures by provenance instead of treating every retained-token refund as durable recovery history. Refunds first raised by explicit Close remain attempt-local; failures already published by clearActiveGroup are durable.
+- [x] Added an explicit completed-group provenance bit so successful Close recovery preserves the original terminal reservation diagnostic for closed-Next callers without polluting unrelated explicit-Close retry sequences.
+- [x] On successful recovery of a completed-group refund, publish the stable recovered-reservation marker for direct Close callers and parent wrappers; do not set that marker for a refund first encountered during Close.
+- [ ] Run gofmt and the three reported reservation regressions against latest main, confirming the independent child/refund retries return cleanly and the completed-group historical diagnostic remains visible.
+- [ ] Run adjacent Group cleanup/type tests, Runtime tests, and the full repository suite. Ignore CI.
+- Progress: 4/6 checkpoints (67%). Source changes are committed; local Go execution remains outstanding.
+- Production commits: aa368156bfdcc9b4a0ea3e834bb873587167bd48, 4b5c46a8950969d3c787a2c2bb26ea4c32d4cb79.
