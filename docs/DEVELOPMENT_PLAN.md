@@ -1,3 +1,10 @@
+### P10-3887 — Expose post-recovery LocalGroup diagnostic ownership (2026-12-27)
+
+- [x] Reconcile the three supplied failures against exact `main` and trace the closed-Next diagnostic composition separately from retained-token release.
+- [x] Extend the three existing LocalGroup regressions in their current module test files to report token/context/ledger state, terminal refund provenance, current and historical refund channels, source/child ownership, and cached closed-Next state when post-recovery Next is not clean.
+- [ ] Run the three focused regressions on the exact updated main HEAD; use the expanded state snapshot to identify the remaining stale diagnostic owner before changing production behavior. Then run adjacent LocalGroup cleanup tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 2/3 checkpoints (67%); exact-main lifecycle trace and colocated diagnostics committed; fresh Go execution/root-cause confirmation pending.
+
 ### P10-3886 — Retire source-coupled direct refund diagnostics at source completion (2026-12-27)
 
 - [x] Clear the direct-Close source-coupled refund diagnostic flag once the source owner is detached; preserve refund history for parent reconciliation.
