@@ -1,3 +1,14 @@
+### 2026-12-28 follow-up — place the complete nested-EOF transition inside its guard
+
+- [x] **P10-39440 / Trace the repeated kind-1 failures to the exact control-flow scope** — The previous guard covered only the nested iterator `Close` call. The subsequent unconditional block still released `pendingOuterOwner`, set `pendingOuter = NullValue()`, released the source owner, and continued. Thus the guard did not protect the state transition reported by the three failing tests.
+- [x] **P10-39441 / Scope the complete EOF transition** — Moved the EOF cleanup and outer-cursor continuation inside `else if !it.hasPendingNestedRow`. If a nested row is pending, both the Close path and every EOF cleanup action are skipped; execution falls through to publish that accepted row.
+- [x] **P10-39442 / Retain deterministic regression coverage** — Kept `TestExpandTableColumnPreservesAcceptedNestedRowWhenEOFBecomesStale` in the existing `runtime/table_expand_table_column_test.go`; its controlled nested iterator sets the pending row before returning EOF and asserts the outer record survives and the row is emitted.
+- [ ] **P10-39443 / Verify syntax, formatting, and focused/full Go tests** — Must run `gofmt` and the three reported regressions plus the new regression locally. This GitHub editing session cannot run Go tests, so no compile or pass claim is made.
+- **Commits:** initial scope adjustment `e3705ccbbc2984ccac9693714fd4306999ac5535`; completed brace/scope correction `4afa2f21e8b18db1437486d708c9a8edf811ace6`.
+- **Status:** precise control-flow defect fixed in source and committed; verification pending. CI ignored.
+
+---
+
 ### 2026-12-28 follow-up — guard accepted ExpandTable rows against stale nested EOF
 
 - [x] **P10-39437 / Record the latest 314-failure state snapshot** — The three visible failures now include the complete pre-Close snapshot: `outerState="nested EOF"`, `hasPendingNestedRow=true`, `nestedState="nested row accepted"`, nested owner present, and both source/outer owners absent. This proves the outer snapshot was cleared while a nested row remained publishable; it does not by itself prove whether the interleaving came from reentrancy or unsupported concurrent use.
