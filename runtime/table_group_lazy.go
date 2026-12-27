@@ -1289,7 +1289,15 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// but LocalGroup still needs to split the independently reported Close
 		// leaf from the operation error it is caching. Derive that remainder
 		// from this exact Next result before the child is detached.
-		operationCloseErr := removeTableIteratorCloseCause(operationErr, stableOperationErr)
+		// Only subtract a known stable operation cause from the published
+		// Next result. A direct leaf may not expose that optional channel at
+		// all; in that case operationErr is not evidence of a Close failure.
+		// Treating it as one duplicates read failures into LocalGroup.closeErr
+		// and makes a later explicit Close report the read error again.
+		var operationCloseErr error
+		if stableOperationErr != nil {
+			operationCloseErr = removeTableIteratorCloseCause(operationErr, stableOperationErr)
+		}
 		completedClose := tableIteratorCompletedCloseDiagnostic(it.inner)
 		completedClose = removeTableIteratorCloseCause(completedClose, stableOperationErr)
 		completedClose = appendTableIteratorCloseError(completedClose, operationCloseErr)
