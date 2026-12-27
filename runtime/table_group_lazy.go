@@ -108,10 +108,14 @@ func (it *groupLazyIterator) materializeSource(context *EvaluationContext) (*Tab
 				}
 				return nil, fmt.Errorf("Table.Group source iterator close: %w", cleanupErr)
 			}
+			// The cleanup contract says ownership is complete when pending is
+			// false, even if Close returned a durable diagnostic. Detach before
+			// returning that diagnostic so terminal initialization cannot cause
+			// an accidental duplicate Close during parent cleanup.
+			it.sourceIterator = nil
 			if sourceCloseErr != nil || stateErr != nil {
 				return nil, fmt.Errorf("Table.Group source iterator close: %w", joinTableIteratorCloseErrors(sourceCloseErr, stateErr))
 			}
-			it.sourceIterator = nil
 			snapshot := &Table{
 				columns: it.sourceColumns,
 				versionState: it.source.ensureVersionState(),
