@@ -976,16 +976,13 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		historyErr := it.reservationReleaseHistoryErr
 		terminalReservationErr := it.terminalReservationErr
 		if it.retainedReservation == nil && it.reservationReleaseErr == nil {
-			// A non-final completed group has already returned its row. Its
-			// refund failure was deferred to the next demand and remains that
-			// demand's terminal diagnostic even if an explicit Close repairs
-			// the token in the meantime. Final-group EOF is different: after
-			// the final row has been published and its reservation recovered,
-			// the next call is clean EOF.
-			if it.terminalReservationErrFromFinalGroupCompletion || !it.terminalReservationErrFromGroupCompletion {
-				historyErr = nil
-				terminalReservationErr = nil
-			}
+			// A successful explicit Close retry resolves the deferred refund
+			// failure for closed-Next callers regardless of whether the completed
+			// group was final. Keep the original failure only in the recovered
+			// reservation diagnostic channel used by parent owners; replaying it
+			// here would report stale cleanup after all owned bytes were released.
+			historyErr = nil
+			terminalReservationErr = nil
 		}
 		localErr := errors.Join(terminalReservationErr, it.reservationReleaseErr, historyErr)
 		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, localErr, &it.closedResultErr)
