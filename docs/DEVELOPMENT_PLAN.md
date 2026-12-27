@@ -6526,3 +6526,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run gofmt, focused tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` on the exact updated checkout. The GitHub editing environment does not provide a local Go test run; no test pass is claimed. CI remains ignored.
 - Status: factory-panic callback ordering changed and committed; formatting/compilation/runtime validation and the other two reported failures remain open.
 - Progress remains P10-3938 7/8 (88%); exact-head local validation is still the acceptance gate.
+
+
+## 2026-12-27 — P10-3938 continuation: EOF diagnostics and stable leaf history
+
+- [x] Fixed the GroupIncremental EOF cleanup boundary in `runtime/table_group_accumulator.go`. A validating iterator can return only its Next-owned Close diagnostic after EOF (without wrapping `io.EOF`). GroupIncremental now recognizes that case using explicit Close-attempt provenance plus the absence of a stable source/read error, stores it as the source-close cause, and continues through accumulator `Result` so Result, accumulator Close, and source Close failures can all be joined. Ordinary stable source/read failures and recovered Close panics remain terminal.
+- [x] Fixed LocalGroup stable diagnostic propagation in `runtime/table_iterator.go`. When LocalGroup detaches a child after capturing its stable terminal cause in `completedChildCloseErr`, outer stable-terminal inspection now includes that durable channel. A later successful reservation refund can therefore clear retryable ownership without erasing the leaf diagnostic needed by outer Join/Distinct/Group wrappers.
+- [x] Reused the existing regressions in `runtime/table_group_accumulator_ownership_test.go` and `runtime/table_join_distinct_group_cancel_retry_test.go`; no new test files added.
+- [ ] Verify the three focused regressions: `TestGroupIncrementalClosesPreviouslyAcceptedAccumulatorsWhenFactoryPanics`, `TestGroupIncrementalJoinsResultAccumulatorAndSourceCloseFailures`, and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`.
+- [ ] Run gofmt, focused runtime tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` on the exact updated checkout. This GitHub editing session has no local Go toolchain/test execution; do not treat CI as acceptance evidence (CI remains intentionally ignored).
+- Status: all three reported failure paths have targeted code changes committed; compilation, formatting, regression tests, and the remaining suite failures are still unverified.
+- Progress remains P10-3938 7/8 (88%); keep the final plan item open until exact-head local validation is reported clean.
