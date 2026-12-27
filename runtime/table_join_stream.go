@@ -2199,22 +2199,18 @@ func (it *streamJoinIterator) Close() error {
 			// preserve only history known to be completed before this attempt.
 			completedChildDiagnostic = priorLeftCompletedDiagnostic
 		}
-		completedChildDiagnostic = removeTableIteratorRetryAttemptCause(
-			completedChildDiagnostic, priorLeftPendingChildErr,
-		)
-		completedChildDiagnostic = removeTableIteratorRetryAttemptCause(
-			completedChildDiagnostic, priorLeftPendingDiagnostic,
-		)
+		// Do not subtract the full pending handoff from completed history.
+		// That aggregate can contain a permanent child Close diagnostic which
+		// completed independently of the retryable reservation refund. Only
+		// the attempt-only snapshot below is eligible for retirement.
 		// The first pending attempt may already have been copied into Join's
 		// own durable cache while the child was still attached. Retire that
 		// exact handoff before recording the completing retry's diagnostics.
 		it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorLeftPendingAttemptDiagnostic)
-		// Retire the complete handoff previously published by Join, not just
-		// the descendant's attempt-only snapshot. The handoff also contains
-		// cleanup-state probe diagnostics synthesized at this owner boundary.
-		// Durable child Close history is re-imported from completedChildDiagnostic
-		// immediately below, after the retry has established completion.
-		it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorLeftPendingDiagnostic)
+		// Retire only the retryable attempt snapshot. The full handoff can
+		// also contain a permanent completed child Close diagnostic; removing
+		// that aggregate would erase stable history when a sibling refund is
+		// repaired on this retry.
 		it.closeErr = removeTableIteratorCleanupStateProbeError(it.closeErr)
 		// The child can still be pending after Close returns an error or its
 		// cleanup-state probe panics. Its completed-diagnostic view may include
