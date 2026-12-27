@@ -15257,3 +15257,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] **P10-3950j / Run focused and broad regressions.** Run both focused tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. CI ignored.
 - **Progress:** FillUp diagnosis and provenance-aware correction 2/2 (100%); focused verification 0/1; Group post-retry evidence 0/1; Group correction 0/1; broad validation 0/1. Overall: 2/5 checkpoints (40%).
 - **Validation:** user-supplied full suite remains failing with 228 failures and still shows the FillUp symptom after the prior commit. The new correction is source-reviewed but not executed here. The Group output is truncated before its retry result. No passing-test claim. CI ignored.
+
+### 2026-12-28 follow-up — audit Group reservation ownership and retry acceptance
+
+- [x] **P10-3950y / Verify the retry regression observes the complete reservation graph.** Reviewed `joinDistinctGroupReservationSnapshot`: it recursively visits validating wrappers, LocalGroup, Distinct, Join, deferred wrappers, and pending equality frames; each retained token records its byte count and whether it belongs to the injected owner. The final accounting line reports owner bytes, tracked token bytes, and untracked balance.
+- [x] **P10-3950z / Verify the retry test's acceptance conditions.** The test now logs the second Close result and full post-retry graph, requires the stable leaf source Close diagnostic, requires owner bytes to reach zero, and requires the source Close count to remain exactly one. This is sufficient evidence to localize a remaining token without weakening cleanup assertions.
+- [ ] **P10-3951a / Obtain and classify the complete retry output.** The current supplied Group output still ends before the second Close result. Do not modify reservation ownership or diagnostic reconciliation until the remaining token owner and returned error are visible.
+- [ ] **P10-3951b / Verify the FillUp classifier and both focused regressions.** Run the focused command recorded in P10-3950g/P10-3950h, then broader Runtime and repository tests. CI ignored.
+- **Progress:** reservation-graph and acceptance-assertion audit 2/2 (100%); post-retry evidence 0/1; focused and broad validation 0/1. Overall: 2/4 checkpoints (50%).
+- **Validation:** latest user-supplied full-suite run remains failing with 227 test failures. The current GitHub editing session has no mounted repository working tree and cannot execute gofmt or Go tests. The Group retry output has not yet been supplied; no passing-test claim. CI ignored.
