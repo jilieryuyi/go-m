@@ -1,3 +1,14 @@
+# 2026-12-28 follow-up — P10-3956cl StreamJoin stable operation-cause handoff
+
+Static tracing of the remaining Join → LocalGroup → Filter → Project regression identified a concrete classification bug: `tableIteratorStableTerminalError` returned nil for a StreamJoin once its terminal aggregate had been published. LocalGroup then fell back to its full terminal Next aggregate as the operation cause; when filtering that cause from the child's Close result, it also discarded the independent probe Source.Close diagnostic.
+
+- [x] P10-3956cl-1 Keep StreamJoin's stable-terminal accessor semantic: return the operation cause with completed `closeErr` causes removed, even after the public terminal aggregate was reported.
+- [ ] P10-3956cl-2 Verify `TestJoinGroupPipelinePreservesProbeAndCleanupErrors` and both permanent Join repeated-Next regressions on the exact updated main HEAD.
+- [ ] P10-3956cl-3 Run broader Runtime/full tests and gofmt.
+
+Commit: `47168f390d2f2eea34b0e048d5e6e4e78f44a46d`.
+
+The repeated-Next branch now directly returns Join's stable `terminalErr`; the helper change is specifically for parent cleanup classification and does not alter public Next output. Static inspection only; no Go test or gofmt execution available here. No test pass claimed; CI ignored.
 # 2026-12-28 follow-up — P10-3956ck Join terminal replay and Close-history preservation
 
 Latest supplied local run still reports the same three Join regressions (246 failures overall). The previous guard was too narrow: repeated closed Next depended on terminalErrReportedToClose even though a closed iterator with a stable terminalErr must always replay that operation result. The validator also removed the full joined terminal aggregate from completed Close history, which could erase an independent probe Close leaf.
