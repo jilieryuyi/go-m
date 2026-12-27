@@ -1,3 +1,11 @@
+### P10-3841 — Reconcile fused Group→Filter→Project→Distinct explicit-Close regression (2026-12-27)
+
+- [x] Confirm the target is the repository default branch `main`; inspected the current head `0a90038b05aec92cec0a603ce09451d4e8c5c05e` and the matching runtime implementation/test blobs.
+- [x] Trace the explicit-Close regression separately from cleanup-only EOF retry: `TestGroupFilterProjectDistinctPropagatesExplicitCloseFailure` publishes a row before caller-driven Close, then requires the source Close error to remain observable on repeated Close without replaying source reads/Close. The neighboring EOF/repeated-retry cases are already colocated in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; do not create another test file.
+- [x] Verify the latest `validatingTableIterator.Close` handles both fused iterator orders symmetrically and preserves the cleanup-only EOF discriminator in `fusedCloseHandoff`. P10-3840's branch-routing fix is present on `main`; this static inspection is not a substitute for running Go tests.
+- [ ] On a checkout synchronized to this exact `main` head, run gofmt and the focused explicit-Close/EOF cases in the existing test file, then adjacent P10-2323–P10-2327 cleanup regressions, Runtime package tests, and `go test ./... -json -timeout=300s`. Ignore CI results and report only local execution results.
+- Progress: 3/4 checkpoints (75%). Branch and test placement are statically verified; Go compilation and runtime behavior remain unverified from the GitHub-only editing path.
+
 ### P10-3840 — Route fused cleanup-only EOF handoff into the retry branch (2026-12-27)
 
 - [x] Reconcile the new local report with remote `main`: the reported explicit-Close assertion still expects the obsolete `Next=1/Close=1`; current `main` already documents and asserts `Next=2/Close=1` because LocalGroup performs its EOF probe after the final row. Treat that one failure as a stale-checkout/test result until the caller confirms the tested HEAD.
