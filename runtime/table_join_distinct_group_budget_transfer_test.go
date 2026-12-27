@@ -491,13 +491,16 @@ func TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently(t *testin
 	// The ownership-tree snapshot above proves which tokens remain reachable;
 	// this observer distinguishes an unexpected duplicate release from a
 	// release attempted against an unexpectedly depleted aggregate balance.
+	var releaseObservations []retainedByteReservationReleaseObservation
 	restoreReleaseObserver := setRetainedByteReservationReleaseObserver(func(observation retainedByteReservationReleaseObservation) {
+		releaseObservations = append(releaseObservations, observation)
 		t.Logf("recovery token release: token=%p context=%p bytes=%d before=%d after=%d err=%v",
 			observation.reservation, observation.context, observation.bytes,
 			observation.before, observation.after, observation.err)
 	})
 	thirdCloseErr := iterator.Close()
 	restoreReleaseObserver()
+	t.Logf("recovery token release observations=%d", len(releaseObservations))
 	if thirdCloseErr != nil {
 		t.Fatalf("third Close after ledger repair=%v", thirdCloseErr)
 	}
