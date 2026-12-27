@@ -1481,7 +1481,11 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 		// published through terminalErr so Close does not report it twice.
 		// That result is still completed Close history for semantic owners
 		// such as LocalGroup, which must defer it until after final-row output.
-		if it.terminalErrReportedToClose {
+		if it.terminalErrReportedToClose && !it.completedCloseOnlyReportedToClose {
+			// A cleanup-only Join EOF may have surfaced a completed FillUp
+			// Close diagnostic through this validator's terminal channel.
+			// That exact diagnostic is already consumed by Next, unlike the
+			// ordinary semantic replay history retained for other operators.
 			completed = appendTableIteratorCloseError(completed, it.terminalErr)
 		}
 		return appendTableIteratorCloseError(closeErr, completed)
