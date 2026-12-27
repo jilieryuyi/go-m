@@ -2198,7 +2198,7 @@ func (it *streamJoinIterator) Close() error {
 		// own durable cache while the child was still attached. Retire that
 		// exact handoff before recording the completing retry's diagnostics.
 		it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorLeftPendingAttemptDiagnostic)
-		it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorLeftPendingAttemptDiagnostic)
+		it.closeErr = removeTableIteratorCleanupStateProbeError(it.closeErr)
 		// The child can still be pending after Close returns an error or its
 		// cleanup-state probe panics. Its completed-diagnostic view may include
 		// a cached copy of that in-flight attempt through a nested wrapper.
