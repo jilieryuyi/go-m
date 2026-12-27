@@ -1,3 +1,19 @@
+#### P10-3956cw — Reconcile LocalGroup EOF history, owned Filter handoff, and Join cleanup on current main
+
+- **Revision:** inspected current `main` at `2f02c5d4f3d64e81b09d45cd16373e930ec022dd`; relevant source blobs: `runtime/table_group_lazy.go` (`ca83beebf63461a40d1de2eb1f2c3951c32d60b1`), `runtime/table_join_stream.go` (`a7a4914158fd2ec2dd30e765b93fe4f6bb38090f`), `runtime/table_group_local_streaming_close_error_test.go` (`859df2353ac8450b7532efcda78297cf8e5b1530`), and `runtime/table_join_group_pipeline_test.go` (`e5351bb4f664d48f94c3a641ddd86050bbe72fb8`).
+- **Confirmed contracts in existing tests:** LocalGroup EOF Close failure must remain visible to repeated Next and explicit Close without a second source Close; Filter→LocalGroup must preserve the filtered source Close cause across EOF and explicit Close; owned Filter EOF must return clean EOF and defer its completed Close diagnostic to owner Close; Join→Group→Filter→Project must preserve both probe read and Close causes, return the Close cause on explicit Close, close the probe exactly once, and release Join bytes.
+- **Current LocalGroup source path:** `pullCandidate` distinguishes stable operation error, completed Close history, and cleanup-pending state. A completed child Close with no remaining ownership is cached in `it.closeErr` before detaching the exhausted child, allowing the final group to publish. The Close path separately snapshots completed-child diagnostics before retry/detach. This supports the intended ownership model but does not prove the outer public validating wrapper replays that history.
+- **Current Join source path:** Close snapshots both the probe's pending-attempt diagnostic and completed diagnostic before invoking child Close; it filters only retry-attempt/probe-state artifacts, then preserves completed child history in Join.closeErr. The terminal read cause is separately tracked. This static path does not yet explain why the composed pipeline's explicit Close assertion can lose the probe Close cause.
+- **Owned Filter test path:** the test explicitly invokes `invokeTableIteratorNextOwned`, releases the owned row, then requires the second owned Next to be clean EOF and explicit owner Close to expose the Filter Close error. Do not weaken the test or change the public/non-owned EOF contract to solve this case.
+- **Implementation decision:** no speculative production edit. The remaining failure boundary is above the individually audited LocalGroup/Join state: instrumenting or patching another generic helper without a runnable focused test risks changing unrelated Next/Close ownership paths. Keep any added diagnostics/tests in the existing runtime test files.
+- [ ] P10-3956cw-1 Reproduce the four focused contracts above against this exact main HEAD and capture the wrapper/owner diagnostic channels at the first failing boundary.
+- [ ] P10-3956cw-2 Make the narrowest source correction justified by that runtime trace; retain exactly-once source Close and independent operation/completed-Close/attempt-cleanup channels.
+- [ ] P10-3956cw-3 Run the focused regressions, then `go test ./runtime`, then `go test ./... -json -timeout=300s`; run gofmt on changed Go files.
+- **Progress:** 0/3 implementation/verification checkpoints complete (0%). This is a source-audit checkpoint, not a claimed fix.
+- **Validation/environment:** GitHub main source and tests inspected only. This session has no executable local Go checkout, and prior clone failed due GitHub DNS resolution; no Go test or gofmt pass is claimed. CI ignored.
+
+---
+
 #### P10-3956cv — Reconcile repeated stale GroupLazy compile report
 
 - **Repeated user-run result:** the same compiler diagnostics were reported again at `runtime/table_iterator_test.go:2838`, claiming the GroupLazy test still references Join-only variables and fields.
