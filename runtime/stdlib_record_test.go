@@ -1005,6 +1005,34 @@ func TestRecordFromTableReleasesUnpublishedReservationsOnMalformedRow(t *testing
 	}
 }
 
+func TestRecordFromTableAcceptsExplicitNullValueInOptionalSchema(t *testing.T) {
+	row, err := RecordValue(
+		RecordField{Name: "Name", Value: TextValue("nullable")},
+		RecordField{Name: "Value", Value: NullValue()},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	table, err := NewLazyTable(
+		[]TableColumn{{Name: "Name", TypeName: "text"}, {Name: "Value", TypeName: "any"}},
+		func() (TableRowIterator, error) {
+			return &sliceTableIterator{rows: []Value{row}}, nil
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := recordFromTable([]Value{TableValue(table)}, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("Record.FromTable rejected an explicitly present null Value: %v", err)
+	}
+	value, found, err := result.FieldWithContext("nullable", NewEvaluationContext())
+	if err != nil || !found || value.Kind() != KindNull {
+		t.Fatalf("converted Value = %v found=%v err=%v, want explicit null", value, found, err)
+	}
+}
+
 func TestRecordFromTableReleasesUnpublishedReservationsOnDuplicateName(t *testing.T) {
 	rows := make([]Value, 2)
 	for i := range rows {
