@@ -1517,7 +1517,6 @@ func tableIteratorPendingCloseDiagnostic(iterator TableRowIterator) error {
 				),
 				tableIteratorPendingCloseAttemptDiagnostic(it.left),
 			),
-			tableIteratorPendingCloseAttemptDiagnostic(it.pendingEqualityIterator()),
 		)
 	case *filterTableIterator:
 		return appendTableIteratorCloseError(
