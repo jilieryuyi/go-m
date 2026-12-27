@@ -2083,13 +2083,15 @@ func (it *validatingTableIterator) finish(err error) error {
 		// strip the real cleanup error from CloseError.
 		it.terminalErr = tableIteratorStableTerminalError(it.inner)
 		if it.terminalErr == nil && !hasTableIteratorCloseAttempted(it.inner) {
-			// A concrete Close error can be returned directly by Next after a
-			// child has already attempted its Next-owned Close (notably when
-			// LocalGroup publishes its final row before surfacing source cleanup).
-			// In that case the error is a cleanup diagnostic, not a stable read
-			// failure. Promoting it to terminalErr makes outer Close filtering
-			// erase the same cause from the cleanup channel.
+			// Some child operators (notably FillUp) publish a completed source
+			// Close failure directly from Next without exposing a stable read
+			// terminal cause or a separate Close-attempt marker. Preserve that
+			// result for closed-Next replay, but mark it as already published by
+			// Next: a later explicit Close is cleanup-only and must not replay
+			// the same completed failure. Independent retryable Close failures
+			// remain in closeErr/pendingChildErr and are filtered separately.
 			it.terminalErr = err
+			it.terminalErrReportedToClose = true
 		}
 	}
 	// EOF is not a close boundary while the child still has committed output.
