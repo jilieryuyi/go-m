@@ -13,7 +13,7 @@
 - [x] **Correction attempt 2 (main):** decoupled LocalGroup cleanup-diagnostic collection from the fallback that recovers a missing operation cause. Previously, when the deferred child's stable terminal channel already supplied the source-read error, the code skipped collecting `group.completedChildCloseErr`; the cleanup-only Next result therefore lost the concrete Close failure behind its generic marker. `finish` now captures the LocalGroup cleanup snapshot regardless of whether the operation cause was already found, subtracts the operation cause from that snapshot, and merges both concrete channels into the public Next result. Commit `c2cebdda3158ac10c458464234a2a55d3a7990d3`.
 - [x] **Correction 3 (main):** ordered the fallback split so a missing stable child operation cause is recovered by subtracting `groupCleanupErr` from `group.terminalErr` before deriving the cleanup-only snapshot. This prevents the joined LocalGroup terminal aggregate from being treated as the operation cause wholesale. Commit `96bbd06fbcdb6a50402631a9c291d24faa35b838`.
 - [ ] **Validation:** run the focused P10-2327 regression first, then adjacent LocalGroup/StreamJoin retry tests, `gofmt`, `go test ./runtime -count=1`, and `go test ./... -json -timeout=300s`. Ignore CI results. No Go test has been executed in this GitHub-only session.
-- **Progress:** diagnosis and two targeted production corrections committed; test validation still pending. Do not mark P10-2327 complete until the focused test and relevant suite pass.
+- **Progress:** diagnosis and three targeted production corrections committed; test validation still pending. Do not mark P10-2327 complete until the focused test and relevant suite pass.
 
 ---
 
