@@ -1,3 +1,15 @@
+# 2026-12-27 checkpoint — FillUp/Join/Group cleanup retry follow-up
+
+- Current focus remains P10-3938 (7/8, 88%); no completion claim is made.
+- Latest user run contains the new recursive FillUp wrapper diagnostics, so it is now a useful report from a checkout containing the instrumentation. It confirms the first 400-byte FillUp attempt stops after reading the single row: FillUp retains that pending row and its reservation, but the source has not yet received its EOF probe. This localizes the failure before reverse-fill scratch admission, despite the test expecting the 400-byte context to reach EOF.
+- The FillUp budget test now additionally logs the exact first error and context byte balance. That is diagnostic-only; the production budget path has not been changed without knowing whether the failing admission is the row-capacity token, reservation transfer, or source validator's next schema/index reservation.
+- Adjusted `tableIteratorStableTerminalError` for `streamJoinIterator`: a Join that has already published its terminal aggregate now returns no stable terminal cause at this parent boundary before recursively inspecting its child. This prevents a FillUp source-Close diagnostic already returned by Join.Next from being promoted and replayed by an outer validator. Commit: `aaf0699e3067a4401a20dd89fb7c6d89f6358008`.
+- Adjusted `validatingTableIterator.Close` to capture the child's post-attempt completed-close channel while the child remains attached, filtering the live retry-attempt and cleanup-state-probe channels first. This preserves a leaf Close diagnostic completed independently while a sibling reservation refund remains pending. Commit: `057a025916bb615483cba87b3f311cabb343ca5f`.
+- Added exact byte-balance/error logging to `TestTableFillUpReverseScratchBudgetTransfersOnRetry` in its existing test file. Commits: `103c94ec467ca2052f5d4f083cfa3bcce875c104`, corrected capture scope in `db33c86b7547fc96b87481b0037cc43bcaba894f`.
+- No local Go test runner is available in this workflow. These changes have not been compiled or run here; do not treat the 229-failure report as a post-change result. CI remains intentionally ignored. Next validation should rerun the three focused tests from the current main checkout, then use the newly logged FillUp context balance to target the precise admission boundary if that case persists.
+
+---
+
 ## Continuation checkpoint — 2026-12-27 (test report revision check)
 
 - Latest reported test output is not yet evidence for the current source revision: `TestTableFillUpReverseScratchBudgetTransfersOnRetry` still fails at the same assertion but contains none of the `FillUp budget iterator[0]` / wrapper-chain diagnostics added in commit `3da25e20c9b0804ccb647c5aaf1381064866b51e`. That diagnostic is emitted unconditionally on this assertion path in the current test source. The supplied output therefore appears to come from a test binary/source checkout predating that commit (or the diagnostics were filtered from the report).
