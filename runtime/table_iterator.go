@@ -2131,7 +2131,16 @@ func (it *validatingTableIterator) deferChildCloseAfterAttempt(err error) {
 	}
 }
 
-func (it *validatingTableIterator) finish(err error) error {
+func (it *validatingTableIterator) finish(err error) (result error) {
+	// Several ownership-handoff branches return before the common Close-result
+	// aggregation below. Once this validator has closed, every terminal result
+	// must nevertheless be replayed verbatim: reconstructing it from terminalErr
+	// loses wrappers and can change the error identity on the second Next.
+	defer func() {
+		if result != nil && it.closed {
+			it.closedResultErr = result
+		}
+	}()
 	// Cleanup-only errors describe an unfinished Close attempt, not a
 	// terminal source-read failure. Persisting one in terminalErr makes every
 	// later Close replay the first transient diagnostic even after the child
@@ -3475,6 +3484,10 @@ func (it *validatingTableIterator) Close() error {
 	// diagnostic belongs in closeErr; a failed earlier attempt and a synthetic
 	// cleanup-state probe panic must not become permanent validator history.
 	childWasAttachedAtCloseStart := it.inner != nil
+	// LocalGroup's completed source Close diagnostic is intentionally replayed
+	// by explicit Close even when terminal Next also returned that cause. Keep
+	// this provenance before consuming its one-shot Next handoff below.
+	localGroupCloseHistoryMustReplay := hasLocalGroupNextCloseHandoff(it.inner)
 	priorPendingChildErr := it.pendingChildErr
 	priorPendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
 	// Snapshot completed history before retrying too. A composed descendant
@@ -3821,7 +3834,9 @@ func (it *validatingTableIterator) Close() error {
 		// been returned by Next; it is not an independent Close diagnostic.
 		// Filter it before restoring completed history, while preserving any
 		// distinct leaf Close error recorded alongside the terminal cause.
-		completedChildHistory = removeTableIteratorCloseCause(completedChildHistory, it.terminalErr)
+		if !localGroupCloseHistoryMustReplay {
+			completedChildHistory = removeTableIteratorCloseCause(completedChildHistory, it.terminalErr)
+		}
 		// The operation failure was already returned by Next and surfaced
 		// by the first Close handoff. A later Close is solely a cleanup retry:
 		// do not replay the read failure from a descendant's completed-history
