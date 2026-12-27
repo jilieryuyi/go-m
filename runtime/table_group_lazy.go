@@ -1817,6 +1817,15 @@ func (it *localGroupStreamingIterator) Close() error {
 							completedChildDiagnostic,
 							priorPendingAttemptDiagnostic,
 						)
+						// The parent handoff can contain synthetic probe/retained
+						// markers and a failed Close that the child has since copied
+						// into its completed channel. The parent's completed history
+						// was snapshotted before that attempt, so retire the full
+						// published handoff from the child's post-retry cache.
+						completedChildDiagnostic = removeTableIteratorRetryAttemptCause(
+							completedChildDiagnostic,
+							priorPendingChildErr,
+						)
 						// The exact prior handoff is the attempt result published
 						// by this LocalGroup when the descendant first remained
 						// pending. A composed descendant may have copied that result
@@ -1878,6 +1887,9 @@ func (it *localGroupStreamingIterator) Close() error {
 					// durable diagnostic. Keep only the completing diagnostic;
 					// completed composed-child history was captured separately above.
 					completedAttemptErr = removeTableIteratorRetryAttemptCause(completedAttemptErr, priorPendingAttemptDiagnostic)
+					if tableIteratorHasComposedCloseDiagnostics(it.inner) {
+						completedAttemptErr = removeTableIteratorRetryAttemptCause(completedAttemptErr, priorPendingChildErr)
+					}
 					it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAttemptErr)
 					it.inner = nil
 					it.descendantNextCloseHandoffPublished = false
