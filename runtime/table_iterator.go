@@ -1139,7 +1139,11 @@ func tableIteratorDeferredCleanupDiagnostic(iterator TableRowIterator) error {
 // stable child Close diagnostic as retryable merely because the wrapper's
 // aggregate contains both.
 func tableIteratorPendingAttemptOnlyDiagnostic(attempt error, child TableRowIterator) error {
-	return removeTableIteratorCloseCause(attempt, tableIteratorCompletedCloseDiagnostic(child))
+	return tableIteratorPendingAttemptExcludingDiagnostic(attempt, tableIteratorCompletedCloseDiagnostic(child))
+}
+
+func tableIteratorPendingAttemptExcludingDiagnostic(attempt, completed error) error {
+	return removeTableIteratorCloseCause(attempt, completed)
 }
 
 // tableIteratorPendingCloseAttemptDiagnostic returns only retryable attempt
@@ -1232,7 +1236,7 @@ func tableIteratorPendingCloseAttemptDiagnostic(iterator TableRowIterator) error
 			tableIteratorCompletedCloseDiagnostic(it.inner),
 		)
 		return appendTableIteratorCloseError(
-			tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, completedIteratorDiagnostic{err: completed}),
+			tableIteratorPendingAttemptExcludingDiagnostic(it.pendingChildErr, completed),
 			appendTableIteratorCloseError(
 				tableIteratorPendingCloseAttemptDiagnostic(it.sourceIterator),
 				tableIteratorPendingCloseAttemptDiagnostic(it.inner),
