@@ -1274,3 +1274,71 @@ func TestTableExpandTableColumnRejectsNestedTableWithoutPayload(t *testing.T) {
 		t.Fatalf("error = %v, want invalid nested table diagnostic", err)
 	}
 }
+
+// expandTableEOFWithAcceptedRowIterator models a nested Next call whose EOF
+// result becomes stale because an accepted row is committed before the parent
+// processes that result. This exercises the parent's EOF/row-publication
+// boundary deterministically without concurrent access to the iterator.
+type expandTableEOFWithAcceptedRowIterator struct {
+	owner *expandTableColumnIterator
+	row Value
+	returnedEOF bool
+}
+
+func (it *expandTableEOFWithAcceptedRowIterator) Next(_ *EvaluationContext) (Value, bool, error) {
+	if it.returnedEOF {
+		return Value{}, false, nil
+	}
+	it.returnedEOF = true
+	it.owner.pendingNestedRow = it.row
+	it.owner.pendingNestedState = "nested row accepted during EOF"
+	it.owner.hasPendingNestedRow = true
+	return Value{}, false, nil
+}
+
+func (it *expandTableEOFWithAcceptedRowIterator) Close() error { return nil }
+
+func (it *expandTableEOFWithAcceptedRowIterator) tableIteratorCleanupPending() bool {
+	return false
+}
+
+func TestExpandTableColumnPreservesAcceptedNestedRowWhenEOFBecomesStale(t *testing.T) {
+	outer, err := RecordValue(
+		RecordField{Name: "id", Value: NumberFromInt64(7)},
+		RecordField{Name: "nested", Value: NullValue()},
+	)
+	if err != nil { t.Fatal(err) }
+	nestedRow, err := RecordValue(RecordField{Name: "value", Value: TextValue("kept")})
+	if err != nil { t.Fatal(err) }
+
+	iterator := &expandTableColumnIterator{
+		column: "nested",
+		fields: []string{"value"},
+		outputNames: []string{"value"},
+		outerColumnCount: 2,
+		pendingOuter: outer,
+		pendingOuterState: "outer row accepted",
+	}
+	nested := &expandTableEOFWithAcceptedRowIterator{owner: iterator, row: nestedRow}
+	iterator.nested = nested
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("Next() = (row=%v, ok=%v, err=%v), want one expanded row", row, ok, err)
+	}
+	id, found, err := row.FieldWithContext("id", NewEvaluationContext())
+	if err != nil || !found || id.String() != "7" {
+		t.Fatalf("expanded id = %v, found=%t, err=%v; want 7", id, found, err)
+	}
+	value, found, err := row.FieldWithContext("value", NewEvaluationContext())
+	if err != nil || !found || value.String() != "\"kept\"" {
+		t.Fatalf("expanded value = %v, found=%t, err=%v; want kept", value, found, err)
+	}
+	if iterator.pendingOuter.Kind() != KindRecord {
+		t.Fatalf("outer snapshot kind after accepted row = %d, want KindRecord", iterator.pendingOuter.Kind())
+	}
+	if iterator.hasPendingNestedRow {
+		t.Fatal("accepted nested row remained pending after successful publication")
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
