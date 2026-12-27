@@ -3171,16 +3171,15 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 		// completed through a plain close helper.
 		return it.terminalErr
 	case *streamJoinIterator:
-		if childErr := tableIteratorStableTerminalError(it.left); childErr != nil {
-			return childErr
-		}
-		// Join marks this boundary after its terminal Next aggregate has been
-		// published to the caller. That aggregate may consist solely of a
-		// completed child Close diagnostic (for example FillUp's source Close).
-		// Do not let an outer validator promote the already-reported aggregate
-		// into its own stable terminal channel and replay it from explicit Close.
+		// The terminal aggregate has already been published at this Join
+		// boundary. Check this before descending: its child may expose the same
+		// completed Close cause as a stable terminal result, but replaying that
+		// cause through an outer validator would duplicate the published error.
 		if it.terminalErrReportedToClose {
 			return nil
+		}
+		if childErr := tableIteratorStableTerminalError(it.left); childErr != nil {
+			return childErr
 		}
 		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
 	case *lastNTableIterator:
