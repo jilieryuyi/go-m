@@ -226,8 +226,8 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 					// independent caller-visible boundary.
 					_, nestedValidator := it.inner.(*validatingTableIterator)
 					if !nestedValidator {
-					consumeLocalGroupNextCloseHandoff(it.inner)
-				}
+						consumeLocalGroupNextCloseHandoff(it.inner)
+					}
 					it.skipChildCloseOnce = nestedValidator && hasTableIteratorCloseAttempted(it.inner)
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
@@ -733,8 +733,8 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					// independent caller-visible boundary.
 					_, nestedValidator := it.inner.(*validatingTableIterator)
 					if !nestedValidator {
-					consumeLocalGroupNextCloseHandoff(it.inner)
-				}
+						consumeLocalGroupNextCloseHandoff(it.inner)
+					}
 					it.skipChildCloseOnce = nestedValidator && hasTableIteratorCloseAttempted(it.inner)
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
