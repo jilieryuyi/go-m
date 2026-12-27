@@ -255,6 +255,10 @@ type streamJoinIterator struct {
 	// attempt that still owns a retryable child. It is attempt-local so a
 	// successful retry can clear it; completed diagnostics move to closeErr.
 	pendingChildErr error
+	// terminalErrReportedToClose records that Next already returned the
+	// terminal aggregate. A later explicit Close is a cleanup retry boundary
+	// and must not replay completed child diagnostics from that aggregate.
+	terminalErrReportedToClose bool
 	// closedResultErr caches the stable closed/Next aggregate across repeated
 	// calls while returning the same error identity when the causes match.
 	closedResultErr error
@@ -1371,6 +1375,10 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 		}
 		aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.closeCleanupErr)
 		resultErr = cacheTableIteratorResult(&it.closedResultErr, aggregate)
+		// Next is about to publish this terminal result to its caller. Mark
+		// the boundary only after Close has completed so the Close performed
+		// above can still collect all cleanup diagnostics for that result.
+		it.terminalErrReportedToClose = true
 	}()
 	if it.resourceCleanupErr != nil {
 		return Value{}, false, it.resourceCleanupErr
@@ -2268,7 +2276,24 @@ func (it *streamJoinIterator) Close() error {
 		cleanupErr = fmt.Errorf("%w: Join retained resource cleanup: %w", ErrTableRetainedResourceCleanup, cleanupErr)
 	}
 	it.closeCleanupErr = cleanupErr
-	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.closeCleanupErr)
+	closeTerminalErr := it.terminalErr
+	if it.terminalErrReportedToClose {
+		closeTerminalErr = nil
+		// The terminal aggregate was already returned by Next. Retire only
+		// causes represented by that result; independent pending refund and
+		// cleanup errors remain visible to this explicit Close attempt.
+		if sameTableIteratorCloseCauses(it.closeErr, it.terminalErr) {
+			it.closeErr = nil
+		} else {
+			it.closeErr = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
+		}
+		if sameTableIteratorCloseCauses(it.pendingChildErr, it.terminalErr) {
+			it.pendingChildErr = nil
+		} else {
+			it.pendingChildErr = removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr)
+		}
+	}
+	aggregate := aggregateTableIteratorClosedResult(closeTerminalErr, it.closeErr, it.pendingChildErr, it.closeCleanupErr)
 	// The aggregate helper may normalize/flatten nested cleanup diagnostics.
 	// Preserve the public retryable-cleanup classification whenever this Join
 	// still owns a retained reservation, even if an earlier child diagnostic
