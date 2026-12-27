@@ -1,3 +1,14 @@
+#### P10-3971 — clear recovered transient child errors before EOF finalization
+
+- [x] **Failure cluster:** the supplied 338-failure run reports TestTransformColumnsMultiCellRetryDoesNotReplayCompletedCells, TestTransformColumnsRetriesTransientCellCallbackOnPendingRow, and TestRemoveLastNResumesAfterTransientReadError. All three retry successfully, then incorrectly receive context.Canceled at EOF.
+- [x] **Root cause:** validatingTableIterator.next stored every immediate child Next failure in lastInnerNextErr. When a later child Next succeeded (including the EOF result), that stale diagnostic was never cleared. The subsequent finish(nil) fallback then reclassified the recovered transient error as a stable operation failure and copied it into terminalErr.
+- [x] **Implementation:** after any successful child Next call, clear lastInnerNextType and lastInnerNextErr before processing either a returned row or EOF. Preserve the diagnostic on the failing call itself, so genuine terminal failures still retain their precise child type/error.
+- [x] **Regression:** added TestValidatingIteratorDoesNotPromoteRecoveredTransientNextErrorAtEOF to existing runtime/table_iterator_test.go; no new test file. The existing TransformColumns and RemoveLastN regressions remain unchanged and cover the composed paths.
+- **Commits:** source 1764d794d020a369edbd74a0d7c0fabafecc20c1; regression 467ad80ae25cbd4e8614fd3aaeaa1fac7634cc01.
+- [ ] **Validation:** run the three user-reported tests plus the new Validator regression; then go test ./runtime -count=1 and go test ./... -json -timeout=300s. Also run gofmt, race, and vet. This GitHub editing session cannot execute Go commands; no pass is claimed. Ignore CI.
+- **Progress:** diagnosis 1/1, implementation 1/1, regression 1/1 committed; exact-HEAD formatting and Go validation pending (3/4 checkpoints, 75%).
+- **Project estimate:** unchanged at 43–53% (central 48%, low confidence); this corrects shared iterator lifecycle bookkeeping, not a new feature.
+
 #### P10-3956f9 — correct probe-panic ownership scope
 
 - [x] **Regression report:** the latest build stopped before running tests because `groupLazyIterator.Close` referenced `descendantCleanupStateErr` outside its declaration scope at two locations.
