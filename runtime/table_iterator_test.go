@@ -10039,6 +10039,22 @@ func TestRemoveTableIteratorRetryAttemptCausePreservesIndependentRefund(t *testi
 	if strings.Contains(got.Error(), completed.Error()) || strings.Contains(got.Error(), "child cleanup attempt") {
 		t.Fatalf("retry attempt = %q, retained completed or stale outer attempt context", got)
 	}
+
+	// Model the ownership-boundary reconciliation used by
+	// closeTableIteratorOnceAttempt: first split completed history out of the
+	// contextual handoff, then retire only the pending refund attempt. The
+	// completed leaf error must remain available after that retry succeeds.
+	pendingOnly := tableIteratorPendingAttemptExcludingDiagnostic(attempt, completed)
+	if errors.Is(pendingOnly, completed) {
+		t.Fatalf("pending-only snapshot = %v, unexpectedly includes completed leaf close", pendingOnly)
+	}
+	if !errors.Is(pendingOnly, refund) {
+		t.Fatalf("pending-only snapshot = %v, lost independent refund failure", pendingOnly)
+	}
+	completedAfterRetry := removeTableIteratorRetryAttemptCause(completed, pendingOnly)
+	if !errors.Is(completedAfterRetry, completed) {
+		t.Fatalf("completed history after retry = %v, lost stable leaf close", completedAfterRetry)
+	}
 }
 
 func TestNestedCloseSuppressesRecoveredReservationDiagnostic(t *testing.T) {
