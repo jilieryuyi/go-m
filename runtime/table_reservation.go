@@ -56,19 +56,33 @@ func (r *retainedByteReservation) Reserve(bytes int64) error {
 func (r *retainedByteReservation) Transfer(context *EvaluationContext) error {
 	if r == nil || context == nil { return ErrEvaluationByteLimit }
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.released { return fmt.Errorf("retained byte reservation already released") }
-	if r.context == context { return nil }
-	if r.bytes > 0 && r.context != nil {
-		if err := r.context.transferBytesTo(context, r.bytes); err != nil {
+	if r.released { r.mu.Unlock(); return fmt.Errorf("retained byte reservation already released") }
+	if r.context == context { r.mu.Unlock(); return nil }
+	oldContext, bytes := r.context, r.bytes
+	oldBefore, newBefore := contextBytesConsumed(oldContext), context.BytesConsumed()
+	if bytes > 0 && oldContext != nil {
+		if err := oldContext.transferBytesTo(context, bytes); err != nil {
+			r.mu.Unlock()
 			return fmt.Errorf("transfer retained byte reservation: %w", err)
 		}
-	} else if r.bytes > 0 {
-		if err := context.consumeBytes(r.bytes); err != nil {
+	} else if bytes > 0 {
+		if err := context.consumeBytes(bytes); err != nil {
+			r.mu.Unlock()
 			return err
 		}
 	}
 	r.context = context
+	r.mu.Unlock()
+	if oldContext != nil {
+		notifyRetainedByteReservationRelease(retainedByteReservationReleaseObservation{
+			operation: "transfer-out", reservation: r, context: oldContext, bytes: bytes,
+			before: oldBefore, after: contextBytesConsumed(oldContext),
+		})
+	}
+	notifyRetainedByteReservationRelease(retainedByteReservationReleaseObservation{
+		operation: "transfer-in", reservation: r, context: context, bytes: bytes,
+		before: newBefore, after: context.BytesConsumed(),
+	})
 	return nil
 }
 
@@ -76,53 +90,49 @@ func (r *retainedByteReservation) Transfer(context *EvaluationContext) error {
 // The destination must admit the complete retained balance plus the
 // incremental charge before the token owner or balance is changed.
 func (r *retainedByteReservation) TransferAndReserve(context *EvaluationContext, bytes int64) error {
-	if r == nil || context == nil {
-		return ErrEvaluationByteLimit
-	}
-	if bytes < 0 {
-		return fmt.Errorf("negative retained reservation: %d", bytes)
-	}
+	if r == nil || context == nil { return ErrEvaluationByteLimit }
+	if bytes < 0 { return fmt.Errorf("negative retained reservation: %d", bytes) }
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.released {
-		return fmt.Errorf("retained byte reservation already released")
-	}
+	if r.released { r.mu.Unlock(); return fmt.Errorf("retained byte reservation already released") }
 	const maxInt64 = int64(^uint64(0) >> 1)
-	if r.bytes > maxInt64-bytes {
-		return fmt.Errorf("retained byte reservation overflow")
-	}
-	total := r.bytes + bytes
-	if r.context == context {
-		if bytes == 0 {
-			return nil
+	if r.bytes > maxInt64-bytes { r.mu.Unlock(); return fmt.Errorf("retained byte reservation overflow") }
+	oldContext, oldBytes := r.context, r.bytes
+	total := oldBytes + bytes
+	oldBefore, newBefore := contextBytesConsumed(oldContext), context.BytesConsumed()
+	if oldContext == context {
+		if bytes > 0 {
+			if err := context.consumeResources(0, bytes); err != nil { r.mu.Unlock(); return err }
 		}
-		if err := context.consumeResources(0, bytes); err != nil {
-			return err
-		}
-	} else if r.context != nil {
-		// Admit the complete destination balance first, then refund only the
-		// old token's source balance. Roll back destination admission if the
-		// source refund cannot be committed.
+	} else if oldContext != nil {
 		if total > 0 {
-			if err := context.consumeBytes(total); err != nil {
-				return err
-			}
+			if err := context.consumeBytes(total); err != nil { r.mu.Unlock(); return err }
 		}
-		if r.bytes > 0 && !r.context.releaseBytes(r.bytes) {
+		if oldBytes > 0 && !oldContext.releaseBytes(oldBytes) {
 			cause := fmt.Errorf("transfer and reserve retained bytes: source reservation refund failed")
 			if total > 0 && !context.releaseBytes(total) {
-				return retainRetainedReservationRollback(context, total,
-					fmt.Errorf("%w; destination rollback failed", cause))
+				r.mu.Unlock()
+				return retainRetainedReservationRollback(context, total, fmt.Errorf("%w; destination rollback failed", cause))
 			}
+			r.mu.Unlock()
 			return cause
 		}
 	} else if total > 0 {
-		if err := context.consumeBytes(total); err != nil {
-			return err
-		}
+		if err := context.consumeBytes(total); err != nil { r.mu.Unlock(); return err }
 	}
-	r.context = context
-	r.bytes = total
+	r.context, r.bytes = context, total
+	r.mu.Unlock()
+	if oldContext != nil && oldContext != context {
+		notifyRetainedByteReservationRelease(retainedByteReservationReleaseObservation{
+			operation: "transfer-out", reservation: r, context: oldContext, bytes: oldBytes,
+			before: oldBefore, after: contextBytesConsumed(oldContext),
+		})
+	}
+	operation := "transfer-in"
+	if oldContext == context { operation = "reserve-via-transfer" }
+	notifyRetainedByteReservationRelease(retainedByteReservationReleaseObservation{
+		operation: operation, reservation: r, context: context, bytes: total,
+		before: newBefore, after: context.BytesConsumed(),
+	})
 	return nil
 }
 
