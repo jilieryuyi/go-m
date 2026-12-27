@@ -2230,12 +2230,6 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		err = appendTableIteratorCloseError(err, stableOperationAtFinish)
 		cleanupOnly = false
 	}
-	// errors.As(cleanupOnly) also matches a joined read+cleanup aggregate.
-	// If an independent operation cause remains, this is not cleanup-only EOF:
-	// it must stay replayable through Next while Close retains its own cause.
-	if cleanupOnly && stableOperationAtFinish != nil {
-		cleanupOnly = false
-	}
 	if completedCloseAtFinish != nil &&
 		removeTableIteratorCloseCause(err, completedCloseAtFinish) == nil &&
 		hasLocalGroupNextCloseHandoff(it.inner) &&
