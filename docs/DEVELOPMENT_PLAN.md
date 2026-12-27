@@ -1,3 +1,14 @@
+#### P10-2361 — preserve cleanup-state probe errors through validators (2026-12-28)
+
+- [x] Root cause identified from the Join → Distinct → LocalGroup ownership chain: `validatingTableIterator.tableIteratorCleanupPending` called `tableIteratorCleanupPendingSafely` on its child, observed both `pending` and `childStateErr`, but returned only the boolean. A descendant probe panic therefore became an ordinary pending state at the validator boundary and was omitted from the public Close diagnostic.
+- [x] Added the internal `tableIteratorCleanupStateWithError` contract. `tableIteratorCleanupPendingSafely` now prefers this error-aware contract when available; Validator forwards the nested probe error while retaining the legacy boolean method for existing callers.
+- [x] Production fix committed as `72861a3bd59baa52cc87be68610806700fbeb7b0`.
+- [x] Expanded the existing P10-2361 assertion failure detail to include source Close/probe call counts; committed as `9157f876d6e9350705efce135547297fa355ea4b`. No new test file and no weakened assertion.
+- [ ] Run P10-2361 together with P10-2327 locally. Verify the first P10-2361 Close contains both the leaf Close failure and probe-panic diagnostic, then the retry returns only the completing retry diagnostic and releases all retained bytes. Verify P10-2327 retry returns nil after source Close reaches 2. Run runtime/full tests afterward. CI remains excluded.
+- **Progress:** probe-panic propagation fix committed; behavioral acceptance still pending local Go output.
+
+---
+
 #### P10-2327 / P10-2361 — pending-attempt classification follow-up (2026-12-28)
 
 - [x] New user run confirms P10-2327 reaches the source retry: `Next=1, Close=2`, and the ownership chain detaches (`root child=nil`). The retry still returned the concrete first-attempt cleanup diagnostic, so the defect is stale attempt history, not a missed retry.
