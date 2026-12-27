@@ -2051,7 +2051,18 @@ func (it *localGroupStreamingIterator) Close() error {
 			it.retiredCloseHandoffErr = appendTableIteratorCloseError(
 				it.retiredCloseHandoffErr, priorPublishedHandoffErr,
 			)
-			it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPublishedHandoffErr)
+			// Retire only the child's attempt-local snapshot and synthetic
+			// handoff markers from the durable cache. The published aggregate
+			// can also contain a permanent leaf Close diagnostic that was
+			// deliberately preserved when ownership completed; subtracting the
+			// whole handoff here would erase that history after the retry.
+			it.closeErr = removeTableIteratorRetryAttemptCause(
+				it.closeErr, priorPendingAttemptDiagnostic,
+			)
+			it.closeErr = removeTableIteratorCloseCause(
+				it.closeErr, tableIteratorDeferredCleanupError{},
+			)
+			it.closeErr = removeTableIteratorCleanupStateProbeError(it.closeErr)
 		}
 		it.pendingCloseHandoffErr = nil
 	} else if childCleanupErr != nil {
