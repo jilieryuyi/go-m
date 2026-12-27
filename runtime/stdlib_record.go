@@ -576,7 +576,16 @@ func recordFromTable(args []Value, context *EvaluationContext) (result Value, re
 	if context == nil {
 		context = NewEvaluationContext()
 	}
-	iterator, err := table.Iterate()
+	// Record.FromTable has a stricter row contract than a general table:
+	// both Name and Value must be present, even when the source table schema
+	// marks a column optional. A validating table iterator otherwise fills an
+	// omitted optional column with null before this converter can distinguish
+	// omission from an explicitly supplied null.
+	conversionTable := *table
+	conversionTable.columns = cloneTableColumns(table.columns)
+	conversionTable.columns[tableColumnIndex(conversionTable.columns, "Name")].Optional = false
+	conversionTable.columns[tableColumnIndex(conversionTable.columns, "Value")].Optional = false
+	iterator, err := conversionTable.Iterate()
 	if err != nil {
 		return Value{}, fmt.Errorf("Record.FromTable iterator: %w", err)
 	}
