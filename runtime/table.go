@@ -324,13 +324,11 @@ func tablePlanNodeHeader(t *Table) (TablePlanNode, []*Table) {
 		node.Details = fmt.Sprintf("predicates=%d", len(t.filterPredicates))
 		sources = []*Table{t.filterSource}
 	case t.projectionSource != nil:
-		// A projection fused across a Filter is represented as the logical
-		// Project operator. A standalone SelectColumnsLazy boundary retains
-		// its public operation name for plan details and operator attribution.
+		// SelectColumnsLazy remains an explicit logical operation even when
+		// its source is a Filter. The fused Project operator is represented by
+		// the fused execution pipeline's operator attribution, not by
+		// rewriting the public table-plan boundary.
 		node.Operation = "SelectColumns"
-		if t.projectionSource.filterSource != nil {
-			node.Operation = "Project"
-		}
 		node.Details = "columns=" + strings.Join(columns, ",")
 		sources = []*Table{t.projectionSource}
 	case t.renameSource != nil:
