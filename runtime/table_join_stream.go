@@ -2164,13 +2164,13 @@ func (it *streamJoinIterator) Close() error {
 	if it.left != nil && !it.leftCloseComplete {
 		child := it.left
 		it.pendingChildErr = closeTableIteratorOnceAttempt(&child, &it.closeErr)
-		if leftRowReleaseErr != nil {
-			// The child may have completed its own Close while Join still
+		if leftRowReleaseErr != nil && child == nil {
+			// The child Close is now conclusively complete, but Join still
 			// retains the original validator solely to retry the independent
-			// probe-row refund. Preserve only the child's durable diagnostic
-			// channel in that case; ordinary Close retries must continue to use
-			// closeTableIteratorOnceAttempt's reconciliation so transient
-			// cleanup-state probe failures are never promoted to history.
+			// probe-row refund. Preserve its durable diagnostic before that
+			// handle is detached. A non-nil child means Close is still pending
+			// (including a cleanup-state probe panic); never promote that
+			// attempt-local diagnostic into completed history.
 			it.closeErr = appendTableIteratorCloseError(
 				it.closeErr,
 				tableIteratorCompletedCloseDiagnostic(it.left),
