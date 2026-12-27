@@ -5252,3 +5252,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Implement the proven lifecycle fix(s), then run focused tests, `go test ./runtime`, and the full local suite. CI ignored.
 - Progress remains 7/8 (88%); diagnostic instrumentation is committed, production leaks remain open, and no local Go/gofmt execution or passing-test claim is made.
 - Diagnostic commit: `46959596c1f07d3abdca974c086eae6ded6efbe7`.
+
+
+## 2026-12-27 — P10-3938: make Release trace observable
+
+- [x] Fix the diagnostic test so the Release-event log is emitted immediately after Close and before the budget assertion. Previously it followed `t.Fatalf`, making the trace unreachable on the failing path.
+- [x] Include the exact Validator index-reservation token pointer in the pre/post owner snapshot, so it can be matched directly against the Release observer's token pointer (the context pointer alone was insufficient).
+- [ ] Run the focused Join comparer-failure regression on this exact main revision. If the token pointer appears in a successful Release event, investigate subsequent charges/ownership outside the detached iterator; if no event appears, trace which Close path skipped that Validator.
+- [ ] Use the same event/token identity method to identify the Expand/Unpivot/Combine EOF residue; then implement only evidence-backed production cleanup changes.
+- No production behavior changed. No local Go/gofmt execution or pass claim; CI ignored. The P10-3938 production cleanup remains open at 7/8 (88%).
+- Diagnostic test commit: `9cb2966b578406a324541758bb7e5db609153079`.
