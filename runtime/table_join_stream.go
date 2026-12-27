@@ -2187,10 +2187,10 @@ func (it *streamJoinIterator) Close() error {
 		// a later refund retry can detach the validator and clear its internals.
 		// The helper deliberately excludes pending-attempt/probe diagnostics.
 		completedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.left)
-		completedChildDiagnostic = removeTableIteratorCloseCause(
+		completedChildDiagnostic = removeTableIteratorCloseCauseFromCleanupOnly(
 			completedChildDiagnostic, priorLeftPendingChildErr,
 		)
-		completedChildDiagnostic = removeTableIteratorCloseCause(
+		completedChildDiagnostic = removeTableIteratorCloseCauseFromCleanupOnly(
 			completedChildDiagnostic, priorLeftPendingDiagnostic,
 		)
 		// The first pending attempt may already have been copied into Join's
