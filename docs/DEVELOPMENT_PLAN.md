@@ -1,3 +1,12 @@
+### P10-3842 — Isolate explicit-Close failure replay versus retryable cleanup (2026-12-27)
+
+- [x] Reconfirm remote `main` is the target branch and the current HEAD is `b2b174d91340cdb64549c08f1f73f997e8c0319a`; no later code commit has superseded the P10-3841 inspection.
+- [x] Re-read the failing regression `TestGroupFilterProjectDistinctPropagatesExplicitCloseFailure`: after one successful row, the first caller Close must expose the original source Close error; repeated Close must still expose that error while source Next/Close counts remain exactly 2/1. This is distinct from P10-2323/P10-2324/P10-2326 transient cleanup cases, where later Close calls intentionally retry.
+- [x] Trace both owner layers: fused Distinct retains a one-shot handoff after LocalGroup's Next-owned cleanup, while the public validating iterator separately tracks whether that handoff was already published. The first caller Close publishes the already-attempted failure; subsequent Close enters the retry path only when the retained child still reports retryable cleanup. The exact persistent-error source behavior needs a focused executable test before changing this state machine.
+- [ ] Inspect the shared `p8203GroupCloseSource` fixture and LocalGroup's completed-Close caching semantics; compare with transient source fixtures in the same test file. Make the smallest production or test correction only after the expected one-attempt versus retry contract is proven.
+- [ ] Run focused explicit-Close and transient-retry tests, then adjacent P10-2323–P10-2327 tests, Runtime package tests, and `go test ./... -json -timeout=300s`. CI remains out of scope.
+- Progress: 3/5 checkpoints (60%). Remote source and ownership state were statically traced. A local checkout/test run is currently unavailable because the execution environment cannot resolve github.com; no test result is claimed.
+
 ### P10-3841 — Reconcile fused Group→Filter→Project→Distinct explicit-Close regression (2026-12-27)
 
 - [x] Confirm the target is the repository default branch `main`; inspected the current head `0a90038b05aec92cec0a603ce09451d4e8c5c05e` and the matching runtime implementation/test blobs.
