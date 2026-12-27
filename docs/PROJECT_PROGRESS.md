@@ -5347,3 +5347,8 @@ The existing Expand -> Unpivot -> Combine EOF regression now logs retained-byte 
 ## 2026-12-27 — context-scoped reservation traces
 
 The release observer is process-global, so both target regressions now install it only after creating their EvaluationContext and record events only when the event context pointer matches that exact context. This prevents unrelated concurrent test releases from contaminating the diagnostic output. Commits: `d7ff51e707b4cf92d284e16339949dcba1f054ce`, `c5e4d2553f1a67116101d7c874646736b53b68f0`. Focused tests remain to be run locally; no test pass claimed; CI ignored.
+
+
+## 2026-12-27 — assertion-level release traces
+
+Both target budget assertions now include the context-filtered Release event list directly in their failure messages, so output collectors cannot discard the key trace while retaining only the fatal line. The latest supplied output still lacks committed token/Release diagnostics and therefore appears to come from an older local checkout. Commits: `93085dfacb9837a121c9c3d3bd7adf0941862dcb`, `2690a988b6094ef8f1ea8fc9caa2e8a4118199de`. Awaiting focused rerun; no production changes or test pass claimed; CI ignored.
