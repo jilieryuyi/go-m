@@ -565,6 +565,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 	for i := range keys { columns = append(columns, t.columns[keyIndexes[i]]) }
 	for _, aggregation := range aggregations { columns = append(columns, aggregationResultColumn(aggregation.Name, aggregation.TypeName, aggregation.Type)) }
 	rows := make([]Value, 0, len(groups))
+	var aggregationResultCause error
 aggregationResults:
 	for groupIndex, group := range groups {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
@@ -574,7 +575,10 @@ aggregationResults:
 			value, aggregationErr := invokeTableAccumulatorResult(group.accumulators[i], context)
 			stats.addOperator("GroupIncremental", TableOperatorStats{AggregationCalls:1})
 			if aggregationErr != nil {
-				resultErr = fmt.Errorf("Table.GroupIncremental group %d aggregation %q: %w", groupIndex, aggregation.Name, aggregationErr)
+				aggregationResultCause = errors.Join(
+					aggregationResultCause,
+					fmt.Errorf("Table.GroupIncremental group %d aggregation %q: %w", groupIndex, aggregation.Name, aggregationErr),
+				)
 			}
 			// Result can finish successfully while canceling the host context.
 			// Do not publish its value (or invoke later results) in that turn.
@@ -638,7 +642,7 @@ aggregationResults:
 	// context, and the final refund must observe those callback effects.
 	accumulatorErr := closeAccumulators()
 	workingSetErr := workingSet.Release()
-	if cleanupErr := errors.Join(resultErr, sourceCloseErr, accumulatorErr, workingSetErr); cleanupErr != nil {
+	if cleanupErr := errors.Join(resultErr, aggregationResultCause, sourceCloseErr, accumulatorErr, workingSetErr); cleanupErr != nil {
 		return nil, fmt.Errorf("Table.GroupIncremental finalize: %w", cleanupErr)
 	}
 	// GroupIncremental is eager: source rows are hidden input, while each
