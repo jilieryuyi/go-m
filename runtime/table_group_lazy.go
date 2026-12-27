@@ -1876,6 +1876,16 @@ func (it *localGroupStreamingIterator) Close() error {
 					completedChildDiagnostic,
 					priorPendingAttemptDiagnostic,
 				)
+				// The descendant may have attempted Close during the Next that
+				// brought us here. Its attempt-only accessor is sampled above,
+				// after that attempt, while priorPendingAttemptDiagnostic is only
+				// the pre-Close snapshot. Exclude both: a composed validator can
+				// temporarily mirror the just-failed attempt into its completed
+				// cache even though cleanupPending still proves ownership remains.
+				completedChildDiagnostic = removeTableIteratorRetryAttemptCause(
+					completedChildDiagnostic,
+					childDiagnostic,
+				)
 				completedChildDiagnostic = removeTableIteratorCleanupStateProbeError(completedChildDiagnostic)
 				it.completedChildCloseErr = appendTableIteratorCloseError(it.completedChildCloseErr, completedChildDiagnostic)
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
