@@ -2714,6 +2714,21 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 				// It will Close both siblings together after both EOF probes.
 				return Value{}, false, nil
 			}
+			if owned {
+				// An owned child may already have completed its own EOF Close
+				// and deliberately retained the diagnostic for its semantic
+				// parent (for example Filter under streaming LocalGroup).
+				// Do not cross that ownership boundary by calling Close again
+				// from this transparent validator: doing so would surface the
+				// cached diagnostic before the parent can publish its final row.
+				completedCloseErr := tableIteratorCompletedCloseDiagnostic(it.inner)
+				if completedCloseErr != nil {
+					pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+					if !pending && stateErr == nil {
+						return Value{}, false, nil
+					}
+				}
+			}
 			return Value{}, false, it.finish(nil)
 		}
 		it.pendingRow = row
