@@ -3434,8 +3434,13 @@ func (it *validatingTableIterator) Close() error {
 	// completed cache even after their live pending/attempt channels are clear.
 	// Filter it from completed-history snapshots without touching diagnostics
 	// that were completed before this retry boundary.
-	if childWasAttachedAtCloseStart && it.inner == nil && priorPendingDiagnostic != nil &&
-		errors.Is(priorPendingDiagnostic, errTableIteratorCleanupStateProbePanicked) {
+	if childWasAttachedAtCloseStart && priorPendingDiagnostic != nil &&
+		errors.Is(priorPendingDiagnostic, errTableIteratorCleanupStateProbePanicked) &&
+		tableIteratorPendingCloseAttemptDiagnostic(it.inner) == nil {
+		// The public child wrapper may remain attached after its own source
+		// owner has detached. Retire the published probe-panic handoff when
+		// the child's attempt channel clears, not only when the wrapper pointer
+		// itself becomes nil.
 		it.completedCloseHandoffErr = appendTableIteratorCloseError(
 			it.completedCloseHandoffErr, priorPendingDiagnostic,
 		)
