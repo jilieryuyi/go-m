@@ -1940,7 +1940,14 @@ func (it *validatingTableIterator) finish(err error) error {
 // Restored missing table iterator declarations from complete historical source.
 
 func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	return it.next(context, false, false)
+	return it.next(context, false, false, true)
+}
+
+// nextUnbudgeted is reserved for eager aggregation operators whose public
+// output rows, rather than hidden source rows, consume the evaluation row
+// budget. It retains the ordinary normalization and byte-accounting path.
+func (it *validatingTableIterator) nextUnbudgeted(context *EvaluationContext) (Value, bool, error) {
+	return it.next(context, false, false, false)
 }
 
 // nextDeferredEOF is used by structural Equality, which must advance both
@@ -1949,7 +1956,7 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 // the sibling cursor from proving equal length.
 
 func (it *validatingTableIterator) nextDeferredEOF(context *EvaluationContext) (Value, bool, error) {
-	return it.next(context, false, true)
+	return it.next(context, false, true, true)
 }
 
 // nextOwned is used only by parent iterators that consume a child row as
@@ -1957,10 +1964,10 @@ func (it *validatingTableIterator) nextDeferredEOF(context *EvaluationContext) (
 // explicitly releases it after constructing its own output.
 
 func (it *validatingTableIterator) nextOwned(context *EvaluationContext) (Value, bool, error) {
-	return it.next(context, true, false)
+	return it.next(context, true, false, true)
 }
 
-func (it *validatingTableIterator) next(context *EvaluationContext, owned, deferEOF bool) (Value, bool, error) {
+func (it *validatingTableIterator) next(context *EvaluationContext, owned, deferEOF, chargeRow bool) (Value, bool, error) {
 	// Public Next transfers the normalized row and its retained charge to
 	// the caller. That charge is no longer iterator-owned: a later Next or
 	// Close must not refund memory that has already escaped this boundary.
@@ -2280,11 +2287,13 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
 	}
-	if err := context.consumeRows(1); err != nil {
-		if isTransientEvaluationError(err) {
-			return Value{}, false, err
+	if chargeRow {
+		if err := context.consumeRows(1); err != nil {
+			if isTransientEvaluationError(err) {
+				return Value{}, false, err
+			}
+			return Value{}, false, it.finish(err)
 		}
-		return Value{}, false, it.finish(err)
 	}
 
 	// Publication is committed. The returned row now owns its retained charge
