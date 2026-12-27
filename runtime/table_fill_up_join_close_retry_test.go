@@ -154,6 +154,10 @@ func TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce(t *testing.T) {
 	if leftSource.closeCalls != 1 || rightSource.closeCalls != 1 {
 		t.Fatalf("source close counts after terminal error: left=%d right=%d, want 1/1", leftSource.closeCalls, rightSource.closeCalls)
 	}
+	t.Logf("terminal iterator diagnostics: type=%T completed=%v pending=%v stable-terminal=%v", iterator, tableIteratorCompletedCloseDiagnostic(iterator), tableIteratorPendingCloseAttemptDiagnostic(iterator), tableIteratorStableTerminalError(iterator))
+	if validator, ok := iterator.(*validatingTableIterator); ok {
+		t.Logf("outer validator diagnostics: child=%T terminal=%v close=%v pending-child=%v completed-child=%v", validator.inner, validator.terminalErr, validator.closeErr, validator.pendingChildErr, tableIteratorCompletedCloseDiagnostic(validator.inner))
+	}
 	if closeErr := iterator.Close(); closeErr != nil {
 		t.Fatalf("Close after terminal failure=%v, want cleanup already completed", closeErr)
 	}
