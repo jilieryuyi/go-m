@@ -7,6 +7,7 @@
 - **Runtime diagnostic commit:** `f6cc51413428c8c0a0788b716e652247e420a51b`; plan commits follow it.
 - **Progress:** shared failing state confirmed; reset provenance instrumentation committed; exact transition awaits focused local rerun; no production fix or local test pass claimed. CI ignored.
 - [ ] **P10-39421 / Confirm provenance on the current main checkout** — Re-run `go test ./runtime -run '^(TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes|TestNestedTableListReservationsFollowContextsAndReleaseOnClose|TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations)
+- [ ] **P10-39422 / Reconcile the local test source revision** — The latest supplied failure text still uses the pre-instrumentation format (`kind 1; hasSource=...`) and omits `outerState`, while current remote `main` (`d13754f5c0d865a3b0ad7a47fefc3b432b10ee2b`) contains `outerState=%q` in the exact failing error wrapper. Treat this run as stale/mismatched build evidence; first confirm the local checkout and compiled package revision before interpreting provenance or changing runtime semantics.
 
 ---
 
