@@ -1384,3 +1384,8 @@ The retry snapshot now subtracts each iterator's own completed Close history in 
 ## 2026-12-27 — P10-3938 follow-up: sanitize parent retry handoffs
 
 Attempt-only diagnostics now exclude synthetic cleanup-state probe panics. LocalGroup reconciles its previous handoff only after subtracting completed child history, preserving stable StreamJoin leaf diagnostics across independent refund retries. For a direct GroupLazy child, the parent retains an earlier concrete failure when an explicitly pending child retry also completes with a distinct concrete error; synthetic markers and probe panics are excluded. Targeted/runtime/full/race/vet validation remains pending. No tests are claimed as passing. P10-3938 remains 7/8 (88%); CI ignored.
+
+
+## 2026-12-27 — P10-3938: pending/completed diagnostic separation
+
+Moved the GroupLazy earlier-failure fallback to the LocalGroup completing-error branch (the prior placement was unreachable for a non-nil completing Close error). Pending-child handoffs now carry attempt-only diagnostics, with completed child history copied separately. Cleanup-only probe filtering preserves its classification. The published-row refund test now creates a real aggregate-ledger deficit rather than subtracting only one token's bytes while unrelated tokens can mask it. All targeted and broader Go validation remains pending; no pass claimed. P10-3938 remains 7/8 (88%); CI ignored.
