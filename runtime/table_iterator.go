@@ -2173,9 +2173,15 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 	// semantic replay ownership before any Close boundary consumes the
 	// one-shot descendant marker.
 	completedCloseAtFinish := tableIteratorCompletedCloseDiagnostic(it.inner)
+	cleanupPendingAtFinish, cleanupStateErrAtFinish := tableIteratorCleanupPendingSafely(it.inner)
 	if completedCloseAtFinish != nil &&
 		removeTableIteratorCloseCause(err, completedCloseAtFinish) == nil &&
-		hasLocalGroupNextCloseHandoff(it.inner) {
+		hasLocalGroupNextCloseHandoff(it.inner) &&
+		!cleanupPendingAtFinish && cleanupStateErrAtFinish == nil {
+		// A completed-diagnostic accessor can expose a failed Close attempt
+		// while the LocalGroup still owns retryable cleanup. Only settled
+		// cleanup is durable EOF history that should be replayed by explicit
+		// Close; pending attempts must remain on the retry handoff channel.
 		it.localGroupCloseHistoryMustReplay = true
 	}
 	if cleanupOnly && completedCloseAtFinish != nil &&
@@ -2295,7 +2301,8 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 			// semantic ownership before an outer Close can detach the child;
 			// the later Close call may no longer be able to rediscover the
 			// LocalGroup handoff through its inner iterator.
-			localGroupHistoryMustReplay := hasLocalGroupNextCloseHandoff(it.inner)
+			localGroupHistoryMustReplay := hasLocalGroupNextCloseHandoff(it.inner) &&
+				!cleanupPendingAtFinish && cleanupStateErrAtFinish == nil
 			if localGroupHistoryMustReplay {
 				it.localGroupCloseHistoryMustReplay = true
 			} else {
