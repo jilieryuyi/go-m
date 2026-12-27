@@ -2206,6 +2206,21 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		// stats later mistake the joined aggregate for the terminal cause and
 		// strip the real cleanup error from CloseError.
 		it.terminalErr = tableIteratorStableTerminalError(it.inner)
+		// LocalGroup deliberately owns a replayable source-Close diagnostic
+		// when a terminal probe/read failure and source cleanup failure are
+		// published together. Some fused/deferred chains expose the combined
+		// result through Next but detach before the ordinary completed-Close
+		// accessor can recover the leaf. Split the stable operation cause now
+		// and retain the independent remainder in this validator's Close
+		// channel before any child Close can detach the semantic owner.
+		localGroupHandoffAtFinish := hasLocalGroupNextCloseHandoff(it.inner)
+		if localGroupHandoffAtFinish && it.terminalErr != nil {
+			independentCloseErr := removeTableIteratorCloseCause(err, it.terminalErr)
+			if independentCloseErr != nil {
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, independentCloseErr)
+				it.localGroupCloseHistoryMustReplay = true
+			}
+		}
 		completedChildClose := tableIteratorCompletedCloseDiagnostic(it.inner)
 		// A composed operator can expose the same completed Close event through
 		// both its stable-terminal channel and its completed-Close channel. The
@@ -2264,7 +2279,11 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 				it.completedCloseOnlyReportedToClose = true
 			}
 			if it.terminalErr == nil {
-				it.terminalErr = err
+				if localGroupHistoryMustReplay && tableIteratorStableTerminalError(it.inner) != nil {
+					it.terminalErr = tableIteratorStableTerminalError(it.inner)
+				} else {
+					it.terminalErr = err
+				}
 			}
 			it.terminalErrReportedToClose = true
 		} else if !completedCloseIsLastNCloseOnly && it.terminalErr == nil {
