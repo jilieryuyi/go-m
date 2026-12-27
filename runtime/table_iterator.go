@@ -1135,6 +1135,10 @@ func tableIteratorDeferredCleanupDiagnostic(iterator TableRowIterator) error {
 // stable child Close diagnostic as retryable merely because the wrapper's
 // aggregate contains both.
 func tableIteratorPendingAttemptOnlyDiagnostic(attempt error, child TableRowIterator) error {
+	// Cleanup-state probe panics are synthetic observations made by the
+	// parent boundary. They are never a child Close failure and must not be
+	// copied into another owner's retry snapshot.
+	attempt = removeTableIteratorCloseCause(attempt, errTableIteratorCleanupStateProbePanicked)
 	return tableIteratorPendingAttemptExcludingDiagnostic(attempt, tableIteratorCompletedCloseDiagnostic(child))
 }
 
