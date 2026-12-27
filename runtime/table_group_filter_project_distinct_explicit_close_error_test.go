@@ -668,6 +668,15 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 		if outer.localGroupCloseHistoryMustReplay || outer.completedCloseOnlyReportedToClose {
 			t.Fatalf("Next misclassified pending LocalGroup cleanup as completed Close history: replay=%t completedOnly=%t", outer.localGroupCloseHistoryMustReplay, outer.completedCloseOnlyReportedToClose)
 		}
+		// The public validator must retain the operation-only cause after
+		// publishing the combined Next error. A later Close retry may detach
+		// the child chain before it reconciles its own diagnostic channels.
+		if !outer.terminalErrReportedToClose ||
+			outer.terminalErr == nil ||
+			!strings.Contains(outer.terminalErr.Error(), "P10-2327 pipeline source read failure") ||
+			strings.Contains(outer.terminalErr.Error(), "P10-2327 pipeline cleanup remains pending") {
+			t.Fatalf("validator did not retain the already-published operation-only terminal cause: reported=%t terminal=%v", outer.terminalErrReportedToClose, outer.terminalErr)
+		}
 	}
 
 	// Preserve the full ownership chain before the first caller Close. The
