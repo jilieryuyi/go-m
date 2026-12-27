@@ -5633,3 +5633,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Compile and execute focused regressions on an actual Go checkout, then run `go test ./runtime`, `go test ./... -json -timeout=300s`, race, and vet. This GitHub source-review session cannot execute Go locally; no test pass is claimed. CI results are ignored.
 - Workstream status: compile fix is present in main; behavioral acceptance remains open. Keep P10-3938 at 7/8 (88%) until exact-HEAD execution validates the outstanding resource ownership regressions.
 - Validation: inspected `runtime/table_group_lazy.go` around both Close methods and the exact branch head. No Go command was run.
+
+
+## 2026-12-27 — P10-3938 follow-up: audit shared Join → Distinct → LocalGroup Close retry boundary
+
+- [x] Located the existing regression `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` in `runtime/table_join_distinct_group_budget_transfer_test.go`; it already asserts the first leaf Close failure plus probe panic, then only the completing retry diagnostic, exactly two Close/probe calls, zero retained bytes, and stable third-Close history. No duplicate test or new file is needed.
+- [x] Audited `closeTableIteratorOnceAttempt` in `runtime/table_iterator.go`: both nil-result/completed and error-result/completed branches remove the previous pending-attempt snapshot and filter synthetic cleanup-state probe panics before caching completed history. The pending branch deliberately preserves the current attempt diagnostic while ownership remains attached.
+- [x] Rechecked LocalGroup's current `groupCompletionRefundAtCloseStart` declaration: it is scoped at the start of `localGroupStreamingIterator.Close`, and the marker is consumed only by that same method. The reported GroupLazy undefined-field/unused-variable compile shape is absent from current main.
+- [ ] Execute the existing Join-Distinct-Group regression and the LocalGroup candidate-key refund retry regression on a synchronized checkout. Then run adjacent Group/Join/Distinct Close-retry tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`; race and vet follow. Ignore CI results.
+- Status: source-level ownership audit complete; no additional production patch is justified without an executed failing assertion. P10-3938 remains 7/8 (88%); execution-based acceptance is still the blocker.
+- Validation: GitHub source inspection only. A local clone attempt failed because this execution environment cannot resolve github.com; no Go test, gofmt, race, or vet command ran. No pass claimed.
