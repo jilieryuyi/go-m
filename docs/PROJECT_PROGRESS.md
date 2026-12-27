@@ -1,3 +1,12 @@
+# 2026-12-28 — P10-3956ck: tighten Join terminal replay and cleanup history
+
+The latest user-provided local test report still contains the two permanent Join repeated-Next failures and the Join→Group explicit-Close failure (246 failures total).
+
+Additional main changes:
+- `de9111a3a2242e009cb416e9d98cafec1e075ae5`: closed StreamJoin Next now replays its stable terminal operation error whenever present, without relying on a reporting flag that may not cover every terminal transition.
+- `b64f3e12e803a96346aa7fb08ba5b1eff9e323c1`: validating Close snapshots the stable operation-only cause before child detachment and excludes only that cause, not the entire joined Next+Close aggregate, preserving independent cleanup diagnostics.
+
+Implementation checkpoints: 2/4 complete (50%); focused and broad validation pending. Static source inspection only; no Go tests or gofmt were run here. CI results remain ignored.
 # 2026-12-28 — P10-3956cj: StreamJoin terminal replay and cleanup split
 
 Latest reported local test run: 247 failures; latest three include two permanent Join terminal replay failures and one Join→LocalGroup explicit-Close diagnostic failure.
