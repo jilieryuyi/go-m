@@ -1,3 +1,13 @@
+## Continuation checkpoint — 2026-12-27 (recalculate the Group growth fixture and retry provenance)
+
+- [x] Record the latest supplied local report: 247 failing tests; the same three Group/Join regressions remain actionable. CI is excluded.
+- [x] Correct the GroupIncremental test design: the local-group path needs a temporary candidate-key/equality reservation for the repeated row, so its peak temporary charge can exceed the later 16-byte growth being tested. Use `GroupKindGlobal` with the repeated scalar key instead; the second row is an exact hash hit and avoids that temporary equality reservation. The deterministic baseline is 519 bytes (64 schema + 64 hash-index base + 224 group descriptor/slot including key vector + 64 ownership ledger + 95 encoded-key entry + 8 bucket slot); the first 16-byte Add reaches 535 and the second 16-byte growth is rejected by a 535-byte limit. Existing test file only: `runtime/table_group_budget_test.go`. Commit: `54974f74`. The interim 360/392/559 settings are superseded and must not be treated as the final fixture.
+- [x] Keep Equality-only refund provenance across retries and prevent its later successful refund from being reclassified as an independent direct-Close diagnostic. Existing implementation file: `runtime/table_group_lazy.go`. Commits: `a76ec027`, `2e37513f`.
+- [x] Remove LocalGroup's exact previously published child handoff from both the composed child's completed-diagnostic snapshot and LocalGroup's own completed cache after successful retry, while preserving the completing retry diagnostic. Existing implementation file: `runtime/table_group_lazy.go`. Commits: `129974e5`, `93b4d381`.
+- [ ] Run the three exact failing tests against current `main`; confirm accumulator adds=2/retained=32 and second growth rejection, third Group Close succeeds after ledger repair, and Join-Distinct-Group second Close contains only the completing retry diagnostic.
+- [ ] Run adjacent Group/Join cleanup tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. No CI results; do not mark tests passed without local output.
+- Progress: 3/5 checkpoints (60%); targeted changes and accounting rationale are committed, local verification remains pending.
+
 ## Continuation checkpoint — 2026-12-27 (rework the three persistent Group/Join failures)
 
 - [x] Record the new local report: 247 failing tests; the same three actionable regressions remain. Treat the supplied local run as the evidence; CI is ignored.
