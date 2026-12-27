@@ -1,3 +1,9 @@
+## 2026-12-27 — P10-3939: narrow the nested payload validation boundary
+
+- Added a `first-join-nested-payloads` stage to `TestMSourceNestedJoinMultiExpandStageBoundary`, before evaluating the second NestedJoin. This distinguishes a malformed payload emitted by the first NestedJoin from a mismatch introduced while the second NestedJoin rebuilds its left-side rows.
+- Source trace: `materializeWithReservationAndStats` copies already-published materialized rows without re-normalizing their fields. The second `Table.NestedJoin` then constructs its result with `newTableWithContext`, validating every left-side column (including the previous nested-table column) while deferring only its newly created nested payload column. Thus a first-join pass followed by a second-join failure would localize the first failing check to revalidation of the retained nested table in the second join's output constructor. This is a source-level hypothesis awaiting the focused local run, not a confirmed runtime failure.
+- P10-3939: 7/14 checkpoints (50%). These additions refine diagnostics and trace the likely validation boundary; no production fix or passing test is claimed. Current local baseline remains the user's 90-failure report. CI ignored.
+- Test commit: `61b6ba9cabb37a98a8e366ca2a92843ba0605118`.
 ## 2026-12-27 — P10-3939 stage-by-stage NestedJoin/Expand isolation
 
 - Added `TestMSourceNestedJoinMultiExpandStageBoundary` to the existing `runtime/m_source_nested_join_multi_expand_select_group_test.go`. It independently consumes: the second NestedJoin plus each nested payload table; the first Expand while retaining the other nested table; and the final second Expand. Error messages identify stage, row, nested column, and nested cursor.
