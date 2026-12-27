@@ -5387,3 +5387,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Obtain the untruncated composition EOF trace with callsites and fix only proven leaked ownership paths.
 - Progress: static owner-graph and callback-path review complete; exact 128-byte allocation site remains unobserved. No production release change made.
 - Validation: source review only; no local Go runner available, no gofmt/test pass claimed; CI ignored.
+
+## 2026-12-27 — P10-3938 follow-up: identify the schema reservation owner
+
+- [x] Reconciled the fresh callsite-bearing Join trace. The orphan token `0x14f1884adc40` is the 128-byte reservation at balance 318→446; its reported callsite `table_reservation.go:175` is the internal `ReserveSchema` wrapper (`r.Reserve(columns * 64)`), not a comparer argument allocation. The later token `0x14f1884add40` is a separate 128-byte Validator index reservation and is released successfully.
+- [x] Located the runtime schema-index allocation path: `validatingTableIterator.Next` reserves `64 * len(columns)` at `table_iterator.go` around line 2310 and attaches the token to `it.indexReservation` immediately afterward. For a two-column validator this is exactly 128 bytes. This is now the leading ownership path to inspect; the current owner snapshot does not expose the earlier token, so the precise lost/detached validator instance still needs confirmation.
+- [x] Improved diagnostic stack depth so `ReserveSchema` events report the caller of the schema wrapper, rather than always pointing at `table_reservation.go`. This should identify the owning operation/validator on the next instrumented run.
+- [ ] Re-run the focused Join regression on current main and inspect the 318→446 event's deeper callsite. Trace that validator instance through EOF/Close and ensure its `indexReservation` is released or transferred without losing the token.
+- [ ] Capture the full, untruncated composition trace including EOF and Close events; continue to distinguish persistent Table schema bytes from iterator-temporary reservations.
+- Progress: Join orphan narrowed to a two-column schema-index reservation; next step is to identify the validator instance and its lifecycle. No production Close behavior changed.
+- Validation: source inspection and diagnostic-only stack-depth change; no local Go/gofmt execution available and no test pass claimed. CI ignored.
