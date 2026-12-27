@@ -1393,6 +1393,7 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 			tableIteratorCompletedCloseDiagnostic(it.inner),
 		)
 		attempt = appendTableIteratorCloseError(attempt, it.pendingCloseHandoffErr)
+		attempt = appendTableIteratorCloseError(attempt, it.retiredCloseHandoffErr)
 		attempt = appendTableIteratorCloseError(attempt, it.reservationReleaseErr)
 		attempt = appendTableIteratorCloseError(attempt, tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 		closeErr := removeTableIteratorRetryAttemptCause(it.closeErr, attempt)
