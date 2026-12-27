@@ -1706,13 +1706,13 @@ func (it *localGroupStreamingIterator) Close() error {
 						// history. Pending diagnostics also contain transient probe
 						// failures and must not be promoted to permanent history.
 						completedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.inner)
-						// A descendant can cache an attempt-local Close failure in a
-						// completed wrapper while an outer cleanup-state probe panics.
-						// Once this retry establishes completion, discard the previous
-						// pending-attempt snapshot from both the parent and descendant
-						// diagnostic views; retain only diagnostics from the completing
-						// attempt and independently completed history.
-						completedChildDiagnostic = removeTableIteratorCloseCause(completedChildDiagnostic, priorDiagnostic)
+						// Only the child's attempt-local snapshot can be stale inside
+						// its completed-diagnostic channel. priorDiagnostic also
+						// includes this LocalGroup's handoff, which may contain a
+						// durable leaf Close error replayed by the composed child.
+						// Removing that whole handoff here would erase the stable leaf
+						// diagnostic precisely when a sibling reservation retry wins.
+						completedChildDiagnostic = removeTableIteratorCloseCause(completedChildDiagnostic, priorPendingAttemptDiagnostic)
 						it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
 						it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
 					} else {
