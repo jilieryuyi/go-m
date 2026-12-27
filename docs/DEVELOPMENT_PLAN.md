@@ -16437,6 +16437,7 @@ P10-3888 one-shot reporting refinement:
 
 - [x] **Production correction:** include a validator's retained child-Close `closeErr` in `tableIteratorPendingCloseAttemptDiagnostic` while the child remains attached, subtracting independently completed descendant history and synthetic cleanup-state probe errors. Commit: `ae406510e88d1e0a3a9c44664ff4f9b00cf90253`.
 - [x] **Focused regression:** add `TestValidatingIteratorPendingCloseAttemptRetainsRetryableCloseError` to the existing `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; it asserts retryable and completed diagnostics remain in separate channels. Commit: `a744cfbe718714293f2de87b20e6786777f12b40`.
+- [x] **History symmetry:** the completed-history accessor now subtracts the same retained validator retry attempt; the helper regression asserts the retryable cause is excluded from both completed-history and pending-attempt channels. Commits: `7b38e3f458475f8221fe68cc0ed1f12ab3ffb903`, `704204284c8ef55724d55dbaf376a034985297bb`.
 - [ ] **Validation:** test not executed; continue with P10-2327 end-to-end retry regression, LocalGroup/Distinct adjacent tests, then runtime/full suite. Local Go tools unavailable in this session; CI ignored.
 
 #### P10-3975 — Keep LocalGroup source-Close diagnostics out of the terminal read cause
