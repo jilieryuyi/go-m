@@ -953,12 +953,12 @@ func newTableAdoptingRowsWithContextMode(columns []TableColumn, rows []Value, co
 		}
 		indexes[column.Name] = index
 	}
-	// The lookup map is temporary; only the detached schema snapshot and
-	// adopted row slice remain owned by the published table.
+	// Match the regular table constructor's retained schema-lookup charge.
+	// Both constructors account for the lookup while building the detached
+	// schema; keeping the same charge makes adopted output tables budget-
+	// equivalent to normalized output tables.
+	_ = lookupBytes
 	indexes = nil
-	if err := reservation.ReleaseBytes(lookupBytes); err != nil {
-		return nil, fmt.Errorf("Table row adoption schema lookup release: %w", err)
-	}
 	if err := reserveTableResultSlotsWithReservation(reservation, int64(len(rows)), "Table row adoption rows"); err != nil {
 		return nil, err
 	}
