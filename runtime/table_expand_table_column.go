@@ -177,11 +177,33 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 								return Value{}, false, fmt.Errorf("nested iterator close: %w", closeErr)
 							}
 						}
-						// The nested owner has completed, but its EOF Close failed.
-						// Publish that failure as the terminal cause and run the
-						// iterator-wide cleanup so the independently owned outer
-						// cursor is closed and its diagnostic is joined as well.
-						return Value{}, false, it.finish(fmt.Errorf("nested iterator close: %w", firstCloseErr))
+						// The nested owner has completed after a retry. Preserve the
+						// first attempt's diagnostic for this Next boundary, but do
+						// not make a nested-row EOF failure terminal for the whole
+						// expansion: later outer rows must remain readable.
+						if it.nested != nil {
+							return Value{}, false, fmt.Errorf("nested iterator close: %w", firstCloseErr)
+						}
+						if it.pendingOuterOwner != nil {
+							if releaseErr := releaseOwnedTableIteratorRow(it.pendingOuterOwner); releaseErr != nil {
+								return Value{}, false, errors.Join(
+									fmt.Errorf("nested iterator close: %w", firstCloseErr),
+									fmt.Errorf("outer row reservation release after nested EOF: %w", releaseErr),
+								)
+							}
+							it.pendingOuterOwner = nil
+						}
+					it.pendingOuter = NullValue()
+					if it.pendingSourceOwner != nil {
+						if releaseErr := releaseOwnedTableIteratorRow(it.pendingSourceOwner); releaseErr != nil {
+							return Value{}, false, errors.Join(
+								fmt.Errorf("nested iterator close: %w", firstCloseErr),
+								fmt.Errorf("source row reservation release after nested EOF: %w", releaseErr),
+							)
+						}
+						it.pendingSourceOwner = nil
+					}
+					return Value{}, false, fmt.Errorf("nested iterator close: %w", firstCloseErr)
 					}
 				}
 				// EOF means this outer row has no nested output. This must
