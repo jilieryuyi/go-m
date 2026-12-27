@@ -1,3 +1,14 @@
+### 2026-12-28 follow-up — expose complete ExpandTable row lifecycle state in the existing regression probe
+
+- [x] **P10-39429 / Extend the existing ExpandTable probe with lifecycle provenance** — Updated only `runtime/table_nested_join_zero_row_schema_test.go`; when the independent lazy cursor fails, its pre-Close snapshot now prints `pendingOuterState`, `pendingNestedState`, both pending row kinds/values, all three row-owner flags, and the outer/nested iterator types. This keeps the regression grouped in its existing module test file and avoids another test file.
+- [ ] **P10-39430 / Re-run the focused ExpandTable regressions from the exact current main checkout** — Record `git rev-parse HEAD`, confirm the compiled source contains both `outerState=%q` and `nestedState=%q`, then run the Optional/Nullable NestedJoin test and both NestedList reservation tests. Preserve the complete first failure, including the new pre-Close probe state. Do not infer a same-cursor concurrency defect or change production synchronization/ownership until this evidence identifies the transition.
+- [ ] **P10-39431 / Repair the confirmed state transition and verify module/full-suite behavior** — Make the smallest production change justified by P10-39430; add any regression to the existing `runtime/table_nested_join_zero_row_schema_test.go`. Run focused runtime tests, then `go test ./... -json -timeout=300s` locally. Ignore CI results.
+- **Test diagnostic commit:** `e4b1b3ea52a38f2db2246c8ad48f398172430917`.
+- **Plan update:** this entry is being recorded on `main` after the diagnostic test commit.
+- **Progress:** diagnostic probe extension committed; production cause still unconfirmed; no local test pass claimed. CI ignored.
+
+---
+
 ### 2026-12-28 follow-up — use the confirmed Null outer snapshot state
 
 - [x] **P10-39417 / Reconcile the three focused failures** — The report confirms one shared ExpandTable failure, not three independent defects: both NestedList reservation tests and the NestedJoin Optional/Nullable test reach the same output assembly boundary with `hasPendingNestedRow=true`, `nestedRowKind=KindRecord`, `pendingOuter.Kind()==KindNull`, `hasPendingSourceRow=false`, and no remaining outer-row owner. The nested child has produced a valid record; the missing value is the outer snapshot required to assemble the expanded output.
