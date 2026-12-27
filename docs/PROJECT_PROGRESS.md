@@ -5089,3 +5089,12 @@ P10-3888 test refinement: strengthened the new refund recovery regression to ass
 - This restores the expected first-Close diagnostics and keeps the recovered refund visible while independent source retries remain pending.
 - Production commit: `0b4083335ac54e3a08814886bc2d2cda80afe42a`.
 - No local Go execution available; validation pending. CI ignored.
+
+
+## 2026-12-27 — LocalGroup recovered refund reporting boundary
+
+- Follow-up static review found a boundary mismatch: the prior fix correctly retained source-coupled history while Source remained attached, but cleared the flag before building the Close result when a retry both recovered the reservation and completed Source.
+- Close now snapshots source attachment/history at entry and tracks whether reservation recovery succeeded in the current attempt. It emits the historical refund diagnostic on that one recovery attempt, including when Source detaches concurrently, then avoids replay on subsequent idempotent Close calls.
+- Parent reservation recovery history remains durable after source detachment.
+- Production commit: `a42c62e2049cbc530ca8c77d58c2c2b2be715d27`.
+- No local Go test or gofmt execution available; validation pending. CI ignored.
