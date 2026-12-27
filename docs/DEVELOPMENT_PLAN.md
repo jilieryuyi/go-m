@@ -16396,3 +16396,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] **Validation:** exact-HEAD focused tests, runtime/full suite, race, vet, and gofmt remain unexecuted in this GitHub-only editing session. No pass is claimed. CI ignored.
 - **Remaining 338-failure triage:** `TestRemoveLastNResumesAfterTransientReadError` remains independently unresolved. Its production iterator already uses `isTransientTableIteratorError`; next investigation targets the nested validating iterator's EOF/Close state rather than repeating the classifier change.
 - **Progress:** production change 1/1 and regression update 1/1 committed; exact-HEAD verification 0/1. Overall project estimate unchanged at 43–53% (central 48%, low confidence).
+
+
+#### P10-3973 — Preserve terminal read cause across deferred cleanup handoff
+
+- [x] **Root cause:** the `validatingTableIterator.finish` deferred-cleanup branch captured `stableErr` into `terminalErr` but returned only `joinTableIteratorCloseErrors(err, deferredErr)`. In the observed P10-2327 state, child Next exposed only `joinCleanupOnlyError{tableIteratorDeferredCleanupError{}}` while LocalGroup retained the concrete source-read failure. The branch therefore persisted the read cause internally but dropped it from the first public Next result.
+- [x] **Fix:** normalize and publish the original Next result, stable operation cause, and deferred cleanup diagnostic together. Mark the stable operation cause as already reported so the subsequent explicit Close advances cleanup without replaying the source-read failure. Existing cause-normalization prevents duplicate branches.
+- [x] **Regression:** the existing `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go` already asserts both causes appear exactly once in Next, first Close excludes the read cause, and the next Close succeeds with source calls 1/2. No new test file or assertion weakening.
+- **Commit:** `9cdc4bc827c94d6efc478879afbca62eac993a44`.
+- [ ] **Validation:** exact-HEAD focused test, runtime/full suite, gofmt, race, and vet remain unexecuted here. Do not mark passed. CI ignored.
+- **Progress:** implementation 1/1 committed; existing regression 1/1 identified; execution validation 0/1. Overall project estimate unchanged at 43–53% (central 48%, low confidence).
