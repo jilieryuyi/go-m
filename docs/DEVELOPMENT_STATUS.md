@@ -1,3 +1,14 @@
+## Continuation checkpoint — 2026-12-27 (preserve prior child cause across completing retry)
+
+- [x] The latest 240-failure report still reproduces the three Group/Join diagnostic regressions. The remaining loss point was later than the previous handoff-retirement fix: LocalGroup's completion reconciliation could filter the prior pending child cause from its own durable channel before all attempt filters had finished.
+- [x] LocalGroup now snapshots the durable portion of the prior child handoff when the completing retry also returns an independent concrete diagnostic. It excludes the child's explicit attempt-only snapshot for non-GroupLazy children and removes synthetic deferred-cleanup/probe markers, then appends the surviving history after parent handoff retirement. A clean retry does not preserve the old attempt. Commit: `bfa8e6e6ae41a16f08ca05b3ddbc0e1e90fa3732`.
+- [ ] Re-run `TestGroupCloseRetainsEarlierDiagnosticWhenRetryCompletesWithError/local_streaming_with_GroupLazy_child`.
+- [ ] Re-run `TestGroupCloseCachesChildRetryDiagnosticAcrossReservationRecovery`; first child failure must survive a completing retry, while the repaired retained-reservation failure must not.
+- [ ] Re-run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`; preserve stable leaf Close cause while all owner bytes return to zero and source Close remains exactly once.
+- [ ] Re-run prior LocalGroup Equality/source history regressions, adjacent Group/Join/Distinct cleanup tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. CI ignored.
+- Status: code change committed; local Go compiler/test execution is unavailable in this editing session. No test pass claimed.
+- Progress: P10-3938 remains 7/8 (88%); exact-current-main validation remains open.
+
 ## Continuation checkpoint — 2026-12-27 (retire only retry-local handoff causes)
 
 - [x] Followed the latest 241-failure report into LocalGroup's final ownership-detach block. Even after retry reconciliation preserved a stable child diagnostic in `closeErr`, the final `priorPublishedHandoffErr` retirement removed the entire aggregate and erased that stable cause.
