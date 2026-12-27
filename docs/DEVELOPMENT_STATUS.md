@@ -1817,3 +1817,11 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - **Verification remains pending:** GitHub source inspection only; this environment cannot run `go test` or `gofmt`. The 253-failure report predates commit `00793a2`, so it does not validate or refute this change. Do not mark the regression or full suite passed until the focused test is run against the latest main.
 - **Progress:** attempt-channel classification fix committed; call-site audit 1/1; Filter/Group root-cause fix 0/1; StreamJoin identity reproduction pending; exact-head local verification 0/1. CI ignored.
 - **Current main at this update:** `8ebea185f106c2677c5d31bfc2f8011e253715d8`.
+
+
+## 2026-12-28 — P10-3956: cover mixed retry-attempt filtering directly
+
+- [x] **P10-3956s / Focused helper regression.** Added `TestRemoveTableIteratorRetryAttemptCausePreservesIndependentRefund` beside the existing iterator Close-error helper tests in `runtime/table_iterator_test.go`. It constructs a contextual multi-error whose branches contain a completed leaf source Close diagnostic and a separate pending reservation refund, then verifies reconciliation removes the completed cause, retains the refund cause, and does not leave the stale attempt wrapper text behind. This isolates the exact error-tree transformation independently of the larger Join → Distinct → Group pipeline.
+- **Verification remains pending:** no local Go execution or formatting environment is available in this session. The new regression is committed but not run. The previously reported 253 failures predate the production fix and this helper regression.
+- **Progress:** retry-attempt helper regression added 1/1 (unexecuted); Join → Distinct → Group channel assertions committed (unexecuted); production classification fix committed; Filter/Group propagation fix 0/1; StreamJoin initialization identity follow-up pending; exact-head local verification 0/1. CI ignored.
+- **Current main at this update:** `c003ef1735106593ddb4260e334d474d19da2d23`.
