@@ -408,6 +408,9 @@ func (it *groupLazyIterator) Close() error {
 		it.closeErr == nil && childCleanupErr == nil && reservationCleanupErr == nil {
 		it.closedBeforeInitialization = true
 	}
+	if it.done {
+		it.aggregationIndex = it.completedAggregationIndex
+	}
 	return cacheTableIteratorResult(&it.closedResultErr, tableIteratorClosedError(it.terminalErr, joinTableIteratorCloseErrors(it.closeErr, childCleanupErr, reservationCleanupErr)))
 }
 
@@ -678,6 +681,9 @@ type localGroupStreamingIterator struct {
 	aggregationSubtable *Table
 	aggregationFields []RecordField
 	aggregationIndex int
+	// completedAggregationIndex is the terminal publication checkpoint. Keep it
+	// independently of Close clearing callback descriptors during EOF cleanup.
+	completedAggregationIndex int
 	pendingAggregationValue Value
 	hasPendingAggregationValue bool
 	completedResult Value
@@ -974,6 +980,7 @@ func (it *localGroupStreamingIterator) activateCandidate(context *EvaluationCont
 	// group is activated. Reset its cursor only at this new ownership boundary,
 	// not while publishing/clearing the previous group's completed result.
 	it.aggregationIndex = 0
+	it.completedAggregationIndex = 0
 	// Transfer the candidate key vector into the active group instead of
 	// copying it; its existing reservation follows the retained slice.
 	it.activeKeys = it.candidateKeys
@@ -1385,6 +1392,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 	// new context has sufficient budget.
 	result := it.completedResult
 	completedAggregationIndex := it.aggregationIndex
+	it.completedAggregationIndex = completedAggregationIndex
 	it.groupIndex++
 	if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{Groups: 1, RowsOut: 1}) }
 	it.clearActiveGroup()
