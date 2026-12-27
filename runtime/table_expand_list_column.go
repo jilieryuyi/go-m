@@ -59,18 +59,6 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, 
 	}()
 	for {
 		if it.hasPendingRow {
-			if it.workingSet == nil {
-				it.workingSet = newTableWorkingSet(ctx)
-			}
-			if !it.workingSetRowPrepared {
-				if err := it.workingSet.Reserve(48); err != nil {
-					return Value{}, false, it.fail(fmt.Errorf("Table.ExpandListColumn working set: %w", err))
-				}
-				if err := it.workingSet.ReserveItems(2*it.outerColumnCount, 24); err != nil {
-					return Value{}, false, it.fail(fmt.Errorf("Table.ExpandListColumn schema working set: %w", err))
-				}
-				it.workingSetRowPrepared = true
-			}
 			if !it.listInitialized {
 				value, found, err := it.pendingRow.FieldWithContext(it.column, ctx)
 				if err != nil {
@@ -96,6 +84,24 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, 
 				it.listInitialized = true
 				if err := ctx.HostContext().Err(); err != nil {
 					return Value{}, false, err
+				}
+			}
+			// Acquire and retain the next list item before reserving the
+			// output-row working set. A byte-budget failure while constructing
+			// the expanded row must not prevent the generator from advancing,
+			// nor may a retry ask the generator for the same item again.
+			if it.nullPending || it.hasPendingItem {
+				if it.workingSet == nil {
+					it.workingSet = newTableWorkingSet(ctx)
+				}
+				if !it.workingSetRowPrepared {
+					if err := it.workingSet.Reserve(48); err != nil {
+						return Value{}, false, fmt.Errorf("Table.ExpandListColumn working set: %w", err)
+					}
+					if err := it.workingSet.ReserveItems(2*it.outerColumnCount, 24); err != nil {
+						return Value{}, false, fmt.Errorf("Table.ExpandListColumn schema working set: %w", err)
+					}
+					it.workingSetRowPrepared = true
 				}
 			}
 			if it.nullPending {
