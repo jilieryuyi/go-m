@@ -1104,3 +1104,9 @@ P10-3896 implementation follow-up:
 - Traced the exact second-to-third Close ownership transition. Join first retries the owned left-row refund; on success it clears `leftRowOwned`. It retains the original left Validator handle across a completed Source Close while that Validator still owns its own row/index reservations. Join retries that Validator on the recovery boundary, allowing the Validator to release those reservations while its detached Source is not invoked again. Join then releases its build/index reservations; enclosing LocalGroup and root Validator release their own reservations at their respective Close boundaries.
 - Therefore the expected eight successful observer callbacks remain compatible with exactly two Source.Close calls. The static trace predicts the expected reservation ownership transitions but cannot establish actual callback count/order or the final runtime error because the user's output still omits the recovery observer tail.
 - No production change and no test weakening. P10-3904 remains 4/6 (67%). Exact-HEAD Go test execution remains unavailable in this GitHub-only session; CI ignored.
+
+
+## 2026-12-27 — P10-3904 recovery-log hardening
+
+- Added a single compact post-recovery summary to the existing Join/Distinct/Group regression. It records third-Close error, observer count, owner balance, and every observed token pointer/context/bytes/before-after/error tuple before any fatal assertion. This improves diagnosis when long test logs are truncated; no assertion, expected value, or production behavior changed.
+- P10-3904 remains 4/6 (67%). No local Go execution available; CI ignored.

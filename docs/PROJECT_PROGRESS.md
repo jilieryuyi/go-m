@@ -5195,3 +5195,9 @@ P10-3896 implementation follow-up:
 - Confirmed from current-main code that Join preserves the left Validator after Source.Close completes if its owned-row refund or Validator cleanup is still pending. The recovery Close first refunds the Join-owned row handoff, then retries the retained Validator's own row/index reservations, without repeating the detached Source.Close. Join build/index and enclosing Group/root Validator reservations are independent cleanup owners.
 - This reconciles the observed `source.closeCalls == 2` with the test's eight-token recovery expectation at the control-flow level. The third-Close observer trace remains absent from the supplied excerpt, so no actual release callback outcome is claimed.
 - No production edit; P10-3904 remains 4/6 (67%). Tests not run locally; CI ignored.
+
+
+## 2026-12-27 — P10-3904 recovery-log hardening
+
+- Updated the existing regression to emit one concise recovery summary immediately after the third Close, before fatal assertions. The line captures callback identities, contexts, byte counts, balance transitions, observer count, final balance, and Close error, making truncated logs actionable without weakening checks.
+- No production change or expected-order change. P10-3904 remains 4/6 (67%); tests not run locally; CI ignored.

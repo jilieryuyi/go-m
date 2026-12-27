@@ -500,7 +500,16 @@ func TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently(t *testin
 	})
 	thirdCloseErr := iterator.Close()
 	restoreReleaseObserver()
-	t.Logf("recovery token release observations=%d", len(releaseObservations))
+	releaseSummary := make([]string, len(releaseObservations))
+	for i, observation := range releaseObservations {
+		releaseSummary[i] = fmt.Sprintf("%d:%p/%p bytes=%d balance=%d->%d err=%v",
+			i, observation.reservation, observation.context, observation.bytes,
+			observation.before, observation.after, observation.err)
+	}
+	// Keep the complete recovery outcome in one compact line so the decisive
+	// evidence survives CI/log collectors that truncate verbose ownership dumps.
+	t.Logf("recovery summary: closeErr=%v observations=%d ownerBalance=%d releases=[%s]",
+		thirdCloseErr, len(releaseObservations), owner.BytesConsumed(), strings.Join(releaseSummary, "; "))
 	if thirdCloseErr != nil {
 		t.Fatalf("third Close after ledger repair=%v", thirdCloseErr)
 	}
