@@ -5011,3 +5011,17 @@ P10-3888 one-shot reporting refinement:
 - No source/test changes in this checkpoint; no new test files.
 - Next: sync local main to the exact HEAD above and provide `git rev-parse HEAD`, `git status --short`, and complete focused-test output.
 - Constraint: ignore CI.
+
+
+## Continuation checkpoint — 2026-12-27 (P10-3931: nested Join diagnostic channel audit)
+
+- [x] Reconfirm source revision: `d7b5ecfe098576c4b9a7994f6ca9808357200723`.
+- [x] Trace the public validating iterator Close handoff from the first published Next-owned failure through the next explicit retry. It clears `pendingChildErr` only after its child ownership is detached, and removes completed `closeErr` causes from the pending channel to avoid replay.
+- [x] Trace attempt-only vs durable diagnostics through `tableIteratorPendingCloseAttemptDiagnostic`, `tableIteratorPendingCloseDiagnostic`, and `tableIteratorCompletedCloseDiagnostic`. For Join, the attempt-only channel deliberately excludes durable `closeErr`; the broader pending channel includes `closeCleanupErr`; the completed channel carries `closeErr`.
+- [x] Confirm the Join Close order: retry owned left-row refund; close the leaf through a temporary child slot; retain the original validator handle only if row refund still needs it; retry Join-owned reservations; then aggregate durable leaf history with current cleanup failures.
+- [ ] Exact local reproduction is still required for both current-text Join failures. Static inspection alone cannot identify which runtime object has the unexpected second-Close aggregate or why the refund retry result loses its stable leaf diagnostic.
+- [ ] Obtain local `git rev-parse HEAD`, `git status --short`, and full focused-test output on this exact revision. Add temporary diagnostic assertions/logging only after the failing state is reproducible; do not commit noisy logging.
+- [ ] Once focused cases pass, run adjacent Join/Distinct/Group cleanup tests, `go test ./runtime`, then `go test ./... -json -timeout=300s`.
+- Progress: 5/8 (62.5%) for this nested diagnostic audit. No source/test change in this checkpoint.
+- Validation: GitHub source inspection only; no local Go tests, gofmt, race, or vet executed. No pass claimed. CI ignored.
+- Next: local exact-HEAD focused test evidence; then repair the earliest proven state/diagnostic boundary.
