@@ -5471,3 +5471,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run focused runtime tests, gofmt, full tests, race, and vet when a local Go environment is available. CI ignored as requested.
 - P10-3938 remains 7/8 (88%) pending execution-based acceptance. This is a source-level targeted fix, not a claimed test pass.
 - Validation: inspected current-main source and traced diagnostic ownership; no Go tests or gofmt executed in this turn.
+
+
+## 2026-12-27 — P10-3938: three reported cleanup regressions, follow-up source corrections
+
+- [x] Published-row diagnostic: moved the ownership-step context to the validator's descendant-row release boundary and stopped wrapping the aggregate a second time at Close. This prevents error de-duplication from retaining the raw child sentinel while discarding the contextual wrapper; independent pending-row refund context remains separate.
+- [x] Cleanup-state probe panic: explicitly filter the synthetic `errTableIteratorCleanupStateProbePanicked` cause from a composed child's completed-diagnostic snapshot when retry establishes ownership completion. The completing source Close diagnostic remains eligible for retention; only the transient probe marker is removed.
+- [x] Join leaf diagnostic: StreamJoin now snapshots the left child's completed-diagnostic channel after each Close attempt, even when the child validator remains attached solely for an independent published-row refund. This preserves a completed source Close failure across the later refund retry without promoting pending-attempt/probe errors.
+- [ ] Re-run `TestValidatingIteratorClosePreservesIndependentRowReleaseErrors`, `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`, and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` on the exact updated HEAD. Confirm both contextual refund messages, no stale probe panic, stable leaf diagnostic, source Close called once where expected, and final owner budget zero.
+- [ ] Run focused adjacent Close/refund tests, gofmt, `go test ./runtime`, full tests, race, and vet when local Go execution is available. CI ignored as requested.
+- P10-3938 remains 7/8 (88%) pending execution-based acceptance. These are source-level targeted changes; no test pass is claimed.
+- Validation: current-main source/test inspection and GitHub commits only; no Go tests or gofmt executed in this turn.
