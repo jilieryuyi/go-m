@@ -340,6 +340,20 @@ func TestTableFillUpReverseScratchBudgetTransfersOnRetry(t *testing.T) {
 		t.Fatalf("small-context Next = (ok=%v, err=%v), want reverse scratch budget failure", ok, err)
 	}
 	if sourceIterator.index != 1 || sourceIterator.nextCalls != 2 || sourceIterator.closeCalls != 1 {
+		if root, ok := iterator.(*validatingTableIterator); ok {
+			if fillUp, ok := root.inner.(*fillUpTableIterator); ok {
+				t.Logf("FillUp checkpoint after budget failure: initialized=%t sourceDone=%t source=%T pendingRow=%t pendingReserved=%t reservationPresent=%t rows=%d capacity=%d rowsCapacityBytes=%d nextReverse=%d",
+					fillUp.initialized, fillUp.sourceDone, fillUp.sourceIterator,
+					fillUp.hasPendingRow, fillUp.pendingRowReserved, fillUp.reservation != nil,
+					len(fillUp.rows), cap(fillUp.rows), fillUp.rowsCapacityBytes, fillUp.nextReverse)
+				if sourceValidator, ok := fillUp.sourceIterator.(*validatingTableIterator); ok {
+					t.Logf("FillUp source validator after budget failure: closed=%t pendingRow=%t normalized=%t indexToken=%t publishedRowToken=%t inner=%T",
+						sourceValidator.closed, sourceValidator.hasPendingRow, sourceValidator.pendingRowNormalized,
+						sourceValidator.indexReservation != nil, sourceValidator.publishedRowReservation != nil,
+						sourceValidator.inner)
+				}
+			}
+		}
 		t.Fatalf("source after reverse budget failure: rows=%d Next calls=%d Close calls=%d, want 1/2/1 (one row plus EOF probe)", sourceIterator.index, sourceIterator.nextCalls, sourceIterator.closeCalls)
 	}
 	large := NewEvaluationContextWithLimits(nil, 10, 1024)
