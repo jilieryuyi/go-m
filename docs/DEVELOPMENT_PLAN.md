@@ -6801,3 +6801,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` and verify the retry returns `errP10801SourceClose` while owner bytes reach zero and source Close remains exactly once.
 - [ ] Review the additional Join probe-close regression reported in the latest truncated test output after its complete failure details are available.
 - Status: deferred ownership forwarding and validator retry-history reconciliation committed. No local Go test execution available; no test pass claimed. P10-3938 remains 7/8 (88%) pending validation.
+
+
+### 2026-12-27 follow-up — same-context row adoption and completed child history
+
+- [x] Refined published-row adoption to call reservation `Transfer(ctx)` followed by `Reserve(delta)`, rather than `TransferAndReserve`. The source row is commonly already charged to the exact consumer context performing FillUp; same-context transfer must remain a no-op before charging only the missing row-byte delta. If delta admission fails, the source validator still retains the token pointer for retry.
+- [x] On successful validating Close detachment, preserve the child's pre-retry completed-close diagnostic snapshot after filtering the prior attempt-local handoff and cleanup-state probe panic. This covers composed children that return nil on the refund retry after their leaf Close diagnostic was already recorded as completed history.
+- [ ] Verify the 300-byte FillUp regression now advances from the one-row publication to the EOF probe and closes its source once before reverse scratch admission fails.
+- [ ] Verify the Join/Distinct/Group retry continues to expose `errP10801SourceClose` after the refund succeeds, while all 1266 retained bytes are released.
+- Status: same-context adoption and completed-child snapshot preservation committed. Not locally tested; no test pass claimed. P10-3938 remains 7/8 (88%) pending verification.
