@@ -1,3 +1,13 @@
+## Continuation checkpoint — 2026-12-27 (244-failure report)
+
+- [x] Fix the accumulator cancellation fixture: its Add callback previously canceled whenever `cancelInResult` was false, including the case explicitly intended to cancel from Close. The fixture now cancels in Add only when neither Result nor Close is the configured cancellation site. This restores the intended assertion that Result runs once before Close cancels. File: `runtime/table_group_accumulator_test.go`. Commit: `7f7b9246`.
+- [x] Explicit LocalGroup Close now clears the aggregation cursor when abandoning an unfinished iterator; automatic EOF Close still preserves the completed final-group cursor. This separates resource-release semantics from the completed-result checkpoint. File: `runtime/table_group_lazy.go`. Commit: `5ba13cfe`.
+- [x] Fix the shared child-close reconciliation path: retryable diagnostics can be nested inside contextual multi-errors created by multiple `%w` operands. The retry-specific filter and cleanup-state-probe remover now traverse arbitrary `Unwrap() []error` trees, not only concrete `errors.Join` values. File: `runtime/table_iterator.go`. Commits: `08eec430`, `591d714d`.
+- [x] Apply the same attempt-only filtering at LocalGroup's descendant handoff boundary, removing stale attempt/probe history while retaining the completing retry's independent diagnostic. File: `runtime/table_group_lazy.go`. Commit: `effbc929`.
+- [ ] Re-run `TestGroupIncrementalRejectsAccumulatorCloseThatCancelsContext`, `TestGroupIteratorsReleaseOwnedStateAndCacheCloseFailure/local_streaming_group`, `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`, `TestJoinRetainsPermanentGroupCloseDiagnosticAfterRefundRetry`, and the nested retry-filter regression against latest main.
+- [ ] Run related Group/Join/Distinct/Validator lifecycle tests, `go test ./runtime`, then `go test ./... -json -timeout=300s`. No pass is claimed without actual local Go output; CI remains excluded.
+- Progress: 7/10 checkpoints (70%); fixes committed, runtime verification pending.
+
 ## Continuation checkpoint — 2026-12-27 (follow-up to unchanged 245-failure report)
 
 - [x] Tighten retry-cause filtering to recursively unwrap the *excluded prior-attempt snapshot* itself, including contextual wrappers such as `joinCleanupOnlyError`; otherwise the prior composite was never decomposed into its retryable leaf causes. Commit: `dbc8851e`.
