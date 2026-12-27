@@ -64,8 +64,11 @@ func TestGroupFilterProjectDistinctPropagatesExplicitCloseFailure(t *testing.T) 
 	if !errors.Is(repeatedCloseErr, closeFailure) {
 		t.Fatalf("repeated Close()=%v, want cached source close failure (source Next=%d Close=%d iterator=%#v)", repeatedCloseErr, source.nextCalls, source.closeCalls, iterator)
 	}
-	if source.nextCalls != 1 || source.closeCalls != 1 {
-		t.Fatalf("source calls Next=%d Close=%d, want 1/1", source.nextCalls, source.closeCalls)
+	// LocalGroup must read the source EOF after its final row before it can
+	// publish the completed group. The explicit Close below only surfaces the
+	// already-attempted source Close diagnostic; it must not replay either call.
+	if source.nextCalls != 2 || source.closeCalls != 1 {
+		t.Fatalf("source calls Next=%d Close=%d, want 2/1 (one row plus EOF probe)", source.nextCalls, source.closeCalls)
 	}
 }
 
