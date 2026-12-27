@@ -1536,13 +1536,14 @@ func (it *localGroupStreamingIterator) Close() error {
 	if it.reservationRecoveryDiagnosticRequired &&
 		(it.completedEqualityCloseDiagnostic ||
 			(it.terminalReservationErrFromGroupCompletion && !it.terminalReservationErrFromFinalGroupCompletion) ||
-			it.reservationReleaseFailedDuringExplicitClose) {
+			(it.reservationReleaseFailedDuringExplicitClose && childCleanupErr == nil && it.closeErr == nil)) {
 		recoveredReservationErr = it.recoveredReservationReleaseDiagnostic()
 	}
-	// A caller-owned refund failure is replayed once, on the first Close that
-	// successfully repairs it. Keep the separate history hook for parent
-	// reconciliation, but do not replay the same recovered marker forever.
-	if recoveredReservationErr != nil && it.reservationReleaseFailedDuringExplicitClose {
+	// A caller-owned refund failure is considered recovered on the first Close
+	// that releases its token. If another child cleanup diagnostic is present,
+	// keep that diagnostic as the Close result without adding the refund marker;
+	// parent reconciliation can still inspect reservationReleaseHistoryErr.
+	if it.retainedReservation == nil && it.reservationReleaseFailedDuringExplicitClose {
 		it.reservationReleaseFailedDuringExplicitClose = false
 	}
 	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr, recoveredReservationErr)
