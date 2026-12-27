@@ -3990,6 +3990,21 @@ func (it *validatingTableIterator) Close() error {
 	if localGroupCloseHistoryMustReplay {
 		it.localGroupCloseHistoryMustReplay = true
 	}
+	// The child chain can detach after a successful Close retry. In that
+	// case its stable-terminal accessor no longer has an owner to query, but
+	// this validator still retains the operation-only terminalErr that Next
+	// already published. Use that durable snapshot when reconciling Close
+	// history; otherwise the already-reported source/read failure can leak
+	// back out of closeErr on the retry. Do not use the fallback for the
+	// semantic LocalGroup EOF case, whose completed Close history is
+	// intentionally replayable, or for a Close-only terminal diagnostic.
+	stableTerminalCauseForClose := stableTerminalCauseAtCloseStart
+	if stableTerminalCauseForClose == nil &&
+		it.terminalErrReportedToClose &&
+		!localGroupCloseHistoryMustReplay &&
+		!it.completedCloseOnlyReportedToClose {
+		stableTerminalCauseForClose = it.terminalErr
+	}
 	priorPendingDiagnostic := joinTableIteratorCloseErrors(priorPendingChildErr, priorPendingAttemptDiagnostic)
 	wasNextClose := it.closeAttemptedFromNext
 	it.closeAttemptedFromNext = false
@@ -4374,7 +4389,7 @@ func (it *validatingTableIterator) Close() error {
 		// distinct leaf Close error recorded alongside the terminal cause.
 		if !localGroupCloseHistoryMustReplay {
 			completedChildHistory = removeTableIteratorCloseCause(
-				completedChildHistory, stableTerminalCauseAtCloseStart,
+				completedChildHistory, stableTerminalCauseForClose,
 			)
 		}
 		if it.completedCloseOnlyReportedToClose {
@@ -4387,15 +4402,15 @@ func (it *validatingTableIterator) Close() error {
 		// Remove only the stable operation cause. terminalErr itself can be a
 		// joined Next+Close aggregate; using it as the exclusion would also
 		// remove a distinct completed leaf Close error from these channels.
-		if sameTableIteratorCloseCauses(it.closeErr, stableTerminalCauseAtCloseStart) {
+		if sameTableIteratorCloseCauses(it.closeErr, stableTerminalCauseForClose) {
 			it.closeErr = nil
 		} else {
-			it.closeErr = removeTableIteratorCloseCause(it.closeErr, stableTerminalCauseAtCloseStart)
+			it.closeErr = removeTableIteratorCloseCause(it.closeErr, stableTerminalCauseForClose)
 		}
-		if sameTableIteratorCloseCauses(it.pendingChildErr, stableTerminalCauseAtCloseStart) {
+		if sameTableIteratorCloseCauses(it.pendingChildErr, stableTerminalCauseForClose) {
 			it.pendingChildErr = nil
 		} else {
-			it.pendingChildErr = removeTableIteratorCloseCause(it.pendingChildErr, stableTerminalCauseAtCloseStart)
+			it.pendingChildErr = removeTableIteratorCloseCause(it.pendingChildErr, stableTerminalCauseForClose)
 		}
 		// FillUp excludes a Next-reported completed source Close from the
 		// completed-history accessor; independent leaf Close history survives.
@@ -4417,7 +4432,7 @@ func (it *validatingTableIterator) Close() error {
 		// Next has already published the stable read cause; only the independent
 		// source cleanup diagnostic belongs in this explicit Close replay.
 		completedLocalGroupHistory = removeTableIteratorCloseCause(
-			completedLocalGroupHistory, stableTerminalCauseAtCloseStart,
+			completedLocalGroupHistory, stableTerminalCauseForClose,
 		)
 		it.closeErr = appendTableIteratorCloseError(it.closeErr, completedLocalGroupHistory)
 	}
