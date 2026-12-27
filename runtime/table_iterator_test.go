@@ -12464,3 +12464,42 @@ func TestLocalGroupCloseAttemptProvenanceIsVisibleToParents(t *testing.T) {
 		t.Fatal("explicit retry boundary did not clear LocalGroup Close provenance")
 	}
 }
+
+
+// A transient child Next error is useful while the same failing call is being
+// classified, but must not survive a successful retry and be promoted by the
+// later EOF finish boundary.
+func TestValidatingIteratorDoesNotPromoteRecoveredTransientNextErrorAtEOF(t *testing.T) {
+	rows := []Value{retryTestRow(1)}
+	var sourceIterator *retryOnceTableIterator
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		sourceIterator = &retryOnceTableIterator{rows: rows}
+		return sourceIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := source.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want transient cancellation", ok, err)
+	}
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%t, err=%v), want row", ok, err)
+	}
+	value, found := row.Field("id")
+	if !found || value.String() != "1" {
+		t.Fatalf("retried row id = %v, found=%t; want 1", value, found)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF Next = (ok=%t, err=%v), want clean exhaustion", ok, err)
+	}
+	if sourceIterator.closeCalls != 1 {
+		t.Fatalf("source Close calls = %d, want exactly one", sourceIterator.closeCalls)
+	}
+}
