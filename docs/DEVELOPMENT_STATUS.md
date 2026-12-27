@@ -1245,3 +1245,13 @@ P10-3896 implementation follow-up:
 - [x] Close the completed-diagnostic traversal gap for fused Filter/Project/Distinct owners: `tableIteratorHasComposedCloseDiagnostics` already classifies both fused iterator types as durable diagnostic owners, but `tableIteratorCompletedCloseDiagnostic` did not traverse their `closeErr`, nested Distinct `closeErr`, or child history. Added both cases so a parent retry can preserve a completed leaf Close diagnostic while reconciling the previous attempt handoff.
 - [ ] Re-run the focused Join/Distinct/Group retry tests. The duplicate cleanup-state probe panic still needs confirmation and may require a separate parent-handoff fix.
 - Source inspection and GitHub write only; no Go tests, compilation, or gofmt executed.
+
+## 2026-12-27 — P10-3936 Validator and Join cleanup retry reconciliation
+
+- Revalidated remote `main` at `995e1dc453b38bbea552a89f5ce261c14808aed8`.
+- Confirmed the existing Validator regression in `runtime/table_iterator_test.go` covers independent published-row and schema-index refunds, repairs the ledgers separately, and asserts child Close is not replayed. Current implementation keeps each failed reservation attached; aggregate preflight must not couple these independent owners.
+- Reviewed commit `0c70a1e722f75e60e835ca3927aeda2b6151354d`, which adds fused Filter/Project/Distinct durable diagnostic traversal while excluding attempt-local probe errors from the completed-only channel.
+- Re-read Join Close: completed child history is captured only after the temporary child slot detaches; a still-attached child (including a cleanup-state probe panic) remains an attempt-local retry state.
+- No runtime or test source change made in this checkpoint because the GitHub-connected interface cannot execute Go and the exact local failure state is not available for reproduction. This avoids speculative edits to already committed ownership logic.
+- Existing tests reused; no new test file. Focused tests and full local validation remain pending. No test pass claimed; CI ignored.
+- P10-3936: 6/8 (75%) source/test reconciliation; runtime verification pending.
