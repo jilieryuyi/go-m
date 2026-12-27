@@ -5072,7 +5072,9 @@ P10-3888 one-shot reporting refinement:
 - [x] Add a conservative preflight for the validator's schema-index and published-row reservations. If the aggregate context balance cannot cover both, return before mutating either token; retain the complete local checkpoint for retry.
 - [x] Remove the extra Join child-diagnostic snapshot added in the previous iteration. The shared `closeTableIteratorOnceAttempt` path already transfers completed child diagnostics; duplicating that transfer risks replaying transient probe diagnostics.
 - [ ] Verify `TestLocalGroupSourceRowRefundFailureRetriesBeforeCandidateAdvance`, `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`, and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` with focused local runs. Confirm that recovered probe errors disappear and completed leaf errors remain visible.
-- [ ] If the Join stable diagnostic is still lost, trace the exact ownership boundary where `pendingChildErr` is reconciled with `closeErr`; do not copy attempt-local snapshots into durable history.
-- Progress: 3/5 source-level checkpoints (60%). Group preflight committed; Join diagnostic duplication reverted; both behavior and compilation remain unverified.
+- [x] Narrow the Join diagnostic snapshot to the independent probe-row-refund failure case. When that refund fails, the original validator may remain attached after its child Close has completed; copy only its durable completed diagnostic. Do not snapshot on ordinary Close attempts, where transient cleanup-state probe errors must remain attempt-local.
+- [ ] Verify the three focused Group/Join retry tests and the adjacent cleanup retry tests. No Go tests or gofmt have been run from this session.
+- [ ] If either Join regression remains, inspect the resulting closeErr / pendingChildErr ownership chain before broadening diagnostic capture.
+- Progress: 4/6 source-level checkpoints (67%). Group refund preflight and conditional Join completed-diagnostic retention are committed; behavior and compilation remain unverified.
 - Validation: GitHub source review/write only. No Go tests or gofmt executed. CI ignored; no pass claimed.
-- Source commits: `2301feee4f8958039825a47a0732a7590e92f89d`, `f31a10d8555eb76b2b40e5e208637fc826059bfc`, `88f070524ccb4e1c0f75224a2c56af6030f12ce9`.
+- Source commits: `2301feee4f8958039825a47a0732a7590e92f89d`, `f31a10d8555eb76b2b40e5e208637fc826059bfc`, `88f070524ccb4e1c0f75224a2c56af6030f12ce9`, `3bed419de9787be633519c118ec6bd9eba787c5c`.
