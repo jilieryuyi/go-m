@@ -183,6 +183,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 						// cursor is closed and its diagnostic is joined as well.
 						return Value{}, false, it.finish(fmt.Errorf("nested iterator close: %w", firstCloseErr))
 					}
+				}
 				// EOF means this outer row has no nested output. This must
 					// advance the outer cursor whether Close succeeded immediately
 					// or completed after a diagnostic/retry.
