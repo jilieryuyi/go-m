@@ -6005,3 +6005,14 @@ P10-3888 one-shot reporting refinement:
 - Status: diagnostic-filtering edge cases now have explicit regression coverage; execution remains pending.
 - Progress: P10-3938 remains 7/8 (88%) pending local exact-head validation and remaining retry regressions.
 - Validation: GitHub source review only; no local Go formatting, compilation, or tests executed in this session. CI ignored.
+
+
+## 2026-12-27 — P10-3938: reconcile completed non-nil child Close diagnostics
+
+- [x] Applied the retry-aware diagnostic remover to the completed-child branch of `closeTableIteratorOnceAttempt`: the returned Close error, cleanup-state probe error, and parent's cached history now retire the prior pending-attempt snapshot without discarding independent completed diagnostics.
+- [x] Kept the pending-child branch unchanged: while ownership remains attached, retryable attempt diagnostics continue to be propagated for the next Close attempt.
+- [ ] Run the focused diagnostic helper tests and reported nested Close / Join-Distinct-Group regressions on this exact main head.
+- [ ] After focused success, run related retry regressions, `go test ./runtime`, and `go test ./... -json -timeout=300s`. CI remains excluded.
+- Status: found and corrected an asymmetry between nil and non-nil completed-child Close paths; exact-head runtime validation remains pending.
+- Progress: P10-3938 remains 7/8 (88%) pending local execution and remaining retry regressions.
+- Validation: source inspection only; no local Go formatting, compilation, or tests executed in this session. CI ignored.
