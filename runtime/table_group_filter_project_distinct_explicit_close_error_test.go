@@ -134,22 +134,26 @@ func TestGroupFilterProjectDistinctRetriesTransientSourceClose(t *testing.T) {
 		t.Fatalf("region=%v found=%t, want North", region, found)
 	}
 
+	t.Logf("before first explicit Close: source Next=%d Close=%d iterator=%#v", source.nextCalls, source.closeCalls, iterator)
 	firstCloseErr := iterator.Close()
+	t.Logf("after first explicit Close: source Next=%d Close=%d err=%v iterator=%#v", source.nextCalls, source.closeCalls, firstCloseErr, iterator)
 	if firstCloseErr == nil || !strings.Contains(firstCloseErr.Error(), "P10-2323 transient pipeline source cleanup failure") {
-		t.Fatalf("first Close=%v, want transient source cleanup failure", firstCloseErr)
+		t.Fatalf("first Close=%v, want transient source cleanup failure (source Next=%d Close=%d iterator=%#v)", firstCloseErr, source.nextCalls, source.closeCalls, iterator)
 	}
 	if source.closeCalls != 1 {
-		t.Fatalf("source Close calls after first attempt=%d, want 1", source.closeCalls)
+		t.Fatalf("source Close calls after first attempt=%d, want 1 (source Next=%d iterator=%#v)", source.closeCalls, source.nextCalls, iterator)
 	}
 
+	t.Logf("before retry Close: source Next=%d Close=%d iterator=%#v", source.nextCalls, source.closeCalls, iterator)
 	if err := iterator.Close(); err != nil {
-		t.Fatalf("Close retry=%v, want successful source cleanup", err)
+		t.Fatalf("Close retry=%v, want successful source cleanup (source Next=%d Close=%d iterator=%#v)", err, source.nextCalls, source.closeCalls, iterator)
 	}
+	t.Logf("after retry Close: source Next=%d Close=%d iterator=%#v", source.nextCalls, source.closeCalls, iterator)
 	if source.closeCalls != 2 {
 		t.Fatalf("source Close calls after retry=%d, want 2 (source Next=%d iterator=%#v)", source.closeCalls, source.nextCalls, iterator)
 	}
 	if source.nextCalls != 1 {
-		t.Fatalf("source Next calls=%d, want 1; cleanup retry must not replay reads", source.nextCalls)
+		t.Fatalf("source Next calls=%d, want 1; cleanup retry must not replay reads (source Close=%d iterator=%#v)", source.nextCalls, source.closeCalls, iterator)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("repeated Close=%v, want idempotent success", err)
