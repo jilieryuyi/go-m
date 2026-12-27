@@ -6072,3 +6072,18 @@ P10-3888 one-shot reporting refinement:
 - Status: pending-vs-completed diagnostic promotion corrected at the LocalGroup ownership boundary; validation remains outstanding.
 - Progress: P10-3938 remains 7/8 (88%) pending exact-head local tests.
 - Validation: reviewed commit `b79c8b8` and follow-up `50207f0`; no local compilation or tests executed. CI ignored.
+
+
+
+## 2026-12-27 — P10-3938: correct the retry cleanup ownership boundary
+
+- [x] Re-triaged the repeated 244-failure report against current `main`; the three reported tests still identify the same distinct accounting/diagnostic ownership defects.
+- [x] GroupIncremental now refunds its temporary `tableWorkingSet` reservation before invoking user-provided accumulator `Close` callbacks. The working set is no longer needed after result rows have been built, and a callback may cancel the host context; the existing deferred release remains as an idempotent retry if the early refund fails. Accumulator Close callbacks are still all attempted.
+- [x] GroupLazy now removes the complete prior pending handoff from its own cached `closeErr` when a direct child completes a clean retry. This fixes the case where the pending diagnostic had already been copied into the parent's completed cache before the child retry.
+- [x] LocalGroup now reconciles the full prior pending handoff against its own cached `closeErr` as well as the composed child's completed-diagnostic channel. Previously the full handoff was filtered from the child's channel but the exact same aggregate remained in LocalGroup.closeErr and was replayed by outer owners.
+- [x] Removed a duplicate application of the same prior-handoff filter in the LocalGroup completed-child diagnostic path.
+- [ ] Re-run `TestGroupIncrementalRejectsAccumulatorCloseThatCancelsContext`, `TestGroupLazyCleanRetryRemovesPendingHandoffFromRetainedCloseError`, and `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` on exact current `main`.
+- [ ] Verify accumulator cleanup failure/refund retry tests and GroupLazy/LocalGroup preservation of independent completed diagnostics, then run `go test ./runtime` and `go test ./... -json -timeout=300s`. CI remains ignored.
+- Status: three targeted ownership-boundary corrections committed; exact-head compilation and behavior remain unverified. No test pass is claimed.
+- Progress: P10-3938 remains 7/8 (88%) pending local validation.
+- Validation: reviewed commit diffs `e07533f` and `f08a560`. No mounted repository working tree is available to this execution, so gofmt, compilation, and Go tests could not be run. CI ignored.
