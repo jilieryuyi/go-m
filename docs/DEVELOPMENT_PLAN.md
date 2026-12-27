@@ -1,3 +1,18 @@
+#### P10-3956cx follow-up — preserve ExpandTableColumn's outer-row owner until pending output is materialized
+
+- **New user report:** the same 241-failure result was supplied again, retaining the ExpandTableColumn stale-EOF test, FillUp Close replay test, and fused Group/Filter/Project/Distinct source-error test. The report does not include the tested Git SHA, so it cannot establish whether the prior source commits were present in that checkout.
+- **Additional ExpandTableColumn defect found and corrected:** the earlier `nested != nil || hasPendingNestedRow` gate was insufficient. At the start of the next call, the `nested == nil` cleanup preamble still released `pendingOuterOwner` and cleared `pendingOuter` before the pending nested row could materialize. The owner-release preamble now additionally requires `!hasPendingNestedRow`; the normal output-publication path releases that owner only after the final row has captured the outer fields. Commit: `f36fd8880aa60ffd344a1ef34fae18009c0959ee`. Existing regression remains in `runtime/table_expand_table_column_test.go`.
+- **FillUp follow-up:** audited `fillUpTableIterator.finish/Close`. FillUp deliberately moves its completed source Close cause into `terminalErr` and suppresses it from a subsequent FillUp.Close; the public wrapper's remaining replay is therefore in the composed Join/validator handoff, not a second source Close. The prior direct-child special case does not cover the Join composition. Keep this open; trace the exact descendant channel before broadening suppression, because a real independent source-read terminal error must remain replayable.
+- **Fused pipeline follow-up:** the retained diagnostics still show LocalGroup's stable source read cause and pending cleanup in distinct fields, while the root Next result reports only the cleanup sentinel. Existing test already captures the owner chain; next work must inspect the fused operator's own Next/finish implementation and merge the operation cause without consuming the first explicit Close retry.
+- [x] ExpandTableColumn: keep the accepted nested row and its outer-row owner alive through output materialization.
+- [ ] FillUp inside Join: suppress only the already-published FillUp Close-only terminal result at the outer public Close boundary; preserve independent read causes.
+- [ ] Fused pipeline: publish source-read and pending-cleanup causes together, preserving one-attempt-per-boundary semantics.
+- [ ] Run all three focused regressions, `go test ./runtime`, full `go test ./... -json -timeout=300s`, and gofmt.
+- **Progress:** 1/4 checkpoints complete (25%) for this follow-up; the Expand correction is committed but not yet runtime-verified. FillUp composition and fused error propagation remain open.
+- **Validation/environment:** GitHub `main` source inspection and commits only; no executable local Go checkout/test runner in this session. No test or gofmt pass is claimed. CI ignored.
+
+---
+
 #### P10-3956cx follow-up — classify FillUp's already-published Close-only terminal result
 
 - **Source correction committed:** `validatingTableIterator.finish` now recognizes a FillUp-specific close-only terminal result when FillUp has both `terminalErr` and completed `closeErr`, and the returned error contains no cause beyond that completed Close. It marks the result as already published so the validator's later explicit Close does not replay it. A genuine independent read cause remains because subtracting FillUp.closeErr would leave that cause non-nil. Existing `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce` remains in its existing test file. Commit: `f67c3b6b29033cf91a08698fe96dfe05084bc7db`.
