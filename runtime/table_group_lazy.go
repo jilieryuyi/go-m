@@ -1973,6 +1973,16 @@ func (it *localGroupStreamingIterator) Close() error {
 				if tableIteratorHasComposedCloseDiagnostics(it.inner) {
 					// Completed history is queried from the child directly;
 					// the prior handoff is intentionally not replayed here.
+					// LocalGroup may have cached the failed Next-owned attempt
+					// in its completed channel while the child was still pending.
+					// Retire that exact attempt now that this Close proves the
+					// descendant has relinquished ownership.
+					it.completedChildCloseErr = removeTableIteratorRetryAttemptCause(
+						it.completedChildCloseErr, priorPendingAttemptDiagnostic,
+					)
+					it.completedChildCloseErr = removeTableIteratorCleanupStateProbeError(
+						it.completedChildCloseErr,
+					)
 					completedChildDiagnostic = tableIteratorCompletedCloseDiagnostic(it.inner)
 					// A retry may detach the only wrapper that exposes the
 					// completed diagnostic. Preserve the pre-retry snapshot too:
@@ -2224,6 +2234,16 @@ func (it *localGroupStreamingIterator) Close() error {
 					if tableIteratorHasComposedCloseDiagnostics(it.inner) {
 						completedAttemptErr = removeTableIteratorRetryAttemptCause(completedAttemptErr, priorPendingChildErr)
 					}
+					// Retire the Next-owned retry snapshot from the durable
+					// completed-child cache as well as the returned attempt.
+					// Keep the completing Close diagnostic and stable operation
+					// cause, which are appended through their own channels.
+					it.completedChildCloseErr = removeTableIteratorRetryAttemptCause(
+						it.completedChildCloseErr, priorPendingAttemptDiagnostic,
+					)
+					it.completedChildCloseErr = removeTableIteratorCleanupStateProbeError(
+						it.completedChildCloseErr,
+					)
 					it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAttemptErr)
 					it.inner = nil
 					it.descendantNextCloseHandoffPublished = false
