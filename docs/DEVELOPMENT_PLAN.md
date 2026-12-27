@@ -16416,3 +16416,14 @@ P10-3888 one-shot reporting refinement:
 - **Commits:** implementation `c4a3721d90fa8fec2a3407539ad91033c0081408`; regression `1c1128032daa18d1078fea3017bb0c9a9e6158eb`.
 - [ ] **Validation:** no local Go test, gofmt, race, or vet command was run in this GitHub-only session. Run `go test ./runtime -run '^TestLastNResumesSourceAfterTransientReadError$' -count=1 -v`, then the runtime/full suite. Do not treat this static fix or the earlier P10-3973 fix as verified. CI ignored.
 - **Progress:** production change 1/1 and regression update 1/1 committed; exact-HEAD execution validation 0/1. Overall project estimate unchanged at 43–53% (central 48%, low confidence).
+
+
+#### P10-3975 — Keep LocalGroup source-Close diagnostics out of the terminal read cause
+
+- [x] **Failure evidence:** the existing `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` now receives the stable source read failure from the first `Next`, but the first explicit `Close` reports only the generic retained-resource pending marker. The diagnostic snapshot shows `fused.stableChild` contains the source read failure, while `group.terminalErr` is a joined read+cleanup aggregate and `group.completedChildCloseErr` independently retains the concrete `P10-2327 pipeline cleanup remains pending` cause.
+- [x] **Root cause:** the fused handoff branch in `validatingTableIterator.finish` appended the entire `group.terminalErr` to `semanticOperationErr`, then subtracted that polluted value from `semanticCloseErr`. Because the terminal aggregate also contained the cleanup cause, this subtraction erased the very Close diagnostic that the first caller-issued Close needed to publish.
+- [x] **Fix:** collect LocalGroup's completed/pending cleanup channels first, subtract those causes from its terminal aggregate, and merge only the remaining operation cause into `semanticOperationErr`. Keep the cleanup aggregate in `semanticCloseErr`; the later subtraction now removes only the read cause.
+- [x] **Regression coverage:** reuse the existing `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`. It already asserts that first explicit Close reports the concrete cleanup failure without replaying the read failure, then that the next Close succeeds with source calls Next=1/Close=2. No new test file.
+- **Commit:** `c22c4037fceb4f73f013ac981feffb0e92732dea`.
+- [ ] **Validation:** no local Go tests, gofmt, race, or vet were run in this GitHub-only session. Run the focused regression against this commit before the full suite. This fix is committed but unverified. CI ignored.
+- **Progress:** root cause and production fix committed; existing regression assertions retained; exact-HEAD execution validation pending. Overall project estimate unchanged at 43–53% (central 48%, low confidence).
