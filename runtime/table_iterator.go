@@ -2198,6 +2198,16 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		completedCloseAlreadyPublished := completedChildClose != nil &&
 			removeTableIteratorCloseCause(err, completedChildClose) == nil &&
 			!lastNRetainsCloseDiagnostic
+		// FillUp intentionally hides its completed Close diagnostic from the
+		// generic completed-history accessor after storing it in terminalErr.
+		// Recognize that same close-only terminal result here so the public
+		// validator does not replay it from Close after Next already reported it.
+		fillUpCompletedCloseAlreadyPublished := false
+		if fillUp, ok := it.inner.(*fillUpTableIterator); ok && fillUp.terminalErr != nil && fillUp.closeErr != nil {
+			fillUpCompletedCloseAlreadyPublished =
+				removeTableIteratorCloseCause(err, fillUp.closeErr) == nil
+		}
+		completedCloseAlreadyPublished = completedCloseAlreadyPublished || fillUpCompletedCloseAlreadyPublished
 		if completedCloseAlreadyPublished {
 			// LocalGroup deliberately keeps a completed EOF source-Close
 			// diagnostic replayable after Next has published it. Capture that
