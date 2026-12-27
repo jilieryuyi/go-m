@@ -1,3 +1,12 @@
+# 2026-12-28 follow-up — reconcile local test output with current main probe
+
+- [x] **P10-3940l / Compare supplied failure diagnostics with the committed diagnostic test** — The supplied failure still prints the pre-probe message `ExpandTableColumn after valid NestedJoin payload` at line 458. Current `main` contains the independent lazy-cursor probe before eager materialization and uses the distinct failure prefix `ExpandTableColumn after valid NestedJoin payload and successful lazy cursor probe`; the current test's relevant block is now later in the file. The supplied output therefore does not demonstrate execution of the current `main` test revision.
+- [ ] **P10-3940i / Re-run the three focused regressions from the current main HEAD** — Required before changing production behavior. The run must include the two `TestNestedTableList...` tests and `TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes`; capture complete output including `ExpandTable stage` / `NestedJoin ExpandTable independent cursor probe` diagnostics.
+- [ ] **P10-3940m / Fix the first confirmed shared ExpandTable production failure** — Pending current-HEAD evidence. Do not weaken optional-null validation or alter reservation ownership based only on a stale test run.
+- **Current main HEAD:** `4abb5c9a84a27b9c72be06bfdec00dfea761e69a`.
+- **No production fix or test pass claimed. CI ignored.**
+
+---
 # 2026-12-28 follow-up — separate ExpandTable cursor failure from eager materialization
 
 - [x] **P10-3940k / Add an independent lazy ExpandTable cursor probe to the optional/nullable NestedJoin regression** — The existing `runtime/table_nested_join_zero_row_schema_test.go` now reads one row through a fresh lazy `ExpandTableColumn` cursor before invoking the eager convenience method. On a failure it snapshots the validating iterator's direct child error and the `expandTableColumnIterator` state before Close; on success it records the output schema and probe row alongside any later eager Materialize error. This is diagnostic-only and adds no test file.
