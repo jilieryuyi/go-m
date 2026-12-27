@@ -1,3 +1,12 @@
+## Continuation checkpoint — 2026-12-27
+
+- Reviewed remote `main` at `ce7172dd746e3ead8926a26a04afaa0db7e97ca7`; the plan and runtime sources below were read from that branch.
+- Rechecked the reported compile diagnostic for `priorPendingChildErr`: the declaration in `localGroupStreamingIterator.Close` is consumed by the Next-owned descendant handoff branch via `removeTableIteratorCloseCause(childDiagnostic, priorPendingChildErr)`. It is live code and must not be deleted to accommodate a mismatched checkout.
+- Confirmed the related GroupLazy/LocalGroup retry regressions remain colocated in `runtime/table_group_close_error_retry_test.go`; no additional test file was introduced.
+- Attempted to query the remote from the execution container, but DNS resolution for `github.com` failed. There is no mounted repository checkout in this session, so local Go tests and gofmt cannot be run. This is an environment limitation, not a passing validation result.
+- Plan statuses remain unchanged until exact-main local test evidence is available. Required next evidence from the failing checkout: `git rev-parse HEAD`, `git status --short`, and the full compile/test output. Then align that checkout with current `main`, rerun the focused regressions, `go test ./runtime`, and `go test ./... -json -timeout=300s`. Ignore CI.
+- This checkpoint is a source/plan review only; no production behavior was changed and no tests are claimed as passing.
+
 ### P10-3904 — Recover composed Join/Distinct/LocalGroup refunds after independent leaf retry (2026-12-27)
 
 - [x] Reconcile the new `TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently` failure: the pipeline retains eight distinct reservation tokens totaling 1266 bytes across the root validator, LocalGroup, Distinct, Join, and the left-source validator.
