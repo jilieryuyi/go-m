@@ -1724,4 +1724,4 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] After syncing `main`, rerun the two reservation regressions and the fused Distinct Close regression; then run adjacent Group cleanup/type tests, Runtime tests, and the full repository suite. Ignore CI.
 - Progress: 4/6 checkpoints (67%). Code and regression changes are committed; local Go execution remains outstanding.
 - Production commit: `cfef25004c3e0c4a7ee4a545b8956115efbee648`.
-- Regression commit: `35c26fd126a9740f384432a2c13428d4ebde2905`.
+- Regression commits: `35c26fd126a9740f384432a2c13428d4ebde2905`, `9edbc6dcf9a507f64f624b6509fe47a126e12b50`.
