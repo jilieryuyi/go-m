@@ -1,3 +1,13 @@
+### P10-3876 — Scope recovered refund history to source-coupled LocalGroup cleanup (2026-12-27)
+
+- [x] Reconcile the latest three failures: Equality-only refund retries were incorrectly marked source-coupled; source-plus-refund retries lost the original refund classification after the token was released.
+- [x] Set source-coupled recovery classification only when a retained source owner exists at the failed refund boundary; keep Equality-only recovery narrow.
+- [x] Preserve the original retained-resource refund history in direct Close results after a successful retry only for source-coupled cleanup, while continuing to filter the synthetic parent-cache recovery marker.
+- [ ] Run the three reported LocalGroup regressions plus adjacent EOF, Equality-only, refund retry and nested-source cases; run gofmt and Runtime tests.
+- [ ] Run full local `go test ./... -json -timeout=300s`; classify remaining failures. Ignore CI.
+- Progress: 3/5 checkpoints (60%); code committed, exact-main local Go validation outstanding. No test pass is claimed.
+- Production commit: `1f4587443e7a2acdf46c1decb0169eeef4fd7b25`.
+
 ### P10-3875 — Filter recovered refund markers from every direct LocalGroup Close channel (2026-12-27)
 
 - [x] Reconcile the three retained failures after P10-3874: the recovery marker was no longer appended directly, but could still survive when already captured inside a durable Close/Equality/child diagnostic aggregate.
