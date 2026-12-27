@@ -1,3 +1,15 @@
+### 2026-12-28 follow-up — validate Record.FromTable against raw source rows
+
+- [x] **P10-3952a / Check required Record.FromTable fields before schema normalization.** The previous schema-copy approach still depended on the generic validator to preserve missing-field information. Added a raw-source iterator adapter that checks the presence of `Name` and `Value` by inspecting eager/lazy field names before the validating iterator normalizes the row. It does not force lazy field values. The adapter preserves the raw iterator's Close retry ownership.
+- [ ] **P10-3952b / Re-run malformed-row and explicit-null tests locally.** Confirm missing Name/Value is rejected, explicit null remains accepted, and rollback accounting is unchanged.
+- [ ] **P10-3952c / Reconcile ToTable budget failure against current main.** Current `recordTableIterator.Next` reserves `1 * 352` bytes and the checked-in test expects failure at 351 / success at 352. The reported 351-byte success does not match the current source snapshot; reproduce against the exact tested commit before changing the constant again.
+- [ ] **P10-3952d / Reproduce delayed Buffer terminal read/Close failure on current main.** The current validator finish path now returns the terminal Next error after successful Close and joins it with independent Close errors. Verify whether the user's reported nil error was produced before that commit or whether another wrapper still drops it.
+- [ ] **P10-3952e / Run focused and broad local validation.** Run the Record and delayed-buffer focused tests, then `go test ./runtime` and `go test ./... -json -timeout=300s`. CI ignored.
+- **Commits:** raw-row validation `756d14b7b6fad308d2f56a84d0e681fa4f5a0c8e`; safe cleanup probe `1f4f03fb85849de6c4e4a5e41fc53ee4c593d43c`; Close retry ownership `125f5bb67ee526e395d8e5add551c59e6c652a25`.
+- **Validation:** source changes committed to `main`; no local Go checkout is available in this session because outbound DNS/network access from the execution container is unavailable. No Go test or gofmt pass is claimed. User's latest supplied run still reports 133 failures and a full-suite timeout; treat those failures as unverified against the current main snapshot until reproduced. CI ignored.
+
+---
+
 ### 2026-12-28 follow-up — enforce Record.FromTable row presence and preserve dual iterator failures
 
 - [x] **P10-3951c / Preserve missing-vs-explicit-null information in Record.FromTable.** Root cause: the generic validating iterator normalizes optional schema columns by synthesizing null for omissions. `Record.FromTable` now iterates a shallow Table copy whose `Name` and `Value` columns are required, without mutating the caller's schema. Explicitly present null remains valid. Added `TestRecordFromTableAcceptsExplicitNullValueInOptionalSchema` beside the malformed-row regression in the existing `runtime/stdlib_record_test.go`.
