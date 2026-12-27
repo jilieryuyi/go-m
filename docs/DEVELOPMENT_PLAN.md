@@ -6548,3 +6548,15 @@ P10-3888 one-shot reporting refinement:
 - [ ] Investigate the remaining Factory-panic/Add report if it reproduces at exact current HEAD. The current code runs the first-row Add loop only after every factory in the new group has returned and passed ownership validation; with the shown single-row/two-factory test, Add should be unreachable when the second factory panics. Verify checkout identity before changing this path again.
 - [ ] Run gofmt, focused tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` on exact HEAD. No local Go toolchain is available in this GitHub editing session; no test pass is claimed and CI remains ignored.
 - Status: EOF terminal classification and LocalGroup retry-history reconciliation have new commits; the three regression outcomes remain unverified. P10-3938 stays 7/8 (88%) until exact-head local validation.
+
+
+## 2026-12-27 — P10-3938 continuation: alias rejection and durable leaf channel
+
+- [x] Restored the established cross-aggregation alias contract without reintroducing Factory-panic mutation: first-row Add is still deferred until a Factory returns, but when a later Factory returns an already-claimed accumulator, the already accepted aggregations receive the first row before the alias error is returned. A Factory panic still invokes no Add/Result callbacks. The shared callback path includes retained-byte reconciliation and cancellation checks.
+- [x] Strengthened GroupIncremental's EOF/Close classification: in addition to a stable EOF or absent stable source error, it recognizes a Next error that exactly matches the iterator's completed Close diagnostic. This covers validating wrappers whose stable-terminal accessor reports the completed leaf Close error rather than EOF, and allows aggregation Result to run before the source/accumulator cleanup errors are joined.
+- [x] Kept completed LocalGroup child Close diagnostics in the dedicated `completedChildCloseErr` channel when a composed child completes its retry. This channel is independent of the retry-attempt cache, which can discard the same cause when reconciling a mixed leaf-error/refund-failure handoff.
+- [x] Reused the existing ownership, close-matrix, and Join/Distinct retry test files; no new test files added.
+- [ ] Verify `TestGroupIncrementalRejectsChannelAccumulatorReuseAcrossAggregations`, `TestGroupIncrementalClosesPreviouslyAcceptedAccumulatorsWhenFactoryPanics`, `TestGroupIncrementalJoinsResultAccumulatorAndSourceCloseFailures`, and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` on exact current HEAD.
+- [ ] Run gofmt, focused tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. This GitHub editing session has no local Go toolchain/test execution; no test pass is claimed and CI remains intentionally ignored.
+- Status: code changes committed for all currently reported failure mechanisms, but compilation and runtime behavior remain unverified. If a regression persists, use the exact local HEAD and full failing output to narrow the next boundary rather than layering another speculative filter.
+- P10-3938 remains 7/8 (88%); final validation stays open.
