@@ -6716,3 +6716,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] Add any focused assertions to existing module test files only. Run the three named tests, adjacent FillUp/Join/Distinct/Group retry tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`; ignore CI results.
 - Status: current-main code and test paths inspected; failure semantics narrowed to three independent ownership/reporting boundaries. No speculative runtime change made and no test pass claimed.
 - Progress: P10-3938 remains 7/8 (88%); the three regression gates above remain open.
+
+
+### Follow-up implementation — 2026-12-27
+
+- [x] Fixed FillUp's terminal Close replay: when a terminal `Next`/EOF path has already surfaced the completed source-Close diagnostic, a later explicit `Close` now returns only still-pending cleanup errors. The permanent cause remains available through `terminalErr` for closed-`Next` replay. Direct Close before a terminal result continues to report completed child Close diagnostics.
+- [ ] Validate `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce` and adjacent FillUp close/retry tests locally.
+- [ ] Continue investigating the 300-byte reverse-scratch case. The current source first charges the retained FillUp row while the validating source's published-row reservation is still live; the observed 1-read/0-close result is consistent with the handoff failing before EOF. Do not weaken accounting by dropping the child token or retaining an uncharged pending row; implement a retry-safe reservation handoff.
+- [ ] Continue investigating the Join/Distinct/Group case. LocalGroup already snapshots the stable child terminal cause at Close entry, and Join snapshots completed-vs-attempt diagnostics separately. Trace why that cause is absent from the final Join aggregate after the second refund attempt; preserve the leaf cause while removing only recovered reservation failures.
+- Status: one targeted runtime fix committed; remaining two regression causes still open. No local Go test execution is available in this environment; no test pass claimed.
