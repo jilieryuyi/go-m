@@ -1,3 +1,14 @@
+# 2026-12-27 exact-main checkpoint — stale regression report reconciliation
+
+- Verified live `main` by GitHub compare: HEAD is `2cd5206d4b849c6fd910f0fa2461247ff7914cf0`. The previously referenced `a87796465a24f0b2e2c731222294dea758251ad5` is an ancestor; `main` is 13 commits ahead. Treat test output associated with a877 or earlier as historical evidence, not verification of current main.
+- Current `runtime/table_fill_up_test.go` uses the 512-byte reverse-scratch boundary and emits the first error/context byte balance plus wrapper-chain state when the source lifecycle assertion fails. Do not use older 400-byte notes above as the current test setup.
+- Historical report at/near a877 still showed the 512-byte case stopping at source Next=1/Close=0, plus Group/Join cleanup diagnostics. These remain unverified on current main; do not patch reservation accounting or Close classification without a fresh exact-head focused run.
+- The Join refund regression's earlier report showed an owner-ledger deficit around 1266 bytes and a retry returning nil rather than the stable leaf diagnostic. It is also pre-current-main evidence and must be rechecked against the present ownership/diagnostic code.
+- Required validation remains local only: run the three focused tests from exact HEAD, capture `git rev-parse HEAD`, full FillUp first-error/context-bytes and wrapper chain, and complete Join assertion tail. CI is intentionally ignored. No tests were run by this GitHub editing session.
+- P10-3938 remains 7/8 (88%), not complete; project estimate remains 43–53% (central 48%, low confidence).
+
+---
+
 # 2026-12-27 checkpoint — fused Close handoff regression and FillUp budget boundary
 
 - P10-3938 remains 7/8 (88%); no test-pass or completion claim.
