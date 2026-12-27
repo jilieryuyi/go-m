@@ -246,6 +246,10 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 func (it *groupLazyIterator) Close() error {
 	wasNextClose := it.closeAttemptedFromNext
 	it.closeAttemptedFromNext = false
+	// Explicit Close is a new cleanup attempt. A previous closed Next or
+	// failed Close may have cached the old pending diagnostic; rebuild it
+	// from the current ownership state after this retry.
+	it.closedResultErr = nil
 	if wasNextClose { clearTableIteratorCloseAttemptedFromNext(it.inner); clearTableIteratorCloseAttemptedFromNext(it.sourceIterator) }
 	firstAttempt := !it.closed
 	it.closed = true
