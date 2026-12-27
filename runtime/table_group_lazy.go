@@ -1950,23 +1950,15 @@ func (it *localGroupStreamingIterator) Close() error {
 						// removing it wholesale erases the stable cause when the child
 						// completes its retry. The child's own attempt snapshot above
 						// is the narrow exclusion boundary.
-						// Reconcile the parent's own cached Close result too.
-						// The descendant may have copied the full pending handoff
-						// into its completed channel, while LocalGroup.closeErr
-						// still retains the exact aggregate it published upstream.
-						// A contextual multi-error cache is intentionally opaque to
-						// the generic cause remover. When LocalGroup's entire durable
-						// cache is exactly the handoff it published for this pending
-						// child, retire that cache as a unit; independently completed
-						// diagnostics keep the conservative filtering path below.
-						if sameTableIteratorCloseCauses(it.closeErr, priorPendingChildErr) {
-							it.closeErr = nil
-						} else {
-							it.closeErr = removeTableIteratorRetryAttemptCause(
-								it.closeErr,
-								priorPendingChildErr,
-							)
-						}
+						// Reconcile LocalGroup's cached Close result against only the
+						// descendant's retryable attempt snapshot. The published handoff
+						// can contain a completed leaf Close diagnostic alongside a
+						// refundable reservation failure; never clear that aggregate
+						// wholesale when the retry repairs the reservation.
+						it.closeErr = removeTableIteratorRetryAttemptCause(
+							it.closeErr,
+							priorPendingAttemptDiagnostic,
+						)
 						// The exact prior handoff is the attempt result published
 						// by this LocalGroup when the descendant first remained
 						// pending. A composed descendant may have copied that result
