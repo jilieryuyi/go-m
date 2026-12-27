@@ -1682,13 +1682,12 @@ func (it *localGroupStreamingIterator) Close() error {
 							tableIteratorDeferredCleanupError{},
 						)
 					}
+					// A still-pending Close failure belongs to this attempt only.
+					// pendingChildErr is the retry handoff; copying the same
+					// failure into closeErr would make a successful retry report
+					// the stale error forever. Completed direct-leaf diagnostics
+					// are retained in the ownership-complete branch below.
 					childCleanupErr = errors.Join(childCleanupErr, cleanupAttemptErr)
-					// Persist concrete failures from direct leaf owners at the
-					// attempt boundary. pendingChildErr is replaced on each retry,
-					// so it cannot be the sole record of earlier leaf failures.
-					if !tableIteratorHasComposedCloseDiagnostics(it.inner) {
-						it.closeErr = appendTableIteratorCloseError(it.closeErr, cleanupAttemptErr)
-					}
 				} else {
 					// Ownership is complete. The earlier pending diagnostic belongs
 					// to a failed attempt and must not survive a successful retry
