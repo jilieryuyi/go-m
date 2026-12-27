@@ -4715,3 +4715,14 @@ P10-3888 one-shot reporting refinement:
 
 - Follow-up hardening before verification: the broad diagnostic accessor also includes durable `closeErr` history for some owners. Replaced the snapshot source with a dedicated `tableIteratorPendingCloseAttemptDiagnostic` traversal that collects only pending-child/attempt fields and excludes completed history, preventing successful retries from erasing unrelated completed diagnostics.
 - Refined implementation commit: `f89a97013bb3bc87af628f3945a7eb25e949cc7c`.
+
+
+### P10-3917 — Include owner-local retryable cleanup errors in attempt snapshots (2026-12-27)
+
+- [x] Re-read the unchanged 289-failure report against the latest shared-close implementation; identify that validatingTableIterator local indexReleaseErr and pendingRowReleaseErr were omitted from the attempt-only snapshot.
+- [x] Include validator schema-index and row-release failures in tableIteratorPendingCloseAttemptDiagnostic, so a successful reservation retry removes their prior copies from parent permanent history.
+- [x] Include Join's attempt-local closeCleanupErr and LocalGroup's current reservationReleaseErr in the same snapshot; keep completed closeErr and recovered reservation history excluded.
+- [ ] Run gofmt and the three focused Join → Distinct → Group retry regressions against exact main.
+- [ ] Run adjacent Join/Distinct/Group cleanup tests, go test ./runtime, and full local go test ./... -json -timeout=300s; ignore CI.
+- Progress: 3/5 checkpoints (60%); implementation committed, local formatting and tests pending. No test pass claimed.
+- Implementation commits: f480a6f5eae65c3c45dd7def8365fbcc202938f2, 180d15556da32d35fba78d301277c262112aca75.
