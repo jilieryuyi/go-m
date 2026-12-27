@@ -1,3 +1,17 @@
+## Continuation checkpoint — 2026-12-27 (230-failure FillUp and Join/Distinct retry report)
+
+- [x] Recorded the latest local test report: 230 failing tests; the three retained failures are `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce`, `TestTableFillUpReverseScratchBudgetTransfersOnRetry`, and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`.
+- [x] Inspected the current `main` implementations and existing colocated regressions:
+  - `runtime/table_fill_up.go`: FillUp owns the buffered row reservation, source iterator, EOF state, reverse scratch/carry reservation, terminal error, and retry-local Close error. The reverse-budget regression is failing before the expected EOF/Close boundary (underlying source observed one Next and zero Close), so this is a buffering/admission-order problem rather than a reverse-row retry assertion.
+  - `runtime/table_fill_up_join_close_retry_test.go`: the FillUp source Close diagnostic is correctly asserted on terminal Next, but the outer Join/Filter explicit Close replays it despite the FillUp source already having been closed once. Trace the terminal diagnostic vs unfinished cleanup handoff across the wrapper chain; do not suppress genuine pending cleanup.
+  - `runtime/table_group_lazy.go`: LocalGroup has a dedicated `completedChildCloseErr` channel and snapshots stable terminal diagnostics, but the nested Join → Distinct → Group retry still returns nil after repairing the 1266-byte reservation refund. Trace the completed diagnostic through the outer validating wrapper and ensure retry reconciliation does not retire permanent leaf history with the transient refund.
+- [ ] Fix FillUp buffering admission so the 400-byte reverse-scratch scenario can consume the single row and perform the EOF probe/one source Close before failing at the reverse working-set boundary; preserve the pending row and reservation transfer semantics on retry. Keep the existing test in `runtime/table_fill_up_test.go`.
+- [ ] Fix terminal Close diagnostic propagation so `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce` reports the source error on terminal Next exactly once and subsequent explicit cleanup is nil when no cleanup owner remains. Keep the test in `runtime/table_fill_up_join_close_retry_test.go`.
+- [ ] Fix Join → Distinct → LocalGroup completed leaf diagnostic propagation across the refund retry. The first Close must report leaf + refund failures; after refund repair, Close must report the stable leaf error, owner bytes must reach zero, and source Close must remain exactly once. Keep the regression in `runtime/table_join_distinct_group_cancel_retry_test.go`.
+- [ ] Run focused regressions and adjacent FillUp/Group/Join/Distinct cleanup tests, then local `go test ./runtime` and `go test ./... -json -timeout=300s`. Record exact tested SHA/output. Ignore CI entirely.
+- Status: current source and existing test assertions inspected; no code change or test pass is claimed in this checkpoint. The supplied output does not include the tested checkout SHA, and this GitHub-only editing path does not provide a local Go test runner.
+- Progress: P10-3938 remains 7/8 (88%); the three runtime regressions and exact-head local validation remain open.
+
 ## Continuation checkpoint — 2026-12-27 (234-failure Group/Join cleanup report)
 
 - [x] Reconciled the latest supplied local test summary with the existing P10-3938 cleanup/retry work. The report states 234 failing tests and names `TestGroupJoinGroupCleanupKeepsPartialSuccessAcrossLevels` among the retained recent failures.
