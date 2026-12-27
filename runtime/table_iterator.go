@@ -1610,6 +1610,12 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 	priorPendingAttemptOnly := removeTableIteratorCloseCause(
 		priorPendingDiagnostic, priorCompletedDiagnostic,
 	)
+	priorCompletedStableDiagnostic := removeTableIteratorRetryAttemptCause(
+		priorCompletedDiagnostic, priorPendingAttemptOnly,
+	)
+	priorCompletedStableDiagnostic = removeTableIteratorCleanupStateProbeError(
+		priorCompletedStableDiagnostic,
+	)
 	err := invokeTableIteratorClose(child)
 	if err == nil {
 		// Close may deliberately defer one child boundary (for example, after
@@ -1652,7 +1658,7 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 		// a composed wrapper's pending handoff. Preserve the pre-retry snapshot
 		// independently so resolving that handoff cannot erase permanent history.
 		completedDiagnostic = appendTableIteratorCloseError(
-			completedDiagnostic, priorCompletedDiagnostic,
+			completedDiagnostic, priorCompletedStableDiagnostic,
 		)
 		*closeErr = appendTableIteratorCloseError(*closeErr, completedDiagnostic)
 		// A child can complete successfully on a retry while still exposing
@@ -1694,7 +1700,7 @@ func closeTableIteratorOnceAttempt(inner *TableRowIterator, closeErr *error) (at
 	completedDiagnostic = removeTableIteratorRetryAttemptCause(completedDiagnostic, priorPendingAttemptOnly)
 	completedDiagnostic = removeTableIteratorCleanupStateProbeError(completedDiagnostic)
 	completedErr = appendTableIteratorCloseError(completedErr, completedDiagnostic)
-	completedErr = appendTableIteratorCloseError(completedErr, priorCompletedDiagnostic)
+	completedErr = appendTableIteratorCloseError(completedErr, priorCompletedStableDiagnostic)
 	*closeErr = removeTableIteratorRetryAttemptCause(*closeErr, priorPendingAttemptOnly)
 	*closeErr = removeTableIteratorCleanupStateProbeError(*closeErr)
 	*closeErr = appendTableIteratorCloseError(*closeErr, completedErr)
