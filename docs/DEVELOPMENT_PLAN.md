@@ -1,3 +1,5 @@
+- [x] Fix the compile blocker reported at `localGroupStreamingIterator.Close`: remove an obsolete `priorDiagnostic` snapshot in the ownership-complete branch. That branch now obtains composed-child durable history directly and no longer constructs a value that is never consumed. File: `runtime/table_group_lazy.go`. Commit: `e6f19433`.
+- [ ] Re-run the focused LocalGroup/Join retry tests and `go test ./... -json -timeout=300s` after syncing this commit. This is a compile-only correction; no test pass is claimed.
 - [x] Strengthen the retry-filter regression to model Go's contextual multi-error form produced by multiple `%w` operands, with the permanent child diagnostic nested alongside the retryable cause. File: `runtime/table_join_group_reservation_handoff_test.go`. Commit: `a5c50c67`.
 ## Continuation checkpoint — 2026-12-27 (244-failure report)
 
