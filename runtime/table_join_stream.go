@@ -1270,8 +1270,9 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 				if aggregate != nil {
 					it.closedResultErr = cacheTableIteratorResult(&it.closedResultErr, joinCleanupOnlyError{err: aggregate})
 					// This is a completed cleanup-only result, not a pending Close attempt.
-					it.terminalResultErr = it.closedResultErr
-					it.terminalErrReportedToClose = true
+					// Direct streamJoinIterator callers retain completed Close
+					// history at the explicit Close boundary. Parent validators
+					// suppress the duplicate only after publishing this Next result.
 					return Value{}, false, it.closedResultErr
 				}
 				return Value{}, false, nil
@@ -1298,8 +1299,9 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 			if aggregate != nil {
 				it.closedResultErr = joinCleanupOnlyError{err: aggregate}
 				// This is a completed cleanup-only result, not a pending Close attempt.
-				it.terminalResultErr = it.closedResultErr
-				it.terminalErrReportedToClose = true
+				// Direct streamJoinIterator callers retain completed Close
+				// history at the explicit Close boundary. Parent validators
+				// suppress the duplicate only after publishing this Next result.
 				return Value{}, false, it.closedResultErr
 			}
 			return Value{}, false, nil
