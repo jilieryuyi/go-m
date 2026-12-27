@@ -5188,3 +5188,10 @@ P10-3896 implementation follow-up:
 - Verified the expected recovery observer order from current-main Close implementations: 112, 128, 48, 112, 128, 176, 264, 298 bytes. The order is root validator, LocalGroup, Join-left validator, Join retained reservations, then Distinct.
 - Confirmed Join keeps the left validator reachable when its owned-row refund fails while independently advancing child Close; once child Close completes, `leftCloseComplete` prevents another leaf Close. This supports the regression's independent retry requirement.
 - The user's latest log does not include the recovery observer tail, so the audit cannot identify an unexpected token or prove the third Close outcome. No speculative runtime edit; P10-3904 remains 4/6 (67%). No Go tests executed; CI ignored.
+
+
+## 2026-12-27 — P10-3904 retry-boundary audit
+
+- Confirmed from current-main code that Join preserves the left Validator after Source.Close completes if its owned-row refund or Validator cleanup is still pending. The recovery Close first refunds the Join-owned row handoff, then retries the retained Validator's own row/index reservations, without repeating the detached Source.Close. Join build/index and enclosing Group/root Validator reservations are independent cleanup owners.
+- This reconciles the observed `source.closeCalls == 2` with the test's eight-token recovery expectation at the control-flow level. The third-Close observer trace remains absent from the supplied excerpt, so no actual release callback outcome is claimed.
+- No production edit; P10-3904 remains 4/6 (67%). Tests not run locally; CI ignored.
