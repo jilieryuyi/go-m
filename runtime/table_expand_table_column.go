@@ -160,6 +160,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 						if stateAfterCloseErr != nil {
 							return Value{}, false, errors.Join(fmt.Errorf("nested iterator close: %w", closeErr), stateAfterCloseErr)
 						}
+						retriedPendingCleanup := pendingAfterClose
 						if pendingAfterClose {
 							const maxNestedEOFCleanupRetries = 64
 							for attempt := 0; attempt < maxNestedEOFCleanupRetries && pendingAfterClose; attempt++ {
@@ -176,6 +177,13 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 							if it.nested != nil {
 								return Value{}, false, fmt.Errorf("nested iterator close: %w", closeErr)
 							}
+						}
+						// A completed Close diagnostic is durable and still ends
+						// this expansion, including the independently owned outer
+						// cleanup. Only a retryable pending cleanup that subsequently
+						// succeeds is local to this nested-row EOF boundary.
+						if !retriedPendingCleanup {
+							return Value{}, false, it.finish(fmt.Errorf("nested iterator close: %w", firstCloseErr))
 						}
 						// The nested owner has completed after a retry. Preserve the
 						// first attempt's diagnostic for this Next boundary, but do
