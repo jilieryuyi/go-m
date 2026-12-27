@@ -1269,7 +1269,10 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 				aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, it.closeCleanupErr)
 				if aggregate != nil {
 					it.closedResultErr = cacheTableIteratorResult(&it.closedResultErr, joinCleanupOnlyError{err: aggregate})
-					return Value{}, false, it.closedResultErr
+					// This is a completed cleanup-only result, not a pending Close attempt.
+				it.terminalResultErr = it.closedResultErr
+				it.terminalErrReportedToClose = true
+				return Value{}, false, it.closedResultErr
 				}
 				return Value{}, false, nil
 			}
@@ -1295,6 +1298,9 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 			if aggregate != nil {
 				it.closedResultErr = joinCleanupOnlyError{err: aggregate}
 			}
+			// This is a completed cleanup-only result, not a pending Close attempt.
+			it.terminalResultErr = it.closedResultErr
+			it.terminalErrReportedToClose = true
 			return Value{}, false, it.closedResultErr
 		}
 	}
@@ -1307,6 +1313,9 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 		if aggregate != nil {
 			it.closedResultErr = joinCleanupOnlyError{err: aggregate}
 		}
+		// This is a completed cleanup-only result, not a pending Close attempt.
+		it.terminalResultErr = it.closedResultErr
+		it.terminalErrReportedToClose = true
 		return Value{}, false, it.closedResultErr
 	}
 
@@ -2357,13 +2366,21 @@ func (it *streamJoinIterator) Close() error {
 		// itself be the terminal result (for example FillUp EOF): replaying the
 		// same closeErr from this later explicit Close would report one completed
 		// cleanup event twice. Subtract only that fully published snapshot.
-		if it.terminalErr == nil && it.closeErr != nil && removeTableIteratorCloseCause(it.terminalErr, it.closeErr) == nil {
+		publishedCleanupResult := it.terminalResultErr
+		if publishedCleanupResult == nil {
+			publishedCleanupResult = it.closedResultErr
+		}
+		if it.terminalErr == nil && it.closeErr != nil &&
+			sameTableIteratorCloseCauses(publishedCleanupResult, it.closeErr) {
 			it.closeErr = nil
 		}
 		// Keep any remaining completed history already reconciled into Join.closeErr
 		// by earlier Close attempts. The probe child may have been detached after
 		// its own Close completed, in which case a fresh completed-history snapshot
 		// is nil even though Join still owns an independent durable leaf error.
+		if it.terminalErr == nil && sameTableIteratorCloseCauses(publishedCleanupResult, leftCompletedDiagnostic) {
+			leftCompletedDiagnostic = nil
+		}
 		it.closeErr = appendTableIteratorCloseError(it.closeErr, leftCompletedDiagnostic)
 		it.closeErr = appendTableIteratorCloseError(
 			it.closeErr, priorEqualityCompletedDiagnostic,
