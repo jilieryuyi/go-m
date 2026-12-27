@@ -1,3 +1,18 @@
+#### P10-3956cq — 246-failure regression report and terminal-cause replay audit
+
+- **Latest user-run verification:** `go test ./... -json -timeout=300s` failed with 246 cases. The three retained failures are:
+  - `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`: returned Next error contains only `table retained resource cleanup failed: child cleanup remains pending`, while the source read failure must remain joined with the first Close failure; observed source calls are exactly Next=1, Close=1.
+  - `TestJoinPermanentBuildInitializationFailureClosesAndReleasesState`: repeated Next adds the independent probe Close diagnostic to the cached terminal error.
+  - `TestJoinPermanentHashIndexKeyFailureClosesAndReleasesState`: repeated Next likewise adds the probe Close diagnostic.
+  The other 243 failures are omitted and remain unclassified.
+- **Join source audit:** `initialize` sets `initErr` for both permanent materialization/build-source failures and permanent right-side hash-key extraction failures. The terminal-result selection in `next` currently distinguishes only by `initErr != nil`, so both reported failures should take the operation-only replay branch. The observed failures show that this invariant is not holding at runtime; inspect the exact `terminalErr`, `initErr`, and `terminalResultErr` values across the automatic Close boundary before changing the branch. Do not weaken the assertions or merge probe Close into the stable operation channel.
+- **Fused Group/Filter/Project/Distinct audit:** the failing regression enters the `filterThenProjectDistinctTableIterator` fusion order. Its Next path has separate cleanup-only and transient-error exits, while `fail` can preserve a child's stable terminal operation cause. The current returned error has already lost the source read cause before reaching the public assertion. The next diagnostic must capture the value returned by the owned LocalGroup child Next, its stable-terminal accessor, pending-attempt diagnostic, completed-Close diagnostic, and the fused iterator's branch taken. Do not simply classify every retained-resource sentinel as permanent: genuine retryable cleanup-only EOF and resource handoffs must remain retryable.
+- **Scope:** no production or test source changed in this checkpoint. Keep regression tests in their existing module test files; do not create additional files.
+- **Progress:** 0/3 reported regressions verified fixed. All three remain open; 246 failures are not evidence of a pass or regression reduction. The report does confirm the first test does not double-call source Close during Next (1/1).
+- **Validation:** GitHub source/test/plan inspection only. This environment has no runnable local Go checkout, so no Go tests or gofmt are claimed. CI ignored.
+
+---
+
 # 2026-12-28 follow-up — P10-3956cp reconcile immutable Join replay on current main
 
 - [x] P10-3956cp-1 Reconcile the latest supplied 247-failure report with the current `main` source. Current observed HEAD: `b5bc0073475cbbb7255c6a126c907002c84cade2`; the production refinement `d349ed92d603c457fc7fdebb165ee8f9b41b74c0` is included.
