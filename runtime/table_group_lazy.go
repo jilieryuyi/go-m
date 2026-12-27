@@ -598,8 +598,8 @@ type localGroupStreamingIterator struct {
 	reservationReleaseEverFailed  bool
 	// reservationReleaseFailedDuringExplicitClose distinguishes a failed
 	// caller-owned Close refund from a refund failure first encountered while
-	// Next is publishing EOF. Only the former is replayed by a successful
-	// explicit Close retry; Next-owned recovery remains attempt-local.
+	// Next is publishing EOF. Both origins are retained for parent-cache
+	// reconciliation only; neither is replayed by a successful direct Close.
 	reservationReleaseFailedDuringExplicitClose bool
 	reservationRecoveryDiagnosticRequired bool
 	// Equality-only retries must not promote an unrelated recovered refund
@@ -1210,10 +1210,9 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 
 // recoveredReservationReleaseDiagnostic identifies a reservation failure
 // that has been repaired but remains useful to parent owners reconciling
-// cached Close history after detaching this child. Close may also replay its
-// stable classification after a failed caller-issued Close was later repaired;
-// Next-owned recovery remains parent-only unless an independent Equality
-// diagnostic requires the classification on direct Close.
+// cached Close history after detaching this child. The marker is never part
+// of a direct Close result: current cleanup results and historical parent
+// reconciliation diagnostics have separate ownership channels.
 var errLocalGroupReservationReleaseRecovered = fmt.Errorf(
 	"%w: %w",
 	ErrTableRetainedResourceCleanup,
