@@ -1,3 +1,11 @@
+# 2026-12-28 — P10-3971: recovered transient child errors must not poison EOF
+
+The 338-failure report's latest three tests converge on one Validator state bug: after a child Next returned a transient error and a later Next succeeded, lastInnerNextErr remained populated. EOF finalization then promoted that stale attempt error into the permanent terminal channel. validatingTableIterator.next now clears the immediate child-error snapshot after every successful child advance (row or EOF), while retaining it during the original failing call for precise terminal diagnostics.
+
+Added TestValidatingIteratorDoesNotPromoteRecoveredTransientNextErrorAtEOF in the existing runtime/table_iterator_test.go. The supplied TransformColumns and RemoveLastN tests remain the composed-path regressions. Commits: 1764d794d020a369edbd74a0d7c0fabafecc20c1 (source), 467ad80ae25cbd4e8614fd3aaeaa1fac7634cc01 (test).
+
+Go tests, gofmt, race, and vet have not been run in this GitHub editing session. The new regression and the three supplied failures must be rerun on exact main; no pass claimed. CI ignored.
+
 # 2026-12-28 — P10-3956co: stable Join replay identity
 
 A final consistency review found that rebuilding StreamJoin's terminal aggregate on each closed Next should still pass through the existing stable-result cache. It now replaces a stale Close-only snapshot when the terminal aggregate differs, then reuses the same cached error when later aggregates are equivalent. Commit: `5a4246fb95a7b91bec0f6ddffc22424e09fc2b02`.
