@@ -2268,21 +2268,6 @@ func (it *validatingTableIterator) finish(err error) error {
 	// while the current Next call is still unwinding.
 	it.closeAttemptedFromNext = true
 	closeErr := it.Close()
-	// When the child already attempted Close while Next was unwinding, its
-	// stable-terminal accessor can intentionally exclude that completed Close
-	// diagnostic. If this validator's own Close captured it and cleanup is no
-	// longer pending (the branch below), retain it as the terminal Next result
-	// so closed Next can replay it without a later explicit Close duplicating it.
-	if !cleanupOnly && it.terminalErr == nil && closeErr != nil {
-		it.terminalErr = closeErr
-	}
-	// The Next result below publishes both the terminal operation failure and
-	// the completed Close snapshot. Future explicit Close calls are cleanup
-	// retries only; keep terminalErr for closed-Next replay but exclude it from
-	// the completed-child history exposed to parents.
-	if !cleanupOnly && it.terminalErr != nil {
-		it.terminalErrReportedToClose = true
-	}
 	// Close consumes the marker at its entry, but this call is still part of
 	// Next's terminalization. Publish the attempt provenance after Close returns
 	// so an owning adapter does not issue a duplicate Close in the same demand.
@@ -2336,6 +2321,17 @@ func (it *validatingTableIterator) finish(err error) error {
 			diagnostic = tableIteratorDeferredCleanupError{}
 		}
 		return joinCleanupOnlyError{err: diagnostic}
+	}
+	// Only after proving cleanup is no longer pending may a completed Close
+	// diagnostic become the stable terminal result of this Next call. Pending
+	// cleanup remains retryable and must not be promoted into terminalErr.
+	if !cleanupOnly && it.terminalErr == nil && closeErr != nil {
+		it.terminalErr = closeErr
+	}
+	// Next has published the terminal result; closed Next may replay it, but
+	// completed-child history must not make a later explicit Close repeat it.
+	if !cleanupOnly && it.terminalErr != nil {
+		it.terminalErrReportedToClose = true
 	}
 	return closeErr
 }
