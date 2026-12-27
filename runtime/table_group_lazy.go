@@ -252,11 +252,17 @@ func (it *groupLazyIterator) Close() error {
 			// pending attempt may already have published a distinct error.
 			// Preserve concrete history before recording the final attempt;
 			// a synthetic nil-but-pending handoff is not a cleanup failure.
-			priorDiagnostic := removeTableIteratorCloseCause(
-				priorPendingChildErr, tableIteratorDeferredCleanupError{},
-			)
-			it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
-			it.closeErr = appendTableIteratorCloseError(it.closeErr, joinTableIteratorCloseErrors(childCloseErr, stateErr))
+			// Errors observed while the child explicitly remained pending are
+			// attempt-local. A clean retry resolves them; only preserve that
+			// history when the completing Close itself still reports a concrete
+			// diagnostic (for example, cleanup completed with an error).
+			if childCloseErr != nil || stateErr != nil {
+				priorDiagnostic := removeTableIteratorCloseCause(
+					priorPendingChildErr, tableIteratorDeferredCleanupError{},
+				)
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, joinTableIteratorCloseErrors(childCloseErr, stateErr))
+			}
 			it.pendingChildErr = nil
 			it.inner = nil
 		}
