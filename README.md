@@ -1,3 +1,4 @@
+- [P10-3950k — Classify terminal/completed-Close overlap and finish Group retry evidence](docs/DEVELOPMENT_PLAN.md)
 - [P10-3950e — Classify composed FillUp Close errors by completed-child provenance](docs/DEVELOPMENT_PLAN.md)
 - [P10-3944z — Prevent replay of a completed Next-published Close failure](docs/DEVELOPMENT_PLAN.md)
 - [P10-3944u — Reconcile fresh FillUp terminal replay and Group retry diagnostics](docs/DEVELOPMENT_PLAN.md)
