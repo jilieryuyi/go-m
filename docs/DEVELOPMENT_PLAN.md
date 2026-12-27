@@ -5357,3 +5357,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] After attribution, fix the owning lifecycle path and add a regression assertion in the existing same-module test file; then run focused tests and the runtime/full Go suites locally. CI remains ignored.
 - Progress: Join leak attribution instrumentation 3/4 (75%); the token is isolated by amount and identity, and the existing owner traversal rules out all currently snapshotted iterator tokens, but the allocation callsite has not yet been observed in a test run. Composition diagnosis remains blocked on the complete EOF trace.
 - Validation: GitHub main source and test diagnostics inspected; no local Go runner available in this session, so no gofmt or test pass is claimed.
+
+## 2026-12-27 — P10-3938 follow-up: extend allocation-site tracing to composition EOF
+
+- [x] Extended the existing `TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets` reservation lifecycle log to include each Reserve callsite, matching the Join comparer-failure diagnostic.
+- [x] Confirmed `streamJoinIterator.Close` explicitly attempts cleanup of its materialized-right, equality, fallback-key, output, published/returned-output, index, and match-tracking reservations; no production release change is justified until the orphan token's callsite identifies which owner is missing.
+- [x] Confirmed the custom `p8200JoinDistinctSource` in the failing test has no retained-byte reservation of its own; it is not itself the unexplained 128-byte token owner.
+- [ ] Run the updated Join and composition tests locally and capture complete callsite-bearing logs. For Join, resolve the 128-byte token to its allocation function and then trace its owner through the iterator graph. For composition, attribute each surviving token at EOF and distinguish the Expand table's intentionally retained schema charge from iterator temporaries.
+- [ ] Fix only the confirmed ownership path; keep regressions in the existing Join and composition test files. Run focused tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` locally; CI remains ignored.
+- Progress: diagnostic coverage 4/4 (100%); root-cause attribution and production fixes remain open pending execution of the instrumented tests. Composition callsite coverage is now aligned with Join.
+- Validation: inspected current main source and test ownership paths; no local Go/gofmt execution or pass claim.
