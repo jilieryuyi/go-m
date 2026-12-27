@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -23,6 +24,16 @@ var errTableDistinctComparerRetry = errors.New("Table.Distinct comparer callback
 
 var ErrTableMaterializationLimit = errors.New("table materialization limit exceeded")
 var ErrTableRetainedResourceCleanup = errors.New("table retained resource cleanup failed")
+
+// isTransientTableIteratorError preserves cancellation semantics after an
+// operator adds contextual information with fmt.Errorf("%w"). The general
+// transient classifier also handles runtime-specific retryable failures;
+// context cancellation/deadline must remain retryable through every wrapper.
+func isTransientTableIteratorError(err error) bool {
+	return isTransientEvaluationError(err) ||
+		errors.Is(err, context.Canceled) ||
+		errors.Is(err, context.DeadlineExceeded)
+}
 
 // TableRowIterator yields one record at a time. Each iterator is a single-consumer
 // object: callers must not invoke Next concurrently, or race Next against Close.
@@ -2938,7 +2949,7 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 				if errors.As(err, &cleanupOnlyErr) {
 					it.deferChildCloseAfterAttempt(err)
 				}
-				if errors.As(err, &cleanupOnlyErr) || isTransientEvaluationError(err) || tableIteratorHasRetryableNextError(it.inner) {
+				if errors.As(err, &cleanupOnlyErr) || isTransientTableIteratorError(err) || tableIteratorHasRetryableNextError(it.inner) {
 					if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
 						return Value{}, false, errors.Join(err, cacheErr)
 					}
