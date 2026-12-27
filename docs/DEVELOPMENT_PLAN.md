@@ -1,3 +1,11 @@
+### P10-3850 — Consume the LocalGroup handoff when fused retry advances after source Next failure (2026-12-27)
+
+- [x] Reconcile the latest local full-suite report (269 failing tests) with exact main at 657f6ea7df82501ee6738e88ec36cf382276133a; the recurring regression is TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure. The existing test already lives in runtime/table_group_filter_project_distinct_explicit_close_error_test.go; no new test file is needed.
+- [x] Trace the caller-Close sequence for a terminal source read error plus a retryable LocalGroup Close failure. The public validator first publishes the fused owner's Next-owned failure boundary. On the next explicit Close, it clears the fused one-shot marker and delegates to fused Close, but the LocalGroup closeAttemptedFromNext marker remains set. Fused Close therefore consumes another publication boundary rather than retrying the source Close.
+- [x] In the fused retry branch, when no nested validating iterator owns an independent boundary, consume the matching LocalGroup Next-close handoff before clearing generic descendant Close provenance and invoking the fused Close. This preserves nested-validator boundaries and lets the next explicit Close reach the actual retained source cleanup.
+- [ ] Run the existing source-Next-failure regression, the repeated-source-Close-after-EOF regression, the nested-validator EOF retry regression, adjacent P10-2323–P10-2327 cases, Runtime package tests, and go test ./... -json -timeout=300s locally. Ignore CI.
+- Progress: 3/4 checkpoints (75%). The state transition is corrected by source trace and the existing regression directly covers the retry contract; executable verification remains outstanding. No test pass is inferred.
+
 ### P10-3849 — Gate immediate fused retry on proven cleanup-only EOF (2026-12-27)
 
 - [x] Follow the first-Close state machine after tightening P10-3848: `fusedCleanupOnlyEOF` could be false for a source-read failure or nested validator, while `fusedEOFCleanupRetry` was still independently true from the broader handoff bit.

@@ -1,3 +1,13 @@
+## 2026-12-27 — P10-3850: Advance LocalGroup retry after fused source-Next failure
+
+- Latest user-supplied full local test report: 269 failing tests; the recurring retained failure is TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure. CI is ignored.
+- Reconciled the regression against exact main and the existing colocated coverage in runtime/table_group_filter_project_distinct_explicit_close_error_test.go.
+- Root cause: after the public validator surfaces the terminal source-Next failure's first cleanup diagnostic, the next explicit Close delegates to the fused owner. The fused retry path cleared its own skip marker but left LocalGroup's closeAttemptedFromNext marker set. Fused Close then consumed that LocalGroup publication boundary without issuing the intended retry against the source.
+- Updated runtime/table_iterator.go: when the fused retry has no nested validating child with an independent boundary, consume the LocalGroup handoff before clearing generic descendant Next-close provenance and delegating to fused Close. This keeps nested-validator boundaries intact while allowing the next caller Close to advance the retained LocalGroup source cleanup.
+- Tests remain in the existing Runtime test file; no new test file was added.
+- Validation: GitHub source inspection only. This environment has no local repository checkout/Go execution, so gofmt, focused tests, Runtime tests, go test ./..., race, and vet were not run. No pass is claimed. CI intentionally ignored.
+- P10-3850: 3/4 checkpoints (75%), pending exact-HEAD local execution of the focused and broader test gates. Whole-project estimate unchanged because this is a runtime lifecycle repair, not a new capability milestone.
+
 ## 2026-12-27 — P10-3830 follow-up: Publish missing fused cleanup boundaries
 
 - Nested cleanup-only EOF now treats a nested validator's retained `pendingChildErr` as sufficient evidence to publish the fused owner's one-shot handoff, even when the leaf has no detectable Close-attempt marker.

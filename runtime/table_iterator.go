@@ -2646,6 +2646,12 @@ func (it *validatingTableIterator) Close() error {
 		// handoff. Let the fused Close consume that boundary before an
 		// ancestor clears the nested validator's marker.
 		if tableIteratorNestedValidatingChild(it.inner) == nil {
+			// The fused owner is now advancing the retry after the public
+			// validator already published the source-Next failure boundary.
+			// Consume LocalGroup's matching Next-owned marker as part of this
+			// same retry; otherwise fused.Close would spend another caller
+			// boundary merely publishing that marker without reaching Source.Close.
+			consumeLocalGroupNextCloseHandoff(it.inner)
 			clearTableIteratorCloseAttemptedFromNext(it.inner)
 		}
 		it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
