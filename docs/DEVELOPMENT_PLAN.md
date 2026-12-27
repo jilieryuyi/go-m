@@ -1,3 +1,11 @@
+### P10-3859 — Preserve nil-but-pending nested EOF handoff without masking concrete Close errors (2026-12-27)
+
+- [x] Trace the pure nested EOF handoff through both fused Distinct orders and identify the nested Validator diagnostic shape: `ErrTableRetainedResourceCleanup` can represent a nil-but-pending Close result without using the dedicated deferred-marker type.
+- [x] Add a strict all-handoff classifier that accepts only the retained-resource sentinel and/or deferred marker across wrappers/joins; reject any mixed join containing a concrete Close failure.
+- [x] Update the fused Close nested-owner classification and add positive/negative unit coverage to the existing `runtime/table_iterator_test.go`; keep the integration regression in its existing file.
+- [ ] Run focused classifier, nested fused EOF, source-Next failure, EOF Close retry/repeated-failure, and non-EOF repeated-Close regressions on the exact commit.
+- [ ] Run gofmt, Runtime package tests, and full `go test ./... -json -timeout=300s`; ignore CI.
+- Progress: 4/5 checkpoints (80%). Implementation and colocated regression coverage are committed; formatting and runtime validation remain outstanding.
 ### P10-3858 — Separate synthetic nested EOF markers from concrete Close failures and reported Next diagnostics (2026-12-27)
 
 - [x] Reconcile the 268-failure report with the two contradictory contracts: `TestFusedDistinctEOFRetryReachesNestedValidatingSource` requires a pure synthetic nested deferred marker to retain a caller-visible boundary, while fused EOF source-Close failures must remain immediately retryable by the fused owner.
