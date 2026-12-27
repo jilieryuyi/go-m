@@ -993,6 +993,12 @@ func tableIteratorCleanupPendingSafely(iterator TableRowIterator) (pending bool,
 	if iterator == nil {
 		return false, nil
 	}
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			pending = true
+			err = fmt.Errorf("%w: %v", errTableIteratorCleanupStateProbePanicked, recovered)
+		}
+	}()
 	if cleanup, ok := iterator.(tableIteratorCleanupStateWithError); ok {
 		return cleanup.tableIteratorCleanupPendingWithError()
 	}
@@ -1002,12 +1008,6 @@ func tableIteratorCleanupPendingSafely(iterator TableRowIterator) (pending bool,
 		// retained so a later Close can retry it.
 		return true, nil
 	}
-	defer func() {
-		if recovered := recover(); recovered != nil {
-			pending = true
-			err = fmt.Errorf("%w: %v", errTableIteratorCleanupStateProbePanicked, recovered)
-		}
-	}()
 	return cleanup.tableIteratorCleanupPending(), nil
 }
 
