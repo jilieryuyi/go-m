@@ -3,9 +3,11 @@
 - [x] Record the latest local result: 266 failing tests. Visible failures are (1) source Next unexpectedly advances during repeated explicit Close after a successful row, (2) EOF Close retry returns the original P10-2325 cleanup error instead of completing, and (3) the second EOF Close does not reach source Close attempt #2.
 - [x] Re-read current-main ownership code and the three existing regressions. These symptoms distinguish the successful-row LocalGroup/fused handoff from cleanup-only EOF handoff; a shared broad marker-clearing rule risks fixing one while breaking the other.
 - [x] Add before/after Close state and source call-count logs to the existing test file for the P10-2324 repeated explicit Close case and the P10-2325/P10-2326 EOF retry cases. Commit: `176a14a7c612099aa1fd8eb1f1aa5d3bb9e1b471`.
+- [x] Include the complete iterator state in the relevant source Next/Close call-count failure messages, so the state remains visible even when the test runner retains only the failure line. Commit: `d693ce5364960e9d17dfc14a235c7c5c29912514`.
+- [x] Re-read current `main`'s LocalGroup Close and both fused Distinct Close implementations. Their retry branches deliberately differ for successful-row LocalGroup handoff versus cleanup-only EOF; no safe production change can be inferred from the abbreviated summary alone.
 - [ ] Run those three focused tests on the checkout containing the diagnostic commit and provide the verbose state dumps. Identify which owner consumes each caller boundary and whether the unexpected Next call occurs inside LocalGroup retry or a descendant iterator.
 - [ ] Make the narrow ownership correction, then run the source-Next-failure and fused nested EOF regressions, all three tests above, adjacent LocalGroup/fused Distinct cleanup tests, gofmt, Runtime tests, and full local `go test ./... -json -timeout=300s`. Ignore CI.
-- Progress: 3/5 checkpoints (60%). Diagnostics are committed; no production fix or test pass is claimed.
+- Progress: 4/6 checkpoints (67%). Diagnostics and current-main ownership review are committed; no production fix or test pass is claimed.
 
 ### ### P10-3827 — Preserve cleanup-only handoffs across fused and outer validators (2026-12-27)
 
