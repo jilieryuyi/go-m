@@ -1,3 +1,16 @@
+### 2026-12-28 follow-up — Record conversion and delayed-buffer failure regressions
+
+- [x] **P10-3951a / Reconcile Record.ToTable's pre-allocation budget boundary.** The existing iterator reserved 176 bytes for a row, while the new regression establishes a 352-byte retained row boundary. A 351-byte context therefore incorrectly passed. Increased the atomic reservation to 352 bytes before forcing the source field; kept the regression in the existing `runtime/stdlib_record_test.go`.
+- [ ] **P10-3951b / Verify Record.ToTable's exact and one-byte-short boundaries locally.** Run `TestRecordToTableChargesRowRecordBeforeAllocation` and the related lazy-field reservation tests. Require 351 bytes to fail without advancing/evaluating the field and 352 bytes to succeed.
+- [ ] **P10-3951c / Preserve missing-vs-explicit-null information in Record.FromTable.** Current iterator normalization may synthesize absent schema columns as null before `recordFromTable` inspects the row. Trace the raw-row/normalization boundary and implement missing-column rejection without rejecting an explicitly present null Value. Keep regression coverage in `runtime/stdlib_record_test.go`.
+- [ ] **P10-3951d / Trace delayed materialization read/close error propagation.** Follow the source read error through the validating iterator, `materializeWithReservationAndStats` deferred Close, and delayed-buffer permanent-error cache. Preserve both independent errors across all three repeated reads; keep tests in `runtime/stdlib_table_buffer_delayed_test.go`.
+- [ ] **P10-3951e / Run focused and broad local validation.** Run the three reported tests plus related Record/Table.Buffer tests, then `go test ./runtime` and `go test ./... -json -timeout=300s`. CI results ignored.
+- **Commit:** ToTable complete-row reservation `1e989fa1984a86992c9ea21880e6fc8bc66ab4f6`.
+- **Progress:** ToTable source correction 1/2 (50%); FromTable root cause/fix 0/1; delayed-buffer root cause/fix 0/1; focused and broad local validation 0/1. Overall: 1/5 checkpoints (20%).
+- **Validation:** GitHub source update committed directly to `main`. This session has no local checkout/runtime to run Go, gofmt, or tests; no pass is claimed. User's latest supplied full-suite run has 133 failures and timed out. CI ignored.
+
+---
+
 ### 2026-12-28 follow-up — recognize contextual wrappers around completed FillUp Close
 
 - [x] **P10-3950s / Identify why the prior equality check missed FillUp.** The child's completed channel contains the source Close error, while the Next result may carry a contextual `Table.FillUp iterator close` wrapper. Exact cause-set equality is too strict for this single-cause context wrapper and leaves the same completed Close in the public validator's `closeErr`.
