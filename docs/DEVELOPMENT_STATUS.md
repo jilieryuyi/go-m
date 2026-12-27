@@ -1949,5 +1949,5 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 
 - Focused user-provided trace isolated the loss: Next returned the source-read failure plus a generic pending marker, while the actual LocalGroup source-Close diagnostic remained in `completedChildCloseErr`.
 - Updated `filterThenProjectDistinctTableIterator.fail` to carry LocalGroup's independently completed child/equality Close diagnostics through the fused pending-close handoff discovered behind deferred wrappers. It deliberately does not copy the joined LocalGroup terminal aggregate, which contains the source-read failure already published by Next.
-- Production commit: `a8fcff19cefe3f8ad245a8006cfb9c5a1a9cd689`.
+- Effective production correction (targeted `filterThenProjectDistinctTableIterator.fail`): `00a22a5d4330ffe9935a5ae421808e2ba5cd651b`.
 - Focused and full local tests still need execution; no pass is claimed. CI results ignored. P10-2327 remains behaviorally unaccepted pending the exact 1/2 source-call and explicit Close retry assertions.
