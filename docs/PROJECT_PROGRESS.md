@@ -1,3 +1,15 @@
+## 2026-12-28 — P10-3956cg: ordinary Filter EOF and Join diagnostic handoff
+
+- Corrected the ownership-path diagnosis: `TestValidatingIteratorOwnedEOFDefersCompletedFilterCloseToOwner` exercises ordinary `filterTableIterator.next(..., ownSource=true)`, not the similarly shaped fused Filter branch. Ordinary Filter now defers the completed child Close diagnostic to its semantic owner while retaining it for the parent's explicit Close. Commit: `1156c7e751447e3aad7b09c8de65a45da620f819`.
+- Restored the unrelated fused Filter branch to its prior behavior; this correction is deliberately scoped. Commit: `2ad857d002e5cf24b550bf36fea81342abd3bd54`.
+- Separated StreamJoin's stable probe/read terminal cause from its completed `closeErr` history. This prevents a validating parent from subtracting the independent cleanup diagnostic when it removes the already-reported read cause. Commit: `948557a1b19e5115d5d8618c6e6265678e9bc2ff`.
+- Reconfirmed the ordinary Filter path in source and corrected the prior progress diagnosis. Commit: `7560483331ebdc9b44f8bdd9915207de075ba2da`.
+- The user's 245-failure output names three focused cases but omits the exact tested `HEAD`. Latest GitHub `main` observed here is `7560483331ebdc9b44f8bdd9915207de075ba2da`; therefore the output cannot yet tell whether it includes these fixes.
+- **Next:** rerun the three focused tests on that exact revision. In particular, if `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` still observes source Close=2 immediately after Next, inspect the fused Distinct -> LocalGroup close-attempt handoff; do not loosen the exact 1/1 assertion. If all focused tests pass, run `go test ./runtime`, then `go test ./... -json -timeout=300s`.
+- **Progress:** P10-3956cg 4/6 (67%); source changes and diagnosis correction complete, focused/full local validation pending. No Go test or gofmt execution is available in this GitHub editing session; no pass claimed. CI ignored.
+
+---
+
 ## 2026-12-28 — P10-39440–39443: close the full stale-EOF cleanup scope
 
 - Revisited the three reported failures, which shared the exact contradictory snapshot: `outerState="nested EOF"` together with `nestedState="nested row accepted"`, while the retained outer value was Null.
