@@ -1,3 +1,15 @@
+### 2026-12-28 follow-up — lazy NestedJoin payloads and stable StreamJoin replay
+
+- [x] **P10-3953o / Preserve lazy non-key right payloads in NestedJoin.** Build the right-side snapshot through a shallow validation schema that retains key types but defers non-key type validation. Sparse optional restoration and adopted-row payload accounting now inspect lazy field-vector metadata without forcing payload thunks; the published nested table retains the original complete right schema.
+- [x] **P10-3953p / Normalize the StreamJoin closed-result cache after terminal cleanup.** The terminal Next boundary now replaces any pre-normalized Close snapshot with the conservative single-underlying-cause result, so repeated Next calls can replay the exact factory error object while independent cleanup failures remain joined.
+- [x] **P10-3953q / Align adopted-table schema accounting with regular construction.** Adopted nested tables retain the same schema-lookup reservation charge as regular normalized tables, fixing the 64-byte per-table accounting discrepancy in the invocation-local NestedJoin output check.
+- [ ] **P10-3953r / Focused verification.** Run `TestStreamJoinInitializationErrorIsStable`, `TestNestedJoinReleasesInvocationLocalIndexAfterSuccess`, `TestNestedJoinThenExpandPreservesLazyRightPayload`, and `TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes`.
+- [ ] **P10-3953s / Broad local validation.** Run `go test ./runtime` and `go test ./... -json -timeout=300s`; ignore CI.
+- **Commits:** Lazy NestedJoin payload preservation `987e2f354e6472830a949ad294d8346daed50591`; StreamJoin terminal cache normalization `6d22a676d09fba246674ca1f0357fa4c52acc44e`; adopted-table accounting parity and normalized replay cache `pending`.
+- **Validation:** Changes committed to `main`; no local checkout is mounted in this session, so tests and gofmt have not been run. No pass is claimed. The supplied 256-failure report predates this change set. CI ignored.
+
+---
+
 ### 2026-12-28 follow-up — preserve original Join causes and NestedJoin source schema
 
 - [x] **P10-3953l / Keep LocalGroup's operation and child Close channels separate when Next already joined them.** A child's completed-Close accessor can intentionally suppress a diagnostic after that child has marked its terminal aggregate as reported. LocalGroup now derives the independent Close remainder directly from the exact operation error by subtracting the child's stable terminal cause, then retains that remainder in its own completed cleanup history before detaching the child.
