@@ -593,6 +593,11 @@ type localGroupStreamingIterator struct {
 	reservationReleaseErr error
 	reservationReleaseHistoryErr error
 	reservationReleaseEverFailed  bool
+	// reservationReleaseFailedDuringExplicitClose distinguishes a failed
+	// caller-owned Close refund from a refund failure first encountered while
+	// Next is publishing EOF. Only the former is replayed by a successful
+	// explicit Close retry; Next-owned recovery remains attempt-local.
+	reservationReleaseFailedDuringExplicitClose bool
 	reservationRecoveryDiagnosticRequired bool
 	// Equality-only retries must not promote an unrelated recovered refund
 	// into the generic LocalGroup close diagnostic. The reservation-specific
@@ -1405,6 +1410,10 @@ func (it *localGroupStreamingIterator) Close() error {
 			// suppress this recovered reservation error once this iterator
 			// proves that all cleanup ownership has been released.
 			it.reservationReleaseEverFailed = true
+			if !wasCloseCallFromNext {
+				it.reservationReleaseFailedDuringExplicitClose = true
+				it.reservationRecoveryDiagnosticRequired = true
+			}
 			it.reservationReleaseHistoryErr = appendTableIteratorCloseError(it.reservationReleaseHistoryErr, reservationCleanupErr)
 		}
 	}
@@ -1517,7 +1526,8 @@ func (it *localGroupStreamingIterator) Close() error {
 	// retain the public cleanup classification alongside that diagnostic;
 	// reservation-only recovery must still return nil.
 	var recoveredReservationErr error
-	if it.completedEqualityCloseDiagnostic && it.reservationRecoveryDiagnosticRequired {
+	if it.reservationRecoveryDiagnosticRequired &&
+		(it.completedEqualityCloseDiagnostic || it.reservationReleaseFailedDuringExplicitClose) {
 		recoveredReservationErr = it.recoveredReservationReleaseDiagnostic()
 	}
 	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr, recoveredReservationErr)
