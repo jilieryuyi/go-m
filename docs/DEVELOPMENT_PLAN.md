@@ -5448,3 +5448,15 @@ P10-3888 one-shot reporting refinement:
 - [ ] Trace the actual remaining token to its owner transition and implement only that narrow fix; preserve retry semantics and avoid duplicate refund.
 - [ ] Run focused tests followed by formatting, full unit tests, race, and vet when a local Go environment is available. CI remains excluded from acceptance decisions by user instruction.
 - P10-3938 remains 7/8 (88%); diagnostics have improved, but the remaining charge is not yet attributed to a concrete owner and no production fix is accepted.
+
+
+## 2026-12-27 — P10-3938 regression batch: independent refunds and cleanup retry diagnostics
+
+- [x] Reproduced the reported failure shape in source: validating Close aggregated the child published-row release error without its ownership-step context, while the pending normalized-row token refund was independently attempted.
+- [x] Updated validating Close to label the child published-row refund as `Table iterator published row release`, preserving `errors.Is` and allowing the test to distinguish both independent cleanup obligations.
+- [x] Corrected LocalGroup's composed-child completion reconciliation: when a retry proves cleanup complete, remove the prior attempt-only snapshot from the descendant's completed diagnostic view as well as the parent cache. This prevents a transient cleanup-state probe panic/previous attempt from being promoted as durable history while retaining the completing attempt's diagnostic.
+- [ ] Re-run `TestValidatingIteratorClosePreservesIndependentRowReleaseErrors`, `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`, and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` on the updated HEAD. In particular, verify the completed leaf Close diagnostic remains visible after reservation refunds recover.
+- [ ] If the third regression still returns nil, trace the leaf Close error through the nested Validator → StreamJoin → Distinct → LocalGroup completed-diagnostic channels; do not weaken stable diagnostic retention globally.
+- [ ] Run gofmt and focused/full Go tests locally when an execution environment is available. CI ignored as requested.
+- P10-3938 remains 7/8 (88%). This batch makes two targeted cleanup-diagnostic corrections; it is not accepted until all three reported regressions and full local validation pass.
+- Validation in this turn: source-level inspection only; no Go tests or gofmt executed.
