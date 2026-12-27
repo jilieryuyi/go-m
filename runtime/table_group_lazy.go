@@ -2111,21 +2111,19 @@ func (it *localGroupStreamingIterator) Close() error {
 					// attempt history remains durable. A completed child diagnostic
 					// is retained even when Close also replays a terminal read cause.
 					if priorPendingChildErr != nil {
-						// The prior handoff may contain a completed leaf Close
-						// diagnostic alongside retryable reservation cleanup. Keep
-						// the durable portion even when this retry itself succeeds;
-						// a successful refund must not erase the original source error.
 						priorRetryDiagnostic := priorPendingChildErr
-						if !childOwnsRetryHistoryAtClose &&
-							tableIteratorHasComposedCloseDiagnostics(it.inner) {
-							// A composed child owns its attempt/completed split, so
-							// remove only the attempt snapshot it did not promote.
-							// A direct leaf has no such history channel: if its
-							// completing Close also fails, the prior concrete error
-							// is independent history and must be retained.
-							priorRetryDiagnostic = removeTableIteratorRetryAttemptCause(
-								priorRetryDiagnostic, priorPendingAttemptDiagnostic,
-							)
+						if tableIteratorHasComposedCloseDiagnostics(it.inner) {
+							// A composed child exposes completed diagnostics through
+							// its completed-history channel, which was snapshotted
+							// before this retry. The residual parent handoff is not
+							// another completed channel: it can contain only a
+							// retryable child-Close error when the child's own
+							// attempt accessor has already normalized/detached that
+							// error. Promoting that residual makes a successful retry
+							// replay "cleanup remains pending" forever. Preserve the
+							// independent completed leaf history from
+							// priorCompletedChildDiagnostic above instead.
+							priorRetryDiagnostic = nil
 						}
 						priorRetryDiagnostic = removeTableIteratorCloseCause(
 							priorRetryDiagnostic, tableIteratorDeferredCleanupError{},
