@@ -456,6 +456,16 @@ func TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes(t *testing.
 	if nestedValue.Kind() != KindTable || nestedValue.table == nil {
 		t.Fatalf("NestedJoin matches value kind=%v; want table", nestedValue.Kind())
 	}
+	// NestedJoin has already validated the right-side source rows. Preserve
+	// omitted optional/non-nullable fields as absence in the nested table;
+	// eagerly normalizing them to explicit NULL would make its next iterator
+	// reject that NULL against the non-nullable field type.
+	if len(nestedValue.table.rows) != 1 {
+		t.Fatalf("NestedJoin matches rows=%d, want one row", len(nestedValue.table.rows))
+	}
+	if _, found := nestedValue.table.rows[0].Field("optionalText"); found {
+		t.Fatalf("NestedJoin materialized omitted optionalText as a present field: %s", nestedValue.table.rows[0].String())
+	}
 	matches, typeErr := valueMatchesType(nestedValue, *joinedColumns[1].Type, NewEvaluationContext())
 	if typeErr != nil {
 		t.Fatalf("NestedJoin matches declared-type check: %v; nested columns=%+v", typeErr, nestedValue.table.Columns())
