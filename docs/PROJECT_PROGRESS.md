@@ -5337,3 +5337,8 @@ The reservation Release log is now emitted before the failing budget assertion (
 ## 2026-12-27 — stale P10-3938 test output
 
 The latest pasted failure output does not contain the diagnostics already present on main: Join output lacks both `indexToken` and the pre-assertion Release-event log; composition owner tracing still labels `*sliceTableIterator` as untracked, although main has an explicit leaf case. Verified main head: `9bfe34e73a11bbedd5e95644e49a0aaa56b80ae1`. Therefore this run cannot establish whether the 128-byte token was released or explain the 1312-byte EOF residue. Next: sync local checkout to that exact main head and rerun the two focused regressions. No production change or test pass claimed; CI ignored. Plan note: `f04d87e12404a997012c08c04951f9d90d6173a8`.
+
+
+## 2026-12-27 — P10-3938 composition trace
+
+The existing Expand -> Unpivot -> Combine EOF regression now logs retained-byte Release events and exact reservation token identities in owner snapshots. This should distinguish tokens that were successfully refunded from reservations left outside the visible iterator tree. Diagnostic commit: `5cae8f95b3f07e854a64b10dbf99ce99c02992f6`. Awaiting focused local run on synchronized main; no production change or test pass claimed; CI ignored.
