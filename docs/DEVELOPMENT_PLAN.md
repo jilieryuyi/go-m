@@ -1,3 +1,11 @@
+# 2026-12-28 follow-up — reconcile unchanged materialization diagnostic
+
+- [x] **P10-3940y / Compare the latest local error text with current-main diagnostics** — Current `main` is `e914e3df3914ba9309487b4f152127ea79bfd042`; `runtime/value.go` contains both the lazy-field wrapper (`record field %q`) and pre-thunk boundary wrappers (`record field materialization context`, `embedded document exports`, and `cannot materialize record fields from value kind %d`). The latest supplied output still renders only `Table.ExpandTableColumn outer row fields: M value type mismatch`, with none of those inner messages.
+- [ ] **P10-3940z / Verify the exact local checkout before changing runtime code** — Obtain `git rev-parse HEAD` from the machine that ran the tests. If it differs from current `main`, synchronize and rerun. If it matches, capture the complete output and inspect the exact compiled source/call path; do not add another speculative wrapper or alter type semantics.
+- **Current main:** `e914e3df3914ba9309487b4f152127ea79bfd042`.
+- **CI ignored; no local test pass claimed.**
+
+---
 # 2026-12-28 follow-up — distinguish outer-row kind from lazy-field failure
 
 - [x] **P10-3940v / Inspect the lazy-field diagnostic boundary** — The new `record field %q` wrapper did not appear in the reported failure. That means the error is occurring before a lazy thunk is forced (or while checking the evaluation context), not in a particular field thunk.
