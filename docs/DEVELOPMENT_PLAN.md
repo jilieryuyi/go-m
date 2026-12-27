@@ -1,3 +1,15 @@
+#### P10-3956f3 — preserve pending LocalGroup handoffs without completed-close suppression
+
+- [x] **Follow-up review:** the generic completed-close branch also set `completedCloseOnlyReportedToClose` when a LocalGroup handoff existed but was still pending. That incorrectly classified a retryable handoff as a consumed completed event.
+- [x] **Production fix:** only classify a LocalGroup diagnostic as replayable when cleanup is settled; when its handoff is pending, leave both completed-history flags clear so the explicit Close path can advance the retry.
+- [x] **Regression assertion:** the existing P10-2327 test now checks both `localGroupCloseHistoryMustReplay` and `completedCloseOnlyReportedToClose` remain false immediately after Next.
+- [ ] **Validation:** focused P10-2327, LocalGroup EOF replay/retry, StreamJoin EOF replay/retry, then runtime/full suite.
+- **Progress:** implementation 2/3 (67%); validation pending.
+- **Production commit:** `5d3fdb19917d1db7e59a2b0e130436a58cddfdf4`.
+- **Validation:** no local Go test runner is available in this session; no test or gofmt pass is claimed. CI ignored.
+
+---
+
 #### P10-3956f2 — prevent Next from promoting pending LocalGroup cleanup into replay history
 
 - **New root cause:** the P10-2327 trace can set `localGroupCloseHistoryMustReplay` inside `validatingTableIterator.finish` before the first explicit Close. The prior Close-time pending-state guard was therefore too late: `finish` classified a cached completed-diagnostic snapshot without checking whether its owner still had pending cleanup.
