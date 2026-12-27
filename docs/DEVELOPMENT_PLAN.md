@@ -4613,3 +4613,16 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run adjacent Join/Distinct/Group cleanup retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore all CI results.
 - Progress: 3/5 checkpoints (60%); implementation committed, local formatting and test execution pending. Do not claim test success until local output is supplied.
 - Implementation commits: `438f3c7be6ae038e39582690a358a730a2a92e1e`, `23f97504c8a2e7a509072fafe72b0bc62d4d2f5c`.
+
+
+### P10-3910 — Make descendant Next-close handoff one-shot in LocalGroup (2026-12-27)
+
+- [x] Re-read the latest local report: 293 failing tests; the retained regressions show repeated synthetic `Join-Distinct-Group leaf cleanup pending`, stale schema/published-row refund diagnostics, and duplicate cleanup-state probe panic after a supposed retry.
+- [x] Trace `localGroupStreamingIterator.Close`: `preserveDescendantNextClose` was recomputed from the descendant marker on every caller Close. The first explicit Close published the descendant's Next-owned attempt, but the marker remained armed, so the next explicit Close published the same handoff again instead of clearing provenance and reaching the retained leaf.
+- [x] Add `descendantNextCloseHandoffPublished` to make that publication one-shot. Once the handoff has been exposed, the next and subsequent explicit Close calls advance the full descendant chain; reset the marker when the child detaches.
+- [x] Keep all regressions in the existing Join/Distinct/Group lifecycle test files; no new test file and no assertion weakening.
+- [ ] Run `gofmt` and the three reported focused regressions against exact main.
+- [ ] Run adjacent Join/Distinct/Group retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 4/6 checkpoints (67%); state-machine fix committed, local formatting and test verification pending. No test pass claimed.
+- Implementation commit: `74b853a38c6df1aa1365407a4ae45847aca1a47c`.
+- Prior diagnostic-owner classifier commits retained: `438f3c7be6ae038e39582690a358a730a2a92e1e`, `23f97504c8a2e7a509072fafe72b0bc62d4d2f5c`.
