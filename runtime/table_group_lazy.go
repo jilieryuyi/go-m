@@ -1578,8 +1578,13 @@ func (it *localGroupStreamingIterator) Close() error {
 		it.groupBoundary = false
 		it.aggregationSubtable = nil
 		it.aggregationFields = nil
-		// Preserve the completed aggregation cursor for observers of the
-		// terminal checkpoint. A subsequent group resets it in activateCandidate.
+		// Explicit Close abandons an unfinished iterator checkpoint and must
+		// release its cursor state. Automatic EOF Close preserves the published
+		// final-group cursor so the completed result remains observable.
+		if !it.done {
+			it.aggregationIndex = 0
+			it.completedAggregationIndex = 0
+		}
 		it.pendingAggregationValue = Value{}
 		it.hasPendingAggregationValue = false
 		it.completedResult = Value{}
