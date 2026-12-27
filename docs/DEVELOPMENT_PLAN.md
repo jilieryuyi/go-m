@@ -1661,3 +1661,13 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [x] Extended the existing transparent-wrapper regression in `runtime/table_iterator_test.go` to require both wrapper-owned and nested Validator diagnostics.
 - [ ] Run gofmt, the focused diagnostic and fused cleanup retry tests, then Runtime and full repository tests on the exact commit. Ignore CI.
 - Progress: 4/5 checkpoints (80%); implementation is committed, runtime verification remains outstanding.
+
+
+
+### P10-3865 follow-up — Reject stale local regression output before changing production code (2026-12-27)
+
+- [x] Compared the supplied failure sites with the exact current `main` test sources. `TestGroupCloseRetriesNestedEqualityAndGroupReservationIndependently` now allocates its Equality ledger with a 1024-byte limit (the reported run still uses 256); `TestGroupLocalCompletedGroupRefundFailureSurfacesOnNext` now asserts `terminalReservationErr` (the reported run still asserts `terminalErr`). These two failures therefore come from a checkout older than the already committed fixes.
+- [x] Re-fetched both fused Filter/Project/Distinct `fail` implementations and their `Close` paths. Current `main` classifies LocalGroup Next-owned Close errors by Close-attempt provenance, preserves the child's pending-close diagnostic across the first caller Close boundary, and filters only the stable terminal operation cause.
+- [ ] Synchronize the local checkout to `origin/main` and record `git rev-parse HEAD`; verify it includes `94741de7c223af76447af84b4f7ab585de052cff` or a descendant before rerunning the three reported tests.
+- [ ] If `TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure` still fails on synchronized main, capture the current source/iterator state at the LocalGroup handoff and patch only the reproduced missing diagnostic path. Then run focused cleanup regressions, gofmt, Runtime tests, and the full local suite. Ignore CI.
+- Progress: 2/4 checkpoints (50%). Main-source reconciliation proves the first two diagnostics are stale; the third has not been reproduced against current main. No new production change or test pass is claimed.
