@@ -3578,6 +3578,19 @@ func (it *validatingTableIterator) Close() error {
 		// would otherwise discard Window/Filter/Project source CloseError.
 		it.pendingChildErr = closeTableIteratorOnceAttemptWithNestedStats(&it.inner, &it.closeErr)
 	}
+	// A child can finish an independent leaf Close while retaining a
+	// sibling reservation refund. Capture the post-attempt completed channel
+	// before a later retry detaches that child; the live pending-attempt
+	// channel is excluded by the accessor and must not become durable history.
+	if it.inner != nil {
+		completedAfterClose := tableIteratorCompletedCloseDiagnostic(it.inner)
+		completedAfterClose = removeTableIteratorRetryAttemptCause(
+			completedAfterClose,
+			tableIteratorPendingCloseAttemptDiagnostic(it.inner),
+		)
+		completedAfterClose = removeTableIteratorCleanupStateProbeError(completedAfterClose)
+		it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAfterClose)
+	}
 	// A deferred Next-triggered cleanup marker is attempt-local. Once the
 	// child has relinquished its ownership chain, any completed Close
 	// diagnostic is already retained in closeErr/terminalErr; keeping the
