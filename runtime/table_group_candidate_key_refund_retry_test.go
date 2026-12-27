@@ -199,17 +199,14 @@ func TestLocalGroupSourceRowRefundFailureRetriesBeforeCandidateAdvance(t *testin
 		t.Fatal("child did not retain its published owned-row reservation")
 	}
 	publishedBytes := child.publishedRowReservation.Bytes()
-	// EvaluationContext exposes an aggregate byte ledger, not per-token
-	// balances. Remove the complete currently charged balance so unrelated
-	// schema-index reservations cannot mask the published-row refund failure.
-	// Restore this exact balance after asserting that the token stayed attached.
-	balanceBeforeRefund := ctx.BytesConsumed()
-	if balanceBeforeRefund <= groupReservation.Bytes() {
-		t.Fatalf("unexpected aggregate balance=%d, Group checkpoint=%d", balanceBeforeRefund, groupReservation.Bytes())
-	}
-	if !ctx.releaseBytes(balanceBeforeRefund) {
-		t.Fatal("failed to inject child published-row ledger mismatch")
-	}
+	// Redirect only the child's published-row token to an empty ledger.
+	// This deterministically makes that token's Release fail without relying
+	// on aggregate context accounting or allowing Group's own checkpoint charge
+	// to mask the injected deficit.
+	emptyContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	child.publishedRowReservation.mu.Lock()
+	child.publishedRowReservation.context = emptyContext
+	child.publishedRowReservation.mu.Unlock()
 
 	firstErr := group.chargeCandidate(ctx)
 	if firstErr == nil || !errors.Is(firstErr, ErrTableRetainedResourceCleanup) {
@@ -223,9 +220,9 @@ func TestLocalGroupSourceRowRefundFailureRetriesBeforeCandidateAdvance(t *testin
 		t.Fatalf("source reads after failed child-row refund=%d, want 1", source.nextCalls)
 	}
 
-	if err := ctx.consumeBytes(balanceBeforeRefund); err != nil {
-		t.Fatalf("repair child ledger: %v", err)
-	}
+	child.publishedRowReservation.mu.Lock()
+	child.publishedRowReservation.context = ctx
+	child.publishedRowReservation.mu.Unlock()
 	if err := group.chargeCandidate(ctx); err != nil {
 		t.Fatalf("retry chargeCandidate after ledger repair: %v", err)
 	}
