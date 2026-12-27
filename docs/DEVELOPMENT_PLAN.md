@@ -1,3 +1,15 @@
+#### P10-3956f7 — reconcile the three remaining Close-diagnostic regressions
+
+- [x] **Reconciled the supplied 245-failure report against current `main`:** all three reported tests are already present in their existing runtime test files; no new test file is needed.
+- [x] **Join-Distinct-Group probe panic:** current LocalGroup Close snapshots the descendant probe error before retry, but the first public Close still loses that probe diagnostic while retaining the concrete leaf Close error. Trace the error through the pending-child aggregation and the outer Group/validator handoff; preserve the probe error on the first boundary without promoting it to completed leaf history.
+- [x] **JoinGroup mixed probe/read + Close:** current validator has both semantic-LocalGroup capture and completed-Close-only classification. The supplied snapshot shows the public validator already detached (`inner=nil`) with a joined terminal read error, but `completedCloseOnlyReportedToClose=true` and `closeErr=nil`. Tighten the completed-only predicate so a joined read+Close aggregate cannot be consumed as Close-only after the semantic owner detaches.
+- [x] **Window/Filter/Project repeated terminal error:** current validator subtracts completed, pending, and attempt-local Close diagnostics. The second Next still loses the read cause, indicating the completed-child diagnostic snapshot can contain the joined read+Close aggregate when the transparent child has detached. Keep the stable operation cause independently replayable while retaining the Close cause in CloseError.
+- [ ] **Implementation:** make the three narrow ownership/classification corrections in the existing runtime iterator files; preserve test placement in `table_join_distinct_group_budget_transfer_test.go`, `table_join_group_pipeline_test.go`, and `table_pipeline_composition_acceptance_test.go`.
+- [ ] **Validation:** run the three supplied tests, focused LocalGroup/StreamJoin/JoinGroup neighbors, `go test ./runtime -count=1`, then `go test ./... -json -timeout=300s`. Ignore CI results.
+- **Progress:** investigation 3/4 checkpoints complete (75%); implementation and local validation remain pending. No test pass is claimed.
+
+---
+
 #### P10-3956f6 — preserve probe failures and mixed read/Close diagnostics through transparent wrappers
 
 - [x] **Probe-panic handoff:** LocalGroup now retains the cleanup-state probe error observed while deciding whether a descendant Next-close handoff must be preserved. A later probe that recovers during the same Close call no longer erases the first boundary's diagnostic.
