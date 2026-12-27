@@ -1110,7 +1110,7 @@ func TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures
 	}
 	_, ok, finalErr := iterator.Next(NewEvaluationContext())
 	if ok || finalErr != nil {
-		t.Fatalf("terminal Next=(ok=%t, err=%v), want clean EOF after both cleanup owners recover", ok, finalErr)
+		t.Fatalf("terminal Next=(ok=%t, err=%v), want clean EOF after both cleanup owners recover; reservation=%p tokenContext=%p tokenBytes=%d ownerBytes=%d terminalReservationErr=%v fromGroup=%t fromFinalGroup=%t releaseErr=%v releaseHistory=%v groupHistoryRequired=%t recoveryRequired=%t sourceHistoryRequired=%t releaseEverFailed=%t closedResultErr=%v innerAttached=%t pendingChildErr=%v closeErr=%v", ok, finalErr, iterator.retainedReservation, reservation.Context(), reservation.Bytes(), owner.BytesConsumed(), iterator.terminalReservationErr, iterator.terminalReservationErrFromGroupCompletion, iterator.terminalReservationErrFromFinalGroupCompletion, iterator.reservationReleaseErr, iterator.reservationReleaseHistoryErr, iterator.reservationGroupCompletionHistoryRequired, iterator.reservationRecoveryDiagnosticRequired, iterator.reservationSourceCloseHistoryRequired, iterator.reservationReleaseEverFailed, iterator.closedResultErr, iterator.inner != nil, iterator.pendingChildErr, iterator.closeErr)
 	}
 }
 
