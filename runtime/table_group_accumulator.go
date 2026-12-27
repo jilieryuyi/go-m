@@ -605,7 +605,7 @@ func addIncrementalGroupReservationBytes(left, right int64) (int64, error) {
 
 func reserveIncrementalGroupWorkingSet(workingSet *tableWorkingSet, stats *TableExecutionStats, groupBytes, indexBytes, accumulatorBytes, reportedAccumulatorBytes int64) error {
 	if groupBytes < 0 || indexBytes < 0 || accumulatorBytes < 0 || reportedAccumulatorBytes < 0 || reportedAccumulatorBytes > accumulatorBytes {
-		return fmt.Errorf("negative incremental group reservation: group=%d index=%d accumulator=%d", groupBytes, indexBytes, accumulatorBytes)
+		return fmt.Errorf("invalid incremental group reservation metrics: group=%d index=%d accumulator=%d reported-accumulator=%d", groupBytes, indexBytes, accumulatorBytes, reportedAccumulatorBytes)
 	}
 	maxInt64 := int64(^uint64(0) >> 1)
 	if groupBytes > maxInt64-indexBytes || groupBytes+indexBytes > maxInt64-accumulatorBytes {
