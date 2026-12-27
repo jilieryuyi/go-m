@@ -5518,3 +5518,16 @@ P10-3888 one-shot reporting refinement:
 - P10-3938 remains 7/8 (88%) until execution-based acceptance.
 - Implementation commits: `e9cfb02bb8c873ef408bb1ebe27a0aec1d7037cd`, `bd2531696ef8431c14a02b3247e5d515c1e446f7`.
 - Validation: source inspection only. Local Go binary exists, but no checkout is mounted and cloning failed because github.com DNS resolution is unavailable.
+
+
+## 2026-12-27 — P10-3938: separate pending attempts from completed diagnostics
+
+- [x] The LocalGroup composed-child branch now preserves a direct GroupLazy child's earlier concrete pending failure at the completing boundary. The previous fallback had been placed in the `childCloseErr == nil` branch, so it could never preserve the case where the completing retry itself returned a distinct concrete error. The fallback now lives in the non-nil completing-error branch.
+- [x] Pending-child handoffs now use `tableIteratorPendingCloseAttemptDiagnostic` instead of the combined pending/completed diagnostic accessor. Completed child Close history is copied separately to the durable channel. This prevents a transient first Close error from being reclassified as completed merely because a sibling cleanup obligation kept the wrapper attached.
+- [x] Cleanup-only handoff filtering now uses the cleanup-only-aware remover before the conservative generic cause remover, preserving the wrapper classification while excluding synthetic cleanup-state probe panics.
+- [x] Corrected the published-row refund regression's fault injection: the evaluation context has an aggregate byte balance, so subtracting only one token's bytes can leave enough unrelated schema-index bytes to make that token's Release succeed. The test now drains the full current balance and restores that exact amount before retry, while still asserting the published-row token remains attached.
+- [ ] Re-run `TestLocalGroupSourceRowRefundFailureRetriesBeforeCandidateAdvance`, `TestGroupCloseRetainsEarlierDiagnosticWhenRetryCompletesWithError/local_streaming_with_GroupLazy_child`, `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`, and adjacent refund/Close retry tests.
+- [ ] Run gofmt, focused tests, `go test ./runtime`, `go test ./... -json -timeout=300s`, race, and vet on the exact HEAD. CI ignored; no pass claimed.
+- P10-3938 remains 7/8 (88%) pending execution-based acceptance.
+- Implementation/test commits: `7803f4452f8cb2881b0e4b9e0fb20feb9b36e179`, `6139055b713aae5bc1c21eef1a22e12883cef0cf`, `099bb5b5abb74e05948dae3a9aed014e021f16f0`, `b85e0e9ce4630e3cc10db75807097c090d344d8d`, `512c4536005a774e87c1f63f6b1698c6e1287211`.
+- Validation in this turn: GitHub source inspection only; no local checkout or Go test execution.
