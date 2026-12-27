@@ -1767,6 +1767,14 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - Production commits: 02d8f788f5829efc0ad06ec974aea2f47bdef434, ed108f014daf2295fcfefec143267f6bff059e17, 16e28ee141bf3da8e575a0893cf3e3015fae599a, 4b24aa616d6883ec02cb4eeffeb6d8ccf11eaf60.
 
 
+#### P10-3871 semantic correction — Recovered completed-group refunds are parent history, not direct retry errors
+
+- [x] Reconcile the P10-3871 wording with the later P10-3866 regression fix and current implementation: after successful token release, direct `Close()` returns nil for reservation-only recovery and subsequent closed `Next()` returns clean EOF.
+- [x] Preserve the original completed-group failure in `reservationReleaseHistoryErr` and expose a stable marker through parent diagnostic hooks; do not retain it as `terminalReservationErr`.
+- [x] Keep the independent completed Equality exception narrowly identified by `completedEqualityCloseDiagnostic`; unrelated Source/transfer `closeErr` must not promote a recovered refund.
+- [ ] Run final-row refund, concurrent Source/refund, active-group refund, and completed-Equality regressions on exact main; then Runtime and full local suite. Ignore CI.
+- Progress: 3/4 checkpoints (75%); ownership semantics and stale field comment reconciled, local Go validation outstanding.
+
 ### P10-3871 — Separate completed-group refund history from explicit-Close retries (2026-12-27)
 
 - [x] Reclassified reservation failures by provenance instead of treating every retained-token refund as durable recovery history. Refunds first raised by explicit Close remain attempt-local; failures already published by clearActiveGroup are durable.
