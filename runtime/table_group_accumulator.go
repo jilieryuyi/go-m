@@ -416,15 +416,6 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			state := groupState{keys: values, accumulators: make([]TableAccumulator, len(aggregations)), accountedAccumulatorBytes: make([]int64, len(aggregations))}
 			var declaredInitialBytes int64
 			maxInt64 := int64(^uint64(0) >> 1)
-			stats.addOperator("GroupIncremental", TableOperatorStats{Groups:1})
-			match = len(groups)
-			if len(groups) == cap(groups) {
-				grown := make([]groupState, len(groups), nextGroupCapacity)
-				copy(grown, groups)
-				groups = grown
-			}
-			groups = append(groups, state)
-			newGroupCreated = true
 			for i, aggregation := range aggregations {
 				declared := aggregation.InitialRetainedBytes
 				if declared > maxInt64-declaredInitialBytes { return nil, fmt.Errorf("incremental group accumulator reservation overflow") }
@@ -441,7 +432,18 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			accumulatorChargeBytes, chargeErr := addIncrementalGroupReservationBytes(ownershipBytes, declaredInitialBytes)
 			if chargeErr != nil { return nil, chargeErr }
 			if err := reserveIncrementalGroupWorkingSet(workingSet, stats, groupChargeBytes-keyVectorBytes, hashChargeBytes, accumulatorChargeBytes, declaredInitialBytes); err != nil { return nil, err }
+			stats.addOperator("GroupIncremental", TableOperatorStats{Groups:1})
+			match = len(groups)
+			if len(groups) == cap(groups) {
+				grown := make([]groupState, len(groups), nextGroupCapacity)
+				copy(grown, groups)
+				groups = grown
+			}
+			groups = append(groups, state)
+			newGroupCreated = true
 			stats.addOperator("GroupIncremental", TableOperatorStats{GroupRetainedBytes:uint64(keyVectorBytes)})
+
+tats.addOperator("GroupIncremental", TableOperatorStats{GroupRetainedBytes:uint64(keyVectorBytes)})
 
 			for i, aggregation := range aggregations {
 				groups[match].accumulators[i], err = invokeTableAccumulatorFactory(aggregation.NewAccumulator)
@@ -574,6 +576,9 @@ aggregationResults:
 		for i, aggregation := range aggregations {
 			value, aggregationErr := invokeTableAccumulatorResult(group.accumulators[i], context)
 			stats.addOperator("GroupIncremental", TableOperatorStats{AggregationCalls:1})
+			if aggregationErr != nil {
+				resultErr = fmt.Errorf("Table.GroupIncremental group %d aggregation %q: %w", groupIndex, aggregation.Name, aggregationErr)
+			}
 			// Result can finish successfully while canceling the host context.
 			// Do not publish its value (or invoke later results) in that turn.
 			if err := context.HostContext().Err(); err != nil { return nil, err }
@@ -611,7 +616,6 @@ aggregationResults:
 				}
 			}
 			if aggregationErr != nil {
-				resultErr = fmt.Errorf("Table.GroupIncremental group %d aggregation %q: %w", groupIndex, aggregation.Name, aggregationErr)
 				break aggregationResults
 			}
 			if !value.IsValid() { return nil, fmt.Errorf("Table.GroupIncremental group %d aggregation %q returned an invalid value", groupIndex, aggregation.Name) }
