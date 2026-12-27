@@ -242,7 +242,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 						it.pendingSourceOwner = nil
 					}
 					continue
-
+				}
 			}
 			retainedNestedRow := it.pendingNestedRow
 			// This row's detached field vectors and replacement record are
