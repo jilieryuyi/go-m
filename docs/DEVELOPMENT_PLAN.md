@@ -16615,3 +16615,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] JoinGroup production correction remains open: the latest user-provided test output was truncated at the pre-Close ownership snapshot, so the exact failing explicit-Close result and post-Close owner channels are not yet available. Use the new compact trace on the next targeted run before changing ownership reconciliation.
 - **Validation:** no Go test runner is available through the GitHub repository connection. Do not infer success from commits; run the three targeted regressions and runtime/full suite in the user's Go environment. CI remains ignored.
 
+
+#### LocalGroup cleanup probe ownership correction (2026-12-28)
+
+- [x] **P10-2361 follow-up root cause:** the prior validator probe gate checked only for a LocalGroup Next-close handoff. The failing regression is an ordinary explicit-Close retry after the first LocalGroup probe panics; there is no Next-close marker, but LocalGroup still owns the semantic cleanup-state probe. The validator therefore repeated the callback.
+- [x] **Production correction committed:** added `tableIteratorHasLocalGroupCleanupProbeOwner`, which walks the supported iterator ownership chain and delegates cleanup-state inspection whenever a LocalGroup owns it, regardless of whether a Next-close handoff marker is set. Commit: `c6006e7998f2acdc9c064918a8f5453be4583494`.
+- [ ] **P10-2327 remains unresolved:** the supplied retry trace still shows the old pending diagnostic in LocalGroup `completedChildCloseErr` and the public validator's `closeErr` after source Close succeeds. The existing reconciliation removes the child's attempt snapshot, but the stale completed-cache entry is not yet proven to be the same error cause. Do not mark fixed or apply a broad error subtraction until the exact current-HEAD trace identifies which channel owns the residual.
+- [ ] **JoinGroup diagnostic trace:** the latest supplied output still contains the old `%#v` snapshot, while commit `4e054ba5` replaced it with compact per-layer logging. Confirm the user's run includes current `main` before drawing conclusions from JoinGroup output.
+- [ ] **Validation:** rerun P10-2361 and P10-2327 against current `main`, plus `TestJoinGroupPipelinePreservesProbeAndCleanupErrors`; then runtime/full Go suites. Repository connection has no Go test runner. CI ignored.
+- **Progress:** P10-2361 additional probe-ownership correction committed; P10-2327 remains open; JoinGroup production fix remains blocked on current-HEAD diagnostics. No new test files.
+
