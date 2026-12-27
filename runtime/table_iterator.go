@@ -2396,7 +2396,7 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 				// read failure and independent cleanup diagnostic.
 				semanticOperationErr := tableIteratorStableTerminalError(fusedInner)
 				semanticCloseErr := tableIteratorPendingCloseDiagnostic(fusedInner)
-				if group, ok := localGroupFromDeferredPipelineIterator(fusedInner); ok {
+				if group, ok := tableIteratorLocalGroupFromDeferredPipeline(fusedInner); ok {
 					semanticOperationErr = appendTableIteratorCloseError(semanticOperationErr, group.terminalErr)
 					semanticCloseErr = joinTableIteratorCloseErrors(
 						semanticCloseErr, group.closeErr,
