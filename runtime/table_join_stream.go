@@ -1217,22 +1217,15 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 	// Closed Next only replays the last Close attempt; explicit Close owns
 	// retries for any child or resource cleanup that remains pending.
 	if it.closed {
-		// A terminal Next result is published once with its completed cleanup
-		// diagnostics. Subsequent Next calls replay only the stable operation
-		// cause: replaying closeErr here would append the already-published
-		// probe/build Close failures to terminalErr and violate terminal-error
-		// identity. Explicit Close remains the API for observing/retrying the
-		// independent cleanup channel.
-		if it.terminalErr != nil {
-			// Once closed, terminalErr is the stable operation result. Cleanup
-			// diagnostics are retained independently for Close and must never be
-			// appended to a later Next replay, including when the reporting flag
-			// was not set by an earlier cleanup-only/terminal transition.
-			return Value{}, false, it.terminalErr
+		// Replay the exact public terminal result published by the first Next.
+		// It may intentionally contain both the operation failure and completed
+		// probe/build Close diagnostics. Parent cleanup classification uses the
+		// separate stable-terminal accessor and must not change this public
+		// replay contract.
+		err := it.closedResultErr
+		if err == nil {
+			err, _ = tableIteratorClosedNextResult(ctx, true, it.terminalErr, it.closeErr, it.pendingChildErr, it.closeCleanupErr, &it.closedResultErr)
 		}
-		// Cleanup-only and explicit-Close failures have no separately reported
-		// operation cause, so retain the complete cached cleanup snapshot.
-		err, _ := tableIteratorClosedNextResult(ctx, true, it.terminalErr, it.closeErr, it.pendingChildErr, it.closeCleanupErr, &it.closedResultErr)
 		return Value{}, false, err
 	}
 	if err := ctx.HostContext().Err(); err != nil {
