@@ -6560,3 +6560,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run gofmt, focused tests, `go test ./runtime`, and `go test ./... -json -timeout=300s`. This GitHub editing session has no local Go toolchain/test execution; no test pass is claimed and CI remains intentionally ignored.
 - Status: code changes committed for all currently reported failure mechanisms, but compilation and runtime behavior remain unverified. If a regression persists, use the exact local HEAD and full failing output to narrow the next boundary rather than layering another speculative filter.
 - P10-3938 remains 7/8 (88%); final validation stays open.
+
+
+## 2026-12-27 — P10-3938 continuation: preserve completed child history at shared close boundary
+
+- [x] Tightened the shared iterator-child Close reconciliation. It now snapshots the child's completed diagnostic channel independently from retryable attempt state, subtracts only attempt-only causes when a retry completes, and carries the completed snapshot into the parent's durable Close history. This addresses the mixed leaf-Close-error plus reservation-refund handoff where the previous attempt snapshot could contain both and a successful refund retry erased the leaf diagnostic.
+- [x] Applied the same attempt-only exclusion to both nil-error and non-nil-but-ownership-complete child Close paths; the latter also copies the child's completed diagnostic channel before detaching it.
+- [x] Existing test coverage remains in `table_join_distinct_group_cancel_retry_test.go`; no new test file added.
+- [ ] Re-run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` and the three GroupIncremental ownership/Result tests on exact HEAD. Also run gofmt, `go test ./runtime`, and `go test ./... -json -timeout=300s`.
+- Status: source-level reconciliation updated; no local Go compiler/test runner is available in this GitHub editing session, so compilation and runtime results remain unverified. Do not treat this as a passing validation.
+- P10-3938 remains 7/8 (88%); final validation stays open.
