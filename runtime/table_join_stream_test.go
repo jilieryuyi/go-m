@@ -148,9 +148,16 @@ func TestStreamJoinInitializationErrorIsStable(t *testing.T) {
 	iterator, err := joined.Iterate()
 	if err != nil { t.Fatal(err) }
 	defer iterator.Close()
+	var firstResult error
 	for attempt := 0; attempt < 2; attempt++ {
-		if _, _, got := iterator.Next(NewEvaluationContext()); got != want {
-			t.Fatalf("Next attempt %d error = %v; want cached %v", attempt+1, got, want)
+		_, _, got := iterator.Next(NewEvaluationContext())
+		if !errors.Is(got, want) {
+			t.Fatalf("Next attempt %d error = %v; want original factory cause %v", attempt+1, got, want)
+		}
+		if attempt == 0 {
+			firstResult = got
+		} else if got != firstResult {
+			t.Fatalf("Next attempt %d error identity changed: got %p, first result %p", attempt+1, got, firstResult)
 		}
 	}
 	if factoryCalls != 1 {
