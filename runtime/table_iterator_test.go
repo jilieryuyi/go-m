@@ -452,6 +452,10 @@ func TestFusedDistinctEOFRetryReachesNestedValidatingSource(t *testing.T) {
 			// The first caller Close must preserve the fused owner's own
 			// one-shot handoff. The second caller Close advances that nested
 			// boundary and clears the marker before reaching the leaf.
+			if outer, ok := root.(*validatingTableIterator); ok {
+				pending, stateErr := tableIteratorCleanupPendingSafely(outer.inner)
+				t.Logf("after EOF Next before explicit Close: outerSkip=%t outerPublished=%t closeAttemptedFromNext=%t pendingChildErr=%v fused=%T fusedPending=%t fusedStateErr=%v", outer.skipChildCloseOnce, outer.fusedCloseHandoffPublished, outer.closeAttemptedFromNext, outer.pendingChildErr, fusedInner, pending, stateErr)
+			}
 			assertFusedHandoff := func(want bool) {
 				t.Helper()
 				if got := fusedHandoff(); got != want {
