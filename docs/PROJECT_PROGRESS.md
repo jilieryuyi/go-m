@@ -5114,3 +5114,10 @@ P10-3888 test refinement: strengthened the new refund recovery regression to ass
 - Aligned source-coupled refund diagnostics with ownership completion: preserve paired history with a completed Equality diagnostic; report recovered history while Source remains pending; suppress direct replay when Source completes in the same retry and no completed Equality diagnostic requires the paired history.
 - Added a one-attempt assertion to the existing runtime/table_group_lazy_lifecycle_followup_test.go final-row regression. No new files; no production behavior was weakened by deleting assertions.
 - P10-3890: 4/5 (80%). Go formatting and local tests not run through GitHub integration; CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3891: LocalGroup release-boundary provenance
+
+- Added lifecycle-state snapshots to the existing final-row and explicit-Close retained-reservation observers, recording whether each Release happened during Next-owned Close, after Close, and while completed-group refund provenance remained set.
+- Expanded the Equality idempotent-Close diagnostic to report the completed Equality flag, source-history flag, reservation history, recovered marker, and child diagnostic channels.
+- Diagnostic-only commit; no production behavior changed. P10-3891: 3/4 checkpoints; local Go execution pending. CI ignored.

@@ -2040,3 +2040,12 @@ P10-3888 one-shot reporting refinement:
 - [x] Add an assertion to the existing final-row lifecycle regression that one Next boundary performs exactly one failed reservation release attempt.
 - [ ] Run the three reported tests, adjacent LocalGroup lifecycle/refund tests, gofmt, go test ./runtime, and full local go test ./... -json -timeout=300s. Ignore CI.
 - Progress: 4/5 checkpoints (80%); production and regression changes committed, local execution pending.
+
+
+### P10-3891 — Instrument LocalGroup release-boundary provenance (2026-12-27)
+
+- [x] Reconcile the supplied release observations with the exact current-main source and existing LocalGroup regressions.
+- [x] Extend the existing final-row and explicit-Close release observers to snapshot closed, closeCallFromNext, closeAttemptedFromNext, and terminalReservationErrFromGroupCompletion at each token Release boundary.
+- [x] Enrich the completed-Equality idempotent-Close failure with the durable-history flags and diagnostic channels that determine its result.
+- [ ] Run the three focused regressions and inspect the new boundary snapshots before changing production lifecycle behavior; then run adjacent LocalGroup tests and the full local Go suite. Ignore CI.
+- Progress: 3/4 checkpoints; diagnostic instrumentation committed, local execution pending. No test pass claimed.

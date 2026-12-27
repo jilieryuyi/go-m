@@ -244,7 +244,10 @@ func TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries(t *tes
 			completed.calls, equalityRetry.calls, source.calls)
 	}
 	if err := iterator.Close(); !errors.Is(err, completedFailure) || !errors.Is(err, ErrTableRetainedResourceCleanup) {
-		t.Fatalf("idempotent Close=%v, want historical Equality and reservation diagnostics", err)
+		t.Fatalf("idempotent Close=%v, want historical Equality and reservation diagnostics (completedEquality=%t sourceHistoryRequired=%t reservationHistory=%v recoveredReservation=%v closeErr=%v pendingChildErr=%v)",
+			err, iterator.completedEqualityCloseDiagnostic, iterator.reservationSourceCloseHistoryRequired,
+			iterator.reservationReleaseHistoryErr, iterator.recoveredReservationReleaseDiagnostic(),
+			iterator.closeErr, iterator.pendingChildErr)
 	}
 	if completed.calls != 1 || equalityRetry.calls != 2 || source.calls != 2 {
 		t.Fatal("idempotent Close replayed completed cleanup")
@@ -1027,17 +1030,30 @@ func TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures
 		resourceContext: owner,
 	}
 
+	type releaseAttemptState struct {
+		observation retainedByteReservationReleaseObservation
+		closed bool
+		closeCallFromNext bool
+		closeAttemptedFromNext bool
+		terminalReservationErrFromGroupCompletion bool
+	}
 	var releaseObservationsMu sync.Mutex
-	var releaseObservations []retainedByteReservationReleaseObservation
-	releaseObservationsSnapshot := func() []retainedByteReservationReleaseObservation {
+	var releaseObservations []releaseAttemptState
+	releaseObservationsSnapshot := func() []releaseAttemptState {
 		releaseObservationsMu.Lock()
 		defer releaseObservationsMu.Unlock()
-		return append([]retainedByteReservationReleaseObservation(nil), releaseObservations...)
+		return append([]releaseAttemptState(nil), releaseObservations...)
 	}
 	restoreReleaseObserver := setRetainedByteReservationReleaseObserver(func(observation retainedByteReservationReleaseObservation) {
 		if observation.reservation == reservation {
 			releaseObservationsMu.Lock()
-			releaseObservations = append(releaseObservations, observation)
+			releaseObservations = append(releaseObservations, releaseAttemptState{
+				observation: observation,
+				closed: iterator.closed,
+				closeCallFromNext: iterator.closeCallFromNext,
+				closeAttemptedFromNext: iterator.closeAttemptedFromNext,
+				terminalReservationErrFromGroupCompletion: iterator.terminalReservationErrFromGroupCompletion,
+			})
 			releaseObservationsMu.Unlock()
 		}
 	})
@@ -1059,8 +1075,8 @@ func TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures
 		t.Fatalf("first cleanup state: source Close calls=%d reservation bytes=%d, want 1/96", source.calls, reservation.Bytes())
 	}
 	firstReleaseAttempts := releaseObservationsSnapshot()
-	if len(firstReleaseAttempts) != 1 || firstReleaseAttempts[0].err == nil ||
-		firstReleaseAttempts[0].before != 0 || firstReleaseAttempts[0].after != 0 {
+	if len(firstReleaseAttempts) != 1 || firstReleaseAttempts[0].observation.err == nil ||
+		firstReleaseAttempts[0].observation.before != 0 || firstReleaseAttempts[0].observation.after != 0 {
 		t.Fatalf("final-group Next performed duplicate reservation release attempts: %#v, want one failed attempt", firstReleaseAttempts)
 	}
 
@@ -1203,17 +1219,30 @@ func TestLocalGroupExplicitCloseRefundRecoveryIsReportedOnce(t *testing.T) {
 		retainedReservation: reservation,
 	}
 
+	type releaseAttemptState struct {
+		observation retainedByteReservationReleaseObservation
+		closed bool
+		closeCallFromNext bool
+		closeAttemptedFromNext bool
+		terminalReservationErrFromGroupCompletion bool
+	}
 	var releaseObservationsMu sync.Mutex
-	var releaseObservations []retainedByteReservationReleaseObservation
-	releaseObservationsSnapshot := func() []retainedByteReservationReleaseObservation {
+	var releaseObservations []releaseAttemptState
+	releaseObservationsSnapshot := func() []releaseAttemptState {
 		releaseObservationsMu.Lock()
 		defer releaseObservationsMu.Unlock()
-		return append([]retainedByteReservationReleaseObservation(nil), releaseObservations...)
+		return append([]releaseAttemptState(nil), releaseObservations...)
 	}
 	restoreReleaseObserver := setRetainedByteReservationReleaseObserver(func(observation retainedByteReservationReleaseObservation) {
 		if observation.reservation == reservation {
 			releaseObservationsMu.Lock()
-			releaseObservations = append(releaseObservations, observation)
+			releaseObservations = append(releaseObservations, releaseAttemptState{
+				observation: observation,
+				closed: iterator.closed,
+				closeCallFromNext: iterator.closeCallFromNext,
+				closeAttemptedFromNext: iterator.closeAttemptedFromNext,
+				terminalReservationErrFromGroupCompletion: iterator.terminalReservationErrFromGroupCompletion,
+			})
 			releaseObservationsMu.Unlock()
 		}
 	})

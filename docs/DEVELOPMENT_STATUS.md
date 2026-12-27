@@ -1016,3 +1016,10 @@ P10-3888 retry-reporting refinement: source-coupled refund history must be repor
 - Reconciled the three direct-Close diagnostic contracts: completed Equality diagnostics retain their paired source-coupled refund history across idempotent Close; a refund recovered while Source remains pending is reported on that retry; when Source completes in the same retry without a completed Equality diagnostic, the recovered refund remains parent-facing and does not turn successful cleanup into a direct Close error.
 - Extended the existing final-row lifecycle test to assert exactly one failed refund attempt in the Next boundary. No new test files.
 - P10-3890: 4/5 (80%). Remote static review only; gofmt and local Go tests remain pending. CI ignored; no test pass claimed.
+
+
+## 2026-12-27 — P10-3891: LocalGroup release-boundary provenance
+
+- The latest supplied report still shows an unexpected second failed Release after the final-row Next assertion, and a recovered-refund diagnostic leaking from explicit Close. Static inspection alone cannot identify which call boundary owns the additional Release.
+- Extended existing release observers to capture LocalGroup lifecycle flags at the exact Release call, and enriched the Equality idempotent-Close assertion with its history flags. This is diagnostic-only; no production behavior changed and no assertion was weakened.
+- Next: run the focused local regressions on the exact committed main checkout, use the observed boundary flags to select the production fix, then run adjacent runtime tests and the full local suite. CI ignored; no pass claimed.
