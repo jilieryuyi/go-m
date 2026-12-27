@@ -1550,12 +1550,18 @@ func (it *localGroupStreamingIterator) Close() error {
 	// the handoff rather than clearing its marker and retrying the leaf in the
 	// same caller boundary.
 	preserveDescendantNextClose := false
+	// Keep the first cleanup-state probe failure as part of this Close
+	// boundary. The probe is allowed to recover on a subsequent inspection,
+	// but that must not erase the diagnostic that caused us to preserve the
+	// descendant's retry handoff in the first place.
+	var descendantCleanupStateErr error
 	// If LocalGroup itself already attempted Close from Next, the next
 	// caller-issued Close is unconditionally a fresh retry boundary for its
 	// retained child chain. Descendant markers must not turn that retry into
 	// another deferred handoff.
 	if !it.descendantNextCloseHandoffPublished && !wasCloseCallFromNext && !wasNextClose && it.inner != nil && hasTableIteratorCloseAttempted(it.inner) {
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+		descendantCleanupStateErr = stateErr
 		preserveDescendantNextClose = pending || stateErr != nil
 	}
 	it.closeCallFromNext = false
@@ -1842,10 +1848,12 @@ func (it *localGroupStreamingIterator) Close() error {
 					)
 					completedDuringAttempt = removeTableIteratorCleanupStateProbeError(completedDuringAttempt)
 				}
-				childCleanupErr = errors.Join(
-					childCleanupErr, it.pendingChildErr, childDiagnostic,
-					completedDuringAttempt, stateErr, tableIteratorDeferredCleanupError{},
-				)
+				childCleanupErr = appendTableIteratorCloseError(childCleanupErr, it.pendingChildErr)
+				childCleanupErr = appendTableIteratorCloseError(childCleanupErr, childDiagnostic)
+				childCleanupErr = appendTableIteratorCloseError(childCleanupErr, completedDuringAttempt)
+				childCleanupErr = appendTableIteratorCloseError(childCleanupErr, descendantCleanupStateErr)
+				childCleanupErr = appendTableIteratorCloseError(childCleanupErr, stateErr)
+				childCleanupErr = appendTableIteratorCloseError(childCleanupErr, tableIteratorDeferredCleanupError{})
 				if preserveDescendantNextClose {
 					it.descendantNextCloseHandoffPublished = true
 				}
