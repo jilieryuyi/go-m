@@ -6817,3 +6817,14 @@ P10-3888 one-shot reporting refinement:
 - [x] Removed the duplicate `deferredTableIterator.releasePublishedRowReservation` declaration from `runtime/table_iterator.go`. The canonical implementation remains in `runtime/table_pipeline_fusion.go`, alongside the deferred iterator's other lifecycle methods. The forwarding `adoptPublishedRowReservation` implementation remains in `runtime/table_iterator.go`.
 - [ ] Re-run `go test ./... -json -timeout=300s` to verify compilation and resume the FillUp and Join/Distinct/Group regressions.
 - Status: duplicate declaration fix committed; compilation and tests not run locally. P10-3938 remains 7/8 (88%) pending test verification.
+
+
+### 2026-12-27 follow-up — reported terminal replay and LocalGroup stable history
+
+- [x] In `streamJoinIterator.Close`, when `Next` has already published its terminal aggregate, retire the complete `closeErr` snapshot. The terminal result was built after automatic Close and already included that completed channel; subtracting the aggregate from its own subset could not reliably remove the nested FillUp source-close causes. Retryable owners remain represented separately by `pendingChildErr` and `closeCleanupErr`.
+- [x] In `localGroupStreamingIterator.Close`, when a composed child completes a successful refund retry, recover the durable portion of the previously published mixed handoff by subtracting only the child's attempt-local diagnostic and synthetic deferred/probe markers. Preserve that stable portion in both LocalGroup's completed-child history and durable Close cache.
+- [ ] Verify `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce`: Next reports the source-close error once; subsequent Close reports no already-completed diagnostic and does not close either source again.
+- [ ] Verify `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`: retry still reports `errP10801SourceClose`, all 1266 bytes are refunded, and the source Close count remains one.
+- [ ] Re-run `TestTableFillUpReverseScratchBudgetTransfersOnRetry` against the latest main. The supplied failing output predates commit `cbe366f` (it contains the previous assertion text); latest test now counts source Next calls and explicitly checks the EOF probe. The runtime still requires confirmation that the 300-byte failure is at reverse scratch rather than row-buffer admission.
+- Status: Join and LocalGroup runtime fixes committed; no local Go test execution available. All three regression gates remain open until the exact latest checkout is tested.
+- Progress: P10-3938 remains 7/8 (88%); no test pass claimed.
