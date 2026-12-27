@@ -726,6 +726,10 @@ func p10802CompositionReservationOwners(iterator TableRowIterator) string {
 			if it.workingSet != nil { add(label+".workingSet", it.workingSet.reservation) }
 			add(label+".pendingResult", it.pendingResultReservation)
 			visit(label+".inner", it.inner)
+		default:
+			// Keep opaque adapters visible in the owner trace. An empty owner
+			// list must not imply that every iterator in the chain was visited.
+			parts = append(parts, fmt.Sprintf("%s={untrackedIterator:%T}", label, current))
 		}
 	}
 	visit("root", iterator)
