@@ -1,3 +1,12 @@
+# 2026-12-27 continuation — close the ExpandTableColumn Next function
+
+- [x] **P10-3938c / Restore the missing function terminator** — Recounted lexical brace depth in the exact current `runtime/table_expand_table_column.go`. The previous edit restored the loop body but left the function itself unterminated: the brace at the end of the source-row loop closed the `for`, while the next top-level `fail` declaration was still nested in `Next`. Inserted the missing function-closing brace immediately before `fail`. Commit: `d35c205889fe658b7a46007ce0c312a99ac2f58c`. A source-level brace scan now ends at depth zero; this is not a substitute for `gofmt` or compilation.
+- [ ] **Compiler/test verification pending** — The user's earlier compiler errors are now explained by the missing function terminator, but no Go build or test was run in this repository-editing session. Ask for a fresh focused test result before marking verified.
+- The prior brace adjustment commit `27df8bd9` was incomplete; this commit supersedes it. The remaining FillUp and Join/Distinct/Group diagnostic behavior work is still open. Keep regression coverage in existing test files; ignore CI.
+- No test pass or overall completion is claimed.
+
+---
+
 # 2026-12-27 continuation — correct ExpandTableColumn EOF branch nesting
 
 - [x] **P10-3938b / Correct the actual misplaced brace** — The user's repeated compiler output showed the previous one-line brace removal did not fix the loop scope. Re-inspected the exact committed `main` contents. The EOF cleanup `else` branch had a closing brace at the wrong nesting depth immediately before `nestedRow := it.pendingNestedRow`; this prematurely closed the surrounding loop. Corrected that brace's nesting depth so the EOF `continue` branches remain inside `Next`'s `for`, and the pending nested-row materialization remains inside the nested-iterator branch. Commit: `27df8bd9029a3492b1b8fe5fba15d27b54ef89ea`.
