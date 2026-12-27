@@ -1,3 +1,13 @@
+# 2026-12-28 follow-up — P10-3956cp reconcile immutable Join replay on current main
+
+- [x] P10-3956cp-1 Reconcile the latest supplied 247-failure report with the current `main` source. Current observed HEAD: `b5bc0073475cbbb7255c6a126c907002c84cade2`; the production refinement `d349ed92d603c457fc7fdebb165ee8f9b41b74c0` is included.
+- [x] P10-3956cp-2 Static-review the current LocalGroup and StreamJoin lifecycle branches. LocalGroup explicit Close clears descendant Next-close markers before retry; StreamJoin closed Next replays `terminalResultErr` when set, while permanent build/index initialization failures snapshot operation-only `terminalErr` and probe/read failures snapshot the first full aggregate. This matches the documented distinction between stable operation failure and independent completed probe-Close history.
+- [ ] P10-3956cp-3 Run focused local regressions on this exact HEAD: `TestLocalGroupExplicitRetryClearsDescendantNextCloseMarker`, `TestJoinPermanentBuildInitializationFailureClosesAndReleasesState`, `TestJoinPermanentHashIndexKeyFailureClosesAndReleasesState`, and the StreamJoin terminal replay tests. Then run `go test ./runtime`, followed by `go test ./... -json -timeout=300s` and gofmt.
+- **Progress:** 2/3 checkpoints complete (67%). Code and static reconciliation are present on `main`; executable validation remains open.
+- **Validation limitation:** this session has GitHub source/API access but no working local Go checkout/runtime, so no Go test or gofmt result is claimed. CI ignored. Do not mark this defect complete until the focused tests pass on the exact HEAD.
+
+---
+
 # 2026-12-28 follow-up — P10-3956co preserve replay identity
 
 - [x] P10-3956co-1 Keep StreamJoin's rebuilt terminal aggregate in the stable result cache, replacing any earlier Close-only snapshot while preserving error identity on subsequent repeated Next calls.
