@@ -1510,11 +1510,9 @@ func tableIteratorPendingCloseDiagnostic(iterator TableRowIterator) error {
 		// leaf Close diagnostic. closeCleanupErr and pendingChildErr describe
 		// the current/retryable cleanup boundary.
 		return appendTableIteratorCloseError(
+			appendTableIteratorCloseError(it.closeCleanupErr, it.resourceCleanupErr),
 			appendTableIteratorCloseError(
-				appendTableIteratorCloseError(
-					appendTableIteratorCloseError(it.closeCleanupErr, it.resourceCleanupErr),
-					it.pendingChildErr,
-				),
+				it.pendingChildErr,
 				tableIteratorPendingCloseAttemptDiagnostic(it.left),
 			),
 		)
