@@ -1,3 +1,20 @@
+# 2026-12-28 follow-up — P10-3956cj StreamJoin terminal/cleanup diagnostic separation
+
+Scope: address the latest 247-failure report, focusing on the three Join regressions in `runtime/table_iterator_test.go` and `runtime/table_join_group_pipeline_test.go`.
+
+- [x] P10-3956cj-1 Replay the stable Join operation error on repeated Next after terminal cleanup has already been published.
+- [x] P10-3956cj-2 Preserve a joined Next+Close result's stable read cause when a validating wrapper decomposes it for a semantic parent; subtract only an exact pure-Close terminal result.
+- [ ] P10-3956cj-3 Verify the three focused Join regressions and inspect any remaining failure on the exact main HEAD.
+- [ ] P10-3956cj-4 Run broader local runtime/full tests and formatting checks.
+
+Code commits:
+- `65afa2a2f6053accc9b6f468b6d86f5593293983` — stable Join terminal replay.
+- `d63ade69587d33a4a5b467f2c533e4b0a844815b` — preserve stable Join read cause through cleanup split.
+
+Diagnosis: repeated closed Join Next was recomputing/replaying completed cleanup alongside a terminal cause that had already been published. Separately, validating terminal-error decomposition could remove the remaining stable read cause when the terminal value was a joined Next+Close aggregate, causing a semantic parent to mistake cleanup history for the operation failure and later suppress the explicit Close diagnostic.
+
+Validation status: static source inspection only. This GitHub editing session cannot execute Go tests or gofmt. The supplied 247-failure report is treated as local test evidence, not CI evidence; no test is claimed to pass. Focused verification remains pending.
+
 ### 2026-12-28 follow-up — P10-3956 iterator Next/Close ownership handoff
 
 - [x] **P10-3956cg-1 / Correct the ordinary Filter owned-EOF handoff.** The actual failing path is `filterTableIterator.next(..., ownSource=true)`, not the similarly shaped fused Filter implementation. When the child has published a completed Close diagnostic, ordinary Filter now returns clean EOF to its semantic owner and retains that diagnostic in its own durable `closeErr` history. Commit: `1156c7e751447e3aad7b09c8de65a45da620f819`.
