@@ -1491,13 +1491,27 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 	case *demoteHeadersIterator:
 		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
 	case *groupLazyIterator:
-		return appendTableIteratorCloseError(
-			it.closeErr,
-			appendTableIteratorCloseError(
-				tableIteratorCompletedCloseDiagnostic(it.sourceIterator),
-				tableIteratorCompletedCloseDiagnostic(it.inner),
-			),
+		completedChildren := appendTableIteratorCloseError(
+			tableIteratorCompletedCloseDiagnostic(it.sourceIterator),
+			tableIteratorCompletedCloseDiagnostic(it.inner),
 		)
+		// GroupLazy may cache the full result of a failed child Close while
+		// retaining that child for a later retry. Do not expose that attempt
+		// cache as completed history: retire only the child's live attempt
+		// snapshot, preserving any independently completed leaf diagnostic.
+		pendingAttempt := tableIteratorPendingAttemptExcludingDiagnostic(
+			removeTableIteratorCleanupStateProbeError(it.pendingChildErr),
+			completedChildren,
+		)
+		pendingAttempt = appendTableIteratorCloseError(
+			pendingAttempt, tableIteratorPendingCloseAttemptDiagnostic(it.sourceIterator),
+		)
+		pendingAttempt = appendTableIteratorCloseError(
+			pendingAttempt, tableIteratorPendingCloseAttemptDiagnostic(it.inner),
+		)
+		closeErr := removeTableIteratorRetryAttemptCause(it.closeErr, pendingAttempt)
+		closeErr = removeTableIteratorCleanupStateProbeError(closeErr)
+		return appendTableIteratorCloseError(closeErr, completedChildren)
 	case *deferredTableIterator:
 		return tableIteratorCompletedCloseDiagnostic(it.inner)
 	case *tableViewIterator:
