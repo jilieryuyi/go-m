@@ -6865,3 +6865,6 @@ P10-3888 one-shot reporting refinement:
 - [x] Preserved `valueEqualityState.cleanupErr` when Join successfully releases and resets its pending Equality owner, including when the Join terminal aggregate has already been reported and retired.
 - [ ] Re-run `TestGroupJoinGroupCleanupKeepsPartialSuccessAcrossLevels`, `TestGroupJoinGroupCleanupRetainsOwnershipAcrossRepeatedFailures`, and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` against this commit set.
 - Status: nested Equality attempt/completed diagnostic channels corrected by static inspection; no local Go test execution available. P10-3938 remains 7/8 (88%).
+
+- [x] Exposed pending Equality's completed `cleanupErr`/`terminalErr` through Join's completed-diagnostic channel while Equality remains attached, so a mixed pending handoff cannot misclassify a completed leaf error as retryable.
+- [x] Snapshotted both completed Equality channels before Join terminal retirement, preserving them when the terminal aggregate is filtered.
