@@ -6828,3 +6828,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Re-run `TestTableFillUpReverseScratchBudgetTransfersOnRetry` against the latest main. The supplied failing output predates commit `cbe366f` (it contains the previous assertion text); latest test now counts source Next calls and explicitly checks the EOF probe. The runtime still requires confirmation that the 300-byte failure is at reverse scratch rather than row-buffer admission.
 - Status: Join and LocalGroup runtime fixes committed; no local Go test execution available. All three regression gates remain open until the exact latest checkout is tested.
 - Progress: P10-3938 remains 7/8 (88%); no test pass claimed.
+
+
+### 2026-12-27 follow-up — contextual terminal replay and pre-retry Group history
+
+- [x] Extended terminal-cause retirement through contextual single-cause wrappers. A wrapper such as `Table.FillUp iterator close: <source Close error>` is not an independent cleanup obligation when its sole wrapped cause was already included in the terminal result returned by Next; remove the wrapper rather than replaying it from an outer validator's completed channel.
+- [x] Preserved LocalGroup's pre-retry completed-child diagnostic snapshot when a successful refund retry detaches the final composed child. The post-retry accessor alone was insufficient because the wrapper that exposed the stable leaf error could disappear during the retry.
+- [ ] Verify `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce` on the latest main, including both the first explicit Close and repeated Close.
+- [ ] Verify `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` reports `errP10801SourceClose` after refund retry and releases all 1266 bytes.
+- [ ] Continue isolating the FillUp 300-byte pre-EOF admission failure. The failure is before the second source Next; do not weaken the expected one-row + EOF probe + one Close lifecycle assertion. Inspect retained reservation balances at the boundary before changing admission order.
+- Status: contextual terminal wrapper filtering and LocalGroup pre-retry history preservation committed; no local Go tests available. P10-3938 remains 7/8 (88%) and all reported regressions remain open pending verification.
