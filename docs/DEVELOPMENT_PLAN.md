@@ -16406,3 +16406,13 @@ P10-3888 one-shot reporting refinement:
 - **Commit:** `9cdc4bc827c94d6efc478879afbca62eac993a44`.
 - [ ] **Validation:** exact-HEAD focused test, runtime/full suite, gofmt, race, and vet remain unexecuted here. Do not mark passed. CI ignored.
 - **Progress:** implementation 1/1 committed; existing regression 1/1 identified; execution validation 0/1. Overall project estimate unchanged at 43–53% (central 48%, low confidence).
+
+
+#### P10-3974 — Preserve wrapped cancellation through the table LastN ring scan
+
+- [x] **Static audit finding:** the table-level `lastNTableIterator.load` still used `isTransientEvaluationError` at four retry boundaries (host cancellation, source Next, retained-byte admission, and the outer Next result). Unlike the shared `isTransientTableIteratorError`, that narrower classifier does not reliably preserve `context.Canceled` / `context.DeadlineExceeded` when the source adds `%w` context. A wrapped source cancellation could therefore terminalize LastN, close its source, and discard its partially retained ring instead of allowing a fresh-context retry.
+- [x] **Implementation:** changed those four LastN-only checks in `runtime/table_window.go` to `isTransientTableIteratorError`. The separate Window and other iterator policies were left unchanged.
+- [x] **Regression:** strengthened the existing `TestLastNResumesSourceAfterTransientReadError` in `runtime/table_iterator_test.go` and its reusable retry fixture with an opt-in wrapped-cancellation mode. The test now exercises a source error returned as `fmt.Errorf("source read context: %w", context.Canceled)`, then verifies the retained suffix is emitted in order and the source is closed exactly once. No new test file.
+- **Commits:** implementation `c4a3721d90fa8fec2a3407539ad91033c0081408`; regression `1c1128032daa18d1078fea3017bb0c9a9e6158eb`.
+- [ ] **Validation:** no local Go test, gofmt, race, or vet command was run in this GitHub-only session. Run `go test ./runtime -run '^TestLastNResumesSourceAfterTransientReadError$' -count=1 -v`, then the runtime/full suite. Do not treat this static fix or the earlier P10-3973 fix as verified. CI ignored.
+- **Progress:** production change 1/1 and regression update 1/1 committed; exact-HEAD execution validation 0/1. Overall project estimate unchanged at 43–53% (central 48%, low confidence).
