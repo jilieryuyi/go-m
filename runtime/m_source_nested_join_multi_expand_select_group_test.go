@@ -60,6 +60,7 @@ func TestMSourceNestedJoinMultiExpandStageBoundary(t *testing.T) {
 		name  string
 		expr  string
 	}{
+		{name: "first-join-nested-payloads", expr: "firstJoin"},
 		{name: "second-join-nested-payloads", expr: "secondJoin"},
 		{name: "first-expand-retained-nested-payload", expr: "firstExpand"},
 		{name: "second-expand-final-rows", expr: "secondExpand"},
