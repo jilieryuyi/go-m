@@ -2210,7 +2210,12 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 			if it.terminalErr == nil {
 				it.terminalErr = err
 			}
-			it.terminalErrReportedToClose = true
+			// LocalGroup's EOF contract deliberately replays its completed
+			// source-Close diagnostic from the caller's explicit Close even
+			// though EOF Next has already surfaced it. Keep that cause in the
+			// validator's terminal channel as well; Close will deduplicate it
+			// against the child's completed-history snapshot when available.
+			it.terminalErrReportedToClose = !hasLocalGroupNextCloseHandoff(it.inner)
 		} else if !completedCloseIsLastNCloseOnly && it.terminalErr == nil {
 			// Preserve any independent read/validation cause even when a child
 			// has already attempted Close while unwinding Next. In that case the
@@ -2791,6 +2796,9 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 				// from this transparent validator: doing so would surface the
 				// cached diagnostic before the parent can publish its final row.
 				completedCloseErr := tableIteratorCompletedCloseDiagnostic(it.inner)
+				if completedCloseErr == nil {
+					completedCloseErr = tableIteratorPendingCloseDiagnostic(it.inner)
+				}
 				if completedCloseErr != nil {
 					pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 					if !pending && stateErr == nil {
@@ -4119,8 +4127,15 @@ func (it *filterTableIterator) next(context *EvaluationContext, ownSource bool) 
 					}
 					// The semantic owner will close this already-exhausted Filter
 					// at its own EOF boundary. Returning !ok without the error lets
-					// it publish its final row first; Filter.Close retains the
-					// completed diagnostic for that owner's Close/next boundary.
+					// it publish its final row first. If cleanup completed during
+					// this call, pin the exact result in the durable history slot:
+					// Close may otherwise have exposed it only through its
+					// attempt-result cache, which an enclosing owner cannot inspect.
+					pending, stateErr := tableIteratorCleanupPendingSafely(it)
+					if !pending && stateErr == nil {
+						it.closeErr = appendTableIteratorCloseError(it.closeErr, closeErr)
+						it.closedResultErr = closeErr
+					}
 				}
 				return Value{}, false, nil
 			}
