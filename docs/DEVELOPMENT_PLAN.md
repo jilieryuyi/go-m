@@ -6868,3 +6868,12 @@ P10-3888 one-shot reporting refinement:
 
 - [x] Exposed pending Equality's completed `cleanupErr`/`terminalErr` through Join's completed-diagnostic channel while Equality remains attached, so a mixed pending handoff cannot misclassify a completed leaf error as retryable.
 - [x] Snapshotted both completed Equality channels before Join terminal retirement, preserving them when the terminal aggregate is filtered.
+
+
+### 2026-12-27 follow-up — Group retry classification and Join terminal history
+
+- [x] Reconciled `groupLazyIterator` completed-close diagnostics against its live child attempt channel. The previous pending-attempt accessor built its exclusion set from raw `closeErr`, which could already contain the pending handoff; that made the failed attempt disappear from the parent's retry snapshot and left the stale error in outer Group history after the child succeeded.
+- [x] Made GroupLazy's pending-attempt accessor use the reconciled completed-history accessor, so only independently completed errors are excluded from the attempt channel.
+- [x] Preserved Join left-child diagnostics first discovered during the current Close call when retiring an already-reported terminal aggregate. Previously the terminal branch restored only the pre-Close snapshot, dropping a stable leaf Close diagnostic published during that same partial-cleanup attempt.
+- [ ] Re-run the two nested Group retry tests and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` on the latest `main`.
+- Status: fixes committed by static inspection; Go tests not run locally. P10-3938 remains 7/8 (88%).
