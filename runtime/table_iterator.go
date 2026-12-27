@@ -3177,6 +3177,10 @@ func (it *validatingTableIterator) Close() error {
 	childWasAttachedAtCloseStart := it.inner != nil
 	priorPendingChildErr := it.pendingChildErr
 	priorPendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
+	// Snapshot completed history before retrying too. A composed descendant
+	// may have copied the probe-panic handoff into its completed cache while
+	// still pending; that cache entry is attempt-local, not durable history.
+	priorCompletedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.inner)
 	priorPendingDiagnostic := joinTableIteratorCloseErrors(priorPendingChildErr, priorPendingAttemptDiagnostic)
 	wasNextClose := it.closeAttemptedFromNext
 	it.closeAttemptedFromNext = false
@@ -3438,11 +3442,15 @@ func (it *validatingTableIterator) Close() error {
 		errors.Is(priorPendingDiagnostic, errTableIteratorCleanupStateProbePanicked) &&
 		tableIteratorPendingCloseAttemptDiagnostic(it.inner) == nil {
 		// The public child wrapper may remain attached after its own source
-		// owner has detached. Retire the published probe-panic handoff when
-		// the child's attempt channel clears, not only when the wrapper pointer
-		// itself becomes nil.
+		// owner has detached. Retire both the published handoff and any
+		// completed-cache copy that existed before this retry: a probe panic
+		// makes that entire pre-retry snapshot attempt-local. Diagnostics
+		// created by the completing Close are not part of these snapshots.
 		it.completedCloseHandoffErr = appendTableIteratorCloseError(
 			it.completedCloseHandoffErr, priorPendingDiagnostic,
+		)
+		it.completedCloseHandoffErr = appendTableIteratorCloseError(
+			it.completedCloseHandoffErr, priorCompletedChildDiagnostic,
 		)
 	}
 	// The same completed child Close cause can be retained in closeErr
