@@ -1,3 +1,11 @@
+### P10-3889 — Retire completed-group refund requirement after successful recovery (2026-12-27)
+
+- [x] Trace the stale closed-Next path to `reservationGroupCompletionHistoryRequired`: it is set when completed-group refund fails without a published row, but was not cleared when a later refund retry succeeded.
+- [x] Clear the pending-refund history requirement in both successful recovery paths: `completeGroupReservationRefund` and the successful retained-token release branch in `Close`. Preserve `reservationReleaseHistoryErr` and recovery markers for parent-cache reconciliation.
+- [x] Add assertions to the existing final-row, active-group refund, and completed-group refund regressions that the pending-refund requirement is retired after successful recovery. Keep tests in their existing module files.
+- [ ] Run the three focused regressions, adjacent LocalGroup cleanup tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`; fix any remaining failures and update progress. Ignore CI.
+- Progress: 3/4 checkpoints (75%); production fix and colocated regression assertions committed; local Go execution remains unverified.
+
 ### P10-3888 — Separate closed-Next diagnostic channels after refund recovery (2026-12-27)
 
 - [x] Trace closed `Next` composition on exact `main`: terminal operation error, completed Close history, pending child diagnostic, and LocalGroup reservation-local history are independent channels; `Close` invalidates the cached closed-Next snapshot at the end of each attempt.
