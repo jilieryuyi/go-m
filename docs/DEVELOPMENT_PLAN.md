@@ -1,3 +1,14 @@
+# 2026-12-27 continuation — require exact-head rerun after Close-history fix
+
+- Current main HEAD at this checkpoint: `3d099c650a72e023a24e54c7b2deec537062469e`. It contains the Group validator Close-history filtering change from `8d1dd57efd8f3340f0f151548290b056c8b2e946`.
+- The newly supplied FillUp failure still reports a 400-byte context and a 384-byte request. The checked-in main regression test is configured for 512 bytes and documents that 400 fails before EOF. This run therefore does not exercise the current checked-in reverse-scratch boundary; synchronize the local checkout and confirm the test source/HEAD before interpreting it.
+- The Group failure output is consistent with the previously identified terminal-cause replay path, but it does not establish whether the 8d1dd57 change is present in the tested checkout. Its fix specifically filters the already-reported terminal cause from the saved completed-child diagnostic before restoring that history. Re-run this focused test on the exact main HEAD; if it still fails, capture the post-change first-Close state and full error chain before another production edit.
+- Join remains unresolved because the supplied output is truncated before the assertion. Current test source intentionally checks stable leaf Close error plus independent refund failure, and then zero owner bytes after retry. Need complete failure tail and reservation-owner snapshot to identify which owner remains attached.
+- Validation gate: sync main, record `git rev-parse HEAD`, verify the 512-byte test source, then run the three focused tests with `-count=1 -v`. Follow with `go test ./... -json -timeout=300s`. CI ignored. This session did not execute local Go tests or formatting tools.
+- P10-3938 remains 7/8 (88%); no progress increase until focused tests pass on exact HEAD. Overall project estimate unchanged (43–53%, central 48%, low confidence).
+
+---
+
 # 2026-12-27 continuation — Group terminal history filtering
 
 - Current source change: `runtime/table_iterator.go` now filters the validator's already-reported `terminalErr` out of the descendant completed-close snapshot before restoring that snapshot into `closeErr`. This closes a specific reintroduction path: LocalGroup records its stable Next terminal cause as completed child history, and the validator previously removed that cause from direct close channels only to append it again from the saved completed-history snapshot.
