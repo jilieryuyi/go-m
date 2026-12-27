@@ -1,3 +1,15 @@
+### P10-3906 — Retain GroupLazy source iterator after nil-but-pending Close (2026-12-27)
+
+- [x] Audit the second GroupLazy ownership slot (`sourceIterator`) independently from the materialized output child (`inner`).
+- [x] Found that `GroupLazy.Close` detached `sourceIterator` whenever Close returned nil, without checking its explicit cleanup-state contract.
+- [x] Route every source-iterator Close result through `retainTableIteratorAfterCloseFailure`; retain pending ownership and publish the deferred-cleanup diagnostic on nil-but-pending results.
+- [x] Extend `TestGroupIteratorsRetainNilButPendingChildCleanup` in the existing `runtime/table_group_close_error_retry_test.go` to cover GroupLazy's source iterator as well as inner and LocalGroup children.
+- [ ] Audit and test the separate materializeSource EOF Close boundary; it must preserve an exhausted source iterator for retry without calling Next again.
+- [ ] Run the focused nil-but-pending regression, adjacent Group lifecycle tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 4/6 checkpoints (67%). Production and colocated regression commits are on main; Go tests have not been run in this environment.
+- Production commit: `c6483f91a47ba37c5912339dc1b777e8518d0342`.
+- Regression commit: `ec74c26392d44715240f379c99484b2c05461821`.
+
 ### P10-3905 follow-up — Drop recovered pending-child diagnostics (2026-12-27)
 
 - [x] Analyzed the reported failures in `TestGroupFilterDistinctNestedCleanupSurvivesRepeatedFailures`, `TestGroupLazyCloseReleasesPlanWhileRetainingRetryableChild`, and `TestGroupLazyReleasesPlanAcrossRepeatedChildCleanupFailures`.
