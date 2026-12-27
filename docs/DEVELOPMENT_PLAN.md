@@ -15136,3 +15136,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] P10-39445 / Verify both lifecycle corrections. Run the two failing tests individually with -count=1, then the focused runtime suite. If the Join retry still returns nil, capture the post-first-Close and pre-retry values of completedChildCloseErr, closeErr, pendingChildErr, and tableIteratorCompletedCloseDiagnostic(it.inner) to identify which owner drops the leaf cause.
 - Commits: ExpandTable duplicate-cause correction 7ba86246cc6ac26c135f140be9cb3888d9bc3ad4; LocalGroup completed-history snapshot b3423a2574ed464005df74db373848a9aa523da4.
 - Validation: No local Go test or gofmt execution in this GitHub editing session. The supplied 231-failure report is the user's local result; no passing-test claim. CI ignored.
+
+
+### 2026-12-28 follow-up — retain completed leaf Close result and subtract raw nested cause
+
+- [x] Latest local run still reproduces both targeted lifecycle failures (232 total suite failures): JoinDistinctGroup loses the stable leaf Close diagnostic after a refund retry; ExpandTable duplicates the nested Close context in its terminal aggregate.
+- [x] LocalGroup now promotes the completing child's concrete Close result into durable completed-child history when the child reports cleanup complete. This covers transparent validating wrappers whose completed-history accessor does not expose a direct leaf Close error; it preserves the concrete result only at the ownership-complete boundary and merges it with the child's completed channel.
+- [x] ExpandTable.finish now subtracts the raw retained nested Close cause (nestedCloseErr), rather than the outer contextual operation error. The cleanup aggregate reconstructs its own nested context, so recursive cause subtraction removes that duplicate while retaining independent outer cleanup failures.
+- [ ] P10-39446 / Verify the two focused tests with -count=1, then run the runtime suite and full go test ./... -json -timeout=300s.
+- Commits: ExpandTable correction e871358f7f959ffe0799c68838cc53d5eff903e0; LocalGroup correction d55a5536b0dba47c61cc9a233ce7ec52a422ba84.
+- Validation: no local Go tests or gofmt run in this editing environment. The 232-failure report is the user's local run; neither fix is marked passing. CI ignored.
