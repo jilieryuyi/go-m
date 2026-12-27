@@ -1047,8 +1047,8 @@ func TestLocalGroupExplicitCloseRefundRecoveryIsReportedOnce(t *testing.T) {
 	}
 
 	secondErr := iterator.Close()
-	if !errors.Is(secondErr, ErrTableRetainedResourceCleanup) || errors.Is(secondErr, cleanupErr) {
-		t.Fatalf("recovery Close=%v, want only the recovered refund classification", secondErr)
+	if secondErr != nil {
+		t.Fatalf("recovery Close=%v, want successful cleanup after child and reservation retries", secondErr)
 	}
 	if iterator.inner != nil || iterator.retainedReservation != nil {
 		t.Fatal("successful retry retained child or reservation ownership")
