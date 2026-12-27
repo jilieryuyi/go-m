@@ -1413,7 +1413,18 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 		// boundary. Replace that snapshot with the normalized result returned
 		// by this Next so repeated reads replay the original factory error.
 		it.closedResultErr = resultErr
-		it.terminalResultErr = resultErr
+		if it.initErr != nil {
+			// A permanent build initialization failure has its own stable
+			// operation aggregate (including build-source cleanup). Probe Close
+			// is an independent outer cleanup diagnostic: it is returned with
+			// this first failure, but must not be appended to the cached build
+			// terminal result on later Next calls.
+			it.terminalResultErr = it.terminalErr
+		} else {
+			// Probe/read failures replay their completed Close diagnostics as
+			// part of the stable terminal result.
+			it.terminalResultErr = resultErr
+		}
 		// Next is about to publish this terminal result to its caller. Mark
 		// the boundary only after Close has completed so the Close performed
 		// above can still collect all cleanup diagnostics for that result.
