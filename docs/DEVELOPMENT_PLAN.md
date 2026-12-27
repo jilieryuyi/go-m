@@ -1,3 +1,17 @@
+# 2026-12-28 follow-up — P10-3956cn LocalGroup explicit retry and Join replay channel repair
+
+Latest supplied run: 247 failures. The new LocalGroup regression exposed that its own Next-close marker incorrectly suppressed clearing descendant markers on the first explicit retry. Two Join replay regressions also persist because closed Next trusted a cached Close-only snapshot created before the terminal operation cause was attached.
+
+- [x] P10-3956cn-1 On caller-issued LocalGroup Close, clear descendant Next-close markers whenever the descendant handoff is not explicitly preserved, including when LocalGroup itself recorded the prior Next-close attempt.
+- [x] P10-3956cn-2 For terminal StreamJoin errors, rebuild each closed Next result from durable operation and cleanup channels instead of trusting a possibly earlier Close-only closedResultErr snapshot.
+- [ ] P10-3956cn-3 Verify LocalGroup explicit retry and both StreamJoin terminal replay regressions on latest main.
+- [ ] P10-3956cn-4 Run broader Runtime/full tests and gofmt.
+
+Commits:
+- `f3bebff323c241be0fd72f190029862e0f1e07e3` — clear descendant Next-close markers on explicit retry.
+- `1994211ed9720b61d89276a3ec0a7cdd849b83ff` — rebuild terminal Join replay from durable causes.
+
+Static inspection only; this session cannot execute Go tests or gofmt. No test pass claimed; CI ignored.
 # 2026-12-28 follow-up — P10-3956cm Join public replay vs cleanup classification
 
 Latest supplied run: 246 failing tests. Two additional StreamJoin tests explicitly require repeated Next to replay both the operation failure and the completed Close failure. The prior change incorrectly returned only terminalErr. The pipeline's explicit Close regression also remains, so the stable-cause accessor must exclude every separately owned cleanup channel, not just closeErr.
