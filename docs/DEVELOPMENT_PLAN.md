@@ -8,6 +8,15 @@
 - [ ] Run full `go test ./... -json -timeout=300s` locally; ignore CI.
 - Progress: 4/6 checkpoints (67%); production fix and contract-comment audit committed, exact-HEAD local Go validation outstanding.
 
+#### P10-3866 follow-up — Resolve terminal refund state without losing parent reconciliation history
+
+- [x] On successful token release, clear `terminalReservationErr`; move a completed-group failure into `reservationReleaseHistoryErr` so closed Next is clean after repair.
+- [x] Keep the recovered cleanup classification on direct Close only when a separate durable child/Equality diagnostic remains; reservation-only recovery and resolved Source retries return nil.
+- [x] Extend the existing final-row regression to assert that the parent-visible recovery marker remains inspectable after direct Close succeeds.
+- [ ] Validate refund recovery, nested Equality/source independence, fused EOF and Source.Next retry cases; run gofmt and Runtime package tests.
+- [ ] Run full `go test ./... -json -timeout=300s` locally; ignore CI.
+- Progress: 7/9 checkpoints (78%); exact-HEAD local Go validation outstanding.
+
 ### P10-3865 — Preserve completed fused EOF Close failures and reconcile LocalGroup refund assertions (2026-12-27)
 
 - [x] Reproduce the 262-failure report against current main. The nested Equality regression configured a 256-byte ledger while valueEqualityPairRetainedBytes requires 768 bytes; the test failed during setup before exercising independent cleanup.
