@@ -1359,6 +1359,11 @@ func (it *streamJoinIterator) next(ctx *EvaluationContext, owned bool) (value Va
 			if aggregate != nil {
 				it.closedResultErr = joinCleanupOnlyError{err: aggregate}
 				resultErr = it.closedResultErr
+				// The cleanup-only EOF result is already published by Next.
+				// Record that exact snapshot so explicit Close does not replay
+				// the same completed probe Close diagnostic a second time.
+				it.terminalResultErr = resultErr
+				it.terminalErrReportedToClose = true
 			} else {
 				resultErr = nil
 			}
