@@ -10,6 +10,38 @@ import (
 	"github.com/jilieryuyi/go-m/semantic"
 )
 
+// assertNestedJoinExpandTableStageReadable reads one row through an independent
+// lazy cursor and snapshots the validator/Expand child state before Close.
+func assertNestedJoinExpandTableStageReadable(t *testing.T, table *Table) Value {
+	t.Helper()
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatalf("NestedJoin ExpandTable probe Iterate: %v", err)
+	}
+	row, ok, nextErr := iterator.Next(NewEvaluationContext())
+	state := fmt.Sprintf("iterator=%T", iterator)
+	if validation, valid := iterator.(*validatingTableIterator); valid {
+		state += fmt.Sprintf(" inner=%T childNextType=%q childNextErr=%v terminalErr=%v pendingChildErr=%v",
+			validation.inner, validation.lastInnerNextType, validation.lastInnerNextErr,
+			validation.terminalErr, validation.pendingChildErr)
+		if expand, expanded := validation.inner.(*expandTableColumnIterator); expanded {
+			state += fmt.Sprintf(" expand{column=%q fields=%v outputNames=%v hasSource=%v hasNested=%v nested=%T outer=%T}",
+				expand.column, expand.fields, expand.outputNames,
+				expand.hasPendingSourceRow, expand.hasPendingNestedRow, expand.nested, expand.outer)
+		}
+	}
+	closeErr := invokeTableIteratorClose(iterator)
+	if nextErr != nil || !ok {
+		t.Fatalf("NestedJoin ExpandTable probe Next=(row=%v, hasRow=%v, err=%v), Close=%v; schema=%+v; %s; want one row",
+			row, ok, nextErr, closeErr, table.Columns(), state)
+	}
+	if closeErr != nil {
+		t.Fatalf("NestedJoin ExpandTable probe Close: %v; schema=%+v; row=%s; %s",
+			closeErr, table.Columns(), row.String(), state)
+	}
+	return row
+}
+
 func TestNestedJoinPreservesNestedRowSchemaForZeroRowInputs(t *testing.T) {
 	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
@@ -452,11 +484,31 @@ func TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes(t *testing.
 		t.Fatalf("NestedJoin matches payload does not conform: declared=%s open=%v actual=%+v fieldChecks=%v rowChecks=%v rows=%+v",
 			joinedColumns[1].Type.String(), joinedColumns[1].Type.Row.Open, actualColumns, typeDetails, rowDetails, nestedValue.table.Rows())
 	}
+	// Probe the lazy ExpandTable cursor before the eager convenience method
+	// materializes it. This separates an iterator.Next/type-validation failure
+	// from a later Materialize boundary, and captures child state before Close.
+	expandedValue, err := tableExpandTableColumn([]Value{
+		TableValue(joined),
+		TextValue("matches"),
+		ListValue(TextValue("requiredNullable"), TextValue("optionalText")),
+	}, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("lazy ExpandTableColumn construction: %v; joined schema=%+v; nested schema=%+v",
+			err, joinedColumns, nestedValue.table.Columns())
+	}
+	expandedLazy, ok := expandedValue.Table()
+	if !ok || expandedLazy == nil {
+		t.Fatalf("lazy ExpandTableColumn result kind=%v; want table", expandedValue.Kind())
+	}
+	probeRow := assertNestedJoinExpandTableStageReadable(t, expandedLazy)
+	t.Logf("NestedJoin ExpandTable independent cursor probe row=%s output schema=%+v",
+		probeRow.String(), expandedLazy.Columns())
+
 	expanded, err := joined.ExpandTableColumn(NewEvaluationContext(), "matches",
 		[]string{"requiredNullable", "optionalText"}, nil)
 	if err != nil {
-		t.Fatalf("ExpandTableColumn after valid NestedJoin payload: %v; joined schema=%+v; nested schema=%+v; nested rows=%v",
-			err, joinedColumns, nestedValue.table.Columns(), nestedValue.table.Rows())
+		t.Fatalf("ExpandTableColumn after valid NestedJoin payload and successful lazy cursor probe: %v; joined schema=%+v; nested schema=%+v; nested rows=%v; lazy output schema=%+v; probe row=%s",
+			err, joinedColumns, nestedValue.table.Columns(), nestedValue.table.Rows(), expandedLazy.Columns(), probeRow.String())
 	}
 
 	columns := expanded.Columns()
