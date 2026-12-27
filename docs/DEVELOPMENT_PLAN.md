@@ -2058,3 +2058,12 @@ P10-3888 one-shot reporting refinement:
 - [x] Update both existing release observers to read the preserved origin rather than the already-cleared flags.
 - [ ] Run focused LocalGroup regressions and inspect release snapshots; then run adjacent runtime tests and full local Go tests. Ignore CI.
 - Progress: 3/4 checkpoints; origin instrumentation committed, local execution pending. No behavior change to refund decisions; no test pass claimed.
+
+
+### P10-3893 — Retain recovered refund diagnostics across closed Next/Close (2026-12-27)
+
+- [x] Preserve the original completed-group refund diagnostic separately from attempt-local Close errors when a later Close repairs the reservation.
+- [x] Keep closed-Next reservation history when a current refund error or completed-group history still owns a diagnostic; continue filtering unrelated recovered refunds.
+- [x] Return source-coupled refund history on the retry boundary that also resolves a previously pending child cleanup, without replaying the resolved child error.
+- [ ] Run the three reported regressions, adjacent LocalGroup cleanup tests, gofmt, and full local Go tests. Ignore CI.
+- Progress: 3/4 checkpoints; code and plan committed, local verification pending. No test pass claimed.

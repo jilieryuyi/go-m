@@ -1030,3 +1030,10 @@ P10-3888 retry-reporting refinement: source-coupled refund history must be repor
 - Static audit found that P10-3891 sampled closeCallFromNext and closeAttemptedFromNext after Close had already consumed and cleared them. The first diagnostic version therefore could not reliably identify the release boundary.
 - Added dedicated snapshots of those consumed markers before clearing and switched both existing test observers to the snapshots. Refund and retry behavior is unchanged.
 - Focused local execution remains required. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3893: Recovered refund diagnostic ownership
+
+- Fixed three diagnostic ownership gaps found in local regressions: completed-group refund history was being deduplicated against a broader retained-resource sentinel; closed Next discarded history despite a current refund diagnostic; and a source-coupled refund recovered on the same retry that completed a previously pending child was hidden from direct Close.
+- The completed-group cause now has an explicit durable marker, and its original contextual error is joined without collapsing it into the generic refund classification. The source-coupled history is returned on the retry boundary when that boundary also resolves the previously pending child.
+- No assertions weakened and no test files added. Local execution remains pending; CI ignored.

@@ -592,6 +592,9 @@ type localGroupStreamingIterator struct {
 	// surfaced by clearActiveGroup. After recovery, its original cause remains
 	// available to parent diagnostic hooks; it is not replayed by direct Close.
 	terminalReservationErrFromGroupCompletion bool
+	// reservationGroupCompletionHistoryRequired keeps a completed-group
+	// refund failure visible to closed Next after Close has recovered its token.
+	reservationGroupCompletionHistoryRequired bool
 	// Final EOF refunds are reported by Next and must not be replayed by direct Close.
 	terminalReservationErrFromFinalGroupCompletion bool
 	pendingChildErr error
@@ -1006,7 +1009,8 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// an explicit Close retry invalidates that snapshot before refreshing it.
 		historyErr := it.reservationReleaseHistoryErr
 		terminalReservationErr := it.terminalReservationErr
-		if it.retainedReservation == nil && !it.terminalReservationErrFromGroupCompletion {
+		if it.retainedReservation == nil && !it.terminalReservationErrFromGroupCompletion &&
+			it.reservationReleaseErr == nil && !it.reservationGroupCompletionHistoryRequired {
 			// The reservation token is the ownership authority for retryable
 			// cleanup. A refund failure already published by clearActiveGroup is
 			// different: it is the completed group's terminal Next diagnostic,
@@ -1432,9 +1436,10 @@ func (it *localGroupStreamingIterator) Close() error {
 				// released, while parent owners can still reconcile cached errors.
 				it.reservationReleaseEverFailed = true
 				it.reservationRecoveryDiagnosticRequired = true
-				it.reservationReleaseHistoryErr = appendTableIteratorCloseError(
+				it.reservationReleaseHistoryErr = joinTableIteratorCloseErrors(
 					it.reservationReleaseHistoryErr, it.terminalReservationErr,
 				)
+				it.reservationGroupCompletionHistoryRequired = true
 			}
 			// A successful Release resolves the reservation failure regardless
 			// of whether it originated in Next or explicit Close. Preserve only
@@ -1603,7 +1608,8 @@ func (it *localGroupStreamingIterator) Close() error {
 		// alongside it, including on idempotent Close calls.
 		recoveredSourceReservationErr = it.reservationReleaseHistoryErr
 	} else if reservationRecoveredThisAttempt && sourceWasAttachedAtCloseStart &&
-		sourceRefundHistoryAtCloseStart && it.inner != nil && it.retainedReservation == nil {
+		sourceRefundHistoryAtCloseStart && it.retainedReservation == nil &&
+		(it.inner != nil || priorPendingChildErr != nil) {
 		// When Source itself remains pending after this refund retry, report
 		// the recovered source-coupled history on this boundary. If Source
 		// completes in the same attempt, keep the refund parent-facing only.

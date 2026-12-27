@@ -5127,3 +5127,10 @@ P10-3888 test refinement: strengthened the new refund recovery regression to ass
 
 - Corrected P10-3891 instrumentation: capture the Next-owned Close origin and previous Next-close marker before the one-shot fields are cleared, then expose those snapshots to the existing reservation release observers.
 - No production refund policy changed. P10-3892: 3/4 checkpoints; local Go verification pending. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3893: Recovered refund diagnostic ownership
+
+- Added durable closed-Next ownership for completed-group refund history after successful token recovery, while preserving current-plus-historical refund diagnostics and keeping unrelated recovered refund history parent-facing.
+- Adjusted source-coupled recovery reporting so a retry that completes both a previously pending child and the refund still reports the refund history, but does not replay the resolved child failure.
+- P10-3893: 3/4 checkpoints; local Go verification pending. CI ignored; no pass claimed.
