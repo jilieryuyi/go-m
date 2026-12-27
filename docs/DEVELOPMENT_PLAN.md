@@ -1,3 +1,12 @@
+### P10-3878 — Preserve narrow parent visibility for Equality-only refund recovery (2026-12-27)
+
+- [x] Identify the remaining contract that was only indirectly asserted: Equality-only recovered refunds must be absent from generic LocalGroup close history but remain available through the reservation-specific parent reconciliation hook.
+- [x] Extend `TestLocalGroupDoesNotPromoteEqualityOnlyRetryToReservationHistory` in the existing `runtime/table_group_lazy_lifecycle_followup_test.go` to assert both sides of that contract.
+- [x] Confirm the implementation already keeps the two hooks distinct; no production change or new test file is necessary.
+- [ ] Run the focused Equality-only regression and adjacent LocalGroup parent-cache tests; run gofmt and Runtime tests.
+- [ ] Run full local `go test ./... -json -timeout=300s`; classify remaining failures. Ignore CI.
+- Progress: 3/5 checkpoints (60%); regression and static hook audit committed, Go validation outstanding.
+
 ### P10-3877 — Classify refund history after source cleanup outcome (2026-12-27)
 
 - [x] Identify the remaining provenance gap: a source handle existing at the refund-failure boundary does not prove source cleanup itself remained pending.

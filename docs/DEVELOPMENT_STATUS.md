@@ -859,3 +859,10 @@ P10-3865 progress: 4/5 (80%). Commit is on `main`; gofmt, focused tests, Runtime
 - Confirmed the regression `TestLocalGroupDoesNotPromoteEqualityOnlyRetryToReservationHistory` remains in the existing `runtime/table_group_lazy_lifecycle_followup_test.go`; no additional test file is needed. The P10-3877 source-close-success regression is colocated there as well.
 - No additional production change is justified without reproducing a failure on this exact HEAD. The current execution environment has no checked-out repository/Go toolchain, so `gofmt`, focused Go tests, Runtime tests, and `go test ./... -json -timeout=300s` were not run. No test pass is claimed. CI is ignored.
 - Branch before this documentation update: `9085ea7739b5cc4d87bc370dea784191794d43ee`. This entry records static source/test reconciliation only; it does not mark the pending validation checkpoints complete.
+
+## 2026-12-27 — P10-3878 narrow Equality-only refund provenance
+
+- Extended the existing LocalGroup lifecycle regression to assert both parent-facing channels: generic recovered-close diagnostics stay nil for Equality-only recovery, while the reservation-specific hook still exposes retained-resource refund history for parent aggregate reconciliation.
+- Static inspection confirmed the production hooks already implement this separation; no production change and no new test file were needed.
+- The regression, gofmt, Runtime tests, and full local Go suite have not been executed in this environment. No test pass is claimed. CI is ignored.
+- Based on main before this documentation/test update: `fa4475480c182f8b95c9eade71ab36c38af2accf`.

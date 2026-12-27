@@ -130,6 +130,12 @@ func TestLocalGroupDoesNotPromoteEqualityOnlyRetryToReservationHistory(t *testin
 	if recovered := iterator.tableIteratorRecoveredCloseDiagnostic(); recovered != nil {
 		t.Fatalf("recovered diagnostic=%v, want nil for Equality-only retry", recovered)
 	}
+	// Equality-only recovery must stay out of generic close history, but the
+	// reservation-specific hook must retain the refund provenance so a parent
+	// can remove only that recovered component from an aggregate cached earlier.
+	if recovered := iterator.tableIteratorRecoveredReservationCloseDiagnostic(); !errors.Is(recovered, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("reservation recovery diagnostic=%v, want retained-resource refund history", recovered)
+	}
 }
 
 func TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries(t *testing.T) {
