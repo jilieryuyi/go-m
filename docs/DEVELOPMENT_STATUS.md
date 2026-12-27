@@ -1349,3 +1349,8 @@ The composition test now logs the nested owner chain at every row boundary, befo
 - The Expand → Unpivot → Combine composition still needs a complete EOF/Close owner trace. Keep this investigation separate from the Join orphan until concrete reservation owners are identified.
 - No local Go/gofmt environment was available through the repository connection in this turn; no test pass is claimed. CI is ignored as requested. Required local validation remains focused regression, `gofmt`, `go test ./...`, `go test -race ./...`, and `go vet ./...`.
 - Next: run the focused Join comparer-failure regression on this exact HEAD, inspect all caller frames for the 318→446 reservation, trace the specific validator through Close, and implement the narrow ownership fix. Keep regression coverage in the existing Join/runtime test file rather than adding another test file.
+
+
+## 2026-12-27 — P10-3938: correct remaining reservation diagnosis
+
+The current `docs/PROJECT_PROGRESS.md` records operation-labelled, context-filtered Reserve/Release/ReleaseBytes/Detach/DetachBytes/transfer traces. The supplied Join trace proves the 128-byte left-validator schema-index token was released; that token is not the residual charge. Do not add another release for it. The remaining budget must be identified as a distinct token or transfer by matching exact token identity, context, operation sequence, and final balance. Re-run the Join comparer-failure and Expand → Unpivot → Combine EOF/Close regressions against current main and preserve complete logs before modifying production cleanup. P10-3938 remains 7/8 (88%). No local Go/gofmt execution or pass claim; CI ignored.
