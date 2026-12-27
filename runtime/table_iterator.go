@@ -3178,11 +3178,12 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 		}
 		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
 	case *fillUpTableIterator:
-		// FillUp can publish a source EOF/Close diagnostic as its terminal Next
-		// result after its source ownership has already completed. Expose that
-		// stable result to parent wrappers so their subsequent Close retries do
-		// not replay an error the caller has already observed.
-		return it.terminalErr
+		// FillUp's terminal result may include a source Close failure that it
+		// already retained in closeErr. That completed cleanup diagnostic was
+		// published by Next, not a stable read failure; exclude it so parent
+		// validators do not promote it to their own terminal channel and replay
+		// it from a later explicit Close. Preserve any independent read cause.
+		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
 	case *deferredTableIterator:
 		// Lazy-open wrappers do not own a terminal Next result. Preserve the
 		// stable cause from the opened child so callers can distinguish a
