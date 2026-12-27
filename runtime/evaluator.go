@@ -623,6 +623,28 @@ func clearValueEqualityStateCloseAttemptedFromNext(state *valueEqualityState) {
 	}
 }
 
+// pendingCloseAttemptDiagnostic exposes only retryable nested cursor
+// cleanup owned by an interrupted equality comparison. Completed child errors
+// stay in cleanupErr and must not be retired with a later successful retry.
+func (state *valueEqualityState) pendingCloseAttemptDiagnostic() error {
+	if state == nil {
+		return nil
+	}
+	var diagnostic error
+	for i := range state.pending {
+		pair := &state.pending[i]
+		diagnostic = appendTableIteratorCloseError(
+			diagnostic,
+			tableIteratorPendingCloseAttemptDiagnostic(pair.leftTableIterator),
+		)
+		diagnostic = appendTableIteratorCloseError(
+			diagnostic,
+			tableIteratorPendingCloseAttemptDiagnostic(pair.rightTableIterator),
+		)
+	}
+	return diagnostic
+}
+
 func (state *valueEqualityState) hasPendingIteratorCleanup() bool {
 	if state == nil {
 		return false
