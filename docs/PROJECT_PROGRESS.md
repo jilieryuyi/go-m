@@ -1,3 +1,10 @@
+## 2026-12-28 — P10-3940: report concrete Expand stage schemas
+
+- Enhanced `assertNestedListExpandTableStage` to log the complete ExpandTable output schema and first emitted row, and to include schema/row details in probe failures.
+- Both nested-list reservation tests now log the ExpandList output schema immediately before creating the first cursor. This makes the next focused run identify whether the type mismatch is in ExpandTable's emitted record, ExpandList's inferred item type, or the list output row validation.
+- The user's latest 312-failure report still points to source line numbers from a checkout older than the diagnostic commits; no updated run containing these probes has been supplied. Go tests are not executable in this GitHub editing session.
+- Commit: `8450dbca2ed62f6d57324f9b2ead18ebd9835073`.
+- No production fix or passing test is claimed.
 ## 2026-12-28 — P10-3940: isolate NestedJoin and nested-list Expand type failures
 
 - User-reported full-suite baseline is now 313 failing cases. The latest three include `TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes` (failure at the eager `ExpandTableColumn` call) and two `ExpandTableColumn -> ExpandListColumn` reservation tests (first `Next` returns `M value type mismatch`, with a Close diagnostic).
