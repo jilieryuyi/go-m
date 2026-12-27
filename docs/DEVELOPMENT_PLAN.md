@@ -5397,3 +5397,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Capture the full, untruncated composition trace including EOF and Close events; continue to distinguish persistent Table schema bytes from iterator-temporary reservations.
 - Progress: Join orphan narrowed to a two-column schema-index reservation; next step is to identify the validator instance and its lifecycle. No production Close behavior changed.
 - Validation: source inspection and diagnostic-only stack-depth change; no local Go/gofmt execution available and no test pass claimed. CI ignored.
+
+## 2026-12-27 — P10-3938 follow-up: preserve schema-index reservation ownership
+
+- [x] Identified the ownership break in `validatingTableIterator.releasePublishedRowReservation`: after releasing the owned published row it cleared `columnIndexes` but left `indexReservation` charged. The next `Next` saw a nil cache, reserved a replacement schema index, and overwrote the only pointer to the prior 128-byte token. This matches the first 128-byte token remaining after Close while the later replacement token is released.
+- [x] Updated the published-row release path to release the schema-index token before dropping `columnIndexes`; if the refund fails, the token and cache remain attached so a later attempt can retry without allocating a replacement.
+- [x] Made callsite diagnostics skip `Reserve`/`ReserveSchema` wrappers by inspecting stack frames, so both direct Reserve and ReserveSchema callsites resolve to the actual owner.
+- [ ] Run `TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure` and the full suite from current main; verify both 128-byte schema-index tokens receive matching release events and context bytes return to zero.
+- [ ] Capture the complete composition EOF/Close trace and continue its independent working-set ownership investigation.
+- Progress: a concrete schema-cache/token orphaning path is patched; runtime confirmation is pending. Composition leak remains unclassified.
+- Validation: static source review only; no local Go/gofmt execution available, so no test pass claimed. CI ignored.
