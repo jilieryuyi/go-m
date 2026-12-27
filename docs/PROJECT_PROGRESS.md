@@ -5068,3 +5068,12 @@ The Local Group retry test now uses a block-scoped `valid` variable for the inne
 
 
 P10-3888 refinement: split completed-group refund recovery from full reservation release. Successful `ReleaseBytes` now retires the recovered group's stale terminal diagnostic even if lookahead bytes keep the shared reservation alive; successful final Release additionally clears the token pointer. Production commit: `0b113e66bd7d63f405a20a432f22baeb6881a7b6`. Focused tests and gofmt still pending; no pass claimed.
+
+
+## 2026-12-27 — P10-3888 parent recovery diagnostic bookkeeping
+
+- Fixed the case where `clearActiveGroup` published a reservation refund failure and the byte ledger was repaired before the first explicit Close retry. Successful Close already preserved the historical error, but failed to set `reservationReleaseEverFailed`, which gates the parent reservation-specific recovery hook.
+- Set the bookkeeping flag when completed-group refund provenance is recovered through either the shared refund completion helper or Close's successful Release branch.
+- Added `TestLocalGroupCloseRecoveryPreservesParentRefundHistoryAfterGroupFailure` to the existing streaming refund retry test file. It asserts successful reservation cleanup, no stale terminal Next error, and parent-visible recovery history.
+- Commits: `a151cba4b93c9dbab9fdefafac2fd7cbe15ff51a`, `55f49cc15bd648cb414fd79c9e220df4b900b133`.
+- No local gofmt or Go tests executed in this integration; verification remains pending. CI ignored.
