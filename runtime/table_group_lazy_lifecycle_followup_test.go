@@ -1018,6 +1018,46 @@ func TestGroupLazySourceCloseRetryDiagnosticSurvivesClosedNextAndRefreshes(t *te
 
 // A recovered refund from an explicit Close is replayed on the successful
 // retry boundary once, then remains available only through parent diagnostics.
+// A refund failure is not source-coupled when the source closes successfully
+// in the same Close attempt. Repairing the refund must not replay it as a
+// source-cleanup history diagnostic.
+func TestLocalGroupDoesNotRetainSourceRefundHistoryAfterSourceCloseSucceeds(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(24); err != nil {
+		t.Fatalf("reserve retained checkpoint: %v", err)
+	}
+	if !ctx.releaseBytes(24) {
+		t.Fatal("failed to inject retained reservation refund fault")
+	}
+	source := &sliceTableIterator{}
+	iterator := &localGroupStreamingIterator{
+		inner: source,
+		resourceContext: ctx,
+		retainedReservation: reservation,
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first Close=%v, want reservation refund diagnostic", firstErr)
+	}
+	if iterator.inner != nil {
+		t.Fatal("source cleanup did not complete during the first Close")
+	}
+	if iterator.reservationSourceCloseHistoryRequired || iterator.reservationRecoveryDiagnosticRequired {
+		t.Fatal("successful source cleanup was incorrectly classified as source-coupled refund history")
+	}
+	if err := ctx.consumeBytes(24); err != nil {
+		t.Fatalf("restore reservation ledger: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("retry Close=%v, want successful refund without source-history replay", err)
+	}
+	if iterator.retainedReservation != nil || reservation.Bytes() != 0 || ctx.BytesConsumed() != 0 {
+		t.Fatal("successful refund retry retained reservation ownership")
+	}
+}
+
 func TestLocalGroupExplicitCloseRefundRecoveryIsReportedOnce(t *testing.T) {
 	cleanupErr := errors.New("LocalGroup child cleanup pending during refund recovery")
 	child := &groupSiblingRetryCloseIterator{cause: cleanupErr}
