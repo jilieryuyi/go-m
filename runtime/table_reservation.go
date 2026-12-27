@@ -153,16 +153,19 @@ func (r *retainedByteReservation) ReleaseBytes(bytes int64) error {
 	}
 	if r.context == nil { r.mu.Unlock(); return ErrEvaluationByteLimit }
 	context := r.context
-	before := context.BytesConsumed()
-	if !context.releaseBytes(bytes) {
+	before, after, released := context.releaseBytesWithBalance(bytes)
+	if !released {
 		r.mu.Unlock()
-		return fmt.Errorf("evaluation context byte balance is smaller than retained reservation refund")
+		return fmt.Errorf(
+			"evaluation context byte balance is smaller than retained reservation refund (balance=%d, release=%d)",
+			before, bytes,
+		)
 	}
 	r.bytes -= bytes
 	r.mu.Unlock()
 	notifyRetainedByteReservationRelease(retainedByteReservationReleaseObservation{
 		operation: "release-bytes", reservation: r, context: context, bytes: bytes,
-		before: before, after: context.BytesConsumed(),
+		before: before, after: after,
 	})
 	return nil
 }
