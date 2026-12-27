@@ -196,7 +196,6 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 						it.pendingSourceOwner = nil
 					}
 					continue
-				}
 
 				}
 			nestedRow := it.pendingNestedRow
