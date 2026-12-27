@@ -4652,3 +4652,18 @@ P10-3888 one-shot reporting refinement:
 - Progress: 4/6 checkpoints (67%); classifier correction committed, local formatting and test verification pending. No test pass claimed.
 - Implementation commit: `f132b5dba901550de151c7233764d098d198e061`.
 - Related classifier recursion commits: `438f3c7be6ae038e39582690a358a730a2a92e1e`, `23f97504c8a2e7a509072fafe72b0bc62d4f2f5c`.
+
+
+### P10-3913 — Preserve Join-owned retryable cleanup diagnostics through parent operators (2026-12-27)
+
+- [x] Reconcile the new local failures against exact main and inspect the eight successful reservation-release observations.
+- [x] Trace the stale Join build/index refund errors and repeated leaf probe panic to `tableIteratorHasComposedCloseDiagnostics`: `streamJoinIterator` was omitted even though Join separates attempt-local `pendingChildErr`/`closeCleanupErr` from completed `closeErr`.
+- [x] Confirm Join.Close retries its retained child and reservation tokens, while its parent must not promote Join's failed attempt snapshot into permanent close history.
+- [x] Classify `streamJoinIterator` as a composed cleanup owner and recurse through the transparent `deferredTableIterator` adapter, preserving the existing LocalGroup and Distinct ownership rules.
+- [x] Reuse the existing three Join → Distinct → LocalGroup regressions; no new test file and no assertion weakening.
+- [ ] Run `gofmt` and the three supplied focused regressions against exact main.
+- [ ] Run adjacent Join/Distinct/Group cleanup retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 5/7 checkpoints (71%); classifier correction committed, local formatting and test verification pending. No test pass claimed.
+- Implementation commit: `5e154706f5ff28c897f01e39374d3a990c8d1edc`.
+- Related LocalGroup classifier commit: `f132b5dba901550de151c7233764d098d198e061`.
+- Evidence: current `streamJoinIterator.Close` keeps child retry diagnostics in `pendingChildErr`, current resource failures in `closeCleanupErr`, and only completed child diagnostics in `closeErr`; the parent classifier must respect this ownership boundary.
