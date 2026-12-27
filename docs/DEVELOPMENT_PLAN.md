@@ -1828,3 +1828,15 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - Production commits: aa368156bfdcc9b4a0ea3e834bb873587167bd48, 4b5c46a8950969d3c787a2c2bb26ea4c32d4cb79.
 
 
+
+### P10-3874 — Keep recovered LocalGroup refund history parent-only (2026-12-27)
+
+- [x] Reconcile the latest 263-failure report: three regressions show that a successfully refunded reservation still leaks the historical `prior group retained reservation release recovered` marker into direct Close results.
+- [x] Remove recovered-reservation history from the LocalGroup direct Close return path. Current failed cleanup attempts and completed child diagnostics remain visible; repaired refund history remains available through the reservation-specific parent diagnostic hook.
+- [x] Preserve independent Equality and child cleanup diagnostics without reclassifying a recovered refund as a current Close failure.
+- [x] Update the LocalGroup ownership comments to state that recovered refund markers are parent-cache metadata only.
+- [ ] Run the three reported regressions, prior refund retry cases, nested Equality/source independence, and Equality-only recovery tests; run gofmt and Runtime tests.
+- [ ] Run the full local `go test ./... -json -timeout=300s`, classify remaining failures, and update this plan. Ignore CI.
+- Progress: 4/6 checkpoints (67%); code and contract comments committed, exact-main local Go validation outstanding. No test pass is claimed.
+- Production commits: `bcad9046fa5ac98eaaf15a7c43aeb7ec5d33acad`, `f882f44042f94423ce9686decb9b7fbd83376225`.
+
