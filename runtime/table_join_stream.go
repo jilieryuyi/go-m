@@ -2129,6 +2129,7 @@ func (it *streamJoinIterator) Close() error {
 	// repairing a sibling reservation. This snapshot is kept separate from
 	// the attempt-only channel so it cannot be retired with a retry handoff.
 	priorLeftCompletedDiagnostic := tableIteratorCompletedCloseDiagnostic(it.left)
+	leftCompletedDiagnostic := priorLeftCompletedDiagnostic
 	var priorEqualityCompletedDiagnostic error
 	if it.pendingEquality != nil {
 		priorEqualityCompletedDiagnostic = appendTableIteratorCloseError(
@@ -2233,6 +2234,7 @@ func (it *streamJoinIterator) Close() error {
 			completedChildDiagnostic,
 			priorLeftCompletedDiagnostic,
 		)
+		leftCompletedDiagnostic = completedChildDiagnostic
 		it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
 		if child == nil {
 			it.leftCloseComplete = true
@@ -2303,7 +2305,7 @@ func (it *streamJoinIterator) Close() error {
 		// aggregate, but keep the independently completed child diagnostic:
 		// a later reservation retry must not erase a stable source Close cause.
 		it.closeErr = removeTableIteratorCloseCause(
-			priorLeftCompletedDiagnostic, it.terminalErr,
+			leftCompletedDiagnostic, it.terminalErr,
 		)
 		it.closeErr = appendTableIteratorCloseError(
 			it.closeErr, priorEqualityCompletedDiagnostic,
