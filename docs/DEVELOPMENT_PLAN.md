@@ -4995,3 +4995,19 @@ P10-3888 one-shot reporting refinement:
 - No production or test changes in this checkpoint; no new test files.
 - Next action: synchronize local main to the exact HEAD above, then rerun the focused tests. Do not patch Runtime based on stale output.
 - Constraint: ignore CI.
+
+
+## Continuation checkpoint — 2026-12-27 (P10-3930: inspect remaining composed Close retry paths)
+
+- [x] Reconfirm main HEAD before review: `b9f7789c90ccb7d51aa64fe67be9685e7c04f39f`.
+- [x] Compare the three supplied failures with current source/tests. The Group reservation assertion text remains stale (current line 455 has the revised "lost completed child history or retained reservation failure" message); the Join cleanup-state probe assertion and Join refund-retry assertion still match current test source at their reported lines.
+- [x] Trace LocalGroup's two completion branches and the shared `closeTableIteratorOnceAttempt` path. Completed diagnostics are sourced from `tableIteratorCompletedCloseDiagnostic`; retryable pending causes are kept in attempt-local channels.
+- [x] Trace `streamJoinIterator.Close`: child close attempt, left-row reservation refund, retained child ownership, durable `closeErr`, and aggregate retry result are independent state channels. A refund failure must not erase a completed leaf Close diagnostic.
+- [ ] Obtain the local checkout revision and status, then rerun the three exact focused tests with `-count=1`. The report currently mixes at least one stale assertion with two still-current assertion texts; it cannot establish that all three failures came from the same source revision.
+- [ ] If the two current-text Join failures reproduce on `b9f7789c90ccb7d51aa64fe67be9685e7c04f39f`, capture the complete first and second Close values plus cleanup-state/ownership snapshots at each wrapper boundary; then fix the earliest boundary that loses or duplicates the diagnostic. Do not add another wrapper-specific cache before that evidence exists.
+- [ ] After focused tests pass, run adjacent cleanup retry tests, `go test ./runtime`, and the full suite.
+- Progress: 4/7 (57%) for this source-reconciliation workstream. Static path tracing completed; exact local reproduction and any further behavior change remain pending.
+- Validation: GitHub source inspection only. No Go tests, gofmt, race, or vet executed; no pass claimed. CI ignored.
+- No source/test changes in this checkpoint; no new test files.
+- Next: sync local main to the exact HEAD above and provide `git rev-parse HEAD`, `git status --short`, and complete focused-test output.
+- Constraint: ignore CI.
