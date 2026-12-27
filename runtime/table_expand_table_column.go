@@ -265,7 +265,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn outer fields working set: %w", err))
 			}
 			outerFields, err := it.pendingOuter.fieldsWithContextCommitCallbackResults(ctx)
-			if err != nil { return Value{}, false, it.fail(err) }
+			if err != nil { return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn outer row fields: %w", err)) }
 			if len(outerFields) > it.outerColumnCount {
 				if err := workingSet.ReserveItems(len(outerFields)-it.outerColumnCount, 24); err != nil {
 					return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn dynamic outer field working set: %w", err))
@@ -298,7 +298,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 			expanded := make([]RecordField, 0, len(it.fields))
 			for i, name := range it.fields {
 				value, found, fieldErr := retainedNestedRow.FieldWithContext(name, ctx)
-				if fieldErr != nil { return Value{}, false, it.fail(fieldErr) }
+				if fieldErr != nil { return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn nested row field %q: %w", name, fieldErr)) }
 				if !found {
 					if !it.optionalFields[name] { return Value{}, false, it.finish(fmt.Errorf("nested row is missing field %q", name)) }
 					continue
@@ -382,8 +382,9 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 		if err != nil {
 			// The outer iterator has advanced. Retain the row on transient
 			// failure; permanent evaluation failures terminate and release both
-			// owned iterators.
-			return Value{}, false, it.fail(err)
+			// owned iterators. Keep the field boundary in the error so a type
+			// mismatch can be distinguished from nested cursor validation.
+			return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn source column %q: %w", it.column, err))
 		}
 		// Lazy field evaluation may itself cancel the consumer while still
 		// producing a value. Keep pendingSourceRow intact and do not discard
