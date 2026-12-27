@@ -265,7 +265,9 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn outer fields working set: %w", err))
 			}
 			outerFields, err := it.pendingOuter.fieldsWithContextCommitCallbackResults(ctx)
-			if err != nil { return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn outer row fields: %w", err)) }
+			if err != nil {
+				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn outer row fields (kind %d): %w", it.pendingOuter.Kind(), err))
+			}
 			if len(outerFields) > it.outerColumnCount {
 				if err := workingSet.ReserveItems(len(outerFields)-it.outerColumnCount, 24); err != nil {
 					return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn dynamic outer field working set: %w", err))
