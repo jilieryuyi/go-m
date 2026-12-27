@@ -2524,14 +2524,11 @@ func (it *validatingTableIterator) Close() error {
 			var nestedDeferred tableIteratorDeferredCleanupError
 			// The error wrapper alone does not establish an independent
 			// caller-visible boundary: joinCleanupOnlyError can wrap a concrete
-			// source Close failure that this outer fused owner must retry now.
-			// Preserve the nested boundary only when the nested Validator has
-			// actually armed its own one-shot child-close deferral.
-			// A nested validator owns an additional caller-visible boundary
-			// only when it explicitly deferred its child Close, or when its
-			// retained diagnostic is purely synthetic. A concrete source Close
-			// failure wrapped as cleanup-only is still the fused owner's retry
-			// target and must not consume an extra public Close.
+			// source Close failure that this fused owner must retry now. Preserve
+			// the nested boundary when its own one-shot deferral is armed, or when
+			// its retained cause consists exclusively of synthetic deferred
+			// markers. Concrete source Close failures do not qualify solely because
+			// they are wrapped as cleanup-only.
 			nestedValidatorHandoff = (nestedValidator.skipChildCloseOnce &&
 				(errors.As(nestedValidator.pendingChildErr, &nestedCleanupOnly) ||
 					errors.As(nestedValidator.pendingChildErr, &nestedDeferred))) ||
