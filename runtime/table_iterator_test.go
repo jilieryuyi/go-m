@@ -2243,6 +2243,25 @@ func TestAppendTableIteratorCloseErrorPreservesDistinctCausesWithSameMessage(t *
 	}
 }
 
+func TestAppendTableIteratorCloseErrorPreservesDistinctContextualStepsSharingCause(t *testing.T) {
+	classification := errors.New("shared retained-resource classification")
+	indexErr := fmt.Errorf("schema index release: %w", classification)
+	rowErr := fmt.Errorf("pending row release: %w", classification)
+
+	got := appendTableIteratorCloseError(indexErr, rowErr)
+	if !errors.Is(got, classification) {
+		t.Fatalf("joined error=%v, want shared cleanup classification", got)
+	}
+	for _, step := range []string{"schema index release", "pending row release"} {
+		if !strings.Contains(got.Error(), step) {
+			t.Fatalf("joined error=%v, missing independent cleanup step %q", got, step)
+		}
+	}
+	if count := strings.Count(got.Error(), classification.Error()); count != 2 {
+		t.Fatalf("shared classification appears %d times, want both contextual steps: %v", count, got)
+	}
+}
+
 func TestAppendTableIteratorCloseErrorNestedJoinRetryIsStable(t *testing.T) {
 	first := errors.New("P10-1983 first cleanup")
 	second := errors.New("P10-1983 second cleanup")
