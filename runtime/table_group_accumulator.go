@@ -584,7 +584,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		rows = append(rows, record)
 		stats.addOperator("GroupIncremental", TableOperatorStats{RowsOut:1})
 	}
-	result, resultErr = newTableWithContextAndFinalizeTransient(columns, rows, context, func() error {
+	result, resultErr = newTableWithContextAndFinalize(columns, rows, context, func() error {
 		// All input rows have been consumed. Release the source iterator's
 		// published-row/schema reservations before user callbacks can cancel
 		// the host context; a failed Close remains eligible for deferred retry.
