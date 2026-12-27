@@ -69,6 +69,25 @@ func TestGroupFilterProjectDistinctPropagatesExplicitCloseFailure(t *testing.T) 
 	}
 }
 
+// localGroupFromDeferredPipelineIterator follows only wrappers that are
+// transparent to ownership inspection. Lazy table pipelines retain a deferred
+// opener around the validating LocalGroup iterator after Iterate().
+func localGroupFromDeferredPipelineIterator(iterator TableRowIterator) (*localGroupStreamingIterator, bool) {
+	for iterator != nil {
+		switch child := iterator.(type) {
+		case *localGroupStreamingIterator:
+			return child, true
+		case *deferredTableIterator:
+			iterator = child.inner
+		case *validatingTableIterator:
+			iterator = child.inner
+		default:
+			return nil, false
+		}
+	}
+	return nil, false
+}
+
 type p2323RetryablePipelineCloseSource struct {
 	row        Value
 	nextCalls  int
@@ -150,9 +169,9 @@ func TestGroupFilterProjectDistinctRetriesTransientSourceClose(t *testing.T) {
 	if !fusedOK {
 		t.Fatalf("root child type=%T, want *filterThenProjectDistinctTableIterator", root.inner)
 	}
-	group, groupOK := fused.inner.(*localGroupStreamingIterator)
+	group, groupOK := localGroupFromDeferredPipelineIterator(fused.inner)
 	if !groupOK {
-		t.Fatalf("fused child type=%T, want *localGroupStreamingIterator", fused.inner)
+		t.Fatalf("fused child chain=%T, want a LocalGroup owner behind transparent deferred/validating wrappers", fused.inner)
 	}
 	logCleanupOwners := func(boundary string, err error) {
 		sourceValidator, sourceValidatorOK := group.inner.(*validatingTableIterator)
@@ -278,9 +297,9 @@ func TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures(t *t
 	if !fusedOK {
 		t.Fatalf("root child type=%T, want *filterThenProjectDistinctTableIterator", root.inner)
 	}
-	group, groupOK := fused.inner.(*localGroupStreamingIterator)
+	group, groupOK := localGroupFromDeferredPipelineIterator(fused.inner)
 	if !groupOK {
-		t.Fatalf("fused child type=%T, want *localGroupStreamingIterator", fused.inner)
+		t.Fatalf("fused child chain=%T, want a LocalGroup owner behind transparent deferred/validating wrappers", fused.inner)
 	}
 	logCleanupOwners := func(boundary string, attempt int, err error) {
 		sourceValidator, sourceValidatorOK := group.inner.(*validatingTableIterator)
