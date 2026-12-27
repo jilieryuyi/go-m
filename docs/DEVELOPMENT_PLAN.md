@@ -4741,3 +4741,16 @@ P10-3888 one-shot reporting refinement:
 - Follow-up implementation commit: `e444ec6344b6c0f5c5ef9a1003ccc0fbc9ba3b01`.
 - Baseline plan commit: `9b15da27ab27a87a385f876c134d547d6d59b3d1`.
 - Constraint: CI results are explicitly excluded from acceptance evidence.
+
+### P10-3919 — Separate retry-attempt errors from completed child Close diagnostics (2026-12-27)
+
+- [x] Analyze the latest local failures: `TestLocalGroupTerminalNextErrorSurvivesRetryableCloseFailure`, `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`, and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`.
+- [x] Identify the shared defect in `localGroupStreamingIterator.Close`: it treated the previous `pendingChildErr` aggregate as uniformly durable history. That replayed a failed direct-leaf Close after a nil retry, retained a transient cleanup-state probe panic after recovery, and could discard a composed child's independent completed leaf diagnostic while reconciling refund retries.
+- [x] Snapshot `tableIteratorPendingCloseAttemptDiagnostic` before retrying the child. For composed children, reconcile only that attempt-local snapshot and separately retain the child's completed diagnostic from `tableIteratorPendingCloseDiagnostic`; for direct leaves, replace the previous failed Close result with the completing attempt's result.
+- [x] Apply the same separation to both nil-success and non-nil-completing Close paths, preserving current retry diagnostics while removing stale prior attempt errors.
+- [ ] Verify all three focused regressions and adjacent LocalGroup/Join/Distinct cleanup lifecycle tests on local Go; then run `go test ./runtime`.
+- [ ] Run full local `go test ./... -json -timeout=300s`; ignore CI results.
+- Progress: 4/6 checkpoints (67%); production fix committed, but gofmt and local tests have not been run in this environment. No test pass claimed.
+- Implementation commits: `361f78a16bd973cd84652f4539bba0ba3ea41312`, `614bc695ff86a123574bbddea66b50a6bbd94165`.
+- Test files reused: `runtime/table_group_lazy_test.go`, `runtime/table_join_distinct_group_budget_transfer_test.go`, `runtime/table_join_distinct_group_cancel_retry_test.go`; no new test file created.
+- Constraint: CI results are explicitly excluded from acceptance evidence.
