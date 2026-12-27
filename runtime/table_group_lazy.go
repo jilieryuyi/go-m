@@ -1984,6 +1984,16 @@ func (it *localGroupStreamingIterator) Close() error {
 						it.completedChildCloseErr,
 					)
 					completedChildDiagnostic = tableIteratorCompletedCloseDiagnostic(it.inner)
+					// A composed child may temporarily mirror the failed Close
+					// attempt into its completed channel while retaining ownership.
+					// Once this retry proves cleanup complete, remove only that
+					// pre-retry attempt before promoting the child's history.
+					completedChildDiagnostic = removeTableIteratorRetryAttemptCause(
+						completedChildDiagnostic, priorPendingAttemptDiagnostic,
+					)
+					completedChildDiagnostic = removeTableIteratorCleanupStateProbeError(
+						completedChildDiagnostic,
+					)
 					// A retry may detach the only wrapper that exposes the
 					// completed diagnostic. Preserve the pre-retry snapshot too:
 					// it was captured before this Close mutates or detaches the
