@@ -1823,6 +1823,15 @@ func (it *localGroupStreamingIterator) Close() error {
 	// not replay it on later idempotent Close calls.
 	if it.inner == nil && !it.completedEqualityCloseDiagnostic {
 		it.reservationSourceCloseHistoryRequired = false
+		// A refund that failed in the same Close boundary as a source that
+		// was successfully detached is not source-coupled history. Keep the
+		// reservation's parent-reconciliation record (reservationReleaseHistoryErr
+		// / reservationReleaseEverFailed), but do not leave the source-recovery
+		// classification armed after its only source owner has completed.
+		if sourceWasAttachedAtCloseStart && !groupCompletionRefundAtCloseStart &&
+			!it.reservationDirectCloseHistoryRequired {
+			it.reservationRecoveryDiagnosticRequired = false
+		}
 	}
 	it.pendingChildErr = childCleanupErr
 	// Equality cleanup is an independent retry owner. Preserve its narrower
