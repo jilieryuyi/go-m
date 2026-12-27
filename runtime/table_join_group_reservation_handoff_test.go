@@ -120,7 +120,7 @@ func TestRemoveTableIteratorRetryAttemptCausePreservesIndependentDiagnostic(t *t
 	retryErr := errors.New("retryable child close failure")
 	permanentErr := errors.New("permanent child close diagnostic")
 	probeErr := errors.New("transient cleanup-state probe panic")
-	completed := fmt.Errorf("retained cleanup wrapper: %w", errors.Join(retryErr, permanentErr))
+	completed := fmt.Errorf("%w: retained cleanup wrapper: %w", ErrTableRetainedResourceCleanup, errors.Join(retryErr, permanentErr))
 	priorAttempt := errors.Join(retryErr, probeErr)
 
 	got := removeTableIteratorRetryAttemptCause(completed, priorAttempt)
