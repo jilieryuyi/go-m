@@ -5654,3 +5654,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Verify the Join → Distinct → Group second-Close diagnostic now contains only the completing leaf diagnostic; verify the source Close/probe call counts and zero retained bytes. Then run adjacent LocalGroup/Group close retry tests and the runtime package suite.
 - Status: two production corrections and one diagnostic test assertion committed; all remain unverified by local Go execution. P10-3938 remains 7/8 (88%) until the targeted and full acceptance suite passes.
 - Validation: GitHub source inspection only. No Go compiler, gofmt, runtime tests, race, or vet ran in this environment. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3938: repeated Close-retry report and diagnostic refinement
+
+- [x] Rechecked the reported test locations against current main. The Group regression includes the new pre-release preconditions: aggregate Group context balance is 64 and the retained token still points to that context with 64 bytes. The subsequent failure therefore occurs after those checks and needs an atomic balance observation at the Release boundary.
+- [x] Enhanced `retainedByteReservation.Release` failure text with the `releaseBytesWithBalance` snapshot (`balance` and requested `release`), preserving the existing error prefix. This makes any intervening refund or unexpected token size observable without weakening accounting.
+- [x] Tightened LocalGroup classification at the point the source is detached: if the source was attached at Close entry, completed in that same boundary, and the failure is neither a group-completion refund nor an independent direct-Close refund, clear the stale source-recovery classification. Keep `reservationReleaseHistoryErr` / `reservationReleaseEverFailed` for parent reconciliation.
+- [ ] Rerun the three reported regressions against this exact HEAD. The new Group error must report the atomic balance at the failed Release; if it is below 64 despite the precondition, inspect every Release observer event between the assertion and Group Release to identify the competing token. If it is 64, investigate whether the failing token differs from the asserted token.
+- [ ] Join → Distinct → Group still needs a layer-by-layer trace of pending vs completed diagnostics. The prior validator-level reconciliation alone did not clear the reported output; do not add another broad error filter until the exact owner retaining `closeFailure` and the probe panic is identified.
+- Status: LocalGroup source-recovery classification refined; reservation diagnostics made more actionable. Group accounting and composed Join diagnostic failures remain open. P10-3938 remains 7/8 (88%).
+- Validation: source inspection and GitHub commits only. No Go compiler, gofmt, targeted tests, race, or vet ran. CI ignored; no pass claimed.
