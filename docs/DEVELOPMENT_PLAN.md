@@ -2012,3 +2012,12 @@ P10-3888 source-coupling correction:
 - [x] Preserve the existing distinction: if source cleanup completes in the same attempt, do not classify refund as source-coupled; if source remains attached, keep refund history visible through retries.
 - [ ] Run `TestLocalGroupPreservesCompletedEqualityDiagnosticWhileSourceRetries`, `TestLocalGroupClosedNextPreservesReservationAndPendingChildDiagnostics`, and `TestLocalGroupRecoveredRefundRemainsDiagnosticUntilSourceCleanupCompletes`, then adjacent LocalGroup/Runtime/full suite. CI ignored.
 - Production commit: `0b4083335ac54e3a08814886bc2d2cda80afe42a`.
+
+
+P10-3888 one-shot reporting refinement:
+
+- [x] Capture source attachment and source-coupled history at the beginning of Close.
+- [x] When the reservation is successfully released on that retry, report its recovered history once even if Source detaches in the same attempt.
+- [x] Keep the source-history flag cleared after detachment so a later idempotent Close does not replay the refund.
+- [ ] Validate the three reported LocalGroup lifecycle regressions, adjacent Runtime tests, and full Go suite locally. CI ignored.
+- Production commit: `a42c62e2049cbc530ca8c77d58c2c2b2be715d27`.
