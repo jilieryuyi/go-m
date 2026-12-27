@@ -1,3 +1,11 @@
+## Continuation checkpoint — 2026-12-27 (Join diagnostic ownership review)
+
+- [x] Review the full LocalGroup Close reconciliation branch against the three existing regression tests.
+- [x] Confirm `streamJoinIterator` is classified as a composed diagnostic owner, so LocalGroup reads its durable child snapshot after a completed retry.
+- [x] Correct the stale comment in `tableIteratorPendingCloseAttemptDiagnostic`: `closeErr` is durable child history; `closeCleanupErr` is Join-owned resource cleanup carried by the enclosing Close result, not completed child history.
+- [ ] Execute the focused regressions and package/full Go tests in a local Go environment. GitHub file operations available in this session do not provide a local Go test runner; no test result is claimed.
+- Review-only commit: `c1d73ffc225916115cd2d79e5b020ff20a5e6d62`.
+
 ## Continuation checkpoint — 2026-12-27 (Join completed-child diagnostic propagation)
 
 - [x] Re-check the Join → Distinct → Group refund-retry regression against the current `streamJoinIterator` implementation and the parent diagnostic hooks.
