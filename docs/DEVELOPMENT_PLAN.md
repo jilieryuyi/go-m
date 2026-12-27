@@ -1,3 +1,18 @@
+#### P10-3956d2 — retire consumed FillUp Close history at its validator boundary
+
+- **FillUp + Join diagnosis:** the remaining `completed-child=FillUp source close failed` is not coming from Join's detached-probe filter alone. The validator directly wrapping FillUp recognizes that Next already published a pure completed source-Close result, but only set `terminalErrReportedToClose`; the completed-history accessor therefore re-added `terminalErr` because `completedCloseOnlyReportedToClose` remained false. Set that narrow flag only when the FillUp completed-close cause is the entire Next result. This prevents Join from caching the already-consumed event while preserving independent joined failures. Commit: `2d331bbe1c85c3ad90b06ee2f7fb68c0943ca919`.
+- **Stable cause traversal audit:** `tableIteratorStableTerminalError` already traverses `deferredTableIterator`; the extra duplicate case was removed immediately. No additional deferred traversal change remains. The current fused regression log includes `stableChild`, but the supplied report does not, indicating that report does not include the diagnostic commit `25ea197434aa4f6679c659cdb116b34bfa9d89fe` (or its test output was truncated before that field).
+- **ExpandList report version:** current regression uses a 550-byte budget and reports `bytes=%d` on both budget and generator assertions. The supplied failure contains neither field and therefore does not reflect the current test source from commit `da9ce9ceb20d1b3f0901cb44b53bf73d91ffdfb5`. It is not yet evidence that the revised fixture still fails.
+- [x] Prevent a FillUp-only completed Close diagnostic already returned by Next from re-entering Join's completed-child history.
+- [x] Remove the redundant deferred stable-error switch case; retain the existing recursive traversal.
+- [ ] Re-run the three focused regressions against current `main` and report `git rev-parse HEAD` with test output.
+- [ ] If the current fused regression still fails, inspect the new `stableChild` field and add a narrow assertion for the stable source cause at the LocalGroup/fused boundary.
+- [ ] Run `go test ./runtime`, full `go test ./... -json -timeout=300s`, and gofmt.
+- **Progress:** 4/6 checkpoints complete (67%); FillUp history fix committed, test-version mismatch identified, focused verification pending.
+- **Validation/environment:** GitHub source audit and commits only; no executable local Go checkout/test runner. No test or gofmt pass is claimed. CI ignored. The user report does not include a tested SHA and omits diagnostics now present in `main`; treat it as an older or incomplete run until the exact tested SHA is supplied.
+
+---
+
 #### P10-3956d1 — correct nested expansion budget fixture and snapshot cleanup diagnostics before handoff
 
 - **Budget root cause found:** the nested regression's 220-byte context cannot reach ExpandListColumn. Before the list generator runs, both lazy table schema indexes and the nested ExpandTableColumn row/working-set reservations are live; the first ExpandTableColumn working-set reservation alone is 48 bytes, after those schema charges. The fixture was failing upstream, so `generatorCalls=0` did not demonstrate a remaining ExpandListColumn implementation defect. Updated the existing regression's budget to 550 bytes, intended to admit the upstream expansion peak but reject the downstream ExpandListColumn row working set after item acquisition; failure diagnostics now include `BytesConsumed`. Commit: `da9ce9ceb20d1b3f0901cb44b53bf73d91ffdfb5`.
