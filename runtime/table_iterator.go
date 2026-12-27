@@ -2899,17 +2899,16 @@ func (it *validatingTableIterator) releasePublishedRowReservation() error {
 	if it == nil {
 		return nil
 	}
-	if it.publishedRowReservation != nil {
-		if err := it.publishedRowReservation.Release(); err != nil {
-			return err
-		}
-		it.publishedRowReservation = nil
+	// Release descendant and schema-cache ownership before the published-row
+	// token. The row token is the final checkpoint for this handoff: if any
+	// earlier refund fails, or the final row refund itself fails, keep that
+	// token reachable so the parent can retry the exact same child-row release.
+	// Releasing the row token first can partially commit this operation when a
+	// later index/descendant refund fails, leaving the parent's checkpoint
+	// pointing at a validator whose published row has already been forgotten.
+	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
+		return err
 	}
-	// A parent consuming this row has finished with the child iterator's
-	// transient schema lookup cache as well as its row reservation. Drop the
-	// cache along the owned-row chain so composed operators do not accumulate
-	// one iterator-local index per expansion layer in the caller's context.
-	// The next row rebuilds the index under its own active context.
 	if it.indexReservation != nil {
 		if err := it.indexReservation.Release(); err != nil {
 			return fmt.Errorf("Table iterator schema index published-row release: %w", err)
@@ -2917,9 +2916,13 @@ func (it *validatingTableIterator) releasePublishedRowReservation() error {
 		it.indexReservation = nil
 	}
 	it.columnIndexes = nil
-	// Table pipelines may contain multiple validating/projection wrappers.
-	// Release the complete owned source-row chain, not only the outer token.
-	return releaseOwnedTableIteratorRow(it.inner)
+	if it.publishedRowReservation != nil {
+		if err := it.publishedRowReservation.Release(); err != nil {
+			return err
+		}
+		it.publishedRowReservation = nil
+	}
+	return nil
 }
 
 func (it *validatingTableIterator) releaseTransientCaches() error {
