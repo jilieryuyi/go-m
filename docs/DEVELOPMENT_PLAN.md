@@ -5323,3 +5323,15 @@ P10-3888 one-shot reporting refinement:
 - [ ] Re-run focused Join and Expand/Unpivot/Combine regressions on latest main. The user-provided Join trace shows the 128-byte left index token was refunded successfully; the remaining 128 bytes must be matched against all other tokens and transfer events. Composition EOF residue likewise requires token-by-token accounting, including detached ownership.
 - No iterator cleanup behavior changed. Diagnostic only; no local tests/gofmt executed here; CI ignored. P10-3938 remains 7/8 (88%).
 - Commit: `59624c5866058e291208c2878906acd91fea313f`.
+
+## 2026-12-27 — P10-3938 follow-up: reconcile the residual Join budget after index refund
+
+- [x] Reconcile the comparer-failure Close trace with the committed Release observer: the left Validator's 128-byte index token is successfully refunded (128 -> 0, nil error). It is therefore not the remaining 128-byte context balance; do not change that token's Release logic or infer a leak from the stale pre-Close token snapshot.
+- [x] Confirm the observer now covers partial ReleaseBytes / DetachBytes and context Transfer / TransferAndReserve handoffs, with token identity and context-scoped before/after balances.
+- [x] Keep all diagnostics in the existing same-module tests (runtime/table_join_filter_project_distinct_retry_test.go and runtime/table_pipeline_resource_composition_test.go); no additional test file.
+- [ ] On the synchronized current main, rerun TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure and TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets. For the Join case, reconcile every token's Reserve/Transfer/Detach/ReleaseBytes/DetachBytes/Release events and identify the distinct 128-byte charge that remains after Close; do not assume it is the already-refunded index token.
+- [ ] For Expand -> Unpivot -> Combine, reconcile token identities across context transfers and terminal EOF; distinguish the intentional 96-byte Expand schema reservation from temporary working-set charges.
+- [ ] Only after a token's final lifecycle event proves the owner/detach defect, patch that production owner and add/adjust assertions in the existing colocated test. Then run focused tests, go test ./runtime, and go test ./... -json -timeout=300s locally. Ignore CI.
+- Progress: diagnostics 3/4 (75%); token identity and all accounting operation types are observable in source, but the remaining Join 128-byte charge and composition EOF residue are not yet attributed to a specific live token. No production fix or passing local test is claimed.
+- Validation: remote source/plan inspection only; no local Go runner or gofmt execution in this session. CI excluded.
+- Latest observed main commit before this checkpoint: 587bc64f5e0eef369bc72ae14ffecb060c589966.
