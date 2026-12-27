@@ -1529,23 +1529,13 @@ func (it *localGroupStreamingIterator) Close() error {
 	// pending-refund state (or the stable historical diagnostics after repair).
 	it.closedResultErr = nil
 	// A recovered reservation failure is historical metadata for parent
-	// cache reconciliation, not a failure of this Close attempt. When an
-	// independent completed child/Equality diagnostic is already durable,
-	// retain the public cleanup classification alongside that diagnostic;
-	// reservation-only recovery must still return nil.
-	var recoveredReservationErr error
-	if it.reservationRecoveryDiagnosticRequired &&
-		(it.completedEqualityCloseDiagnostic ||
-			(it.terminalReservationErrFromGroupCompletion && !it.terminalReservationErrFromFinalGroupCompletion) ||
-			(it.reservationReleaseFailedDuringExplicitClose && childCleanupErr == nil && it.closeErr == nil)) {
-		recoveredReservationErr = it.recoveredReservationReleaseDiagnostic()
-	}
-	// A caller-owned refund failure is considered recovered on the first Close
-	// that releases its token. If another child cleanup diagnostic is present,
-	// keep that diagnostic as the Close result without adding the refund marker;
-	// parent reconciliation can still inspect reservationReleaseHistoryErr.
+	// cache reconciliation, never a failure of this Close attempt. Keep it
+	// available through recoveredReservationReleaseDiagnostic and the
+	// reservation-specific parent hook, but do not append it to a successful
+	// retry even when an independent child/Equality diagnostic is durable.
+	// Completed child diagnostics already live in closeErr and remain visible.
 	if it.retainedReservation == nil && it.reservationReleaseFailedDuringExplicitClose {
 		it.reservationReleaseFailedDuringExplicitClose = false
 	}
-	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr, recoveredReservationErr)
+	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
 }
