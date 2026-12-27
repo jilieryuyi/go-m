@@ -1585,6 +1585,11 @@ func (it *localGroupStreamingIterator) Close() error {
 			equalityCleanupErr = nil
 		}
 	}
+	// Fold the independently retained completed Equality history into the
+	// durable LocalGroup close channel on every attempt. Keeping it only in the
+	// side field made direct Close retries depend on the caller observing the
+	// first handoff, while parent wrappers inspect closeErr as completed state.
+	it.closeErr = appendTableIteratorCloseError(it.closeErr, it.completedEqualityCloseErr)
 	if firstAttempt {
 		it.candidate = Value{}
 		it.hasCandidate = false
@@ -2121,7 +2126,6 @@ func (it *localGroupStreamingIterator) Close() error {
 	}
 	return joinTableIteratorCloseErrors(
 		recoveredDirectCloseErr,
-		it.completedEqualityCloseErr,
 		removeTableIteratorCloseCause(it.terminalReservationErr, recoveredReservationErr),
 		removeTableIteratorCloseCause(it.closeErr, recoveredReservationErr),
 		removeTableIteratorCloseCause(equalityCleanupErr, recoveredReservationErr),
