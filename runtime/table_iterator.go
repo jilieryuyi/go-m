@@ -3644,6 +3644,15 @@ func (it *validatingTableIterator) Close() error {
 	closeTerminalErr := it.terminalErr
 	if it.terminalErrReportedToClose {
 		closeTerminalErr = nil
+		// Keep independently completed child Close history separate from the
+		// terminal aggregate. The same leaf error may have been returned by
+		// Next and recorded as completed cleanup; remove the terminal result
+		// from this validator's replay channel, then restore only the completed
+		// snapshot captured before this retry.
+		completedChildHistory := removeTableIteratorRetryAttemptCause(
+			priorCompletedChildDiagnostic, priorPendingAttemptDiagnostic,
+		)
+		completedChildHistory = removeTableIteratorCleanupStateProbeError(completedChildHistory)
 		// The operation failure was already returned by Next and surfaced
 		// by the first Close handoff. A later Close is solely a cleanup retry:
 		// do not replay the read failure from a descendant's completed-history
@@ -3658,6 +3667,9 @@ func (it *validatingTableIterator) Close() error {
 		} else {
 			it.pendingChildErr = removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr)
 		}
+		// FillUp excludes a Next-reported completed source Close from the
+		// completed-history accessor; independent leaf Close history survives.
+		it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildHistory)
 	}
 	aggregate := aggregateTableIteratorClosedResult(
 		closeTerminalErr,
