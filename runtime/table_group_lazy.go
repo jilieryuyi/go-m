@@ -1874,10 +1874,16 @@ func (it *localGroupStreamingIterator) Close() error {
 						// its completed channel while its child is still pending.
 						// Exclude the exact retryable handoff before promoting that
 						// channel into LocalGroup's durable Close history.
-						completedChildDiagnostic = removeTableIteratorRetryAttemptCause(
-							completedChildDiagnostic,
-							priorPendingAttemptDiagnostic,
-						)
+						// GroupLazy's completed channel explicitly reconciles a
+						// failed first Close with an independently failing completing
+						// retry. Its first failure is therefore durable history, not
+						// merely the pending attempt snapshot observed by LocalGroup.
+						if _, childOwnsRetryHistory := it.inner.(*groupLazyIterator); !childOwnsRetryHistory {
+							completedChildDiagnostic = removeTableIteratorRetryAttemptCause(
+								completedChildDiagnostic,
+								priorPendingAttemptDiagnostic,
+							)
+						}
 						// Do not subtract the parent's full handoff from the child's
 						// completed channel. That aggregate can include a permanent
 						// leaf Close cause alongside retryable refund/probe failures;
