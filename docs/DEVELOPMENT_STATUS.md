@@ -1,3 +1,12 @@
+## 2026-12-27 — P10-3876: Scope recovered refund history to source-coupled cleanup
+
+- Latest supplied local report: 260 failures; retained cases exposed two distinct classification errors.
+- Equality-only retry: the refund failure was being marked source-coupled merely because Equality remained pending. Classification now requires a retained source owner at the failed-refund boundary; the Equality-only marker is limited to cases with no retained source.
+- Source-plus-refund retry: filtering the synthetic recovered marker also removed the historical refund category required when a retained source cleanup had failed alongside it. Added a separate source-coupled history bit and replayed the original retained-resource diagnostic after successful release, without replaying the resolved child attempt error.
+- Existing regression coverage is reused in `table_group_lazy_lifecycle_followup_test.go`; no new test file or weakened assertion.
+- Commit: `1f4587443e7a2acdf46c1decb0169eeef4fd7b25`.
+- Validation: GitHub editing environment cannot run gofmt or Go tests. Focused tests, Runtime tests, and full suite remain unverified. CI ignored; no pass claimed.
+
 ## 2026-12-27 — P10-3875: Filter recovered refund markers from all direct Close channels
 
 - Latest supplied report retained three failures after P10-3874. Static path tracing confirmed that omitting the marker from the final Close argument list is insufficient if a prior cleanup handoff already placed that marker inside `closeErr`, an Equality result, or a pending-child aggregate.
