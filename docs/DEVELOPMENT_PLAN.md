@@ -7311,3 +7311,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] **P10-3940l / Apply and verify the narrow production correction** — Pending the concrete cursor-state evidence. Do not weaken `valueMatchesType`, erase `ErrTypeMismatch`, or alter reservation ownership speculatively.
 - **Latest diagnostic-only commit:** `d2247621bed90102ef523a5c1bcd75b5eda1c73b`.
 - **Production code unchanged; no Go test pass or gofmt run is claimed. CI results are intentionally ignored.**
+
+### 2026-12-28 follow-up — NestedJoin field-by-field conformance diagnostics
+
+- [x] **P10-3940m / Expand the NestedJoin declared-type mismatch report** — The existing regression now reports each expected field against the actual nested-table column (resolved type, optionality, assignability), plus an independent row-level conformance result. This separates schema incompatibility from a normalized-row payload mismatch without changing production validation. Commit: `0a81e1464e5ac29305e2c715a4a8dbc18b2e2428`.
+- [ ] **P10-3940i / Execute the focused reproducers and classify the first failing boundary** — Pending. The current editing session has GitHub file access but no local Go test runner; do not claim the added diagnostics have run.
+- [ ] **P10-3940l / Correct only the demonstrated production defect** — Pending field-level/iterator-state evidence. Preserve strict structural type validation and reservation ownership.
+- **Inspection note:** `valueMatchesTableTypeAtDepth` checks both schema assignability and each row; the current NestedJoin regression fails at the declared-type predicate. The added test diagnostics will identify which layer is false. The two nested-list tests fail earlier at the ExpandTable probe; the existing cursor-state report captures the direct ExpandTable iterator state before Close.
+- **Latest diagnostic commit:** `0a81e1464e5ac29305e2c715a4a8dbc18b2e2428`. No production code changed; no Go test/gofmt pass claimed. CI results ignored.
