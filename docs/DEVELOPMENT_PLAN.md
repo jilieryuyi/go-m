@@ -1,3 +1,14 @@
+### P10-3908 — Reconcile LocalGroup leaf diagnostics and isolate EOF retry fixture (2026-12-27)
+
+- [x] Trace `TestLocalGroupCloseDeduplicatesRepeatedChildDiagnostics` and `TestGroupCloseRetainsEarlierDiagnosticWhenRetryCompletesWithError/local_streaming` to the ordinary explicit-Close child-completion branch; it did not reconcile prior pending diagnostics.
+- [x] Distinguish direct leaf iterators from composed retrying wrappers: retain concrete leaf-attempt history across successful cleanup and preserve earlier plus final independent errors, while allowing Filter/Distinct wrappers to reconcile their own attempt-local descendant diagnostics.
+- [x] Apply the same leaf-versus-composed distinction at GroupLazy's completion boundary, preserving direct-child diagnostic history without regressing nested Filter/Distinct successful recovery.
+- [x] Fix `TestGroupLazyMaterializeSourceRetriesEOFChildCloseWithoutNext` setup by initializing its source schema reservation in the same evaluation context; the test now isolates EOF Close retry rather than entering an unrelated reservation-transfer path.
+- [ ] Run the LocalGroup/GroupLazy close retry tests, nested Filter/Distinct lifecycle regressions, focused EOF retry test, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 4/5 checkpoints (80%). Runtime and fixture updates are committed; local Go tests and gofmt are unavailable in this execution environment, so no passing result is claimed.
+- Runtime commits: `4f2b61b33d4bb16ab51154c4938ff4ec52664497`, `d662ce6cc261a3b69aeb3fe529cab3df9f095a9f`, `284eb540b8e532dd4f64c1f606f2dfa2d904534f`.
+- Test fixture commit: `e4171dd5a2baf8cf413b37f9972d52f976e104dd`.
+
 ### P10-3907 — Filter replayed pending diagnostics after GroupLazy child cleanup completes (2026-12-27)
 
 - [x] Reconcile the three reported GroupLazy regressions against current `runtime/table_group_lazy.go`: a composed child can replay its previous pending Close diagnostic on the attempt that finally reports cleanup complete.
