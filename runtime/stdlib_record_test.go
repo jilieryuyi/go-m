@@ -909,6 +909,13 @@ func TestRecordToTableReservesRowBeforeForcingLazyField(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer iterator.Close()
+	validator, ok := iterator.(*validatingTableIterator)
+	if !ok {
+		t.Fatalf("Record.ToTable iterator type=%T, want *validatingTableIterator", iterator)
+	}
+	if validator.normalizeRows {
+		t.Fatalf("Record.ToTable validator unexpectedly normalizes rows; inner type=%T", validator.inner)
+	}
 
 	limited := NewEvaluationContextWithLimits(nil, 10, 175)
 	if _, more, err := iterator.Next(limited); !errors.Is(err, ErrEvaluationByteLimit) || more {
@@ -968,6 +975,27 @@ func TestRecordFromTableReleasesUnpublishedReservationsOnMalformedRow(t *testing
 		}
 	}
 	inputBytes := ctx.BytesConsumed()
+
+	// Probe the public iterator boundary independently of Record.FromTable.
+	// This distinguishes a schema-normalization bypass from a conversion-layer
+	// field lookup issue without consuming the iterator used by the conversion.
+	probe, probeErr := table.Iterate()
+	if probeErr != nil {
+		t.Fatal(probeErr)
+	}
+	probeValidator, ok := probe.(*validatingTableIterator)
+	if !ok {
+		t.Fatalf("malformed-row iterator type=%T, want *validatingTableIterator", probe)
+	}
+	if !probeValidator.normalizeRows {
+		t.Fatalf("malformed-row validator skipped normalization; inner type=%T columns=%#v", probeValidator.inner, table.columns)
+	}
+	_, probeMore, probeNextErr := probe.Next(NewEvaluationContext())
+	_ = probe.Close()
+	if probeNextErr == nil || probeMore {
+		t.Fatalf("malformed row crossed iterator validation: more=%v err=%v inner=%T columns=%#v", probeMore, probeNextErr, probeValidator.inner, table.columns)
+	}
+
 	_, err = recordFromTable([]Value{TableValue(table)}, ctx)
 	if err == nil {
 		t.Fatal("Record.FromTable succeeded with a row missing Value")
