@@ -1409,11 +1409,10 @@ func (it *localGroupStreamingIterator) Close() error {
 			// suppress this recovered reservation error once this iterator
 			// proves that all cleanup ownership has been released.
 			it.reservationReleaseEverFailed = true
-			// Parent-cache reconciliation needs every recovered refund marker,
-			// but direct Close history is narrower: preserve the refund cause
-			// only when a retained source cleanup obligation existed alongside it.
-			it.reservationRecoveryDiagnosticRequired = it.reservationRecoveryDiagnosticRequired || it.inner != nil
-			it.reservationSourceCloseHistoryRequired = it.reservationSourceCloseHistoryRequired || it.inner != nil
+			// Preserve the refund failure for parent-cache reconciliation.
+			// Whether it belongs to direct-Close source history is decided only
+			// after the source cleanup attempt below establishes that ownership
+			// actually remains pending.
 			it.reservationReleaseHistoryErr = appendTableIteratorCloseError(it.reservationReleaseHistoryErr, reservationCleanupErr)
 		}
 	}
@@ -1495,6 +1494,14 @@ func (it *localGroupStreamingIterator) Close() error {
 		}
 	} else {
 		it.candidateSourceRowPendingRelease = false
+	}
+	// A source handle present at the refund boundary is not enough to make
+	// the refund source-coupled: its Close may have completed successfully in
+	// this same attempt. Promote the history only when source ownership remains
+	// attached after the source cleanup attempt.
+	if reservationCleanupErr != nil && it.inner != nil {
+		it.reservationRecoveryDiagnosticRequired = true
+		it.reservationSourceCloseHistoryRequired = true
 	}
 	it.pendingChildErr = childCleanupErr
 	// Equality cleanup is an independent retry owner. Preserve its narrower
