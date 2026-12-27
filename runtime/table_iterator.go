@@ -2491,7 +2491,6 @@ func (it *validatingTableIterator) Close() error {
 	// attempt without retrying its child. Clearing the whole descendant
 	// chain here would erase that boundary and make the fused Close enter
 	// LocalGroup again, potentially replaying source work in the same call.
-	fusedCloseHandoff := false
 	// Fused Distinct owns a separate one-shot cleanup handoff. The first
 	// caller-issued Close after Next must publish that retained diagnostic
 	// without entering the fused child, regardless of whether Next ended
