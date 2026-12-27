@@ -297,6 +297,24 @@ func (*p3729SettledEOFWithCloseErrorIterator) tableIteratorCleanupPending() bool
 	return false
 }
 
+func TestRemoveTableIteratorTerminalCauseFromCleanupOnlyHandoff(t *testing.T) {
+	terminalErr := errors.New("already reported source read failure")
+	cleanupErr := errors.New("independent source close failure")
+	pending := joinCleanupOnlyError{err: errors.Join(terminalErr, cleanupErr)}
+
+	got := removeTableIteratorCloseCauseFromCleanupOnly(pending, terminalErr)
+	if errors.Is(got, terminalErr) {
+		t.Fatalf("cleanup handoff retained already-reported terminal cause: %v", got)
+	}
+	if !errors.Is(got, cleanupErr) {
+		t.Fatalf("cleanup handoff lost independent Close failure: %v", got)
+	}
+	var cleanupOnly joinCleanupOnlyError
+	if !errors.As(got, &cleanupOnly) {
+		t.Fatalf("filtered handoff lost cleanup-only classification: %T %v", got, got)
+	}
+}
+
 func TestRetryTableIteratorEOFCleanupPreservesConcreteFinalErrorAfterDeferredHandoff(t *testing.T) {
 	closeErr := errors.New("final EOF close failed after deferred handoff")
 	child := &p3729SettledEOFWithCloseErrorIterator{closeErr: closeErr}
