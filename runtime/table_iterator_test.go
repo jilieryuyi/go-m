@@ -10057,6 +10057,27 @@ func TestRemoveTableIteratorRetryAttemptCausePreservesIndependentRefund(t *testi
 	}
 }
 
+
+func TestLocalGroupPendingCloseAttemptExcludesCompletedHandoffCause(t *testing.T) {
+	completed := errors.New("completed source Close failure")
+	refund := errors.New("local group reservation refund pending")
+	group := &localGroupStreamingIterator{
+		completedChildCloseErr: completed,
+		pendingCloseHandoffErr: fmt.Errorf("local group cleanup handoff: %w", errors.Join(
+			fmt.Errorf("source Close: %w", completed),
+			fmt.Errorf("reservation refund: %w", refund),
+		)),
+	}
+
+	attempt := tableIteratorPendingCloseAttemptDiagnostic(group)
+	if errors.Is(attempt, completed) {
+		t.Fatalf("LocalGroup pending attempt=%v, unexpectedly includes completed source Close cause", attempt)
+	}
+	if !errors.Is(attempt, refund) {
+		t.Fatalf("LocalGroup pending attempt=%v, lost independent reservation refund", attempt)
+	}
+}
+
 func TestNestedCloseSuppressesRecoveredReservationDiagnostic(t *testing.T) {
 	// Match LocalGroup's contextual multi-error exactly. The parent may drop
 	// this complete recovered diagnostic, but must not split it when it is
