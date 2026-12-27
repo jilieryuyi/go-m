@@ -708,6 +708,23 @@ func removeTableIteratorCloseCause(result, excluded error) error {
 	return filtered
 }
 
+// tableIteratorHasComposedCloseDiagnostics reports whether an iterator is a
+// retrying wrapper that owns and reconciles diagnostics from its descendants.
+// Its pending errors are attempt-local at the parent boundary: after the
+// wrapper completes cleanup, the parent must trust the wrapper's completing
+// result rather than replaying the wrapper's previous aggregate.
+func tableIteratorHasComposedCloseDiagnostics(iterator TableRowIterator) bool {
+	switch iterator.(type) {
+	case *filterTableIterator, *distinctTableIterator,
+		*filterProjectTableIterator, *projectFilterTableIterator,
+		*filterThenProjectDistinctTableIterator, *filterProjectDistinctTableIterator,
+		*fusedFilterTableIterator, *projectDistinctTableIterator:
+		return true
+	default:
+		return false
+	}
+}
+
 // tableIteratorJoinedErrorType identifies the concrete value returned by
 // errors.Join. Only a genuine join is safe to flatten: contextual wrappers
 // built with fmt.Errorf("%w: 閳? %w", 閳? also expose Unwrap() []error, but their
