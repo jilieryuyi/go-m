@@ -645,7 +645,7 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 		if fused, ok := outer.inner.(*filterThenProjectDistinctTableIterator); ok {
 			group, groupOK := localGroupFromDeferredPipelineIterator(fused.inner)
 			if groupOK {
-				t.Logf("P10-2327 fused: terminal=%v close=%v pending=%v skip=%t child=%T stableChild=%v; group: terminal=%v close=%v pending=%v completedChildClose=%v inner=%T", fused.terminalErr, fused.closeErr, fused.pendingChildErr, fused.skipChildCloseOnce, fused.inner, tableIteratorStableTerminalError(fused.inner), group.terminalErr, group.closeErr, group.pendingChildErr, group.completedChildCloseErr, group.inner)
+				t.Logf("P10-2327 fused: terminal=%v close=%v pending=%v skip=%t child=%T stableChild=%v localGroupHandoff=%t; group: terminal=%v close=%v pending=%v completedChildClose=%v inner=%T closeAttemptedFromNext=%t done=%t closed=%t pendingDiagnostic=%v", fused.terminalErr, fused.closeErr, fused.pendingChildErr, fused.skipChildCloseOnce, fused.inner, tableIteratorStableTerminalError(fused.inner), hasLocalGroupNextCloseHandoff(fused.inner), group.terminalErr, group.closeErr, group.pendingChildErr, group.completedChildCloseErr, group.inner, group.closeAttemptedFromNext, group.done, group.closed, tableIteratorPendingCloseDiagnostic(fused.inner))
 			}
 		}
 	}
