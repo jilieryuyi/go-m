@@ -2645,6 +2645,20 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 			it.lastInnerNextErr = err
 			var cleanupOnlyErr joinCleanupOnlyError
 			cleanupOnly := errors.As(err, &cleanupOnlyErr)
+			// An owned parent is the semantic consumer of a completed child
+			// Close diagnostic. Transparent validators must hand EOF back
+			// cleanly when the error is exactly that completed diagnostic;
+			// the child owner retains it for the parent's later Close call.
+			if owned && !deferEOF {
+				completedCloseErr := tableIteratorCompletedCloseDiagnostic(it.inner)
+				if completedCloseErr != nil &&
+					removeTableIteratorCloseCause(err, completedCloseErr) == nil {
+					pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+					if !pending && stateErr == nil {
+						return Value{}, false, nil
+					}
+				}
+			}
 			if !cleanupOnly && errors.Is(err, ErrTableRetainedResourceCleanup) {
 				err = joinCleanupOnlyError{err: err}
 				cleanupOnly = true
