@@ -2270,12 +2270,13 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		// Do not mark that diagnostic as already consumed by Next: callers
 		// must be able to replay it from Close and execution stats.
 		_, lastNRetainsCloseDiagnostic := it.inner.(*lastNTableIterator)
+		_, streamJoinRetainsCloseDiagnostic := it.inner.(*streamJoinIterator)
 		completedCloseIsLastNCloseOnly := lastNRetainsCloseDiagnostic &&
 			completedChildClose != nil &&
 			removeTableIteratorCloseCause(err, completedChildClose) == nil
 		completedCloseAlreadyPublished := completedChildClose != nil &&
 			removeTableIteratorCloseCause(err, completedChildClose) == nil &&
-			!lastNRetainsCloseDiagnostic
+			!lastNRetainsCloseDiagnostic && !streamJoinRetainsCloseDiagnostic
 		// FillUp intentionally hides its completed Close diagnostic from the
 		// generic completed-history accessor after storing it in terminalErr.
 		// Recognize that same close-only terminal result here so the public
