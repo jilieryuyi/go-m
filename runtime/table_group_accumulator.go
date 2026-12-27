@@ -584,20 +584,21 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		rows = append(rows, record)
 		stats.addOperator("GroupIncremental", TableOperatorStats{RowsOut:1})
 	}
-	result, resultErr = newTableWithContextAndFinalize(columns, rows, context, func() error {
-		// All input rows have been consumed. Release the source iterator's
-		// published-row/schema reservations before user callbacks can cancel
-		// the host context; a failed Close remains eligible for deferred retry.
-		sourceCloseErr := closeSourceIterator()
-		if sourceCloseErr != nil {
-			sourceCloseErr = fmt.Errorf("Table.GroupIncremental source iterator close: %w", sourceCloseErr)
-		}
-		// Group's working set is temporary: all group/accumulator result rows
-		// have been built. Refund it before invoking user Close callbacks.
-		workingSetErr := workingSet.Release()
-		accumulatorErr := closeAccumulators()
-		return errors.Join(sourceCloseErr, workingSetErr, accumulatorErr)
-	})
+	// Finish every temporary owner before constructing the materialized
+	// result. Keeping the output reservation out of the working-set cleanup
+	// boundary makes its retained charge independent of temporary refunds.
+	// Source Close runs first because it owns published input rows; then the
+	// temporary Group reservation is refunded before user accumulator callbacks.
+	sourceCloseErr := closeSourceIterator()
+	if sourceCloseErr != nil {
+		sourceCloseErr = fmt.Errorf("Table.GroupIncremental source iterator close: %w", sourceCloseErr)
+	}
+	workingSetErr := workingSet.Release()
+	accumulatorErr := closeAccumulators()
+	if cleanupErr := errors.Join(sourceCloseErr, workingSetErr, accumulatorErr); cleanupErr != nil {
+		return nil, fmt.Errorf("Table.GroupIncremental finalize: %w", cleanupErr)
+	}
+	result, resultErr = newTableWithContext(columns, rows, context)
 	if resultErr != nil { return nil, resultErr }
 	result.planOperation = "GroupIncremental"
 	result.planDetails = fmt.Sprintf("kind=%s, keys=[%s], aggregations=%d", groupKindName(kind), strings.Join(keys, ","), len(aggregations))
