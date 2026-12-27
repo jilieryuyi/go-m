@@ -147,7 +147,12 @@ func TestLocalGroupCandidateKeyCloseRetriesAfterRefundFailure(t *testing.T) {
 		t.Fatalf("repair context ledger: %v", err)
 	}
 	if err := iterator.Close(); !errors.Is(err, ErrTableRetainedResourceCleanup) {
-		t.Fatalf("recovered Close = %v, want stable historical cleanup diagnostic", err)
+		t.Fatalf(
+			"recovered Close = %v, want stable historical cleanup diagnostic (history=%v recovery=%t candidateHistory=%t everFailed=%t token=%p source=%p)",
+			err, iterator.reservationReleaseHistoryErr, iterator.reservationRecoveryDiagnosticRequired,
+			iterator.reservationCandidateKeyHistoryRequired, iterator.reservationReleaseEverFailed,
+			iterator.retainedReservation, iterator.inner,
+		)
 	}
 	if iterator.retainedReservation != nil || reservation.Context() != nil ||
 		reservation.Bytes() != 0 || ctx.BytesConsumed() != 0 || source.closeCalls != 1 {
