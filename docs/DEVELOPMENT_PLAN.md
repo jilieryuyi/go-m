@@ -1,3 +1,12 @@
+### P10-3866 — Keep recovered LocalGroup refund diagnostics out of successful Close retries (2026-12-27)
+
+- [x] Reconcile the 262-failure report: three final-row/active-group refund retry tests all failed because `Close()` appended `errLocalGroupReservationReleaseRecovered` after the retained token had been successfully released.
+- [x] Separate current cleanup outcome from historical parent-cache metadata: direct `Close()` now returns only current terminal/child/equality/refund-attempt diagnostics; recovered refund history remains available through the dedicated reservation diagnostic hooks.
+- [x] Reuse the three existing regressions in `table_group_lazy_lifecycle_followup_test.go` and `table_group_streaming_refund_retry_test.go`; no new test file and no weakened assertions.
+- [ ] Validate all three refund-recovery regressions, independent source/refund retry, Equality-only recovery, fused EOF and Source.Next retry cases; run gofmt and Runtime package tests.
+- [ ] Run full `go test ./... -json -timeout=300s` locally; ignore CI.
+- Progress: 3/5 checkpoints (60%); production fix committed, exact-HEAD local Go validation outstanding.
+
 ### P10-3865 — Preserve completed fused EOF Close failures and reconcile LocalGroup refund assertions (2026-12-27)
 
 - [x] Reproduce the 262-failure report against current main. The nested Equality regression configured a 256-byte ledger while valueEqualityPairRetainedBytes requires 768 bytes; the test failed during setup before exercising independent cleanup.
