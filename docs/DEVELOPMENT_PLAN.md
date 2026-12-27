@@ -1,3 +1,10 @@
+### P10-3832 follow-up — Resolve repeated local fmt compile report (2026-12-27)
+
+- [x] Re-check the latest user-provided run: it still fails at compile time with two `undefined: fmt` references in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; there are no executed test failures in this run.
+- [x] Verify current remote `main` is `d0cd8045a62545ed9fd9db0f165790dcc99feab3`, whose parent is the import-fix commit `906f038ace326f306b9740a4bdad48ea0bd3047a`. Fetch the test file from `main`: its import block contains `"fmt"`, and both `fmt.Sprintf` call sites remain present. The reported local compiler output therefore does not match the current remote file; treat it as a stale or different local checkout, not evidence that the import fix failed.
+- [ ] Before interpreting another test run, synchronize local `main` with `origin/main` and verify `git rev-parse HEAD` equals the remote HEAD above; verify the import with `grep -n '"fmt"' runtime/table_group_filter_project_distinct_explicit_close_error_test.go`. Then rerun the focused tests. Do not alter runtime Close semantics based on a compile error from a source revision that differs from remote `main`.
+- Progress: 2/3 checkpoints (67%). Remote source verification is complete; local checkout alignment and post-sync test validation remain outstanding.
+
 ### P10-3832 — Consume LocalGroup handoff at the outer fused retry boundary (2026-12-27)
 
 - [x] Update baseline from the latest user-provided local run: 264 failing tests. Newly surfaced regressions include `TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure` (`Close()` returned nil instead of the terminal source Close cause) and `TestGroupFilterProjectDistinctPropagatesExplicitCloseFailure` (the source was already closed once during Next; the explicit Close handoff was not preserved as expected). The supplied output also shows `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` still failing; full owner snapshots were truncated, so no unobserved owner state is inferred.
