@@ -2914,14 +2914,7 @@ func (it *validatingTableIterator) releasePublishedRowReservation() error {
 	if err := releaseOwnedTableIteratorRow(it.inner); err != nil {
 		releaseErr = errors.Join(releaseErr, err)
 	}
-	if it.indexReservation != nil {
-		if err := it.indexReservation.Release(); err != nil {
-			releaseErr = errors.Join(releaseErr, fmt.Errorf("Table iterator schema index published-row release: %w", err))
-		} else {
-			it.indexReservation = nil
-		}
-	}
-	if it.publishedRowReservation == nil && it.indexReservation == nil && releaseErr == nil {
+	if it.publishedRowReservation == nil && releaseErr == nil {
 		it.columnIndexes = nil
 	}
 	return releaseErr
@@ -3071,9 +3064,9 @@ func (it *validatingTableIterator) Close() error {
 		}
 	}
 	it.indexReleaseErr = nil
-	// The schema index is an independent reservation. releasePublishedRowReservation
-	// attempts it after the published row and descendant row, but retain this
-	// fallback for legacy/in-flight states where that helper did not own it.
+	// The schema index is independent of the published row. Always attempt
+	// its refund after the published-row/descendant cleanup, even if either
+	// earlier refund failed, so each reservation can recover independently.
 	if it.indexReservation != nil {
 		if err := it.indexReservation.Release(); err != nil {
 			it.indexReleaseErr = fmt.Errorf("Table iterator schema index release: %w", err)
