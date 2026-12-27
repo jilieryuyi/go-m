@@ -7,6 +7,7 @@
 - **Follow-up review:** removed redundant cleanup-only classification after the semantic operation cause is merged; commit `268f24e3e21c38039dd8fded9058f570d871c887`.
 - **Retry-history correction:** exclude the descendant's exact pending Close-attempt snapshot before LocalGroup promotes completed history, preventing a transient failure from surviving a successful retry; commit `c1033ece5972c02eef741ac24de4c5b0cad0b119`.
 - **Close-channel correction (P10-3975):** split the LocalGroup terminal aggregate into operation-only and cleanup-only causes before publishing the fused handoff; commit `c22c4037fceb4f73f013ac981feffb0e92732dea`. Current-main code contains this fix; exact-HEAD test validation remains pending.
+- **Validator retry-diagnostic correction:** when a validating child remains attached after failed Close, include its retained `closeErr` (minus independently completed descendant history) in the pending-attempt diagnostic. This prevents LocalGroup from prematurely promoting transient cleanup failures into durable completed history; commit `ae406510e88d1e0a3a9c44664ff4f9b00cf90253`.
 - [ ] **Validation:** run the P10-2327 regression and adjacent LocalGroup/StreamJoin cleanup retry tests; then `gofmt`, `go test ./runtime -count=1`, and `go test ./... -json -timeout=300s`. Repair any failures. CI results are ignored and must not be used as validation.
 - **Progress:** regression 1/1, diagnosis 1/1, implementation 1/1; local formatting and Go validation pending (2/3 checkpoints complete, 67%).
 
