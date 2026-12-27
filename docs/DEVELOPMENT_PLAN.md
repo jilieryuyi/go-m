@@ -1,3 +1,14 @@
+#### P10-2327 / P10-2361 — pending-attempt classification follow-up (2026-12-28)
+
+- [x] New user run confirms P10-2327 reaches the source retry: `Next=1, Close=2`, and the ownership chain detaches (`root child=nil`). The retry still returned the concrete first-attempt cleanup diagnostic, so the defect is stale attempt history, not a missed retry.
+- [x] Identified a promotion gap in `localGroupStreamingIterator.Close`: in the descendant-Next-close handoff branch, the post-attempt pending-only diagnostic was sampled as `childDiagnostic`, but the completed-child cache was filtered only against the *pre-Close* attempt snapshot. A descendant can create the failing Close attempt during the Next unwind, so that pre-Close snapshot is nil/stale while the same attempt is temporarily mirrored into the completed cache.
+- [x] **Production follow-up committed:** `1dcc5568eabbe0a218e82249e9d1b8be958a6e01`. The branch now excludes both the pre-Close attempt snapshot and the post-Next pending-only `childDiagnostic` before promoting a completed snapshot. It does not exclude unrelated completed causes that are absent from the pending-only channel.
+- [x] Added richer retry-channel logging to the existing P10-2327 regression and expanded the existing P10-2361 failure message to include its ownership chain. Commits: `adca6bd326eec74efbab9bd8c906de7bd0f072b3`, `41ba4d4274c2c1c69e93f92256373fc282d184b8`. No new test files; no assertions weakened.
+- [ ] **Still requires local Go validation.** Run P10-2327 and P10-2361 focused tests first. If P10-2327 still fails, the new before-retry channel snapshot should identify which cache retains the old diagnostic. If P10-2361 still fails, its failure now prints the complete owner state to isolate the lost probe-panic channel. Then run the runtime package and full tests. Ignore CI.
+- **Progress:** P10-2327 source retry reached 1/1; stale attempt-history promotion patch 1/1 committed; both focused behavior checks pending. Overall P10-2327/P10-2361 remain in progress.
+
+---
+
 #### P10-2327 — assert the terminal snapshot used by the Close retry fix (2026-12-28)
 
 - [x] Added a focused assertion to the existing regression in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`: after Next publishes the combined read+pending-cleanup error, the public validator must retain `terminalErrReportedToClose=true` and an operation-only `terminalErr` containing the source-read failure but not the cleanup marker.
