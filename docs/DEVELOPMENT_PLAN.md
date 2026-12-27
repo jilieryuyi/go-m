@@ -7351,3 +7351,10 @@ P10-3888 one-shot reporting refinement:
 
 - [x] Added the missing `fmt` import required by the field-level NestedJoin diagnostic assertions in `runtime/table_nested_join_zero_row_schema_test.go`. Commit: `1ac8c64ad2edb0101c16d8f4c9ed1375fb00a394`.
 - [ ] Re-run the focused three-test command to obtain the newly retained child-iterator diagnostics; this session has no local Go test runner, so compilation and runtime status remain unverified. CI results ignored.
+
+
+### 2026-12-28 follow-up — reconcile repeated undefined fmt report
+
+- [x] Re-fetched `runtime/table_nested_join_zero_row_schema_test.go` from `main` after the repeated package compile failure. The current file imports `fmt` and contains all three `fmt.Sprintf` calls; blob SHA `9f7fc044af7d0688d649403cc40e4d3c5a9dbe42` includes the import fix from commit `1ac8c64ad2edb0101c16d8f4c9ed1375fb00a394`.
+- [ ] Resolve the checkout/source mismatch before changing code again. The repeated `undefined: fmt` output is inconsistent with the current remote `main` file; likely causes include a stale checkout or a different worktree/module being tested. Do not add duplicate imports or remove diagnostics without confirming the compiled source.
+- [ ] Once the tested checkout contains the fix, resume the focused ExpandTable regressions and use the captured child-Next diagnostics to identify the production error boundary. No local Go tests were run here; CI remains ignored.
