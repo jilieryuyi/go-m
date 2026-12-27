@@ -1,3 +1,12 @@
+### P10-3837 — Propagate fused cleanup handoff through deferred root dispatch (2026-12-27)
+
+- [x] Trace the remaining P10-2327 ownership chain beyond the fused iterator. The public validating iterator's cleanup-only dispatch and `finish` handoff publication both used direct `fused.inner.(*validatingTableIterator)` assertions; the actual child was a `deferredTableIterator`, so the root validator never published its own caller-visible Next-close boundary.
+- [x] Replace both direct assertions with `tableIteratorNestedValidatingChild`, which walks transparent deferred wrappers. Route the cleanup-only result through `finish` when the fused handoff exists and a nested validator is reachable; publish the root boundary from the same wrapper-aware lookup.
+- [x] Strengthen the existing P10-2327 regression: assert both root validator and fused owner retain their Next-owned one-shot handoffs before the first explicit Close. Commit: `0285116378e762d647e42d70a38401a76d4253fe`.
+- [x] Re-fetch `main` and statically verify both Next dispatch branches and both finish publication branches use the deferred-aware lookup, and the test asserts root plus fused ownership.
+- [ ] Sync local checkout; run gofmt and focused P10-2327/P10-2323/P10-2324 tests, then adjacent EOF/Close retry regressions, Runtime tests, and `go test ./... -json -timeout=300s`. Ignore CI. Preserve local changes before reset.
+- Progress: 4/5 checkpoints (80%). Remote fix and assertions are committed and statically verified; local compilation and behavioral tests remain unverified.
+
 ### P10-3836 — Capture Next-owned Close provenance before consuming LocalGroup handoff (2026-12-27)
 
 - [x] Trace the remaining P10-2327 failure through the cleanup-only branches in both fused iterator orders. The previous P10-3835 check read `hasTableIteratorCloseAttempted(it.inner)` after `consumeLocalGroupNextCloseHandoff(it.inner)`; that consumer clears LocalGroup's `closeAttemptedFromNext` marker, so the provenance was already lost.
