@@ -1,3 +1,9 @@
+## 2026-12-27 — P10-3866 follow-up: Align comments with recovered-refund ownership semantics
+
+- Audited the post-fix Close and diagnostic hooks. Recovered reservation history is retained for closed-Next reporting and parent-wrapper cache reconciliation, but is not part of a successful direct Close retry.
+- Corrected stale comments that still claimed the recovered marker was returned to direct Close callers; no behavior or tests changed.
+- Validation remains outstanding on the exact main HEAD. Run the focused refund retry regressions, Runtime package, and full Go suite locally; ignore CI.
+
 ## 2026-12-27 — P10-3866: Separate recovered refund history from direct Close result
 
 - Latest local report: 262 failures, with three independent regressions failing at the same post-repair boundary: `TestLocalGroupFinalRowSurvivesReservationReleaseRetry`, `TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures`, and `TestLocalGroupStreamingCloseRetriesActiveGroupRefund`.
