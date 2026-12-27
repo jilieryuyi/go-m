@@ -729,6 +729,18 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 		}
 	}
 	t.Logf("before retry Close: source Next=%d Close=%d iterator=%T", source.nextCalls, source.closeCalls, iterator)
+	if outer, ok := iterator.(*validatingTableIterator); ok {
+		if fused, ok := outer.inner.(*filterThenProjectDistinctTableIterator); ok {
+			if group, ok := localGroupFromDeferredPipelineIterator(fused.inner); ok {
+				t.Logf("before retry ownership channels: root close=%v pending=%v priorAttempt=%v; fused close=%v pending=%v attempt=%v completed=%v; group close=%v completedChild=%v pending=%v pendingHandoff=%v attempt=%v completed=%v child=%T childAttempt=%v childCompleted=%v",
+					outer.closeErr, outer.pendingChildErr, tableIteratorPendingCloseAttemptDiagnostic(outer),
+					fused.closeErr, fused.pendingChildErr, tableIteratorPendingCloseAttemptDiagnostic(fused), tableIteratorCompletedCloseDiagnostic(fused),
+					group.closeErr, group.completedChildCloseErr, group.pendingChildErr, group.pendingCloseHandoffErr,
+					tableIteratorPendingCloseAttemptDiagnostic(group), tableIteratorCompletedCloseDiagnostic(group),
+					group.inner, tableIteratorPendingCloseAttemptDiagnostic(group.inner), tableIteratorCompletedCloseDiagnostic(group.inner))
+			}
+		}
+	}
 	retryErr := iterator.Close()
 	t.Logf("after retry Close: source Next=%d Close=%d err=%v iterator=%T", source.nextCalls, source.closeCalls, retryErr, iterator)
 	if outer, ok := iterator.(*validatingTableIterator); ok {
