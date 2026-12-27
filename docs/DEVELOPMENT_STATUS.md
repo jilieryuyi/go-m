@@ -1726,3 +1726,11 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - Updated the existing `runtime/table_join_distinct_group_cancel_retry_test.go` to avoid unconditional multi-kilobyte owner snapshots in successful log flow. It now emits concise byte/count summaries and only prints the detailed post-retry graph if bytes remain; failure assertions retain full diagnostics. No test semantics or production code changed.
 - Updated `docs/DEVELOPMENT_PLAN.md`: diagnostic compaction complete; second-Close evidence and root-cause repair remain open. Plan progress 2/5 (40%).
 - No local Go tests/gofmt/race/vet executed in this GitHub-only environment. CI ignored; no pass claimed.
+
+
+## 2026-12-28 — P10-3956: close remaining verbose pre-Close snapshot
+
+- A follow-up source review found the previous diagnostic compaction had updated a similarly named setup log in a neighboring test, but had missed the `beforeCloseOwners` dump inside the exact `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` function.
+- Corrected that exact test: normal output now reports retained bytes, owner count, and compact ledger totals rather than formatting the entire owner graph. Full owner snapshots remain available in failure diagnostics and when retry leaves bytes outstanding.
+- The target test still requires the retry to preserve `errP10801SourceClose`, refund the complete ledger, and avoid a second leaf Close. No production behavior or assertions were weakened.
+- The current main test file SHA is `498e889e8fd57c22923c1c8e41e73788c1a31d88`. Local Go execution/gofmt remains unavailable in this GitHub-only environment; no pass claimed. CI ignored.
