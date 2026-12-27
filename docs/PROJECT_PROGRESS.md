@@ -1,3 +1,12 @@
+## 2026-12-28 — P10-3940m/n: preserve optional absence in NestedJoin nested tables
+
+- Root cause found by tracing the nested-table construction path: `nestedJoinRowsRestoreOptionalAbsence` correctly removes the NULL sentinel for omitted optional/non-nullable right columns, but `newTableWithContext` immediately normalized those absent fields back to explicit NULL. On the next nested-table iteration, `normalizeTableRowWithIndexes` treats that NULL as a supplied value and correctly rejects it against the non-nullable field type.
+- Fixed both NestedJoin nested-table construction paths (ordinary matches and right-only synthesized rows) to use `newTableAdoptingRowsWithContext`. This is safe because the right-side input rows have already passed their validating iterator; the adopting constructor retains the sparse row shape and detached schema without revalidating/re-normalizing those rows.
+- Added an assertion to the existing `TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes` that `optionalText` remains absent in the stored nested row. Reused the same test file; no new test file.
+- Commits: production fix `17c9d9c23fa4ffdd7fd2608aaeeb9055651e0bc3`; regression assertion `f2c50054320f62714d5e498b8778ff18a5205b8d`.
+- The two nested-list reservation failures are not yet attributed to this root cause; their supplied logs came from an older test revision. Need the current-main focused run to determine whether they persist.
+- Tests/gofmt not run in this GitHub editing session. No pass claimed; CI ignored.
+
 ## 2026-12-28 — P10-3940l: reconcile supplied test output with current main
 
 - The supplied `TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes` failure uses the old diagnostic string `ExpandTableColumn after valid NestedJoin payload` at line 458.
