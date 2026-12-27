@@ -1749,17 +1749,10 @@ func (it *localGroupStreamingIterator) Close() error {
 				// the retry and must be copied before detaching the owner.
 				// A direct leaf has no diagnostic owner to reconcile, so its
 				// prior failed Close result is the whole attempt snapshot.
-				priorDiagnostic := priorPendingChildErr
 				completedChildDiagnostic := error(nil)
 				if tableIteratorHasComposedCloseDiagnostics(it.inner) {
-					// Include the parent's previous handoff as well as the
-					// descendant-owned attempt snapshot. Cleanup-state probe
-					// panics are created at this boundary and therefore cannot
-					// appear in the child's own snapshot.
-					priorDiagnostic = joinTableIteratorCloseErrors(
-						tableIteratorPendingAttemptOnlyDiagnostic(priorPendingChildErr, it.inner),
-						priorPendingAttemptDiagnostic,
-					)
+					// Completed history is queried from the child directly;
+					// the prior handoff is intentionally not replayed here.
 					completedChildDiagnostic = tableIteratorCompletedCloseDiagnostic(it.inner)
 				}
 				it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPendingAttemptDiagnostic)
