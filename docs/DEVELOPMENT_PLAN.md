@@ -1,3 +1,11 @@
+### P10-3843 — Route retained cleanup-only EOF markers into the fused retry path (2026-12-27)
+
+- [x] Incorporate the latest local test report: `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF` fails because the second explicit Close does not advance the source Close count (1 instead of 2); both `TestFusedDistinctEOFRetryReachesNestedValidatingSource` fusion orders fail because the first explicit Close returns nil instead of the retained-cleanup diagnostic.
+- [x] Trace the common branch selector in `validatingTableIterator.Close`: it tested `child.pendingChildErr` for `joinCleanupOnlyError`, but that wrapper belongs to the error returned by Next. The fused iterator retains the underlying cleanup diagnostic/deferred marker in `pendingChildErr`, so the type assertion misses both concrete cleanup errors and nil-but-pending cleanup.
+- [x] Correct both fused iterator order branches to detect `tableIteratorDeferredCleanupError` in the retained `pendingChildErr`, preserving the existing `skipChildCloseOnce` guard. This routes cleanup-only EOF into the immediate retry path without changing row/terminal-error handoff behavior. Commit: `aa73f5bd723a2ffafa92e748ee88f589a056f024`.
+- [ ] Run the two reported regressions first, then the P10-2323–P10-2327 cleanup tests, Runtime package tests, and `go test ./... -json -timeout=300s`. Do not use CI results.
+- Progress: 3/4 checkpoints (75%). Production fix is committed to `main`; runtime behavior remains unverified until local tests are rerun.
+
 ### P10-3842 — Isolate explicit-Close failure replay versus retryable cleanup (2026-12-27)
 
 - [x] Reconfirm remote `main` is the target branch and the current HEAD is `b2b174d91340cdb64549c08f1f73f997e8c0319a`; no later code commit has superseded the P10-3841 inspection.
