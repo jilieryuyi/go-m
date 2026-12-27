@@ -3057,6 +3057,14 @@ func (it *validatingTableIterator) releaseTransientCaches() error {
 }
 
 func (it *validatingTableIterator) Close() error {
+	// Snapshot the previous child handoff before this retry mutates nested
+	// wrappers. Once the child detaches, only the completing attempt's durable
+	// diagnostic belongs in closeErr; a failed earlier attempt and a synthetic
+	// cleanup-state probe panic must not become permanent validator history.
+	childWasAttachedAtCloseStart := it.inner != nil
+	priorPendingChildErr := it.pendingChildErr
+	priorPendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
+	priorPendingDiagnostic := joinTableIteratorCloseErrors(priorPendingChildErr, priorPendingAttemptDiagnostic)
 	wasNextClose := it.closeAttemptedFromNext
 	it.closeAttemptedFromNext = false
 	// The first caller-driven Close after terminal Next consumes this
@@ -3291,6 +3299,13 @@ func (it *validatingTableIterator) Close() error {
 	// marker would replay a stale cleanup-only error after a successful retry.
 	if it.inner == nil {
 		it.pendingChildErr = nil
+		if childWasAttachedAtCloseStart {
+			// The child has now relinquished its ownership. Reconcile the
+			// attempt that was pending at Close entry before preserving the
+			// completing retry's independent Close diagnostic.
+			it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorPendingDiagnostic)
+			it.closeErr = removeTableIteratorCleanupStateProbeError(it.closeErr)
+		}
 		// A synthetic nil-but-pending marker belongs to the failed attempt,
 		// not to completed Close history. Once the child is detached by a
 		// successful retry, remove any copy that an earlier owner boundary
