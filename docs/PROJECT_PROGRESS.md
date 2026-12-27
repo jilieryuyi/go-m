@@ -1,3 +1,11 @@
+## 2026-12-28 — P10-3940o/p: localize the shared ExpandTable mismatch
+
+- Latest local test output confirms `TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes` fails at the independent lazy cursor probe's first `Next`, before the eager `ExpandTableColumn` call. The nested-list reservation tests fail at the same `expandTableColumnIterator` stage.
+- The previous NestedJoin sparse-optional-row constructor change did not resolve this shared `M value type mismatch`; do not treat it as verified.
+- Added contextual wrapping at three previously bare error exits in `runtime/table_expand_table_column.go`: source column lookup, outer row field materialization, and selected nested row field lookup. The next run should identify the precise operation without changing the underlying error identity.
+- Commit: `b18f63b9165042dc712f344e85745587461fb190`.
+- Await current-main focused test output before changing type validation or reservation ownership. No local tests run here; CI ignored.
+
 ## 2026-12-28 — P10-3940m/n: preserve optional absence in NestedJoin nested tables
 
 - Root cause found by tracing the nested-table construction path: `nestedJoinRowsRestoreOptionalAbsence` correctly removes the NULL sentinel for omitted optional/non-nullable right columns, but `newTableWithContext` immediately normalized those absent fields back to explicit NULL. On the next nested-table iteration, `normalizeTableRowWithIndexes` treats that NULL as a supplied value and correctly rejects it against the non-nullable field type.
