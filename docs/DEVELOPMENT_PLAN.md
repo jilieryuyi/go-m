@@ -5482,3 +5482,15 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run focused adjacent Close/refund tests, gofmt, `go test ./runtime`, full tests, race, and vet when local Go execution is available. CI ignored as requested.
 - P10-3938 remains 7/8 (88%) pending execution-based acceptance. These are source-level targeted changes; no test pass is claimed.
 - Validation: current-main source/test inspection and GitHub commits only; no Go tests or gofmt executed in this turn.
+
+
+## 2026-12-27 — P10-3938: keep completed child errors out of retry-attempt snapshots
+
+- [x] Identified a remaining overlap in the diagnostic channels: a wrapper's `pendingChildErr` can replay a composed child's already-completed Close error alongside a genuinely retryable refund/cleanup failure. The attempt-only traversal previously copied that aggregate verbatim.
+- [x] Added a shared subtraction at each composed-owner boundary: derive the child's durable completed diagnostic, remove that history from the wrapper's pending attempt aggregate, then recurse into nested attempt state. Applied to Validator, Join, LocalGroup, Filter/Project/Distinct, Window/Transform/LastN, Expand, Condition, and GroupLazy paths.
+- [x] This prevents LocalGroup's later attempt-snapshot reconciliation from accidentally deleting a stable leaf error that was also present in a retry aggregate, while leaving transient attempt failures available for removal. GroupLazy excludes the combined completed history of both source and active child.
+- [ ] Re-run the three retained regressions: `TestValidatingIteratorClosePreservesIndependentRowReleaseErrors`, `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`, and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`. Confirm the second test drops the first attempt/probe panic, and the third keeps the completed source Close error after refund recovery.
+- [ ] Run adjacent retry/Close tests, `gofmt`, `go test ./runtime`, full `go test ./... -json -timeout=300s`, race, and vet in a local Go environment. CI ignored; no test pass claimed here.
+- P10-3938 remains 7/8 (88%) until execution-based acceptance. This patch is a source-level diagnostic-channel correction only.
+- Implementation commit: `f9a692f5b19fc4abcb6eb679e16d4bb06fd1f838` (plus helper introduction `e016ff5d94b078d771652fac4b6ad676b1a25ba7`).
+- Validation: GitHub source inspection only; no Go test or gofmt execution available in this turn.
