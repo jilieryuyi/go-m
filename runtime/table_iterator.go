@@ -1368,9 +1368,9 @@ func (it *validatingTableIterator) finish(err error) error {
 		if cleanupOnly {
 			switch child := it.inner.(type) {
 			case *filterThenProjectDistinctTableIterator:
-				_, publishOuterHandoff = child.inner.(*validatingTableIterator)
+				publishOuterHandoff = tableIteratorNestedValidatingChild(child.inner) != nil
 			case *filterProjectDistinctTableIterator:
-				_, publishOuterHandoff = child.inner.(*validatingTableIterator)
+				publishOuterHandoff = tableIteratorNestedValidatingChild(child.inner) != nil
 			}
 		}
 		it.skipChildCloseOnce = publishOuterHandoff
