@@ -1,3 +1,11 @@
+### P10-3900 — Classify LocalGroup direct refund history after child cleanup (2026-12-27)
+
+- [x] Trace the remaining sibling-diagnostic failures to Close ordering: reservation Release is attempted before the source/child Close, so the earlier direct-history predicate could not see a completed child diagnostic produced later in the same call.
+- [x] Move direct-refund history classification to the post-child-cleanup boundary. A refund is durable direct-Close history only when the completed attempt has no child diagnostic, no pending child owner, no Equality owner, and no completed Equality diagnostic.
+- [x] Strengthen existing regressions in `table_iterator_test.go` and `table_group_local_key_equality_retry_test.go` to assert that a refund concurrent with completed-child or pending-Equality cleanup is not promoted to direct-Close history. No new test file; preserve all recovery assertions.
+- [ ] Run the three reported regressions plus standalone LocalGroup refund-history cases on exact main; then adjacent LocalGroup lifecycle tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 3/4 checkpoints (75%); post-cleanup classification and colocated assertions committed, exact-HEAD Go validation pending. No test pass claimed.
+
 ### P10-3899 — Keep recovered LocalGroup refunds attempt-local beside completed child diagnostics (2026-12-27)
 
 - [x] Trace the three reported failures to `reservationDirectCloseHistoryRequired` being set for every explicit-Close refund failure, including failures concurrent with a completed Equality/child diagnostic or a still-pending child owner.
