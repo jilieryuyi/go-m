@@ -239,6 +239,14 @@ func (it *fillUpTableIterator) Close() error {
 	it.closeRetryErr = joinTableIteratorCloseErrors(it.closeRetryErr, childCloseErr)
 	it.source = nil
 	it.selected = nil
+	// A terminal Next/finish result already published the completed source
+	// Close diagnostic to its caller. Keep that diagnostic in terminalErr for
+	// closed-Next replay, but do not report it again as unfinished work from a
+	// later explicit Close. A still-failing reservation/source cleanup remains
+	// attempt-local and is returned until its owner is successfully released.
+	if it.terminalErr != nil {
+		return it.closeRetryErr
+	}
 	return joinTableIteratorCloseErrors(it.closeErr, it.closeRetryErr)
 }
 
