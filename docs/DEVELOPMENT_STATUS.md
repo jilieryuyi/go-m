@@ -1757,3 +1757,10 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - The same run reports `TestJoinFilterGroupPreservesPredicateAndSourceCloseFailures` returning nil from Close, and `TestStreamJoinInitializationErrorIsStable` returning a different error pointer on the second Next. These indicate a broader completed-error replay/identity issue across Join/Group wrapper boundaries.
 - Important version check: the output's first/second Close log formats omit the `err=%v` fields and per-layer traces added in commit `aa16f5426503f8eded73d0d6cd734e3cd33aed63`; therefore the report does not demonstrate the diagnostic version currently on main. No production edit is made until the current-main trace identifies the exact layer dropping completed history.
 - Plan updated with P10-3956g–i. User run remains failing (253 tests). This GitHub-only session cannot execute Go tests or gofmt/race/vet; CI ignored and no pass claimed.
+
+
+## 2026-12-28 — P10-3956: add trace to the independent Filter/Group failure path
+
+- Extended `logJoinDistinctGroupCloseDiagnostics` to traverse Filter/FusedFilter and expose LocalGroup's completed child history and pending handoff fields. Commit: `9adc5f7fde1bc18f52f0f336b9219cad8510b5f4`.
+- Instrumented `TestJoinFilterGroupPreservesPredicateAndSourceCloseFailures` at first terminal Next, repeated terminal Next, and explicit Close, including recursive state snapshots. Assertions are unchanged. Commit: `4253e94b1a70cdf3c7ae7bf38342c0d0d0c54e09`.
+- This is diagnostic-only; no production behavior changed and no Go test/gofmt/race/vet was run in this GitHub-only session. CI ignored. User's latest reported run remains failing (253 tests).
