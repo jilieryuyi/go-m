@@ -74,6 +74,11 @@ func TestMSourceNestedJoinMultiExpandStageBoundary(t *testing.T) {
 			if err != nil { t.Fatalf("%s Iterate: %v", stage.name, err) }
 			defer func() { if err := iterator.Close(); err != nil { t.Errorf("%s Close: %v", stage.name, err) } }()
 			ctx := NewEvaluationContext()
+			columns := table.Columns()
+			schema := make(map[string]TableColumn, len(columns))
+			for _, column := range columns {
+				schema[column.Name] = column
+			}
 			rows := 0
 			for {
 				row, hasRow, nextErr := iterator.Next(ctx)
@@ -84,6 +89,17 @@ func TestMSourceNestedJoinMultiExpandStageBoundary(t *testing.T) {
 				if fieldErr != nil { t.Fatalf("%s row %d fields: %v", stage.name, rows-1, fieldErr) }
 				for _, field := range fields {
 					if field.Value.Kind() != KindTable { continue }
+					column, declared := schema[field.Name]
+					if !declared || column.Type == nil {
+						t.Fatalf("%s row %d nested column %q has no declared structural type", stage.name, rows-1, field.Name)
+					}
+					matches, typeErr := valueMatchesType(field.Value, *column.Type, ctx)
+					if typeErr != nil {
+						t.Fatalf("%s row %d column %q declared-type validation: %v", stage.name, rows-1, field.Name, typeErr)
+					}
+					if !matches {
+						t.Fatalf("%s row %d column %q nested payload does not match declared type %s (nested columns: %v)", stage.name, rows-1, field.Name, column.Type.String(), field.Value.table.ColumnNames())
+					}
 					nested, valid := field.Value.Table()
 					if !valid { t.Fatalf("%s row %d column %q has invalid table value", stage.name, rows-1, field.Name) }
 					nestedIterator, openErr := nested.Iterate()
