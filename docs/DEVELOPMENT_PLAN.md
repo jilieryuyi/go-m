@@ -4790,6 +4790,6 @@ P10-3888 one-shot reporting refinement:
 - [ ] Verify `TestGroupIteratorsRetryPendingChildCleanupWithoutStaleErrors`, `TestGroupLazyCloseReleasesPlanWhileRetainingRetryableChild`, and `TestGroupLazyReleasesPlanAcrossRepeatedChildCleanupFailures` locally.
 - [ ] Run adjacent Group lifecycle retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`; ignore CI.
 - Progress: 6/8 checkpoints (75%); attempt-local handling, retry-cache invalidation, final-error history preservation, and regression expectation alignment are committed. Formatting and local tests remain outstanding; no test pass claimed.
-- Implementation commits: `ae10e2c57658a6ef88e6dda78cf8c1cb93d87464`, `34e9962e5924e1a8f14f04419fef9f3fecf329ec`, `91657a69030f1d675ee69518cfb78c4c998d1782`, `aecc69fd89e3b3d7a20b47f93c524e2ec7a4f949`, `8a90f5903013611be82d673ab0d5de3d3b78a9bb`.
+- Implementation commits: `ae10e2c57658a6ef88e6dda78cf8c1cb93d87464`, `34e9962e5924e1a8f14f04419fef9f3fecf329ec`, `91657a69030f1d675ee69518cfb78c4c998d1782`, `aecc69fd89e3b3d7a20b47f93c524e2ec7a4f949`, `8a90f5903013611be82d673ab0d5de3d3b78a9bb`, `3d5e762bbd8fafaf6f918a587fe527582080fd84`.
 - Test files reused: `runtime/table_group_lazy_lifecycle_followup_test.go`, `runtime/table_group_close_error_retry_test.go`; no new test file created.
 - Constraint: CI results are excluded from acceptance.
