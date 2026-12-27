@@ -5775,3 +5775,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] Runtime evidence is still required before changing Join/Distinct diagnostic reconciliation. The current report contains no failure-state dump, so it cannot identify whether the stale cause is retained by the Join, fused-Distinct, validator, or Group owner.
 - Status: source-level audit complete; no speculative production change made. P10-3938 remains 7/8 (88%) pending focused runtime verification and Join reconciliation.
 - Validation: GitHub source inspection only; no gofmt, compiler, Go tests, race, or vet ran. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3938: preserve completed Join child diagnostics
+
+- [x] Found a concrete ownership-classification defect in streamJoinIterator.Close: its pre-Close snapshot used tableIteratorPendingCloseDiagnostic, which includes both retryable attempt state and durable completed child history.
+- [x] Narrowed the snapshot to tableIteratorPendingCloseAttemptDiagnostic. When a child finally detaches, Join now subtracts only the prior retry/probe handoff from the completed diagnostic channel; pre-existing completed child Close history is no longer misclassified as stale attempt state.
+- [ ] Run the focused Join -> Distinct -> LocalGroup regression and the related Join EOF/Close diagnostic tests against this commit; verify the second Close retains only the completing retry diagnostic and that pre-existing completed diagnostics are not lost.
+- Status: narrow Join diagnostic reconciliation fix committed; runtime verification pending. P10-3938 remains 7/8 (88%).
+- Validation: GitHub source inspection only; no gofmt, compiler, Go tests, race, or vet ran. CI ignored; no pass claimed.
