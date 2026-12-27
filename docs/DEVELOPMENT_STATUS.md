@@ -943,3 +943,12 @@ The 261-failure report exposed a shared stale-diagnostic path in LocalGroup Clos
 Narrowed the direct-Close replay condition: recovered source-coupled refund history is included in the direct Close result only while the source iterator remains attached. The durable history remains available through `tableIteratorRecoveredReservationCloseDiagnostic` for parent-cache reconciliation. This preserves independent child/refund ownership and does not bypass byte-ledger validation.
 
 Reused the existing LocalGroup final-row/concurrent source+reservation cleanup and explicit-Close refund regressions; no new test file was added and no assertion was weakened. Production commit: `919712074b0b08b63eb38fe0601c74b9d5d292fd`. The repository integration cannot run gofmt or local Go tests, so focused regressions, Runtime tests, and the full suite remain unverified. CI is ignored; no pass is claimed.
+
+
+### P10-3881 follow-up — Recovered active-group refund on closed Next
+
+Inspection of the third supplied failure found a second stale-diagnostic path in the same lifecycle. After an active (non-final) group had published its row and deferred a refund failure, an explicit Close could successfully repair the retained token. However, closed Next deliberately kept the non-final group's historical reservation error in its cached result, even though no reservation ownership remained. This contradicted the existing streaming retry regression, which requires Next after repaired refund to stop reporting stale cleanup.
+
+Updated the closed-Next reservation branch to suppress both terminal and history refund errors whenever the retained token is gone and no release attempt remains pending. The durable refund history remains accessible through the parent-facing recovered-reservation diagnostic hook. The final-group/concurrent-source behavior remains covered by its existing lifecycle regression. No test file proliferation and no assertion weakening.
+
+Production commit: `b0f60b111cc5d0af471653c46facb39184ce6304`. P10-3881 is now 5/7 checkpoints (71%); gofmt and local test execution are still outstanding. CI remains ignored.
