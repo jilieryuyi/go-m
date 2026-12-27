@@ -1,3 +1,9 @@
+## 2026-12-27 — P10-3938: retire direct validator retry caches
+
+- Static trace found a remaining diagnostic path: the outer validator retired a probe-panic handoff from its completed-diagnostic accessor but could still return the same pre-retry completed snapshot from its own `closeErr` / `pendingChildErr`.
+- Commit `7a1ad1cc353db392aea110361676df69436193a4` now removes that exact pre-retry snapshot from both direct caches only when the probe-panic handoff's pending-attempt channel clears. The completing retry diagnostic is not part of the snapshot and remains visible.
+- Reuses `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` in the existing test file; no new test file.
+- Validation pending: exact-head focused retry tests, `go test ./runtime`, and full `go test ./... -json -timeout=300s`. No local test pass claimed; CI ignored.
 ## 2026-12-27 — P10-3938: current-main report reconciliation
 
 - Confirmed current `TestGroupIncrementalRefundsAccumulatorMemoryAfterResult` expects the independently reconstructed output-only budget, not zero. A reported 528-byte residual against a zero expectation is from a stale local test revision; caller-visible output ownership must remain charged.
