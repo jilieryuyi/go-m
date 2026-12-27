@@ -5281,3 +5281,13 @@ The supplied run's messages predate these diagnostic changes, so no production r
 The comparer-failure Close snapshot now proves that the left-side validating iterator's schema-index token remains at 128 bytes after Close, despite its wrapper owner chain being detached. Distinct, callback, Join index, and published-row tokens shown in the same snapshot are refunded. Follow-up work targets the left-validator detach boundary.
 
 Expand → Unpivot → Combine now logs live reservation owner chains around every Next, output release, and EOF boundary, not just aggregate byte totals. The 1312-byte EOF leak remains unresolved pending this per-row attribution. No production fix or passing-test claim; local Go/gofmt not executed; CI ignored.
+
+
+## 2026-12-27 — P10-3938: expose Join child detach checkpoint
+
+- [x] Extend the Join reservation-owner diagnostic with `leftCloseComplete` and `leftAttached`. This distinguishes a validator schema token lost while Join believes child Close already completed from a still-attached retryable child.
+- [x] Add per-row and EOF boundary owner-chain logging to the Expand → Unpivot → Combine regression; byte deltas now have matching owner snapshots before Next, before output release, after output release, and at EOF.
+- [ ] Run the focused regressions against this exact `main` HEAD. In particular, inspect the Join flags alongside the still-live 128-byte left index token and attribute composition growth to named reservation owners.
+- [ ] Correct the proven ownership transition and verify focused/runtime/full local tests.
+- Progress remains 7/8 (88%); diagnosis is more specific, but production fixes and local verification remain open. No local Go/gofmt execution; CI ignored.
+- Follow-up commit: `0206d1010aa91f6dddf926d6b4c529a70230c8e6`.
