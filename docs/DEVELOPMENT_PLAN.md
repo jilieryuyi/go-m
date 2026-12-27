@@ -4736,7 +4736,7 @@ P10-3888 one-shot reporting refinement:
 - [x] Include those Distinct-local refund errors in both `tableIteratorPendingCloseAttemptDiagnostic` and `tableIteratorPendingCloseDiagnostic`, allowing a successful retry to reconcile the exact stale snapshot instead of leaving it in a parent Close cache.
 - [x] Reuse the existing `TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently` in `runtime/table_join_distinct_group_budget_transfer_test.go`; no new test file and no weakened assertions.
 - [ ] Run gofmt, the exact focused regressions, adjacent Join/Distinct/Group cleanup tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI results.
-- Progress: 5/6 checkpoints (83%); identified and patched the missing Distinct owner-local refund snapshot, with existing regression coverage in place. Formatting and local Go verification remain pending; no test pass claimed.
+- Progress: 5/7 checkpoints (71%); identified and patched the missing Distinct owner-local refund snapshot, with existing regression coverage in place. Formatting and local Go verification remain pending; no test pass claimed.
 - Baseline implementation commits: `f480a6f5eae65c3c45dd7def8365fbcc202938f2`, `180d15556da32d35fba78d301277c262112aca75`.
 - Follow-up implementation commit: `e444ec6344b6c0f5c5ef9a1003ccc0fbc9ba3b01`.
 - Baseline plan commit: `9b15da27ab27a87a385f876c134d547d6d59b3d1`.
