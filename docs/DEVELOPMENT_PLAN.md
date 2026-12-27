@@ -1,3 +1,15 @@
+## Continuation checkpoint — 2026-12-27 (permanent Close diagnostics vs retryable handoffs)
+
+- [x] Record latest user report: 245 failures. Newly surfaced regression: `TestJoinRetainsPermanentGroupCloseDiagnosticAfterRefundRetry` expects a permanent child Close diagnostic to survive reservation repair; previous cleanup-only filtering erased it.
+- [x] Tighten `removeTableIteratorCloseCauseFromCleanupOnly`: only unwrap/filter an explicitly typed cleanup-only handoff. A plain completed error is not assumed retryable, because it may be an independent permanent child diagnostic. Existing file: `runtime/table_iterator.go`. Commit: `9e57992d`.
+- [x] Preserve the final LocalGroup aggregation cursor around automatic EOF Close. Save the completed cursor before the final source teardown and restore it after Close; next-group activation remains the only ordinary reset boundary. Existing file: `runtime/table_group_lazy.go`. Commit: `dad51722`.
+- [!] Join -> Distinct -> Group stale probe/Close diagnostics remain unresolved. The generic filter's narrowed semantics avoid deleting permanent errors, but this path needs owner-specific classification so the transient failed Close and probe panic are retired without dropping the retry diagnostic.
+- [ ] Re-run `TestLocalGroupRetainsCompletedAggregationWhenCallbackCancels` and verify final EOF Close leaves `aggregationIndex == 1`.
+- [ ] Re-run `TestJoinRetainsPermanentGroupCloseDiagnosticAfterRefundRetry` to verify the permanent child diagnostic survives while the reservation-only failure disappears.
+- [ ] Re-run `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`; inspect nested LocalGroup/Distinct/validator completed-vs-attempt channels if stale diagnostics remain.
+- [ ] Run adjacent Group/Join cleanup regressions, `go test ./runtime`, and full `go test ./... -json -timeout=300s`. No test is marked passed without local output.
+- Progress: 4/7 checkpoints (57%); two targeted source changes committed, Join-Distinct stale handoff still open, local verification pending.
+
 ## Continuation checkpoint — 2026-12-27 (terminal aggregation checkpoint and cleanup handoff owner)
 
 - [x] Record latest user report: 246 failures. LocalGroup still reports a zero aggregation cursor; GroupIncremental reports `adds=1 retained=16`; Join-Distinct-Group still replays the old leaf Close/probe diagnostic.
