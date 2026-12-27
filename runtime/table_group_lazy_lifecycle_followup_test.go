@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 )
 
@@ -869,10 +870,18 @@ func TestLocalGroupFinalRowSurvivesReservationReleaseRetry(t *testing.T) {
 		resourceContext: owner,
 	}
 
+	var releaseObservationsMu sync.Mutex
 	var releaseObservations []retainedByteReservationReleaseObservation
+	releaseObservationsSnapshot := func() []retainedByteReservationReleaseObservation {
+		releaseObservationsMu.Lock()
+		defer releaseObservationsMu.Unlock()
+		return append([]retainedByteReservationReleaseObservation(nil), releaseObservations...)
+	}
 	restoreReleaseObserver := setRetainedByteReservationReleaseObserver(func(observation retainedByteReservationReleaseObservation) {
 		if observation.reservation == reservation {
+			releaseObservationsMu.Lock()
 			releaseObservations = append(releaseObservations, observation)
+			releaseObservationsMu.Unlock()
 		}
 	})
 	defer restoreReleaseObserver()
@@ -974,7 +983,7 @@ func TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close retry=%v (reservation context=%p want=%p bytes=%d owner ledger=%d release attempts=%#v), want successful cleanup without replaying recovered refund",
-			err, reservation.Context(), owner, reservation.Bytes(), owner.BytesConsumed(), releaseObservations)
+			err, reservation.Context(), owner, reservation.Bytes(), owner.BytesConsumed(), releaseObservationsSnapshot())
 	}
 	if iterator.retainedReservation != nil || reservation.Bytes() != 0 || owner.BytesConsumed() != 0 {
 		t.Fatal("Close retry did not release the recovered retained reservation")
@@ -1094,10 +1103,18 @@ func TestLocalGroupExplicitCloseRefundRecoveryIsReportedOnce(t *testing.T) {
 		retainedReservation: reservation,
 	}
 
+	var releaseObservationsMu sync.Mutex
 	var releaseObservations []retainedByteReservationReleaseObservation
+	releaseObservationsSnapshot := func() []retainedByteReservationReleaseObservation {
+		releaseObservationsMu.Lock()
+		defer releaseObservationsMu.Unlock()
+		return append([]retainedByteReservationReleaseObservation(nil), releaseObservations...)
+	}
 	restoreReleaseObserver := setRetainedByteReservationReleaseObserver(func(observation retainedByteReservationReleaseObservation) {
 		if observation.reservation == reservation {
+			releaseObservationsMu.Lock()
 			releaseObservations = append(releaseObservations, observation)
+			releaseObservationsMu.Unlock()
 		}
 	})
 	defer restoreReleaseObserver()
@@ -1120,7 +1137,7 @@ func TestLocalGroupExplicitCloseRefundRecoveryIsReportedOnce(t *testing.T) {
 	secondErr := iterator.Close()
 	if secondErr != nil {
 		t.Fatalf("recovery Close=%v (reservation context=%p want=%p bytes=%d context ledger=%d release attempts=%#v), want successful cleanup after child and reservation retries",
-			secondErr, reservation.Context(), ctx, reservation.Bytes(), ctx.BytesConsumed(), releaseObservations)
+			secondErr, reservation.Context(), ctx, reservation.Bytes(), ctx.BytesConsumed(), releaseObservationsSnapshot())
 	}
 	if iterator.inner != nil || iterator.retainedReservation != nil {
 		t.Fatal("successful retry retained child or reservation ownership")

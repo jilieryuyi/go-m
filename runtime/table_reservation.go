@@ -326,12 +326,13 @@ func (r *retainedByteReservation) Release() error {
 	}
 	context := r.context
 	bytes := r.bytes
-	before := int64(0)
-	if context != nil {
-		before = context.BytesConsumed()
-	}
+	before, after := int64(0), int64(0)
 	var releaseErr error
-	if context != nil && bytes > 0 && !context.releaseBytes(bytes) {
+	released := true
+	if context != nil {
+		before, after, released = context.releaseBytesWithBalance(bytes)
+	}
+	if !released {
 		// Keep the token live and intact: the caller may retry after the
 		// aggregate accounting inconsistency has been repaired.
 		releaseErr = fmt.Errorf("evaluation context byte balance is smaller than retained reservation release")
@@ -339,10 +340,6 @@ func (r *retainedByteReservation) Release() error {
 		r.released = true
 		r.bytes = 0
 		r.context = nil
-	}
-	after := int64(0)
-	if context != nil {
-		after = context.BytesConsumed()
 	}
 	r.mu.Unlock()
 	notifyRetainedByteReservationRelease(retainedByteReservationReleaseObservation{

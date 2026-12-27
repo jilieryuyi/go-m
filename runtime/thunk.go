@@ -470,22 +470,32 @@ func (c *EvaluationContext) transferBytesTo(destination *EvaluationContext, coun
 // releaseBytes returns a previously reserved retained-resource estimate when
 // the allocation transaction is abandoned before publishing its state.
 func (c *EvaluationContext) releaseBytes(count int64) bool {
-	if count <= 0 {
-		return true
-	}
+	_, _, released := c.releaseBytesWithBalance(count)
+	return released
+}
+
+// releaseBytesWithBalance refunds bytes and returns the aggregate balance
+// observed immediately before and after the operation under the same lock.
+// Keeping the snapshot atomic with the mutation makes cleanup diagnostics
+// reliable when unrelated users share the evaluation context.
+func (c *EvaluationContext) releaseBytesWithBalance(count int64) (before, after int64, released bool) {
 	if c == nil {
-		return false
+		return 0, 0, count <= 0
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	before = c.bytesUsed
+	if count <= 0 {
+		return before, before, true
+	}
 	// A refund must never consume charges owned by another reservation.
 	// Report failure so the caller can preserve its ownership token and retry
 	// rather than silently dropping a charge that was not actually refunded.
 	if count > c.bytesUsed {
-		return false
+		return before, before, false
 	}
 	c.bytesUsed -= count
-	return true
+	return before, c.bytesUsed, true
 }
 
 // RowLimit reports the maximum number of rows this evaluation may consume.

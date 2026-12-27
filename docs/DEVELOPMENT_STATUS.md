@@ -908,3 +908,10 @@ P10-3865 progress: 4/5 (80%). Commit is on `main`; gofmt, focused tests, Runtime
 - Added test-scoped observers to the two retry regressions that filter observations by the exact reservation pointer.
 - If a retry fails on the current source, its failure diagnostic now includes every Release attempt's token pointer, context pointer, token byte count, aggregate balance before/after, and returned error. This distinguishes a bad ledger before Release from an unexpected failed refund at the supposedly repaired boundary.
 - The observer is restored with defer and does not alter production accounting behavior. No production code changed. Go tests and gofmt remain unexecuted here; CI ignored.
+
+## 2026-12-27 — P10-3880 atomic refund observations
+
+- Tightened the retry diagnostic added in the previous step: the Release observer's before/after balances are now captured under the same EvaluationContext mutex as the refund itself. The previous separate BytesConsumed reads could race with unrelated users of a shared context and report a misleading interval.
+- Kept releaseBytes behavior and its boolean contract unchanged by delegating it to a new balance-reporting primitive. retainedByteReservation.Release uses the atomic result; insufficient-balance failures still preserve the exact token and byte count.
+- Synchronized the two test-local observation collectors so concurrent attempts cannot race while appending or formatting diagnostics.
+- No test assertions were weakened. Go tests and gofmt remain unexecuted in this environment; CI ignored.
