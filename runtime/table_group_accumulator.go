@@ -307,8 +307,8 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 				// The scalar key encoding is canonical and unambiguous for every
 				// supported hashable value. An exact directory hit is therefore
 				// already an equality proof; re-running structural value equality
-					// or reserving a second key vector would waste work/budget for
-					// every repeated source row.
+				// or reserving a second key vector would waste work/budget for
+				// every repeated source row.
 				if candidates := buckets[encoded]; len(candidates) > 0 {
 					match = candidates[0]
 				} else {
