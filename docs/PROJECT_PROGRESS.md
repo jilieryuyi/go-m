@@ -1,3 +1,10 @@
+## 2026-12-28 — P10-3940: isolate NestedJoin and nested-list Expand type failures
+
+- User-reported full-suite baseline is now 313 failing cases. The latest three include `TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes` (failure at the eager `ExpandTableColumn` call) and two `ExpandTableColumn -> ExpandListColumn` reservation tests (first `Next` returns `M value type mismatch`, with a Close diagnostic).
+- Added a pre-expansion payload assertion to the optional/nullable NestedJoin test. It checks the actual `matches` table against the declared outer table-column type and prints nested schema/rows if that boundary is invalid.
+- Added a fresh-cursor probe of the ExpandTable result before ExpandList is assembled in both nested-list reservation tests. The probe reads the expanded row without opening/advancing its list generator, separating ExpandTable output validation from ExpandList item validation.
+- These are diagnostic-only test changes. No production behavior was changed; no local Go test was run and no pass is claimed. The first failing stage must be confirmed before changing shared type-check or reservation semantics.
+- Commits: `37dd7eac38f6aa3eeb7ce7d71cac7d594e26f2e8`, `cbbfeb5284c208c84542cf03060417725073aa49`, `23f623670d182e23f8e171e9375fa13575539b28`.
 - Follow-up diagnostic refinement: when the declared-type check returns false, the stage test now prints the complete declared row type and actual `TableColumn` metadata (including optionality and structural types), not just column names. Commit: `8975a7be0aaf4b0884fd4808b4f258cca91d6371`.
 ## 2026-12-27 — P10-3939: validate deferred nested payloads against declared type
 
