@@ -1,3 +1,14 @@
+## Continuation checkpoint — 2026-12-27 (243-failure report: output-row admission and recovered validator handoff)
+
+- [x] Re-triaged the supplied report. The two GroupIncremental failures are distinct: the row-budget path bypassed validating.Next's row charge and never charged materialized output rows; the 392-byte residual in the accumulator-shrink test is the newly retained output table, not unreleased accumulator/working-set memory.
+- [x] GroupIncremental now charges one evaluation row for each materialized group output immediately before constructing/publishing the result. Hidden source rows remain uncharged as intended by the eager-operator contract. The row-budget regression fixture now emits two local groups under a one-row limit, proving output admission fails and source Close still runs exactly once. Commit: `ccc09fd9ed05c3a729c6482ca3bf731f901704ea`.
+- [x] Updated `TestGroupIncrementalRefundsAccumulatorMemoryShrinkage` to compare post-return bytes against a freshly rebuilt output-only table reservation, matching the existing output-retention contract. This still detects any extra temporary working-set or accumulator bytes while allowing the returned table's own retained budget. Commit: `657bbd6253a4df56dffe823004b606d5cfd904a2`.
+- [x] Fixed the stale Join → Distinct → Group probe-panic history at the outer validating owner. When a prior pending handoff contains a cleanup-state probe panic and a later Close completes it, the validator now retains that exact retired handoff separately and excludes it from descendant completed-history snapshots. This preserves a new completing-retry diagnostic while preventing the descendant's cached copy of the first failed handoff from being reclassified as permanent. Independent diagnostics completed before the handoff are not included in the retired snapshot. Commit: `17a8b91bb34df91e7892312e5afc1a342fe8bcbd`.
+- [ ] Re-run the row-budget, accumulator-memory-shrinkage, output-only-retention, and Join → Distinct → Group probe-panic regressions on exact current `main`.
+- [ ] Run adjacent GroupIncremental callback/cancellation and nested Close retry tests, then `go test ./runtime` and `go test ./... -json -timeout=300s`. CI remains ignored.
+- Status: targeted source and regression-fixture updates committed; no local Go test pass is claimed. The current execution environment has no checkout, so gofmt/compile/test validation remains pending.
+- Progress: P10-3938 remains 7/8 (88%); exact-head local test validation is still the acceptance gate.
+
 ## Continuation checkpoint — 2026-12-27 (242-failure report: isolate Group output publication)
 
 - [x] Record the new local result: 242 failures. The same three retained regressions remain; the two GroupIncremental assertions still observe zero retained bytes instead of the independently rebuilt output budget (528 bytes), while the Join → Distinct → LocalGroup probe-panic retry still replays the first handoff.
