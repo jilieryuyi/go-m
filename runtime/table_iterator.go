@@ -1338,13 +1338,29 @@ func tableIteratorPendingCloseAttemptDiagnostic(iterator TableRowIterator) error
 	}
 	switch it := iterator.(type) {
 	case *validatingTableIterator:
+		// Close may retain a failed child.Close result in closeErr while the
+		// child remains attached for a later retry. That result is an attempt
+		// diagnostic, not completed history. Keep independently completed
+		// descendant Close causes in the completed channel by subtracting the
+		// child's own completed snapshot before exposing the validator's
+		// retained Close result as pending work.
+		var retainedCloseAttempt error
+		if it.inner != nil {
+			retainedCloseAttempt = removeTableIteratorRetryAttemptCause(
+				it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner),
+			)
+			retainedCloseAttempt = removeTableIteratorCleanupStateProbeError(retainedCloseAttempt)
+		}
 		return appendTableIteratorCloseError(
 			appendTableIteratorCloseError(
-				tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it),
-				it.indexReleaseErr,
+				appendTableIteratorCloseError(
+					tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it),
+					it.indexReleaseErr,
+				),
+				it.pendingRowReleaseErr,
 			),
 			appendTableIteratorCloseError(
-				it.pendingRowReleaseErr,
+				retainedCloseAttempt,
 				tableIteratorPendingCloseAttemptDiagnostic(it.inner),
 			),
 		)
