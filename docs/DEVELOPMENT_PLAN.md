@@ -7456,3 +7456,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] **P10-39411 / Fix the confirmed invalid outer-row state.** Pending the diagnostic from a checkout containing the current main commit. If the kind is `KindNull`, trace the exact publication/reset transition for `pendingOuter` and correct the state machine without weakening row validation or reservation ownership.
 - [ ] Re-run the three visible focused regressions after syncing. Keep tests in the existing NestedJoin and nested-list reservation test files; do not add another test file unless a distinct module genuinely requires it.
 - **Status:** 314 failures recorded; production fix not yet justified by the supplied stale diagnostic. No local Go tests or gofmt were run in this GitHub editing session. CI ignored.
+
+### 2026-12-28 follow-up — interpret kind 1 and constrain the root-cause search
+
+- [x] Confirmed from the runtime `Kind` enum that `KindInvalid=0` and `KindNull=1`; therefore a current-main diagnostic reporting `kind 1` would prove `pendingOuter` is explicitly a null value at the materialization boundary, not a record with malformed fields.
+- [x] Re-read the complete ExpandTable state machine. `pendingOuter` is assigned the captured outer row only after the nested table iterator opens. It is cleared on null/absent optional source rows, nested EOF, cleanup completion, or final Close. The row-materialization branch is entered only while `it.nested != nil && it.hasPendingNestedRow`.
+- [ ] **P10-39412 / Identify the invalid state transition.** A reproducible `pendingOuter.Kind()==KindNull` while `nested != nil` and `hasPendingNestedRow` means these three state variables are inconsistent. Trace which EOF/cleanup transition can clear `pendingOuter` without also clearing/detaching the nested cursor, then add a focused regression to the existing test file and fix the transition atomically.
+- **Guardrail:** Do not weaken `fieldsWithContextCommitCallbackResults` or convert null to an empty record. That would hide the invalid iterator state and could emit corrupt expanded rows.
+- **Validation gate:** The user's previous output predates the `(kind %d)` wrapper. No new local output or tested checkout SHA has been supplied in this turn; production code remains unchanged and the fix is unverified. CI ignored.
