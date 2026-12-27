@@ -5947,3 +5947,14 @@ P10-3888 one-shot reporting refinement:
 - Status: current-main GroupLazy compile defect remains absent; no new source patch is justified from this stale report. Local compilation is still unverified.
 - Progress: P10-3938 remains 7/8 (88%), pending exact-checkout local validation and remaining Join/Group retry regressions.
 - Validation: current-main branch metadata and source fetch only. No local Go compiler/tests executed; CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3938: refresh main-head verification
+
+- [x] Rechecked the branch after the previous checkpoint: current `main` HEAD is `cb19ff1c9b2a6e7f2226dde8ac4e5b21735ee72e`; `runtime/table_group_lazy.go` remains blob `18e3bb44510ff5844d0afce0842c4e93fd24d28d` (unchanged).
+- [x] Enumerated every `aggregationIndex` / `completedAggregationIndex` occurrence in the current file. They belong to the LocalGroup streaming iterator implementation (struct and methods around lines 680–1583); none occur in `groupLazyIterator.Close` around lines 380–430. No cross-operator field access remains in that Close method.
+- [x] Confirmed the previous checkpoint's recorded HEAD was historical (it was the head before commit `cb19ff1c`); this entry records the current head to avoid ambiguity.
+- [ ] Local validation remains blocked on identifying the checkout used by the user's test runner. Capture `git rev-parse HEAD`, `git status --short`, and the local source around lines 395–420 before applying any further source change. Once aligned to `cb19ff1c`, rerun `go test ./... -json -timeout=300s`.
+- Status: no source edit warranted; reported compile block is absent from the current branch. Runtime verification remains pending.
+- Progress: P10-3938 remains 7/8 (88%); exact local checkout validation and remaining retry regressions are outstanding.
+- Validation: branch-head, source-blob, and symbol-occurrence inspection only; no local Go tests executed. CI ignored; no pass claimed.
