@@ -96,6 +96,24 @@ func (it *deferredTableIterator) Close() error {
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
+// tableIteratorNestedValidatingChild finds a validating owner hidden only
+// behind deferred lazy-open wrappers. Those wrappers preserve cleanup
+// ownership, but direct type assertions would miss the child's published
+// Next/Close handoff.
+func tableIteratorNestedValidatingChild(iterator TableRowIterator) *validatingTableIterator {
+	for iterator != nil {
+		switch child := iterator.(type) {
+		case *validatingTableIterator:
+			return child
+		case *deferredTableIterator:
+			iterator = child.inner
+		default:
+			return nil
+		}
+	}
+	return nil
+}
+
 // filterProjectDistinctTableIterator fuses Project -> Filter -> Distinct.
 // Pending state keeps the current row and stage position across transient errors.
 type filterProjectDistinctTableIterator struct {
@@ -224,15 +242,15 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 					// by the child. Consume the direct LocalGroup handoff so the first
 					// caller Close reaches its retry; a nested validator keeps its
 					// independent caller-visible boundary.
-					_, nestedValidator := it.inner.(*validatingTableIterator)
-					if !nestedValidator {
+					nestedValidator := tableIteratorNestedValidatingChild(it.inner)
+					if nestedValidator == nil {
 						consumeLocalGroupNextCloseHandoff(it.inner)
 					}
-					nestedPendingDiagnostic := false
-					if nested, ok := it.inner.(*validatingTableIterator); ok {
-						nestedPendingDiagnostic = nested.pendingChildErr != nil
-					}
-					it.skipChildCloseOnce = nestedValidator && (hasTableIteratorCloseAttempted(it.inner) || nestedPendingDiagnostic)
+					nestedPendingDiagnostic := nestedValidator != nil && nestedValidator.pendingChildErr != nil
+					// A deferred iterator is transparent for cleanup ownership but
+					// can hide the validating wrapper that published the failed
+					// Next-owned Close attempt. Preserve that nested handoff.
+					it.skipChildCloseOnce = nestedValidator != nil && (hasTableIteratorCloseAttempted(it.inner) || nestedPendingDiagnostic)
 					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
 					return Value{}, false, err
 				}
