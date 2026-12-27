@@ -1349,7 +1349,12 @@ func tableIteratorPendingCloseAttemptDiagnostic(iterator TableRowIterator) error
 		return appendTableIteratorCloseError(
 			appendTableIteratorCloseError(
 				appendTableIteratorCloseError(
-					appendTableIteratorCloseError(tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it), it.pendingCloseHandoffErr),
+					appendTableIteratorCloseError(
+						tableIteratorPendingAttemptOnlyDiagnostic(it.pendingChildErr, it),
+						tableIteratorPendingAttemptExcludingDiagnostic(
+							it.pendingCloseHandoffErr, tableIteratorCompletedCloseDiagnostic(it),
+						),
+					),
 					it.reservationReleaseErr,
 				),
 				equalityAttempt,
