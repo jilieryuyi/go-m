@@ -4,6 +4,7 @@
 - [x] **Root cause:** the fused Group → Filter → Project → Distinct child can return a synthetic cleanup-only marker while the semantic LocalGroup still retains the source-read failure. The public validator classified the immediate result before resolving that semantic operation channel, so the first Next exposed only the generic retained-resource cleanup error.
 - [x] **Production correction:** resolve the operation cause through the deferred LocalGroup's underlying validator (or its terminal diagnostic after subtracting known cleanup causes) before cleanup-only classification; merge it into the Next result using `appendTableIteratorCloseError` to preserve independent cleanup diagnostics without duplicating causes.
 - **Production commit:** `df12bc38459433b2456845ffb28ad976fa782e70`.
+- **Follow-up review:** removed redundant cleanup-only classification after the semantic operation cause is merged; commit `268f24e3e21c38039dd8fded9058f570d871c887`.
 - [ ] **Validation:** run the P10-2327 regression and adjacent LocalGroup/StreamJoin cleanup retry tests; then `gofmt`, `go test ./runtime -count=1`, and `go test ./... -json -timeout=300s`. Repair any failures. CI results are ignored and must not be used as validation.
 - **Progress:** regression 1/1, diagnosis 1/1, implementation 1/1; local formatting and Go validation pending (2/3 checkpoints complete, 67%).
 
