@@ -2176,6 +2176,14 @@ func (it *localGroupStreamingIterator) Close() error {
 			it.reservationRecoveryDiagnosticRequired = false
 		}
 	}
+	// A child Close can complete one descendant (and publish its durable
+	// diagnostic) while another reservation owner remains pending. Keep the
+	// completed cause in completedChildCloseErr/closeErr, but do not copy it
+	// into the retry handoff: pending diagnostics describe only work that a
+	// later Close must still retry.
+	childCleanupErr = tableIteratorPendingAttemptExcludingDiagnostic(
+		childCleanupErr, it.completedChildCloseErr,
+	)
 	it.pendingChildErr = childCleanupErr
 	if it.inner == nil {
 		if priorPublishedHandoffErr != nil {
