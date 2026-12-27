@@ -1272,3 +1272,12 @@ P10-3896 implementation follow-up:
 - Enhanced existing Join regression failures to print reservation-owner chains and retained token balances. This makes the next focused local run identify the leaking owner rather than only reporting an aggregate byte count.
 - Expand/Unpivot/Combine ownership trace and focused local tests remain pending. No new test files; no assertions weakened. No Go/gofmt run in this session; no test pass claimed. CI ignored.
 - P10-3938: 3/8 (38%); diagnostic improvement committed, production leak causes still open.
+
+
+## 2026-12-27 — P10-3938 follow-up: nested iterator reservation handoff
+
+- Extended retained-reservation traversal through Expand → Unpivot → Combine, including Expand's row working set, Unpivot's source/output working sets and source-row owner, and Combine's active child iterator.
+- Added a cross-EvaluationContext handoff regression to the existing composition test file. It verifies that the first context is refunded, the second owns the resumed subtree, Close refunds the second context, and the Expand schema reservation remains in its construction context.
+- The latest Join failure excerpt does not contain the owner/token suffix already present in current `main` test assertions; treat that run as stale relative to the diagnostic commit and rerun before changing Join production code.
+- The 1312-byte same-context EOF leak and 192/128-byte Join leaks remain open pending local test evidence. No Go/gofmt execution available here; no test pass claimed. CI ignored.
+- P10-3938: 5/8 (63%).
