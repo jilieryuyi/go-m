@@ -15811,3 +15811,10 @@ P10-3888 one-shot reporting refinement:
 - **Scope correction:** restore the unrelated `fusedFilterTableIterator` branch to its prior behavior; this fix is deliberately limited to the normal Filter path exercised by the regression. Commit: `2ad857d002e5cf24b550bf36fea81342abd3bd54`.
 - **Other current fixes:** P2327 marker clearing now excludes `wasNextClose` (commit `e6518a83960c60d9daf714a281801fb8acc700ab`); Join keeps the terminal read cause separate from completed `closeErr` history (commit `948557a1b19e5115d5d8618c6e6265678e9bc2ff`).
 - **Verification:** not run here. Required next check is the three focused regressions from P10-3956cf, followed by the full runtime suite only if they pass. No CI work.
+
+
+#### P10-3956co — Repair explicit LocalGroup retry and immutable Join terminal replay
+
+- **LocalGroup defect:** `wasNextClose` records a historical Next-owned Close attempt; it does not mean the current `Close()` invocation is running from `Next`. The child-cleanup deferral condition incorrectly treated that stale marker as a reason to skip the explicit retry even after descendant provenance had been cleared. The deferral now depends only on the current `closeCallFromNext` state or a newly preserved nested handoff.
+- **Join defect:** closed `Next()` rebuilt its result from mutable cleanup channels after a permanent terminal failure had already been returned. A later aggregate could append a probe Close diagnostic that was not part of the original terminal result. Added `terminalResultErr` as the immutable public result snapshot, separate from `terminalErr` (operation cause) and `closedResultErr` (latest Close/cleanup snapshot); repeated `Next()` now replays the exact first permanent result.
+- **Verification:** awaiting focused rerun of `TestLocalGroupExplicitRetryClearsDescendantNextCloseMarker`, `TestJoinPermanentBuildInitializationFailureClosesAndReleasesState`, `TestJoinPermanentHashIndexKeyFailureClosesAndReleasesState`, and the StreamJoin terminal replay regressions. No Go test or gofmt execution is available in this editing session; no pass is claimed.
