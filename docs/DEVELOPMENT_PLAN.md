@@ -6030,3 +6030,16 @@ P10-3888 one-shot reporting refinement:
 - Status: prior shared fix and colocated regression coverage are committed; exact-current-main local validation remains outstanding. No test pass is claimed.
 - Progress: P10-3938 remains 7/8 (88%); the final checkpoint is exact-head local validation.
 - Validation: GitHub source and commit review only. The execution container cannot resolve `github.com`, so no local Go formatting, compilation, or test execution was possible in this turn. CI ignored.
+
+
+
+## 2026-12-27 — P10-3938: tighten nested Close regression assertions
+
+- [x] Strengthened `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` to reject a stale `ErrTableRetainedResourceCleanup` classification after the retry has completed, and to require the second Close result to contain only the completed retry diagnostic.
+- [x] Extended `TestNestedCloseSuppressesRecoveredReservationDiagnostic` with an integration case where the parent already cached both recovered reservation history and an independent completed diagnostic. The recovered history must be removed while the independent diagnostic remains unchanged.
+- [x] Kept both additions in the existing runtime test files; no new test file introduced.
+- [ ] Run the three reported regressions plus the strengthened nested Close cases on the exact current `main` head.
+- [ ] Run adjacent Join/Distinct/Group Close retry tests, `go test ./runtime`, then `go test ./... -json -timeout=300s` locally. CI remains ignored.
+- Status: regression assertions committed; runtime validation remains outstanding. No test pass is claimed.
+- Progress: P10-3938 remains 7/8 (88%); final exact-head local validation is still the remaining checkpoint.
+- Validation: reviewed both GitHub commit diffs and current source. No repository working copy is mounted in this execution environment, so local gofmt, compilation, and tests could not be run. CI ignored.
