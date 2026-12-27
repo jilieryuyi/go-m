@@ -1718,8 +1718,17 @@ func (it *localGroupStreamingIterator) Close() error {
 						// durable leaf Close error replayed by the composed child.
 						// Removing that whole handoff here would erase the stable leaf
 						// diagnostic precisely when a sibling reservation retry wins.
-						completedChildDiagnostic = removeTableIteratorCloseCause(completedChildDiagnostic, priorPendingAttemptDiagnostic)
-						it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
+						if _, childOwnsRetryHistory := it.inner.(*groupLazyIterator); !childOwnsRetryHistory {
+							// GroupLazy explicitly retains both concrete failures when a
+							// child reports pending after the first failure and the
+							// completing retry also returns an independent error. Its
+							// completed channel is authoritative for that history.
+							completedChildDiagnostic = removeTableIteratorCloseCause(completedChildDiagnostic, priorPendingAttemptDiagnostic)
+						}
+						// Clear only the prior retry-attempt snapshot. The full prior
+						// handoff may also contain durable child Close history (Join
+						// caches that history independently of refund ownership).
+						it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorPendingAttemptDiagnostic)
 						it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
 					} else {
 						// A direct leaf has no internal history cache. If the
