@@ -3549,12 +3549,11 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 		// published through terminalErr so explicit Close can replay it.
 		// That terminal slot is not an independent source/read failure and
 		// must not be treated as LocalGroup's stable operation cause.
-		if it.terminalErrReportedToClose && sameTableIteratorCloseCauses(stable, it.terminalErr) {
-			// Retire a pure completed-Close terminal result, but do not subtract
-			// an entire joined Next+Close aggregate after closeErr/pendingChildErr
-			// have already been removed. The remaining stable read cause is
-			// exactly what a semantic parent needs to separate operation failure
-			// from the independently completed child Close diagnostic.
+		if it.completedCloseOnlyReportedToClose && sameTableIteratorCloseCauses(stable, it.terminalErr) {
+			// Only the explicit close-only marker proves that terminalErr is
+			// itself a completed Close event. terminalErrReportedToClose also
+			// applies to joined operation+cleanup failures whose operation cause
+			// must remain available to parents after the child detaches.
 			stable = nil
 		}
 		return stable
