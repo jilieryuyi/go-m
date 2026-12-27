@@ -1,3 +1,4 @@
+- [x] Strengthen the retry-filter regression to model Go's contextual multi-error form produced by multiple `%w` operands, with the permanent child diagnostic nested alongside the retryable cause. File: `runtime/table_join_group_reservation_handoff_test.go`. Commit: `a5c50c67`.
 ## Continuation checkpoint — 2026-12-27 (244-failure report)
 
 - [x] Fix the accumulator cancellation fixture: its Add callback previously canceled whenever `cancelInResult` was false, including the case explicitly intended to cancel from Close. The fixture now cancels in Add only when neither Result nor Close is the configured cancellation site. This restores the intended assertion that Result runs once before Close cancels. File: `runtime/table_group_accumulator_test.go`. Commit: `7f7b9246`.
