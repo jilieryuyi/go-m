@@ -586,9 +586,7 @@ type localGroupStreamingIterator struct {
 	// terminalReservationErrFromGroupCompletion distinguishes a refund
 	// failure already surfaced by clearActiveGroup from one first encountered
 	// by explicit Close. After recovery, the original cause remains available
-	// to parent diagnostic hooks. Midstream completed-group refunds retain a
-	// direct-Close recovery classification; final-EOF refunds are Next-owned
-	// and are kept out of successful direct-Close results.
+	// to parent diagnostic hooks; neither origin is replayed by direct Close.
 	terminalReservationErrFromGroupCompletion bool
 	// Final EOF refunds are reported by Next and must not be replayed by direct Close.
 	terminalReservationErrFromFinalGroupCompletion bool
@@ -596,11 +594,6 @@ type localGroupStreamingIterator struct {
 	reservationReleaseErr error
 	reservationReleaseHistoryErr error
 	reservationReleaseEverFailed  bool
-	// reservationReleaseFailedDuringExplicitClose distinguishes a failed
-	// caller-owned Close refund from a refund failure first encountered while
-	// Next is publishing EOF. Both origins are retained for parent-cache
-	// reconciliation only; neither is replayed by a successful direct Close.
-	reservationReleaseFailedDuringExplicitClose bool
 	reservationRecoveryDiagnosticRequired bool
 	// Equality-only retries must not promote an unrelated recovered refund
 	// into the generic LocalGroup close diagnostic. The reservation-specific
@@ -1418,9 +1411,6 @@ func (it *localGroupStreamingIterator) Close() error {
 			// EOF cleanup. Direct Close replay is controlled separately by the
 			// provenance flags below.
 			it.reservationRecoveryDiagnosticRequired = true
-			if !wasCloseCallFromNext {
-				it.reservationReleaseFailedDuringExplicitClose = true
-			}
 			it.reservationReleaseHistoryErr = appendTableIteratorCloseError(it.reservationReleaseHistoryErr, reservationCleanupErr)
 		}
 	}
@@ -1533,8 +1523,5 @@ func (it *localGroupStreamingIterator) Close() error {
 	// reservation-specific parent hook, but do not append it to a successful
 	// retry even when an independent child/Equality diagnostic is durable.
 	// Completed child diagnostics already live in closeErr and remain visible.
-	if it.retainedReservation == nil && it.reservationReleaseFailedDuringExplicitClose {
-		it.reservationReleaseFailedDuringExplicitClose = false
-	}
 	return joinTableIteratorCloseErrors(it.terminalReservationErr, it.closeErr, equalityCleanupErr, childCleanupErr, reservationCleanupErr)
 }
