@@ -882,8 +882,20 @@ func (it *localGroupStreamingIterator) pullCandidate(context *EvaluationContext)
 		// call. Its cleanup diagnostic must not discard the final group
 		// already accumulated from preceding rows.
 		var cleanupOnly joinCleanupOnlyError
-		completedEOFSignal := hasTableIteratorCloseAttempted(it.inner) &&
-			tableIteratorStableTerminalError(it.inner) == nil
+		stableChildErr := tableIteratorStableTerminalError(it.inner)
+		completedCloseErr := tableIteratorCompletedCloseDiagnostic(it.inner)
+		completedEOFSignal := hasTableIteratorCloseAttempted(it.inner) && stableChildErr == nil
+		// A Filter (and several transparent wrappers) can discover EOF and
+		// return its completed source-Close diagnostic directly, without
+		// publishing the Next-close marker used by composed Join/Validator
+		// owners. A completed Close diagnostic with no stable read cause and
+		// no remaining cleanup ownership is the same durable EOF boundary:
+		// preserve the final active group and defer the diagnostic to the
+		// following Next/explicit Close instead of discarding that group.
+		if completedCloseErr != nil && stableChildErr == nil {
+			pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+			completedEOFSignal = completedEOFSignal || (!pending && stateErr == nil)
+		}
 		if errors.As(err, &cleanupOnly) || completedEOFSignal {
 			// EOF is durable, but cleanup-only can describe either a completed
 			// Close with a stable diagnostic or a still-pending retry. Preserve
