@@ -2243,6 +2243,23 @@ func TestAppendTableIteratorCloseErrorPreservesDistinctCausesWithSameMessage(t *
 	}
 }
 
+func TestAppendTableIteratorCloseErrorPreservesWrappedDistinctCauses(t *testing.T) {
+	firstCause := errors.New("first independent cleanup")
+	secondCause := errors.New("second independent cleanup")
+	first := fmt.Errorf("first layer: %w", firstCause)
+	second := fmt.Errorf("retry layer: %w", secondCause)
+
+	got := appendTableIteratorCloseError(first, second)
+	if !errors.Is(got, firstCause) || !errors.Is(got, secondCause) {
+		t.Fatalf("joined error=%v, want both independent wrapped causes", got)
+	}
+	for _, cause := range []error{firstCause, secondCause} {
+		if count := strings.Count(got.Error(), cause.Error()); count != 1 {
+			t.Fatalf("cause %q appears %d times, want once: %v", cause, count, got)
+		}
+	}
+}
+
 func TestAppendTableIteratorCloseErrorPreservesDistinctContextualStepsSharingCause(t *testing.T) {
 	classification := errors.New("shared retained-resource classification")
 	indexErr := fmt.Errorf("schema index release: %w", classification)
