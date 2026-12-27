@@ -1164,3 +1164,12 @@ P10-3896 implementation follow-up:
 - Therefore this report cannot validate or invalidate the latest main changes. No runtime/test changes made.
 - Pending: obtain local `git rev-parse HEAD` and `git status --short`; synchronize to exact main HEAD; rerun all three focused tests with `-count=1`, retaining full output; then run adjacent tests and full suite.
 - P10-3929: 4/6 (67%). GitHub source inspection only; no Go tests or gofmt executed. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3930 composed Close retry inspection
+
+- Current main HEAD at inspection: `b9f7789c90ccb7d51aa64fe67be9685e7c04f39f`.
+- Group failure's reported line-455 text is stale against current main; current test contains the revised "lost completed child history or retained reservation failure" assertion. The Join cleanup-state probe and refund-retry failure texts still match current test source.
+- Reviewed LocalGroup completion branches, `tableIteratorCompletedCloseDiagnostic`, `closeTableIteratorOnceAttempt`, and `streamJoinIterator.Close`. The design separates durable child `closeErr`, pending child attempt diagnostics, and independent reservation refund failures. No single source-level defect can yet be proven without reproducing both current-text Join failures on exact HEAD.
+- No code/test edits in this checkpoint. Pending exact local `HEAD` and worktree status, then focused `-count=1` rerun and full untruncated output. If reproducible, trace the first wrapper boundary that loses/duplicates causes before changing code.
+- P10-3930: 4/7 (57%). GitHub source inspection only; no Go tests or gofmt. CI ignored; no pass claimed.
