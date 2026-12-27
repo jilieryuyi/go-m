@@ -2243,7 +2243,6 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 					group.completedChildCloseErr,
 					group.completedEqualityCloseErr,
 					group.pendingChildErr,
-					tableIteratorCompletedCloseDiagnostic(group.inner),
 					tableIteratorPendingCloseDiagnostic(group.inner),
 				)
 				stableOperationAtFinish = removeTableIteratorCloseCause(stableOperationAtFinish, groupCleanupErr)
@@ -2523,7 +2522,6 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 					groupCleanupErr := joinTableIteratorCloseErrors(
 						group.closeErr, group.completedChildCloseErr,
 						group.completedEqualityCloseErr, group.pendingChildErr,
-					tableIteratorCompletedCloseDiagnostic(group.inner),
 					tableIteratorPendingCloseDiagnostic(group.inner),
 					)
 				groupOperationErr := removeTableIteratorCloseCause(group.terminalErr, groupCleanupErr)
