@@ -714,12 +714,23 @@ func removeTableIteratorCloseCause(result, excluded error) error {
 // wrapper completes cleanup, the parent must trust the wrapper's completing
 // result rather than replaying the wrapper's previous aggregate.
 func tableIteratorHasComposedCloseDiagnostics(iterator TableRowIterator) bool {
-	switch iterator.(type) {
+	switch it := iterator.(type) {
 	case *filterTableIterator, *distinctTableIterator,
 		*filterProjectTableIterator, *projectFilterTableIterator,
 		*filterThenProjectDistinctTableIterator, *filterProjectDistinctTableIterator,
 		*fusedFilterTableIterator, *projectDistinctTableIterator:
 		return true
+	case *validatingTableIterator:
+		// Iterate() places a validator around the semantic operator. The
+		// validator is an ownership boundary, not a new diagnostic owner:
+		// classify the wrapped operator so a retryable descendant refund or
+		// cleanup-state probe panic is not promoted into LocalGroup.closeErr
+		// merely because the validator sits between the two owners.
+		return tableIteratorHasComposedCloseDiagnostics(it.inner)
+	case *deferredTableIterator, *tableViewIterator:
+		// These adapters forward Close diagnostics without owning a separate
+		// completed-diagnostic history.
+		return tableIteratorHasComposedCloseDiagnostics(it.inner)
 	default:
 		return false
 	}
