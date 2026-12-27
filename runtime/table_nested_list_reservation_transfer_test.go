@@ -10,7 +10,7 @@ import (
 // Table -> nested Table -> List adapter chain. Each Next call uses a fresh
 // EvaluationContext, so retained cursor charges must follow the active
 // consumer while emitted rows remain charged to the context that received them.
-func assertNestedListExpandTableStageReadable(t *testing.T, table *Table) {
+func assertNestedListExpandTableStageReadable(t *testing.T, table *Table) Value {
 	t.Helper()
 	iterator, err := table.Iterate()
 	if err != nil {
@@ -25,6 +25,7 @@ func assertNestedListExpandTableStageReadable(t *testing.T, table *Table) {
 		t.Fatalf("ExpandTable stage Close: %v; schema=%+v; row=%s", closeErr, table.Columns(), row.String())
 	}
 	t.Logf("ExpandTable stage schema=%+v row=%s", table.Columns(), row.String())
+	return row
 }
 
 func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T) {
@@ -73,7 +74,7 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 	if !ok {
 		t.Fatal("Table.ExpandTableColumn did not return a table")
 	}
-	assertNestedListExpandTableStageReadable(t, expandedTable)
+	expandTableProbeRow := assertNestedListExpandTableStageReadable(t, expandedTable)
 	expandedListValue, err := tableExpandListColumn([]Value{
 		TableValue(expandedTable), TextValue("items"),
 	}, NewEvaluationContext())
@@ -182,7 +183,8 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 	} {
 		row, hasRow, nextErr := cursor.Next(test.ctx)
 		if nextErr != nil || !hasRow {
-			t.Fatalf("Next #%d = (hasRow=%v, err=%v), want row", i+1, hasRow, nextErr)
+			t.Fatalf("Next #%d = (hasRow=%v, err=%v), want row; ExpandTable schema=%+v probe-row=%s; ExpandList schema=%+v; generator calls=%d",
+				i+1, hasRow, nextErr, expandedTable.Columns(), expandTableProbeRow.String(), expandedList.Columns(), generatorCalls)
 		}
 		logReservations(fmt.Sprintf("after Next #%d", i+1))
 		t.Logf("after Next #%d context bytes=%d", i+1, test.ctx.BytesConsumed())
@@ -291,7 +293,8 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	row, hasRow, err := cursor.Next(ctx)
 	if err != nil || !hasRow {
-		t.Fatalf("first Next = (hasRow=%v, err=%v), want row", hasRow, err)
+		t.Fatalf("first Next = (hasRow=%v, err=%v), want row; ExpandTable schema=%+v probe-row=%s; ExpandList schema=%+v; generator calls=%d",
+			hasRow, err, expandedTable.Columns(), expandTableProbeRow.String(), expandedList.Columns(), generatorCalls)
 	}
 	t.Logf("early Close test after Next context bytes=%d", ctx.BytesConsumed())
 	item, found, err := row.FieldWithContext("items", ctx)
