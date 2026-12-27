@@ -305,6 +305,17 @@ func (it *lastNTableIterator) load(context *EvaluationContext) error {
 				// either complete it or preserve its pending cleanup owner.
 				var cleanupOnly joinCleanupOnlyError
 				if errors.As(err, &cleanupOnly) { break }
+				// A validating source can publish a completed Close diagnostic
+				// directly from Next at EOF. It is observable at this LastN
+				// boundary, but it is not a source-read failure: retain it in
+				// closeErr/pendingChildErr so explicit Close and execution stats
+				// continue to report it independently.
+				stableReadErr := tableIteratorStableTerminalError(it.inner)
+				completedCloseErr := tableIteratorNestedStatsCloseError(it.inner)
+				if stableReadErr == nil && completedCloseErr != nil &&
+					sameTableIteratorCloseCauses(err, completedCloseErr) {
+					break
+				}
 				it.terminalErr = err
 				break
 			}
