@@ -579,6 +579,14 @@ func NewTable(columns []TableColumn, rows []Value) (*Table, error) {
 // newTableWithContext validates and normalizes rows using the caller's shared
 // evaluation context so nested type checks cannot escape cancellation or budgets.
 func newTableWithContext(columns []TableColumn, rows []Value, context *EvaluationContext, deferredTypeValidationColumns ...string) (_ *Table, resultErr error) {
+	return newTableWithContextAndFinalize(columns, rows, context, nil, deferredTypeValidationColumns...)
+}
+
+// newTableWithContextAndFinalize keeps the constructor reservation attached
+// until finalize succeeds. Callers that own temporary state used to build rows
+// can close that state after normalization but before the table charge is
+// detached, so a failing finalizer rolls the unpublished table back.
+func newTableWithContextAndFinalize(columns []TableColumn, rows []Value, context *EvaluationContext, finalize func() error, deferredTypeValidationColumns ...string) (_ *Table, resultErr error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
@@ -671,6 +679,14 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 		if err := reservation.ReleaseBytes(validationSchemaBytes); err != nil {
 			return nil, fmt.Errorf("Table constructor deferred validation schema release: %w", err)
 		}
+	}
+	if finalize != nil {
+		if err := finalize(); err != nil {
+			return nil, err
+		}
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return nil, err
 	}
 	reservation.Detach()
 	published = true
