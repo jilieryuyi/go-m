@@ -2544,12 +2544,12 @@ func (it *validatingTableIterator) Close() error {
 			it.indexReservation = nil
 		}
 	}
-	if fusedCloseHandoff && !it.fusedCloseHandoffPublished {
-		// The fused owner has already published a distinct Next-owned cleanup
-		// boundary. Surface that attempt at the public validator without calling
-		// fused.Close: that method would consume the fused marker, making the
-		// next public Close spend another boundary instead of reaching the
-		// retained source. Keep the fused marker intact for the following call.
+	fusedEOFCleanupRetry := fusedCloseHandoff && !it.fusedCloseHandoffPublished &&
+		wasNextClose && it.terminalErr == nil
+	if fusedCloseHandoff && !it.fusedCloseHandoffPublished && !fusedEOFCleanupRetry {
+		// A terminal Next failure or a row-producing Next may publish a
+		// caller-visible fused handoff. Surface that already-attempted cleanup
+		// without entering the fused child; the following Close is its retry.
 		it.fusedCloseHandoffPublished = true
 		// Consume the outer validator's own one-shot boundary now. The fused
 		// owner's independent marker remains set for the next public Close.
@@ -2562,9 +2562,11 @@ func (it *validatingTableIterator) Close() error {
 		}
 		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
 	} else if fusedCloseHandoff {
-		// The first public Close has now surfaced the fused attempt. This is a
-		// new caller boundary: clear descendant one-shot provenance and let the
-		// fused owner advance its retained child cleanup exactly once.
+		// A cleanup-only EOF returned directly from Next is already the
+		// caller-visible cleanup boundary. Its first explicit Close must retry
+		// the retained child now, rather than spending an additional synthetic
+		// publication boundary. For other handoffs, this is the retry after the
+		// earlier public Close surfaced the Next-owned attempt.
 		it.fusedCloseHandoffPublished = false
 		// The first public Close already surfaced the Next-owned attempt.
 		// This subsequent public Close is the retry boundary: consume all
