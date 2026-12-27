@@ -1207,3 +1207,14 @@ P10-3896 implementation follow-up:
 - Progress: 3/5 implementation checkpoints (60%). Source change committed; focused test coverage confirmation, formatting, and Go execution remain pending.
 - Validation: GitHub source review/write only. No Go tests or gofmt executed. CI ignored; no pass claimed.
 - Source commits: `ee00adf1d11efc6f6deea302aef70e80fe723052`, `4286a6b597650ecae08c9755db518c2a6fa1f242`.
+
+
+## 2026-12-27 — P10-3935 Group/Join retained-row cleanup retry
+
+- [x] Reproduce the reported ownership sequence by tracing the existing regression: LocalGroup has already charged its candidate before returning the child validator's published-row reservation.
+- [x] Change `validatingTableIterator.releasePublishedRowReservation` to refund descendant ownership and the transient schema-index reservation before refunding the published-row token. The published-row token is now the final local checkpoint and remains reachable if an earlier descendant/index refund fails; this avoids partially consuming the row token before a later independent refund failure.
+- [ ] Verify `TestLocalGroupSourceRowRefundFailureRetriesBeforeCandidateAdvance` and adjacent validator/Group row-release retry tests; confirm the exact child reservation and Group candidate checkpoint survive failure and recover once.
+- [ ] Trace and fix Join-Distinct-Group completed-vs-attempt-local diagnostic propagation for `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`; retain stable leaf diagnostics while removing transient probe/refund failures after recovery.
+- Progress: 2/4 checkpoints (50%). Source change committed; Join diagnostic fixes and focused runtime validation remain open.
+- Validation: GitHub source review/write only. No Go tests or gofmt executed. CI ignored; no pass claimed.
+- Source commit: `2301feee4f8958039825a47a0732a7590e92f89d`.
