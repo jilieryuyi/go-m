@@ -2406,6 +2406,11 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 			return childErr
 		}
 		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+	case *deferredTableIterator:
+		// Lazy-open wrappers do not own a terminal Next result. Preserve the
+		// stable cause from the opened child so callers can distinguish a
+		// source-read failure followed by cleanup from cleanup-only EOF.
+		return tableIteratorStableTerminalError(it.inner)
 	case *localGroupStreamingIterator:
 		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
 			return childErr
@@ -2506,7 +2511,8 @@ func (it *validatingTableIterator) Close() error {
 		fusedCleanupOnlyEOF = (errors.As(child.pendingChildErr, &cleanupOnly) ||
 			errors.As(child.pendingChildErr, &deferredCleanup)) &&
 			child.skipChildCloseOnce &&
-			(nestedValidator == nil || nestedValidator.terminalErr == nil)
+			(nestedValidator == nil || nestedValidator.terminalErr == nil) &&
+			tableIteratorStableTerminalError(child.inner) == nil
 		if fusedCleanupOnlyEOF {
 			child.skipChildCloseOnce = false
 			if nestedValidator == nil {
@@ -2526,7 +2532,8 @@ func (it *validatingTableIterator) Close() error {
 		fusedCleanupOnlyEOF = (errors.As(child.pendingChildErr, &cleanupOnly) ||
 			errors.As(child.pendingChildErr, &deferredCleanup)) &&
 			child.skipChildCloseOnce &&
-			(nestedValidator == nil || nestedValidator.terminalErr == nil)
+			(nestedValidator == nil || nestedValidator.terminalErr == nil) &&
+			tableIteratorStableTerminalError(child.inner) == nil
 		if fusedCleanupOnlyEOF {
 			child.skipChildCloseOnce = false
 			if nestedValidator == nil {
