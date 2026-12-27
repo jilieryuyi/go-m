@@ -1,3 +1,13 @@
+## Continuation checkpoint — 2026-12-27 (follow-up to unchanged 245-failure report)
+
+- [x] Tighten retry-cause filtering to recursively unwrap the *excluded prior-attempt snapshot* itself, including contextual wrappers such as `joinCleanupOnlyError`; otherwise the prior composite was never decomposed into its retryable leaf causes. Commit: `dbc8851e`.
+- [x] Correct the ownership boundary in LocalGroup and Join reconciliation: use the child's attempt-only diagnostic snapshot when subtracting retry history, rather than subtracting the whole prior handoff (which can also contain a permanent completed child diagnostic). Clear the transient cleanup-state probe panic separately after the retry boundary. Commits: `59abc576`, `79000a85`, `20be87bc`, `3d3f9036`.
+- [x] Add a durable terminal aggregation publication cursor separate from callback descriptors. LocalGroup now records the completed aggregation index at publication, resets it only when activating a new group, and restores the public cursor at the end of terminal Close cleanup. Commit: `8b12a32f`.
+- [ ] Re-run the three reported regressions plus `TestRemoveTableIteratorRetryAttemptCausePreservesIndependentDiagnostic` against the exact latest `main` revision.
+- [ ] If the aggregation index still reports zero, compare the tested checkout's commit with `main` commit `8b12a32f`; the previous EOF snapshot/restore change was already present in the repository source, so an unchanged failure may indicate the test ran against an older checkout or a different source revision.
+- [ ] Run adjacent LocalGroup/Join/Distinct/Validator cleanup tests, `go test ./runtime`, then full `go test ./... -json -timeout=300s`. No tests are marked passed without actual local output; CI remains excluded.
+- Progress: 6/9 checkpoints (67%); retry ownership separation and terminal cursor persistence committed, execution verification pending.
+
 ## Continuation checkpoint — 2026-12-27 (nested retry-attempt diagnostic reconciliation)
 
 - [x] Add `removeTableIteratorRetryAttemptCause` in `runtime/table_iterator.go`. It recursively walks contextual single-cause wrappers and genuine joined errors, removes only causes captured in the prior attempt snapshot, and preserves independent completed diagnostics. This is intentionally separate from the conservative generic diagnostic remover. Commit: `34552e06`.
