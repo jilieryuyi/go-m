@@ -498,8 +498,10 @@ func TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently(t *testin
 			observation.reservation, observation.context, observation.bytes,
 			observation.before, observation.after, observation.err)
 	})
-	thirdCloseErr := iterator.Close()
-	restoreReleaseObserver()
+	thirdCloseErr := func() error {
+		defer restoreReleaseObserver()
+		return iterator.Close()
+	}()
 	releaseSummary := make([]string, len(releaseObservations))
 	for i, observation := range releaseObservations {
 		releaseSummary[i] = fmt.Sprintf("%d:%p/%p bytes=%d balance=%d->%d err=%v",

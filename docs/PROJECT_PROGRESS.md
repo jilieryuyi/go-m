@@ -5207,3 +5207,9 @@ P10-3896 implementation follow-up:
 
 - Hardened the target test's failure lines: third-Close and callback-count failures now include the complete recovery callback summary and final ledger balance; callback mismatch errors include reservation identity and before/after balances. This avoids relying on separately emitted logs that may be truncated by the test-output collector.
 - No production change; P10-3904 remains 4/6 (67%). Tests not run locally; CI ignored.
+
+
+## 2026-12-27 — P10-3904 observer lifecycle audit
+
+- Verified observer callback timing and coverage: callback occurs after reservation/context locks are released, records both failed and successful release attempts, and is silent for an already-released token. Hardened the regression's observer restoration with `defer` in a scoped Close call.
+- No assertion or production-code changes. P10-3904 remains 4/6 (67%); tests not run locally.

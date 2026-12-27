@@ -1116,3 +1116,9 @@ P10-3896 implementation follow-up:
 
 - The latest 303-failure run excerpt still omits the third-Close recovery summary. Updated the existing regression's fatal diagnostics so third-Close errors and observer-count mismatches carry the full compact release list and final owner balance inline; per-token mismatches include token pointer and atomic balance transition. No expected values, assertions, or production code changed.
 - P10-3904 remains 4/6 (67%). Local Go execution unavailable; CI ignored.
+
+
+## 2026-12-27 — P10-3904 observer lifecycle audit
+
+- Confirmed the release observer reports attempted releases after internal locks are released, including failed attempts; repeated calls on an already-released token do not emit callbacks. Scoped the test observer with deferred restoration around the recovery Close to protect later tests on abnormal exit.
+- P10-3904 remains 4/6 (67%). No production change; Go tests not run locally; CI ignored.
