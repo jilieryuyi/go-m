@@ -128,11 +128,15 @@ func (it *groupEOFRetryCloseIterator) tableIteratorCleanupPending() bool {
 
 func TestGroupLazyMaterializeSourceRetriesEOFChildCloseWithoutNext(t *testing.T) {
 	child := &groupEOFRetryCloseIterator{}
+	context := NewEvaluationContext()
 	iterator := &groupLazyIterator{
 		source: &Table{},
 		sourceIterator: child,
+		// This regression starts after schema admission; keep the reservation
+		// in the same context so it exercises only EOF Close retry behavior.
+		sourceReservation: newRetainedByteReservation(context),
+		sourceSchemaReady: true,
 	}
-	context := NewEvaluationContext()
 
 	if _, err := iterator.materializeSource(context); !errors.Is(err, ErrTableRetainedResourceCleanup) {
 		t.Fatalf("first materializeSource() error = %v, want pending cleanup diagnostic", err)
