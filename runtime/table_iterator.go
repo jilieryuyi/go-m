@@ -544,6 +544,33 @@ func tableIteratorHasIndependentCloseCause(result, excluded error) bool {
 	return true
 }
 
+// removeTableIteratorCloseCauseFromCleanupOnly removes an already-published
+// terminal cause from a cleanup-only wrapper without dropping the wrapper's
+// classification. The generic remover intentionally treats contextual
+// multi-errors conservatively; here the cleanup-only wrapper is an explicit
+// ownership boundary, so its payload can be filtered independently.
+func removeTableIteratorCloseCauseFromCleanupOnly(result, excluded error) error {
+	switch typed := result.(type) {
+	case joinCleanupOnlyError:
+		filtered := removeTableIteratorCloseCause(typed.err, excluded)
+		if filtered == nil {
+			return nil
+		}
+		return joinCleanupOnlyError{err: filtered}
+	case *joinCleanupOnlyError:
+		if typed == nil {
+			return nil
+		}
+		filtered := removeTableIteratorCloseCause(typed.err, excluded)
+		if filtered == nil {
+			return nil
+		}
+		return joinCleanupOnlyError{err: filtered}
+	default:
+		return removeTableIteratorCloseCause(result, excluded)
+	}
+}
+
 func removeTableIteratorCloseCause(result, excluded error) error {
 	if result == nil || excluded == nil {
 		return result
@@ -1190,6 +1217,10 @@ type validatingTableIterator struct {
 	closeAttemptedFromNext bool
 	closeErr         error
 	terminalErr      error
+	// terminalErr remains available to closed Next and parent terminal-state
+	// inspection, but Close must not replay a terminal failure already returned
+	// by Next after it has published the separate cleanup handoff.
+	terminalErrReportedToClose bool
 	pendingChildErr  error
 	closedResultErr  error
 	closedResultIgnoresContext bool
@@ -2607,6 +2638,7 @@ func (it *validatingTableIterator) Close() error {
 		// child. This first caller boundary is diagnostic publication only;
 		// the following explicit Close performs the actual cleanup retry.
 		it.fusedCloseHandoffPublished = true
+		it.terminalErrReportedToClose = it.terminalErr != nil
 		// Consume the outer validator's own one-shot boundary now. The fused
 		// owner's independent marker remains set for the next public Close.
 		it.skipChildCloseOnce = false
@@ -2615,7 +2647,8 @@ func (it *validatingTableIterator) Close() error {
 		// Publish only the independent cleanup diagnostic at this Close
 		// boundary; replaying the read cause here masks the pending cleanup
 		// failure that the caller needs in order to understand the handoff.
-		diagnostic = removeTableIteratorCloseCause(diagnostic, it.terminalErr)
+		diagnostic = removeTableIteratorCloseCauseFromCleanupOnly(diagnostic, it.terminalErr)
+		it.pendingChildErr = removeTableIteratorCloseCauseFromCleanupOnly(it.pendingChildErr, it.terminalErr)
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 		diagnostic = appendTableIteratorCloseError(diagnostic, stateErr)
 		if diagnostic == nil && pending {
@@ -2709,8 +2742,12 @@ func (it *validatingTableIterator) Close() error {
 	// and replayed through pendingChildErr by nested wrappers. Keep it in
 	// only one channel so EOF Next and closed Next expose it exactly once.
 	it.pendingChildErr = removeTableIteratorCloseCause(it.pendingChildErr, it.closeErr)
+	closeTerminalErr := it.terminalErr
+	if it.terminalErrReportedToClose {
+		closeTerminalErr = nil
+	}
 	aggregate := aggregateTableIteratorClosedResult(
-		it.terminalErr,
+		closeTerminalErr,
 		it.closeErr,
 		it.pendingChildErr,
 		errors.Join(it.indexReleaseErr, it.pendingRowReleaseErr),
