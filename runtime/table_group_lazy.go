@@ -1808,8 +1808,8 @@ func (it *localGroupStreamingIterator) Close() error {
 	// source below, so deciding here would miss a completed child diagnostic
 	// that is discovered later in this same Close call.
 	if reservationCleanupErr != nil && !wasCloseCallFromNext &&
-		!groupCompletionRefundAtCloseStart && it.closeErr == nil &&
-		it.inner == nil && it.candidateEquality == nil &&
+		!groupCompletionRefundAtCloseStart && !sourceWasAttachedAtCloseStart &&
+		it.closeErr == nil && it.inner == nil && it.candidateEquality == nil &&
 		!it.completedEqualityCloseDiagnostic {
 		// A source attached at Close entry does not make the refund
 		// source-coupled if its Close completed in this same boundary. Once
