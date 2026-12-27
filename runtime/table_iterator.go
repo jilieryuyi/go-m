@@ -1336,12 +1336,12 @@ func (it *validatingTableIterator) finish(err error) error {
 		stableErr := tableIteratorStableTerminalError(it.inner)
 		it.terminalErr = stableErr
 		it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, deferredErr)
-		// The fused semantic owner has already published its own EOF retry
-		// boundary. Publish this validator's distinct outer boundary as well:
-		// the first public Close consumes only the validator handoff, while
-		// the next caller boundary can clear descendant provenance and reach
-		// the fused owner and its retained leaf.
-		it.skipChildCloseOnce = true
+		// The fused semantic owner already retained the failed EOF cleanup
+		// attempt. Unlike a successful-row LocalGroup handoff, this diagnostic
+		// has already crossed the fused owner's Next boundary: the first
+		// caller-issued Close must retry that owner immediately. Publishing an
+		// additional validator skip here would consume an unnecessary public
+		// Close and strand the retained source cleanup.
 		it.closeAttemptedFromNext = true
 		if err != nil {
 			return joinTableIteratorCloseErrors(err, deferredErr)
@@ -2478,11 +2478,6 @@ func (it *validatingTableIterator) Close() error {
 		// Close is itself a retry boundary and would otherwise advance the
 		// source a second time in this same caller operation.
 		it.skipChildCloseOnce = false
-		// Consume the LocalGroup semantic handoff at this public validator
-		// boundary as well. Leaving it for the fused child would make the
-		// next caller Close consume a second one-shot boundary instead of
-		// reaching the retained source Close retry.
-		consumeLocalGroupNextCloseHandoff(it.inner)
 		diagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 		if pending || stateErr != nil {
