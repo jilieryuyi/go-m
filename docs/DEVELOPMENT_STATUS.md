@@ -1706,3 +1706,14 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - Commit `a460c99772c3c1020e2141ee07e708f1b314df82` fixes a destructive overwrite in `streamJoinIterator.Close`: after a Next-published terminal aggregate, Join now retains its previously reconciled completed Close history and appends the latest child completed snapshot instead of replacing the cache. Intended to keep the leaf source Close diagnostic visible after a successful sibling reservation retry.
 - Expand EOF commit `9633aafbb3e0ed87b50cf5f25abfaa401a797662` and FillUp commit `5498e12df40916ec962ec061ecaf527db6aa838e` still await user test results.
 - No reservation accounting changes. No local Go tests/gofmt/race/vet executed. CI ignored. P10-3938 remains 7/8 (88%); overall estimate 43–53%, central 48%, low confidence.
+
+
+## 2026-12-28 — P10-3956: Join → Distinct → Group refund retry contract audit
+
+- Re-read the checked-in `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` and adjacent `TestJoinDistinctGroupCloseRetriesAllReservationRefunds` in the existing `runtime/table_join_distinct_group_cancel_retry_test.go`; no new test file is needed.
+- The first regression deliberately removes the aggregate ledger while preserving reservation tokens. It requires first Close to report both the leaf Source.Close cause and refund failures, then requires a second Close to preserve the stable leaf cause, refund the restored aggregate balance to zero, and leave the leaf Close count at exactly one.
+- The adjacent test already has token-level Release observation across first Close and restored-ledger retry, including duplicate-attempt detection, exact byte totals, and atomic before/after balance checks.
+- Static review confirms `retainedByteReservation.Release` keeps the token intact on insufficient aggregate balance, and `validatingTableIterator.Close` retains failed row/index tokens while retrying each cleanup obligation independently.
+- The user-provided excerpt ends at the first-Close snapshot; it does not include the retry result, post-retry owner snapshot, or final assertion. Therefore the exact remaining defect is not established and no production change is justified yet.
+- Plan updated in `docs/DEVELOPMENT_PLAN.md`: P10-3956a source-contract audit complete; P10-3956b–d remain open (25%).
+- No local Go tests, gofmt, race, or vet executed in this GitHub-only environment. CI ignored; no test pass claimed.
