@@ -297,20 +297,28 @@ func (it *groupLazyIterator) Close() error {
 			// attempt merely because another cleanup path cached the same cause.
 			it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
 			// Some composed wrappers replay their previous Close result while
-			// reporting that cleanup is now complete. Remove only the exact
-			// diagnostic published by the preceding pending attempt before
-			// deciding whether this completing attempt introduced a new,
-			// durable Close failure. Keep the earlier cause when the completing
-			// attempt also reports an independent diagnostic.
+			// reporting that cleanup is now complete. Remove the prior pending
+			// attempt from the completing result, then recover only diagnostics
+			// that the child explicitly classifies as completed history. A
+			// transient cleanup-state probe panic (or another pending-attempt
+			// error) must not become permanent merely because the retry also
+			// completed with an independent diagnostic.
 			completedAttemptErr := joinTableIteratorCloseErrors(
 				removeTableIteratorCloseCause(childCloseErr, priorDiagnostic),
 				removeTableIteratorCloseCause(stateErr, priorDiagnostic),
 			)
-			// Failed attempts are retry state when a retry succeeds. If the completing
-			// attempt still reports an independent diagnostic, retain both the
-			// earlier failure and the final failure for durable diagnosis.
-			if completedAttemptErr != nil {
+			if tableIteratorHasComposedCloseDiagnostics(it.inner) {
+				completedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.inner)
+				completedChildDiagnostic = removeTableIteratorCleanupStateProbeError(completedChildDiagnostic)
+				it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
+				it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
+			} else if completedAttemptErr != nil {
+				// A direct leaf has no separate completed-diagnostic channel.
+				// Preserve its concrete first failure only when the completing
+				// Close also reports an independent diagnostic.
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
+			} else {
+				it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
 			}
 			it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAttemptErr)
 			it.pendingChildErr = nil
