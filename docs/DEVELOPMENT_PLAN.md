@@ -1,3 +1,13 @@
+#### P10-3956cx follow-up — classify FillUp's already-published Close-only terminal result
+
+- **Source correction committed:** `validatingTableIterator.finish` now recognizes a FillUp-specific close-only terminal result when FillUp has both `terminalErr` and completed `closeErr`, and the returned error contains no cause beyond that completed Close. It marks the result as already published so the validator's later explicit Close does not replay it. A genuine independent read cause remains because subtracting FillUp.closeErr would leave that cause non-nil. Existing `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce` remains in its existing test file. Commit: `f67c3b6b29033cf91a08698fe96dfe05084bc7db`.
+- **Current checkpoint:** P10-3956cx-1 ExpandTableColumn EOF row-publication gate committed (`672a6ae10c9681935cb4d0ea1652a49785199f1a`); P10-3956cx-2 FillUp validator replay classification committed; P10-3956cx-3 fused source-read cause loss remains open; focused/full runtime validation remains open.
+- **Progress:** 2/4 checkpoints complete (50%). Both source corrections require local runtime confirmation; no tests or gofmt are claimed.
+- **Next:** trace the fused LocalGroup → Filter → Project → Distinct first Next result and preserve the operation cause alongside the retryable cleanup-only handoff. Keep the existing diagnostic regression in `table_group_filter_project_distinct_explicit_close_error_test.go`; no additional test file.
+- **Validation/environment:** GitHub `main` source audit only; no executable local Go checkout. CI ignored.
+
+---
+
 #### P10-3956cx — Address three retained regressions from 241-failure report
 
 - **User-run result:** `go test ./... -json -timeout=300s` failed with 241 cases. The three retained failures:
