@@ -5427,3 +5427,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Obtain the complete composition EOF/Close trace; the previously supplied output is truncated before the terminal cleanup boundary.
 - Progress: diagnostic resolution is now capable of reporting the adapter/caller chain, but the original token owner is still unconfirmed. The earlier cache-release patch remains unvalidated as the root-cause fix.
 - Validation: static GitHub source review only; no local Go/gofmt execution available; no test pass claimed. CI ignored.
+
+
+## 2026-12-27 — P10-3938: current-main caller-chain checkpoint
+
+- [x] Reconciled the repository state before continuing: current `main` is `63b1da8868f24dfd35cb369cf90efdea33a13f8d`; its latest commits add reservation caller-chain capture and document the diagnostic intent.
+- [x] Confirmed the current detailed status still has P10-3938 at 7/8 (88%) and explicitly leaves the orphaned Join validator reservation and composition EOF/Close ownership unresolved.
+- [ ] Re-run `TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure` on this exact HEAD and retain the full caller-chain output for the 318→446-byte reservation. The earlier supplied failure output predates the latest caller-chain diagnostic and is insufficient to attribute the allocation.
+- [ ] Trace the identified validator instance through construction, first/next calls, schema-index cache replacement, Join child detach, and Close. Fix only the proven owner transition; do not add speculative broad refunds.
+- [ ] In the same runtime workstream, capture the complete Expand → Unpivot → Combine EOF/Close trace and attribute retained bytes to concrete owners.
+- [ ] Run focused runtime tests, then `gofmt`, `go test ./...`, `go test -race ./...`, and `go vet ./...` when a local Go environment is available. CI results are intentionally excluded from acceptance decisions per user instruction.
+- Progress remains 7/8 (88%) for P10-3938; this continuation reconciles the exact HEAD and plan, but no new production fix or local validation is claimed.
