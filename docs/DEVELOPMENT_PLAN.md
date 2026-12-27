@@ -7488,3 +7488,10 @@ P10-3888 one-shot reporting refinement:
 - [x] Audited every current write to `pendingOuter`: it is reset on nested-EOF/cleanup and null-or-absent-source branches, set from `outerRow` only after nested iterator creation, and cleared by `Close`. No statically proven path was found that resets it while retaining a pending nested row.
 - [ ] **P10-39414 remains blocked on a run containing the new snapshot.** Confirm the local checkout includes `7fb6f28298d22502b464b4dec02ba8880d959ffb` or later, then rerun the three focused tests. Do not infer that the new diagnostic failed merely because the supplied output lacks its fields.
 - **Production change:** none this round; no proven state transition yet. CI ignored.
+
+### 2026-12-28 follow-up — ExpandTable state-machine audit
+
+- [x] Confirmed `main` contains the expanded pre-cleanup error snapshot at the outer-field materialization boundary; it records pending source/nested row flags and kinds, owner presence, and iterator concrete types before `fail()` can close and clear state.
+- [x] Re-audited the current `expandTableColumnIterator.Next` transitions: `pendingOuter` is assigned from the source row only after the nested iterator opens; explicit Null resets occur on optional/missing source, Null nested source, or nested EOF/cleanup completion. Normal output publication retains the nested row and does not clear the outer snapshot.
+- [ ] Root cause remains unproven without a local failure line containing the expanded snapshot. The current short `kind 1` report cannot distinguish an invalid source row from an unexpected reset after nested open.
+- **Decision:** no production change this round. Do not coerce Null to an empty record, weaken `fieldsWithContextCommitCallbackResults`, or alter reservation ownership without the snapshot evidence. Await the focused local rerun; CI remains out of scope.
