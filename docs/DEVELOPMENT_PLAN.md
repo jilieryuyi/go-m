@@ -4681,3 +4681,7 @@ P10-3888 one-shot reporting refinement:
 - Progress: 5/7 checkpoints (71%); stale-diagnostic fix committed, local formatting and test verification pending. No test pass claimed.
 - Implementation commit: `993bf6586e6b208487fdf11fb9f7b908ac55581c`.
 - Related ownership-classification commits: `f132b5dba901550de151c7233764d098d198e061`, `5e154706f5ff28c897f01e39374d3a990c8d1edc`.
+
+
+- Static follow-up found the same unconditional prior-history append in the materialized `groupLazyIterator.Close` child-completion branch. Applied the same ownership-aware rule there: direct leaf history remains durable; composed child attempt history is reconciled by the child and only the completing attempt's independent diagnostic is retained.
+- Additional implementation commit: `9d4e06392b251e7807e6e5bbf9b5edd03f33b387`.
