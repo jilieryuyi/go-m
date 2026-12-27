@@ -529,7 +529,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 
 		if !newGroupCreated {
 			for i, aggregation := range aggregations {
-			if err := context.HostContext().Err(); err != nil { return nil, err }
+				if err := context.HostContext().Err(); err != nil { return nil, err }
 			accumulator := groups[match].accumulators[i]
 			if addErr := invokeTableAccumulatorAdd(accumulator, row, context); addErr != nil {
 				return nil, fmt.Errorf("Table.GroupIncremental row %d aggregation %q: %w", rowIndex, aggregation.Name, addErr)
