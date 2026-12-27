@@ -1704,8 +1704,7 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 				switch fused := it.inner.(type) {
 				case *filterThenProjectDistinctTableIterator:
 					if fused.skipChildCloseOnce {
-						if nested := tableIteratorNestedValidatingChild(fused.inner); nested != nil &&
-							nested.terminalErr == nil && nested.pendingChildErr != nil {
+						if nested := tableIteratorNestedValidatingChild(fused.inner); nested != nil && nested.terminalErr == nil {
 							if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
 								return Value{}, false, errors.Join(err, cacheErr)
 							}
@@ -1714,8 +1713,7 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 					}
 				case *filterProjectDistinctTableIterator:
 					if fused.skipChildCloseOnce {
-						if nested := tableIteratorNestedValidatingChild(fused.inner); nested != nil &&
-							nested.terminalErr == nil && nested.pendingChildErr != nil {
+						if nested := tableIteratorNestedValidatingChild(fused.inner); nested != nil && nested.terminalErr == nil {
 							if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
 								return Value{}, false, errors.Join(err, cacheErr)
 							}
