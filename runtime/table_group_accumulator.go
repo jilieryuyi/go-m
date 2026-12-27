@@ -463,13 +463,39 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 					return nil, fmt.Errorf("group aggregation %q factory: %w", aggregation.Name, ownershipErr)
 				}
 				createdAccumulators = append(createdAccumulators, groups[match].accumulators[i])
+				// Reconcile the factory's initial state before Add. Besides
+				// validating declared initial bytes, this creates a cancellation
+				// boundary between factory setup and the first row mutation.
+				if cancelErr := context.HostContext().Err(); cancelErr != nil {
+					return nil, cancelErr
+				}
+				if memory, ok := groups[match].accumulators[i].(TableAccumulatorMemory); ok {
+					retained, memoryErr := invokeTableAccumulatorRetainedBytes(memory)
+					if memoryErr != nil {
+						return nil, fmt.Errorf("Table.GroupIncremental aggregation %q retained-byte callback before Add: %w", aggregation.Name, memoryErr)
+					}
+					if cancelErr := context.HostContext().Err(); cancelErr != nil {
+						return nil, cancelErr
+					}
+					if retained < 0 {
+						return nil, fmt.Errorf("Table.GroupIncremental aggregation %q reported negative retained bytes before Add", aggregation.Name)
+					}
+					if aggregation.InitialRetainedBytes > 0 {
+						if retained > aggregation.InitialRetainedBytes {
+							return nil, fmt.Errorf("Table.GroupIncremental aggregation %q initial retained bytes %d exceed declared reservation %d", aggregation.Name, retained, aggregation.InitialRetainedBytes)
+						}
+					} else if retained > 0 {
+						if reserveErr := workingSet.Reserve(retained); reserveErr != nil {
+							return nil, reserveErr
+						}
+						stats.addOperator("GroupIncremental", TableOperatorStats{GroupAccumulatorBytes: uint64(retained)})
+						groups[match].accountedAccumulatorBytes[i] = retained
+					}
+				}
 				// Each accepted accumulator owns the current row before the next
 				// factory is invoked. This makes alias rejection deterministic:
 				// an earlier aggregation has completed its first Add, while the
 				// aliased instance is never invoked or registered a second time.
-				if cancelErr := context.HostContext().Err(); cancelErr != nil {
-					return nil, cancelErr
-				}
 				if addErr := invokeTableAccumulatorAdd(groups[match].accumulators[i], row, context); addErr != nil {
 					return nil, fmt.Errorf("Table.GroupIncremental row %d aggregation %q: %w", rowIndex, aggregation.Name, addErr)
 				}
@@ -480,23 +506,34 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 				if memory, ok := groups[match].accumulators[i].(TableAccumulatorMemory); ok {
 					retained, memoryErr := invokeTableAccumulatorRetainedBytes(memory)
 					if memoryErr != nil {
-						return nil, fmt.Errorf("Table.GroupIncremental aggregation %q retained-byte callback: %w", aggregation.Name, memoryErr)
+						return nil, fmt.Errorf("Table.GroupIncremental aggregation %q retained-byte callback after Add: %w", aggregation.Name, memoryErr)
 					}
 					if cancelErr := context.HostContext().Err(); cancelErr != nil {
 						return nil, cancelErr
 					}
 					if retained < 0 {
-						return nil, fmt.Errorf("Table.GroupIncremental aggregation %q reported negative retained bytes", aggregation.Name)
+						return nil, fmt.Errorf("Table.GroupIncremental aggregation %q reported negative retained bytes after Add", aggregation.Name)
 					}
-					if aggregation.InitialRetainedBytes > 0 && retained > aggregation.InitialRetainedBytes {
-						return nil, fmt.Errorf("Table.GroupIncremental aggregation %q initial retained bytes %d exceed declared reservation %d", aggregation.Name, retained, aggregation.InitialRetainedBytes)
-					}
-					if aggregation.InitialRetainedBytes == 0 && retained > 0 {
-						if reserveErr := workingSet.Reserve(retained); reserveErr != nil {
-							return nil, reserveErr
+					if aggregation.InitialRetainedBytes > 0 {
+						if retained > aggregation.InitialRetainedBytes {
+							return nil, fmt.Errorf("Table.GroupIncremental aggregation %q retained bytes %d exceed declared reservation %d after Add", aggregation.Name, retained, aggregation.InitialRetainedBytes)
 						}
-						stats.addOperator("GroupIncremental", TableOperatorStats{GroupAccumulatorBytes: uint64(retained)})
-						groups[match].accountedAccumulatorBytes[i] = retained
+					} else {
+						previous := groups[match].accountedAccumulatorBytes[i]
+						if retained > previous {
+							delta := retained - previous
+							if reserveErr := workingSet.Reserve(delta); reserveErr != nil {
+								return nil, reserveErr
+							}
+							stats.addOperator("GroupIncremental", TableOperatorStats{GroupAccumulatorBytes: uint64(delta)})
+							groups[match].accountedAccumulatorBytes[i] = retained
+						} else if retained < previous {
+							delta := previous - retained
+							if releaseErr := workingSet.ReleaseBytes(delta); releaseErr != nil {
+								return nil, fmt.Errorf("Table.GroupIncremental aggregation %q release retained bytes after Add: %w", aggregation.Name, releaseErr)
+							}
+							groups[match].accountedAccumulatorBytes[i] = retained
+						}
 					}
 				}
 			}
