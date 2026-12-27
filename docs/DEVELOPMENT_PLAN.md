@@ -1,11 +1,12 @@
 ### P10-3898 — Preserve independent contextual cleanup diagnostics (2026-12-27)
 
 - [x] Trace the missing completed-group diagnostic to cleanup aggregation: two contextual errors both wrapped the broad `ErrTableRetainedResourceCleanup` classification, and `containsEquivalentIteratorCloseError` used `errors.Is` to mistake them for the same failure.
-- [x] Restrict deduplication to equal leaf diagnostic causes and genuine `errors.Join` aggregates; keep contextual multi-errors opaque so distinct cleanup steps sharing a classification remain independently visible.
-- [x] Add a regression in the existing `table_iterator_test.go` covering distinct reservation-release/refund contexts that share one classification sentinel.
-- [x] Add first-failure provenance assertions and richer retry-state diagnostics to the existing direct-Close and source-coupled LocalGroup regressions. These will identify whether the remaining two failures originate before or after history classification.
-- [ ] Run the three reported LocalGroup regressions and the new cleanup-aggregation regression on the exact updated main HEAD. If direct-Close/source failures persist, use the added state snapshots to fix only the proven state transition; then run adjacent lifecycle tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
-- Progress: 4/5 checkpoints (80%); aggregation fix and colocated regressions committed; direct-Close/source retry behavior still requires exact-HEAD local validation. No test pass claimed.
+- [x] Restrict deduplication to genuine `errors.Join` aggregates and compare retry leaf causes by identity; keep contextual multi-errors opaque so independent cleanup steps sharing a classification sentinel remain visible.
+- [x] Preserve distinct errors with identical text: use a separate identity-only cause comparison for retry deduplication rather than the message-tolerant comparison used by diagnostic reconciliation.
+- [x] Add a regression in the existing `table_iterator_test.go` covering distinct reservation-release/refund contexts that share one classification sentinel; retain the existing same-message-distinct-cause regression as a guard against over-deduplication.
+- [x] Add first-failure provenance assertions and richer retry-state diagnostics to the existing direct-Close and source-coupled LocalGroup regressions.
+- [ ] Run the three reported LocalGroup regressions and both cleanup-aggregation regressions on the exact updated main HEAD. Then run adjacent lifecycle tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 5/6 checkpoints (83%); contextual aggregation and identity-safe deduplication committed with colocated regressions; LocalGroup retry behavior and all Go tests still require exact-HEAD local validation. No test pass claimed.
 
 ### P10-3889 — Reconcile completed-group refund history after recovery (2026-12-27)
 
