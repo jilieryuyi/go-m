@@ -1833,7 +1833,13 @@ func (it *localGroupStreamingIterator) Close() error {
 	// refund was first discovered by Next and when Close discovered it: once
 	// both independent cleanup owners remain pending, the refund diagnostic
 	// must remain visible across source retries.
-	if reservationCleanupErr != nil && it.inner != nil {
+	if reservationCleanupErr != nil && it.inner != nil && !groupCompletionRefundAtCloseStart {
+		// A completed-group refund was already published by Next. Even if
+		// its first explicit Close retry fails while the source is attached,
+		// that failure remains parent-reconciliation history; it must not be
+		// promoted to source-coupled direct-Close history. Source-coupled
+		// classification is reserved for independent refunds discovered at
+		// the Close boundary.
 		it.reservationRecoveryDiagnosticRequired = true
 		it.reservationSourceCloseHistoryRequired = true
 	}
