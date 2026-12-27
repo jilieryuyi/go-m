@@ -1,3 +1,15 @@
+### 2026-12-28 follow-up — stabilize Join initialization, LocalGroup Close history, and sparse NestedJoin rows
+
+- [x] **P10-3953i / Canonicalize permanent StreamJoin materialization errors before caching.** A failing lazy build source can surface the same source-factory error through both Next and Close. Normalize the joined error before assigning `initErr`, so repeated Next returns the original stable cause rather than a duplicate `errors.Join`.
+- [x] **P10-3953j / Preserve completed source Close history at LocalGroup's terminal boundary.** Before LocalGroup detaches its child chain while handling a terminal operation error, snapshot the child's completed Close diagnostics separately from its stable read/operation cause. Keep that independent cleanup cause available to explicit Close even when Next already returned a joined predicate+Close result.
+- [x] **P10-3953k / Preserve omitted optional fields in NestedJoin nested rows without losing retained-byte accounting.** The generic table constructor normalizes omitted optional fields to explicit NULL. NestedJoin now uses a sparse-row adoption constructor for its already-validated/restored rows; the new path charges each adopted Record payload as well as the schema and row slots, so optional absence survives without reverting the retained-payload accounting fix.
+- [ ] **P10-3953d / Focused verification.** Run `TestJoinFilterGroupPreservesPredicateAndSourceCloseFailures`, `TestStreamJoinInitializationErrorIsStable`, `TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes`, and `TestNestedJoinReleasesInvocationLocalIndexAfterSuccess`, plus adjacent Group/Join/NestedJoin tests.
+- [ ] **P10-3953e / Broad local validation.** Run `go test ./runtime` and `go test ./... -json -timeout=300s`; ignore CI.
+- **Commits:** StreamJoin stable initialization error `093f85f306568b52494df4ecf6a46b95930d7844`; LocalGroup completed Close history `1fde29a644bc138c43dc56163494ff5dda480646` (with intermediate adjustment `21cc5bf932f46101d6fbaa1537d54c3c209973fa`); sparse NestedJoin row adoption with payload charging `58cc912b8aa54ab84531fdeebd8ea87b2add713c`.
+- **Validation:** Source and plan changes are committed to `main`. Local tests and gofmt are not run because this session has no local checkout and outbound GitHub DNS remains unavailable. No test pass is claimed; the supplied 251-failure report is the latest validation evidence. CI ignored.
+
+---
+
 ### 2026-12-28 follow-up — preserve mixed validation/cleanup diagnostics and stats Close
 
 - [x] **P10-3953g / Preserve a read/validation cause when a child already attempted Close.** The previous fallback only copied an unclassified Next error into the stable terminal channel when no child Close-attempt marker existed. A nested validating source can already have attempted Close while returning a joined validation + source-Close error; the marker suppressed the entire aggregate and closed-Next replay then lost the validation cause. The validator now subtracts independently identified completed/pending Close causes and retains the remaining read cause.
