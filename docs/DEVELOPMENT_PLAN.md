@@ -9,7 +9,7 @@
 - [x] **Join → Group split:** before child detachment, split the stable operation cause from the independent LocalGroup source-Close cause; retain only the latter for explicit Close.
 - [ ] Re-run the three focused tests on current main. Confirm FillUp explicit Close returns nil; Group Next contains both source read and concrete cleanup failures; Join→Group explicit Close contains the probe Close failure without repeating the read cause.
 - [ ] Address any remaining discrepancies, then run `go test ./runtime`, full `go test ./... -json -timeout=300s`, and gofmt.
-- **Progress:** 3/5 checkpoints complete (60%). Production commits: `2c7702ef`, `c8087c05`, `01f92153`, `7395d948`.
+- **Progress:** 3/5 checkpoints complete (60%). Production commits: `2c7702ef`, `c8087c05`, `01f92153`, `7395d948`, `e5f3e810`.
 - **Validation:** no local repository checkout is available for running Go tests or gofmt. No tests are claimed to pass. The latest user-provided suite remains failed (244 cases); CI ignored.
 
 ---
