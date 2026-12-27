@@ -5327,3 +5327,8 @@ Expand → Unpivot → Combine now logs live reservation owner chains around eve
 - Added a reservation-release observer to the existing Join/Filter/Project/Distinct comparer-failure regression. It captures token pointer, EvaluationContext owner, requested refund, before/after aggregate balance, and errors. This is diagnostic-only; no production behavior was changed.
 - Expand/Unpivot/Combine still retains 1312 bytes at EOF versus the 96-byte table schema baseline. The latest owner trace alone does not identify the residual token(s); correlate release observations with live owner snapshots before fixing.
 - No local Go/gofmt execution or test pass is claimed. CI ignored. Diagnostic commit: `46959596c1f07d3abdca974c086eae6ded6efbe7`; plan update: `95b4a116f6126f9a89642fef7bc117af0b0a3290`.
+
+
+## 2026-12-27 — P10-3938 Release trace correction
+
+The reservation Release log is now emitted before the failing budget assertion (the prior placement after `t.Fatalf` was unreachable). The Validator owner snapshot also prints the exact schema-index token pointer, allowing a direct identity match with Release observations. This is test-only instrumentation; production cleanup remains unresolved. No local Go/gofmt run or passing-test claim; CI ignored. Commits: test `9cb2966b578406a324541758bb7e5db609153079`, plan `5acbfa00c244f6b6ced874eb6e64c82e81df257c`.
