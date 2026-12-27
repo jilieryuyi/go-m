@@ -20,8 +20,9 @@
 
 - [x] Trace closed `Next` composition on exact `main`: terminal operation error, completed Close history, pending child diagnostic, and LocalGroup reservation-local history are independent channels; `Close` invalidates the cached closed-Next snapshot at the end of each attempt.
 - [x] Extend the existing concurrent final-row regression to print the stable terminal operation cause separately from terminal reservation state, so a future failure identifies whether the stale diagnostic is in the operation, child-close, or reservation channel.
-- [ ] Run all three focused regressions with the expanded diagnostics and use the exact failing channel to make the production fix. Do not suppress errors by broad string matching or weaken reservation ledger checks. Then run adjacent LocalGroup tests, `go test ./runtime`, and the full local suite. Ignore CI.
-- Progress: 2/3 checkpoints (67%); diagnostic-channel trace and colocated test instrumentation committed; fresh local Go execution still required to identify the runtime channel retaining the stale refund error.
+- [x] Use the subsequent supplied failure snapshots to distinguish the operation, child-close, and reservation-local channels; implement the source-specific recovery policy under P10-3890.
+- [ ] Run all focused regressions with the expanded diagnostics, then adjacent LocalGroup tests, `go test ./runtime`, and the full local suite. Do not suppress errors by broad string matching or weaken reservation ledger checks. Ignore CI.
+- Progress: 3/4 checkpoints (75%); diagnostic-channel trace and source-specific production changes committed; fresh local Go execution still required.
 
 ### P10-3887 — Expose post-recovery LocalGroup diagnostic ownership (2026-12-27)
 
