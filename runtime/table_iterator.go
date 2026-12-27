@@ -2159,6 +2159,16 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 	// has completed cleanup, preventing an EOF retry from reaching clean EOF.
 	var cleanupOnlyErr joinCleanupOnlyError
 	cleanupOnly := errors.As(err, &cleanupOnlyErr)
+	// LocalGroup can surface a completed EOF Close diagnostic through a
+	// cleanup-only wrapper as well as a plain terminal error. Capture its
+	// semantic replay ownership before any Close boundary consumes the
+	// one-shot descendant marker.
+	completedCloseAtFinish := tableIteratorCompletedCloseDiagnostic(it.inner)
+	if completedCloseAtFinish != nil &&
+		removeTableIteratorCloseCause(err, completedCloseAtFinish) == nil &&
+		hasLocalGroupNextCloseHandoff(it.inner) {
+		it.localGroupCloseHistoryMustReplay = true
+	}
 	if !cleanupOnly {
 		// The child may have already combined its terminal read failure with
 		// an independent Close failure. Snapshot the innermost stable read
@@ -4085,7 +4095,7 @@ func (it *filterTableIterator) next(context *EvaluationContext, ownSource bool) 
 							// after the source validator's Close has become
 							// idempotent and can no longer reproduce the error.
 							it.closeErr = appendTableIteratorCloseError(it.closeErr, completedCloseErr)
-							return Value{}, false, joinCleanupOnlyError{err: completedCloseErr}
+							return Value{}, false, nil
 						}
 					}
 				}
