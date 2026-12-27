@@ -6691,3 +6691,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Validate the Close retry fix and the prior FillUp change on the exact current checkout.
 - [ ] Before any further diagnosis of the repeated FillUp/plan failures, obtain `git rev-parse HEAD` and `git status --short` from the same directory where `go test` is run. The current reported plan failure is incompatible with the current test assertion, so the tested revision must be resolved first.
 - Status: second targeted Close-history reconciliation committed; exact-checkout validation is blocking. P10-3938 remains 7/8 (88%). CI remains ignored; no Go test pass is claimed.
+
+
+## 2026-12-27 — P10-3938 continuation: reverse FillUp scratch-budget report reconciliation
+
+- [x] Rechecked remote `main` at `ccd161f6a35ba332a073b8b0a6d34031ee0b3120` and inspected `runtime/table_fill_up.go`, `runtime/table_fill_up_test.go`, and the FillUp pipeline retry test file.
+- [x] The reported test name `TestTableFillUpReverseScratchBudgetTransfersOnRetry` is absent from the recursive tree of this exact `main` commit. The current FillUp reverse pass charges scratch with `ctx.consumeBytes` and releases it immediately after each row attempt; persistent row-buffer reservations are separately transferred through `retainedByteReservation.Transfer(ctx)`. Therefore the reported test and failure cannot yet be tied to the checked-in source/test pair.
+- [ ] Resolve the tested checkout before changing scratch accounting: capture `git rev-parse HEAD`, `git status --short`, and the complete focused output for `go test ./runtime -run '^TestTableFillUpReverseScratchBudgetTransfersOnRetry$' -count=1 -v` from the same working directory.
+- [ ] If that test is an intended new regression, consolidate it into the existing `runtime/table_fill_up_test.go` (do not create another FillUp test file), then implement the expected retry-budget ownership semantics against the exact source revision.
+- [ ] Once checkout identity is established, rerun the focused FillUp retry/budget tests, the existing FillUp pipeline retry tests, `go test ./runtime`, and the full local suite. CI remains ignored.
+- Status: source inspection and test-presence reconciliation complete; no speculative code change made. No test pass is claimed.
+- Progress: P10-3938 remains 7/8 (88%); exact-checkout validation remains the acceptance gate.
