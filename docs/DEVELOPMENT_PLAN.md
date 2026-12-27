@@ -1,3 +1,23 @@
+#### P10-3956d5 — reconcile the 243-failure report against the current main source
+
+- **User-run result (2026-12-28):** `go test ./... -json -timeout=300s` failed with 243 cases. The three retained cases are:
+  1. `TestNestedExpandTableThenListRetainsAcquiredItemAfterOutputBudgetFailure` — generator calls 0; the diagnostic says `Next err=<nil>, bytes=392`.
+  2. `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce` — explicit Close still returns the completed FillUp source-Close diagnostic.
+  3. `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` — Next still returns only the cleanup-pending diagnostic although the fused descendant exposes the stable source-read cause.
+  The report does not include the tested Git SHA or worktree status.
+- **Current-main audit:** latest observed main commit is `2207b959b921ec510ca413802fdd530d3654d2d9`. It contains the P10-3956d4 fixes: the nested expansion fixture is set to 680 bytes (`99b515b`), Join retires a Close cause already fully published by terminal Next (`39fc486`), and the validating wrapper merges a stable descendant read cause into cleanup-only handoffs (`2035221`). The generalized completed-Close suppression through transparent Filter wrappers is also present (`2d7270f`).
+- **Version/behavior discrepancy — ExpandTable → ExpandList:** current `runtime/table_expand_table_column_test.go` stores the actual `nextErr` and first asserts that it is `ErrEvaluationByteLimit`; only then does it report generator calls. The supplied diagnostic's `Next err=<nil>` cannot satisfy that current assertion. The report therefore does not establish that the current test source was executed. Do not change the 680-byte budget or force the generator until the tested SHA and exact failure line are confirmed.
+- **Version/behavior discrepancy — FillUp → Join:** the latest source contains the Join close-history retirement and Filter-wrapper suppression, but the supplied outer-validator diagnostics do not identify the tested revision or the Join's internal terminal/close/completed channels. Do not broaden Close suppression; first capture the tested SHA and the Join's own diagnostics at the failing boundary.
+- **Version/behavior discrepancy — fused Group pipeline:** current `tableIteratorStableTerminalError` explicitly traverses both fused Filter/Project/Distinct wrappers and deferred/LocalGroup descendants; the validating Next path joins that stable cause before returning a cleanup-only handoff. The supplied post-Next `stableChild` observation alongside a Next result lacking the cause is inconsistent with that current path. Confirm the tested SHA and capture the complete first-Next error plus root/fused/group fields before another source change.
+- [x] Audit the three supplied failure signatures against current main and identify the source/test-version discrepancies.
+- [ ] Obtain the exact tested revision and worktree status (`git rev-parse HEAD`, `git status --short`); verify it contains the latest source and diagnostic commits.
+- [ ] Reproduce the three focused tests against that exact revision; add any new assertions to the existing runtime test files only.
+- [ ] Make only source changes justified by the reproduced current-main failures; run focused tests, `go test ./runtime`, full `go test ./... -json -timeout=300s`, and gofmt. Ignore CI.
+- **Progress:** 1/4 checkpoints complete (25%) for this report reconciliation. No runtime source change is justified by the report without its tested SHA; no test or gofmt pass is claimed.
+- **Validation/environment:** GitHub main source and commit history audited; this session has no executable local Go checkout/test runner. User-provided local result is recorded as failed (243 cases), not treated as validation of the current main SHA. CI ignored.
+
+---
+
 #### P10-3956d4 — preserve stable source causes across cleanup-only handoffs and retire duplicate Join Close history
 
 - **ExpandTable → ExpandList:** the corrected diagnostic showed 392 bytes consumed before the upstream ExpandTableColumn working-set reservation failed; the list generator was never reached. The 550-byte budget left only 158 bytes, below the upstream reservation. Raise the fixture to 680 bytes: enough for the inferred 192-byte upstream reservation, but below the combined 144-byte ExpandList output working set after that reservation. The assertion still checks that the generator was called exactly once and that the retry publishes the retained item. Commit: `99b515bd950a7dd8af296d5c726356c055d4bb82`.
