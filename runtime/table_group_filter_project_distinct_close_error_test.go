@@ -118,6 +118,33 @@ func TestPendingCloseDiagnosticTraversesIteratorAdapters(t *testing.T) {
 	}
 }
 
+func TestStreamJoinPropagatesLocalGroupCloseHandoff(t *testing.T) {
+	owner := &localGroupStreamingIterator{closeAttemptedFromNext: true}
+	iterator := &streamJoinIterator{left: owner}
+
+	if !hasTableIteratorCloseAttempted(iterator) {
+		t.Fatal("StreamJoin hid the left child's Next-owned Close attempt")
+	}
+	if !hasLocalGroupNextCloseHandoff(iterator) {
+		t.Fatal("StreamJoin hid the left child's LocalGroup handoff")
+	}
+	if !consumeLocalGroupNextCloseHandoff(iterator) {
+		t.Fatal("StreamJoin did not consume the left child's LocalGroup handoff")
+	}
+	if owner.closeAttemptedFromNext {
+		t.Fatal("consumed StreamJoin handoff left the LocalGroup marker set")
+	}
+	if hasLocalGroupNextCloseHandoff(iterator) {
+		t.Fatal("consumed StreamJoin handoff is still reported")
+	}
+
+	owner.closeAttemptedFromNext = true
+	clearTableIteratorCloseAttemptedFromNext(iterator)
+	if owner.closeAttemptedFromNext || hasTableIteratorCloseAttempted(iterator) {
+		t.Fatal("StreamJoin clear traversal did not clear the left child's Close provenance")
+	}
+}
+
 func TestFusedDistinctWrappersRetainPendingChildCleanup(t *testing.T) {
 	closeFailure := errors.New("fused distinct child cleanup pending")
 	builders := []struct {

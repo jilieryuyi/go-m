@@ -1,3 +1,12 @@
+### P10-3819 — Complete StreamJoin LocalGroup handoff consumption traversal (2026-12-27)
+
+- [x] Compared all LocalGroup handoff walkers after P10-3818 and found `consumeLocalGroupNextCloseHandoff` omitted the StreamJoin-owned left/probe child.
+- [x] Added StreamJoin.left traversal while leaving pending equality cursors on their independent cleanup path.
+- [x] Added a regression in the existing Close-provenance test file covering attempted detection, handoff detection, handoff consumption, and clear traversal through StreamJoin.
+- [ ] Run the focused provenance regression and related nested Join/Group cleanup retry tests.
+- [ ] Run Runtime and full Go test suites; ignore CI.
+- Progress: 3/5 checkpoints (60%). Static change and regression committed; local execution remains unavailable in this environment.
+
 ### P10-3818 — Do not retry LocalGroup cleanup inside the first fused-owner Close (2026-12-27)
 
 - [x] Re-analyzed the unchanged failures after P10-3816: the public validator was not taking its `skipChildCloseOnce && handoff` branch in these API pipelines.

@@ -2101,6 +2101,11 @@ func consumeLocalGroupNextCloseHandoff(iterator TableRowIterator) bool {
 		}
 		it.closeAttemptedFromNext = false
 		return true
+	case *streamJoinIterator:
+		// StreamJoin owns its left/probe iterator. Consume only the LocalGroup
+		// handoff in that branch; pending equality cursors have independent
+		// cleanup provenance and are not part of this semantic handoff.
+		return consumeLocalGroupNextCloseHandoff(it.left)
 	case *validatingTableIterator:
 		return consumeLocalGroupNextCloseHandoff(it.inner)
 	case *filterThenProjectDistinctTableIterator:
