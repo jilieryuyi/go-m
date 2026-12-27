@@ -4786,10 +4786,12 @@ P10-3888 one-shot reporting refinement:
 - [x] On successful ownership completion, remove the previous pending handoff from the current Close result and retain only a distinct diagnostic from the completing attempt.
 - [x] Invalidate `closedResultErr` at each explicit Close boundary so a failed Close/closed Next snapshot cannot mask a successful retry.
 - [x] Preserve an earlier failed attempt only when the completing Close returns a new independent diagnostic; a clean retry clears attempt-local history.
+- [x] Remove the prior pending handoff from GroupLazy's already-retained `closeErr` before finalizing a retry, preventing an earlier cleanup path from replaying it.
+- [x] Add a focused regression test for a clean retry when the same pending diagnostic was already present in `closeErr`.
 - [x] Align existing GroupLazy and LocalGroup repeated-retry tests with the clean-retry contract while retaining the separate final-error history assertion.
-- [ ] Verify `TestGroupIteratorsRetryPendingChildCleanupWithoutStaleErrors`, `TestGroupLazyCloseReleasesPlanWhileRetainingRetryableChild`, and `TestGroupLazyReleasesPlanAcrossRepeatedChildCleanupFailures` locally.
+- [ ] Verify `TestGroupIteratorsRetryPendingChildCleanupWithoutStaleErrors`, `TestGroupLazyCloseReleasesPlanWhileRetainingRetryableChild`, `TestGroupLazyReleasesPlanAcrossRepeatedChildCleanupFailures`, and `TestGroupLazyCleanRetryRemovesPendingHandoffFromRetainedCloseError` locally.
 - [ ] Run adjacent Group lifecycle retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`; ignore CI.
-- Progress: 6/8 checkpoints (75%); attempt-local handling, retry-cache invalidation, final-error history preservation, and regression expectation alignment are committed. Formatting and local tests remain outstanding; no test pass claimed.
-- Implementation commits: `ae10e2c57658a6ef88e6dda78cf8c1cb93d87464`, `34e9962e5924e1a8f14f04419fef9f3fecf329ec`, `91657a69030f1d675ee69518cfb78c4c998d1782`, `aecc69fd89e3b3d7a20b47f93c524e2ec7a4f949`, `8a90f5903013611be82d673ab0d5de3d3b78a9bb`, `3d5e762bbd8fafaf6f918a587fe527582080fd84`.
+- Progress: 8/10 checkpoints (80%); retry handoff reconciliation and a focused retained-history regression test are committed. Formatting and local tests remain outstanding; no test pass claimed.
+- Implementation commits: `ae10e2c57658a6ef88e6dda78cf8c1cb93d87464`, `34e9962e5924e1a8f14f04419fef9f3fecf329ec`, `91657a69030f1d675ee69518cfb78c4c998d1782`, `aecc69fd89e3b3d7a20b47f93c524e2ec7a4f949`, `8a90f5903013611be82d673ab0d5de3d3b78a9bb`, `3d5e762bbd8fafaf6f918a587fe527582080fd84`, `51c572b881f78d3b0353377a0916486ee97dfe1a`.
 - Test files reused: `runtime/table_group_lazy_lifecycle_followup_test.go`, `runtime/table_group_close_error_retry_test.go`; no new test file created.
 - Constraint: CI results are excluded from acceptance.
