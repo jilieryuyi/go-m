@@ -1,3 +1,19 @@
+#### P10-3956ct — Route LocalGroup handoffs through completed-history-aware fused Close
+
+- **Latest user-run verification:** `go test ./... -json -timeout=300s` failed with 243 cases. The retained failures are:
+  - `TestFusedDistinctRetainsCompletedLocalGroupCloseDiagnostic/project-filter-distinct`
+  - `TestFusedDistinctRetainsCompletedLocalGroupCloseDiagnostic/filter-project-distinct`
+  - `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`
+  The remaining 240 failures were omitted and remain unclassified.
+- **Root cause in the two fused Close implementations:** both `filterProjectDistinctTableIterator.Close` and `filterThenProjectDistinctTableIterator.Close` tested the generic `wasCloseCallFromNext && hasTableIteratorCloseAttempted(inner)` branch before the semantic LocalGroup handoff branch. That generic path reads only `tableIteratorPendingCloseAttemptDiagnostic`, which deliberately excludes a completed LocalGroup `closeErr`; it then substitutes a synthetic retained-cleanup sentinel. This loses the completed child Close diagnostic in both parameterizations of the focused test.
+- **Production fix committed:** the generic descendant-attempt branch now excludes children for which `hasLocalGroupNextCloseHandoff(inner)` is true. Those cases flow through the dedicated LocalGroup handoff branch, which reads `tableIteratorPendingCloseDiagnostic` and therefore preserves the LocalGroup's durable completed `closeErr` as well as pending cleanup state. Commit: `9699d78522467058b0e5800137e0f8d646739ba5`.
+- **P2327 source-read regression:** this is the same ownership family, but the current report's returned error contains only the synthetic cleanup sentinel and omits the source read cause. The LocalGroup handoff now takes the completed-history-aware branch; rerun is required to determine whether that also restores the joined read cause or whether a second error-channel loss remains in the outer Validator/fused `fail` path. Do not mark it fixed based only on this static correction.
+- **Validation:** no Go test or gofmt execution in this session; the repository is edited through GitHub API and no executable local checkout is available. CI ignored. No pass claimed.
+- **Next gate:** run the two subtests under `TestFusedDistinctRetainsCompletedLocalGroupCloseDiagnostic` and `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` with `-count=1 -v`. If P2327 still loses the read cause, inspect the emitted root/fused/LocalGroup terminal, completed, pending-attempt, and pending-child channels before changing the error aggregation again.
+- **Progress:** one production ownership-branch correction committed; the three reported cases remain unverified (0/3 verified).
+
+---
+
 #### P10-3956cs — Correct Join replay diagnostics and establish next verification gate
 
 - [x] Corrected the diagnostic label accidentally attached to the build-initialization test: it now reports `Join build replay`.
