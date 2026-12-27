@@ -959,28 +959,28 @@ func (it *filterThenProjectDistinctTableIterator) fail(err error) error {
 	stableChildErr := tableIteratorStableTerminalError(it.inner)
 	it.terminalErr = stableChildErr
 	// At EOF, LocalGroup can return its source Close failure directly from
-	// Next after the source has already reached EOF. That is a cleanup result,
-	// not a terminal read error. When the child still owns cleanup and exposes
-	// no stable terminal operation cause, keep the returned error solely in
-	// pendingChildErr so a later successful Close retry can clear it.
+	// Next after the source has already attempted Close. That error is a
+	// cleanup diagnostic even when the source proves cleanup complete: it
+	// must remain visible from explicit Close, not be reclassified as a
+	// terminal read error and stripped by Close's terminal-cause filter.
+	closeAttempted := hasTableIteratorCloseAttempted(it.inner)
 	pendingChildCleanup := false
-	if hasTableIteratorCloseAttempted(it.inner) {
+	if closeAttempted {
 		pendingChildCleanup, _ = tableIteratorCleanupPendingSafely(it.inner)
 	}
-	if it.terminalErr == nil && !pendingChildCleanup {
+	if it.terminalErr == nil && !closeAttempted {
 		it.terminalErr = err
 	}
-	// A descendant may already have attempted Close while producing this
-	// terminal Next error. Defer that child's retry until the caller's next
-	// explicit Close so one Next propagation cannot consume two attempts.
-	if hasTableIteratorCloseAttempted(it.inner) && pendingChildCleanup {
-		it.skipChildCloseOnce = true
+	if closeAttempted {
 		it.pendingChildErr = removeTableIteratorCloseCause(err, stableChildErr)
-		if it.pendingChildErr == nil {
-			it.pendingChildErr = tableIteratorDeferredCleanupError{}
+		if pendingChildCleanup {
+			it.skipChildCloseOnce = true
+			if it.pendingChildErr == nil {
+				it.pendingChildErr = tableIteratorDeferredCleanupError{}
+			}
 		}
-		// Run this owner's local cleanup, but tell Close not to consume the
-		// descendant handoff while this Next call is still unwinding.
+		// Run this owner's local cleanup, but leave the descendant's
+		// Next-owned Close handoff intact for the caller's explicit Close.
 		it.closeCallFromNext = true
 		return joinTableIteratorCloseErrors(err, it.Close())
 	}
