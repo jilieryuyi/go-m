@@ -1,3 +1,14 @@
+# 2026-12-27 follow-up — isolate the first failing NestedJoin/Expand iterator stage
+
+- [x] **P10-3939i / Add a stage-by-stage regression in the existing NestedJoin test file** — Added `TestMSourceNestedJoinMultiExpandStageBoundary` beside the existing end-to-end case. It separately consumes the second NestedJoin result and each nested table payload, the first Expand result while retaining the second nested table, and the final second Expand result. Failures now identify the earliest failing stage, row, nested column, and nested cursor boundary. No additional test file.
+- [x] **P10-3939j / Audit the published nested-table schema construction** — Confirmed `Table.NestedJoin` builds the nested semantic row type from the same `rightMaterialized.columns` used to construct each nested table via `newTableWithContext`, and defers only the outer nested-column payload validation. This makes an obvious schema-source mismatch unlikely; the failure must be localized by the new stage test before changing type assignability or Close behavior.
+- [ ] **P10-3939k / Run the stage diagnostic and three original regressions on exact main HEAD** — The GitHub editing session has no local Go toolchain/checkout; no execution or pass is claimed. Run the focused test against current main and capture the first failing stage.
+- [ ] **P10-3939l / Apply the narrow production fix and verify** — Based on the first failing stage, correct either nested payload validation or Expand row publication. Preserve independent cursors, per-consumer cancellation, and Close retry semantics.
+- **P10-3939 status: 5/11 checkpoints complete (45%).** Classification, lifecycle audit, test-harness capacity correction, stage diagnostic, and schema-construction audit are complete. Production fix and local verification remain open.
+- **Latest supplied local baseline:** 90 failures; multi-expand cross-product and sibling-consumer failures; concurrent test timed out at 5m. The current test channel capacity is four; rerun on the exact current main revision before attributing a repeated timeout to production code. CI ignored.
+- **Commits:** stage test `592db75bca88ec7c19eee95c311cd1dc8c9edeba`; syntax correction `470051e796d2c2125ee816efbba274c79fbdee3f`.
+
+---
 # 2026-12-27 follow-up — NestedJoin concurrent consumer diagnostics
 
 - [x] **P10-3939f / Remove a test-harness deadlock that masks iterator failures** — In the existing `runtime/m_source_nested_join_multi_expand_select_group_test.go`, increased the concurrent-consumer error channel capacity from one report per consumer to two. Each consumer can report one failing `Next` and a second deferred `Close` failure; the previous capacity could block a goroutine while the test waited for its WaitGroup, turning the useful iterator error into a 5-minute test timeout. Assertions and production behavior are unchanged.
