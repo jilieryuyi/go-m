@@ -1848,12 +1848,19 @@ func (it *localGroupStreamingIterator) Close() error {
 				// completed cache. Include only the new cache delta in the pending
 					// handoff; otherwise the successful retry cannot identify that
 					// diagnostic as belonging to the failed probe boundary.
-					if stateErr != nil && tableIteratorHasComposedCloseDiagnostics(it.inner) {
+					if tableIteratorHasComposedCloseDiagnostics(it.inner) {
+						// A child can finish the source leaf Close successfully while
+						// retaining a sibling reservation refund. That leaf diagnostic
+						// is completed history, not part of the retryable refund attempt.
 						completedDuringAttempt := tableIteratorCompletedCloseDiagnostic(it.inner)
 						completedDuringAttempt = removeTableIteratorRetryAttemptCause(
 							completedDuringAttempt, priorCompletedChildDiagnostic,
 						)
+						completedDuringAttempt = removeTableIteratorRetryAttemptCause(
+							completedDuringAttempt, priorPendingAttemptDiagnostic,
+						)
 						completedDuringAttempt = removeTableIteratorCleanupStateProbeError(completedDuringAttempt)
+						it.closeErr = appendTableIteratorCloseError(it.closeErr, completedDuringAttempt)
 						cleanupAttemptErr = appendTableIteratorCloseError(cleanupAttemptErr, completedDuringAttempt)
 					}
 					childCleanupErr = errors.Join(childCleanupErr, cleanupAttemptErr)
