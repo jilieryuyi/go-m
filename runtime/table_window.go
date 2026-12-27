@@ -284,7 +284,7 @@ func (it *lastNTableIterator) load(context *EvaluationContext) error {
 		// Cancellation is transient: preserve the ring and upstream iterator so
 		// the caller can retry with a live context.
 		if err := context.HostContext().Err(); err != nil {
-			if isTransientEvaluationError(err) { return err }
+			if isTransientTableIteratorError(err) { return err }
 			it.terminalErr = err
 			break
 		}
@@ -298,7 +298,7 @@ func (it *lastNTableIterator) load(context *EvaluationContext) error {
 			if err != nil {
 				// A transient failure must not discard the rows already retained
 				// in the ring or close the upstream iterator.
-				if isTransientEvaluationError(err) { return err }
+				if isTransientTableIteratorError(err) { return err }
 				// A validating source can report EOF together with a retryable
 				// child-Close diagnostic. That is cleanup-only, not a failed
 				// read: keep the source attached and let the Close attempt below
@@ -326,7 +326,7 @@ func (it *lastNTableIterator) load(context *EvaluationContext) error {
 				// The source has already advanced. Keep this row as well as the
 				// partially retained ring so a larger caller budget can resume
 				// without silently skipping the rejected row.
-				if isTransientEvaluationError(err) || errors.Is(err, ErrEvaluationByteLimit) {
+				if isTransientTableIteratorError(err) || errors.Is(err, ErrEvaluationByteLimit) {
 					it.pendingRow = row
 					it.hasPendingRow = true
 					it.retryableNextErr = true
@@ -378,7 +378,7 @@ func (it *lastNTableIterator) Next(context *EvaluationContext) (Value, bool, err
 		return Value{}, false, errors.Join(tableIteratorClosedError(it.terminalErr, it.closeErr), it.pendingChildErr)
 	}
 	if err := it.load(context); err != nil {
-		if isTransientEvaluationError(err) || it.retryableNextErr { return Value{}, false, err }
+		if isTransientTableIteratorError(err) || it.retryableNextErr { return Value{}, false, err }
 		return Value{}, false, it.finish(err)
 	}
 	if it.emit >= len(it.rows) { return Value{}, false, it.finish(nil) }
