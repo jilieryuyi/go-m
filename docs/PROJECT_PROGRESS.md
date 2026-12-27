@@ -1,3 +1,8 @@
+## 2026-12-27 — P10-3882: LocalGroup test observer scope correction
+
+- Moved `releaseObservationsSnapshot` and its observer state from the single reservation-release regression into the concurrent source/reservation cleanup regression that consumes the snapshot. This resolves both compiler errors as a matched scope correction rather than deleting the useful diagnostic.
+- Kept both tests in the existing `runtime/table_group_lazy_lifecycle_followup_test.go`; no new files and no production changes. Local Go execution remains pending; CI is ignored.
+
 ## 2026-12-26 — P10-3720: Isolate Join EOF cleanup and FullOuter payload
 
 - Updated `TestJoinLazyPreservesSchemaAndRowsWhenExactlyOneInputIsEmpty` to treat `joinCleanupOnlyError` as a retryable EOF cleanup boundary. It retries on a distinct Next demand, with an eight-attempt bound, before asserting the final stream row count. This reflects the Join iterator's retained-child ownership contract; it does not suppress ordinary terminal errors.
