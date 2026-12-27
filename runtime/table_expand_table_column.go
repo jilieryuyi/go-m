@@ -211,6 +211,12 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 							}
 							it.pendingOuterOwner = nil
 						}
+					// Close/retry is another state boundary: a child can publish
+					// its final row while completing EOF cleanup. Preserve the
+					// outer snapshot if that happened during Close.
+					if it.hasPendingNestedRow {
+						return Value{}, false, fmt.Errorf("nested iterator close: %w", firstCloseErr)
+					}
 					it.pendingOuter = NullValue()
 					it.pendingOuterState = "nested EOF cleanup"
 					if it.pendingSourceOwner != nil {
@@ -223,6 +229,11 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 						it.pendingSourceOwner = nil
 					}
 					return Value{}, false, fmt.Errorf("nested iterator close: %w", firstCloseErr)
+					}
+					// Re-check after Close, immediately before destructive EOF
+					// cleanup: an accepted final row takes precedence over stale EOF.
+					if it.hasPendingNestedRow {
+						continue
 					}
 					// EOF means this outer row has no nested output. This must
 					// advance the outer cursor whether Close succeeded immediately
