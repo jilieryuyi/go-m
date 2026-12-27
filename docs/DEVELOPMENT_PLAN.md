@@ -6682,3 +6682,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] Re-run `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` and adjacent Group/Distinct/Join Close-retry tests on the exact current HEAD. This is a source-level diagnosis and patch, not a verified test pass.
 - [ ] Re-run the FillUp ownership and logical SelectColumns plan tests after commits `72f3d655` and `760f7563`.
 - Status: targeted Close diagnostic reconciliation patch committed; exact-HEAD test validation remains open. P10-3938 remains 7/8 (88%). CI remains ignored.
+
+
+## 2026-12-27 — P10-3938 continuation: exact-checkout mismatch and nested Close reconciliation
+
+- [x] Rechecked the current `main` sources against the newly supplied three failures. The current `runtime/table_filter_project_distinct_test.go` assertion requires `SelectColumns` and the reported plan tree satisfies its displayed operation/child conditions; that exact failure at line 38 cannot be produced by this current test body. Current `runtime/table_fill_up.go` also contains both the owned child Next call and the source-row reservation release added in `72f3d655`. The unchanged FillUp and plan failures therefore establish that the test run is not using the current `main` source/test pair (or the report is from a different checkout/build cache); a new runtime change cannot responsibly be inferred from those stale symptoms.
+- [x] Further inspection found a second LocalGroup reconciliation site still recognized only `groupLazyIterator` as owning retry history. The earlier change had not covered this completed-child filter. `localGroupStreamingIterator.Close` now treats both `groupLazyIterator` and `validatingTableIterator` as wrappers whose completed channel is authoritative, and avoids subtracting the pre-retry attempt snapshot twice. Commit: `d6e08e037145cae86b865fce06a049771bb46655`.
+- [ ] Validate the Close retry fix and the prior FillUp change on the exact current checkout.
+- [ ] Before any further diagnosis of the repeated FillUp/plan failures, obtain `git rev-parse HEAD` and `git status --short` from the same directory where `go test` is run. The current reported plan failure is incompatible with the current test assertion, so the tested revision must be resolved first.
+- Status: second targeted Close-history reconciliation committed; exact-checkout validation is blocking. P10-3938 remains 7/8 (88%). CI remains ignored; no Go test pass is claimed.
