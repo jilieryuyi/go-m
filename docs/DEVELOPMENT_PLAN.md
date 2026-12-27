@@ -1,3 +1,11 @@
+# 2026-12-28 follow-up — reconcile unchanged ExpandTable error output
+
+- [x] **P10-3940r / Reconcile the latest three-test report with the diagnostic source** — The report still shows the exact bare `M value type mismatch`, with none of the operation prefixes added in P10-3940p. The current `main` source wraps source-column lookup, outer-row field materialization, selected nested-field lookup, and non-transient nested-cursor failures. Therefore this report does not yet identify a production expression/field boundary; it is either from a checkout before P10-3940p or from an unwrapped transient-cursor branch. Do not infer a new root cause from the unchanged text.
+- [ ] **P10-3940s / Verify the exact local source revision and capture the first wrapped error** — Require `git rev-parse HEAD` and rerun the three focused tests against that exact current `main`. The next output must include full, untruncated error text. Only then modify runtime behavior.
+- **Current main before this plan update:** `1f414ec71634b6c3aee9dc48401e906f6b0c47c3`.
+- **CI ignored; no local test pass claimed.**
+
+---
 # 2026-12-28 follow-up — localize ExpandTable value type mismatch
 
 - [x] **P10-3940o / Confirm failure is inside the independent lazy ExpandTable cursor** — The latest current-main run fails in `NestedJoin ExpandTable probe Next` before eager materialization. The two nested-list reservation tests fail at the same `expandTableColumnIterator` boundary. This rules out the earlier eager-only hypothesis; the previous optional-absence fix is not sufficient to resolve this shared failure.
