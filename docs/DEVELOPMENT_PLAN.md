@@ -2076,3 +2076,14 @@ P10-3888 one-shot reporting refinement:
 - [x] Set the durable closed-Next history marker in the shared completion helper, not only in the explicit Close recovery path.
 - [ ] Run the LocalGroup refund-recovery regressions, adjacent runtime tests, gofmt, and full local Go tests. Ignore CI.
 - Progress: 2/3 checkpoints; static transition fix committed, local verification pending. No test pass claimed.
+
+
+### P10-3895 — Reconcile recovered-refund diagnostics on exact main (2026-12-27)
+
+- [x] Confirm the latest main head and inspect the three reported regression tests alongside the current LocalGroup Close/closed-Next implementation.
+- [x] Trace the relevant state owners: completed-group terminal provenance, durable group-completion history, current reservation-release error, source-coupled history, and the closed-Next result cache.
+- [ ] Reproduce the three failures on the exact current checkout and capture the state immediately before/after each Close and closed Next boundary; distinguish a stale report from a current-main regression.
+- [ ] Fix only the proven ownership transition, retaining the existing colocated tests in the two LocalGroup lifecycle/refund test files; avoid another test file.
+- [ ] Run the three focused regressions, adjacent LocalGroup refund/source/Equality retry tests, gofmt, go test ./runtime, and full local go test ./... -json -timeout=300s. Ignore CI.
+- Progress: 2/5 checkpoints (40%); exact-main source/test inspection complete; local reproduction and validation pending. No test pass claimed.
+- Baseline: main 4cd59304ab04290e7be8c2ef18dc8a278bc63586.
