@@ -15593,3 +15593,5 @@ P10-3888 one-shot reporting refinement:
 - [ ] **P10-3956ba / Verify LocalGroup EOF Close regressions.** Run the focused lifecycle tests, runtime package, and go test ./...; this GitHub-only session cannot execute Go tests or gofmt. CI ignored.
 
 - [x] **P10-3956bb / Replay detached LocalGroup EOF Close history at the public Validator.** The public Validator now restores the pre-retry completed LocalGroup diagnostic into its Close result when the semantic owner's Next-close provenance requires explicit replay, even if the child detached before the public Close call. This closes the gap where a cached EOF Close error was visible on Next but disappeared on explicit Close. Commit: 4c425c27bdb7619a5aad06e91973f966f47e6fda.
+
+- [x] **P10-3956bc / Make the owned-EOF regression honor published-row ownership.** The focused test now releases the row reservation between its owned Next calls, matching the real LocalGroup consumer contract. Commit: 4911f7ca58cae1b1c60b12934680c977c67475c4.
