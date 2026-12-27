@@ -37,7 +37,7 @@ func (it *removeLastNTableIterator) Next(context *EvaluationContext) (Value, boo
 	for {
 		row, ok, err := it.inner.Next(context)
 		if err != nil {
-			if isTransientEvaluationError(err) { return Value{}, false, err }
+			if isTransientTableIteratorError(err) { return Value{}, false, err }
 			return Value{}, false, it.finish(err)
 		}
 		if !ok {
