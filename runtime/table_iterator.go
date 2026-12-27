@@ -3930,6 +3930,26 @@ func (it *validatingTableIterator) releaseTransientCaches() error {
 	return releaseTableIteratorTransientCaches(it.inner)
 }
 
+// tableIteratorLocalGroupFromTransparentChain finds the semantic LocalGroup
+// owner behind the deferred/validating adapters used by fused pipelines.
+// Keep this traversal deliberately transparent: these wrappers do not own
+// the source Close diagnostic and must not hide the owner's retry handoff.
+func tableIteratorLocalGroupFromTransparentChain(iterator TableRowIterator) *localGroupStreamingIterator {
+	for iterator != nil {
+		switch child := iterator.(type) {
+		case *localGroupStreamingIterator:
+			return child
+		case *deferredTableIterator:
+			iterator = child.inner
+		case *validatingTableIterator:
+			iterator = child.inner
+		default:
+			return nil
+		}
+	}
+	return nil
+}
+
 func (it *validatingTableIterator) Close() error {
 	// Snapshot the previous child handoff before this retry mutates nested
 	// wrappers. Once the child detaches, only the completing attempt's durable
@@ -4015,7 +4035,7 @@ func (it *validatingTableIterator) Close() error {
 		// semantic cleanup diagnostic for the first public Close; otherwise
 		// this boundary reports only the generic marker and hides the cause that
 		// explains why the next Close must retry.
-		if group, ok := tableIteratorLocalGroupFromDeferredPipeline(inner); ok &&
+		if group := tableIteratorLocalGroupFromTransparentChain(inner); group != nil &&
 			hasLocalGroupNextCloseHandoff(group) {
 			groupCleanupDiagnostic := joinTableIteratorCloseErrors(
 				group.closeErr, group.completedChildCloseErr,
@@ -4027,9 +4047,12 @@ func (it *validatingTableIterator) Close() error {
 			groupCleanupDiagnostic = removeTableIteratorCloseCause(
 				groupCleanupDiagnostic, tableIteratorStableTerminalError(group.inner),
 			)
-			fusedCleanupDiagnostic = joinTableIteratorCloseErrors(
-				fusedCleanupDiagnostic, groupCleanupDiagnostic,
-			)
+			// The fused pending channel may contain only a synthetic deferred
+			// marker. Preserve the semantic owner's concrete cleanup diagnostic
+			// as a separate branch; appendTableIteratorCloseError can consider
+			// two unrelated errors equivalent through the shared retained-resource
+			// sentinel and accidentally erase the useful leaf message.
+			fusedCleanupDiagnostic = errors.Join(fusedCleanupDiagnostic, groupCleanupDiagnostic)
 		}
 		hasNonCleanupCause := removeTableIteratorCloseCause(cleanupCause, cleanupDiagnostic) != nil
 		// A Validator immediately below a deferred adapter is not always an
