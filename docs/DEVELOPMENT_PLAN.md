@@ -2,7 +2,7 @@
 
 - [x] Reconcile the latest 259-failure report: repeated recovered-refund diagnostics arise from distinct ownership paths and must not share one permanent direct-Close replay gate.
 - [x] Track final-group EOF refund provenance separately from other completed-group refunds. A refund first published while returning the final row remains a Next-owned cleanup result; successful explicit Close must return nil while the stable parent diagnostic hook remains available.
-- [x] Make a refund failure first encountered by caller-issued Close replay its recovered classification once, on the successful repair Close, then stop replaying it on later idempotent Close calls.
+- [x] Make a refund failure first encountered by caller-issued Close replay its recovered classification once only when no independent child cleanup diagnostic supersedes it; when child cleanup is pending or completed with its own diagnostic, preserve that child result and suppress the refund marker while retaining the parent history hook.
 - [x] Add colocated coverage in the existing `runtime/table_group_lazy_lifecycle_followup_test.go`; no new test file and no weakened assertions.
 - [ ] Run the three reported Group refund/child retry regressions plus the existing final-row refund retry and Equality/source independence cases on exact main; run gofmt and the Runtime package tests.
 - [ ] Run full `go test ./... -json -timeout=300s` locally, classify remaining failures, and update this plan. Ignore CI.
@@ -1826,4 +1826,5 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run adjacent Group cleanup/type tests, Runtime tests, and the full repository suite. Ignore CI.
 - Progress: 4/6 checkpoints (67%). Source changes are committed; local Go execution remains outstanding.
 - Production commits: aa368156bfdcc9b4a0ea3e834bb873587167bd48, 4b5c46a8950969d3c787a2c2bb26ea4c32d4cb79.
+
 
