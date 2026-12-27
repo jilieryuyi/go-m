@@ -5260,3 +5260,10 @@ P10-3896 implementation follow-up:
 - Added per-row byte-balance tracing to the existing Expand → Unpivot → Combine resource composition test.
 - Production leak fixes remain pending; no speculative refund changes were made. Local Go tests and gofmt were not run; no tests claimed to pass. CI ignored.
 - P10-3938: 6/8 (75%).
+
+
+## 2026-12-27 — P10-3938: nested owner snapshot added
+
+- Added a focused reservation walker to the existing resource-composition test. It traces Combine's active child into Unpivot and Expand and records token byte balances/context ownership before EOF cleanup detaches the chain.
+- The 1312-byte assertion now prints pre-EOF and post-EOF ownership state; row-by-row deltas remain in place. The 96-byte Expand schema allowance is unchanged.
+- No production refund fix or test pass is claimed. Local Go/gofmt not executed; CI ignored. P10-3938: 7/8 (88%).
