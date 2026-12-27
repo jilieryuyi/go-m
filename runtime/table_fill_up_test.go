@@ -146,11 +146,13 @@ func TestTableFillUpSourceCloseFailureIsNotRetried(t *testing.T) {
 type retryFillUpSourceIterator struct {
 	rows []Value
 	index int
+	nextCalls int
 	failOnce error
 	closeCalls int
 }
 
 func (it *retryFillUpSourceIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
 	if it.failOnce != nil {
 		err := it.failOnce
 		it.failOnce = nil
@@ -333,16 +335,16 @@ func TestTableFillUpReverseScratchBudgetTransfersOnRetry(t *testing.T) {
 	if _, ok, err := iterator.Next(small); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("small-context Next = (ok=%v, err=%v), want reverse scratch budget failure", ok, err)
 	}
-	if sourceIterator.index != 1 || sourceIterator.closeCalls != 1 {
-		t.Fatalf("source after reverse budget failure: reads=%d closes=%d, want 1/1", sourceIterator.index, sourceIterator.closeCalls)
+	if sourceIterator.index != 1 || sourceIterator.nextCalls != 2 || sourceIterator.closeCalls != 1 {
+		t.Fatalf("source after reverse budget failure: rows=%d Next calls=%d Close calls=%d, want 1/2/1 (one row plus EOF probe)", sourceIterator.index, sourceIterator.nextCalls, sourceIterator.closeCalls)
 	}
 	large := NewEvaluationContextWithLimits(nil, 10, 1024)
 	got, ok, err := iterator.Next(large)
 	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v), want row", ok, err) }
 	id, found := got.Field("id")
 	if !found || id.Kind() != KindNull { t.Fatalf("retried id = %v found=%v, want null", id, found) }
-	if sourceIterator.index != 1 || sourceIterator.closeCalls != 1 {
-		t.Fatalf("source after successful retry: reads=%d closes=%d, want 1/1", sourceIterator.index, sourceIterator.closeCalls)
+	if sourceIterator.index != 1 || sourceIterator.nextCalls != 2 || sourceIterator.closeCalls != 1 {
+		t.Fatalf("source after successful retry: rows=%d Next calls=%d Close calls=%d, want unchanged 1/2/1", sourceIterator.index, sourceIterator.nextCalls, sourceIterator.closeCalls)
 	}
 }
 
