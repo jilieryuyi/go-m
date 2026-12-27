@@ -857,8 +857,11 @@ func TestGroupClearActiveGroupRetainsReservationAfterRefundFailure(t *testing.T)
 	}
 
 	iterator.clearActiveGroup()
-	if !errors.Is(iterator.terminalErr, ErrTableRetainedResourceCleanup) {
-		t.Fatalf("terminal error = %v, want retained-resource cleanup diagnostic", iterator.terminalErr)
+	if !errors.Is(iterator.terminalReservationErr, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("terminal reservation error = %v, want retained-resource cleanup diagnostic", iterator.terminalReservationErr)
+	}
+	if iterator.terminalErr != nil {
+		t.Fatalf("terminal read error = %v, want nil for a reservation cleanup failure", iterator.terminalErr)
 	}
 	if iterator.retainedReservation != reservation || reservation.Bytes() != 64 {
 		t.Fatalf("failed partial refund lost ownership: reservation=%p bytes=%d",
