@@ -993,7 +993,10 @@ func (it *localGroupStreamingIterator) completeGroupReservationRefund() {
 		// through Close. Preserve the published failure for parent reconciliation
 		// before retiring the completed-group provenance and pending diagnostic.
 		it.reservationReleaseEverFailed = true
-		it.reservationRecoveryDiagnosticRequired = true
+		// Completed-group refunds are published by Next, then repaired by
+		// Close. Their original failure is parent-reconciliation history only;
+		// unlike candidate-key or source-coupled failures it is not a direct
+		// Close diagnostic after the reservation token has been released.
 		it.reservationReleaseHistoryErr = appendTableIteratorCloseError(
 			it.reservationReleaseHistoryErr, it.terminalReservationErr,
 		)
@@ -1595,7 +1598,9 @@ func (it *localGroupStreamingIterator) Close() error {
 				// whether closed Next retains this history; parent owners can always
 				// reconcile it through the recovered-history channel.
 				it.reservationReleaseEverFailed = true
-				it.reservationRecoveryDiagnosticRequired = true
+				// This completed-group failure was already surfaced by Next.
+				// Keep it available to parent cache reconciliation without
+				// arming the direct-Close replay used by independent refunds.
 				it.reservationReleaseHistoryErr = joinTableIteratorCloseErrors(
 					it.reservationReleaseHistoryErr, it.terminalReservationErr,
 				)
