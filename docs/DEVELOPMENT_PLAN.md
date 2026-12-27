@@ -5923,3 +5923,15 @@ P10-3888 one-shot reporting refinement:
 - Status: reported GroupLazy compile blocker fixed on `main`; current-main source confirms the earlier unused-local fix is present. Compilation and runtime verification are still pending.
 - Progress: P10-3938 remains 7/8 (88%) pending exact-HEAD local verification and remaining Join/Group retry regressions.
 - Validation: GitHub source inspection and direct `main` commit only. No local Go compiler or tests were executed in this session. CI ignored; no test pass claimed.
+
+
+## 2026-12-27 — P10-3938: reconcile repeated compile report with current main
+
+- [x] Re-fetched the complete `runtime/table_group_lazy.go` from current `main` (blob `18e3bb44510ff5844d0afce0842c4e93fd24d28d`). Confirmed `groupLazyIterator.Close` no longer contains the reported `it.done` / aggregation cursor block; commit `da909438` is present.
+- [x] Traced every remaining `priorDiagnostic` declaration/use in the current file. The LocalGroup declaration at current line 1789 is consumed by the direct-leaf retry branch at current line 1862; it is not an unused local. The older obsolete LocalGroup snapshot was removed in commit `e6f19433`.
+- [!] The newly supplied compiler output still reports the removed GroupLazy block and an unused LocalGroup local at older line positions. This report therefore does not describe the fetched current-main source. Treat it as a stale or different local checkout; do not delete the live retry diagnostic or reintroduce invalid fields to make that checkout compile.
+- [ ] Synchronize the local working tree to the latest `main` commit, including `da909438` and prior commit `e6f19433`, then rerun `go test ./... -json -timeout=300s`. If the same errors persist, capture `git rev-parse HEAD` and the exact local source ranges around GroupLazy Close and LocalGroup Close to identify why the checkout differs.
+- [ ] Once the compiler reaches tests, address the first actual runtime failure and continue focused Group/LocalGroup/Join retry verification. Keep related tests in existing module test files; no extra test file for this source-version mismatch.
+- Status: current-main source contains neither reported compile defect; local test result remains unresolved until checkout identity is established.
+- Progress: P10-3938 remains 7/8 (88%); source correction committed, exact-HEAD local verification and remaining retry regressions pending.
+- Validation: GitHub current-main source/blob inspection only. No local Go compiler/tests executed; CI ignored and no test pass claimed.
