@@ -1,3 +1,11 @@
+## 2026-12-28 — P10-3940v/w: narrow outer-row materialization failure
+
+- The reported output did not contain the `record field %q` wrapper added in P10-3940u. Therefore the failure is not currently localized to a specific lazy thunk; it occurs earlier in `fieldsWithContextCommitCallbackResults`, either at the evaluation-context check, embedded-document delegation, or the record-kind guard.
+- Added distinct wrapped diagnostics for those boundaries, including the actual `Value.Kind()` on the non-record path. `%w` preserves the original error identity. No type rules, cursor ownership, or retry behavior changed.
+- Commit: `1737ec518e5b38fb780521c81814c892abbb807c`.
+- Next: use the complete focused-test output to distinguish a non-record outer row from a context error, then trace only the corresponding producer.
+- No local Go tests or gofmt were run here. CI ignored.
+
 ## 2026-12-28 — P10-3940t/u: narrow mismatch to a lazy outer-record field
 
 - The newest local output includes `Table.ExpandTableColumn outer row fields: M value type mismatch`, confirming the error originates while materializing all fields of the retained outer record via `fieldsWithContextCommitCallbackResults`.
