@@ -146,7 +146,7 @@ func TestGroupFilterProjectDistinctRetriesTransientSourceClose(t *testing.T) {
 		t.Fatalf("Close retry=%v, want successful source cleanup", err)
 	}
 	if source.closeCalls != 2 {
-		t.Fatalf("source Close calls after retry=%d, want 2", source.closeCalls)
+		t.Fatalf("source Close calls after retry=%d, want 2 (source Next=%d iterator=%#v)", source.closeCalls, source.nextCalls, iterator)
 	}
 	if source.nextCalls != 1 {
 		t.Fatalf("source Next calls=%d, want 1; cleanup retry must not replay reads", source.nextCalls)
@@ -237,7 +237,7 @@ func TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures(t *t
 			t.Fatalf("source Close calls after attempt %d=%d, want %d", attempt, source.closeCalls, attempt)
 		}
 		if source.nextCalls != 1 {
-			t.Fatalf("source Next calls after attempt %d=%d, want 1", attempt, source.nextCalls)
+			t.Fatalf("source Next calls after attempt %d=%d, want 1 (source Close=%d iterator=%#v)", attempt, source.nextCalls, source.closeCalls, iterator)
 		}
 		// A read attempted after explicit Close must surface the retained
 		// cleanup failure without resuming the child chain or consuming rows.
@@ -448,7 +448,7 @@ func TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF(t 
 		t.Fatalf("second Close=%v, want second pending cleanup failure", err)
 	}
 	if source.closeCalls != 2 {
-		t.Fatalf("source Close calls after second attempt=%d, want 2", source.closeCalls)
+		t.Fatalf("source Close calls after second attempt=%d, want 2 (source Next=%d iterator=%#v)", source.closeCalls, source.nextCalls, iterator)
 	}
 	if source.nextCalls != nextCallsAtFailure {
 		t.Fatalf("cleanup retry replayed reads: before=%d after=%d", nextCallsAtFailure, source.nextCalls)
