@@ -849,12 +849,16 @@ func logJoinDistinctGroupCloseDiagnostics(t *testing.T, label string, iterator T
 	visit = func(path string, current TableRowIterator) {
 		switch it := current.(type) {
 		case *validatingTableIterator:
-			t.Logf("%s %s validating: close=%v pending-child=%v closed-result=%v terminal=%v index-release=%v row-release=%v",
-				label, path, it.closeErr, it.pendingChildErr, it.closedResultErr, it.terminalErr, it.indexReleaseErr, it.pendingRowReleaseErr)
+			completed := tableIteratorCompletedCloseDiagnostic(it)
+			attempt := tableIteratorPendingCloseAttemptDiagnostic(it)
+			t.Logf("%s %s validating: close=%T@%p pending-child=%T@%p completed=%T@%p attempt=%T@%p closed-result=%T@%p terminal=%T@%p index-release=%v row-release=%v",
+				label, path, it.closeErr, it.closeErr, it.pendingChildErr, it.pendingChildErr, completed, completed, attempt, attempt, it.closedResultErr, it.closedResultErr, it.terminalErr, it.terminalErr, it.indexReleaseErr, it.pendingRowReleaseErr)
 			visit(path+".inner", it.inner)
 		case *localGroupStreamingIterator:
-			t.Logf("%s %s group: close=%v completed-child=%v pending-child=%v pending-handoff=%v closed-result=%v terminal=%v reservation-release=%v reservation-history=%v",
-				label, path, it.closeErr, it.completedChildCloseErr, it.pendingChildErr, it.pendingCloseHandoffErr, it.closedResultErr, it.terminalErr, it.reservationReleaseErr, it.reservationReleaseHistoryErr)
+			completed := tableIteratorCompletedCloseDiagnostic(it)
+			attempt := tableIteratorPendingCloseAttemptDiagnostic(it)
+			t.Logf("%s %s group: close=%T@%p completed-child=%T@%p pending-child=%T@%p pending-handoff=%T@%p completed=%T@%p attempt=%T@%p closed-result=%T@%p terminal=%T@%p reservation-release=%v reservation-history=%v",
+				label, path, it.closeErr, it.closeErr, it.completedChildCloseErr, it.completedChildCloseErr, it.pendingChildErr, it.pendingChildErr, it.pendingCloseHandoffErr, it.pendingCloseHandoffErr, completed, completed, attempt, attempt, it.closedResultErr, it.closedResultErr, it.terminalErr, it.terminalErr, it.reservationReleaseErr, it.reservationReleaseHistoryErr)
 			visit(path+".inner", it.inner)
 		case *filterTableIterator:
 			t.Logf("%s %s filter: close=%v pending-child=%v closed-result=%v terminal=%v", label, path, it.closeErr, it.pendingChildErr, it.closedResultErr, it.terminalErr)
@@ -863,12 +867,16 @@ func logJoinDistinctGroupCloseDiagnostics(t *testing.T, label string, iterator T
 			t.Logf("%s %s fused-filter: close=%v pending-child=%v closed-result=%v terminal=%v", label, path, it.closeErr, it.pendingChildErr, it.closedResultErr, it.terminalErr)
 			visit(path+".inner", it.inner)
 		case *distinctTableIterator:
-			t.Logf("%s %s distinct: close=%v pending-child=%v closed-result=%v terminal=%v resource-release=%v",
-				label, path, it.closeErr, it.pendingChildErr, it.closedResultErr, it.terminalErr, it.resourceReleaseErr)
+			completed := tableIteratorCompletedCloseDiagnostic(it)
+			attempt := tableIteratorPendingCloseAttemptDiagnostic(it)
+			t.Logf("%s %s distinct: close=%T@%p pending-child=%T@%p completed=%T@%p attempt=%T@%p closed-result=%T@%p terminal=%T@%p resource-release=%v",
+				label, path, it.closeErr, it.closeErr, it.pendingChildErr, it.pendingChildErr, completed, completed, attempt, attempt, it.closedResultErr, it.closedResultErr, it.terminalErr, it.terminalErr, it.resourceReleaseErr)
 			visit(path+".inner", it.inner)
 		case *streamJoinIterator:
-			t.Logf("%s %s join: close=%v pending-child=%v close-cleanup=%v resource-cleanup=%v closed-result=%v terminal=%v",
-				label, path, it.closeErr, it.pendingChildErr, it.closeCleanupErr, it.resourceCleanupErr, it.closedResultErr, it.terminalErr)
+			completed := tableIteratorCompletedCloseDiagnostic(it)
+			attempt := tableIteratorPendingCloseAttemptDiagnostic(it)
+			t.Logf("%s %s join: close=%T@%p pending-child=%T@%p completed=%T@%p attempt=%T@%p close-cleanup=%v resource-cleanup=%v closed-result=%T@%p terminal=%T@%p",
+				label, path, it.closeErr, it.closeErr, it.pendingChildErr, it.pendingChildErr, completed, completed, attempt, attempt, it.closeCleanupErr, it.resourceCleanupErr, it.closedResultErr, it.closedResultErr, it.terminalErr, it.terminalErr)
 			visit(path+".left", it.left)
 		case *deferredTableIterator:
 			visit(path+".deferred", it.inner)
