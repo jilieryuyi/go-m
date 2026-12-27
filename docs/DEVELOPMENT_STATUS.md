@@ -1801,3 +1801,11 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - This turns the inferred lifecycle contract into an executable regression boundary. If it fails, the diagnostic is misclassified before retry; if it passes but the post-retry assertion fails, the loss is in the retry/detach reconciliation path.
 - **Progress:** completed-vs-pending contract assertion 1/1; root-cause production fix 0/1; Filter/Group root-cause fix 0/1; StreamJoin identity reproduction pending; exact-head local verification 0/1. No local Go runtime is available in this session, so the new assertion is committed but unexecuted. CI ignored; no pass claimed.
 - **Current main at this update:** `fdc12583374ad8848881bc2584d6b7ebe6552411`.
+
+
+## 2026-12-28 — P10-3956: remove completed leaf causes from retry snapshots
+
+- [x] **P10-3956q / Fix mixed completed-and-pending attempt classification.** Updated `tableIteratorPendingAttemptExcludingDiagnostic` in `runtime/table_iterator.go` to use the retry-attempt reconciler rather than the conservative completed-Close-history filter. A pending snapshot may be a contextual multi-error containing both a completed leaf Close cause and independent retryable refund failures. The conservative filter intentionally preserves contextual multi-errors intact; using it here allowed `P10-801` to leak into `pendingChildErr` even though it was already present in completed history. The retry reconciler removes only the completed causes while preserving unrelated pending refund branches. The existing regression assertions now directly cover this split.
+- Commit: `00793a2ae99ed4b2a4c03c2e723ae038abeb8ecd`.
+- **Progress:** completed-vs-pending contract assertion 1/1; attempt-channel classification fix 1/1 (unexecuted); root-cause production fix for this test 1/1 (unverified); Filter/Group root-cause fix 0/1; StreamJoin identity reproduction pending; exact-head local verification 0/1. This session has no local Go execution environment; no test or formatting pass is claimed. CI ignored.
+- **Current main at this update:** `00793a2ae99ed4b2a4c03c2e723ae038abeb8ecd`.
