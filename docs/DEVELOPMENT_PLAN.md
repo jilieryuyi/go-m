@@ -1,3 +1,24 @@
+## Continuation checkpoint — 2026-12-27 (LocalGroup completed-retry reconciliation)
+
+- [x] Re-read the three retained failures against the current main source and existing colocated regression tests.
+- [x] Identify the common stale-history branch in `localGroupStreamingIterator.Close`: after child ownership completed, the parent removed the prior pending attempt snapshot, but then re-appended that old attempt whenever the completing Close returned a distinct diagnostic. This made the second Close report both the transient first failure/probe panic and the genuine completed-retry diagnostic.
+- [x] Remove the resolved prior attempt snapshot from LocalGroup permanent history and retain only the completing attempt's diagnostic. Composed child durable history continues to be captured separately through `tableIteratorPendingCloseDiagnostic`, so stable completed leaf diagnostics are not discarded when reservation refunds recover.
+- [x] Keep the correction in `runtime/table_group_lazy.go`; reuse the existing tests in `runtime/table_group_close_reservation_retry_test.go`, `runtime/table_join_distinct_group_budget_transfer_test.go`, and `runtime/table_join_distinct_group_cancel_retry_test.go`. No new test file and no weakened assertions.
+- [ ] Run gofmt and the three exact focused regressions locally.
+- [ ] Run adjacent Group/Join/Distinct cleanup retry tests, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI results.
+- Progress: 4/6 checkpoints (67%); targeted runtime correction committed, but local formatting and Go test verification are not available/complete in this turn. No test pass is claimed.
+- Implementation commit: `8586388745488e9c076c67f2adb6d0aa3ef688eb`.
+
+### P10-3923 — Drop resolved LocalGroup attempt diagnostics when child cleanup completes (2026-12-27)
+
+- [x] Correlate `TestGroupCloseCachesChildRetryDiagnosticAcrossReservationRecovery`, `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`, and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` with the LocalGroup retry ownership branch.
+- [x] Stop re-publishing the previous pending attempt diagnostic when the completing child Close returns an independent durable diagnostic.
+- [x] Preserve completed composed-child diagnostics through the separate durable diagnostic snapshot; only the resolved attempt-local snapshot is discarded.
+- [ ] Verify all three focused tests and neighboring retry/lifecycle cases locally.
+- [ ] Run `go test ./runtime` and full local `go test ./... -json -timeout=300s`; CI is excluded.
+- Progress: 3/5 checkpoints (60%); source patch committed, local Go verification pending.
+- Implementation commit: `8586388745488e9c076c67f2adb6d0aa3ef688eb`.
+
 ## Continuation checkpoint — 2026-12-27 (latest supplied local test report: 254 failures)
 
 - Latest supplied local run: `go test ./... -json -timeout=300s` failed (exit 1), 254 failing tests; only the latest three were retained. CI results are intentionally ignored.
