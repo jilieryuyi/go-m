@@ -573,6 +573,11 @@ type localGroupStreamingIterator struct {
 	// closeCallFromNext is scoped to one Next-triggered Close call. It is
 	// consumed by Close and must not be confused with the persistent retry marker.
 	closeCallFromNext bool
+	// Preserve consumed Close origin until the reservation Release boundary.
+	// Close clears the one-shot flags before cleanup, so observers cannot read
+	// the original call provenance from those flags directly.
+	reservationReleaseWasCloseCallFromNext bool
+	reservationReleaseWasNextClose bool
 	closeErr error
 	// completedEqualityCloseDiagnostic records a durable diagnostic emitted
 	// by a completed Equality owner. It is narrower than closeErr, which can
@@ -1287,6 +1292,8 @@ func (it *localGroupStreamingIterator) tableIteratorCleanupPending() bool {
 func (it *localGroupStreamingIterator) Close() error {
 	wasCloseCallFromNext := it.closeCallFromNext
 	wasNextClose := it.closeAttemptedFromNext
+	it.reservationReleaseWasCloseCallFromNext = wasCloseCallFromNext
+	it.reservationReleaseWasNextClose = wasNextClose
 	// A nested validator can perform the first Close while its own Next is
 	// unwinding, before LocalGroup itself has reached its Close boundary. If
 	// that descendant still owns cleanup, this LocalGroup Close must publish

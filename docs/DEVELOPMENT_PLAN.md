@@ -2049,3 +2049,12 @@ P10-3888 one-shot reporting refinement:
 - [x] Enrich the completed-Equality idempotent-Close failure with the durable-history flags and diagnostic channels that determine its result.
 - [ ] Run the three focused regressions and inspect the new boundary snapshots before changing production lifecycle behavior; then run adjacent LocalGroup tests and the full local Go suite. Ignore CI.
 - Progress: 3/4 checkpoints; diagnostic instrumentation committed, local execution pending. No test pass claimed.
+
+
+### P10-3892 — Preserve consumed Close origin at reservation Release (2026-12-27)
+
+- [x] Audit P10-3891 observer timing against LocalGroup.Close ordering.
+- [x] Preserve the consumed Next-owned Close and prior Next-close markers in dedicated release-boundary snapshot fields before Close clears its one-shot flags.
+- [x] Update both existing release observers to read the preserved origin rather than the already-cleared flags.
+- [ ] Run focused LocalGroup regressions and inspect release snapshots; then run adjacent runtime tests and full local Go tests. Ignore CI.
+- Progress: 3/4 checkpoints; origin instrumentation committed, local execution pending. No behavior change to refund decisions; no test pass claimed.

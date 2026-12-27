@@ -5121,3 +5121,9 @@ P10-3888 test refinement: strengthened the new refund recovery regression to ass
 - Added lifecycle-state snapshots to the existing final-row and explicit-Close retained-reservation observers, recording whether each Release happened during Next-owned Close, after Close, and while completed-group refund provenance remained set.
 - Expanded the Equality idempotent-Close diagnostic to report the completed Equality flag, source-history flag, reservation history, recovered marker, and child diagnostic channels.
 - Diagnostic-only commit; no production behavior changed. P10-3891: 3/4 checkpoints; local Go execution pending. CI ignored.
+
+
+## 2026-12-27 — P10-3892: Preserve Close origin at Release boundary
+
+- Corrected P10-3891 instrumentation: capture the Next-owned Close origin and previous Next-close marker before the one-shot fields are cleared, then expose those snapshots to the existing reservation release observers.
+- No production refund policy changed. P10-3892: 3/4 checkpoints; local Go verification pending. CI ignored; no pass claimed.

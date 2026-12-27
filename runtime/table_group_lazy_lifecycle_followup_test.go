@@ -1050,8 +1050,8 @@ func TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures
 			releaseObservations = append(releaseObservations, releaseAttemptState{
 				observation: observation,
 				closed: iterator.closed,
-				closeCallFromNext: iterator.closeCallFromNext,
-				closeAttemptedFromNext: iterator.closeAttemptedFromNext,
+				closeCallFromNext: iterator.reservationReleaseWasCloseCallFromNext,
+				closeAttemptedFromNext: iterator.reservationReleaseWasNextClose,
 				terminalReservationErrFromGroupCompletion: iterator.terminalReservationErrFromGroupCompletion,
 			})
 			releaseObservationsMu.Unlock()
@@ -1239,8 +1239,8 @@ func TestLocalGroupExplicitCloseRefundRecoveryIsReportedOnce(t *testing.T) {
 			releaseObservations = append(releaseObservations, releaseAttemptState{
 				observation: observation,
 				closed: iterator.closed,
-				closeCallFromNext: iterator.closeCallFromNext,
-				closeAttemptedFromNext: iterator.closeAttemptedFromNext,
+				closeCallFromNext: iterator.reservationReleaseWasCloseCallFromNext,
+				closeAttemptedFromNext: iterator.reservationReleaseWasNextClose,
 				terminalReservationErrFromGroupCompletion: iterator.terminalReservationErrFromGroupCompletion,
 			})
 			releaseObservationsMu.Unlock()

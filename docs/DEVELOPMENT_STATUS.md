@@ -1023,3 +1023,10 @@ P10-3888 retry-reporting refinement: source-coupled refund history must be repor
 - The latest supplied report still shows an unexpected second failed Release after the final-row Next assertion, and a recovered-refund diagnostic leaking from explicit Close. Static inspection alone cannot identify which call boundary owns the additional Release.
 - Extended existing release observers to capture LocalGroup lifecycle flags at the exact Release call, and enriched the Equality idempotent-Close assertion with its history flags. This is diagnostic-only; no production behavior changed and no assertion was weakened.
 - Next: run the focused local regressions on the exact committed main checkout, use the observed boundary flags to select the production fix, then run adjacent runtime tests and the full local suite. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3892: Preserve Close origin at Release boundary
+
+- Static audit found that P10-3891 sampled closeCallFromNext and closeAttemptedFromNext after Close had already consumed and cleared them. The first diagnostic version therefore could not reliably identify the release boundary.
+- Added dedicated snapshots of those consumed markers before clearing and switched both existing test observers to the snapshots. Refund and retry behavior is unchanged.
+- Focused local execution remains required. CI ignored; no pass claimed.
