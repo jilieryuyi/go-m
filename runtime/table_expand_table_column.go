@@ -149,6 +149,10 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 					}
 				} else {
 					if closeErr := it.closeNested(); closeErr != nil {
+						// Preserve the first EOF Close diagnostic for this Next call.
+						// A later retry may release the nested owner, but cannot make
+						// the initial cleanup failure disappear from this boundary.
+						firstCloseErr := closeErr
 						// Close can report a retryable nested EOF cleanup failure
 						// even when Next returned a clean EOF. Keep this boundary
 						// local to the nested row; do not close the outer expansion.
@@ -173,8 +177,10 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 								return Value{}, false, fmt.Errorf("nested iterator close: %w", closeErr)
 							}
 						}
+						return Value{}, false, fmt.Errorf("nested iterator close: %w", firstCloseErr)
 					}
-					// EOF means this outer row has no nested output. This must
+				}
+				// EOF means this outer row has no nested output. This must
 					// advance the outer cursor whether Close succeeded immediately
 					// or completed after a diagnostic/retry.
 					if it.pendingOuterOwner != nil {
@@ -305,6 +311,12 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 		}
 
 		if !it.hasPendingSourceRow {
+			// A nil outer owner is possible for a partially constructed iterator
+			// and after its final nested EOF has been cleaned up. Treat it as EOF
+			// instead of invoking a method through a nil interface.
+			if it.outer == nil {
+				return Value{}, false, nil
+			}
 			outerRow, ok, err := invokeTableIteratorNextOwned(it.outer, ctx)
 			if err != nil {
 				if isTransientEvaluationError(err) { return Value{}, false, err }
