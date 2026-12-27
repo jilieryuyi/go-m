@@ -573,7 +573,15 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		rows = append(rows, record)
 		stats.addOperator("GroupIncremental", TableOperatorStats{RowsOut:1})
 	}
-	result, resultErr = newTableWithContextAndFinalize(columns, rows, context, closeAccumulators)
+	result, resultErr = newTableWithContextAndFinalize(columns, rows, context, func() error {
+		// Group's working set is temporary: all group/accumulator result rows
+		// have been built. Refund it before invoking user Close callbacks,
+		// because a callback may cancel the host context. The deferred Release
+		// below remains as an idempotent retry if this refund fails.
+		workingSetErr := workingSet.Release()
+		accumulatorErr := closeAccumulators()
+		return errors.Join(workingSetErr, accumulatorErr)
+	})
 	if resultErr != nil { return nil, resultErr }
 	result.planOperation = "GroupIncremental"
 	result.planDetails = fmt.Sprintf("kind=%s, keys=[%s], aggregations=%d", groupKindName(kind), strings.Join(keys, ","), len(aggregations))
