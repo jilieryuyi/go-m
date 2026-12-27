@@ -422,17 +422,15 @@ type tableIteratorCleanupState interface {
 	tableIteratorCleanupPending() bool
 }
 
-// containsEquivalentIteratorCloseError compares the underlying leaf causes,
-// not the outer contextual wrappers. A retry commonly creates a fresh wrapper
-// around the same sentinel, for which errors.Is(wrapperA, wrapperB) is false.
+// containsEquivalentIteratorCloseError compares retry diagnostics without
+// treating a shared classification sentinel or matching error text as identity.
+// Contextual multi-errors remain opaque because their children can include
+// broad sentinels shared by independent cleanup steps.
 func containsEquivalentIteratorCloseError(current, candidate error) bool {
 	if current == nil || candidate == nil {
 		return false
 	}
-	// Treat contextual multi-errors as one diagnostic unit. Their children
-	// often include broad classification sentinels shared by unrelated cleanup
-	// steps; descending into those children would collapse the two steps.
-	if sameTableIteratorCloseCauses(current, candidate) {
+	if sameTableIteratorCloseCauseIdentities(current, candidate) {
 		return true
 	}
 	if isTableIteratorJoinedError(current) {
@@ -459,6 +457,7 @@ func containsEquivalentIteratorCloseError(current, candidate error) bool {
 	}
 	return false
 }
+
 // tableIteratorCloseCauseSet collects the leaf causes of a cleanup diagnostic,
 // flattening joins and single-cause wrappers. Comparing cause sets instead of
 // error identity lets a retry distinguish "same causes as the cached attempt"
@@ -480,6 +479,38 @@ func tableIteratorCloseCauseSet(err error) []error {
 		}
 	}
 	return []error{err}
+}
+
+// sameTableIteratorCloseCauseIdentities compares the identity of leaf causes.
+// Unlike sameTableIteratorCloseCauses, it never equates independent errors just
+// because they have the same text. This is the conservative comparison used
+// when deciding whether a newly observed Close diagnostic is a retry duplicate.
+func sameTableIteratorCloseCauseIdentities(left, right error) bool {
+	leftCauses, rightCauses := tableIteratorCloseCauseSet(left), tableIteratorCloseCauseSet(right)
+	if len(leftCauses) != len(rightCauses) {
+		return false
+	}
+	matchedRight := make([]bool, len(rightCauses))
+	for _, leftCause := range leftCauses {
+		matched := false
+		for index, rightCause := range rightCauses {
+			if matchedRight[index] {
+				continue
+			}
+			leftValue, rightValue := reflect.ValueOf(leftCause), reflect.ValueOf(rightCause)
+			if leftValue.IsValid() && rightValue.IsValid() &&
+				leftValue.Type() == rightValue.Type() && leftValue.Type().Comparable() &&
+				leftValue.Interface() == rightValue.Interface() {
+				matchedRight[index] = true
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return false
+		}
+	}
+	return true
 }
 
 // sameTableIteratorCloseCauses reports whether two cleanup diagnostics cover the
