@@ -1987,3 +1987,6 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run adjacent LocalGroup retry tests, Runtime tests, and full local Go suite. Ignore CI.
 - Progress: 3/5 checkpoints (60%). Production change committed; gofmt and exact-HEAD test validation remain pending.
 - Production commit: `6c6e2c66dfded9fc61cfea38a74ddf03ff242a63`.
+
+
+P10-3888 refinement: split the transition into `completeGroupReservationRefund` (clears recovered group diagnostics while preserving a still-live shared token) and `completeGroupReservationRelease` (also clears token ownership). The incremental `ReleaseBytes` success path now retires stale per-group failure state even when a lookahead reservation remains for the next group. Production commit: `0b113e66bd7d63f405a20a432f22baeb6881a7b6`. Tests remain pending.
