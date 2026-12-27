@@ -3449,6 +3449,68 @@ func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
 // attempted EOF cleanup while returning its final row. The first explicit
 // Close must reach that semantic owner without clearing its marker; LocalGroup
 // then reports the existing attempt diagnostic and the following Close retries.
+// tableIteratorHasLocalGroupCleanupProbeOwner reports whether a LocalGroup
+// owns cleanup-state inspection anywhere below a transparent/composed iterator
+// chain. The public validator must not invoke the same user probe independently:
+// LocalGroup probes at its own Close boundary, including ordinary explicit
+// Close retries that do not carry a Next-close handoff marker.
+func tableIteratorHasLocalGroupCleanupProbeOwner(iterator TableRowIterator) bool {
+	if iterator == nil {
+		return false
+	}
+	switch it := iterator.(type) {
+	case *localGroupStreamingIterator:
+		return true
+	case *streamJoinIterator:
+		return tableIteratorHasLocalGroupCleanupProbeOwner(it.left)
+	case *validatingTableIterator:
+		return tableIteratorHasLocalGroupCleanupProbeOwner(it.inner)
+	case *filterThenProjectDistinctTableIterator:
+		return tableIteratorHasLocalGroupCleanupProbeOwner(it.inner)
+	case *filterProjectDistinctTableIterator:
+		return tableIteratorHasLocalGroupCleanupProbeOwner(it.inner)
+	case *projectDistinctTableIterator:
+		return tableIteratorHasLocalGroupCleanupProbeOwner(it.inner)
+	case *distinctTableIterator:
+		return tableIteratorHasLocalGroupCleanupProbeOwner(it.inner)
+	case *filterTableIterator:
+		return tableIteratorHasLocalGroupCleanupProbeOwner(it.inner)
+	case *projectFilterTableIterator:
+		return tableIteratorHasLocalGroupCleanupProbeOwner(it.inner)
+	case *filterProjectTableIterator:
+		return tableIteratorHasLocalGroupCleanupProbeOwner(it.inner)
+	case *fusedFilterTableIterator:
+		return tableIteratorHasLocalGroupCleanupProbeOwner(it.inner)
+	case *transformTableIterator:
+		return tableIteratorHasLocalGroupCleanupProbeOwner(it.inner)
+	case *conditionTableIterator:
+		return tableIteratorHasLocalGroupCleanupProbeOwner(it.inner)
+	case *tableViewIterator:
+		return tableIteratorHasLocalGroupCleanupProbeOwner(it.inner)
+	case *renameTableRowsIterator:
+		return tableIteratorHasLocalGroupCleanupProbeOwner(it.inner)
+	case *demoteHeadersIterator:
+		return tableIteratorHasLocalGroupCleanupProbeOwner(it.inner)
+	case *windowTableIterator:
+		return tableIteratorHasLocalGroupCleanupProbeOwner(it.inner)
+	case *lastNTableIterator:
+		return tableIteratorHasLocalGroupCleanupProbeOwner(it.inner)
+	case *deferredTableIterator:
+		return tableIteratorHasLocalGroupCleanupProbeOwner(it.inner)
+	case *transformColumnsTableIterator:
+		return tableIteratorHasLocalGroupCleanupProbeOwner(it.inner)
+	case *expandListColumnIterator:
+		return tableIteratorHasLocalGroupCleanupProbeOwner(it.inner)
+	case *expandTableColumnIterator:
+		return tableIteratorHasLocalGroupCleanupProbeOwner(it.outer) ||
+			tableIteratorHasLocalGroupCleanupProbeOwner(it.nested)
+	case *groupLazyIterator:
+		return tableIteratorHasLocalGroupCleanupProbeOwner(it.sourceIterator) ||
+			tableIteratorHasLocalGroupCleanupProbeOwner(it.inner)
+	}
+	return false
+}
+
 func hasLocalGroupNextCloseHandoff(iterator TableRowIterator) bool {
 	if iterator == nil {
 		return false
@@ -4003,7 +4065,7 @@ func (it *validatingTableIterator) Close() error {
 	// Probing the same transparent chain here makes a one-shot/panicking leaf
 	// callback run twice during one public Close. Let LocalGroup capture and
 	// publish that probe result instead of observing it again at the validator.
-	if !hasLocalGroupNextCloseHandoff(it.inner) {
+	if !tableIteratorHasLocalGroupCleanupProbeOwner(it.inner) {
 		cleanupPendingAtCloseStart, cleanupStateErrAtCloseStart = tableIteratorCleanupPendingSafely(it.inner)
 	}
 	localGroupCloseHistoryMustReplay := it.localGroupCloseHistoryMustReplay ||
