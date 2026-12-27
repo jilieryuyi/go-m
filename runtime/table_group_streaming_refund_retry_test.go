@@ -49,6 +49,10 @@ func TestLocalGroupStreamingCloseRetriesActiveGroupRefund(t *testing.T) {
 	if iterator.retainedReservation != reservation {
 		t.Fatal("failed Close retry lost the retained reservation owner")
 	}
+	if iterator.reservationRecoveryDiagnosticRequired || iterator.reservationSourceCloseHistoryRequired {
+		t.Fatalf("Next-published completed-group refund was misclassified as source-coupled history: recovery=%t source=%t",
+			iterator.reservationRecoveryDiagnosticRequired, iterator.reservationSourceCloseHistoryRequired)
+	}
 	if err := ctx.consumeBytes(retainedBytes); err != nil {
 		t.Fatalf("repair byte accounting: %v", err)
 	}
@@ -143,6 +147,10 @@ func TestLocalGroupCloseRecoveryPreservesParentRefundHistoryAfterGroupFailure(t 
 	}
 	if !iterator.reservationReleaseEverFailed {
 		t.Fatal("recovered group refund was not recorded for parent reservation diagnostics")
+	}
+	if iterator.reservationRecoveryDiagnosticRequired || iterator.reservationSourceCloseHistoryRequired {
+		t.Fatalf("completed-group refund armed direct/source recovery: recovery=%t source=%t",
+			iterator.reservationRecoveryDiagnosticRequired, iterator.reservationSourceCloseHistoryRequired)
 	}
 	if recovered := iterator.tableIteratorRecoveredReservationCloseDiagnostic(); !errors.Is(recovered, ErrTableRetainedResourceCleanup) {
 		t.Fatalf("parent reservation recovery diagnostic=%v, want retained refund history", recovered)
