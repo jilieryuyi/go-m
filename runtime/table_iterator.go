@@ -1417,13 +1417,6 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 		attempt = appendTableIteratorCloseError(attempt, it.completedCloseHandoffErr)
 		closeErr := removeTableIteratorRetryAttemptCause(it.closeErr, attempt)
 		closeErr = removeTableIteratorCleanupStateProbeError(closeErr)
-		// A terminal Next result already includes this validator's completed
-		// Close snapshot. Do not promote the same terminal cause into a
-		// parent's completed-child cache, where a later explicit Close would
-		// otherwise replay an error already returned to the caller.
-		if it.terminalErrReportedToClose {
-			closeErr = removeTableIteratorCloseCause(closeErr, it.terminalErr)
-		}
 		completed := tableIteratorCompletedCloseDiagnostic(it.inner)
 		completed = removeTableIteratorRetryAttemptCause(completed, it.completedCloseHandoffErr)
 		completed = removeTableIteratorCleanupStateProbeError(completed)
@@ -2321,17 +2314,6 @@ func (it *validatingTableIterator) finish(err error) error {
 			diagnostic = tableIteratorDeferredCleanupError{}
 		}
 		return joinCleanupOnlyError{err: diagnostic}
-	}
-	// Only after proving cleanup is no longer pending may a completed Close
-	// diagnostic become the stable terminal result of this Next call. Pending
-	// cleanup remains retryable and must not be promoted into terminalErr.
-	if !cleanupOnly && it.terminalErr == nil && closeErr != nil {
-		it.terminalErr = closeErr
-	}
-	// Next has published the terminal result; closed Next may replay it, but
-	// completed-child history must not make a later explicit Close repeat it.
-	if !cleanupOnly && it.terminalErr != nil {
-		it.terminalErrReportedToClose = true
 	}
 	return closeErr
 }
