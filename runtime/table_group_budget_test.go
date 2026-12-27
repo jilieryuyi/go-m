@@ -36,7 +36,7 @@ type trackedGrowingAccumulator struct {
 }
 func (a *trackedGrowingAccumulator) Add(Value, *EvaluationContext) error {
 	a.adds++
-	a.retained += 16
+	a.retained += 1024
 	return nil
 }
 func (a *trackedGrowingAccumulator) Result(*EvaluationContext) (Value, error) {
@@ -57,11 +57,11 @@ func TestGroupIncrementalAccumulatorGrowthBudgetFailureClosesSource(t *testing.T
 	accumulator := &trackedGrowingAccumulator{}
 	// The source advertises that its records are already normalized, so
 	// Iterate does not allocate a schema index or per-row normalization
-	// staging. The retained baseline (hash base 64 + group descriptor/slot
-	// 224 + ownership ledger 64 + encoded key 95 + bucket slot 8) is 455.
-	// The first Add retains 16 bytes; a 471-byte limit admits it and rejects
-	// only the second Add's additional 16-byte retained growth.
-	ctx := NewEvaluationContextWithLimits(nil, 100, 471)
+	// staging. Keep the deterministic group/index baseline comfortably below
+	// the limit, then make each Add grow by 1024 bytes: the first growth is
+	// admitted and the second exceeds the 2048-byte budget regardless of the
+	// exact encoded-key length or slice-capacity estimate.
+	ctx := NewEvaluationContextWithLimits(nil, 100, 2048)
 	result, stats, err := source.GroupIncrementalWithStats(ctx, []string{"key"}, []IncrementalTableAggregation{{
 		Name: "count", NewAccumulator: func() TableAccumulator { return accumulator },
 	}}, GroupKindGlobal)
@@ -69,14 +69,14 @@ func TestGroupIncrementalAccumulatorGrowthBudgetFailureClosesSource(t *testing.T
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("GroupIncremental error = %v, want byte budget error", err)
 	}
-	if accumulator.adds != 2 || accumulator.RetainedBytes() != 32 {
-		t.Fatalf("accumulator after rejected growth: adds=%d retained=%d, want 2 and 32", accumulator.adds, accumulator.RetainedBytes())
+	if accumulator.adds != 2 || accumulator.RetainedBytes() != 2048 {
+		t.Fatalf("accumulator after rejected growth: adds=%d retained=%d, want 2 and 2048", accumulator.adds, accumulator.RetainedBytes())
 	}
 	if ctx.BytesConsumed() != 0 {
 		t.Fatalf("bytes after failed GroupIncremental = %d, want 0 after releasing temporary group state", ctx.BytesConsumed())
 	}
-	if stats.GroupAccumulatorBytes != 16 {
-		t.Fatalf("accounted accumulator bytes = %d, want 16", stats.GroupAccumulatorBytes)
+	if stats.GroupAccumulatorBytes != 1024 {
+		t.Fatalf("accounted accumulator bytes = %d, want 1024", stats.GroupAccumulatorBytes)
 	}
 	if sourceIterator.closeCalls != 1 {
 		t.Fatalf("source Close calls = %d, want exactly one", sourceIterator.closeCalls)
