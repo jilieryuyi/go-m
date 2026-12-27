@@ -6109,3 +6109,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Continue validating GroupLazy handoff reconciliation and adjacent completed-diagnostic preservation. Then run go test ./runtime and go test ./... -json -timeout=300s locally. CI ignored.
 - Status: three narrowly scoped corrections committed; no exact-head Go test or gofmt run is available in this environment. No test pass is claimed.
 - Progress: P10-3938 remains 7/8 (88%) pending local validation.
+
+
+## 2026-12-27 — P10-3938: scope structural validation scratch and retire opaque retry handoffs
+
+- [x] Followed the repeated 392-byte GroupIncremental residual into nested structural column validation. The explicit validation work stack, per-frame scratch, and record child/field staging were charged directly to EvaluationContext with consumeBytes and never refunded. They now share a retainedByteReservation scoped to validateColumnValueStructure; every success/error/panic unwind attempts to refund the exact temporary scratch, while byte-limit admission remains in place.
+- [x] Tightened LocalGroup retry reconciliation for opaque contextual multi-error caches. If its entire cached Close diagnostic is exactly equivalent to the pending handoff it published, it now retires that cache as a unit before importing completed child diagnostics. If independent causes exist, it keeps the conservative cause-filtering path, avoiding broad splitting of contextual multi-errors.
+- [ ] Re-run the nested structural aggregation and GroupIncremental shrinkage tests; the earlier transient-result-constructor change alone did not remove the reported residual, so this new scratch-ownership correction is the targeted fix.
+- [ ] Re-run Join→Distinct→Group cleanup-state-probe panic regression. Its stale cache may be held by LocalGroup below Join; exact handoff retirement is now applied at that owner boundary. If it persists, inspect owner snapshots on the exact test HEAD before changing shared error-tree semantics.
+- [ ] Run gofmt, go test ./runtime, and go test ./... -json -timeout=300s locally. CI ignored. This environment has no checkout or Go toolchain access; no test pass is claimed.
+- Progress remains P10-3938 7/8 (88%) pending exact-head local validation.
