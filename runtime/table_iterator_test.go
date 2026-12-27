@@ -10021,6 +10021,26 @@ func TestTableIteratorHasIndependentCloseCauseThroughContext(t *testing.T) {
 	}
 }
 
+func TestRemoveTableIteratorRetryAttemptCausePreservesIndependentRefund(t *testing.T) {
+	completed := errors.New("completed leaf source close")
+	refund := errors.New("reservation refund still pending")
+	attempt := fmt.Errorf("child cleanup attempt: %w", errors.Join(
+		fmt.Errorf("source close handoff: %w", completed),
+		fmt.Errorf("reservation release: %w", refund),
+	))
+
+	got := removeTableIteratorRetryAttemptCause(attempt, completed)
+	if errors.Is(got, completed) {
+		t.Fatalf("retry attempt = %v, unexpectedly retains completed leaf close", got)
+	}
+	if !errors.Is(got, refund) {
+		t.Fatalf("retry attempt = %v, lost independent refund failure", got)
+	}
+	if got.Error() != refund.Error() {
+		t.Fatalf("retry attempt = %q, want only surviving refund diagnostic %q", got, refund)
+	}
+}
+
 func TestNestedCloseSuppressesRecoveredReservationDiagnostic(t *testing.T) {
 	// Match LocalGroup's contextual multi-error exactly. The parent may drop
 	// this complete recovered diagnostic, but must not split it when it is
