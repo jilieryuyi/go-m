@@ -107,6 +107,60 @@ func TestGroupCloseRetainsEarlierDiagnosticWhenRetryCompletesWithError(t *testin
 }
 
 
+type groupEOFRetryCloseIterator struct {
+	nextCalls int
+	closeCalls int
+}
+
+func (it *groupEOFRetryCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	return Value{}, false, nil
+}
+
+func (it *groupEOFRetryCloseIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func (it *groupEOFRetryCloseIterator) tableIteratorCleanupPending() bool {
+	return it.closeCalls == 1
+}
+
+func TestGroupLazyMaterializeSourceRetriesEOFChildCloseWithoutNext(t *testing.T) {
+	child := &groupEOFRetryCloseIterator{}
+	iterator := &groupLazyIterator{
+		source: &Table{},
+		sourceIterator: child,
+		sourceColumns: []TableColumn{},
+		sourceSchemaReady: true,
+	}
+	context := NewEvaluationContext()
+
+	if _, err := iterator.materializeSource(context); !errors.Is(err, ErrTableRetainedResourceCleanup) {
+		t.Fatalf("first materializeSource() error = %v, want pending cleanup diagnostic", err)
+	}
+	if child.nextCalls != 1 || child.closeCalls != 1 {
+		t.Fatalf("first attempt Next/Close calls = %d/%d, want 1/1", child.nextCalls, child.closeCalls)
+	}
+	if iterator.sourceIterator != child || !iterator.sourceExhausted {
+		t.Fatalf("first attempt lost exhausted source ownership: iterator=%p exhausted=%v", iterator.sourceIterator, iterator.sourceExhausted)
+	}
+
+	snapshot, err := iterator.materializeSource(context)
+	if err != nil {
+		t.Fatalf("retry materializeSource() = %v, want successful cleanup", err)
+	}
+	if snapshot == nil {
+		t.Fatal("retry materializeSource() returned nil snapshot")
+	}
+	if child.nextCalls != 1 || child.closeCalls != 2 {
+		t.Fatalf("retry Next/Close calls = %d/%d, want 1/2 (EOF must not be read twice)", child.nextCalls, child.closeCalls)
+	}
+	if iterator.sourceIterator != nil || iterator.sourceExhausted {
+		t.Fatalf("completed retry retained source state: iterator=%p exhausted=%v", iterator.sourceIterator, iterator.sourceExhausted)
+	}
+}
+
 func TestGroupIteratorsRetainNilButPendingChildCleanup(t *testing.T) {
 	cases := []struct {
 		name string
