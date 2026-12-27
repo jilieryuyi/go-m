@@ -1734,3 +1734,10 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - Corrected that exact test: normal output now reports retained bytes, owner count, and compact ledger totals rather than formatting the entire owner graph. Full owner snapshots remain available in failure diagnostics and when retry leaves bytes outstanding.
 - The target test still requires the retry to preserve `errP10801SourceClose`, refund the complete ledger, and avoid a second leaf Close. No production behavior or assertions were weakened.
 - The current main test file SHA is `498e889e8fd57c22923c1c8e41e73788c1a31d88`. Local Go execution/gofmt remains unavailable in this GitHub-only environment; no pass claimed. CI ignored.
+
+
+## 2026-12-28 — P10-3956: remove nested budget trace noise
+
+- Updated the exact `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures` regression to call `invokeTableIteratorNextOwned` rather than the per-layer budget tracing helper. The test still performs an owned read and retains the compact reservation ledger, first-Close summary, second-Close summary, and failure-only owner snapshots.
+- This is diagnostic-only: no production code, resource ownership, expected errors, or cleanup assertions changed.
+- Commit: `ffa734bc420a37de59afababc98665d607c17b70`. Local Go tests remain unavailable in this environment; no test pass is claimed. CI ignored.
