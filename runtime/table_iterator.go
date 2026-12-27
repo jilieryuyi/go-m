@@ -2619,6 +2619,11 @@ func (it *validatingTableIterator) Close() error {
 		// EOF was already returned by Next. In both cases this caller boundary
 		// is now allowed to advance the retained child cleanup.
 		it.fusedCloseHandoffPublished = false
+		// This retry consumes the outer validator's one-shot boundary as well
+		// as the fused owner's handoff. Leaving skipChildCloseOnce armed here
+		// would make the next Close spend another call clearing this already
+		// consumed boundary instead of retrying a still-pending child cleanup.
+		it.skipChildCloseOnce = false
 		// The first public Close already surfaced the Next-owned attempt.
 		// This subsequent public Close is the retry boundary: consume all
 		// descendant provenance and the fused snapshot together so nested
