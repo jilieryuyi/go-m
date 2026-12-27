@@ -662,7 +662,7 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 		t.Fatalf("Next error contains cleanup failure %d times, want exactly once: %v", got, nextErr)
 	}
 	if source.nextCalls != 1 || source.closeCalls != 1 {
-		t.Fatalf("source calls immediately after Next failure: Next=%d Close=%d, want 1/1; Next must make exactly one cleanup attempt (iterator=%#v)", source.nextCalls, source.closeCalls, iterator)
+		t.Fatalf("source calls immediately after Next failure: Next=%d Close=%d, want 1/1; Next must make exactly one cleanup attempt (iterator=%T)", source.nextCalls, source.closeCalls, iterator)
 	}
 	if outer, ok := iterator.(*validatingTableIterator); ok {
 		if outer.localGroupCloseHistoryMustReplay || outer.completedCloseOnlyReportedToClose {
@@ -672,7 +672,7 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 
 	// Preserve the full ownership chain before the first caller Close. The
 	// post-Close state alone cannot show which one-shot handoff was missing.
-	t.Logf("after Next failure, before first Close: source Next=%d Close=%d iterator=%#v", source.nextCalls, source.closeCalls, iterator)
+	t.Logf("after Next failure, before first Close: source Next=%d Close=%d iterator=%T", source.nextCalls, source.closeCalls, iterator)
 	if outer, ok := iterator.(*validatingTableIterator); ok {
 		if !outer.closeAttemptedFromNext || !outer.skipChildCloseOnce {
 			t.Fatalf("root validator lost deferred fused Next-owned Close handoff: closeAttemptedFromNext=%t skipChildCloseOnce=%t fusedPublished=%t", outer.closeAttemptedFromNext, outer.skipChildCloseOnce, outer.fusedCloseHandoffPublished)
@@ -694,7 +694,7 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 	}
 	closeErr := iterator.Close()
 	if closeErr == nil || !strings.Contains(closeErr.Error(), "P10-2327 pipeline cleanup remains pending") {
-		t.Fatalf("first Close=%v, want pending cleanup failure (source Next=%d Close=%d iterator=%#v)", closeErr, source.nextCalls, source.closeCalls, iterator)
+		t.Fatalf("first Close=%v, want pending cleanup failure (source Next=%d Close=%d iterator=%T)", closeErr, source.nextCalls, source.closeCalls, iterator)
 	}
 	if strings.Contains(closeErr.Error(), "P10-2327 pipeline source read failure") {
 		t.Fatalf("first Close replayed the source read failure already returned by Next: Close=%v (source Next=%d Close=%d)", closeErr, source.nextCalls, source.closeCalls)
@@ -703,12 +703,12 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 		t.Fatalf("first Close contains cleanup failure %d times, want exactly once: %v", got, closeErr)
 	}
 	if source.closeCalls != 1 {
-		t.Fatalf("source Close calls after first attempt=%d, want 1 (source Next=%d iterator=%#v)", source.closeCalls, source.nextCalls, iterator)
+		t.Fatalf("source Close calls after first attempt=%d, want 1 (source Next=%d iterator=%T)", source.closeCalls, source.nextCalls, iterator)
 	}
 	if source.nextCalls != 1 {
-		t.Fatalf("first Close replayed source reads: Next=%d Close=%d iterator=%#v", source.nextCalls, source.closeCalls, iterator)
+		t.Fatalf("first Close replayed source reads: Next=%d Close=%d iterator=%T", source.nextCalls, source.closeCalls, iterator)
 	}
-	t.Logf("after first explicit Close: source Next=%d Close=%d err=%v iterator=%#v", source.nextCalls, source.closeCalls, closeErr, iterator)
+	t.Logf("after first explicit Close: source Next=%d Close=%d err=%v iterator=%T", source.nextCalls, source.closeCalls, closeErr, iterator)
 	if outer, ok := iterator.(*validatingTableIterator); ok {
 		switch fused := outer.inner.(type) {
 		case *filterThenProjectDistinctTableIterator:
@@ -719,20 +719,20 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 			t.Logf("after first Close fused: skip=%t pendingErr=%v inner=%T closeAttempted=%t localGroupHandoff=%t childPending=%t childStateErr=%v", fused.skipChildCloseOnce, fused.pendingChildErr, fused.inner, hasTableIteratorCloseAttempted(fused.inner), hasLocalGroupNextCloseHandoff(fused.inner), pending, stateErr)
 		}
 	}
-	t.Logf("before retry Close: source Next=%d Close=%d iterator=%#v", source.nextCalls, source.closeCalls, iterator)
+	t.Logf("before retry Close: source Next=%d Close=%d iterator=%T", source.nextCalls, source.closeCalls, iterator)
 	retryErr := iterator.Close()
-	t.Logf("after retry Close: source Next=%d Close=%d err=%v iterator=%#v", source.nextCalls, source.closeCalls, retryErr, iterator)
+	t.Logf("after retry Close: source Next=%d Close=%d err=%v iterator=%T", source.nextCalls, source.closeCalls, retryErr, iterator)
 	if retryErr != nil {
-		t.Fatalf("Close retry=%v, want successful cleanup (source Next=%d Close=%d iterator=%#v)", retryErr, source.nextCalls, source.closeCalls, iterator)
+		t.Fatalf("Close retry=%v, want successful cleanup (source Next=%d Close=%d iterator=%T)", retryErr, source.nextCalls, source.closeCalls, iterator)
 	}
 	if source.closeCalls != 2 || source.nextCalls != 1 {
-		t.Fatalf("source calls after recovery: Next=%d Close=%d, want 1/2 (iterator=%#v)", source.nextCalls, source.closeCalls, iterator)
+		t.Fatalf("source calls after recovery: Next=%d Close=%d, want 1/2 (iterator=%T)", source.nextCalls, source.closeCalls, iterator)
 	}
 	if err := iterator.Close(); err != nil {
-		t.Fatalf("terminal Close=%v, want idempotent success (iterator=%#v)", err, iterator)
+		t.Fatalf("terminal Close=%v, want idempotent success (iterator=%T)", err, iterator)
 	}
 	if source.closeCalls != 2 || source.nextCalls != 1 {
-		t.Fatalf("terminal Close replayed source work: Next=%d Close=%d (iterator=%#v)", source.nextCalls, source.closeCalls, iterator)
+		t.Fatalf("terminal Close replayed source work: Next=%d Close=%d (iterator=%T)", source.nextCalls, source.closeCalls, iterator)
 	}
 }
 
