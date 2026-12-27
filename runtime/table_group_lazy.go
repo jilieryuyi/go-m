@@ -2028,16 +2028,6 @@ func (it *localGroupStreamingIterator) Close() error {
 						completedChildDiagnostic = appendTableIteratorCloseError(
 							completedChildDiagnostic, priorStableCompletedDiagnostic,
 						)
-						// Only the child's attempt-local snapshot can be stale inside
-						// its completed-diagnostic channel. priorDiagnostic also
-						// includes this LocalGroup's handoff, which may contain a
-						// durable leaf Close error replayed by the composed child.
-						// Removing that whole handoff here would erase the stable leaf
-						// diagnostic precisely when a sibling reservation retry wins.
-						// Clear only the prior retry-attempt snapshot. The full prior
-						// handoff may also contain durable child Close history (Join
-						// caches that history independently of refund ownership).
-						it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPendingAttemptDiagnostic)
 						// Probe panics are synthetic retry-boundary diagnostics, not
 						// child Close history. They can be cached by an ancestor even
 						// though the child itself completed successfully on retry.
