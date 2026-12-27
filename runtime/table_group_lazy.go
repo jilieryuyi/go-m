@@ -1206,8 +1206,10 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 
 // recoveredReservationReleaseDiagnostic identifies a reservation failure
 // that has been repaired but remains useful to parent owners reconciling
-// cached Close history after detaching this child. It is not a current
-// Close-attempt failure and is never returned directly by Close().
+// cached Close history after detaching this child. Close may also replay its
+// stable classification after a failed caller-issued Close was later repaired;
+// Next-owned recovery remains parent-only unless an independent Equality
+// diagnostic requires the classification on direct Close.
 var errLocalGroupReservationReleaseRecovered = fmt.Errorf(
 	"%w: %w",
 	ErrTableRetainedResourceCleanup,
