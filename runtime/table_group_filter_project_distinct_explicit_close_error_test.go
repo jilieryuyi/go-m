@@ -526,6 +526,9 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 		t.Fatalf("source Next calls=%d, want 1", source.nextCalls)
 	}
 
+	// Preserve the full ownership chain before the first caller Close. The
+	// post-Close state alone cannot show which one-shot handoff was missing.
+	t.Logf("before first Close: iterator=%#v", iterator)
 	closeErr := iterator.Close()
 	if closeErr == nil || !strings.Contains(closeErr.Error(), "P10-2327 pipeline cleanup remains pending") {
 		t.Fatalf("first Close=%v, want pending cleanup failure (source Next=%d Close=%d iterator=%#v)", closeErr, source.nextCalls, source.closeCalls, iterator)
