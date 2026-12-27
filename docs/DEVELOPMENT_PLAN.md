@@ -6761,3 +6761,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] Continue tracing the stable leaf Close diagnostic through LocalGroup -> validator -> Distinct -> deferred -> validator -> Join across both refund attempts.
 - Status: Join runtime fix committed; not locally tested. Reverse-scratch and stable-leaf-diagnostic regressions remain open. No test pass claimed.
 - Progress: P10-3938 remains 7/8 (88%).
+
+
+### 2026-12-27 follow-up — FillUp source EOF budget boundary
+
+- [x] Read the exact `TestTableFillUpReverseScratchBudgetTransfersOnRetry` fixture and its source iterator. The fixture has one row and then returns EOF; it has no injected failure. Therefore `reads=1, closes=0` proves the 300-byte failure occurs before FillUp makes the EOF probe, not in reverse-row scratch allocation.
+- [x] Confirmed the source's owned-row token is exposed through `releaseOwnedTableIteratorRow`, which recursively releases the validator's published-row reservation and its transient schema index. FillUp currently creates a separate retained-row token first, then refunds the source token, then charges row-buffer capacity. This ordering can hit the limit while both owners briefly coexist.
+- [ ] Add an explicit published-row-token adoption/transfer protocol for FillUp. It must atomically transfer the source row charge into FillUp's reservation (and add any accounting delta) before clearing the source's ownership pointer; failed admission must leave the original token attached and the pending row retryable. Then reserve buffer capacity and probe EOF.
+- [ ] Do not shortcut by closing a potentially non-EOF source after one row, dropping its token before target admission, or weakening the 300-byte assertion.
+- Status: exact pre-EOF handoff point confirmed; no runtime edit made until token ownership can be transferred transactionally. No local test execution available; no test pass claimed.
