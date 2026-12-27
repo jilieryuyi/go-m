@@ -3156,6 +3156,36 @@ func (it *validatingTableIterator) tableIteratorCleanupPending() bool {
 	return childPending || childStateErr != nil || it.indexReservation != nil || it.pendingRowReservation != nil || it.publishedRowReservation != nil || it.returnedRowReservation != nil
 }
 
+// adoptPublishedRowReservation transfers the validator's published-row
+// token to a parent that is retaining the same row. The token is charged to
+// the destination context and expanded to at least requiredBytes before the
+// validator relinquishes its pointer. A rejected transfer leaves ownership
+// untouched, so the caller can retry without losing the published row.
+func (it *validatingTableIterator) adoptPublishedRowReservation(ctx *EvaluationContext, requiredBytes int64) (*retainedByteReservation, bool, error) {
+	if it == nil || it.publishedRowReservation == nil {
+		return nil, false, nil
+	}
+	token := it.publishedRowReservation
+	token.mu.Lock()
+	ownedBytes := token.bytes
+	token.mu.Unlock()
+	additional := int64(0)
+	if requiredBytes > ownedBytes {
+		additional = requiredBytes - ownedBytes
+	}
+	if err := token.TransferAndReserve(ctx, additional); err != nil {
+		return nil, false, err
+	}
+	// Iterators are single-consumer state machines. Keep the identity check as
+	// a defensive guard so a future concurrent owner cannot silently detach a
+	// replacement token.
+	if it.publishedRowReservation != token {
+		return nil, false, fmt.Errorf("published row reservation changed during adoption")
+	}
+	it.publishedRowReservation = nil
+	return token, true, nil
+}
+
 func (it *validatingTableIterator) releasePublishedRowReservation() error {
 	if it == nil {
 		return nil
