@@ -2508,10 +2508,17 @@ func (it *validatingTableIterator) Close() error {
 		var cleanupOnly joinCleanupOnlyError
 		var deferredCleanup tableIteratorDeferredCleanupError
 		nestedValidator := tableIteratorNestedValidatingChild(child.inner)
+		cleanupOnlyCause := error(nil)
+		if errors.As(child.pendingChildErr, &cleanupOnly) {
+			cleanupOnlyCause = cleanupOnly.err
+		}
+		cleanupDiagnostic := tableIteratorPendingCloseDiagnostic(child.inner)
+		hasNonCleanupCause := removeTableIteratorCloseCause(cleanupOnlyCause, cleanupDiagnostic) != nil
 		fusedCleanupOnlyEOF = (errors.As(child.pendingChildErr, &cleanupOnly) ||
 			errors.As(child.pendingChildErr, &deferredCleanup)) &&
 			child.skipChildCloseOnce &&
-			(nestedValidator == nil || nestedValidator.terminalErr == nil) &&
+			nestedValidator == nil &&
+			!hasNonCleanupCause &&
 			tableIteratorStableTerminalError(child.inner) == nil
 		if fusedCleanupOnlyEOF {
 			child.skipChildCloseOnce = false
@@ -2529,10 +2536,17 @@ func (it *validatingTableIterator) Close() error {
 		var cleanupOnly joinCleanupOnlyError
 		var deferredCleanup tableIteratorDeferredCleanupError
 		nestedValidator := tableIteratorNestedValidatingChild(child.inner)
+		cleanupOnlyCause := error(nil)
+		if errors.As(child.pendingChildErr, &cleanupOnly) {
+			cleanupOnlyCause = cleanupOnly.err
+		}
+		cleanupDiagnostic := tableIteratorPendingCloseDiagnostic(child.inner)
+		hasNonCleanupCause := removeTableIteratorCloseCause(cleanupOnlyCause, cleanupDiagnostic) != nil
 		fusedCleanupOnlyEOF = (errors.As(child.pendingChildErr, &cleanupOnly) ||
 			errors.As(child.pendingChildErr, &deferredCleanup)) &&
 			child.skipChildCloseOnce &&
-			(nestedValidator == nil || nestedValidator.terminalErr == nil) &&
+			nestedValidator == nil &&
+			!hasNonCleanupCause &&
 			tableIteratorStableTerminalError(child.inner) == nil
 		if fusedCleanupOnlyEOF {
 			child.skipChildCloseOnce = false
