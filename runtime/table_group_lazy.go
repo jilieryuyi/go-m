@@ -1860,7 +1860,13 @@ func (it *localGroupStreamingIterator) Close() error {
 					// is retained even when Close also replays a terminal read cause.
 					if cleanupAttemptErr != nil && priorPendingChildErr != nil {
 						priorRetryDiagnostic := priorPendingChildErr
-						if !childOwnsRetryHistoryAtClose {
+						if !childOwnsRetryHistoryAtClose &&
+							tableIteratorHasComposedCloseDiagnostics(it.inner) {
+							// A composed child owns its attempt/completed split, so
+							// remove only the attempt snapshot it did not promote.
+							// A direct leaf has no such history channel: if its
+							// completing Close also fails, the prior concrete error
+							// is independent history and must be retained.
 							priorRetryDiagnostic = removeTableIteratorRetryAttemptCause(
 								priorRetryDiagnostic, priorPendingAttemptDiagnostic,
 							)
