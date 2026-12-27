@@ -161,9 +161,15 @@ func TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation(t *testing.T
 			idCalls, payloadCalls, predicateCalls, source.nextCalls)
 	}
 
+	// Capture the live owner chain before EOF triggers nested Close calls.
+	// Post-EOF snapshots alone are insufficient: completed wrappers detach
+	// their children, hiding the reservation owner that failed to refund.
+	eofOwnersBefore := p10802JoinDistinctReservationOwners(iterator)
+	eofTokensBefore := p10802JoinDistinctReservationSnapshotBalances(p10802JoinDistinctReservationSnapshots(iterator))
 	eofContext := NewEvaluationContext()
 	if _, ok, err := iterator.Next(eofContext); err != nil || ok {
-		t.Fatalf("EOF: ok=%t err=%v, want clean EOF", ok, err)
+		t.Fatalf("EOF: ok=%t err=%v, want clean EOF; pre-EOF owners=%s; pre-EOF tokens=%s",
+			ok, err, eofOwnersBefore, eofTokensBefore)
 	}
 	if idCalls != 2 || payloadCalls != 4 || predicateCalls != 2 {
 		t.Fatalf("after duplicate suppression id=%d payload=%d predicate=%d, want 2,4,2",
@@ -176,7 +182,9 @@ func TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation(t *testing.T
 		t.Fatalf("second context retained %d bytes after EOF, want 0", got)
 	}
 	if got := eofContext.BytesConsumed(); got != 0 {
-		t.Fatalf("EOF context retained %d iterator bytes after terminal cleanup, want 0; owners=%s; tokens=%s", got, p10802JoinDistinctReservationOwners(iterator), p10802JoinDistinctReservationSnapshotBalances(p10802JoinDistinctReservationSnapshots(iterator)))
+		t.Fatalf("EOF context retained %d iterator bytes after terminal cleanup, want 0; pre-EOF owners=%s; pre-EOF tokens=%s; post-EOF owners=%s; post-EOF tokens=%s",
+			got, eofOwnersBefore, eofTokensBefore, p10802JoinDistinctReservationOwners(iterator),
+			p10802JoinDistinctReservationSnapshotBalances(p10802JoinDistinctReservationSnapshots(iterator)))
 	}
 	if source.nextCalls != 3 || source.closeCalls != 1 {
 		t.Fatalf("source calls/closes=%d/%d, want 3/1", source.nextCalls, source.closeCalls)
