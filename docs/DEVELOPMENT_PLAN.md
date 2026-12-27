@@ -6611,3 +6611,11 @@ P10-3888 one-shot reporting refinement:
 - [x] When a validating iterator has already reported its terminal Next cause, retire that cause from the post-retry Close result only when it is the entire diagnostic; preserve any independent completed Close causes in mixed aggregates.
 - [ ] Verify the ToRecords cleanup retry and Group/Filter/Project/Distinct source-Next failure retry on the exact current HEAD, plus Join/Distinct/Group stable leaf diagnostics and fused plan shape.
 - P10-3938 remains 7/8 (88%); final validation remains open.
+
+
+## 2026-12-27 — P10-3938 continuation: distinguish fused Project from SelectColumns
+
+- [x] Correct the logical plan label at the projection boundary: standalone lazy column selection (including selection over Rename) remains `SelectColumns`; projection fused across a Filter is represented as `Project`. Explicit `planOperation` continues to take precedence for eager/public wrappers.
+- [ ] Verify `TestTablePlanProjectionDetailsUseLogicalOutputNames`, `TestTablePlanExplicitOperationOverridesLazyProjection`, `TestTableIterateWithStatsCapturesOperatorCounters`, and `TestFilterProjectDistinctFusesAndUsesSourcePredicateShape` on the exact current HEAD.
+- [ ] Continue full runtime resource-cleanup regression suite and complete repository test run; final validation remains open.
+- P10-3938 remains 7/8 (88%).
