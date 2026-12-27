@@ -1,3 +1,9 @@
+## 2026-12-27 — P10-3871 follow-up: Clarify completed-group refund history ownership
+
+- Audited the provenance bit against the final-row retry regression: successful reservation recovery must leave direct Close successful and closed Next at clean EOF. The original completed-group failure is moved to `reservationReleaseHistoryErr` and remains visible only through parent diagnostic hooks.
+- Updated the field comment to state that contract explicitly. The P10-3871 plan text claiming the original error remains visible to closed-Next/direct Close callers is superseded; the Equality-specific exception remains separately guarded by `completedEqualityCloseDiagnostic`.
+- No runtime behavior or test assertions changed. Local validation remains pending on current main.
+
 ## 2026-12-27 — P10-3866 follow-up: Scope recovered refund classification to Equality provenance
 
 - The latest local run still failed the three reservation-recovery regressions. The token release itself succeeded (the streaming test observer recorded a 40-byte refund from 40 to 0 with no Release error), but Close appended the recovered marker.
