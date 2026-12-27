@@ -2112,18 +2112,9 @@ func (it *streamJoinIterator) Close() error {
 	// build state. Preserve it across every Close attempt, including cleanup
 	// failures surfaced by the next demand after the final row was published.
 	committedRightTailIndex := it.rightTailIndex
-	// Snapshot only the retryable child handoff before Close mutates nested
-	// wrappers. Completed child diagnostics are durable history, not part of
-	// this attempt: including them here would subtract a pre-existing completed
-	// Close diagnostic from completedChildDiagnostic below before Join has
-	// necessarily retained it. The attempt-only view still captures pending
-	// child errors and cleanup-state probe failures that must be retired when
-	// this retry finally detaches the child.
-	// Preserve the exact handoff published by the previous Join Close,
-	// including synthetic cleanup-state probe errors created at this owner
-	// boundary. The descendant's attempt-only snapshot intentionally omits
-	// probe panics, so it cannot by itself retire the full cached handoff.
-	priorLeftPendingChildErr := it.pendingChildErr
+	// Snapshot only retryable child-attempt state before Close mutates
+	// nested wrappers. The child's completed channel is independent history
+	// and must survive a sibling reservation-refund retry.
 	priorLeftPendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.left)
 	// Completed diagnostics must be snapshotted before this attempt. A child
 	// that remains pending can expose its in-flight Close failure through its
