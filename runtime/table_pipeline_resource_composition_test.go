@@ -726,6 +726,11 @@ func p10802CompositionReservationOwners(iterator TableRowIterator) string {
 			if it.workingSet != nil { add(label+".workingSet", it.workingSet.reservation) }
 			add(label+".pendingResult", it.pendingResultReservation)
 			visit(label+".inner", it.inner)
+		case *sliceTableIterator:
+			// Materialized slice iterators retain only a reference to the
+			// owning table's rows. They do not own EvaluationContext budget
+			// reservations, so classify this known leaf explicitly rather
+			// than reporting it as an opaque/untracked adapter.
 		default:
 			// Keep opaque adapters visible in the owner trace. An empty owner
 			// list must not imply that every iterator in the chain was visited.
