@@ -2124,9 +2124,10 @@ func (it *streamJoinIterator) Close() error {
 	// boundary. The descendant's attempt-only snapshot intentionally omits
 	// probe panics, so it cannot by itself retire the full cached handoff.
 	priorLeftPendingChildErr := it.pendingChildErr
+	priorLeftPendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.left)
 	priorLeftPendingDiagnostic := joinTableIteratorCloseErrors(
 		priorLeftPendingChildErr,
-		tableIteratorPendingCloseAttemptDiagnostic(it.left),
+		priorLeftPendingAttemptDiagnostic,
 	)
 	if !it.closed {
 		it.closed = true
@@ -2196,8 +2197,8 @@ func (it *streamJoinIterator) Close() error {
 		// The first pending attempt may already have been copied into Join's
 		// own durable cache while the child was still attached. Retire that
 		// exact handoff before recording the completing retry's diagnostics.
-		it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorLeftPendingChildErr)
-		it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorLeftPendingDiagnostic)
+		it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorLeftPendingAttemptDiagnostic)
+		it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorLeftPendingAttemptDiagnostic)
 		// The child can still be pending after Close returns an error or its
 		// cleanup-state probe panics. Its completed-diagnostic view may include
 		// a cached copy of that in-flight attempt through a nested wrapper.
