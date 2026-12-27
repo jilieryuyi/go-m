@@ -165,7 +165,7 @@ func valueMatchesTypeAtDepth(value Value, expected semantic.Type, context *Evalu
 // know the value came from a boundary which normalizes omission can answer it.
 type optionalNullAbsence func(name string) bool
 
-func valueMatchesTypeAtDepthWithAbsence(value Value, expected semantic.Type, context *EvaluationContext, depth int, checkCancellation bool, absent optionalNullAbsence) (bool, error) {
+func valueMatchesTypeAtDepthWithAbsence(value Value, expected semantic.Type, context *EvaluationContext, depth int, checkCancellation bool, absent optionalNullAbsence) (matches bool, resultErr error) {
 	if depth > maxValueTypeCheckDepth {
 		return false, ErrValueTypeCheckDepthLimit
 	}
@@ -272,9 +272,15 @@ func valueMatchesTypeAtDepthWithAbsence(value Value, expected semantic.Type, con
 		if err != nil {
 			return false, err
 		}
-		if err := consumeValueTypeBytes(context, scratchBytes, checkCancellation); err != nil {
+		scratchReservation := newRetainedByteReservation(context)
+		if err := scratchReservation.Reserve(scratchBytes); err != nil {
 			return false, fmt.Errorf("record type-check scratch: %w", err)
 		}
+		defer func() {
+			if releaseErr := scratchReservation.Release(); releaseErr != nil {
+				resultErr = errors.Join(resultErr, fmt.Errorf("record type-check scratch release: %w", releaseErr))
+			}
+		}()
 		actualNames := make(map[string]struct{}, actualCount)
 		if recordValue.lazyFields != nil {
 			for _, field := range recordValue.lazyFields {
@@ -451,9 +457,15 @@ func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, contex
 	if err != nil {
 		return false, err
 	}
-	if err := consumeValueTypeBytes(context, scratchBytes, checkCancellation); err != nil {
+	scratchReservation := newRetainedByteReservation(context)
+	if err := scratchReservation.Reserve(scratchBytes); err != nil {
 		return false, fmt.Errorf("table type-check schema maps: %w", err)
 	}
+	defer func() {
+		if releaseErr := scratchReservation.Release(); releaseErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("table type-check schema maps release: %w", releaseErr))
+		}
+	}()
 	seenFields := make(map[string]struct{}, len(expectedRow.Fields))
 	for _, field := range expectedRow.Fields {
 		if err := checkValueTypeContext(context, checkCancellation); err != nil {
