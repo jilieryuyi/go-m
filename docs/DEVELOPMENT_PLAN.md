@@ -15126,3 +15126,13 @@ P10-3888 one-shot reporting refinement:
 - **Commits:** production `16f7c6b3a7c11d6749439b38b141019d19fc7f0f`; regression `5a9999a0b4084b417b0b784b4853b1515d7c4d8e`.
 - [ ] **P10-39444 / Validate nested Close publication boundary.** Run the focused EOF regression and the three reported NestedJoin/NestedTableList failures on the latest main. If the same state recurs, capture whether the row is published during `Close` or during a later cleanup retry and trace that exact owner transition.
 - **Validation:** No local Go test or gofmt execution is available in this GitHub editing session. CI ignored; no passing-test claim.
+
+
+### 2026-12-28 follow-up — preserve completed Close history across retries
+
+- [x] Latest local run reports 231 failures and exposes two distinct lifecycle regressions: TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures loses the stable leaf Close error after a reservation refund retry; TestExpandTableColumnDoesNotDuplicateNestedCloseFailure wraps the same nested Close cause twice when finish() merges the operation error with Close() diagnostics.
+- [x] In expandTableColumnIterator.finish, subtract the already-reported operation cause from the later cleanup aggregate before joining. Independent outer iterator, working-set, and reservation cleanup errors remain observable.
+- [x] In localGroupStreamingIterator.Close, snapshot the child's completed Close diagnostic into completedChildCloseErr at Close entry. This snapshot is separate from the pending retry-attempt channel and survives child detachment/refund recovery.
+- [ ] P10-39445 / Verify both lifecycle corrections. Run the two failing tests individually with -count=1, then the focused runtime suite. If the Join retry still returns nil, capture the post-first-Close and pre-retry values of completedChildCloseErr, closeErr, pendingChildErr, and tableIteratorCompletedCloseDiagnostic(it.inner) to identify which owner drops the leaf cause.
+- Commits: ExpandTable duplicate-cause correction 7ba86246cc6ac26c135f140be9cb3888d9bc3ad4; LocalGroup completed-history snapshot b3423a2574ed464005df74db373848a9aa523da4.
+- Validation: No local Go test or gofmt execution in this GitHub editing session. The supplied 231-failure report is the user's local result; no passing-test claim. CI ignored.
