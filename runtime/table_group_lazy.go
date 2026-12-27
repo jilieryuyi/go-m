@@ -717,6 +717,7 @@ type localGroupStreamingIterator struct {
 	// also contain unrelated source/transfer history and must not cause a
 	// recovered reservation failure to leak into a successful Close retry.
 	completedEqualityCloseDiagnostic bool
+	completedEqualityCloseErr error
 	terminalErr error
 	// Reservation cleanup failures are retryable and must not become permanent
 	// terminal Next diagnostics after the retained token has been refunded.
@@ -1555,9 +1556,15 @@ func (it *localGroupStreamingIterator) Close() error {
 	priorCompletedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.inner)
 	if it.candidateEquality != nil {
 		equalityCleanupErr = it.candidateEquality.Close()
-		// Equality can complete one nested cursor with a durable diagnostic
-		// while retaining a different cursor for retry. Capture that completed
-		// diagnostic before deciding whether the Equality state stays attached.
+		// Preserve completed Equality diagnostics independently from a sibling
+		// cursor's retryable cleanup handoff. The latter is attempt-local and
+		// may be retired when the sibling succeeds on a later Close.
+		it.completedEqualityCloseErr = appendTableIteratorCloseError(
+			it.completedEqualityCloseErr, it.candidateEquality.cleanupErr,
+		)
+		it.completedEqualityCloseErr = appendTableIteratorCloseError(
+			it.completedEqualityCloseErr, it.candidateEquality.terminalErr,
+		)
 		if !it.candidateEquality.hasPendingCleanup() {
 			// Completed nested iterator diagnostics survive alongside sibling
 			// retryable cleanup. Close() returns only the current attempt error,
@@ -1566,6 +1573,9 @@ func (it *localGroupStreamingIterator) Close() error {
 			it.candidateEquality = nil
 			if completedEqualityErr != nil {
 				it.completedEqualityCloseDiagnostic = true
+				it.completedEqualityCloseErr = appendTableIteratorCloseError(
+					it.completedEqualityCloseErr, completedEqualityErr,
+				)
 			}
 			it.closeErr = appendTableIteratorCloseError(it.closeErr, completedEqualityErr)
 			equalityCleanupErr = nil
@@ -2094,6 +2104,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	}
 	return joinTableIteratorCloseErrors(
 		recoveredDirectCloseErr,
+		it.completedEqualityCloseErr,
 		removeTableIteratorCloseCause(it.terminalReservationErr, recoveredReservationErr),
 		removeTableIteratorCloseCause(it.closeErr, recoveredReservationErr),
 		removeTableIteratorCloseCause(equalityCleanupErr, recoveredReservationErr),
