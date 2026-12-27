@@ -3758,13 +3758,17 @@ func (it *validatingTableIterator) Close() error {
 	// subtracting that whole value later would also erase the independent
 	// leaf Close failure that explicit Close must continue to report.
 	stableTerminalCauseAtCloseStart := tableIteratorStableTerminalError(it.inner)
+	cleanupPendingAtCloseStart, cleanupStateErrAtCloseStart := tableIteratorCleanupPendingSafely(it.inner)
 	localGroupCloseHistoryMustReplay := it.localGroupCloseHistoryMustReplay ||
-		// A completed LocalGroup snapshot is replayable after EOF, where there
-		// is no operation failure already published by Next. When Next failed
-		// while source cleanup was pending, that read cause has already crossed
-		// the public boundary; the first explicit Close must publish only the
-		// independent cleanup handoff, not replay the read+Close aggregate.
-		(localGroupNextHandoff && priorCompletedChildDiagnostic != nil && stableTerminalCauseAtCloseStart == nil)
+		// Only a fully completed LocalGroup Close snapshot is replayable after
+		// EOF. A descendant can cache a diagnostic from an attempted Close while
+		// cleanup remains pending; that is a retry handoff, not completed history.
+		// In particular, a source-read failure followed by failed cleanup must
+		// not be reclassified as replayable merely because a wrapper cached the
+		// failed attempt in its completed-diagnostic slot.
+		(localGroupNextHandoff && priorCompletedChildDiagnostic != nil &&
+			stableTerminalCauseAtCloseStart == nil && !cleanupPendingAtCloseStart &&
+			cleanupStateErrAtCloseStart == nil)
 	if localGroupCloseHistoryMustReplay {
 		it.localGroupCloseHistoryMustReplay = true
 	}
