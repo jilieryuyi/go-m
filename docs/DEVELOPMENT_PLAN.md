@@ -2088,3 +2088,13 @@ P10-3888 one-shot reporting refinement:
 - Progress: 2/5 checkpoints (40%); exact-main source/test inspection complete; local reproduction and validation pending. No test pass claimed.
 - Code baseline: 4cd59304ab04290e7be8c2ef18dc8a278bc63586; current main head after the three documentation-only commits is b7b3308b792cfb499ea39473aabff89791ee59a2.
 - Static control-flow audit: clearActiveGroup sets completed-group provenance on failed partial refund; successful Close recovery moves that original diagnostic into reservationReleaseHistoryErr and sets reservationGroupCompletionHistoryRequired; closed Next joins current and historical refund channels; source-coupled recovery snapshots the prior source/history state and pending-child diagnostic before retry cleanup. These paths appear to satisfy the three reported assertions on current main, but this is not runtime verification.
+
+
+### P10-3896 — Separate observed refund diagnostics from recovered history (2026-12-27)
+
+- [x] Inspect the three newly reported refund-recovery failures and their colocated test setups.
+- [x] Trace the direct-Close retry, closed-Next cache, and completed-group provenance paths in current main.
+- [ ] Establish the exact publication boundary for each refund diagnostic: failed Next, failed explicit Close, closed Next snapshot, or parent-only recovery hook.
+- [ ] Reconcile the existing assertions that distinguish completed-group history from active-group refund cleanup without weakening either contract; add/update tests only in the existing LocalGroup test files.
+- [ ] Run focused refund recovery tests, adjacent lifecycle tests, gofmt, `go test ./runtime`, and full local `go test ./... -json -timeout=300s`. Ignore CI.
+- Progress: 2/5 checkpoints (40%); static trace complete, publication-boundary reproduction and fix pending. No test pass claimed.
