@@ -760,7 +760,7 @@ type cancelingGroupAccumulator struct {
 }
 func (a *cancelingGroupAccumulator) Add(Value, *EvaluationContext) error {
 	a.addCalls++
-	if !a.cancelInResult { a.cancel() }
+	if !a.cancelInResult && !a.cancelInClose { a.cancel() }
 	return nil
 }
 func (a *cancelingGroupAccumulator) Result(*EvaluationContext) (Value, error) {
