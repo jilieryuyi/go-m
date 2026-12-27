@@ -1923,6 +1923,17 @@ func (it *localGroupStreamingIterator) Close() error {
 				childDiagnostic = removeTableIteratorCleanupStateProbeError(childDiagnostic)
 				it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPendingAttemptDiagnostic)
 				it.closeErr = removeTableIteratorCleanupStateProbeError(it.closeErr)
+				// The Next-owned attempt may already have been copied into the
+				// LocalGroup completed-child cache while the descendant still
+				// retained ownership. Once this retry proves cleanup complete,
+				// retire that exact attempt from the durable cache as well; keep
+				// the independent stable operation/Close causes.
+				it.completedChildCloseErr = removeTableIteratorRetryAttemptCause(
+					it.completedChildCloseErr, priorPendingAttemptDiagnostic,
+				)
+				it.completedChildCloseErr = removeTableIteratorCleanupStateProbeError(
+					it.completedChildCloseErr,
+				)
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, childDiagnostic)
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, removeTableIteratorCloseCause(it.terminalErr, tableIteratorStableTerminalError(it.inner)))
 				it.inner = nil
