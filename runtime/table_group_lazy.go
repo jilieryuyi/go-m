@@ -1718,10 +1718,13 @@ func (it *localGroupStreamingIterator) Close() error {
 						it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
 						it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
 					} else {
-						// A direct leaf has no internal history cache. Its prior
-						// pending Close result is attempt-local and is cleared when
-						// ownership completes; only the completing attempt's
-						// diagnostic becomes durable.
+						// A direct leaf has no internal history cache. If the
+						// completing retry also fails, retain both the earlier
+						// published failure and this final diagnostic. A clean
+						// retry resolves the earlier attempt without replaying it.
+						if completedAttemptErr != nil {
+							it.closeErr = appendTableIteratorCloseError(it.closeErr, priorDiagnostic)
+						}
 						it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
 					}
 					// The prior handoff describes an attempt that explicitly left
