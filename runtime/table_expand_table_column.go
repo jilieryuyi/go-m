@@ -197,7 +197,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 					}
 					continue
 
-				}
+			}
 			nestedRow := it.pendingNestedRow
 			// This row's detached field vectors and replacement record are
 			// ephemeral: Materialize separately accounts the retained output row.
