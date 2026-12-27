@@ -5494,3 +5494,15 @@ P10-3888 one-shot reporting refinement:
 - P10-3938 remains 7/8 (88%) until execution-based acceptance. This patch is a source-level diagnostic-channel correction only.
 - Implementation commit: `f9a692f5b19fc4abcb6eb679e16d4bb06fd1f838` (plus helper introduction `e016ff5d94b078d771652fac4b6ad676b1a25ba7`).
 - Validation: GitHub source inspection only; no Go test or gofmt execution available in this turn.
+
+
+## 2026-12-27 — P10-3938: distinguish owner history from attempt snapshots
+
+- [x] Corrected the attempt-only diagnostic traversal to subtract the current iterator's own completed `closeErr` history as well as completed descendant history. Previously Join could cache a stable leaf Close diagnostic in its own `closeErr`, while `pendingChildErr` replayed that same diagnostic during an independent refund retry; the parent then misclassified it as retryable and removed it on refund recovery.
+- [x] LocalGroup now reconciles its cached parent error against the descendant attempt-only snapshot, not the full prior handoff. This avoids deleting durable child Close history already cached by Join.
+- [x] GroupLazy is treated as the authority for its own completed retry history: when its child explicitly remained pending after the first concrete failure and the completing retry returns another concrete diagnostic, preserve both. Do not subtract the first failure from GroupLazy's completed channel at the LocalGroup boundary.
+- [x] Remove the synthetic cleanup-state probe panic from the LocalGroup's durable cache when the child ownership retry completes. It is an observation failure at the parent boundary, not a completed leaf Close diagnostic.
+- [ ] Re-run `TestGroupCloseRetainsEarlierDiagnosticWhenRetryCompletesWithError/local_streaming_with_GroupLazy_child`, `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`, and `TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures`. Also re-run `TestValidatingIteratorClosePreservesIndependentRowReleaseErrors` and adjacent Close retry tests.
+- [ ] Run gofmt and focused/runtime/full tests, race, and vet on the exact HEAD when local Go execution is available. CI ignored; no pass claimed.
+- P10-3938 remains 7/8 (88%) until execution-based acceptance. Validation in this turn is source inspection and GitHub commits only.
+- Implementation commits: `dc00e9207cc4adcb2111d292479c006733d72c5c`, `8aa439a065029cb7b1df6141a46c20fad4d9a3da`, `3746dd69966c92318cc8ce8bf9856c39e1e96df5`.
