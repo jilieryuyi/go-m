@@ -340,20 +340,32 @@ func TestTableFillUpReverseScratchBudgetTransfersOnRetry(t *testing.T) {
 		t.Fatalf("small-context Next = (ok=%v, err=%v), want reverse scratch budget failure", ok, err)
 	}
 	if sourceIterator.index != 1 || sourceIterator.nextCalls != 2 || sourceIterator.closeCalls != 1 {
-		if root, ok := iterator.(*validatingTableIterator); ok {
-			if fillUp, ok := root.inner.(*fillUpTableIterator); ok {
-				t.Logf("FillUp checkpoint after budget failure: initialized=%t sourceDone=%t source=%T pendingRow=%t pendingReserved=%t reservationPresent=%t rows=%d capacity=%d rowsCapacityBytes=%d nextReverse=%d",
-					fillUp.initialized, fillUp.sourceDone, fillUp.sourceIterator,
-					fillUp.hasPendingRow, fillUp.pendingRowReserved, fillUp.reservation != nil,
-					len(fillUp.rows), cap(fillUp.rows), fillUp.rowsCapacityBytes, fillUp.nextReverse)
-				if sourceValidator, ok := fillUp.sourceIterator.(*validatingTableIterator); ok {
-					t.Logf("FillUp source validator after budget failure: closed=%t pendingRow=%t normalized=%t indexToken=%t publishedRowToken=%t inner=%T",
-						sourceValidator.closed, sourceValidator.hasPendingRow, sourceValidator.pendingRowNormalized,
-						sourceValidator.indexReservation != nil, sourceValidator.publishedRowReservation != nil,
-						sourceValidator.inner)
-				}
+		var dump func(TableRowIterator, int)
+		dump = func(current TableRowIterator, depth int) {
+			if current == nil || depth > 12 { return }
+			t.Logf("FillUp budget iterator[%d]: type=%T", depth, current)
+			switch current := current.(type) {
+			case *validatingTableIterator:
+				t.Logf("  validator closed=%t pending=%t normalized=%t indexToken=%t publishedToken=%t pendingToken=%t terminal=%v close=%v childPending=%v",
+					current.closed, current.hasPendingRow, current.pendingRowNormalized,
+					current.indexReservation != nil, current.publishedRowReservation != nil,
+					current.pendingRowReservation != nil, current.terminalErr, current.closeErr, current.pendingChildErr)
+				dump(current.inner, depth+1)
+			case *deferredTableIterator:
+				dump(current.inner, depth+1)
+			case *fillUpTableIterator:
+				t.Logf("  FillUp initialized=%t sourceDone=%t source=%T pendingRow=%t pendingReserved=%t reservation=%t rows=%d capacity=%d capacityBytes=%d reverse=%d terminal=%v close=%v",
+					current.initialized, current.sourceDone, current.sourceIterator, current.hasPendingRow,
+					current.pendingRowReserved, current.reservation != nil, len(current.rows), cap(current.rows),
+					current.rowsCapacityBytes, current.nextReverse, current.terminalErr, current.closeErr)
+				dump(current.sourceIterator, depth+1)
+			case *conditionTableIterator:
+				dump(current.inner, depth+1)
+			case *tableViewIterator:
+				dump(current.inner, depth+1)
 			}
 		}
+		dump(iterator, 0)
 		t.Fatalf("source after reverse budget failure: rows=%d Next calls=%d Close calls=%d, want 1/2/1 (one row plus EOF probe)", sourceIterator.index, sourceIterator.nextCalls, sourceIterator.closeCalls)
 	}
 	large := NewEvaluationContextWithLimits(nil, 10, 1024)
