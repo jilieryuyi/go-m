@@ -2229,31 +2229,46 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 	}
 	// A fused Group -> Filter -> Project -> Distinct iterator can expose only
 	// a synthetic cleanup-only result through its immediate Next call while
-	// the semantic LocalGroup still owns the original source-read failure.
-	// Resolve that operation cause before classifying the result as cleanup-only;
-	// otherwise finish returns the deferred-cleanup marker and silently drops
-	// the source error even though the LocalGroup retained it.
-	if stableOperationAtFinish == nil {
-		if group, ok := tableIteratorLocalGroupFromDeferredPipeline(it.inner); ok {
+	// the semantic LocalGroup still owns the original source-read failure and
+	// its independent Close diagnostic. Resolve both channels before
+	// classifying the result as cleanup-only. The operation channel may already
+	// be available from a transparent child, so cleanup collection must not be
+	// nested under the "operation cause is missing" fallback.
+	var semanticCleanupAtFinish error
+	if group, ok := tableIteratorLocalGroupFromDeferredPipeline(it.inner); ok {
+		if stableOperationAtFinish == nil {
 			stableOperationAtFinish = tableIteratorStableTerminalError(group.inner)
-			if stableOperationAtFinish == nil {
-				stableOperationAtFinish = group.terminalErr
-				groupCleanupErr := joinTableIteratorCloseErrors(
-					group.closeErr,
-					group.completedChildCloseErr,
-					group.completedEqualityCloseErr,
-					group.pendingChildErr,
-					tableIteratorPendingCloseDiagnostic(group.inner),
-				)
-				stableOperationAtFinish = removeTableIteratorCloseCause(stableOperationAtFinish, groupCleanupErr)
-			}
+		}
+		groupCleanupErr := joinTableIteratorCloseErrors(
+			group.closeErr,
+			group.completedChildCloseErr,
+			group.completedEqualityCloseErr,
+			group.pendingChildErr,
+			tableIteratorPendingCloseDiagnostic(group.inner),
+		)
+		if stableOperationAtFinish == nil {
+			stableOperationAtFinish = group.terminalErr
+		}
+		// LocalGroup.terminalErr may be a joined operation+Close result.
+		// Keep the operation cause out of the cleanup channel, but retain
+		// the concrete Close diagnostic even when a transparent child already
+		// supplied the stable operation cause above.
+		semanticCleanupAtFinish = removeTableIteratorCloseCause(
+			groupCleanupErr, stableOperationAtFinish,
+		)
+		if stableOperationAtFinish == nil {
+			stableOperationAtFinish = removeTableIteratorCloseCause(
+				group.terminalErr, groupCleanupErr,
+			)
 		}
 	}
 	if cleanupOnly && stableOperationAtFinish != nil {
-		// Preserve both independent channels on the public Next result. The
-		// cleanup-only marker remains available to Close/retry bookkeeping,
-		// while the semantic source failure is no longer lost at this wrapper.
+		// Preserve the semantic operation and concrete cleanup channels on
+		// the public Next result. The cleanup-only marker remains available
+		// to Close/retry bookkeeping, while neither diagnostic is lost behind
+		// the fused iterator's generic retained-resource marker.
 		err = appendTableIteratorCloseError(err, stableOperationAtFinish)
+		err = appendTableIteratorCloseError(err, semanticCleanupAtFinish)
 		cleanupOnly = false
 	}
 	if completedCloseAtFinish != nil &&
