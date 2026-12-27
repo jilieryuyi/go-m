@@ -1843,3 +1843,13 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - [ ] **Production behavior / execution pending.** This is targeted regression coverage, not a claim that a propagation defect is fixed. The current GitHub-only environment cannot run Go tests or gofmt; inspect/execute the focused test on the exact main HEAD before making a production change.
 - **Progress:** completed/pending retry-channel classification committed; clean-retry completed leaf-history preservation committed; mixed-error helper regression expanded; Filter → LocalGroup propagation integration coverage added (unexecuted); StreamJoin initialization identity follow-up pending; focused and full Go verification pending. CI ignored.
 - **Current main at this update:** `b356ac10b1a0a6ae64561388189e2b7fce257c53`.
+
+
+## 2026-12-28 — P10-3968: LocalGroup pending-handoff attempt classification
+
+- [x] **P10-3968 / Root-cause fix from latest 253-failure report.** The failing assertion was on the root pending-attempt snapshot, not the completed-history channel. Static trace narrowed the leak to the `localGroupStreamingIterator` branch of `tableIteratorPendingCloseAttemptDiagnostic`: it filtered `pendingChildErr` against completed history but appended `pendingCloseHandoffErr` verbatim. That handoff is the full parent-published aggregate and can contain both the completed leaf Source Close error and independent refund failures. Therefore `P10-801` remained reachable from the attempt-only accessor even though the sibling `pendingChildErr` path was reconciled.
+- Filtered `pendingCloseHandoffErr` through `tableIteratorPendingAttemptExcludingDiagnostic` against the LocalGroup's completed diagnostic snapshot. This removes completed leaf causes while retaining independent refund branches.
+- [x] Added `TestLocalGroupPendingCloseAttemptExcludesCompletedHandoffCause` to the existing `runtime/table_iterator_test.go`, asserting that a contextual mixed handoff excludes the completed Source Close cause and retains the pending refund.
+- **Verification pending:** the user-provided 253-failure output predates this fix. GitHub source edits only; Go tests and gofmt have not run in this environment. CI ignored.
+- **Progress:** pending-attempt helper classification fix committed; clean-retry history preservation committed; LocalGroup handoff leak fix committed; direct helper regression committed; Filter → LocalGroup integration test committed but unexecuted; StreamJoin initialization identity follow-up pending; focused/full suite unverified.
+- **Current main at this update:** `7ca6190972b66383a4ed4a7bdd5dc6bac1cc97fe`.
