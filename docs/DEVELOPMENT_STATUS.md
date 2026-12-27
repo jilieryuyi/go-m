@@ -1008,3 +1008,11 @@ P10-3888 retry-reporting refinement: source-coupled refund history must be repor
 - The latest local report (260 failures) says reservationSourceCloseHistoryRequired=false while expecting the source-coupled refund history. That state is inconsistent with the current-main branch condition when both the refund failure and attached source owner survive the same Close attempt. The exact local checkout SHA and assertion ordering must be reconciled before changing production state transitions.
 - Reused the existing runtime/table_group_local_key_equality_retry_test.go cases; no new test file and no assertion weakening. No production code changed in this audit.
 - P10-3889: 1/4 (25%); exact-main static audit complete, synchronized local reproduction and follow-up implementation pending. Local gofmt/Go tests not run through the GitHub editing integration. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3890: Prevent duplicate final-group refunds and reconcile LocalGroup history
+
+- The supplied final-row and explicit-Close failures exposed a duplicate retry: clearActiveGroup attempted the final reservation refund, then the same Next-owned Close immediately retried the same token. Close now leaves that token attached for the next caller-issued Close when the current Next already attempted the completed-group refund.
+- Reconciled the three direct-Close diagnostic contracts: completed Equality diagnostics retain their paired source-coupled refund history across idempotent Close; a refund recovered while Source remains pending is reported on that retry; when Source completes in the same retry without a completed Equality diagnostic, the recovered refund remains parent-facing and does not turn successful cleanup into a direct Close error.
+- Extended the existing final-row lifecycle test to assert exactly one failed refund attempt in the Next boundary. No new test files.
+- P10-3890: 4/5 (80%). Remote static review only; gofmt and local Go tests remain pending. CI ignored; no test pass claimed.

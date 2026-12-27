@@ -5106,3 +5106,11 @@ P10-3888 test refinement: strengthened the new refund recovery regression to ass
 - Latest supplied local report: 260 failures. The reported missing source-history flag conflicts with the current-main ownership gate for the state asserted by the existing regression. The next required evidence is the exact local HEAD and focused test output from that checkout; no speculative production change was made.
 - Tests remain consolidated in runtime/table_group_local_key_equality_retry_test.go; no new test file.
 - P10-3889: 1/4 (25%). Local gofmt and Go tests were not executable through the GitHub editing integration. CI ignored; no passing result claimed.
+
+
+## 2026-12-27 — P10-3890: LocalGroup same-boundary refund retry and diagnostic retention
+
+- Fixed duplicate final-group reservation Release attempts: when clearActiveGroup already failed the final refund during Next, the same Next-owned Close now publishes the failure and retains the token for the next explicit Close instead of immediately repeating Release.
+- Aligned source-coupled refund diagnostics with ownership completion: preserve paired history with a completed Equality diagnostic; report recovered history while Source remains pending; suppress direct replay when Source completes in the same retry and no completed Equality diagnostic requires the paired history.
+- Added a one-attempt assertion to the existing runtime/table_group_lazy_lifecycle_followup_test.go final-row regression. No new files; no production behavior was weakened by deleting assertions.
+- P10-3890: 4/5 (80%). Go formatting and local tests not run through GitHub integration; CI ignored; no pass claimed.

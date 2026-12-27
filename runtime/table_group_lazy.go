@@ -1406,7 +1406,11 @@ func (it *localGroupStreamingIterator) Close() error {
 	// child's terminal Close diagnostic. Keep the checkpoint while the child
 	// remains attached, and clear it only when child cleanup is complete.
 	var reservationCleanupErr error
-	if it.retainedReservation != nil {
+	// clearActiveGroup may already have attempted the final-group refund in
+	// this same Next call. Do not immediately retry that failed token from the
+	// Next-owned Close boundary; publish the failure and leave the token for
+	// the caller's next explicit Close attempt.
+	if it.retainedReservation != nil && !(wasCloseCallFromNext && it.terminalReservationErrFromGroupCompletion) {
 		if err := it.retainedReservation.Release(); err == nil {
 			reservationRecoveredThisAttempt = true
 			// A refund failure recorded while publishing a completed group is
@@ -1551,7 +1555,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	// the source still owns unfinished cleanup. Once this attempt detaches the
 	// source, keep the durable history for parent cache reconciliation but do
 	// not replay it on later idempotent Close calls.
-	if it.inner == nil {
+	if it.inner == nil && !it.completedEqualityCloseDiagnostic {
 		it.reservationSourceCloseHistoryRequired = false
 	}
 	it.pendingChildErr = childCleanupErr
@@ -1586,13 +1590,16 @@ func (it *localGroupStreamingIterator) Close() error {
 	// contextual child diagnostics.
 	recoveredReservationErr := it.recoveredReservationReleaseDiagnostic()
 	var recoveredSourceReservationErr error
-	if reservationRecoveredThisAttempt && sourceWasAttachedAtCloseStart &&
-		sourceRefundHistoryAtCloseStart && it.retainedReservation == nil {
-		// The refund was repaired on this retry while a previously pending
-		// source owner was attached at the boundary. Report the recovered
-		// history once, even if this retry detached the source. The source
-		// history flag is cleared on detach, preventing later Close calls from
-		// replaying it; the parent recovery hook retains durable history.
+	if it.completedEqualityCloseDiagnostic && it.reservationSourceCloseHistoryRequired {
+		// A completed Equality diagnostic is durable direct-Close history.
+		// Keep its independently recovered source-coupled refund diagnostic
+		// alongside it, including on idempotent Close calls.
+		recoveredSourceReservationErr = it.reservationReleaseHistoryErr
+	} else if reservationRecoveredThisAttempt && sourceWasAttachedAtCloseStart &&
+		sourceRefundHistoryAtCloseStart && it.inner != nil && it.retainedReservation == nil {
+		// When Source itself remains pending after this refund retry, report
+		// the recovered source-coupled history on this boundary. If Source
+		// completes in the same attempt, keep the refund parent-facing only.
 		recoveredSourceReservationErr = it.reservationReleaseHistoryErr
 	}
 	return joinTableIteratorCloseErrors(

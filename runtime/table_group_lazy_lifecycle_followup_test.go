@@ -1058,6 +1058,11 @@ func TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures
 	if source.calls != 1 || reservation.Bytes() != 96 {
 		t.Fatalf("first cleanup state: source Close calls=%d reservation bytes=%d, want 1/96", source.calls, reservation.Bytes())
 	}
+	firstReleaseAttempts := releaseObservationsSnapshot()
+	if len(firstReleaseAttempts) != 1 || firstReleaseAttempts[0].err == nil ||
+		firstReleaseAttempts[0].before != 0 || firstReleaseAttempts[0].after != 0 {
+		t.Fatalf("final-group Next performed duplicate reservation release attempts: %#v, want one failed attempt", firstReleaseAttempts)
+	}
 
 	_, ok, diagnostic := iterator.Next(NewEvaluationContext())
 	if ok || !errors.Is(diagnostic, ErrTableRetainedResourceCleanup) || !errors.Is(diagnostic, sourceFailure) {

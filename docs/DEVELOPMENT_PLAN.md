@@ -2030,3 +2030,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] If the report reproduces on exact main, fix the ownership/provenance transition and extend the existing runtime/table_group_local_key_equality_retry_test.go regressions. Do not create another test file for this same module.
 - [ ] Run gofmt, the three focused LocalGroup regressions, adjacent LocalGroup lifecycle tests, go test ./runtime, and the full local go test ./... -json -timeout=300s. Ignore CI.
 - Progress: 1/4 checkpoints (25%); exact-main static audit complete, reproduction and local verification pending. No test pass claimed. CI ignored.
+
+
+### P10-3890 — Prevent same-Next duplicate LocalGroup refunds and reconcile history (2026-12-27)
+
+- [x] Trace the three reported failures to two lifecycle boundaries: final-group refund was attempted by clearActiveGroup and immediately retried by the same Next-owned Close; completed Equality history and source-coupled refund history had inconsistent idempotent-Close retention.
+- [x] Defer a failed final-group reservation retry from the same Next-owned Close to the next caller-issued Close, preserving the live token and terminal diagnostic.
+- [x] Keep source-coupled refund history attached to durable completed Equality diagnostics; report recovery history while Source remains pending, but do not replay it directly when Source completes in the same retry without a completed Equality diagnostic.
+- [x] Add an assertion to the existing final-row lifecycle regression that one Next boundary performs exactly one failed reservation release attempt.
+- [ ] Run the three reported tests, adjacent LocalGroup lifecycle/refund tests, gofmt, go test ./runtime, and full local go test ./... -json -timeout=300s. Ignore CI.
+- Progress: 4/5 checkpoints (80%); production and regression changes committed, local execution pending.
