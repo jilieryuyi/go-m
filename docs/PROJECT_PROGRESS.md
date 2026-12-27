@@ -5586,3 +5586,8 @@ The 231-failure report isolates two independent cleanup-history defects. ExpandT
 ## 2026-12-28 — retain completed leaf Close result and deduplicate raw nested cause
 
 The latest 232-failure report still reproduces the JoinDistinctGroup stable-leaf-error loss and ExpandTable duplicate nested Close context. LocalGroup now preserves a concrete child Close result as completed history when the child has reported cleanup complete, even if a transparent validator has no completed-history cache for that direct leaf result. ExpandTable.finish now subtracts the raw retained nested Close cause rather than the contextual operation wrapper, preserving unrelated outer cleanup diagnostics. Commits: e871358f7f959ffe0799c68838cc53d5eff903e0 and d55a5536b0dba47c61cc9a233ce7ec52a422ba84. Focused local verification remains outstanding; no Go tests/gofmt run here; CI ignored.
+
+
+## 2026-12-28 — explicit LocalGroup retry boundary and immutable Join terminal result
+
+The latest 247-failure report isolated a stale LocalGroup `wasNextClose` marker incorrectly suppressing the actual descendant retry, plus closed Join `Next()` re-aggregating mutable cleanup channels after its permanent failure had already been published. LocalGroup now defers child cleanup only when the current Close is Next-owned or a nested handoff is actively preserved. StreamJoin now stores the exact first permanent Next aggregate in `terminalResultErr`, separate from operation-only `terminalErr` and refreshable Close diagnostics, and replays that snapshot on subsequent Next calls. Production edits are committed on main; focused local verification and gofmt remain outstanding. CI ignored.
