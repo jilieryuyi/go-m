@@ -1,3 +1,18 @@
+#### P10-3956cz — address the latest 240-failure report and preserve operation/cleanup channels
+
+- **User-run result:** `go test ./... -json -timeout=300s` failed with 240 cases. Retained failures: `TestNestedExpandTableThenListRetainsAcquiredItemAfterOutputBudgetFailure`, `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce`, and `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`. The report omits the tested Git SHA; absence of the prior ExpandTableColumn stale-EOF case from the three retained lines does not establish that it passed.
+- **ExpandListColumn source fix committed:** move the output-row working-set reservation until after the list generator has produced and the iterator has retained its next item. A byte-budget failure now returns without terminalizing/closing the iterator; deferred release refunds the partial working set, while `hasPendingItem` preserves the acquired item for a fresh-context retry. This matches the existing regression contract (generator called once before output reservation fails, then no regeneration). Existing test stays in `runtime/table_expand_table_column_test.go`. Commit: `9c5506fa3e9662f285ed6ec5ecfd7a93d8149c2f`.
+- **FillUp + Join source fix committed:** a Join can expose a completed FillUp source-Close result as a cleanup-only EOF wrapper. `validatingTableIterator.finish` now marks only a cleanup-only result wholly explained by completed child Close history (and not a LocalGroup replay handoff) as already published. The matching Close path retires that exact completed diagnostic from the validator's completed-history channels; independent cleanup causes remain. Commit: `19b47a1080a4c70b2ced39964a687562243db86c`.
+- **Fused Group/Filter/Project/Distinct source fix committed:** when the fused iterator receives a cleanup-only handoff from its descendant, it now adds the descendant's stable source/read cause to the returned Next error if that cause is not already present. The cleanup-only diagnostic remains in `pendingChildErr`, so the operation cause is exposed without converting retryable cleanup into terminal state or spending another Close attempt. Applied to both fused iterator orderings. Commit: `e7d9dba2b15067d6e7567203f786d27336391a78`.
+- [x] Preserve an acquired ExpandList item across output-budget failure.
+- [x] Avoid replaying an already-published FillUp Close-only result through Join/validator Close.
+- [x] Publish fused descendant stable operation cause alongside cleanup-only handoff.
+- [ ] Run the three focused regressions, related ExpandTableColumn EOF regressions, `go test ./runtime`, full `go test ./... -json -timeout=300s`, and gofmt.
+- **Progress:** 3/4 source/validation checkpoints complete (75%); all three source corrections are committed but none is runtime-verified in this session. Focused and full validation remains open.
+- **Validation/environment:** GitHub `main` source audit and commits only; no executable local Go checkout/test runner. No test or gofmt pass is claimed. CI ignored.
+
+---
+
 #### P10-3956cx follow-up — preserve ExpandTableColumn's outer-row owner until pending output is materialized
 
 - **New user report:** the same 241-failure result was supplied again, retaining the ExpandTableColumn stale-EOF test, FillUp Close replay test, and fused Group/Filter/Project/Distinct source-error test. The report does not include the tested Git SHA, so it cannot establish whether the prior source commits were present in that checkout.
