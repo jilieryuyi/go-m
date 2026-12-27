@@ -1,3 +1,19 @@
+#### P10-3956ea — distinguish joined probe read/Close history and retain StreamJoin EOF diagnostics
+
+- **Latest user-run full-suite result (2026-12-28):** 245 failures. New retained diagnostics:
+  - `TestJoinGroupPipelinePreservesProbeAndCleanupErrors`: the public validator is already detached (`inner=nil`), its terminal aggregate contains both probe read and Close failures, but `completedCloseOnlyReportedToClose=true` causes explicit Close to return nil. The completed-child accessor had included the stable read cause, making a read+Close aggregate look like a Close-only result.
+  - `TestStreamJoinCloseErrorStillReleasesAllRetainedBuildState`: a StreamJoin probe Close diagnostic is returned by Next but must remain visible at explicit Close while Join-owned reservations are released.
+  - `TestStreamJoinEOFCompletedProbeCloseFailureRemainsObservable`: direct StreamJoin explicit Close must retain the detached probe's completed diagnostic; an internal preflight branch still marked that diagnostic as consumed.
+- [x] **Joined-cause classification:** remove the stable terminal operation cause from the completed-child Close snapshot before testing whether Next contained only a completed Close event.
+- [x] **StreamJoin public boundary:** treat StreamJoin like LastN for completed probe Close history: Next publication does not consume the explicit Close diagnostic.
+- [x] **Direct Join preflight:** stop setting Join's terminal-result-consumed marker when replaying a completed detached probe Close result.
+- [ ] Re-run JoinGroup pipeline, StreamJoin retained-state, StreamJoin EOF replay, and FillUp Join focused tests. Verify that the read failure is not duplicated while the independent Close failure remains visible.
+- [ ] Verify retained reservation bytes and source Next/Close call counts; then run runtime/full Go tests and gofmt.
+- **Progress:** 3/5 checkpoints complete (60%). Production commits: `d8dc6b5b`, `7333782f`, `be98498d`.
+- **Validation:** no local Go checkout/test runner is available in this session. No Go test or gofmt pass is claimed. Latest user-provided suite remains failed (245 cases); CI ignored.
+
+---
+
 #### P10-3956e9 — publish semantic LocalGroup causes and preserve direct Join Close history
 
 - **Latest user-run full-suite result (2026-12-28):** still 244 failures. The latest retained cases are:
