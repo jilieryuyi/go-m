@@ -1976,3 +1976,14 @@ P10-3729 — Investigate repeated cancellation in Window → Filter → Project 
 - [ ] Run adjacent LocalGroup/Group reservation and cleanup retry tests, Runtime tests, then full local `go test ./... -json -timeout=300s`. Ignore CI.
 - Progress: 4/6 checkpoints (67%). Production changes committed; exact-HEAD local gofmt and test verification remain pending. No passing result claimed.
 - Production commits: 476cb83d9d194c828be24fd256f753588284af12, b5e1516d04e9789d5a52fde72928f76fe27b1b40.
+
+
+### P10-3888 — Clear recovered reservation state at every LocalGroup release site (2026-12-27)
+
+- [x] Re-trace the repeated closed-Next refund diagnostic and distinguish the two successful release owners: LocalGroup Close and clearActiveGroup.
+- [x] Add a shared completion transition for successful completed-group reservation Release; retain parent-facing recovery history before clearing terminal error/provenance and token ownership.
+- [x] Apply the transition to final-group full Release and incremental group release that reaches zero retained bytes.
+- [ ] Run the three supplied final-row/concurrent-cleanup/active-group regressions on exact main and verify clean terminal Next after recovery.
+- [ ] Run adjacent LocalGroup retry tests, Runtime tests, and full local Go suite. Ignore CI.
+- Progress: 3/5 checkpoints (60%). Production change committed; gofmt and exact-HEAD test validation remain pending.
+- Production commit: `6c6e2c66dfded9fc61cfea38a74ddf03ff242a63`.
