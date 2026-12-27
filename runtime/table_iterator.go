@@ -2218,7 +2218,10 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 			independentCloseErr := removeTableIteratorCloseCause(err, it.terminalErr)
 			if independentCloseErr != nil {
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, independentCloseErr)
-				it.localGroupCloseHistoryMustReplay = true
+				// Next already returned the terminal operation cause. Keep it
+				// out of a later explicit Close while retaining the independent
+				// LocalGroup source-Close cause in closeErr.
+				it.terminalErrReportedToClose = true
 			}
 		}
 		completedChildClose := tableIteratorCompletedCloseDiagnostic(it.inner)
@@ -2280,6 +2283,8 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 			}
 			if it.terminalErr == nil {
 				if localGroupHistoryMustReplay && tableIteratorStableTerminalError(it.inner) != nil {
+					it.terminalErr = tableIteratorStableTerminalError(it.inner)
+				} else if it.terminalErrReportedToClose && tableIteratorStableTerminalError(it.inner) != nil {
 					it.terminalErr = tableIteratorStableTerminalError(it.inner)
 				} else {
 					it.terminalErr = err
