@@ -5958,3 +5958,14 @@ P10-3888 one-shot reporting refinement:
 - Status: no source edit warranted; reported compile block is absent from the current branch. Runtime verification remains pending.
 - Progress: P10-3938 remains 7/8 (88%); exact local checkout validation and remaining retry regressions are outstanding.
 - Validation: branch-head, source-blob, and symbol-occurrence inspection only; no local Go tests executed. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3938: observe Group reservation token across the full retry lifecycle
+
+- [x] Extended the existing `TestGroupCloseRetriesNestedEqualityAndGroupReservationIndependently` in `runtime/table_group_close_reservation_retry_test.go` so its reservation observer is installed before the initial Group token Reserve and remains active through all three Close attempts. The failure trace now records token identity, operation, byte amount, atomic before/after balance, error, and allocation callsite for every event on the Group context.
+- [x] Removed the old observer that started only immediately before the third Close. This avoids losing the first and second failed Release events and allows one contiguous token lifecycle trace if the regression fails.
+- [ ] Run this focused regression on the exact latest main and inspect the complete token event sequence. In particular, distinguish duplicate release, unexpected token ownership transfer, and an aggregate-balance mutation that occurs outside the reservation observer.
+- [ ] Only after the trace proves the competing refund/owner transition, patch that exact lifecycle path. Then run adjacent LocalGroup/Group reservation retry tests, `go test ./runtime`, and `go test ./... -json -timeout=300s` locally. CI remains excluded.
+- Status: diagnostic coverage improved in the existing test file; no production reservation semantics changed. Runtime result remains unverified.
+- Progress: P10-3938 remains 7/8 (88%) pending exact-HEAD Go execution, Group refund attribution, and remaining Join/Group retry regressions.
+- Validation: source/test edit committed only; no local gofmt/compiler/test execution available in this session. No pass claimed; CI ignored.
