@@ -2946,7 +2946,21 @@ func (it *validatingTableIterator) releasePublishedRowReservation() error {
 		releaseErr = errors.Join(releaseErr, err)
 	}
 	if it.publishedRowReservation == nil && releaseErr == nil {
-		it.columnIndexes = nil
+		// The schema index is a transient cache for the owned row checkpoint.
+		// Dropping columnIndexes without releasing its token lets the next Next
+		// rebuild the map and overwrite indexReservation, orphaning the prior
+		// context's charge. Keep both attached when the refund fails so retry can
+		// reuse the cache and retry the same token.
+		if it.indexReservation != nil {
+			if err := it.indexReservation.Release(); err != nil {
+				releaseErr = fmt.Errorf("Table iterator schema index published-row release: %w", err)
+			} else {
+				it.indexReservation = nil
+			}
+		}
+		if releaseErr == nil {
+			it.columnIndexes = nil
+		}
 	}
 	return releaseErr
 }
