@@ -5735,3 +5735,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Use the Join recursive state dump to identify and reconcile the exact stale diagnostic owner without changing global contextual-error filtering.
 - Status: precise production classification fix and assertions committed; runtime verification pending. P10-3938 remains 7/8 (88%).
 - Validation: source-level inspection only; no gofmt, compiler, Go tests, race, or vet ran. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3938: retire source-coupled refund replay after detach
+
+- [x] Reproduced the LocalGroup state transition from the supplied regressions: an explicit Close refund failure while the source remains attached arms both `reservationRecoveryDiagnosticRequired` and `reservationSourceCloseHistoryRequired`. A later retry can release the token while the source still fails; the next retry then detaches the source, but the old guard refused to clear the generic recovery bit because `reservationRecoveryAtCloseStart` was already true.
+- [x] Changed the source-detach transition to retire the generic direct-Close recovery bit when the same refund was classified as source-coupled, while preserving `reservationReleaseHistoryErr` / `reservationReleaseEverFailed` for parent reconciliation. Standalone direct-Close and CandidateKey recovery classifications remain independent.
+- [x] Strengthened the existing `TestLocalGroupRecoveredRefundRemainsDiagnosticUntilSourceCleanupCompletes` to assert that both source-coupled direct-Close flags are retired after source detachment while the parent recovery diagnostic remains available.
+- [ ] Run `TestLocalGroupRecoveredRefundRemainsDiagnosticUntilSourceCleanupCompletes` and `TestLocalGroupExplicitCloseRefundRecoveryIsReportedOnce` against the updated main HEAD.
+- [ ] Re-run `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` against current main and inspect its recursive ownership dump. The supplied output omits the expanded state dump added in commit `5aa39bc`, so it does not identify which owner still retains the probe/first-attempt diagnostic; do not alter Join error filtering without that current-HEAD trace.
+- Status: one narrow LocalGroup classification fix and a regression assertion committed; runtime verification pending. P10-3938 remains 7/8 (88%) until the LocalGroup regressions and Join reconciliation are verified.
+- Validation: GitHub source inspection only; no gofmt, compiler, Go tests, race, or vet ran. CI ignored; no pass claimed.
