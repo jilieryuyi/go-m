@@ -5077,3 +5077,6 @@ P10-3888 refinement: split completed-group refund recovery from full reservation
 - Added `TestLocalGroupCloseRecoveryPreservesParentRefundHistoryAfterGroupFailure` to the existing streaming refund retry test file. It asserts successful reservation cleanup, no stale terminal Next error, and parent-visible recovery history.
 - Commits: `a151cba4b93c9dbab9fdefafac2fd7cbe15ff51a`, `55f49cc15bd648cb414fd79c9e220df4b900b133`.
 - No local gofmt or Go tests executed in this integration; verification remains pending. CI ignored.
+
+
+P10-3888 test refinement: strengthened the new refund recovery regression to assert both LocalGroup parent diagnostic hooks (reservation-specific and generic) after the first successful Close retry. Test commit: `db07a91571e13be423a85511a5f84764ccd4d18b`. No local Go execution available; verification pending.
