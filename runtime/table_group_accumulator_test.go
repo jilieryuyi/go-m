@@ -315,17 +315,13 @@ type structuralTableAggregationAccumulator struct {
 	number semantic.Type
 }
 
-func mustRecordForStructuralAggregation(field RecordField) Value {
-	value, err := RecordValue(field)
-	if err != nil { panic(err) }
-	return value
-}
-
 func (a *structuralTableAggregationAccumulator) Add(Value, *EvaluationContext) error { return nil }
 func (a *structuralTableAggregationAccumulator) Result(*EvaluationContext) (Value, error) {
+	record, err := RecordValue(RecordField{Name:"value", Value:NumberFromInt64(1)})
+	if err != nil { return Value{}, err }
 	inner, err := NewTable(
 		[]TableColumn{{Name:"value", TypeName:a.number.String(), Type:&a.number}},
-		[]Value{mustRecordForStructuralAggregation(RecordField{Name:"value", Value:NumberFromInt64(1)})},
+		[]Value{record},
 	)
 	if err != nil { return Value{}, err }
 	return TableValue(inner), nil
