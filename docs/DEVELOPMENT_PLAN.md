@@ -6603,3 +6603,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] Re-run `TestTableToRecordsListRetriesCleanupAfterCachedGeneratorFailure` and `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` on exact HEAD; no local Go test execution is available in this editing session.
 - [ ] Re-run Join/Distinct/Group refund-retry diagnostics and the projection-plan regression test to ensure prior fixes remain intact.
 - P10-3938 remains 7/8 (88%); final validation stays open.
+
+
+## 2026-12-27 — P10-3938 continuation: advance retained retry boundaries
+
+- [x] Before retrying a retained `Table.ToRecords` iterator after a cached generator failure, clear stale Next-triggered Close provenance throughout the retained wrapper chain. The prior retry hook could otherwise spend its call publishing a deferred handoff instead of invoking the source Close again.
+- [x] When a validating iterator has already reported its terminal Next cause, retire that cause from the post-retry Close result only when it is the entire diagnostic; preserve any independent completed Close causes in mixed aggregates.
+- [ ] Verify the ToRecords cleanup retry and Group/Filter/Project/Distinct source-Next failure retry on the exact current HEAD, plus Join/Distinct/Group stable leaf diagnostics and fused plan shape.
+- P10-3938 remains 7/8 (88%); final validation remains open.
