@@ -371,9 +371,16 @@ func (it *groupLazyIterator) Close() error {
 			}
 			childCleanupErr = errors.Join(childCleanupErr, fmt.Errorf("Table.Group source iterator close: %w", sourceCleanupErr))
 		} else {
+			// A source can have already closed itself while propagating a
+			// terminal Next error. Its later explicit Close may correctly be
+			// nil, but the completed source-close diagnostic must still cross
+			// the Group ownership boundary before the source handle is dropped.
+			completedSourceDiagnostic := tableIteratorCompletedCloseDiagnostic(it.sourceIterator)
+			completedSourceDiagnostic = removeTableIteratorCleanupStateProbeError(completedSourceDiagnostic)
 			if sourceCloseErr != nil || stateErr != nil {
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, fmt.Errorf("Table.Group source iterator close: %w", joinTableIteratorCloseErrors(sourceCloseErr, stateErr)))
 			}
+			it.closeErr = appendTableIteratorCloseError(it.closeErr, completedSourceDiagnostic)
 			it.sourceIterator = nil
 		}
 	}
