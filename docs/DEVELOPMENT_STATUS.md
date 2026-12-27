@@ -1457,3 +1457,14 @@ Applied three focused changes:
 Commits: `e242aeaaa1484850f87abf0a133799989ea15db2`, `fd2cfda4101f8357c78452d759beeb6dcdeaf0ab`, `30915d54191f7b044eedb500d2270e8b3ac7c93f`.
 
 The Group ledger regression is still unresolved: its assertions establish a repaired balance/token of 64 before the third Close, while Release reports atomic balance 0 for 64. The reservation invariant must not be weakened. Next step is to identify which nested cleanup releases the same context during that Close. The three changes above are unverified until the exact regressions run. No gofmt, compiler, targeted Go tests, race, or vet ran; CI ignored. P10-3938 remains 7/8 (88%).
+
+
+## 2026-12-27 — P10-3938 instrument unresolved recovery regressions
+
+The latest supplied Group error includes the atomic diagnostic `balance=0, release=64`, confirming the test is exercising the newer release implementation. Its preconditions repair the Group context to 64 immediately before the third Close, so another release is consuming or changing that context before the retained Group token can be refunded. Added a scoped `setRetainedByteReservationReleaseObserver` to the existing regression to capture all reservation operations on that exact context during the third Close (token identity, operation, bytes, before/after balance, error). No accounting semantics were changed.
+
+Expanded the existing CandidateKey regression's recovered-Close failure message with the history error, `reservationRecoveryDiagnosticRequired`, `reservationCandidateKeyHistoryRequired`, `reservationReleaseEverFailed`, and current token/source handles. The source currently sets the dedicated bit on candidate-key refund failure and checks it after token and source detachment; the next run's state will distinguish lost classification from lost history/ownership.
+
+Join → Distinct → Group remains unresolved. The shared error-removal helper intentionally preserves contextual multi-errors, so the next step is to inspect the precise pending/completed snapshots at the wrapper that owns the contextual Join diagnostic; do not weaken the conservative contextual-error rule globally.
+
+Test-only commits: `3b0f85d4cf62049f44909abc9aab71da8a96d1fd`, `450c29035b6b49f0bf55a76de1834371e13d8e65`, `a92390974793b6dde70d9d0ad5eb4794df466f74`. No production fix claimed for the three supplied failures. No gofmt, compiler, targeted Go tests, race, or vet ran; CI ignored. P10-3938 remains 7/8 (88%).
