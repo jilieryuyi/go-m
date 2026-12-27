@@ -413,6 +413,35 @@ func TestRetryTableIteratorEOFCleanupAdvancesFusedCloseDeferral(t *testing.T) {
 	}
 }
 
+func TestOnlyTableIteratorCleanupHandoffError(t *testing.T) {
+	marker := tableIteratorDeferredCleanupError{}
+	for name, err := range map[string]error{
+		"retained-resource sentinel": ErrTableRetainedResourceCleanup,
+		"deferred marker": marker,
+		"cleanup-only retained sentinel": joinCleanupOnlyError{err: ErrTableRetainedResourceCleanup},
+		"joined synthetic markers": errors.Join(marker, ErrTableRetainedResourceCleanup),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if !isOnlyTableIteratorCleanupHandoffError(err) {
+				t.Fatalf("classification=false for synthetic handoff %T %v", err, err)
+			}
+		})
+	}
+
+	concreteCloseErr := errors.New("concrete source Close failure")
+	for name, err := range map[string]error{
+		"concrete Close error": concreteCloseErr,
+		"sentinel plus concrete Close error": errors.Join(ErrTableRetainedResourceCleanup, concreteCloseErr),
+		"deferred marker plus concrete Close error": errors.Join(marker, concreteCloseErr),
+		"cleanup-only wrapper with concrete sibling": joinCleanupOnlyError{err: errors.Join(ErrTableRetainedResourceCleanup, concreteCloseErr)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if isOnlyTableIteratorCleanupHandoffError(err) {
+				t.Fatalf("classification=true for concrete cleanup failure %T %v", err, err)
+			}
+		})
+	}
+}
 func TestFusedDistinctEOFRetryReachesNestedValidatingSource(t *testing.T) {
 	builders := []struct {
 		name string

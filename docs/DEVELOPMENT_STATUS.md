@@ -1,3 +1,10 @@
+## 2026-12-27 — P10-3859: Preserve nil-but-pending nested EOF handoff without masking concrete Close errors
+
+- Reconciled the existing `TestFusedDistinctEOFRetryReachesNestedValidatingSource` contract with the source-Next retry regressions. A nested Validator can retain `ErrTableRetainedResourceCleanup` after its child Close returned nil while cleanup ownership remains pending; that is a synthetic ownership handoff even though it is not represented by `tableIteratorDeferredCleanupError`.
+- Added `isOnlyTableIteratorCleanupHandoffError`, which accepts only the retained-resource sentinel and/or the dedicated deferred marker through cleanup-only wrappers and joins. Any mixed join containing a concrete Close error is rejected, preserving immediate retry behavior for real source failures.
+- Updated `validatingTableIterator.Close` nested-handoff classification to use the stricter predicate. Added colocated positive and negative classifier tests to `runtime/table_iterator_test.go`; retained the existing two-fusion-order integration regression.
+- Validation: static source review only. This GitHub editing interface cannot run `gofmt`, compile Go, or execute tests. Required local checks: focused classifier and `TestFusedDistinctEOFRetryReachesNestedValidatingSource`, `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`, adjacent EOF/non-EOF retry regressions, Runtime package tests, then full `go test ./... -json -timeout=300s`. CI ignored; no test pass claimed.
+- P10-3859: 4/5 implementation checkpoints (80%); exact-HEAD runtime validation and formatting remain outstanding.
 ## 2026-12-27 — P10-3854: Align retry consumption with nested handoff ownership
 
 - Static review of P10-3853 found a second, downstream over-broad check in `validatingTableIterator.Close`: although cleanup-only EOF classification now distinguishes a nested source Validator carrying a concrete Close failure from an independent nested EOF handoff, the retry branch still preserved descendant provenance whenever *any* nested Validator existed.

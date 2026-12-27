@@ -843,6 +843,47 @@ func isOnlyTableIteratorDeferredCleanupError(err error) bool {
 	return onlyTableIteratorDeferredCleanupCause(err)
 }
 
+// isOnlyTableIteratorCleanupHandoffError accepts diagnostics made entirely
+// from synthetic deferred markers or the retained-resource sentinel emitted
+// when Close returned nil but the child still reports pending ownership.
+// Concrete Close failures (including mixed joins) must remain distinguishable.
+func isOnlyTableIteratorCleanupHandoffError(err error) bool {
+	return onlyTableIteratorCleanupHandoffCause(err)
+}
+
+func onlyTableIteratorCleanupHandoffCause(err error) bool {
+	if err == nil {
+		return false
+	}
+	if err == ErrTableRetainedResourceCleanup {
+		return true
+	}
+	switch typed := err.(type) {
+	case tableIteratorDeferredCleanupError, *tableIteratorDeferredCleanupError:
+		return true
+	case joinCleanupOnlyError:
+		return onlyTableIteratorCleanupHandoffCause(typed.err)
+	case *joinCleanupOnlyError:
+		return typed != nil && onlyTableIteratorCleanupHandoffCause(typed.err)
+	}
+	if many, ok := err.(interface{ Unwrap() []error }); ok {
+		children := many.Unwrap()
+		if len(children) == 0 {
+			return false
+		}
+		for _, child := range children {
+			if !onlyTableIteratorCleanupHandoffCause(child) {
+				return false
+			}
+		}
+		return true
+	}
+	if one, ok := err.(interface{ Unwrap() error }); ok {
+		return onlyTableIteratorCleanupHandoffCause(one.Unwrap())
+	}
+	return false
+}
+
 // onlyTableIteratorDeferredCleanupCause distinguishes the synthetic handoff
 // type from ordinary errors that happen to wrap ErrTableRetainedResourceCleanup.
 // errors.Is is too broad here: tableIteratorDeferredCleanupError itself unwraps
@@ -2563,7 +2604,7 @@ func (it *validatingTableIterator) Close() error {
 			nestedValidatorHandoff = (nestedValidator.skipChildCloseOnce &&
 				(errors.As(nestedValidator.pendingChildErr, &nestedCleanupOnly) ||
 					errors.As(nestedValidator.pendingChildErr, &nestedDeferred))) ||
-				isOnlyTableIteratorDeferredCleanupError(nestedValidator.pendingChildErr)
+				isOnlyTableIteratorCleanupHandoffError(nestedValidator.pendingChildErr)
 		}
 		fusedCleanupOnlyEOF = (errors.As(pendingErr, &cleanupOnly) || errors.As(pendingErr, &deferredCleanup)) &&
 			skip && !nestedValidatorHandoff && !hasNonCleanupCause &&
