@@ -637,6 +637,18 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 	}
 
 	_, _, nextErr := iterator.Next(NewEvaluationContext())
+	// Log the first publication boundary before assertions so a failure that
+	// loses the operation cause still exposes the concrete owner chain.
+	t.Logf("P10-2327 first Next: err=%v source Next=%d Close=%d root=%T", nextErr, source.nextCalls, source.closeCalls, iterator)
+	if outer, ok := iterator.(*validatingTableIterator); ok {
+		t.Logf("P10-2327 root: terminal=%v close=%v pending=%v skip=%t attemptedFromNext=%t child=%T", outer.terminalErr, outer.closeErr, outer.pendingChildErr, outer.skipChildCloseOnce, outer.closeAttemptedFromNext, outer.inner)
+		if fused, ok := outer.inner.(*filterThenProjectDistinctTableIterator); ok {
+			group, groupOK := localGroupFromDeferredPipelineIterator(fused.inner)
+			if groupOK {
+				t.Logf("P10-2327 fused: terminal=%v close=%v pending=%v skip=%t child=%T; group: terminal=%v close=%v pending=%v completedChildClose=%v inner=%T", fused.terminalErr, fused.closeErr, fused.pendingChildErr, fused.skipChildCloseOnce, fused.inner, group.terminalErr, group.closeErr, group.pendingChildErr, group.completedChildCloseErr, group.inner)
+			}
+		}
+	}
 	if nextErr == nil || !strings.Contains(nextErr.Error(), "P10-2327 pipeline source read failure") {
 		t.Fatalf("Next error=%v, want source read failure (source Next=%d Close=%d)", nextErr, source.nextCalls, source.closeCalls)
 	}
