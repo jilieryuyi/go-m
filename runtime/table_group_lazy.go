@@ -737,6 +737,9 @@ type localGroupStreamingIterator struct {
 	// the snapshot until ownership detaches so it can be retired without
 	// discarding the completing retry's independent diagnostic.
 	pendingCloseHandoffErr error
+	// Retain retired handoffs as exclusions because closeErr may continue to
+	// contain the published pending aggregate alongside a completing retry.
+	retiredCloseHandoffErr error
 	reservationReleaseErr error
 	reservationReleaseHistoryErr error
 	reservationReleaseEverFailed  bool
@@ -2013,9 +2016,11 @@ func (it *localGroupStreamingIterator) Close() error {
 	it.pendingChildErr = childCleanupErr
 	if it.inner == nil {
 		if priorPublishedHandoffErr != nil {
-			// The child relinquished ownership during this retry. Its cached
-			// completed result can still contain the exact prior pending handoff;
-			// retire that attempt while keeping any diagnostic from this Close.
+			// Keep a permanent exclusion snapshot so completed-diagnostic
+			// queries do not replay this handoff after pending state is cleared.
+			it.retiredCloseHandoffErr = appendTableIteratorCloseError(
+				it.retiredCloseHandoffErr, priorPublishedHandoffErr,
+			)
 			it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPublishedHandoffErr)
 		}
 		it.pendingCloseHandoffErr = nil
