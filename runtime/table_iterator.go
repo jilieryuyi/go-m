@@ -1499,6 +1499,17 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 		attempt = appendTableIteratorCloseError(attempt, it.pendingRowReleaseErr)
 		attempt = appendTableIteratorCloseError(attempt, tableIteratorPendingCloseAttemptDiagnostic(it.inner))
 		attempt = appendTableIteratorCloseError(attempt, it.completedCloseHandoffErr)
+		// A retained validator Close result is a live retry attempt while
+		// the child remains attached. Keep it out of completed history just
+		// as the pending-attempt accessor exposes it to retry owners.
+		var retainedCloseAttempt error
+		if it.inner != nil {
+			retainedCloseAttempt = removeTableIteratorRetryAttemptCause(
+				it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner),
+			)
+			retainedCloseAttempt = removeTableIteratorCleanupStateProbeError(retainedCloseAttempt)
+		}
+		attempt = appendTableIteratorCloseError(attempt, retainedCloseAttempt)
 		closeErr := removeTableIteratorRetryAttemptCause(it.closeErr, attempt)
 		closeErr = removeTableIteratorCleanupStateProbeError(closeErr)
 		completed := tableIteratorCompletedCloseDiagnostic(it.inner)
