@@ -1289,3 +1289,10 @@ P10-3896 implementation follow-up:
 - The Expand/Unpivot/Combine composition test now reports byte balance at each output boundary, before and after the parent releases the published row. This should distinguish growth in Next from a failed row refund.
 - No production refund code changed in this follow-up. The 192/128-byte Join residues and 1312-byte composition residue remain unresolved until focused local output is available.
 - P10-3938: 6/8 (75%). No local Go/gofmt execution and no test pass claimed. CI ignored.
+
+
+## 2026-12-27 — P10-3938: composition owner-chain snapshot
+
+- The Expand → Unpivot → Combine regression now snapshots each live validator schema/row token, operator working-set token, and owner context before the EOF-producing Next. Failure output includes both pre-EOF and post-EOF chains, alongside existing per-row budget deltas.
+- The Join tests already snapshot the owner chain before EOF/Close; no production Join refund change is justified until those snapshots identify the exact detached token.
+- P10-3938: 7/8 (88%). The remaining checkpoint is production root-cause correction plus local verification. No local Go/gofmt execution; no tests claimed to pass. CI ignored.
