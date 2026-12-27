@@ -527,10 +527,8 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			}
 		}
 
-		if newGroupCreated {
-			continue
-		}
-		for i, aggregation := range aggregations {
+		if !newGroupCreated {
+			for i, aggregation := range aggregations {
 			if err := context.HostContext().Err(); err != nil { return nil, err }
 			accumulator := groups[match].accumulators[i]
 			if addErr := invokeTableAccumulatorAdd(accumulator, row, context); addErr != nil {
@@ -561,6 +559,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 				}
 			}
 		}
+	}
 	}
 
 	columns := make([]TableColumn, 0, len(keys)+len(aggregations))
