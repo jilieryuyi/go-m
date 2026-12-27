@@ -707,7 +707,7 @@ func removeTableIteratorRetryAttemptCause(result, excluded error) error {
 	// Expand the prior-attempt snapshot first. It may itself be wrapped in
 	// contextual errors (including joinCleanupOnlyError) before reaching the
 	// individual attempt causes.
-	if joined, ok := excluded.(interface{ Unwrap() []error }); ok && isTableIteratorJoinedError(excluded) {
+	if joined, ok := excluded.(interface{ Unwrap() []error }); ok {
 		for _, cause := range joined.Unwrap() {
 			result = removeTableIteratorRetryAttemptCause(result, cause)
 		}
@@ -719,7 +719,7 @@ func removeTableIteratorRetryAttemptCause(result, excluded error) error {
 	if sameTableIteratorCloseCauses(result, excluded) {
 		return nil
 	}
-	if joined, ok := result.(interface{ Unwrap() []error }); ok && isTableIteratorJoinedError(result) {
+	if joined, ok := result.(interface{ Unwrap() []error }); ok {
 		var filtered error
 		for _, cause := range joined.Unwrap() {
 			filtered = appendTableIteratorCloseError(filtered, removeTableIteratorRetryAttemptCause(cause, excluded))
@@ -1202,9 +1202,9 @@ func removeTableIteratorCleanupStateProbeError(result error) error {
 	if result == nil {
 		return nil
 	}
-	if isTableIteratorJoinedError(result) {
+	if joined, ok := result.(interface{ Unwrap() []error }); ok {
 		var filtered error
-		for _, cause := range result.(interface{ Unwrap() []error }).Unwrap() {
+		for _, cause := range joined.Unwrap() {
 			filtered = appendTableIteratorCloseError(filtered, removeTableIteratorCleanupStateProbeError(cause))
 		}
 		return filtered
