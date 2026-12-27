@@ -302,6 +302,11 @@ func (it *groupLazyIterator) Close() error {
 				removeTableIteratorCloseCause(stateErr, priorDiagnostic),
 			)
 			composedChild := tableIteratorHasComposedCloseDiagnostics(it.inner)
+			if composedChild {
+				// Remove a previously published pending snapshot from permanent
+				// history when this composed child finally completes its retry.
+				it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
+			}
 			if !composedChild {
 				// A direct leaf has no internal retry owner to reconcile its
 				// failed attempt, so retain that history at this boundary.
@@ -1683,10 +1688,15 @@ func (it *localGroupStreamingIterator) Close() error {
 						priorPendingChildErr, tableIteratorDeferredCleanupError{},
 					)
 					completedAttemptErr := cleanupAttemptErr
-					if tableIteratorHasComposedCloseDiagnostics(it.inner) {
+					composedChild := tableIteratorHasComposedCloseDiagnostics(it.inner)
+					if composedChild {
+						// A prior pending snapshot may already have reached this
+						// owner's permanent cache through an earlier handoff layer.
+						// Reconcile that exact attempt when the composed child now
+						// proves cleanup complete, not only in the new attempt result.
+						it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
 						completedAttemptErr = removeTableIteratorCloseCause(completedAttemptErr, priorDiagnostic)
 					}
-					composedChild := tableIteratorHasComposedCloseDiagnostics(it.inner)
 					if !composedChild {
 						// A direct leaf has no internal retry owner to reconcile
 						// its failed attempt. Preserve that historical diagnostic
