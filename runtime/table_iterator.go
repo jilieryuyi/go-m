@@ -2028,6 +2028,7 @@ type validatingTableIterator struct {
 	// inspection, but Close must not replay a terminal failure already returned
 	// by Next after it has published the separate cleanup handoff.
 	terminalErrReportedToClose bool
+	completedCloseOnlyReportedToClose bool
 	pendingChildErr  error
 	closedResultErr  error
 	closedResultIgnoresContext bool
@@ -2168,6 +2169,17 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		removeTableIteratorCloseCause(err, completedCloseAtFinish) == nil &&
 		hasLocalGroupNextCloseHandoff(it.inner) {
 		it.localGroupCloseHistoryMustReplay = true
+	}
+	if cleanupOnly && completedCloseAtFinish != nil &&
+		removeTableIteratorCloseCause(err, completedCloseAtFinish) == nil &&
+		!hasLocalGroupNextCloseHandoff(it.inner) {
+		// Join can wrap a completed FillUp source-Close result as a
+		// cleanup-only EOF signal. The Close diagnostic has already crossed
+		// this public Next boundary; remember that narrow case so explicit
+		// Close does not replay the same completed event.
+		it.terminalErr = completedCloseAtFinish
+		it.terminalErrReportedToClose = true
+		it.completedCloseOnlyReportedToClose = true
 	}
 	if !cleanupOnly {
 		// The child may have already combined its terminal read failure with
@@ -3985,6 +3997,13 @@ func (it *validatingTableIterator) Close() error {
 			completedChildHistory = removeTableIteratorCloseCause(
 				completedChildHistory, stableTerminalCauseAtCloseStart,
 			)
+		}
+		if it.completedCloseOnlyReportedToClose {
+			completedChildHistory = removeTableIteratorCloseCause(
+				completedChildHistory, it.terminalErr,
+			)
+			it.closeErr = removeTableIteratorCloseCause(it.closeErr, it.terminalErr)
+			it.pendingChildErr = removeTableIteratorCloseCause(it.pendingChildErr, it.terminalErr)
 		}
 		// Remove only the stable operation cause. terminalErr itself can be a
 		// joined Next+Close aggregate; using it as the exclusion would also
