@@ -1217,7 +1217,7 @@ func (v Value) fieldsWithContextCommitCallbackResults(context *EvaluationContext
 	for i, field := range v.lazyFields {
 		value, err := field.Thunk.ForceWithCallbackCompletion(context)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("record field %q: %w", field.Name, err)
 		}
 		fields[i] = RecordField{Name: field.Name, Value: value}
 	}
