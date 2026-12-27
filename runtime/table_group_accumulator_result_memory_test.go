@@ -64,8 +64,14 @@ func TestGroupIncrementalRefundsAccumulatorMemoryAfterResult(t *testing.T) {
 	if got, want := firstResultBudget-laterResultBudget, int64(32); got != want {
 		t.Fatalf("budget refunded between Result calls=%d, want %d (first=%d later=%d)", got, want, firstResultBudget, laterResultBudget)
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("temporary GroupIncremental bytes after return=%d, want 0", got)
+	// The accumulator working set must be fully refunded, while the
+	// caller-visible result table retains its own output budget.
+	expected := NewEvaluationContext()
+	if _, err := newTableWithContext(result.columns, result.rows, expected); err != nil {
+		t.Fatalf("rebuild GroupIncremental output budget: %v", err)
+	}
+	if got, want := ctx.BytesConsumed(), expected.BytesConsumed(); got != want {
+		t.Fatalf("GroupIncremental retained bytes=%d, want output-only budget %d", got, want)
 	}
 }
 
