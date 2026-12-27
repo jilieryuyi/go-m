@@ -450,9 +450,9 @@ func TestGroupCloseCachesChildRetryDiagnosticAcrossReservationRecovery(t *testin
 	if !errors.Is(secondErr, retryDiagnostic) {
 		t.Fatalf("second Close() = %v, want completed child retry diagnostic", secondErr)
 	}
-	if errors.Is(secondErr, firstFailure) ||
+	if !errors.Is(secondErr, firstFailure) ||
 		strings.Contains(secondErr.Error(), "group retained reservation release") {
-		t.Fatalf("second Close() retained transient failures: %v", secondErr)
+		t.Fatalf("second Close() lost completed child history or retained reservation failure: %v", secondErr)
 	}
 	if iterator.inner != nil || iterator.retainedReservation != nil ||
 		child.pending || child.closeCalls != 2 || context.BytesConsumed() != 0 {
