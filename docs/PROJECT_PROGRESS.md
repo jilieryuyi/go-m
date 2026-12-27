@@ -5252,3 +5252,11 @@ P10-3896 implementation follow-up:
 - Latest Join failure excerpt lacks the owner/token details present in current `main` at those assertions, so it appears to come from an older checkout. Rerun against current HEAD before diagnosing the 192/128-byte residue.
 - The reported 1312-byte same-context EOF residue is not yet confirmed fixed by the traversal change. No local Go/gofmt execution; no tests claimed to pass; CI ignored.
 - P10-3938: 5/8 (63%).
+
+
+## 2026-12-27 — P10-3938: improve leak localization
+
+- Added pre-EOF/pre-Close snapshots for Join → Filter → Project → Distinct. Terminal snapshots alone were misleading because cleanup had already detached the owner chain.
+- Added per-row byte-balance tracing to the existing Expand → Unpivot → Combine resource composition test.
+- Production leak fixes remain pending; no speculative refund changes were made. Local Go tests and gofmt were not run; no tests claimed to pass. CI ignored.
+- P10-3938: 6/8 (75%).
