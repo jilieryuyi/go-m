@@ -960,8 +960,13 @@ func TestLocalGroupFinalRowSurvivesConcurrentSourceAndReservationCleanupFailures
 	if err := owner.consumeBytes(96); err != nil {
 		t.Fatalf("repair reservation ledger: %v", err)
 	}
+	if reservation.Context() != owner || reservation.Bytes() != 96 || owner.BytesConsumed() != 96 {
+		t.Fatalf("repaired reservation state: context=%p want=%p bytes=%d ledger=%d, want same owner and 96/96",
+			reservation.Context(), owner, reservation.Bytes(), owner.BytesConsumed())
+	}
 	if err := iterator.Close(); err != nil {
-		t.Fatalf("Close retry=%v, want successful cleanup without replaying recovered refund", err)
+		t.Fatalf("Close retry=%v (reservation context=%p want=%p bytes=%d owner ledger=%d), want successful cleanup without replaying recovered refund",
+			err, reservation.Context(), owner, reservation.Bytes(), owner.BytesConsumed())
 	}
 	if iterator.retainedReservation != nil || reservation.Bytes() != 0 || owner.BytesConsumed() != 0 {
 		t.Fatal("Close retry did not release the recovered retained reservation")
@@ -1091,10 +1096,15 @@ func TestLocalGroupExplicitCloseRefundRecoveryIsReportedOnce(t *testing.T) {
 	if err := ctx.consumeBytes(32); err != nil {
 		t.Fatalf("restore reservation ledger: %v", err)
 	}
+	if reservation.Context() != ctx || reservation.Bytes() != 32 || ctx.BytesConsumed() != 32 {
+		t.Fatalf("repaired reservation state: context=%p want=%p bytes=%d ledger=%d, want same owner and 32/32",
+			reservation.Context(), ctx, reservation.Bytes(), ctx.BytesConsumed())
+	}
 
 	secondErr := iterator.Close()
 	if secondErr != nil {
-		t.Fatalf("recovery Close=%v, want successful cleanup after child and reservation retries", secondErr)
+		t.Fatalf("recovery Close=%v (reservation context=%p want=%p bytes=%d context ledger=%d), want successful cleanup after child and reservation retries",
+			secondErr, reservation.Context(), ctx, reservation.Bytes(), ctx.BytesConsumed())
 	}
 	if iterator.inner != nil || iterator.retainedReservation != nil {
 		t.Fatal("successful retry retained child or reservation ownership")

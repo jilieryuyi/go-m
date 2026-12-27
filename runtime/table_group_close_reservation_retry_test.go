@@ -884,8 +884,8 @@ func TestGroupClearActiveGroupRetainsReservationAfterRefundFailure(t *testing.T)
 		t.Fatalf("restore aggregate balance: %v", err)
 	}
 	secondCloseErr := iterator.Close()
-	if secondCloseErr == nil || !strings.Contains(secondCloseErr.Error(), "group retained reservation release") {
-		t.Fatalf("second Close() = %v, want cached historical refund diagnostic", secondCloseErr)
+	if secondCloseErr != nil {
+		t.Fatalf("second Close() = %v, want successful retry without replaying recovered refund history", secondCloseErr)
 	}
 	if iterator.retainedReservation != nil || reservation.Bytes() != 0 ||
 		source.closeCalls != 1 || context.BytesConsumed() != 0 {

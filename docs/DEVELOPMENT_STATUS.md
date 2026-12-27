@@ -874,3 +874,10 @@ P10-3865 progress: 4/5 (80%). Commit is on `main`; gofmt, focused tests, Runtime
 - The final-row and explicit-Close tests still report a real retry-path refund failure after repairing the aggregate ledger. The source and test setup show independent reservation and source retry owners. A production change is deferred until the exact token/context balance discrepancy is traced; bypassing the ledger check or forcibly clearing the token would risk under-accounting.
 - No test assertion was weakened and no new test file was created. This environment cannot run a local Go toolchain; focused tests, gofmt, Runtime tests, and the full suite remain unexecuted. CI is ignored.
 - Exact main before this plan update: `af4666d19174892d4286486cd59e5babc700f667`.
+
+## 2026-12-27 — P10-3880: recovered-refund retry contract and ledger diagnostics
+
+- Updated `TestGroupClearActiveGroupRetainsReservationAfterRefundFailure`: the second, successful direct Close retry now expects nil; the original refund failure remains asserted through post-close Next, matching the production Close contract.
+- Added pre-retry assertions and richer failure diagnostics to the final-row EOF and explicit-Close regressions. They verify the token still points at the repaired context, owns the expected bytes, and that the context aggregate ledger contains the matching amount immediately before retry. This distinguishes a bad test repair from a production ownership/context switch if the retry still fails.
+- No production code changed because static control-flow inspection does not yet explain the reported ledger mismatch; bypassing the reservation balance guard would be unsafe. The three tests and Go formatting/tests have not been run in this environment. CI is ignored.
+- Exact main before this test/documentation update: `953172514f8f2782ae37e10a90a31746e687af1c`.

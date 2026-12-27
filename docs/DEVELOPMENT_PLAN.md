@@ -1,3 +1,11 @@
+### P10-3880 — Align recovered-refund Close contract and expose retry ledger state (2026-12-27)
+
+- [x] Correct the active-group regression: a successful direct Close retry returns nil and must not replay a refund diagnostic already retained for the post-close Next/parent history channel.
+- [x] Add explicit reservation-owner and aggregate-ledger assertions around the two reported failed retry boundaries, including state in failure diagnostics.
+- [ ] Re-run the three reported regressions on the exact updated main; use the new context/token diagnostics to identify any remaining owner mismatch.
+- [ ] Fix the reproduced EOF/explicit-Close refund issue without weakening reservation accounting; run adjacent LocalGroup tests, gofmt, Runtime tests, and the full local suite. Ignore CI.
+- Progress: 2/4 checkpoints (50%); contract assertion and retry-state instrumentation committed, Go validation/root-cause reproduction outstanding.
+
 ### P10-3879 — Reconcile latest LocalGroup reservation retry failures (2026-12-27)
 
 - [x] Reconcile the supplied 261-failure report against exact `main` and inspect all three reported regression paths.
