@@ -5699,3 +5699,15 @@ P10-3888 one-shot reporting refinement:
 - [ ] Group reservation balance discrepancy remains unresolved. Current test preconditions assert balance 64 and token ownership 64 after manual repair, but the third Close reports atomic balance 0 for release 64. Do not weaken the reservation invariant or make refunds saturating. Next diagnostic step is to trace every release charged to `groupContext` during the third Close, including nested Equality and source cleanup, using release-observer instrumentation or an isolated test assertion.
 - Status: three targeted code changes committed; no runtime confirmation. P10-3938 remains 7/8 (88%).
 - Validation: GitHub source inspection only; no gofmt, compiler, Go tests, race, or vet ran. CI ignored; no pass claimed.
+
+
+## 2026-12-27 — P10-3938: instrument unresolved recovery regressions
+
+- [x] Confirmed the supplied Group error now includes the atomic release snapshot: `balance=0, release=64`. The test's preconditions explicitly repair the aggregate balance to 64 immediately before the third Close, so this is not an old-checkout/text mismatch. The reservation primitive is correctly refusing to release a 64-byte token against a zero-byte ledger.
+- [x] Added a scoped release observer to the existing Group reservation regression. On the next run, any retained-token release charged to `groupContext` during the third Close will report operation, token identity, byte count, before/after balance, and error. This isolates whether a second token is consuming the repaired 64 bytes before the Group token release.
+- [x] Expanded the existing CandidateKey regression failure output to include history error, both recovery flags, ever-failed flag, and current token/source handles. This distinguishes a missing flag, lost history error, and unreleased owner without changing production behavior.
+- [ ] Use the next test run's Group observer trace to identify the exact token that moves the repaired context from 64 to 0. Do not change reservation accounting until the competing owner is identified.
+- [ ] Use CandidateKey state in the next failure output to locate why the dedicated history bit is not reflected in the recovered Close result. Current source sets the bit on ReleaseBytes failure and checks it after both token and source detach; runtime execution is required to identify the divergence.
+- [ ] Join → Distinct → Group still replays the prior leaf failure and probe panic. The current close helper deliberately preserves contextual multi-errors, so inspect exact pending/completed snapshots at the composed wrapper boundary rather than globally splitting contextual errors.
+- Status: diagnostic-only test instrumentation committed; no production fix claimed for the three supplied failures. P10-3938 remains 7/8 (88%).
+- Validation: source inspection only; no gofmt, compiler, Go tests, race, or vet ran. CI ignored; no pass claimed.
