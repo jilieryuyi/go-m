@@ -259,6 +259,15 @@ func (it *groupLazyIterator) Close() error {
 	var childCleanupErr error
 	var reservationCleanupErr error
 	priorPendingChildErr := it.pendingChildErr
+	// Snapshot the child's attempt-only diagnostic independently from the
+	// wrapper's pending handoff. Composed children can retain a completed
+	// diagnostic and a retryable attempt at the same time; the handoff alone
+	// does not identify which cause must be removed when ownership completes.
+	priorPendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
+	priorPendingDiagnostic := joinTableIteratorCloseErrors(
+		removeTableIteratorCloseCause(priorPendingChildErr, tableIteratorDeferredCleanupError{}),
+		priorPendingAttemptDiagnostic,
+	)
 	if it.inner != nil {
 		childCloseErr := invokeTableIteratorClose(it.inner)
 		pending, stateErr := retainTableIteratorAfterCloseFailure(it.inner, childCloseErr)
@@ -289,9 +298,7 @@ func (it *groupLazyIterator) Close() error {
 			// attempt-local. A clean retry resolves them; only preserve that
 			// history when the completing Close itself still reports a concrete
 			// diagnostic (for example, cleanup completed with an error).
-			priorDiagnostic := removeTableIteratorCloseCause(
-				priorPendingChildErr, tableIteratorDeferredCleanupError{},
-			)
+			priorDiagnostic := priorPendingDiagnostic
 			// Reconcile the prior handoff against any diagnostic already retained
 			// by this owner. A successful retry must not replay an earlier
 			// attempt merely because another cleanup path cached the same cause.
@@ -310,6 +317,15 @@ func (it *groupLazyIterator) Close() error {
 			completedAttemptErr = removeTableIteratorCleanupStateProbeError(completedAttemptErr)
 			if tableIteratorHasComposedCloseDiagnostics(it.inner) {
 				completedChildDiagnostic := tableIteratorCompletedCloseDiagnostic(it.inner)
+				// A retrying child may have copied its first failed Close and
+				// the transient cleanup-state probe panic into its completed
+				// diagnostic view while the parent handoff was pending. Once
+				// this Close completes ownership, subtract only the child's
+				// attempt snapshot; preserve an independent diagnostic from the
+				// completing retry.
+				completedChildDiagnostic = removeTableIteratorCloseCause(
+					completedChildDiagnostic, priorPendingAttemptDiagnostic,
+				)
 				completedChildDiagnostic = removeTableIteratorCleanupStateProbeError(completedChildDiagnostic)
 				it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
 				it.closeErr = removeTableIteratorCleanupStateProbeError(it.closeErr)
