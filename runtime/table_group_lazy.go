@@ -1704,9 +1704,17 @@ func (it *localGroupStreamingIterator) Close() error {
 						priorDiagnostic = joinTableIteratorCloseErrors(
 							priorPendingChildErr, priorPendingAttemptDiagnostic,
 						)
-						completedChildDiagnostic := removeTableIteratorCloseCause(
-							tableIteratorPendingCloseDiagnostic(it.inner), priorPendingAttemptDiagnostic,
-						)
+						completedChildDiagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
+						// GroupLazy reconciles its own retry handoff before returning
+						// from Close. Its closeErr therefore contains durable history,
+						// including an earlier failure when the completing attempt
+						// reports a distinct error. Do not subtract the parent's old
+						// attempt snapshot from that already-reconciled history.
+						if _, groupLazy := it.inner.(*groupLazyIterator); !groupLazy {
+							completedChildDiagnostic = removeTableIteratorCloseCause(
+								completedChildDiagnostic, priorPendingAttemptDiagnostic,
+							)
+						}
 						it.closeErr = removeTableIteratorCloseCause(it.closeErr, priorDiagnostic)
 						it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
 					} else {
