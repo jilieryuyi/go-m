@@ -16,6 +16,9 @@
 - **Environment/validation:** this editing session has GitHub repository access but no mounted local checkout. A local clone attempt failed because the container could not resolve `github.com`; consequently no Go test, gofmt, vet, race, coverage, or benchmark command was executed in this session. No pass is claimed. GitHub Actions/CI results are excluded.
 - **Acceptance remains open:** after the focused batch, run the runtime package suite and then the full repository suite locally. Follow with `go test -race ./runtime`, `go vet ./...`, and coverage/benchmark baselines as practical. Update this plan only from actual local output or explicitly identified user-provided results.
 
+- **Source audit follow-up — ExpandTableColumn → ExpandListColumn budget boundary:** reviewed `table_expand_table_column.go`, `table_expand_list_column.go`, `table_expand_table_column_working_set_retry_test.go`, and `table_expand_list_column_lifecycle_test.go`. Existing tests cover each operator's working-set refund retry independently; ExpandList also covers nested validating wrappers and cached-item retries after consumer row-budget failure. No existing test in the inspected runtime directory composes these two expansion operators in sequence while asserting the shared EvaluationContext byte budget and exactly-once row publication. This is a coverage gap, not evidence of a production defect.
+- **Next implementation task:** add one focused composition regression for ExpandTableColumn feeding ExpandListColumn. Assert the complete ordered output, no repeated nested/list generator evaluation after a retryable budget/cleanup boundary, and `BytesConsumed()==0` after EOF/Close. Avoid production changes unless that regression exposes a concrete accounting or ownership defect. Local execution remains required before acceptance.
+
 ---
 
 #### P10-2327 / P10-2361 — pending-attempt classification follow-up (2026-12-28)
