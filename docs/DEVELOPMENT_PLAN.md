@@ -1,3 +1,16 @@
+#### Continuation session — fused Filter/Project Distinct terminal Close handoff (2026-12-29)
+
+- [x] Rechecked remote `main`, latest commits, development plan, and the exact failing regression. User-reported rerun: ordinary Distinct terminal Close replay now passes; permanent missing-key classification now passes; both fused Filter/Project variants still returned nil from Close after terminal comparer failure. The separate comparer+cleanup-failure diagnostic test passes for all four variants.
+- [x] Root cause: `filterProjectDistinctTableIterator.Close` and `filterThenProjectDistinctTableIterator.Close` correctly filtered the already-reported operation error out of cleanup fields, but always returned the cleanup aggregate. When cleanup succeeded, that aggregate was nil and the historical terminal-error handoff was lost.
+- [x] Updated both fused Close implementations in `runtime/table_pipeline_fusion.go`: return cleanup diagnostics when present; otherwise return the cached terminal operation error. This mirrors the corrected ordinary Distinct behavior without changing cleanup-failure precedence.
+- [ ] Re-run the terminal comparer handoff test and the comparer+Close-error test. Verify both fused variants replay terminal errors only when cleanup succeeds and keep Close cleanup-only when cleanup fails.
+- [ ] Group Gate/AfterGate context identity issue remains unresolved; return to it after this focused fused regression passes.
+- **Validation:** remote source update committed and re-fetched. No local Go test/build/race/vet/coverage/benchmark was run in this environment; local checkout and worktree state are unknown, and the available Go 1.23.2 is below the module's Go 1.26 requirement. User-reported results are distinguished from local validation.
+- **Next action:** run the focused fused and adjacent Distinct terminal tests.
+- **Next test command:** `go test ./runtime -run '^(TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner|TestDistinctTerminalComparerErrorReleasesLatestBudgetOwner|TestDistinctPermanentKeyErrorClosesSourceAndCachesTerminalResult|TestDistinctTerminalCloseErrorIsStableAndReleasesBudget)$' -count=1 -v -timeout=120s
+
+---
+
 #### Continuation session — repair Distinct terminal error handoff regressions (2026-12-29)
 
 - [x] Rechecked remote `main`, recent commits, source blobs, and the development plan before editing. The adjacent Distinct batch reported passes for terminal Close stability, transient comparer retry, nested equality cleanup retry, fused reservation refund, and the newer comparer+Close diagnostic split. It failed three subtest groups: terminal comparer Close replay (ordinary and two fused filter/project forms) and permanent missing-key error classification.
