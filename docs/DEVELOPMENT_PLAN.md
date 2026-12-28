@@ -19960,3 +19960,13 @@ P10-3888 one-shot reporting refinement:
 - [x] Correct repository-wide command from the module root is `go vet ./...`. Do not run it from an unrelated directory; first confirm the current directory contains this repository's `go.mod`.
 - [ ] User should rerun `go vet ./...` from `D:\\github\\go-m` and provide the complete output if it still fails. Any actual diagnostics must then be fixed rather than suppressed.
 - **Validation provenance:** the `no Go files` result is user-reported. The assistant verified the remote repository tree and `go.mod`; it did not execute `go vet` because this environment has no checkout of the project. No Go code change or test pass is claimed.
+
+
+#### Continuation workflow rule — always report the next test command (2026-12-29)
+
+- [x] Added a permanent requirement to the development workflow: **after every completed modification**, the assistant's response must include the exact next test command the user should run. This applies to production-code, test, benchmark, and documentation changes; for a documentation-only change, provide the most relevant next project test command rather than implying the docs were tested by Go.
+- [x] The command must be copy-pasteable, use Go's native CLI, run from the repository root, and match the changed behavior / next verification step. Include required flags such as `-count=1`, `-v`, and an appropriate `-timeout` where useful. If multiple stages are needed, identify the immediate next command first and list subsequent commands separately.
+- [x] Report whether the command was actually run by the assistant or remains for the user to run; never describe an unexecuted command as passed. When a test fails, the next response must diagnose the failure and provide the next focused reproduction/fix-verification command.
+- [x] This rule is mandatory for every future continuation round and must not be omitted from the final change summary.
+- **Next test command:** `go test ./runtime -run '^(TestIteratorWrappersNextPanicAndCloseFailureAreStable|TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors)$' -count=1 -v -timeout=60s`
+- **Validation provenance:** documentation-only workflow update. No Go test was run for this documentation change; the command above is the next pending focused Runtime regression command. GitHub CI ignored.
