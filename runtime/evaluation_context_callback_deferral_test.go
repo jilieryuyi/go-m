@@ -213,6 +213,12 @@ func TestScopedDeferralDoesNotBypassPreInvocationCancellation(t *testing.T) {
 			return NumberFromInt64(1), nil
 		},
 	}
+	if hostErr := evaluation.HostContext().Err(); !errors.Is(hostErr, context.Canceled) {
+		t.Fatalf("evaluation host context error before deferral = %v, want context.Canceled", hostErr)
+	}
+	if entryErr := checkInvocationContext(evaluation); !errors.Is(entryErr, context.Canceled) {
+		t.Fatalf("direct invocation-entry check = %v, want context.Canceled", entryErr)
+	}
 	restore := evaluation.deferPostCancellationForCallback()
 	defer restore()
 	if evaluation.postCancellationDeferred() {
