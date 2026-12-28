@@ -1,3 +1,26 @@
+#### Continuation session — cover an intervening canceled consumer in iterator retry regression (2026-12-28)
+
+- [x] Reconciled the supplied pull log: it fetched `eb13adcba` from `bd1d6a571` and began fast-forwarding, but the 50-second timeout leaves the local checkout's final HEAD unknown. GitHub remote `main` was independently checked at `9ea41b7ff490ad4e130b2971701bd700a4446c58`; this includes the `eb13adc` ancestry and later docs-only updates.
+- [x] Audited the committed validator fix `1ab070bf313c398c0f0efc274467ea714299a685` and its regression `467ad80ae25cbd4e8614fd3aaeaa1fac7634cc01`. Found a coverage gap: the production comment specifically describes an intervening pre-canceled consumer between the source's transient child error and a healthy retry, but the regression previously tested only an immediate healthy retry.
+- [x] Extended `TestValidatingIteratorDoesNotPromoteRecoveredTransientNextErrorAtEOF` to insert a pre-canceled `EvaluationContext` between the transient source failure and the healthy retry. The test asserts that the canceled call returns cancellation without advancing the source index, then the healthy retry publishes the row and EOF remains clean with exactly one Close.
+- [ ] Next: run `gofmt -w runtime/table_iterator_test.go`, the focused regression, the three composed regressions noted in DEVELOPMENT_STATUS, `go test ./runtime -count=1`, `go test ./... -json -timeout=300s`, race, and `go vet ./...` on the exact updated HEAD. Fix any failures from their actual output; do not infer success from source inspection.
+- **Changes:** one focused regression strengthening; no production source change. Updated plan, status, and progress logs with the coverage gap and exact validation requirements.
+- **Validation:** source/test/docs were inspected via GitHub. No local Go toolchain or checkout is available in this session; no gofmt, tests, build, race, vet, coverage, or benchmark was run. CI ignored.
+- **Overall progress:** unchanged at 43–53% (central 48%, low confidence); this improves regression specificity, not a new completed user-facing capability.
+- **Remote baseline before this batch:** `9ea41b7ff490ad4e130b2971701bd700a4446c58`.
+- **Local sync remains unverified:** inspect `git status --short` and `git rev-parse HEAD` before fetching/merging; do not overwrite local work.
+- **Suggested sync commands:**
+  ```powershell
+  Set-Location D:\github\go-m
+  git status --short
+  git rev-parse HEAD
+  git fetch origin
+  git merge --ff-only origin/main
+  git rev-parse HEAD
+  ```
+
+---
+
 #### Continuation session — correct module-wide vet invocation (2026-12-28)
 
 - [x] Classified the user-provided failure: bare `go vet` ran in `D:\github\go-m` and returned `no Go files`. This is not a vet diagnostic. The repository root contains `go.mod` but intentionally has no Go source package; actual packages live in subdirectories including `ast`, `lexer`, `parser`, `runtime`, `semantic`, `token`, and `tools`.

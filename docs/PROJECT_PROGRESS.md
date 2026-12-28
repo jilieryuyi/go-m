@@ -1,3 +1,7 @@
+# 2026-12-28 — strengthen iterator retry regression boundary
+
+The validator retry regression now includes the precise sequence that the production fix is intended to protect: transient child Next failure, intervening caller-canceled Next rejected before child advancement, healthy retry, then clean EOF. This closes a test-coverage gap but does not complete a new capability or change the whole-project estimate (43–53%, central 48%, low confidence). Local Go validation remains pending; no tests, gofmt, race, or vet were run in this session.
+
 # 2026-12-28 — module-wide vet command correction
 
 The reported bare `go vet` ran at the module root and selected only the root package, which has no Go source files. The repository's explicit validation rules require `go vet ./...` to cover all subpackages; first confirm the working directory and `go env GOMOD`. This is not a vet-clean result and not a code defect. No local vet or tests were run in this session. Overall project estimate remains 43–53% (central 48%, low confidence); the command correction does not change capability completion.

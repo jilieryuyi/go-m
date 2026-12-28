@@ -12495,6 +12495,20 @@ func TestValidatingIteratorDoesNotPromoteRecoveredTransientNextErrorAtEOF(t *tes
 	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, context.Canceled) {
 		t.Fatalf("first Next = (ok=%t, err=%v), want transient cancellation", ok, err)
 	}
+
+	// A canceled consumer can arrive after the source's transient failure but
+	// before a healthy retry. This call is rejected by the validator's
+	// preflight check and must not cause the old child error to be replayed
+	// later as though it belonged to the healthy retry.
+	canceledHost, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(canceledHost)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("intervening canceled Next = (ok=%t, err=%v), want caller cancellation", ok, err)
+	}
+	if sourceIterator.index != 0 {
+		t.Fatalf("intervening canceled Next advanced source index to %d, want 0", sourceIterator.index)
+	}
+
 	row, ok, err := iterator.Next(NewEvaluationContext())
 	if err != nil || !ok {
 		t.Fatalf("retry Next = (ok=%t, err=%v), want row", ok, err)
