@@ -112,6 +112,9 @@ func tableIteratorLocalGroupFromDeferredPipeline(iterator TableRowIterator) (*lo
 		case *localGroupStreamingIterator:
 			return child, true
 		case *deferredTableIterator:
+			if child.semanticLocalGroup != nil {
+				return child.semanticLocalGroup
+			}
 			iterator = child.inner
 		case *validatingTableIterator:
 			iterator = child.inner
