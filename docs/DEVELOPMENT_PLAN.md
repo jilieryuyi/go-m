@@ -1,3 +1,15 @@
+#### Continuation session — prevent pre-canceled callback scopes from bypassing invocation cancellation (2026-12-28)
+
+- [x] Reconciled the user-provided Runtime failure: `TestScopedDeferralDoesNotBypassPreInvocationCancellation` returned nil instead of `context.Canceled`; the Group regression still observes `Gate` but not `AfterGate`. The package-wide run also timed out at 60 seconds during Windows WAL manifest file synchronization; that timeout is distinct from the two assertion failures.
+- [x] Root cause for the pre-canceled regression: `deferPostCancellationForCallback` unconditionally incremented the shared deferral count. `checkInvocationContext` then treated that newly-created scope as permission to ignore an already-canceled host context.
+- [x] Updated `EvaluationContext.deferPostCancellationForCallback` to refuse creation of the first deferral when the host context is already canceled. Nested deferrals remain valid while an outer callback-completion scope is active. This preserves the intended rule: cancellation may be deferred only after a callback scope has legitimately begun.
+- [ ] Next: run `TestScopedDeferralDoesNotBypassPreInvocationCancellation` and the neighboring callback-deferral tests; then trace the exact thunk/call boundary that prevents `AfterGate` from running. Do not broaden thunk admission or change lazy binding semantics without a focused proof and regression test. Isolate the WAL sync timeout and the lazy-container channel waits separately if they recur.
+- **Changes:** `runtime/thunk.go` only in production. No assertions were weakened. Development plan records this session.
+- **Validation:** remote source inspection and GitHub file update only. No local Go checkout/toolchain is available through this session, so gofmt, compilation, tests, race, vet, fuzz, pinned-data, and benchmarks were not executed. The user's supplied failing test output remains the only execution evidence; CI ignored.
+- **Implementation commit:** `b463dbba808c96e9b64789ca33154292307f166a`.
+
+---
+
 #### Continuation session — normal Runtime suite reproduces Group callback interruption (2026-12-28)
 
 - [x] Reconciled the latest user-provided command: `go test ./runtime -count=1 -timeout=300s`. The Group regression reproduces without `-race`, with `AfterGate calls ... = 0, want 1`. This rules out a race-instrumentation-only explanation.
