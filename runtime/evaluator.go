@@ -1240,24 +1240,26 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			if pair.leftTableDone && pair.rightTableDone {
 				closeErr := closeValueEqualityPairTableIterators(pair, &state.cleanupErr)
 				if closeErr != nil {
+					pendingCursor := pair.leftTableIterator != nil || pair.rightTableIterator != nil
 					// Keep a non-transient EOF Close diagnostic while its owner
-					// remains attached. Unlike cancellation, this diagnostic is
-					// part of the comparison result even if one cleanup retry
-					// releases the resource successfully.
-					if !isTransientEvaluationError(closeErr) {
+					// remains attached. Completed-but-diagnostic cursors have
+					// already transferred their history to cleanupErr.
+					if pendingCursor && !isTransientEvaluationError(closeErr) {
 						state.pendingEOFCleanupErr = appendTableIteratorCloseError(
 							state.pendingEOFCleanupErr, closeErr,
 						)
 					}
-					// Ordinary equality owns this EOF boundary and makes one
-					// immediate cleanup retry. Join fallback deliberately defers
-					// the retry to its next candidate call.
-					if state.deferTableEOFCleanupRetry || isTransientEvaluationError(closeErr) {
-						return false, closeErr
-					}
-					closeErr = closeValueEqualityPairTableIterators(pair, &state.cleanupErr)
-					if closeErr != nil {
-						return false, closeErr
+					if pendingCursor {
+						// Ordinary equality owns this EOF boundary and makes one
+						// immediate cleanup retry. Join fallback deliberately defers
+						// the retry to its next candidate call.
+						if state.deferTableEOFCleanupRetry || isTransientEvaluationError(closeErr) {
+							return false, closeErr
+						}
+						closeErr = closeValueEqualityPairTableIterators(pair, &state.cleanupErr)
+						if closeErr != nil {
+							return false, closeErr
+						}
 					}
 				}
 				if state.pendingEOFCleanupErr != nil {
