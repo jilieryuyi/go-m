@@ -1,3 +1,11 @@
+#### Continuation session — fused Filter retry-state indentation correction (2026-12-28)
+
+- [x] Corrected indentation in the nested transient-error guards added by the preceding formatting follow-up. No runtime behavior changed.
+- **Commit:** `248f1ef09b156438843a04ec1e498410039ae519` — `style: correct fused filter retry guard indentation`.
+- **Validation:** inspected the resulting source text; `gofmt` and compilation remain pending because this environment has no local checkout.
+
+---
+
 #### Continuation session — fused Filter retry-state formatting follow-up (2026-12-28)
 
 - [x] Applied idiomatic multi-line Go formatting to the transient-error retry-state assignments in `runtime/table_iterator.go`; behavior is unchanged from the preceding fused Filter fix.
