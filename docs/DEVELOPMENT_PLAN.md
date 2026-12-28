@@ -1,3 +1,16 @@
+#### Continuation session — Close panic is a one-shot iterator callback (2026-12-28)
+
+- [x] Reconciled remote `main` at `137ace6e8ead5af90f4dff35604fd274a3e4a92c`; inspected the current equality cleanup helper and the explicit regression `TestValueEqualityCloseDetachesPanickingNestedCursor`.
+- [x] Root cause: `retainTableIteratorAfterCloseFailure` treated a panicking `Close` as permission to invoke the iterator's optional cleanup-state probe. The regression contract explicitly requires a Close panic to be a one-shot diagnostic: do not call any further method on that iterator, including the probe, and never replay its Close callback.
+- [x] Fixed `runtime/table_iterator.go`: a recovered Close panic now detaches that iterator immediately and retains the panic diagnostic. Sibling cleanup continues through the normal owner loop. This avoids re-entering potentially unsafe user code after a panic.
+- [ ] Focused acceptance pending: `go test ./runtime -run '^TestValueEqualityCloseDetachesPanickingNestedCursor$' -count=1 -v`; then run the equality staggered-cleanup tests and broader runtime suite.
+- [ ] Remaining user-reported failures are still open: factory reopen counts after completed cleanup diagnostics, EOF cleanup retries, equality generator-cache accounting, List Transform budget isolation, Group aggregation cancellation commit behavior, and Filter/Fused Filter EOF error identity. The reported full-suite timeout also requires separate isolation of the blocking concurrent tests.
+- **Validation:** source-level review only. No local Go checkout/command is available in this session; no test pass is claimed. GitHub CI is ignored.
+- **Commit:** `4d580ee3204f91e14ce91f537fbf48ae12cb54fe` — `fix: detach iterator after Close panic`.
+- **Progress:** corrected the explicit panic-probe contract violation; focused acceptance remains pending.
+
+---
+
 #### Continuation session — separate validating-iterator Next and Close result caches (2026-12-28)
 
 - [x] Reconciled remote `main` at `f8476d6c652e0956337327876eb9b4077f197786`; inspected the user's failing test and the current `validatingTableIterator.finish` / `Close` implementation.
