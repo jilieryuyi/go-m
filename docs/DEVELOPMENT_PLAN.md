@@ -17785,3 +17785,14 @@ P10-3888 one-shot reporting refinement:
 - **Code changes:** none. Do not add a dummy use or alter the already-correct current `main` implementation to compensate for a stale/different local worktree.
 - **Current progress:** remote main's prior scope correction is present; local verification and worktree identity reconciliation remain outstanding.
 - **Next action:** synchronize the exact local test worktree with commit `9547fb4a7804be1627ad8f2f0790145d6c937e84`, then rerun `go vet ./...` and the focused P10-2327 regression.
+
+
+#### Repeated Runtime build failure — exact diagnostic line mismatch (2026-12-28)
+
+- [x] Rechecked the latest user-provided `go test ./runtime -count=1 -timeout=300s` compiler failure against current remote `main` at `205bf5e668ede3c55f4780929b205f5ea6000858`.
+- [x] Compared the exact reported line with the current tracked source: current `runtime/table_group_lazy.go:1691` is `childOwnsRetryHistoryAtClose = true`; there is no `stableChildTerminalErr` declaration in that region. The only declaration in current `main` is around line 1979 and is immediately consumed at line 1985.
+- [x] Verified the source blob is `82c9a43a2756a9938985a6da9f728b4917366400`; the earlier scope-fix commit `dc79d03ec389c12f107bdefad1c04a261bb621c4` removed the outer declaration that caused the original unused-variable error.
+- [ ] Do not change production source based on this stale line diagnostic. The local worktree running tests is not building the current remote `main` file. Obtain `git rev-parse HEAD`, `git status --short`, `git remote -v`, and `Get-Content runtime/table_group_lazy.go | Select-Object -Skip 1685 -First 15` from the exact test directory. Then fast-forward to `origin/main` without discarding local modifications and rerun the runtime suite.
+- **Validation:** the failed Runtime test command is user-provided evidence. Remote tracked-source inspection confirms the diagnostic does not match current `main`; no local Go test, compiler, vet, race, coverage, or benchmark ran because no repository checkout is mounted in this environment. GitHub CI ignored.
+- **Code changes:** none. Avoid dummy references or further edits to a source file whose current remote version no longer contains the reported unused declaration.
+- **Next action:** reconcile the test runner's local checkout with `205bf5e668ede3c55f4780929b205f5ea6000858`; after synchronization, rerun `go test ./runtime -count=1 -timeout=300s` and fix any subsequent behavioral failures.
