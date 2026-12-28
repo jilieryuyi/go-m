@@ -17818,3 +17818,15 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** source and test expectation inspection only. No local Go compiler/test/gofmt/vet/race/coverage/benchmark was run because this environment has no checkout and cannot resolve GitHub from the container. The full Runtime test failure remains user-provided evidence; GitHub CI ignored.
 - **Code commit:** `a071c05a48daea24e5ea0767c36c065e6b97b728` — `fix: avoid redundant Table.ToList schema staging`.
 - **Next action:** verify the focused Table.ToList tests locally, then investigate the separate Table.ToColumns schema over-reservation and List/TransformMany budget retry failures.
+
+
+#### LocalGroup completed-child history excludes already-published Next operation failures (2026-12-28)
+
+- [x] Traced the user-reported `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` failure through the validating → fused Filter/Project/Distinct → deferred pipeline → LocalGroup diagnostic ownership chain.
+- [x] Root cause: `localGroupStreamingIterator.Close` snapshots `tableIteratorCompletedCloseDiagnostic(it.inner)` into `completedChildCloseErr`. A composed child can expose a joined Next+Close aggregate from that accessor while its source-read failure has already been published by Next and separately retained as its stable terminal cause. The snapshot previously removed the live pending attempt and probe-panic marker, but did not subtract the stable operation cause; this promoted an already-reported Next error into durable completed Close history.
+- [x] Updated `runtime/table_group_lazy.go` to subtract `tableIteratorStableTerminalError(it.inner)` from the pre-retry completed-child snapshot before storing it. Independent completed source-Close diagnostics remain preserved; only the operation-only cause already owned by the terminal channel is excluded.
+- [ ] Run `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=60s`.
+- [ ] Run `go test ./runtime -run 'GroupFilterProjectDistinct|Group.*RetriesCloseAfterSourceNextFailure|CloseAfterSourceNextFailure' -count=1 -timeout=120s`.
+- **Validation:** inspected the current tracked regression test and relevant diagnostic accessors/Close implementation. No local Go test, gofmt, vet, race, coverage, or benchmark was run because this environment has no local checkout and container GitHub DNS is unavailable. User-provided `go test ./... -json -timeout=300s` remains failing; GitHub CI ignored.
+- **Code commit:** `4511c4572434b3ca8b1ad624cfaaeff2a96ec054` — `fix: exclude child Next cause from group close history`.
+- **Next action:** run the focused regression locally. If it passes, use the remaining 164-failure output to select the next independent root cause rather than assuming this one fix resolves the suite.
