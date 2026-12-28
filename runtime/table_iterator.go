@@ -4766,16 +4766,17 @@ func (it *filterTableIterator) next(context *EvaluationContext, ownSource bool) 
 		return Value{}, false, err
 	}
 	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
-		if isTransientEvaluationError(err) {
-			it.retryableNextErr = true
-		}
+		// A failed ownership handoff leaves every reservation attached to its
+		// original context. Preserve the iterator checkpoint even when the
+		// admission error is a byte-budget limit rather than cancellation.
+		it.retryableNextErr = true
 		return Value{}, false, err
 	}
 	if it.pendingCallbackArgumentReservation != nil {
 		if err := it.pendingCallbackArgumentReservation.Transfer(context); err != nil {
-			if isTransientEvaluationError(err) {
-				it.retryableNextErr = true
-			}
+			// Transfer is atomic: on admission failure the token and its
+			// original owner remain intact for a later context to retry.
+			it.retryableNextErr = true
 			return Value{}, false, err
 		}
 		it.pendingCallbackContext = context
@@ -4803,9 +4804,10 @@ func (it *filterTableIterator) next(context *EvaluationContext, ownSource bool) 
 		if !it.hasPendingKeep && !it.pendingCallbackArgumentCharged {
 			reservation := newRetainedByteReservation(context)
 			if err := reservation.Reserve(int64(unsafe.Sizeof(Value{}))); err != nil {
-				if isTransientEvaluationError(err) {
-					it.retryableNextErr = true
-				}
+				// No source row or predicate decision has been consumed. A
+				// larger-budget EvaluationContext must be able to retry this
+				// admission even if an intervening call uses a canceled context.
+				it.retryableNextErr = true
 				return Value{}, false, fmt.Errorf("Table.SelectRows predicate arguments: %w", err)
 			}
 			it.pendingCallbackArgumentReservation = reservation
