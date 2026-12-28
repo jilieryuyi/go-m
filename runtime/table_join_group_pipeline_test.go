@@ -551,9 +551,38 @@ func TestJoinGroupPipelinePreservesProbeAndCleanupErrors(t *testing.T) {
 			tableIteratorCompletedCloseDiagnostic(outer.inner),
 			tableIteratorStableTerminalError(outer.inner),
 			tableIteratorPendingCloseAttemptDiagnostic(outer.inner))
+		if group := tableIteratorLocalGroupFromTransparentChain(outer.inner); group != nil {
+			t.Logf("JoinGroup before explicit Close: LocalGroup close=%v completedChild=%v completedEquality=%v pendingChild=%v handoff=%v child=%T childCompleted=%v childStable=%v childAttempt=%v",
+				group.closeErr, group.completedChildCloseErr, group.completedEqualityCloseErr,
+				group.pendingChildErr, group.pendingCloseHandoffErr, group.inner,
+				tableIteratorCompletedCloseDiagnostic(group.inner),
+				tableIteratorStableTerminalError(group.inner),
+				tableIteratorPendingCloseAttemptDiagnostic(group.inner))
+			if child, ok := group.inner.(*validatingTableIterator); ok {
+				if join, ok := child.inner.(*streamJoinIterator); ok {
+					t.Logf("JoinGroup before explicit Close: streamJoin terminal=%v close=%v pending=%v cleanup=%v stableLeft=%v completedLeft=%v left=%T leftCompleted=%v leftStable=%v leftAttempt=%v",
+						join.terminalErr, join.closeErr, join.pendingChildErr, join.closeCleanupErr,
+						tableIteratorStableTerminalError(join.left),
+						tableIteratorCompletedCloseDiagnostic(join.left), join.left,
+						tableIteratorCompletedCloseDiagnostic(join.left),
+						tableIteratorStableTerminalError(join.left),
+						tableIteratorPendingCloseAttemptDiagnostic(join.left))
+				}
+			}
+		}
 	}
 	closeErr := iterator.Close()
 	t.Logf("JoinGroup explicit Close result: err=%v probe Next=%d Close=%d", closeErr, probe.nextCalls, probe.closeCalls)
+	if outer, ok := iterator.(*validatingTableIterator); ok {
+		if group := tableIteratorLocalGroupFromTransparentChain(outer.inner); group != nil {
+			t.Logf("JoinGroup after explicit Close: LocalGroup close=%v completedChild=%v completedEquality=%v pendingChild=%v handoff=%v child=%T childCompleted=%v childStable=%v childAttempt=%v",
+				group.closeErr, group.completedChildCloseErr, group.completedEqualityCloseErr,
+				group.pendingChildErr, group.pendingCloseHandoffErr, group.inner,
+				tableIteratorCompletedCloseDiagnostic(group.inner),
+				tableIteratorStableTerminalError(group.inner),
+				tableIteratorPendingCloseAttemptDiagnostic(group.inner))
+		}
+	}
 	if !errors.Is(closeErr, closeFailure) {
 		if outer, ok := iterator.(*validatingTableIterator); ok {
 			t.Logf("JoinGroup after explicit Close: root terminal=%v close=%v pending=%v child=%T completed=%v stable=%v",
