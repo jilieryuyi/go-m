@@ -1,3 +1,17 @@
+#### Continuation session — record equality cache verification and resume Group cancellation investigation (2026-12-28)
+
+- [x] Reconciled the fixed repository `jilieryuyi/go-m` on `main`; remote HEAD at session start: `ac6ba5b56551fe73f134fa620f264553fec75395` (`docs: trace canceled group aggregation replay`). Confirmed `main` is the only matching branch.
+- [x] Recorded the user's supplied passing result for `go test ./runtime -run '^TestValueEqualityDynamicListTraversalChargesPersistentGeneratorCache$' -count=1 -v -timeout=60s` (exit 0). This is user-provided validation, not a test executed by this session.
+- [x] Rechecked the equality cache regression: left and right dynamic-list inputs use distinct generator instances; both persistent cache slots are independently retained and charged. The current assertion expects two slots. No production change is indicated by the supplied pass.
+- [x] Re-read `runtime/m_source_group_aggregation_cancel_retry_test.go`, `runtime/table_group_lazy.go`, and the Group aggregation path in `runtime/table.go`. The lazy Group retains `completedAggregations` across transient failures and stores a successful callback result before its explicit post-callback cancellation check. The unresolved replay therefore remains at or below the M callable invocation/completion boundary; do not broaden cancellation deferral globally or change the test's exactly-once expectation.
+- [ ] Next source investigation: trace the exact `invokeMFunctionWithBudgetedArg` dispatch path for an M `each` closure invoking a contextual NativeFunction. Establish which nested invocation returns `context.Canceled` despite the Group's scoped deferral, and whether it is a pre-invocation check, nested thunk evaluation, or completion check. Add a focused regression at the narrowest failing boundary before modifying production logic.
+- [ ] Validate on a clean checkout of `main` with Go 1.26.x. This execution host has no repository checkout and only Go 1.23.2; the module requires Go 1.26. No project Go command, formatting, compilation, tests, race test, vet, coverage, or benchmark was run in this session. Do not count the user's equality test as local validation.
+- **Code changes:** development-plan status only; no production or test source changed.
+- **Validation:** remote branch/file inspection; user-provided Equality test pass; local Go validation unavailable. GitHub CI ignored.
+- **Next action:** reproduce and isolate the nested M callable completion boundary on the user's Go 1.26 checkout, then patch only the proven failing layer and run the exact Group cancellation/retry regression.
+
+---
+
 #### Continuation session — verify the available development host before Go 1.26 validation (2026-12-28)
 
 - [x] Reconciled the remote repository on the fixed `main` branch at `ccf26ed8e2b794b1c5464b5aaa81d4e3ea4edc78`; confirmed the repository default branch is `main` and the account has push permission.
