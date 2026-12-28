@@ -411,24 +411,11 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	if err := ctx.HostContext().Err(); err != nil {
 		return Value{}, err
 	}
-	// Table.Columns deep-copies the schema, including nested semantic type
-	// graphs. Admit that temporary snapshot before opening the source iterator.
-	staging := newRetainedByteReservation(ctx)
-	defer func() {
-		releaseReservationAndInvalidate(staging, "Table.ToList schema snapshot release", &resultErr, func() {
-			result = Value{}
-		})
-	}()
-	// Match the validating iterator's temporary schema lookup index as well
-	// as the detached deep schema clone. Both allocations happen before the
-	// source iterator is opened.
-	if err := staging.ReserveSchema(int64(len(table.columns)), "Table.ToList schema lookup"); err != nil {
-		return Value{}, err
-	}
-	if err := reserveTableColumnsSchema(staging, table.columns, "Table.ToList input schema snapshot"); err != nil {
-		return Value{}, err
-	}
-	columns := table.Columns()
+	// Table schemas are immutable after construction. This conversion only
+	// reads column names while traversing rows, so use the table-owned schema
+	// directly instead of allocating and charging a detached Columns snapshot
+	// plus a lookup index that the materialized-row iterator does not need.
+	columns := table.columns
 	if err := ctx.HostContext().Err(); err != nil {
 		return Value{}, err
 	}
