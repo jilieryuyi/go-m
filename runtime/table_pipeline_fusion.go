@@ -113,7 +113,7 @@ func tableIteratorLocalGroupFromDeferredPipeline(iterator TableRowIterator) (*lo
 			return child, true
 		case *deferredTableIterator:
 			if child.semanticLocalGroup != nil {
-				return child.semanticLocalGroup
+				return child.semanticLocalGroup, true
 			}
 			iterator = child.inner
 		case *validatingTableIterator:
