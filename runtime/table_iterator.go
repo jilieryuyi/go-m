@@ -1568,6 +1568,14 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 			if stableOperationErr == nil && it.semanticLocalGroupAtTerminal != nil {
 				stableOperationErr = tableIteratorStableTerminalError(it.semanticLocalGroupAtTerminal.inner)
 			}
+			// The child may detach its semantic LocalGroup before this
+			// diagnostic snapshot is queried. In that case the validator's
+			// terminalErr is already the operation-only cause captured by
+			// finish; use that durable snapshot rather than reclassifying it
+			// as completed Close history.
+			if stableOperationErr == nil {
+				stableOperationErr = it.terminalErr
+			}
 			completedTerminalErr := removeTableIteratorCloseCause(it.terminalErr, stableOperationErr)
 			completed = appendTableIteratorCloseError(completed, completedTerminalErr)
 		}
