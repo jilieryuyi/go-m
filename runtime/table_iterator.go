@@ -4445,6 +4445,11 @@ func (it *validatingTableIterator) Close() error {
 			completed := removeTableIteratorRetryAttemptCause(
 				priorCompletedChildDiagnostic, priorPendingAttemptDiagnostic,
 			)
+			// The validator's published pending-child handoff can also be
+			// mirrored in a composed child's completed-diagnostic snapshot.
+			// It remains attempt-local until this retry detaches the child;
+			// do not promote that same handoff into durable Close history.
+			completed = removeTableIteratorRetryAttemptCause(completed, priorPendingChildErr)
 			completed = removeTableIteratorCleanupStateProbeError(completed)
 			it.closeErr = appendTableIteratorCloseError(it.closeErr, completed)
 		}
@@ -4500,6 +4505,10 @@ func (it *validatingTableIterator) Close() error {
 		completedChildHistory := removeTableIteratorRetryAttemptCause(
 			priorCompletedChildDiagnostic, priorPendingAttemptDiagnostic,
 		)
+		// A composed child may mirror the validator's published pending
+		// handoff in its completed channel. Retire that attempt-local copy
+		// when restoring history after the child has detached.
+		completedChildHistory = removeTableIteratorRetryAttemptCause(completedChildHistory, priorPendingChildErr)
 		completedChildHistory = removeTableIteratorCleanupStateProbeError(completedChildHistory)
 		// A composed child may classify its stable Next terminal cause as
 		// completed child history so that it survives detachment. At this
