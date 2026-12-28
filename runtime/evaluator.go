@@ -744,6 +744,10 @@ type valueEqualityState struct {
 	done                     bool
 	equal                    bool
 	terminalErr              error
+	// terminalErrSticky prevents a retryable cleanup error from being erased
+	// after the underlying cleanup succeeds when the comparison itself was
+	// already terminal (for example, a peer iterator factory failure).
+	terminalErrSticky bool
 }
 
 func newValueEqualityState(left, right Value) *valueEqualityState {
@@ -804,7 +808,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			state.terminalErr = appendTableIteratorCloseError(state.terminalErr, closeErr)
 			return false, state.terminalErr
 		}
-		if state.done && isTransientEvaluationError(state.terminalErr) && !state.hasPendingCleanup() {
+		if state.done && !state.terminalErrSticky && isTransientEvaluationError(state.terminalErr) && !state.hasPendingCleanup() {
 			state.terminalErr = nil
 			return state.equal, nil
 		}
@@ -1092,6 +1096,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 						// subsequent Next calls do cleanup only, without reopening
 						// either factory or advancing the comparison.
 						state.terminalErr = errors.Join(err, closeErr)
+						state.terminalErrSticky = true
 						state.done = true
 						state.equal = false
 						return false, state.terminalErr
