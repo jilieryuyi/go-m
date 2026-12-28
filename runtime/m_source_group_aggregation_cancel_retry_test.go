@@ -52,6 +52,15 @@ func TestMSourceGroupAggregationRetriesCanceledNativeFunction(t *testing.T) {
 			}
 			if gateCalls == 1 {
 				cancel()
+				// The Group-owned completion scope must remain active after the
+				// user callback cancels the host. This distinguishes a lost outer
+				// scope from a later nested-expression boundary rejecting it.
+				if !context.postCancellationDeferred() {
+					t.Errorf("Gate callback lost the Group completion deferral after cancellation")
+				}
+				if entryErr := checkInvocationContext(context); entryErr != nil {
+					t.Errorf("nested invocation-entry check after Gate cancellation = %v, want nil inside Group completion scope", entryErr)
+				}
 			}
 			return args[0], nil
 		},
