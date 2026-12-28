@@ -4774,11 +4774,14 @@ func (it *filterTableIterator) next(context *EvaluationContext, ownSource bool) 
 		it.pendingCallbackContext = context
 	}
 	if err := context.HostContext().Err(); err != nil {
-		// Before the filter has acquired any row or entered a callback, there
-		// is no resumable work to preserve. Terminate this unopened pipeline
-		// attempt and release its already-open child chain. Once a row or
-		// predicate result is pending, cancellation remains retryable below.
-		if !it.hasPendingRow && !it.hasPendingKeep && !it.pendingCallbackArgumentCharged {
+		// A prior transient child Next failure can leave retryable state below
+		// this filter without publishing a row to the filter itself (for
+		// example, an upstream working-set reservation failure). Preserve that
+		// child checkpoint across cancellation just as the fused filter does.
+		// A fresh filter with no pending work and no retryable child failure can
+		// still terminate and release its already-open source chain.
+		if !it.hasPendingRow && !it.hasPendingKeep && !it.pendingCallbackArgumentCharged &&
+			!tableIteratorHasRetryableNextError(it.inner) {
 			return Value{}, false, it.finish(err)
 		}
 		return Value{}, false, err
