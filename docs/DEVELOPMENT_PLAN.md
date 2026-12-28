@@ -17267,3 +17267,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] After synchronization, first run `go test ./runtime -run '^(TestEvaluatorMetaOperatorMergesExistingMetadata|TestTableEqualityClosesFirstIteratorWhenSecondFactoryFails)$' -count=1 -v -timeout=90s`, then the complete equality ownership/cleanup regression set and runtime suite.
 - **Validation:** the only new test result supplied is still failed and ran against an unconfirmed/stale checkout. No local Go commands were executed in this session. Coverage, race, vet, and benchmarks remain pending. GitHub CI is excluded.
 - **Progress:** identified why the previous pull changed only documentation; source fixes remain 19 commits beyond the user's reported local HEAD. No speculative source patch made.
+
+
+#### Continuation session — `go vet` invoked outside the module (2026-12-28)
+
+- [x] Classified the reported failure: `go vet` ran with working directory `D:\\github\\go-m`, where the Go tool reported `no Go files`. This is a command working-directory/target-selection error, not evidence of a source vet diagnostic.
+- [ ] Rerun from the repository root (the directory containing `go.mod`): `go vet ./...`. In PowerShell, verify first with `Get-Location; Get-ChildItem go.mod`; in cmd, use `cd` to the actual module root and `dir go.mod`. If the repository is nested, change into that nested directory rather than the parent workspace folder.
+- [ ] Before acceptance, also report `git branch --show-current`, `git rev-parse HEAD`, and `git rev-parse origin/main`. The last supplied synchronization stopped at `7052973dd`; latest remote main at the start of this session was `803c2f9d323d156610cf85a1cf4bb06d59ea3d81`. Fetch/fast-forward that source before using test or vet output to evaluate the fixes.
+- **Validation:** user-provided `go vet` invocation failed because no Go files were present in its current directory. No local vet or Go tests were executed in this session. No source changes made; no vet pass claimed. GitHub CI remains excluded.
