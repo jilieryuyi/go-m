@@ -17460,3 +17460,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] All other failures in the repeated package/full-suite output remain open. The truncated report is not a complete failure inventory; isolate one subsystem at a time. Do not infer that the table iterator, Group, budget, embedded-document, or outbox fixes are present in the user's checkout without the SHA.
 - **Validation:** Remote source/test inspection and commit-history inspection only. No local Go execution, formatting, compile, test, vet, race, coverage, or benchmark run. GitHub CI ignored.
 - **Progress:** no speculative code changes made in this session; the main blocker is whether the user's test runner is testing the latest committed source or a stale checkout.
+
+
+#### Continuation session — preserve explicit ownership snapshots after a Close panic (2026-12-28)
+
+- [x] Reproduced the semantic conflict in the two Equality regressions: TestValueEqualityCloseDetachesPanickingNestedCursor requires never invoking the ordinary cleanup probe after a panicking Close, while TestValueEqualityCloseRetriesPanicWithPendingChildOwnership requires retaining a child whose cleanup was already known to be pending. Calling the ordinary probe after panic would violate the first contract; unconditional detach violates the second.
+- [x] Added an opt-in tableIteratorPanicCleanupState contract. It exposes only a side-effect-free ownership snapshot already held by the iterator and is distinct from the ordinary cleanup callback. If implemented, the owner may retain the child after a panic based on that snapshot; otherwise the panicking child is detached exactly as before. A panic in this snapshot is conservatively treated as pending and preserved as a diagnostic.
+- [x] Updated the equalityPanicCloseIterator regression fixture to expose its already-held pending state through the new panic-safe snapshot contract. The existing panickingEqualityCloseIterator fixture does not implement it, so its ordinary probe remains uncalled and its panicking Close remains one-shot.
+- [ ] Focused acceptance pending: go test ./runtime -run '^TestValueEqualityClose' -count=1 -v -timeout=60s; then run the full Equality cleanup group.
+- **Validation:** remote source and test fixture updated sequentially. No local gofmt, compilation, focused tests, race, coverage, or benchmarks were run. GitHub CI ignored.
+- **Commits:** 7787776c07d3ce9ffcedcc04007cc438593ed0e9 — production ownership-snapshot contract; 59cd29ca7f93f164d21deb84df044383267d8d36 — regression fixture.
+- **Progress:** the two panic-cleanup expectations now have an explicit opt-in contract instead of probing arbitrary iterator code after panic or unconditionally losing known pending ownership.
