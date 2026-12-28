@@ -1,3 +1,18 @@
+#### Continuation session — suppress outbox heartbeat cancellation during normal shutdown (2026-12-28)
+
+- [x] Reconciled remote `main` at `e009ab07f6d23e299ec2ff05779b5ba3000c110f`; inspected `ResourceRecoveryTaskConsumerOutboxDispatcherV2.DispatchOnce` and the long-running lease-renewal regression.
+- [x] Root cause: the heartbeat ticker and normal dispatcher shutdown can become ready concurrently. After all workers finish, DispatchOnce cancels `dispatchCtx`; if the heartbeat selects a pending tick at the same time, `RenewOutboxBatch` can return `context.Canceled`. The old code reported that expected shutdown result as a lease-renewal failure.
+- [x] Fixed `runtime/resource_scheduler_consumer_outbox_dispatcher_v2.go`: after a renewal error, check `dispatchCtx.Err()`; if shutdown/cancellation has already begun, exit the heartbeat without publishing a heartbeat failure. Renewal failures observed before cancellation remain reported and still cancel dispatch.
+- [ ] Focused acceptance pending: `go test ./runtime -run '^TestOutboxDispatcherRenewsLongRunningDeliveryLease$' -count=1 -v`; repeat the lease-renewal test to exercise the timing boundary, then run dispatcher shutdown and outbox concurrency tests.
+- [ ] Open: `TestMSourceNestedExpandSelectRowsBudgetFailureAndCancellationRecover` still returns a joined stale cancellation + byte-budget error after recovery with a larger budget. Root cause not yet isolated; do not patch until SelectRows/Expand nested iterator ownership and reservation transfer are traced.
+- [ ] Open: full-suite timeout includes blocked goroutines in lazy record/list concurrency tests while the resource-store test is running. Isolate the lazy concurrency tests and inspect failure cleanup / release-channel ownership separately; do not attribute this to the resource-store test from the truncated stack alone.
+- [ ] Open: 15 reported full-suite failures; only the three visible failures are characterized in this session.
+- **Validation:** source/diff review only. No local Go checkout or executable Go toolchain is available in this session; no test pass, gofmt, vet, race, coverage, or benchmark result is claimed. GitHub CI is ignored.
+- **Commit:** `a93c31a7636791ecc6e2f982ae7db9a6be4c2ab2` — `fix: ignore outbox renewal during dispatcher shutdown`.
+- **Progress:** fixed a concrete heartbeat shutdown race; nested SelectRows recovery and suite hangs remain open.
+
+---
+
 #### Continuation session — retry retryable Value Equality EOF cursor cleanup (2026-12-28)
 
 - [x] Reconciled remote `main` at `a6ab7d16b6792eeb06ab495c7fb0e8a1c29d4997`; inspected `valueEqualityState.Next`, `Close`, `closeValueEqualityPairTableIterators`, and both reported EOF cleanup regressions.
