@@ -1,3 +1,20 @@
+#### Continuation session — expose invocation and Group context identity under Race (2026-12-28)
+
+- [x] Reconciled the latest user-provided `go test -race ./... -timeout=60s` result: both cancellation assertions still fail. The package-level alarm fires at 60 seconds and the outer command wrapper reports a 5m15s timeout. The captured Windows stack includes `testing.(*common).makeTempDir` cleanup blocked in `CloseHandle`; this is teardown evidence after the test alarm, not proof that the temp-directory cleanup caused either cancellation assertion.
+- [x] Re-fetched remote `main` and confirmed it remains based on `9369d8440912d97c1ef39914fd967f9904ee0685` before this session's diagnostic edits. The pre-canceled test's host-context, direct entry-check, and rejected-deferral guards are all present and did not appear among the reported failures. The nil invocation result is therefore still inconsistent with the current remote `NativeFunction.Invoke` entry check; no production change is justified until the actual invocation path and local checkout are identified.
+- [x] Expanded the pre-canceled invocation failure message to report whether the callback ran, the host context error, the active-deferral state, and the direct entry-check result. This distinguishes a bypassed invocation guard from a callback that ran or a different checkout/path.
+- [x] Expanded the Group test to retain the exact `EvaluationContext` received by Gate and report both EvaluationContext pointer identity and underlying host-context identity when AfterGate fails to observe cancellation. This distinguishes context replacement from host-context replacement without changing cancellation behavior.
+- [ ] After synchronizing local `main`, report `git rev-parse HEAD` and run only the two focused tests first:
+  `go test ./runtime -run '^(TestScopedDeferralDoesNotBypassPreInvocationCancellation|TestMSourceGroupAggregationRetriesCanceledNativeFunction)$' -count=1 -v -timeout=60s`.
+- [ ] For the pre-canceled case, use the expanded diagnostic to determine whether the callback ran and whether the invocation's context/deferral state changed between the direct check and NativeFunction entry. Compare the local `runtime/native.go` and `runtime/call_validation.go` against this exact remote commit before touching production code.
+- [ ] For Group, if AfterGate's context differs from Gate's, trace the first M closure/thunk call that creates or substitutes the EvaluationContext; if the pointer is identical but the host context differs, inspect mutation/ownership of the context wrapper. Do not widen cancellation deferrals.
+- [ ] Run the WAL durable-boundary subtest separately only after the focused cancellation tests; the Race stack's Windows temp-dir cleanup frame is not enough to attribute the hang to WAL.
+- **Changes:** test diagnostics only; no production behavior changed.
+- **Validation:** remote source and test inspection plus GitHub commits only. User-provided Race output is the only test evidence. No local Go command, gofmt, compile, test, race, vet, fuzz, pinned-data, or benchmark executed in this session. CI ignored.
+- **Remote baseline:** `9369d8440912d97c1ef39914fd967f9904ee0685`.
+
+---
+
 #### Continuation session — localize cancellation regressions and separate full-suite timeout evidence (2026-12-28)
 
 - [x] Reconciled the latest user-provided full-suite run: `go test ./... -json -timeout=300s` exceeded the command wrapper's 5m15s allowance and exited 1. Two Runtime assertions remain reproducible in that run: `TestScopedDeferralDoesNotBypassPreInvocationCancellation` reports nil instead of `context.Canceled`, and `TestMSourceGroupAggregationRetriesCanceledNativeFunction` reports that `AfterGate` was not entered. The test alarm also fired in `TestWALRotationReconciliationV1ClassifiesDurableBoundaries/committed_at_target`, after the fixture logged entry into its target-manifest `store.writeAtomic(target)` path.
