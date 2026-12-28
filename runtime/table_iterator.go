@@ -7873,10 +7873,14 @@ func (it *projectDistinctTableIterator) Close() error {
 		it.distinct.resourceReservation == nil && len(it.distinct.callbackArgumentReservations) == 0 {
 		it.distinct.inner = nil
 	}
-	closeAggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
-	nextAggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
-	cacheTableIteratorResult(&it.closedResultErr, nextAggregate)
-	return cacheTableIteratorResult(&it.closeResultErr, closeAggregate)
+	result := cacheTableIteratorResult(
+		&it.closeResultErr,
+		aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr),
+	)
+	// Next and Close replay the same terminal snapshot. Share one canonical
+	// error object so both paths preserve interface identity.
+	it.closedResultErr = result
+	return result
 }
 
 func (it *projectDistinctTableIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
@@ -8071,10 +8075,14 @@ func (it *distinctTableIterator) Close() error {
 	}
 	// Retry a failed resource refund without invoking upstream Close twice.
 	resourceErr := it.releaseState()
-	closeAggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
-	nextAggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
-	cacheTableIteratorResult(&it.closedResultErr, nextAggregate)
-	return cacheTableIteratorResult(&it.closeResultErr, closeAggregate)
+	result := cacheTableIteratorResult(
+		&it.closeResultErr,
+		aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr),
+	)
+	// Next and Close replay the same terminal snapshot. Share one canonical
+	// error object so both paths preserve interface identity.
+	it.closedResultErr = result
+	return result
 }
 
 func tableColumnNameList(columns []TableColumn) []string {
