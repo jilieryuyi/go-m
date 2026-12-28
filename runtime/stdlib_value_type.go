@@ -624,6 +624,13 @@ func tableIteratorSchemaEnforcesRowType(columns []TableColumn, indexes map[strin
 			return false
 		}
 		column := columns[index]
+		// An unconstrained expected field needs no per-row type predicate.
+		// Its schema compatibility was already checked above, and requiring a
+		// structural Type annotation here would unnecessarily force lazy
+		// pipelines whose remaining columns are intentionally typed as any.
+		if semanticTypeIsUnconstrained(field.Type) {
+			continue
+		}
 		if column.Type == nil || !semantic.IsAssignable(*column.Type, field.Type) {
 			return false
 		}
