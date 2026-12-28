@@ -4405,6 +4405,14 @@ func (it *validatingTableIterator) Close() error {
 			completedAfterClose,
 			tableIteratorPendingCloseAttemptDiagnostic(it.inner),
 		)
+		// A composed child may mirror the validator's previously published
+		// pending handoff into its completed cache during this Close attempt.
+		// Exclude that exact pre-retry handoff before caching the post-Close
+		// snapshot; otherwise a successful child retry can still replay the
+		// stale pending marker through closeErr.
+		completedAfterClose = removeTableIteratorRetryAttemptCause(
+			completedAfterClose, priorPendingChildErr,
+		)
 		completedAfterClose = removeTableIteratorCleanupStateProbeError(completedAfterClose)
 		it.closeErr = appendTableIteratorCloseError(it.closeErr, completedAfterClose)
 	}
