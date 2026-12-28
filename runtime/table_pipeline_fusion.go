@@ -438,7 +438,7 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 			keep = it.pendingKeep
 		}
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
-			result, entered, invokeErr := invokeTableIteratorCallbackWithEntryOwned(it.predicates[i], it.pendingProjected, context, "Table.SelectRows projected predicate", &it.callbackArgumentReservations)
+			result, entered, invokeErr := invokeTableIteratorCallbackWithEntry(it.predicates[i], it.pendingProjected, context, "Table.SelectRows projected predicate")
 			if entered && it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
 			}
@@ -565,6 +565,10 @@ func (it *filterProjectDistinctTableIterator) tableIteratorNextErrorIsRetryable(
 }
 
 func (it *filterProjectDistinctTableIterator) Close() error {
+	sourceOwner := it.inner
+	if sourceOwner == nil {
+		sourceOwner = it.distinct.inner
+	}
 	wasCloseCallFromNext := it.closeCallFromNext
 	it.closeCallFromNext = false
 	// Each explicit Close is a fresh retry boundary; do not replay a
@@ -729,6 +733,16 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
 	resourceErr := errors.Join(it.distinct.releaseState(), callbackErr)
+	// Keep a non-closing source alias reachable while nested Equality still
+	// owns retryable cleanup. The source has already received its Close attempt.
+	if it.inner == nil && it.distinct.pendingEquality != nil {
+		if it.distinct.inner == nil {
+			it.distinct.inner = sourceOwner
+		}
+	} else if it.inner == nil && it.distinct.pendingEquality == nil &&
+		it.distinct.resourceReservation == nil && len(it.distinct.callbackArgumentReservations) == 0 {
+		it.distinct.inner = nil
+	}
 	// The fused wrapper and embedded Distinct intentionally keep separate
 	// references to the same source. If source Close completed while nested
 	// Equality cleanup is still pending, retain Distinct's reference as the
@@ -980,7 +994,7 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 			keep = it.pendingKeep
 		}
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
-			result, entered, invokeErr := invokeTableIteratorCallbackWithEntryOwned(it.predicates[i], it.pendingRow, context, "Table.SelectRows predicate", &it.callbackArgumentReservations)
+			result, entered, invokeErr := invokeTableIteratorCallbackWithEntry(it.predicates[i], it.pendingRow, context, "Table.SelectRows predicate")
 			if entered && it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
 			}
@@ -1159,6 +1173,10 @@ func (it *filterThenProjectDistinctTableIterator) tableIteratorNextErrorIsRetrya
 }
 
 func (it *filterThenProjectDistinctTableIterator) Close() error {
+	sourceOwner := it.inner
+	if sourceOwner == nil {
+		sourceOwner = it.distinct.inner
+	}
 	wasCloseCallFromNext := it.closeCallFromNext
 	it.closeCallFromNext = false
 	// Each explicit Close is a fresh retry boundary; do not replay a
@@ -1324,6 +1342,16 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
 	resourceErr := errors.Join(it.distinct.releaseState(), callbackErr)
+	// Keep a non-closing source alias reachable while nested Equality still
+	// owns retryable cleanup. The source has already received its Close attempt.
+	if it.inner == nil && it.distinct.pendingEquality != nil {
+		if it.distinct.inner == nil {
+			it.distinct.inner = sourceOwner
+		}
+	} else if it.inner == nil && it.distinct.pendingEquality == nil &&
+		it.distinct.resourceReservation == nil && len(it.distinct.callbackArgumentReservations) == 0 {
+		it.distinct.inner = nil
+	}
 	// The fused wrapper and embedded Distinct intentionally keep separate
 	// references to the same source. If source Close completed while nested
 	// Equality cleanup is still pending, retain Distinct's reference as the

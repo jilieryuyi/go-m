@@ -17893,3 +17893,14 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** source-level diff review only. This GitHub-only session has no mounted checkout for gofmt, compilation, or local Go tests; no test pass is claimed. User-provided command results remain failures. GitHub CI ignored.
 - **Commit:** pending in this continuation.
 - **Next action:** verify the Equality ownership regression first, then isolate budget transfer/refund failures from the Group Next/Close handoff before changing shared lifecycle helpers.
+
+
+#### Continuation session — correct Distinct source alias and callback-budget ownership (2026-12-28)
+
+- [x] Root cause of the repeated fused source-ownership failure: wrappers detached their own `inner` but never populated embedded `distinct.inner`; the prior success-only cleanup condition could not retain an alias that had never been installed. Updated `projectDistinctTableIterator`, `filterProjectDistinctTableIterator`, and `filterThenProjectDistinctTableIterator` to snapshot the source before Close, retain a non-closing alias only while nested Equality cleanup remains pending, and clear it after Equality recovery. Source Close is still attempted only by the wrapper owner.
+- [x] Corrected callback budget ownership: comparer argument charges are permanent on the EvaluationContext that admitted the callback via `reserveCallbackArgumentBytes`; they are no longer Distinct-owned reservations or transferred with the retained hash index. Distinct resource handoff now transfers only its hash/fallback reservation. Fused filter predicates use the non-retaining callback-entry helper so callback charges remain on their invocation contexts.
+- [ ] Run `go test ./runtime -run 'GroupFilterProjectDistinct|Group.*Close|Distinct.*Close' -count=1 -timeout=120s` from the updated local checkout.
+- [ ] Remaining reported defects are open: permanent key error + source Close error propagation; comparer transient retry before EOF Close; LocalGroup candidate-key refund failure lifecycle; P10-2327 duplicate Source.Close in nested Next cleanup.
+- **Validation:** remote source-level patch only. No local checkout is mounted in this session; gofmt, compilation, and Go tests were not run. No test pass is claimed. GitHub CI ignored.
+- **Commit:** pending.
+- **Next action:** validate the ownership and budget fixes locally before changing shared Group/validator cleanup handoff logic.

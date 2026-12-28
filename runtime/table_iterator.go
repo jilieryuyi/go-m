@@ -7239,19 +7239,14 @@ func invokeTableDistinctComparer(comparer, left, right Value, context *Evaluatio
 	// same way List.Generate publishes its computed state.
 	restore := context.deferPostCancellationForCallback()
 	defer restore()
-	// Charge the two callback slots under a Distinct-owned reservation. The
-	// reservation survives callback errors and context handoffs, then Close
-	// refunds the exact originating charge.
-	reservation := newRetainedByteReservation(context)
-	if err := reservation.Reserve(2 * int64(unsafe.Sizeof(Value{}))); err != nil {
-		return false, fmt.Errorf("Table.Distinct comparer arguments: %w", err)
+	// Callback argument accounting is permanent for the EvaluationContext
+	// that admitted the comparer invocation. Only the hash/fallback index is
+	// iterator-owned and transferable; moving callback charges with that index
+	// would re-home work already performed by the original caller.
+	if err := reserveCallbackArgumentBytes(context, 2, "Table.Distinct comparer"); err != nil {
+		return false, err
 	}
 	arguments := [2]Value{left, right}
-	// Once callback execution begins, retain its tuple charge under the
-	// Distinct iterator even when the comparer returns an error or panics.
-	if reservations != nil {
-		*reservations = append(*reservations, reservation)
-	}
 	result, err := invokeHostFunction(comparer, arguments[:], context)
 	if err != nil {
 		if isTransientTableIteratorError(err) {
@@ -7331,15 +7326,6 @@ func (it *distinctTableIterator) next(context *EvaluationContext, ownSource bool
 	}
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
-	}
-	// Standalone Distinct transfers comparer callback charges with its retained
-	// state. Fused wrappers call reserveResource directly and intentionally keep
-	// callback charges with the contexts that invoked those callbacks.
-	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
-		if isTransientEvaluationError(err) {
-			return Value{}, false, err
-		}
-		return Value{}, false, it.finish(err)
 	}
 	started := time.Now()
 	defer func() {
@@ -7841,6 +7827,10 @@ func (it *projectDistinctTableIterator) releasePublishedRowReservation() error {
 }
 
 func (it *projectDistinctTableIterator) Close() error {
+	sourceOwner := it.inner
+	if sourceOwner == nil {
+		sourceOwner = it.distinct.inner
+	}
 	if !it.closed {
 		it.closed = true
 		it.resetPending()
@@ -7859,6 +7849,16 @@ func (it *projectDistinctTableIterator) Close() error {
 		it.publishedRowOwned = false
 	}
 	resourceErr := it.distinct.releaseState()
+	// Keep a non-closing source alias reachable while nested Equality still
+	// owns retryable cleanup. The source has already received its Close attempt.
+	if it.inner == nil && it.distinct.pendingEquality != nil {
+		if it.distinct.inner == nil {
+			it.distinct.inner = sourceOwner
+		}
+	} else if it.inner == nil && it.distinct.pendingEquality == nil &&
+		it.distinct.resourceReservation == nil && len(it.distinct.callbackArgumentReservations) == 0 {
+		it.distinct.inner = nil
+	}
 	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
@@ -7883,12 +7883,12 @@ func (it *distinctTableIterator) transferRetainedResources(context *EvaluationCo
 	if it == nil || context == nil {
 		return ErrEvaluationByteLimit
 	}
-	reservations := make([]*retainedByteReservation, 0, len(it.callbackArgumentReservations)+1)
-	reservations = append(reservations, it.callbackArgumentReservations...)
-	if it.resourceReservation != nil {
-		reservations = append(reservations, it.resourceReservation)
+	// Callback argument charges are permanent on their invocation contexts;
+	// only the retained hash/fallback index follows the iterator across handoff.
+	if it.resourceReservation == nil {
+		return nil
 	}
-	return transferRetainedReservations(reservations, context)
+	return it.resourceReservation.Transfer(context)
 }
 
 func (it *distinctTableIterator) reserveResource(context *EvaluationContext, kind tableResourceKind, bytes int64) error {
