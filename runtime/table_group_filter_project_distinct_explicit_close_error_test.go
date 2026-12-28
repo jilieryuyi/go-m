@@ -652,6 +652,9 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 			}
 		}
 	}
+	if isOnlyTableIteratorCleanupHandoffError(nextErr) {
+		t.Fatalf("mixed source-read and cleanup failure was classified as a cleanup-only handoff: %v", nextErr)
+	}
 	if nextErr == nil || !strings.Contains(nextErr.Error(), "P10-2327 pipeline source read failure") {
 		t.Fatalf("Next error=%v, want source read failure (source Next=%d Close=%d)", nextErr, source.nextCalls, source.closeCalls)
 	}
