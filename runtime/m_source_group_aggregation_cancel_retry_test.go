@@ -36,11 +36,15 @@ func TestMSourceGroupAggregationRetriesCanceledNativeFunction(t *testing.T) {
 	postGateCalls := 0
 	gateCallsByRowCount := make(map[string]int)
 	postGateCallsByRowCount := make(map[string]int)
+	var gateEvaluationContext *EvaluationContext
 	gate := FunctionValue(&NativeFunction{
 		Name:       "Gate",
 		Parameters: []NativeParameter{{Name: "value"}},
 		Contextual: func(args []Value, context *EvaluationContext) (Value, error) {
 			gateCalls++
+			if gateEvaluationContext == nil {
+				gateEvaluationContext = context
+			}
 			if len(args) == 1 {
 				gateCallsByRowCount[args[0].String()]++
 			}
@@ -76,8 +80,11 @@ func TestMSourceGroupAggregationRetriesCanceledNativeFunction(t *testing.T) {
 			if evaluationContext == nil || !evaluationContext.postCancellationDeferred() {
 				t.Errorf("AfterGate callback entered without the Group completion deferral")
 			}
-			if evaluationContext == nil || !errors.Is(evaluationContext.HostContext().Err(), context.Canceled) {
-				t.Errorf("AfterGate callback did not observe Gate cancellation")
+			if evaluationContext == nil {
+				t.Errorf("AfterGate callback received a nil EvaluationContext")
+			} else if hostErr := evaluationContext.HostContext().Err(); !errors.Is(hostErr, context.Canceled) {
+				t.Errorf("AfterGate callback did not observe Gate cancellation: host context error=%v, host context matches original=%t, EvaluationContext matches Gate=%t",
+					hostErr, evaluationContext.HostContext() == host, evaluationContext == gateEvaluationContext)
 			}
 			if len(args) != 1 {
 				t.Fatalf("AfterGate arguments=%d, want 1", len(args))
