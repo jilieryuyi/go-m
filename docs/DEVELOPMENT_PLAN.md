@@ -19970,3 +19970,16 @@ P10-3888 one-shot reporting refinement:
 - [x] This rule is mandatory for every future continuation round and must not be omitted from the final change summary.
 - **Next test command:** `go test ./runtime -run '^(TestIteratorWrappersNextPanicAndCloseFailureAreStable|TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors)$' -count=1 -v -timeout=60s`
 - **Validation provenance:** documentation-only workflow update. No Go test was run for this documentation change; the command above is the next pending focused Runtime regression command. GitHub CI ignored.
+
+---
+
+#### Continuation session — record repository-wide go vet result (2026-12-29)
+
+- [x] Rechecked remote `main`, recent commits, and the development plan. The current remote HEAD is `19e96d2fcc83585f2666a4a2bed0533c6c5353ca`; the branch remains `main`.
+- [x] Recorded the user's reported successful validation: `go vet ./...` completed with exit code 0. This is user-reported evidence; it was not executed in this assistant environment.
+- [ ] The previously reported stable terminal-error identity regressions remain unresolved: `TestIteratorWrappersNextPanicAndCloseFailureAreStable`, `TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors`, and `TestNestedIteratorWrappersPreserveClosePanicCause`. Do not treat a passing vet run as behavioral test coverage.
+- [ ] Before changing source, confirm the user's local `HEAD` and `git status --short --branch` so the patch is based on the exact tested revision and does not overwrite local work. The assistant environment still has no checkout and cannot run the required Go 1.26 tests.
+- **Changes:** development-plan documentation only; no production or test behavior changed.
+- **Validation:** user's `go vet ./...` pass recorded. No local Go formatting, build, focused tests, race, or package tests were run here. GitHub CI ignored.
+- **Next action:** obtain the local HEAD/status, then fix the canonical terminal-result cache identity handoff and run the focused three-test regression batch.
+- **Next test command after the fix:** `go test ./runtime -run '^(TestIteratorWrappersNextPanicAndCloseFailureAreStable|TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors|TestNestedIteratorWrappersPreserveClosePanicCause)$' -count=1 -v -timeout=60s`.
