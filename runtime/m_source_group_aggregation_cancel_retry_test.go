@@ -33,6 +33,7 @@ func TestMSourceGroupAggregationRetriesCanceledNativeFunction(t *testing.T) {
 
 	host, cancel := context.WithCancel(context.Background())
 	gateCalls := 0
+	postGateCalls := 0
 	gate := FunctionValue(&NativeFunction{
 		Name:       "Gate",
 		Parameters: []NativeParameter{{Name: "value"}},
@@ -90,6 +91,9 @@ func TestMSourceGroupAggregationRetriesCanceledNativeFunction(t *testing.T) {
 	if gateCalls != 1 {
 		t.Fatalf("Gate calls after canceled aggregation=%d, want 1", gateCalls)
 	}
+	if postGateCalls != 1 {
+		t.Fatalf("AfterGate calls after canceled aggregation=%d, want 1; Gate returned but the M expression may have aborted before its next call", postGateCalls)
+	}
 
 	first, ok, err := iterator.Next(NewEvaluationContext())
 	if err != nil || !ok {
@@ -105,6 +109,9 @@ func TestMSourceGroupAggregationRetriesCanceledNativeFunction(t *testing.T) {
 	if gateCalls != 1 {
 		t.Fatalf("retry replayed completed M aggregation: Gate calls=%d, want 1", gateCalls)
 	}
+	if postGateCalls != 1 {
+		t.Fatalf("retry replayed M expression after Gate: AfterGate calls=%d, want 1", postGateCalls)
+	}
 
 	second, ok, err := iterator.Next(NewEvaluationContext())
 	if err != nil || !ok {
@@ -119,6 +126,9 @@ func TestMSourceGroupAggregationRetriesCanceledNativeFunction(t *testing.T) {
 	}
 	if gateCalls != 2 {
 		t.Fatalf("Gate calls after second group=%d, want 2", gateCalls)
+	}
+	if postGateCalls != 2 {
+		t.Fatalf("AfterGate calls after second group=%d, want 2", postGateCalls)
 	}
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
 		t.Fatalf("EOF: ok=%t err=%v, want clean EOF", ok, err)
