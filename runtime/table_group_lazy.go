@@ -1263,7 +1263,14 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// All context-scoped failures preserve the active group, lookahead row,
 		// comparison cursor, and completed aggregation checkpoints. A caller may
 		// retry with a fresh context after depth exhaustion or cancellation too.
-		if resultErr == nil || isTransientEvaluationError(resultErr) || isOnlyTableIteratorCleanupHandoffError(resultErr) { return }
+		if resultErr == nil || isTransientEvaluationError(resultErr) ||
+			isOnlyTableIteratorCleanupHandoffError(resultErr) || it.pendingTransferErr != nil {
+			// Retained-reservation transfer failures are retryable checkpoints,
+			// not terminal iterator failures. Keep the source attached and let a
+			// later Next retry the same atomic ownership transfer after its
+			// source ledger has been repaired.
+			return
+		}
 		operationErr := resultErr
 		// Some branches (notably the known-EOF branch) explicitly attempt Close
 		// so they can return its cleanup diagnostic without publishing another
