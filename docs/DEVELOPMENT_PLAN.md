@@ -1,3 +1,15 @@
+#### Continuation session — correct Distinct struct formatting and confirm validation blockage (2026-12-28)
+
+- [x] Rechecked remote `main` and recent history. The starting HEAD was `74bf7b3b0a2fb4c77e5401d7520ac83604ae5b08`.
+- [x] Corrected the two Distinct iterator struct declarations in `runtime/table_iterator.go` to match gofmt's field alignment. A local `gofmt -d` check over exact extracted struct declarations returned no diff. This is only a targeted formatting check, not a full-file gofmt run.
+- [x] Reviewed the resulting source snapshot and commit diff; confirmed the struct boundaries and following method declarations are intact. The intermediate formatting edits were corrected before this session ended.
+- [x] Tried to obtain a local checkout with `git clone --depth 1 --branch main https://github.com/jilieryuyi/go-m.git`; the container cannot resolve `github.com` (DNS/network unavailable). The root directory is not a Git worktree, installed Go is 1.23.2, and `go.mod` requires Go 1.26.
+- [ ] Full-file gofmt, compile, focused regression, neighboring Runtime tests, race, vet, coverage, and benchmarks remain unexecuted. No pass is claimed. Do not proceed with further behavioral edits until the focused Distinct test can run in a Go 1.26 checkout.
+- **Source formatting commits:** `549a8ee82e285fb041c7108c49d00cab7b8f2163`, `43b70f394419391b59b84bde4c7d71e9ef51be88`, `f65e6fdff8673a4301c418a4333a5dfff868482f`, and final boundary correction `bda3f6b41fdaf253e4fbd8c6e8536e68b02c0ed6`. The final source snapshot is structurally intact; targeted struct-format check is clean.
+- **Next action:** run `go test ./runtime -run '^TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner$' -count=1 -v` and adjacent cleanup/fusion tests on Go 1.26. After verification, resume the unresolved Group nested-M cancellation handoff with first-error instrumentation.
+
+---
+
 #### Continuation environment and formatting follow-up (2026-12-28)
 
 - [x] Confirmed the active container directly: working directory `/` is not a Git worktree; `go version` is `go1.23.2`; repository `go.mod` requires Go 1.26.
