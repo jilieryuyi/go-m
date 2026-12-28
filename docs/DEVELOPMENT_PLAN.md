@@ -1,3 +1,14 @@
+#### Continuation session — P10-891 lazy-field thunk state trace (2026-12-28)
+
+- [x] Reconciled the current `main` history before editing; the prior HEAD was `35abefc1ddae9aa5db46b89b4437ef03b2a3c782`.
+- [x] Extended the existing P10-891 iterator observer in `runtime/m_source_table_pipeline_integration_test.go` to record each pending source-row lazy field thunk's identity, memoization state, cached value kind, and memoized error. This supplements the existing callback context/completion-epoch, call-stack, iterator identity, field cursor, and pending-row trace; no production behavior or assertions changed.
+- [x] Confirmed by source inspection that `EvaluationContext.deferPostCancellationForCallback` returns a `sync.Once`-guarded restore closure. The explicit completion followed by deferred cleanup in `Thunk.force` is therefore idempotent and is not, by itself, a double-decrement defect.
+- [ ] **Next diagnostic gate:** run `go test ./runtime -run '^TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation$' -count=1 -v` and inspect whether the source-row lazy field thunk is evaluated/cached before the duplicate `GateAndCancelOnce` entry. Use the stack and thunk-state transition to identify whether the replay occurs inside the M callback's argument-expression evaluation or through another traversal. Do not change production thunk publication semantics without this evidence.
+- [ ] **Validation:** Go 1.23.2 is installed in the execution container, but there is no local Git checkout (`git rev-parse --show-toplevel` reports that the working directory is not a repository). The change was made through the GitHub repository API; no local `go test`, `gofmt`, `go vet`, race, coverage, or benchmark command was executed. No pass is claimed. GitHub CI remains excluded.
+- **Progress:** added the missing thunk-state diagnostic 1/1; root cause 0/1; production fix 0/1; focused acceptance 0/1.
+
+---
+
 #### P10-2410 — keep WAL recovery staging independent of a replaceable quarantine directory (2026-12-28)
 
 - [x] **User-provided regression:** `TestWALRetentionRecoveryAfterRemovalPreservesSubstitutedDirectoryV1` failed with `found=false` and an open error under `.wal-retention-quarantine-candidate/.wal-retention-quarantine-*/selected.wal`.
