@@ -1,3 +1,15 @@
+#### Continuation session — trace Group callback completion through nested M invocation (2026-12-28)
+
+- [x] Rechecked remote `main`, recent commits, and this plan. Starting HEAD is `dd826e6e120dee71f012499a7ade85cb64752a34`. Corrected the immediately preceding session's mistaken starting-HEAD annotation: `b23801bc...` was not the HEAD at that session start; it was the preceding documentation commit. No new source commits appeared.
+- [x] Read the complete `TestMSourceGroupAggregationRetriesCanceledNativeFunction` reproducer. Its critical boundary is the eager argument evaluation for `AfterGate(Gate(Table.RowCount(_)))`: Gate cancels the host context and returns a successful value; AfterGate must still be invoked within the Group-owned completion boundary.
+- [x] Traced the relevant current source path: `groupMaterializedWithStatsAndResume` wraps `invokeTableAggregation` in a callback-completion scope; `evaluateInvocationWithFunction` detects that scope and forces eager native arguments with `ForceWithCallbackCompletion`; `Thunk.force` captures the completion epoch, creates its own completion scope, and conditionally commits its value; `Closure` skips the ordinary post-body cancellation check while a completion scope remains active. The nested scope/epoch design appears intended to allow this exact successful argument to reach AfterGate while preventing unrelated thunks first forced after cancellation from being admitted.
+- [ ] Static tracing has not isolated a rejecting boundary or demonstrated a production defect. Do not patch the deferral/epoch mechanism based only on the reported symptom. The next decisive evidence is a run of the exact Group retry test with the first non-nil error logged at each boundary: Gate return, argument-thunk evaluator return/publication, AfterGate invocation entry, closure body return, and Group cache insertion.
+- [ ] The six adjacent Distinct tests and full Runtime package are still unverified; run the previously recorded focused command and `go test ./runtime -timeout=300s` on the Go 1.26 checkout. This assistant environment still lacks a repository worktree and has Go 1.23.2, while `go.mod` requires Go 1.26.
+- **Changes:** investigation and plan correction only; no production or test behavior changed.
+- **Validation:** no local Go command, race, vet, coverage, or benchmark was run. Existing focused Distinct pass remains user-reported; adjacent and Group retry tests remain pending. GitHub CI ignored.
+
+---
+
 #### Continuation session — audit adjacent Distinct retry coverage and Group cache boundary (2026-12-28)
 
 - [x] Rechecked remote `main`, recent commits, and the development plan. Session start HEAD is `b23801bc0db24a7599e56a235d23600a690a5a27`; corrected the preceding entry's stale statement that the current tip was `15cd6cab...` (that was the prior tip before its documentation commit).
