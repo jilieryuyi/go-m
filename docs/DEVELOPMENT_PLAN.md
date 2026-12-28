@@ -1,3 +1,15 @@
+#### Continuation session — classify module-wide vet timeout and define a reproducible rerun (2026-12-28)
+
+- [x] Reconciled the new user-provided result: `go vet ./...` exceeded the command runner's 2-minute wall-clock limit and exited 1. No vet diagnostic was supplied, so this is an incomplete/unverified analysis run, not evidence of a source-level vet finding and not a pass.
+- [x] Rechecked the repository's mandatory quality policy and Go workflow. Both specify module-wide `go vet ./...`; the workflow allows 20 minutes for the combined static-analysis/race job. The local 2-minute command ceiling is materially shorter than the repository's validation allowance.
+- [ ] Next: rerun from the module root with at least a 5-minute command allowance, retaining complete output: `go vet ./...`. If the environment still cannot sustain parallel package analysis, compare with `go vet -p 1 ./...` and capture which package is active when the limit is reached. Do not change source code or suppress analyzers without an actual diagnostic. Keep Group's separate `AfterGate` cancellation regression as the highest-priority unresolved runtime defect.
+- **Changes:** documentation only; no production or test source changes. User-provided timeout is recorded as unverified, not as a vet failure in project code.
+- **Validation:** inspected remote `go.mod`, `docs/QUALITY_GATES.md`, `docs/DEVELOPMENT_RULES.md`, and `.github/workflows/go.yml`. No local Go command executed in this session. gofmt, tests, race, vet rerun, fuzz, pinned-data, and benchmarks remain unrun here. CI ignored.
+- **Overall progress:** unchanged at 43–53% (central 48%, low confidence); no capability milestone completed.
+- **Remote baseline:** `56e7204a5de29a169ea1766ebbe81a6786be8926`.
+
+---
+
 #### Continuation session — investigate Group callback continuation and isolate WAL lock cleanup (2026-12-28)
 
 - [x] Reconciled the supplied full-suite failure against remote `main` HEAD `7fbd0f7d51b7645df3ae604ed83b5e9d5ab452e8`. The Group regression confirms `Gate` enters while the completion deferral is active and returns after canceling the host context, but `AfterGate` is not reached. The current call chain includes the Group-owned deferral, `invokeMFunction`'s closure completion-boundary path, evaluator depth admission, and callback-completing argument thunks. Static review has not yet isolated the remaining abort point; do not claim this defect fixed or weaken the expected callback counts.

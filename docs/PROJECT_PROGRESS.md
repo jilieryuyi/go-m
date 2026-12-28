@@ -1,3 +1,7 @@
+# 2026-12-28 — go vet timeout classification
+
+The reported `go vet ./...` run exceeded a 2-minute command limit without providing analyzer diagnostics. It is unverified, not a source finding or pass. The repository's static-analysis workflow allows 20 minutes for vet plus race detection. A rerun needs a larger command allowance, with `-p 1` as a diagnostic comparison if parallel package pressure is suspected. No source change or milestone; whole-project estimate remains 43–53% (central 48%, low confidence). The Group callback continuation defect remains unresolved.
+
 # 2026-12-28 — Group callback continuation diagnosis and WAL lock cleanup
 
 The Group M-source regression remains unresolved: Gate executes and cancels the host context, but AfterGate is not reached. The current code path was traced through Group's completion deferral, M closure completion-boundary dispatch, evaluator depth admission, and callback-completing argument thunks; no remaining abort point is proven, so no speculative production edit was made. Separately, the full-suite run hit its 60-second alarm during TempDir cleanup in the WAL manifest lock-release error test. Both injected-release-failure subtests now explicitly remove the intentionally retained lock directory before TempDir cleanup. This is cleanup hardening, not proof of the timeout's sole cause. Overall project estimate remains 43–53% (central 48%, low confidence). Local Go validation is pending.
