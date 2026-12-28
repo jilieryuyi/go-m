@@ -1,3 +1,26 @@
+#### Continuation session — Group transfer retry and completed EOF Close diagnostic regressions (2026-12-28)
+
+- [x] Reconciled remote `main` before editing. The preceding invocation-correction commit was `9b96c5385826759b27bd4bacb59680959932cd01`; only the fixed `main` branch is present.
+- [x] The user-provided full-suite run reached project test bodies and reported 151 failures before the external 5m15s reply-runner timeout. Only the last three detailed failures were retained in the supplied output; do not infer that they represent the entire failure set.
+- [x] Fixed `TestLocalGroupCompletedCloseDiagnosticIncludesValidatorPublishedEOFClose`: `tableIteratorCompletedCloseDiagnostic` previously fell back to subtracting `terminalErr` even when the validator had no attached child or retained semantic owner from which an operation-only terminal cause could be established. In that state a directly published EOF Close diagnostic was removed from itself. The fallback now requires an attached child or retained semantic LocalGroup owner. Commit: `99c4e15a4e850e2356908b4ee775c2342c372a76`.
+- [x] Fixed `TestGroupLocalStreamingTransferRetriesAfterSourceLedgerMismatch`: `rechargeRetainedRows` correctly retained the failed transfer in `pendingTransferErr`, but the enclosing `Next` terminal-error defer still closed the source because a concrete ledger mismatch is not a synthetic cleanup-only marker. The defer now recognizes the explicit pending transfer checkpoint as retryable and leaves the source attached. Commit: `497c54db4477a5305f21f9af10e692e112003947`.
+- [x] Reviewed the third visible failure, `TestLeaseCommitGuardSerializesPublicationAgainstAcquire/file`, and the timeout stack excerpt. The output also shows lazy List/Record concurrency test goroutines blocked on test channels, but the truncated stack does not identify the owning blocked callback or lock cycle. No speculative synchronization patch was made.
+- [ ] Run the two regression tests directly:
+  ```powershell
+  go test ./runtime -run '^(TestLocalGroupCompletedCloseDiagnosticIncludesValidatorPublishedEOFClose|TestGroupLocalStreamingTransferRetriesAfterSourceLedgerMismatch)$' -count=1 -v -timeout=60s
+  ```
+- [ ] Isolate the lease publication test and repeat it to determine whether the deadlock is deterministic:
+  ```powershell
+  go test ./runtime -run '^TestLeaseCommitGuardSerializesPublicationAgainstAcquire$' -count=10 -v -timeout=60s
+  ```
+  Then isolate the lazy concurrency tests named in the supplied stack. Capture the complete goroutine dump on timeout, including the blocked callback/goroutine creation sites, before changing synchronization.
+- [ ] Once focused tests pass and the concurrency hang is understood, rerun `go test ./runtime -count=1 -timeout=300s`, then `go test ./... -json -timeout=300s`. Keep the race detector enabled in a separate run after ordinary tests are stable.
+- **Validation:** inspected the exact failing test assertions, relevant Group retry logic, completed-Close diagnostic accessor, and both remote commit diffs. The changes were committed through the GitHub repository API. No local Go compiler, gofmt, focused test, race, vet, or full-suite execution is available/claimed in this session. GitHub CI ignored.
+- **Remaining environment concern:** earlier GOROOT standard-library and GOCACHE failures have not been shown repaired. The latest report does show tests reaching project code, but does not prove all invocations now use a stable toolchain/cache.
+- **Next action:** run the two focused regressions first; separately capture a complete timeout stack for the lease/lazy concurrency hang. Do not interpret the full-suite timeout as a pass.
+
+---
+
 #### Continuation session — bare go list invoked at a repository root with no Go files (2026-12-28)
 
 - [x] Reconciled the fixed remote branch before editing: repository `jilieryuyi/go-m`, branch `main`, current HEAD `88350001f1deb6877c121c1db4b58f8dc5b19366`; branch search returned only `main`.
