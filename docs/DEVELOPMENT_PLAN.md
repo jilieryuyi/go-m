@@ -1,3 +1,26 @@
+#### Continuation session — StreamJoin equality cleanup retry and join-order optimizer timeout (2026-12-28)
+
+- [x] Reconciled remote `main`: HEAD is `d4a32825d59f2e1f9c69041c99e42f8917fb6339`, the previous session's plan-only commit. The working tree/index cannot be observed through the GitHub API; no local checkout is mounted in this execution environment.
+- [x] Reviewed the user-provided `go test ./... -json -timeout=300s` report. It reports 171 failures overall, but only the latest three are available; do not infer the full failure distribution from this truncated tail.
+- [x] Inspected both StreamJoin regressions and their shared implementation in `runtime/table_join_stream.go`:
+  - `TestStreamJoinDeferredProbeReplaySurvivesEqualityCloseRetry` and `TestStreamJoinDeferredProbeReplaySurvivesRightEqualityCloseRetry` fail on the same-candidate retry after a nested equality table cursor's first Close fails.
+  - `compareFallbackCandidate` correctly retains `pendingEquality`, the candidate-local replay decision, and the completed cursor result fields across the first failure. The retry calls `valueEqualityState.Next` again because `pendingEqualityCursorComplete` is not set when the first Next returns the cleanup error.
+  - `valueEqualityState.Next` has a special terminal-error cleanup retry path in `runtime/evaluator.go` (around lines 798–815), but it only retires a prior terminal error after successful cleanup when `isTransientEvaluationError(state.terminalErr)` is true. The test iterator's first Close returns an ordinary diagnostic while explicitly reporting pending cleanup; that error is retryable by ownership state, not necessarily by error classification. The comparison result is computed before cleanup, but `finish` currently derives `state.equal` using `terminalErr == nil`, which also risks losing the structural result on a retryable cleanup failure.
+  - Next design requirement: distinguish a retryable diagnostic from a completed/sticky cleanup diagnostic. On a successful retry of an iterator that explicitly retained ownership, clear only the retryable diagnostic and publish the already-computed structural result; preserve genuine completed child diagnostics and unrelated terminal errors. Keep left and right cursor behavior symmetric. Do not broadly classify arbitrary Close errors as transient.
+- [x] Inspected the optimizer timeout in `runtime/table_join_plan.go`. The stack points to the repeated composite-key pair sorting in `optimizeInnerJoinOrderWithFrontierPolicyAndBudget` (reported line 4913), inside the DP transition expansion. The sort comparator itself is lexicographic and appears strict; the stack alone does not prove a comparator defect. The more likely area to measure is the number of DP states/transitions reaching that sort, especially same-subset signature cardinality and pruning cadence. The test creates a 9-relation benchmark input and repeats optimization for each cyclic predicate shift. Do not remove sorting or weaken the permutation-invariance assertion as a workaround.
+- [ ] The full body of `makeJoinOrderBenchmarkInput` and the optimizer's live per-mask state counts still need inspection. Add bounded diagnostics or a focused benchmark to quantify state counts, transition counts, `len(connecting)`, and pair-sort volume. Then fix the actual combinatorial growth or repeated work while preserving deterministic predicate-order invariance.
+- [ ] No local checkout or Go toolchain is available here. The 171-failure report and timeout are user-provided; no local reproduction, compilation, gofmt, tests, race run, vet, benchmark, or coverage measurement was performed. No pass is claimed. GitHub CI ignored.
+- **Code changes:** no production or test source modified in this session. Source inspection only.
+- **Next actions (priority order):**
+  1. Fix the Equality cleanup state model so explicitly retained nested cursors can retry an ordinary Close diagnostic without losing the completed comparison result; preserve non-retryable completed diagnostics.
+  2. Add/retain focused tests for both left and right nested cursor failures, plus a control case where a completed (non-pending) Close diagnostic remains visible and equality remains false.
+  3. Instrument the 9-relation optimizer test or a targeted benchmark to determine DP state and transition growth and identify why pair sorting dominates; optimize only after measurements.
+  4. Run the two StreamJoin tests, adjacent Join equality cleanup tests, optimizer permutation test, then the Runtime package and full suite locally.
+  5. Update this plan with actual test/benchmark evidence and commit source changes separately.
+- **Commit:** plan-only triage update for this session.
+
+---
+
 #### Continuation session — triage race-suite assertion failures and timeout (2026-12-28)
 
 - [x] Reconciled remote `main`: starting HEAD `d2ba39b7fbdfebed166a2b52e8613583b54e56a3`; recent commits are documentation-only records of local Go SDK/cache/vet invocation failures. The branch is `main`. The GitHub API exposes the committed tree only; it does not expose a local worktree/index state, so local uncommitted changes cannot be assessed in this session.
