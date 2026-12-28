@@ -16881,3 +16881,9 @@ P10-3888 one-shot reporting refinement:
 - [ ] **Next validation:** run adjacent JoinGroup/StreamJoin/FillUp cleanup regressions, especially `go test ./runtime -run 'JoinGroup|JoinDistinct|StreamJoin|FillUpJoin' -count=1 -v`.
 - [ ] Then run `go test ./runtime -count=1`, followed by `go test ./... -json -timeout=300s`. Ignore CI. Only mark each stage complete from user-provided local results.
 - **Progress:** focused JoinGroup acceptance 1/1; temporary diagnostic cleanup 1/1; adjacent regressions 0/1; runtime/full suite 0/2. P10 JoinGroup focused issue is **resolved**; broader iterator cleanup acceptance remains **in progress**.
+
+#### JoinGroup focused-test cleanup follow-up (2026-12-28)
+
+- [x] **Final diagnostic cleanup:** a post-acceptance source review found a second, post-Close logging block had survived the initial cleanup. Removed the remaining temporary `JoinGroup explicit Close result` and retained-owner logs from the existing regression; all behavioral assertions remain. Commit: `aa13e49e2f05f72c3f247e8ce5f49b00e4d6cf10`.
+- [ ] **Next focused batch remains unverified:** run `go test ./runtime -run 'JoinGroup|JoinDistinct|StreamJoin|FillUpJoin' -count=1 -v`. This batch includes the FillUp/Join EOF-close provenance regression and adjacent JoinDistinct/StreamJoin cleanup cases. Keep their temporary diagnostics until acceptance results identify whether they are still needed.
+- [ ] Continue with the unresolved ExpandTableColumn -> ExpandListColumn byte-budget regression, then runtime and full repository suites. Local Go tests are not executable from this GitHub-only editing session; no result is inferred from source inspection. CI ignored.
