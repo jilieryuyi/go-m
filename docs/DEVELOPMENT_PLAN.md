@@ -1,3 +1,16 @@
+#### Continuation session — clear stale transient child errors on healthy iterator resume (2026-12-28)
+
+- [x] Reconciled remote `main` and reviewed the reported `TestMSourceNestedExpandSelectRowsBudgetFailureAndCancellationRecover` scenario, `fusedFilterTableIterator.next`, and `validatingTableIterator.next/finish`.
+- [x] Root cause: after a transient child Next failure (including a SelectRows callback-argument budget rejection), a subsequent pre-canceled consumer can be rejected by the outer validator before the child runs. That early return correctly preserves the child's retry checkpoint, but it also left the previous transient `lastInnerNextErr` snapshot in the validator. If a later retry encountered another transient boundary before a successful child advance, terminal/cleanup classification could join the stale earlier budget diagnostic with the newer cancellation.
+- [x] Fixed `runtime/table_iterator.go`: once a healthy consumer context resumes and retained-reservation transfer succeeds, clear only a transient `lastInnerNextErr` snapshot before entering the child again. A new failure from the current child attempt is still captured normally. Non-transient operation causes remain untouched.
+- [ ] Focused acceptance pending: `go test ./runtime -run '^TestMSourceNestedExpandSelectRowsBudgetFailureAndCancellationRecover$' -count=1 -v -timeout=60s`; then run the adjacent nested Expand/SelectRows cancellation and budget-recovery tests.
+- [ ] Static analysis command correction: repository root contains `go.mod` but no root Go package; bare `go vet` targets the empty root and reports `no Go files`. The documented module-wide command is `go vet ./...` (see `docs/DEVELOPMENT_RULES.md`).
+- **Validation:** source diff review only. The local Go executable is available in the container but the repository checkout is not mounted here, so no tests, gofmt, vet, race, coverage, or benchmarks were run. The user's bare `go vet` failure is a command-target error, not a vet diagnostic. GitHub CI ignored.
+- **Commit:** `1ab070bf313c398c0f0efc274467ea714299a685` — `fix: discard stale transient iterator errors on resume`.
+- **Progress:** stale transient diagnostic is now scoped to its failed consumer attempt; exact M-source regression acceptance remains pending.
+
+---
+
 #### Continuation session — suppress outbox heartbeat cancellation during normal shutdown (2026-12-28)
 
 - [x] Reconciled remote `main` at `e009ab07f6d23e299ec2ff05779b5ba3000c110f`; inspected `ResourceRecoveryTaskConsumerOutboxDispatcherV2.DispatchOnce` and the long-running lease-renewal regression.
