@@ -275,20 +275,22 @@ func TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation(t *tes
 	}
 
 	var firstDemandErr error
-	func() {
-		restoreObserver := setTableIteratorNextBudgetObserver(func(observation tableIteratorNextBudgetObservation) {
-			switch iterator := observation.iterator.(type) {
-			case *transformColumnsTableIterator:
-				tracef("Next transformColumns=%p context=%p fieldIndex=%d fieldsReady=%t pendingRow=%t pendingResult=%t err=%v", iterator, observation.context, iterator.fieldIndex, iterator.fieldsReady, iterator.hasPendingRow, iterator.hasPendingResult, observation.err)
-			case *validatingTableIterator:
-				tracef("Next validator=%p child=%T context=%p pendingRow=%t normalized=%t err=%v", iterator, iterator.inner, observation.context, iterator.hasPendingRow, iterator.pendingRowNormalized, observation.err)
-			default:
-				tracef("Next iterator=%T ptr=%p context=%p err=%v", observation.iterator, observation.iterator, observation.context, observation.err)
+	restoreObserver := setTableIteratorNextBudgetObserver(func(observation tableIteratorNextBudgetObservation) {
+		switch iterator := observation.iterator.(type) {
+		case *transformColumnsTableIterator:
+			thunks := make([]string, 0, len(iterator.pendingRow.lazyFields))
+			for _, field := range iterator.pendingRow.lazyFields {
+				thunks = append(thunks, fmt.Sprintf("%s=%p", field.Name, field.Thunk))
 			}
-		})
-		defer restoreObserver()
-		_, firstDemandErr = value.ListItem(NewEvaluationContextWithContext(host), 0)
-	}()
+			tracef("Next transformColumns=%p context=%p fieldIndex=%d fieldsReady=%t pendingRow=%t pendingRowLazyThunks=[%s] pendingResult=%t err=%v", iterator, observation.context, iterator.fieldIndex, iterator.fieldsReady, iterator.hasPendingRow, strings.Join(thunks, ","), iterator.hasPendingResult, observation.err)
+		case *validatingTableIterator:
+			tracef("Next validator=%p child=%T/%p context=%p pendingRow=%t normalized=%t err=%v", iterator, iterator.inner, iterator.inner, observation.context, iterator.hasPendingRow, iterator.pendingRowNormalized, observation.err)
+		default:
+			tracef("Next iterator=%T ptr=%p context=%p err=%v", observation.iterator, observation.iterator, observation.context, observation.err)
+		}
+	})
+	defer restoreObserver()
+	_, firstDemandErr = value.ListItem(NewEvaluationContextWithContext(host), 0)
 	if !errors.Is(firstDemandErr, context.Canceled) {
 		t.Fatalf("first demand error=%v, want context.Canceled", firstDemandErr)
 	}
@@ -305,7 +307,7 @@ func TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation(t *tes
 		t.Fatalf("resumed amount=(%v,%t,%v), want 20", amount, found, err)
 	}
 	if gateCalls != 1 {
-		t.Fatalf("committed inner callback replayed on retry: calls=%d, want 1", gateCalls)
+		t.Fatalf("committed inner callback replayed on retry: calls=%d, want 1; trace:\n%s", gateCalls, strings.Join(trace, "\n"))
 	}
 
 	second, err := value.ListItem(NewEvaluationContext(), 1)
