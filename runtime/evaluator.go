@@ -798,6 +798,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 		// transient cleanup error into a permanent comparison failure: retry
 		// the retained cursors and publish the cached result once ownership is
 		// fully released.
+		clearValueEqualityStateCloseAttemptedFromNext(state)
 		closeErr := state.Close()
 		if closeErr != nil {
 			state.terminalErr = appendTableIteratorCloseError(state.terminalErr, closeErr)
@@ -818,6 +819,11 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 	if err := context.HostContext().Err(); err != nil {
 		return false, err
 	}
+	// A nested table iterator may have attempted Close while returning EOF
+	// from its previous Next call. This invocation is the equality owner's
+	// retry boundary: clear the one-shot Next-to-Close handoff before trying
+	// to advance or close that retained cursor again.
+	clearValueEqualityStateCloseAttemptedFromNext(state)
 	if state.pendingReservation != nil {
 		if err := state.pendingReservation.Transfer(context); err != nil {
 			return false, err
