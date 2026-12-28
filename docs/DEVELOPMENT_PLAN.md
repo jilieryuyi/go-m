@@ -16671,3 +16671,11 @@ P10-3888 one-shot reporting refinement:
 - [x] Strengthened the same existing test to call Close again and assert that the completed cleanup diagnostic is cached without invoking the source Close a second time. No new test file was added.
 - [ ] Validation remains pending: run the JoinGroup pipeline test and the P10-2361/P10-2327 targeted tests after syncing `main`. No local Go test execution is available here; CI is intentionally not consulted.
 
+
+
+#### P10-2327 — retire validator-owned failed Close attempt after successful retry (2026-12-28)
+
+- [x] **Failure evidence:** the reported trace confirms Source Next=1 and Source Close advances from 1 to 2 on the explicit retry, but the public Close still returns the previous `P10-2327 pipeline cleanup remains pending` diagnostic.
+- [x] **Static root cause:** `validatingTableIterator.Close` retained a failed child-Close result in its own `closeErr`. Its retry reconciliation snapshotted only the descendant's pending attempt (`tableIteratorPendingCloseAttemptDiagnostic(it.inner)`), not the validator-owned retry copy. When the child detached successfully, the descendant snapshot was nil and the stale validator-owned error remained in `closeErr`.
+- [x] **Targeted correction committed:** snapshot the validator's own retry-only `closeErr` contribution separately from the descendant attempt, then retire that exact contribution when the child detaches. Preserve pre-existing completed child diagnostics and stable terminal causes. Existing P10-2327 regression remains in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`; no new test file added. Commit: `f609af2797f84b587864df6f2f045cf90e9f8384`.
+- [ ] **Validation pending:** rerun `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`; require retry Close=nil, source Next=1/Close=2, and terminal Close idempotent. Then rerun the P10-2361 probe-panic and JoinGroup pipeline regressions, `go test ./runtime -count=1`, and full local Go suite. No test pass claimed; CI ignored.
