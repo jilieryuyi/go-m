@@ -4156,9 +4156,16 @@ func (it *validatingTableIterator) Close() error {
 	// diagnostic is semantically unchanged. Match the terminal-result
 	// contract used by other iterator owners: once the first result is cached
 	// and every reservation/child handle is gone, replay that exact result.
-	if it.closed && it.closedResultFromClose && !it.closeAttemptedFromNext && it.closedResultErr != nil && it.inner == nil &&
+	if it.closed && !it.closeAttemptedFromNext && it.closedResultErr != nil && it.inner == nil &&
 		it.publishedRowReservation == nil && it.pendingRowReservation == nil &&
-		it.returnedRowReservation == nil && it.indexReservation == nil {
+		it.returnedRowReservation == nil && it.indexReservation == nil &&
+		(it.closedResultFromClose || it.closeErr != nil || it.pendingChildErr != nil) {
+		// A terminal Next may already have returned the complete aggregate
+		// containing both its operation failure and an independent child-Close
+		// diagnostic. Once every child/reservation handle is detached, replay
+		// that exact result rather than rebuilding an equivalent error tree.
+		// Do not apply this to a Next-only validation/operation error: explicit
+		// Close must not replay a terminal cause already reported by Next.
 		return it.closedResultErr
 	}
 	// Snapshot the previous child handoff before this retry mutates nested
