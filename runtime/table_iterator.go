@@ -4051,6 +4051,9 @@ func tableIteratorLocalGroupFromTransparentChain(iterator TableRowIterator) *loc
 			// lookup/build input and is not the semantic LocalGroup owner.
 			iterator = child.left
 		case *deferredTableIterator:
+			if child.semanticLocalGroup != nil {
+				return child.semanticLocalGroup
+			}
 			iterator = child.inner
 		case *validatingTableIterator:
 			iterator = child.inner
