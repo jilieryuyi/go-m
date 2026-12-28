@@ -16714,3 +16714,10 @@ P10-3888 one-shot reporting refinement:
 - [x] P10-2327 and P10-2361 are now validated together against the current development state; this confirms the successful source-Close retry no longer replays the stale pending handoff, and the cleanup-state probe panic retry no longer performs the duplicate probe.
 - [ ] **JoinGroup remains open:** `TestJoinGroupPipelinePreservesProbeAndCleanupErrors` has not yet been reported as passing. Run it separately with `-v` so the existing before/after Close ownership-channel trace identifies where the concrete source Close diagnostic is lost. Do not infer the JoinGroup result from the two passing regressions.
 - [ ] Runtime-wide and full repository suites remain unverified. CI remains ignored.
+
+
+#### JoinGroup — expose semantic owner and stream Join diagnostic channels (2026-12-28)
+
+- [x] **Diagnostic refinement committed:** expanded the existing `TestJoinGroupPipelinePreservesProbeAndCleanupErrors` trace to report LocalGroup's durable/pending Close channels and its immediate validating/stream-Join child channels before explicit Close, then report LocalGroup channels again afterward. This distinguishes loss in stream Join, LocalGroup promotion, or the public validator without adding another test file or changing production behavior. Commit: `c952e78608060a48abe90582bdfd29424f41ac8c`.
+- [ ] **Next evidence required:** run `go test ./runtime -run '^TestJoinGroupPipelinePreservesProbeAndCleanupErrors$' -count=1 -v` against current `main`. Do not change production reconciliation until the new per-owner trace identifies which channel first omits `probe source close failed`.
+- **Validation:** P10-2327 and P10-2361 are user-reported passing; JoinGroup and broader suites remain unverified. CI ignored.
