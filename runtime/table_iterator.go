@@ -2446,10 +2446,14 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 			tableIteratorPendingCloseDiagnostic(it.inner),
 			tableIteratorPendingCloseAttemptDiagnostic(it.inner),
 		)
+		streamJoinFillUpCloseAlreadyPublished := false
+		if join, ok := it.inner.(*streamJoinIterator); ok {
+			streamJoinFillUpCloseAlreadyPublished = join.completedFillUpCloseReported
+		}
 		completedCloseAlreadyPublished := completedChildClose != nil &&
 			stableTerminalForCloseClassification == nil &&
 			removeTableIteratorCloseCause(errWithoutStableTerminal, knownChildCloseCauses) == nil &&
-			!lastNRetainsCloseDiagnostic && !streamJoinRetainsCloseDiagnostic
+			!lastNRetainsCloseDiagnostic && (!streamJoinRetainsCloseDiagnostic || streamJoinFillUpCloseAlreadyPublished)
 		// FillUp intentionally hides its completed Close diagnostic from the
 		// generic completed-history accessor after storing it in terminalErr.
 		// Recognize that same close-only terminal result here so the public
