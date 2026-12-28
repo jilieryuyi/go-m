@@ -1,3 +1,16 @@
+#### Continuation session — revalidate Group cancellation handoff and local verification constraints (2026-12-28)
+
+- [x] Rechecked remote `main`, recent commits, and the current plan. The branch search returned `main`; the latest remote commit remains `ed32f64e7f6d5390e0dc093d9a1f9ce68aaffd70` (`docs: trace Group callback completion boundary`). No newer source commit appeared.
+- [x] Re-read the complete `TestMSourceGroupAggregationRetriesCanceledNativeFunction` reproducer and inspected the current `EvaluationContext`, `Thunk`, `Closure`, and evaluator paths. The test already asserts that Gate and AfterGate both run exactly once during the canceled North aggregation and that retry does not replay North.
+- [x] Reconfirmed the execution limitation directly: the available container is `/` (not a Git worktree), and its installed toolchain is Go 1.23.2 while `go.mod` requires Go 1.26. The GitHub file API exposes remote files but cannot establish the user's local worktree status or run Go tests.
+- [ ] No rejecting completion boundary has been demonstrated. Do not modify callback deferral, thunk admission, or cancellation semantics speculatively. The next useful action requires the exact Go 1.26 checkout: capture the first non-nil error at Gate return, eager argument-thunk evaluation/publication, AfterGate entry, closure body return, and the Group completed-aggregation cache write. Then patch only the first failing boundary and run the focused test plus adjacent Group cancellation tests.
+- [ ] Adjacent Distinct cleanup/fusion tests and the full Runtime package remain unverified on Go 1.26. The previously reported focused Distinct pass is user-reported, not a local execution result.
+- **Changes:** plan/status update only; no production or test behavior changed. The current source evidence does not justify a safe behavioral patch.
+- **Validation:** confirmed remote branch/head and reviewed remote source/test contents. Direct environment check: no Git worktree at `/`; `go version go1.23.2 linux/amd64`. No Go formatting, compile, unit tests, race, vet, coverage, or benchmark was run. No pass is claimed. GitHub CI ignored.
+- **Next action:** continue the Group completion-boundary investigation on the user's Go 1.26 checkout, with first-error instrumentation; do not weaken the exactly-once assertions or broaden cancellation deferral without evidence.
+
+---
+
 #### Continuation session — trace Group callback completion through nested M invocation (2026-12-28)
 
 - [x] Rechecked remote `main`, recent commits, and this plan. Starting HEAD is `dd826e6e120dee71f012499a7ade85cb64752a34`. Corrected the immediately preceding session's mistaken starting-HEAD annotation: `b23801bc...` was not the HEAD at that session start; it was the preceding documentation commit. No new source commits appeared.
