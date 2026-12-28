@@ -17080,3 +17080,16 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** no local checkout is available in this session. No Go test, gofmt, vet, race, coverage, or benchmark was run. The newly added test is committed but unexecuted; do not report this fix as accepted until the focused test passes locally.
 - **Commits:** `0e6dc8949fcafbe9516371b287fb894d0b8f8b8d` (schema gate), `ebdd30939d6510cc99e7ba29777acd9f49299439` (argument-mode helper), `6808f9086b4a2625d39b3e5775019c84dc01ebe5` (native validation routing), `db133903704761af91d2b11217f57c4777a1bb6e` (regression test).
 - **Progress:** P10-891 root cause 1/1; narrow production fix 1/1; regression test authored 1/1, executed 0/1; broader nested-type audit 0/1; independent repeated-Close and SelectRows budget roots remain open.
+
+
+#### Continuation session — P10-891 lazy-native thunk validation replay (2026-12-28)
+
+- [x] User supplied a fresh focused failure with the same duplicate callback count. The stack still reaches `valueMatchesTypeAtDepth` from `NativeFunction` argument evaluation; this disproves the assumption that fixing eager `validateArguments` alone covered every native argument-validation boundary.
+- [x] Located the second boundary in `runtime/call_validation.go`: `validatedArgumentThunk` forces the source argument and then independently calls the full `valueMatchesType` traversal. Lazy native functions use this wrapper when their arguments are forced, so the earlier schema-only admission was followed by a second eager table walk.
+- [x] Added a matcher-injected validated-thunk implementation. Closure arguments retain the original full `valueMatchesType` semantics; native lazy arguments use `valueMatchesNativeArgumentType`, keeping the non-consuming typed-table admission policy consistent between eager binding and deferred force.
+- [x] Added `TestLazyNativeArgumentValidationDoesNotConsumeTypedLazyTable`, exercising `NativeFunction.InvokeWithThunks` and asserting that forcing a typed lazy table argument does not open its iterator factory.
+- [ ] **Acceptance required:** rerun `go test ./runtime -run '^(TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation|TestNativeArgumentValidationDoesNotConsumeTypedLazyTable|TestLazyNativeArgumentValidationDoesNotConsumeTypedLazyTable|TestValueMatchesTableRowTypeIncrementally|TestValueMatchesTableTypeJoinsTraversalAndCloseErrors)$' -count=1 -v -timeout=60s`. The supplied latest run predates this follow-up fix; no local test execution is available here.
+- [ ] Audit native table arguments nested inside Record/List types and ensure their lazy row publication contracts remain enforced; do not broaden the matcher recursively without proving schema and row-boundary equivalence.
+- **Commits:** `a4dc3102ceed2857eb8399d56940c60fd68493a3` (matcher-aware validated thunk), `5f0f1c053f62106166cf69ae4fbce202efefc484` (native thunk routing), `45a12eeef64e6a32f0956581b039dc00181fbbb6` (lazy-native regression test).
+- **Validation:** GitHub source review only. No local Go test, gofmt, vet, race, coverage, or benchmark was run. GitHub CI results remain intentionally excluded.
+- **Progress:** P10-891 eager argument admission fix 1/1; lazy thunk revalidation fix 1/1; regression tests authored 2/2, executed 0/2; nested Record/List audit 0/1; independent repeated-Close and SelectRows budget failures remain open.
