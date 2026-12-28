@@ -1,3 +1,17 @@
+#### Continuation session — distinguish cached Group callback replay from the next group's normal evaluation (2026-12-28)
+
+- [x] Reconciled `main` and the user-provided rerun: the focused test still failed at the post-retry aggregate count, reporting `Gate calls=2, want 1`.
+- [x] Re-traced the complete materialized Group initialization. `groupLazyIterator.initialize` calls `groupMaterializedWithStatsAndResume`, which iterates and aggregates every group before publishing the first output row. After the canceled first attempt, retry should skip the cached North aggregation and execute the not-yet-visited South aggregation. Therefore the correct total Gate count after retry is **2**, not 1.
+- [x] Identified the regression assertion as conflating two different groups. The original test expected a total count of 1 after the first output row, even though materialized Group has already evaluated both group aggregations by then. This made the normal South callback look like a replay of North.
+- [x] Corrected `runtime/m_source_group_aggregation_cancel_retry_test.go` to count Gate and AfterGate calls by the aggregation's row-count argument. It now requires North (2 rows) exactly once and South (1 row) exactly once after retry, and verifies neither callback is replayed when the second output row is read. The initial canceled attempt still asserts North's callback ran exactly once.
+- [ ] Next: run the focused regression on Go 1.26.x. A pass will establish that the completed North aggregation is retained and South is evaluated exactly once; then run adjacent Group retry/lifecycle tests.
+- **Changes:** test-only correction; no production semantics changed in this session. The prior eager-argument completion-boundary production commit remains on `main`.
+- **Validation:** the focused failure is user-provided. No local Go test, gofmt, compile, race, vet, coverage, or benchmark was run here. Do not claim the corrected test passes until executed.
+- **Test commit:** `89f675d18e345063e28448399d43b9bd0fe8feb3` — `test: assert group aggregation retries per group`.
+- **Next action:** `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s`.
+
+---
+
 #### Continuation session — preserve completed eager native argument evaluation across Group cancellation (2026-12-28)
 
 - [x] Reconciled remote `main`: HEAD before this change was `0c5a8e7ed6a5449d82b87f07608bc10c90ebd2ba`; the user's latest focused run reports `Gate calls=2, want 1` after more than 5m15s of command timeout.
