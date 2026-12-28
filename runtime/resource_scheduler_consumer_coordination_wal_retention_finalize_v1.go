@@ -79,6 +79,13 @@ func quarantineAndRemoveVerifiedWALSegmentInDirectoryV1(
 	}
 	if syncDirectory == nil { return false, fmt.Errorf("WAL retention directory sync operation is required") }
 	if quarantineParent == "" { return false, fmt.Errorf("WAL quarantine parent directory is required") }
+	sourceDirectory := filepath.Dir(path)
+	syncQuarantineParent := func() error {
+		if filepath.Clean(quarantineParent) == filepath.Clean(sourceDirectory) {
+			return nil
+		}
+		return syncDirectory(quarantineParent)
+	}
 	quarantineDir, err := os.MkdirTemp(quarantineParent, ".wal-retention-quarantine-")
 	if err != nil { return false, fmt.Errorf("create quarantine directory: %w",err) }
 	quarantineDirInfo, err := os.Lstat(quarantineDir)
@@ -91,7 +98,8 @@ func quarantineAndRemoveVerifiedWALSegmentInDirectoryV1(
 		// Creating and then retiring the temporary quarantine directory still
 		// changes the WAL root namespace. Persist that cleanup before treating
 		// a missing source as an idempotent no-op or returning the rename error.
-		syncErr := syncDirectory(filepath.Dir(path))
+		syncErr := syncDirectory(sourceDirectory)
+		parentSyncErr := syncQuarantineParent()
 		var resultErr error
 		resultErr = errors.Join(resultErr, fmt.Errorf("quarantine segment: %w", err))
 		if cleanupErr != nil {
@@ -107,9 +115,12 @@ func quarantineAndRemoveVerifiedWALSegmentInDirectoryV1(
 			}
 		}
 		if syncErr != nil {
-			resultErr = errors.Join(resultErr, fmt.Errorf("sync WAL directory after failed quarantine: %w", syncErr))
+			resultErr = errors.Join(resultErr, fmt.Errorf("sync source WAL directory after failed quarantine: %w", syncErr))
 		}
-		if sourceMissing && cleanupErr == nil && syncErr == nil { return false, nil }
+		if parentSyncErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("sync quarantine parent after failed quarantine: %w", parentSyncErr))
+		}
+		if sourceMissing && cleanupErr == nil && syncErr == nil && parentSyncErr == nil { return false, nil }
 		return false, resultErr
 	}
 	quarantined,err := os.Lstat(quarantinePath)
@@ -122,8 +133,11 @@ func quarantineAndRemoveVerifiedWALSegmentInDirectoryV1(
 	if err := syncDirectory(quarantineDir); err != nil {
 		return false,fmt.Errorf("sync quarantine directory after segment move: %w",err)
 	}
-	if err := syncDirectory(filepath.Dir(path)); err != nil {
-		return false,fmt.Errorf("sync WAL directory after segment move: %w",err)
+	if err := syncDirectory(sourceDirectory); err != nil {
+		return false,fmt.Errorf("sync source WAL directory after segment move: %w",err)
+	}
+	if err := syncQuarantineParent(); err != nil {
+		return false,fmt.Errorf("sync quarantine parent after segment move: %w",err)
 	}
 	// Re-hash the moved inode itself. The earlier path-based read can race with
 	// an in-place writer even when the inode remains unchanged.
@@ -155,12 +169,14 @@ func quarantineAndRemoveVerifiedWALSegmentInDirectoryV1(
 		if _, statErr := os.Lstat(path); errors.Is(statErr,os.ErrNotExist) {
 			if restoreErr := renameFile(quarantinePath, path); restoreErr == nil {
 				quarantineSyncErr := syncDirectory(quarantineDir)
-				walSyncErr := syncDirectory(filepath.Dir(path))
-				if quarantineSyncErr != nil || walSyncErr != nil {
+				sourceSyncErr := syncDirectory(sourceDirectory)
+				parentSyncErr := syncQuarantineParent()
+				if quarantineSyncErr != nil || sourceSyncErr != nil || parentSyncErr != nil {
 					return false, errors.Join(
 						fmt.Errorf("remove verified segment: %w", err),
 						quarantineSyncErr,
-						walSyncErr,
+						sourceSyncErr,
+						parentSyncErr,
 					)
 				}
 				if removeDirErr := retireDirectory(quarantineDir, quarantineDirInfo); removeDirErr != nil && !errors.Is(removeDirErr, os.ErrNotExist) {
@@ -169,10 +185,10 @@ func quarantineAndRemoveVerifiedWALSegmentInDirectoryV1(
 						fmt.Errorf("remove empty quarantine directory %q: %w", quarantineDir, removeDirErr),
 					)
 				}
-				if syncErr := syncDirectory(filepath.Dir(path)); syncErr != nil {
+				if syncErr := syncQuarantineParent(); syncErr != nil {
 					return false, errors.Join(
 						fmt.Errorf("remove verified segment: %w", err),
-						fmt.Errorf("sync WAL directory after quarantine cleanup: %w", syncErr),
+						fmt.Errorf("sync quarantine parent after cleanup: %w", syncErr),
 					)
 				}
 				return false, fmt.Errorf("remove verified segment: %w", err)
@@ -190,8 +206,8 @@ func quarantineAndRemoveVerifiedWALSegmentInDirectoryV1(
 	if err := retireDirectory(quarantineDir, quarantineDirInfo); err != nil && !errors.Is(err,os.ErrNotExist) {
 		return false,fmt.Errorf("remove empty quarantine directory %q: %w",quarantineDir,err)
 	}
-	if err := syncDirectory(filepath.Dir(path)); err != nil {
-		return false,fmt.Errorf("sync WAL directory after quarantine removal: %w",err)
+	if err := syncQuarantineParent(); err != nil {
+		return false,fmt.Errorf("sync quarantine parent after quarantine removal: %w",err)
 	}
 	return true,nil
 }
