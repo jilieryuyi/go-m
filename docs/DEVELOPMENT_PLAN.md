@@ -1,3 +1,16 @@
+#### Continuation session — classify module-wide vet wall-clock timeout (2026-12-28)
+
+- [x] Reconciled the latest user-provided result: `go vet ./...` exceeded the local command runner's 2-minute wall-clock allowance and exited 1. No analyzer diagnostic or package-specific failure was included. Record this as **vet not completed / infrastructure-timeout evidence**, not as a source vet finding and not as a pass.
+- [x] Verified `docs/QUALITY_GATES.md` still requires the exact module-wide `go vet ./...` command and prohibits suppressing analyzers or treating incomplete checks as passing.
+- [x] Verified `.github/workflows/go.yml` gives the combined static-analysis/race job a 20-minute job timeout; the local 2-minute ceiling is not a representative allowance for the repository's required module-wide static-analysis step. This does not establish that the vet run would pass if allowed to finish.
+- [ ] Next: rerun `go vet ./...` from the module root with at least a 5-minute command allowance and retain complete stdout/stderr. If the runner still stalls, first run `go vet ./runtime` to localize package cost, then use `go vet -p 1 ./...` only as a diagnostic comparison; neither a package-only run nor a timed-out run replaces the required full command. Do not change source or disable analyzers without an actual vet diagnostic.
+- [ ] Continue the independent highest-priority Runtime defect: `TestMSourceGroupAggregationRetriesCanceledNativeFunction` still reports that `AfterGate` is not entered after `Gate` cancels the context. The current `main` source confirms callback deferral, completion-aware eager-argument forcing, and thunk commit logic, but the first cancellation return in the nested `each` closure path is still not identified. Instrument that exact boundary before changing cancellation semantics.
+- **Changes:** documentation only in this session; no production code or test assertions changed.
+- **Validation:** inspected remote `docs/QUALITY_GATES.md`, `.github/workflows/go.yml`, `runtime/evaluator.go`, `runtime/closure.go`, `runtime/native.go`, `runtime/environment.go`, `runtime/thunk.go`, and `runtime/table_group_lazy.go`. The supplied vet timeout is user-provided execution evidence. No local Go command, gofmt, compile, test, race, vet rerun, fuzz, pinned-data, or benchmark command executed here. CI ignored.
+- **Remote baseline:** `aadab743284069e30b1a34bf2215a699b8a9c393`.
+
+---
+
 #### Continuation session — diagnose renewed pre-cancellation failure and keep Group cancellation investigation evidence-led (2026-12-28)
 
 - [x] Reconciled the latest user-provided `go test ./runtime -count=1 -timeout=60s` failure: `TestScopedDeferralDoesNotBypassPreInvocationCancellation` still returns nil; `TestMSourceGroupAggregationRetriesCanceledNativeFunction` still does not enter `AfterGate`; the package timeout captures channel waits in lazy list/record concurrency tests and a Windows WAL file write. The timeout stack is captured after the package alarm and does not prove those waiters or the WAL write are the root cause of either assertion failure.
