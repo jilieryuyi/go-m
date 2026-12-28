@@ -17773,3 +17773,15 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** remote source inspection and sequential GitHub contents update only. No local compiler/test/gofmt/vet/race/coverage/benchmark execution was possible in this environment because GitHub DNS resolution prevents a local checkout. The compile failure is user-provided evidence; GitHub CI ignored.
 - **Code commit:** `dc79d03ec389c12f107bdefad1c04a261bb621c4` — `fix: scope LocalGroup terminal snapshot to direct close`.
 - **Next action:** synchronize the local checkout to this commit and rerun the focused test. If the same declaration error persists, capture `git rev-parse HEAD` and `git status --short` from the exact directory used by the test runner; the failure then indicates a stale or different worktree rather than current `main` source.
+
+
+#### Follow-up — reconcile repeated unused stableChildTerminalErr vet report (2026-12-28)
+
+- [x] Rechecked the latest user-reported `go vet ./...` failure against remote `main` (HEAD `9547fb4a7804be1627ad8f2f0790145d6c937e84`).
+- [x] Confirmed the current `runtime/table_group_lazy.go` declares `stableChildTerminalErr` locally in the direct-child Close branch (around line 1979 in the fetched source) and immediately consumes it to initialize `operationCauseForClose`; the declaration is not unused in current `main`.
+- [x] Confirmed the prior fix commit `dc79d03ec389c12f107bdefad1c04a261bb621c4` removed the outer declaration and scoped the snapshot to the Close branch where it is consumed.
+- [ ] The reported diagnostic points to line 1691, which does not match the current remote source location. Obtain the exact local `git rev-parse HEAD`, `git status --short`, and the source context around the reported line from the same working directory that runs `go vet ./...`; synchronize that checkout to current `main` before making another code change.
+- **Validation:** user's `go vet ./...` failure is recorded as user-provided evidence. This environment has no mounted repository checkout, so no local Go compilation, vet, tests, gofmt, race, coverage, or benchmark was run. Remote source inspection only; GitHub CI ignored.
+- **Code changes:** none. Do not add a dummy use or alter the already-correct current `main` implementation to compensate for a stale/different local worktree.
+- **Current progress:** remote main's prior scope correction is present; local verification and worktree identity reconciliation remain outstanding.
+- **Next action:** synchronize the exact local test worktree with commit `9547fb4a7804be1627ad8f2f0790145d6c937e84`, then rerun `go vet ./...` and the focused P10-2327 regression.
