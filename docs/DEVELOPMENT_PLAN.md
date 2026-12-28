@@ -20080,3 +20080,16 @@ P10-3888 one-shot reporting refinement:
 - **Changes:** this entry only records user-reported test evidence and the source-trace result. No production or test behavior changed; no behavioral fix is claimed.
 - **Next action:** on the confirmed Go 1.26 checkout at this revision, add temporary first-boundary instrumentation without changing behavior, run the focused Group regression, then remove the instrumentation and make the smallest fix supported by the observed boundary.
 - **Next test command:** `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s`.
+
+
+#### Continuation session — narrow Group callback context propagation path (2026-12-29)
+
+- [x] Recorded the user's latest focused result: `TestMSourceGroupAggregationRetriesCanceledNativeFunction` still fails at the AfterGate callback. The user reports local HEAD `c2a758a47ef5f6b636b84117cd491e616f3eda1b` and a clean `main...origin/main` worktree; remote `main` matched this SHA before this documentation update.
+- [x] Re-read the complete regression test. Gate and AfterGate are both contextual native callbacks; the test captures the exact `*EvaluationContext` received by Gate and compares both pointer identity and HostContext identity at AfterGate.
+- [x] Traced the statically visible Group path: `groupLazyIterator.Next(context)` calls `initialize(context)`; initialization passes that same pointer to `groupMaterializedWithStatsAndResume`; the aggregation call wraps it with `invokeTableAggregation` / `invokeMFunctionWithBudgetedArg`. The Group completion deferral is opened on that context before callback dispatch and restored after the aggregation result is cached.
+- [x] Re-read evaluator eager-call dispatch: each argument thunk is forced with the current invocation context, and native invocation receives that same context. The thunk evaluator closure calls `EvaluateWithContext(..., context)`; Closure body evaluation also forwards the supplied context. This static route does not explain the observed context replacement.
+- [ ] The remaining unresolved seam is the actual `invokeMFunction` dispatch and the construction/invocation of the `each` closure used by the Table.Group aggregation descriptor. Inspect that implementation and add temporary pointer/HostContext tracing at its entry, Closure invocation entry/body entry, and immediately before Gate and AfterGate native callbacks. Record both the passed context and any context created by fallback paths. Do not alter context creation or cancellation semantics until the first replacement is observed.
+- [ ] The current assistant environment still has no local checkout and only Go 1.23.2 (the project requires Go 1.26). Therefore no local instrumentation or Go test was run, and no production fix can be responsibly made from this remote-only inspection.
+- **Changes:** development-plan documentation only. No runtime or test source changed; no behavioral fix is claimed.
+- **Next action:** inspect `invokeMFunction` and the `each` closure dispatch on the user's Go 1.26 checkout, instrument the first context handoff, then implement the smallest evidence-backed correction.
+- **Next test command:** `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s`.
