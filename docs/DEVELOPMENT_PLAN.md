@@ -19109,3 +19109,15 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** failure output is user-provided. The root cause is established by current source control flow and the named regression assertions. No local gofmt, compile, test, race, vet, coverage, or benchmark was run; this host has no checkout/Go toolchain. No pass is claimed. GitHub CI ignored.
 - **Code commit:** `9b7d253130e0018c25cb2e401768655556409702` — `fix: preserve recovered equality EOF close diagnostics`; changed `runtime/evaluator.go`.
 - **Next action:** verify the two focused EOF tests, then isolate each remaining cleanup/ownership regression against the same main SHA; do not bundle unrelated lifecycle fixes into one speculative patch.
+
+
+
+#### Continuation session — Correct Equality dual-generator cache accounting assertion (2026-12-28)
+
+- [x] Rechecked remote `main`: starting HEAD was `69939a16ae5b2ae256aa56d73ca2c06b5aac5df4`.
+- [x] Traced the reported `768` versus `384` byte mismatch to two independent dynamic-list inputs in `TestValueEqualityDynamicListTraversalChargesPersistentGeneratorCache`. The test constructs a fresh `listGeneratorData` for both left and right values; each generator publishes one item and independently grows its persistent cache by `equalityGeneratorCacheSlotBytes`. Both calls use `listItemWithContextCommitCallbackResult`, whose `itemWithCacheBudgetMode(..., true, true)` charges each cache exactly once. Therefore the observed `768 = 2 * 384` is consistent with the current ownership contract; expecting only one slot undercounts one independently retained cache.
+- [x] Corrected the regression assertion and comment to require `2 * equalityGeneratorCacheSlotBytes`, explicitly documenting both independently owned caches. The production implementation and callback-commit semantics remain unchanged.
+- [ ] Run `go test ./runtime -run '^TestValueEqualityDynamicListTraversalChargesPersistentGeneratorCache$' -count=1 -v -timeout=60s` and neighboring Equality tests on the exact updated checkout.
+- **Validation:** the failure output is user-provided. Root cause is established by the two distinct generator instances, the equality call sites, and the generator cache admission path. The test-only change was made through the remote GitHub file API; no local gofmt, compile, test, race, vet, coverage, or benchmark was executed because this host has no checkout or Go 1.26 toolchain. No pass is claimed. GitHub CI ignored.
+- **Test commit:** `a1cc01ea828d7c2a4b0e359cf9c7a8246b91399d` — `test: account both equality generator caches`; changed `runtime/evaluator_value_equality_test.go`.
+- **Next action:** verify the focused test locally, then continue with the remaining independent cleanup and retry regressions. Confirm the user's tested `HEAD` and worktree before attributing any further mismatch to current `main`.
