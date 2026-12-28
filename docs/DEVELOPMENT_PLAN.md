@@ -1,3 +1,28 @@
+#### Continuation session — vet still resolves standard-library imports from the old shared cache (2026-12-28)
+
+- [x] Reconciled remote `main`: starting HEAD `b289facd9688e11f56ccd1db309d49c2c98fec5a`; latest plan blob SHA `e8112a5450df23b2aa676d80c3ff34c21caaba1e`.
+- [x] Classified the latest `go vet ./...` output: vet reached package analysis for `github.com/jilieryuyi/go-m/runtime`, but could not import the standard-library package `io` because its compiled cache artifact was missing under `D:\\gocache`. This is still a build-cache failure, not a vet source diagnostic. Crucially, the latest invocation again used the old shared cache; the isolated `GOCACHE` override was not active for this command.
+- [ ] Set and verify the cache in the exact same command execution that runs vet. If the command runner launches a fresh shell for every submitted command, setting an environment variable in an earlier command will not persist. Submit this as one PowerShell block:
+  ```powershell
+  $env:GOCACHE = Join-Path $env:LOCALAPPDATA 'go-build-go-m-clean'
+  New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null
+  Write-Output "GOCACHE env: $env:GOCACHE"
+  Write-Output "GOCACHE go:  $(go env GOCACHE)"
+  if ((go env GOCACHE) -ne $env:GOCACHE) { throw "GOCACHE override did not take effect" }
+  go vet ./...
+  ```
+- [ ] If the execution interface accepts only one shell command line, use a single chained PowerShell command so the environment assignment and vet cannot be split across invocations:
+  ```powershell
+  $env:GOCACHE="$env:LOCALAPPDATA\\go-build-go-m-clean"; New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null; if ((go env GOCACHE) -ne $env:GOCACHE) { throw "wrong GOCACHE" }; go vet ./...
+  ```
+- [ ] Once `go vet ./...` completes with the isolated cache, run the Group/Distinct focused test suite in the same shell after setting/verifying the same cache. Do not use `go clean -cache` and do not infer source correctness from a cache-import failure.
+- **Environment/verification:** no local checkout or Go toolchain is available in this session. The reported vet invocation failed importing cached standard-library `io` from `D:\\gocache`; no complete vet run or test execution is established. No build, vet, race, benchmark, or gofmt is claimed.
+- **Code changes:** none; no source diagnostic has been produced.
+- **Next action:** ensure the cache override is applied in the same process as vet, capture both printed cache paths and the vet result, then continue runtime tests.
+- **Commit:** plan-only cache invocation clarification.
+
+---
+
 #### Continuation session — vet invoked at a repository root with no Go package (2026-12-28)
 
 - [x] Reconciled remote `main`: starting HEAD `4c76d6c08243d50be00b39241d5d3811c0fbaa30`; latest plan blob SHA `f4de4b0e734d4eac22086aabecb333b2f411cca3`.
