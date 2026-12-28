@@ -677,6 +677,13 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 			strings.Contains(outer.terminalErr.Error(), "P10-2327 pipeline cleanup remains pending") {
 			t.Fatalf("validator did not retain the already-published operation-only terminal cause: reported=%t terminal=%v", outer.terminalErrReportedToClose, outer.terminalErr)
 		}
+		pendingDiagnostic := tableIteratorPendingCloseDiagnostic(outer)
+		if errors.Is(pendingDiagnostic, outer.terminalErr) {
+			t.Fatalf("pending Close diagnostic contains the already-published operation cause: %v", pendingDiagnostic)
+		}
+		if pendingDiagnostic == nil || !strings.Contains(pendingDiagnostic.Error(), "P10-2327 pipeline cleanup remains pending") {
+			t.Fatalf("pending Close diagnostic lost the independent cleanup failure: %v", pendingDiagnostic)
+		}
 	}
 
 	// Preserve the full ownership chain before the first caller Close. The

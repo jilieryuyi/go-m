@@ -1665,8 +1665,19 @@ func tableIteratorPendingCloseDiagnostic(iterator TableRowIterator) error {
 	}
 	switch it := iterator.(type) {
 	case *validatingTableIterator:
+		closeErr := it.closeErr
+		pendingErr := it.pendingChildErr
+		// Once Next has published an operation-only terminal cause, that cause
+		// is not part of this validator's pending cleanup handoff. A parent
+		// collecting descendant Close diagnostics must not copy the read error
+		// into its own Close channel. Pure completed-Close terminal results are
+		// different: their explicit Close replay remains intentional.
+		if it.terminalErrReportedToClose && !it.completedCloseOnlyReportedToClose {
+			closeErr = removeTableIteratorCloseCause(closeErr, it.terminalErr)
+			pendingErr = removeTableIteratorCloseCause(pendingErr, it.terminalErr)
+		}
 		return appendTableIteratorCloseError(
-			appendTableIteratorCloseError(it.closeErr, it.pendingChildErr),
+			appendTableIteratorCloseError(closeErr, pendingErr),
 			tableIteratorPendingCloseDiagnostic(it.inner),
 		)
 	case *filterThenProjectDistinctTableIterator:
