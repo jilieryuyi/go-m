@@ -1,3 +1,16 @@
+#### Continuation session — separate validating-iterator Next and Close result caches (2026-12-28)
+
+- [x] Reconciled remote `main` at `f8476d6c652e0956337327876eb9b4077f197786`; inspected the user's failing test and the current `validatingTableIterator.finish` / `Close` implementation.
+- [x] Root cause: `finish` caches a terminal `Next` result in `closedResultErr` to preserve exact repeated-Next error identity. The detached-child fast path in `Close` inferred that any cached result represented a previous explicit Close (using only `!closeAttemptedFromNext`). A normal row-validation failure can close/detach the child without setting that provenance flag, so explicit Close replayed the already-reported row mismatch.
+- [x] Fixed `runtime/table_iterator.go`: added explicit `closedResultFromClose` provenance. Terminal Next caching clears that provenance; explicit Close starts a fresh cache generation and marks the result as Close-owned. The detached-child fast path now replays only a result actually produced by explicit Close. This keeps repeated Next identity separate from Close diagnostics and preserves independent child cleanup reporting.
+- [ ] **Focused acceptance pending:** rerun the four user-specified tests, especially `TestNativeArgumentValidationDoesNotConsumeTypedLazyTable`. Add/retain a paired invalid-row + independent child-Close-failure regression to verify that only the validation cause is suppressed.
+- [ ] Broader runtime/full-suite tests, gofmt, vet, race, coverage, and relevant benchmarks remain pending; this environment exposes GitHub file operations but no local checkout/Go execution. GitHub CI is ignored.
+- **Validation:** source-level review only. No local Go command was executed and no test pass is claimed. The user's reported failure remains the only executed test evidence.
+- **Commit:** `98d9b7c8ba057be26ded9ed46624011677edf185` — `fix: distinguish Next and Close result caches`.
+- **Progress:** isolated and corrected the cache-provenance ambiguity responsible for replaying the typed lazy row validation error; runtime acceptance is still pending.
+
+---
+
 #### Continuation session — fused Filter retry-state indentation correction (2026-12-28)
 
 - [x] Corrected indentation in the nested transient-error guards added by the preceding formatting follow-up. No runtime behavior changed.
