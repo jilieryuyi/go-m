@@ -1,3 +1,28 @@
+#### Continuation session — multiple core standard-library packages absent from active GOROOT (2026-12-28)
+
+- [x] Reconciled remote `main`; starting HEAD was `deff26d55f684400661d3da3d848b11aa5c22c6b`.
+- [x] Reviewed the new user-provided `go test ./... -json -timeout=300s` output. The active toolchain now reports multiple unrelated standard-library packages missing under the same `C:\\Program Files\\Go\\src` tree: `crypto/sha256`, `flag`, `internal/coverage/rtcov`, and `internal/race`. Previous output also reported `go/scanner` missing. Failures span Runtime, Semantic, AST, Automation, Lexer, Parser, Token, native host, and genunicode.
+- [x] Strengthened the diagnosis: this is not plausibly a project-specific import mistake. Several foundational standard-library packages and internal toolchain packages are unavailable in the selected GOROOT. The Go SDK installation is likely incomplete/damaged or the selected GOROOT is not a valid complete distribution. The separate missing `D:\\gocache` artifacts remain an additional, unresolved cache issue.
+- [x] Confirmed from repository source context that `crypto/sha256` is a legitimate standard-library dependency; do not remove or replace it in `runtime/resource_scheduler_consumer_coordination_ownership_adapter.go`. Likewise, `flag` in `tools/genunicode/main.go` is a standard-library import. No application-code change is warranted for these diagnostics.
+- [ ] Local verification unavailable in this session. No Go command, test, gofmt, vet, race, coverage, or benchmark was run here. The reported command failed at package setup/build; no test assertion or race detector report is established. GitHub CI ignored.
+- [ ] The next Windows action is now an SDK repair, not another project test retry: inspect `go version`, `go env GOROOT GOTOOLDIR GOCACHE`, `$env:GOROOT`, `Get-Command go -All`, and `where.exe go`; verify that the active GOROOT contains all of `src\\crypto\\sha256`, `src\\flag`, `src\\go\\scanner`, `src\\internal\\coverage\\rtcov`, and `src\\internal\\race`. If any are missing, reinstall/repair the official Go distribution for the intended version/architecture (prefer a clean official installer repair; remove stale GOROOT overrides and stale Go PATH entries), then open a fresh shell. Do not copy individual directories from another SDK and do not edit project imports.
+- [ ] After SDK repair, explicitly use a new cache and confirm the effective values in the same shell:
+  ```powershell
+  Set-Location D:\github\go-m
+  $env:GOCACHE = Join-Path $env:LOCALAPPDATA 'go-build-go-m'
+  New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null
+  go version
+  go env GOROOT GOTOOLDIR GOCACHE
+  go list ./...
+  go test ./... -p 1 -count=1 -timeout=300s
+  ```
+  Once ordinary tests pass, separately run `go vet ./...` and `go test -race ./... -p 1 -timeout=300s`.
+- **Code changes:** documentation only; no production or test source changed. Do not alter the SHA-256 import to work around a broken SDK.
+- **Open runtime work:** Group/Distinct/Iterator Close retries, cancellation/budget isolation, and concurrency regressions remain unverified until the SDK/cache are repaired.
+- **Next cohesive batch:** restore a complete official Go SDK and stable cache, prove package listing and ordinary tests, then return to Runtime lifecycle correctness and race validation.
+
+---
+
 #### Continuation session — race run blocked by missing Go standard-library package and stale cache (2026-12-28)
 
 - [x] Reconciled remote `main`; starting HEAD was `4893323409b8a420e419c1896a828c39a2ed0bc1`.
