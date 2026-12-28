@@ -1368,6 +1368,12 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		it.distinct.inner = nil
 	}
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
+	if aggregate == nil {
+		// Preserve the terminal-error handoff when all cleanup succeeded.
+		// A real cleanup diagnostic takes precedence so Close does not repeat
+		// the operation error already returned by Next.
+		aggregate = it.terminalErr
+	}
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
