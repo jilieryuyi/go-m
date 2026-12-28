@@ -1,3 +1,15 @@
+#### Continuation session — repair incomplete Group post-Gate diagnostic (2026-12-28)
+
+- [x] Reconciled remote `main`; session-start HEAD was `d4b5af53cdc3d81d37cca3daed24498be449055f`. The user supplied a newer full-suite run (>5m15s, exit 1) with only one retained failure: `TestMSourceGroupAggregationRetriesCanceledNativeFunction` (`Gate calls=2, want 1`). `TestListTransformPipelineBudgetFailureDoesNotPoisonAnotherConsumer` is no longer in the retained failures, but the supplied output does not prove that test passed independently.
+- [x] Audited the previously committed Group diagnostic and found an implementation omission: `postGateCalls` and its assertions had been added, but the `AfterGate` callback was neither defined nor registered, and the M expression still called `Gate(...)` directly. Therefore the earlier diagnostic did not actually trace continuation after Gate. This also means the reported Gate replay failure did not test the intended AfterGate probe.
+- [x] Corrected `runtime/m_source_group_aggregation_cancel_retry_test.go`: registered an `AfterGate` contextual NativeFunction, asserted that it runs after Gate cancellation while the Group completion deferral remains active, asserted that the canceled host context is visible, and changed the M expression to `AfterGate(Gate(Table.RowCount(_)))`. Existing exactly-once assertions remain.
+- [ ] Next: run the focused Group regression against this exact `main` revision. If `AfterGate` runs once but Gate replays on retry, instrument the `invokeTableAggregation` result/error and the `completed[key]` assignment/lookup boundary. If `AfterGate` is not reached, investigate eager evaluator/native continuation after Gate. Do not loosen global cancellation checks or alter the cache without this evidence.
+- **Changes:** test-only correction; no production behavior changed.
+- **Validation:** the full-suite failure and earlier equality-cache pass are user-supplied. No local Go test, gofmt, compile, race, vet, coverage, or benchmark was run here. The corrected diagnostic is unverified.
+- **Next action:** on Go 1.26.x run `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s` from the same checkout, then report `git rev-parse HEAD` and the complete output.
+- **Test commit:** `946925ef07ff5f0995c2c7119b13b28eba40f837` — `test: exercise post-gate cancellation continuation`.
+
+---
 #### Continuation session — diagnose repeated List.Transform budget and Group callback replay failures (2026-12-28)
 
 - [x] Reconciled remote `main`; session-start HEAD was `7cd8cb1d520edfa1af5015633f4684a47b63b4ff` (`docs: record equality cache regression pass`).
