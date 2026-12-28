@@ -4049,6 +4049,18 @@ func (it *validatingTableIterator) Close() error {
 	localGroupNextHandoff := hasLocalGroupNextCloseHandoff(it.inner)
 	priorPendingChildErr := it.pendingChildErr
 	priorPendingAttemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
+	// A validator can retain its own failed child-Close result in closeErr
+	// while the child remains attached. That cached result is a retry attempt,
+	// not completed history. Snapshot it separately from the descendant's
+	// attempt so a successful retry can retire the validator-owned copy even
+	// when the child itself reports no remaining pending attempt.
+	var priorOwnCloseAttempt error
+	if it.inner != nil {
+		priorOwnCloseAttempt = removeTableIteratorRetryAttemptCause(
+			it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner),
+		)
+		priorOwnCloseAttempt = removeTableIteratorCleanupStateProbeError(priorOwnCloseAttempt)
+	}
 	// Snapshot completed history before retrying too. A composed descendant
 	// may have copied the probe-panic handoff into its completed cache while
 	// still pending; that cache entry is attempt-local, not durable history.
@@ -4412,6 +4424,11 @@ func (it *validatingTableIterator) Close() error {
 			// the full handoff would erase the stable leaf cause when the refund
 			// succeeds on this retry.
 			it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPendingAttemptDiagnostic)
+			// Retire the validator's own cached failed Close result as well.
+			// The descendant attempt snapshot above does not include this
+			// wrapper-owned copy, so leaving it in closeErr would replay a
+			// resolved "cleanup remains pending" error after child detachment.
+			it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorOwnCloseAttempt)
 			// The validator may have copied its own published handoff into
 			// closeErr when the child was still pending. Once the child detaches,
 			// that handoff is resolved just like the descendant attempt snapshot.
