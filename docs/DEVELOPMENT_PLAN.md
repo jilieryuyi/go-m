@@ -18001,3 +18001,25 @@ P10-3888 one-shot reporting refinement:
 - **Scope:** one test-only synchronization correction in runtime/host_test.go; no production code changes.
 - [ ] After applying the commit, run `go test -race ./runtime -run '^TestHostRegistryReplaceExecutorContextCancelsWaitButKeepsCleanup$' -count=1 -v` repeatedly, then the runtime race suite.
 - [ ] Continue the independent failures separately: Group aggregation replay after cancellation, persistent equality cache double-charge, list transform consumer budget isolation, embedded document binding, and List/Table conversion and TransformMany budget accounting. Do not conflate them with this HostRegistry test race.
+
+#### Continuation session — runtime linker still cannot read configured Go cache artifact (2026-12-28)
+
+- [x] Reconciled remote main at fcfcc0dd9ba9be3c59f1a01c4d4c7b1342b00251; confirmed the prior HostRegistry test synchronization patch is present.
+- [x] Classified the latest user-provided go test ./runtime -count=1 -timeout=300s failure: the test binary does not link because Windows link.exe cannot open one required Go build-cache archive under D:\gocache\83\...-d. The runtime package test body did not execute in this attempt; this is not evidence of a new source-level runtime failure and does not validate the prior HostRegistry test patch.
+- [x] Correlated the failure with the repeated missing artifacts in D:\gocache across prior link.exe and vet.exe invocations. The latest error still points to D:\gocache, despite previous guidance to isolate GOCACHE; the effective environment of the process launching Go therefore remains unverified.
+- [ ] Run the command from a plain PowerShell session and print the effective cache immediately before the test. Do not invoke through IDE/task runner until verified:
+
+  ```powershell
+  Set-Location (git rev-parse --show-toplevel)
+  $env:GOCACHE = Join-Path $env:TEMP ("go-m-verify-" + [guid]::NewGuid().ToString("N"))
+  New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null
+  Write-Host "Process GOCACHE: $env:GOCACHE"
+  Write-Host "Go effective GOCACHE: $(go env GOCACHE)"
+  go test ./runtime -count=1 -timeout=300s
+  ```
+
+- [ ] The two GOCACHE values must match and must not begin with D:\gocache. If Go still reports D:\gocache, inspect PowerShell profile, wrapper/launcher scripts, IDE environment inheritance, and GOENV (`go env GOENV`; inspect that file for a persisted GOCACHE setting). If the fresh directory is effective but files disappear, inspect disk capacity, filesystem permissions, antivirus/endpoint-protection quarantine, and concurrent cache cleaners.
+- [ ] After linking succeeds, verify the HostRegistry test patch with `go test -race ./runtime -run '^TestHostRegistryReplaceExecutorContextCancelsWaitButKeepsCleanup$' -count=1 -v`, then resume the previously catalogued Group, equality-cache, transform-budget, document-binding, and conversion-budget failures.
+- **Validation:** user-provided command failed at Windows linking due to missing cache archive; no runtime tests ran. No local Go toolchain/checkout is available in this session; no local compile, test, vet, gofmt, race, benchmark, or full-suite pass is claimed. GitHub CI ignored.
+- **Code changes:** none. No Go source change is justified by a missing linker input.
+- **Next action:** establish and verify the effective fresh GOCACHE in the same shell/process that runs the test; only then interpret test diagnostics.
