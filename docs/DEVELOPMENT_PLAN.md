@@ -1,3 +1,36 @@
+#### Continuation session — focused Group/Distinct run still blocked by missing artifacts in shared GOCACHE (2026-12-28)
+
+- [x] Reconciled the remote repository and fixed branch: repository `jilieryuyi/go-m`, default branch `main`, only matching branch `main`; starting HEAD `9cf552e5e5e6c6d5f165e0530abe2147ac435fb8`. The prior toolchain-diagnosis documentation commit is present.
+- [x] Classified the latest user-provided command:
+  ```
+  go test ./runtime -run 'GroupFilterProjectDistinct|Group.*Close|Distinct.*Close' -count=1 -timeout=120s
+  ```
+  It failed before test execution because the Go command could not read compiled standard-library/dependency artifacts from `D:\gocache`:
+  - test-main generation could not import `os`;
+  - test-main generation could not import `testing/internal/testdeps`;
+  - vet could not import `fmt`.
+  These are cache artifact lookup failures, not diagnostics in Group/Distinct implementation or test assertions. The focused test bodies did not execute, so this result neither confirms nor disproves the outstanding lifecycle fixes.
+- [x] Noted that this is a repeated environment failure: the previous instruction to use an isolated cache has not taken effect in the process running this command, because the reported paths still point to `D:\gocache`. The earlier missing-GOROOT-standard-library-source report and this missing-compiled-cache-artifact report are distinct failure modes; this invocation specifically demonstrates the latter.
+- [ ] Stop invoking Go through the current reply/task-runner command path until its environment inheritance is verified. In a plain interactive PowerShell window, explicitly set and print the cache in the same process that runs the test:
+  ```powershell
+  Set-Location D:\github\go-m
+  $env:GOCACHE = Join-Path $env:TEMP ("go-m-focused-" + [guid]::NewGuid().ToString("N"))
+  New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null
+  Write-Host "Process GOCACHE: $env:GOCACHE"
+  Write-Host "Effective GOCACHE: $(go env GOCACHE)"
+  if ((go env GOCACHE) -ne $env:GOCACHE) { throw "GOCACHE override was not applied" }
+  go test -p=1 ./runtime -run 'GroupFilterProjectDistinct|Group.*Close|Distinct.*Close' -count=1 -timeout=120s
+  ```
+  Replace the working-directory path only if the actual checkout is elsewhere. Keep the environment assignment, verification, and test in one PowerShell invocation; do not submit them as separate reply commands.
+- [ ] If the output still names `D:\gocache`, inspect `go env GOENV`, the persisted GOENV file, PowerShell profiles, IDE/task-runner environment overrides, and wrapper scripts. If the effective cache is the new directory but files still vanish, investigate disk space, ACLs, endpoint protection/quarantine, and concurrent cleanup processes. Do not use `go clean -cache` as a substitute for identifying the process deleting or hiding artifacts.
+- [ ] Once the focused test actually starts, capture its complete output and resume the Group/Distinct lifecycle investigation. Preserve vet and all existing assertions; do not alter production code or tests based on this cache-only failure.
+- **Validation:** user-provided focused test command failed during test-main/vet dependency loading because artifacts were missing from `D:\gocache`; no test body ran. Only remote GitHub repository/branch/commit/plan inspection was performed in this session. No local Go test, vet, build, gofmt, race, coverage, or benchmark is claimed. GitHub CI ignored.
+- **Code changes:** none; this failure provides no source-level evidence for a code patch.
+- **Next action:** get one focused Group/Distinct run to use a verified fresh GOCACHE in the same PowerShell process, then act on actual assertion/compiler diagnostics.
+- **Commit:** documentation-only record of the repeated cache failure and an execution-safe diagnostic command.
+
+---
+
 #### Continuation session — full-suite build blocked by missing GOROOT standard library and cache artifacts (2026-12-28)
 
 - [x] Reconciled remote `main`: HEAD `78a376e7bca2f63d3fae0c5518527f57e6010d4e`; current development-plan blob SHA `7bf7d8e216f46575d5ea1030e1106e5514355ebf`. The branch search returned only `main`; no branch switch or source change was made.
