@@ -1,3 +1,31 @@
+#### Continuation session — race test blocked by missing GOROOT standard-library source packages (2026-12-28)
+
+- [x] Reconciled remote state before editing: `main` HEAD `787edf16786097592def48011d474620ef1e0a7e`; only the fixed `main` branch is present. The previous cache-failure note is in the plan.
+- [x] Classified the supplied command `go test -race ./runtime -run '^TestHostRegistryReplaceExecutorContextCancelsWaitButKeepsCleanup$' -count=1 -v -timeout=60s`. It fails during package setup, before the target test can execute. Unlike the previous reports that failed opening hashed files under `D:\gocache`, this output explicitly says multiple standard-library packages are absent from the active GOROOT tree `C:\Program Files\Go\src`: `internal/abi`, `internal/runtime/maps`, `internal/syscall/windows/registry`, `internal/oserror`, `crypto/cipher`, `crypto/internal/entropy/v1.0.0`, `internal/testlog`, and even the parent package `encoding`.
+- [x] This is direct evidence that the active Go installation/source tree is incomplete or internally inconsistent (for example, a partial/mixed-version GOROOT), not a defect in HostRegistry or the selected test. The project declares `go 1.22`, but the reported standard-library source set includes newer internal package paths; the exact installed version is not included in the report, so do not infer which release was installed or why the tree is mixed. The previous shared-cache issue may also still exist, but it is not the immediate diagnostic in this run.
+- [ ] Repair the Go installation before retrying project tests. In Windows Apps/Installed Apps, uninstall the broken Go distribution and install one complete official Windows AMD64 distribution (a supported stable release; Go 1.22 or newer is compatible with the module's `go 1.22` directive). Do not copy individual standard-library directories or overlay one Go version onto another. Ensure PATH resolves to the intended installation and remove stale custom `GOROOT` overrides.
+- [ ] In the same shell that will run tests, verify the selected toolchain and required source directories:
+  ```powershell
+  where.exe go
+  go version
+  go env GOROOT GOTOOLDIR GOCACHE GOENV
+  $goroot = go env GOROOT
+  @('src\encoding','src\internal\abi','src\internal\oserror','src\internal\testlog','src\internal\syscall\windows\registry','src\crypto\cipher') |
+    ForEach-Object {
+      $path = Join-Path $goroot $_
+      [pscustomobject]@{ Path = $path; Exists = Test-Path $path }
+    } | Format-Table -AutoSize
+  ```
+  All listed paths should exist in a complete installation. Then select a fresh writable cache in that same process and confirm `go env GOCACHE` equals it before building.
+- [ ] First run the ordinary focused test (without `-race`) and then the requested race test after the standard build works. The race detector on Windows may additionally require a supported C compiler/CGO setup; handle that only if a distinct CGO/toolchain diagnostic appears. Do not disable race detection as a permanent workaround.
+- [ ] Once the test actually runs, inspect the HostRegistry cancellation/cleanup behavior and make source changes only if a real assertion, race report, or project compiler error demonstrates a defect.
+- **Validation:** the user-provided race test failed at `runtime` package setup because required standard-library packages are absent from `C:\Program Files\Go\src`; the target test did not execute. Remote repository/branch/plan state was inspected. No local Go test, race, build, vet, gofmt, coverage, or benchmark execution is claimed. GitHub CI ignored.
+- **Code changes:** none; this failure is in the active Go installation, not evidence for a project patch.
+- **Next action:** replace the incomplete/mixed GOROOT with one complete official Go installation, verify standard-library paths and selected executable, then rerun ordinary and race tests using a verified fresh cache.
+- **Commit:** documentation-only environment diagnosis.
+
+---
+
 #### Continuation session — full-suite run still fails on missing artifacts in the same shared GOCACHE (2026-12-28)
 
 - [x] Reconciled the fixed branch and current plan: remote `main` HEAD before this note was `3cb1c4e60596abb597b61fa18b125daaa67823cd`; branch search returned only `main`.
