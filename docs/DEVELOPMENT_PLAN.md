@@ -16779,3 +16779,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] **Actual unresolved question:** determine where the LocalGroup owner is instantiated and where its completed Close diagnostic is lost before the outer validator snapshots it. The pre-Next traversal can encounter a deferred iterator before its inner LocalGroup iterator exists; inspect deferred iterator initialization/Next and cleanup handoff before changing ownership semantics.
 - [ ] Keep JoinGroup focused regression, P10-2327 retry regression, JoinDistinct cleanup regression, runtime suite, and full suite pending. No completion claim until tests pass.
 - **Progress:** removed an invalid duplicate branch; functional root cause remains unresolved; no new test files.
+
+
+#### JoinGroup — snapshot semantic owner at deferred-open boundary (2026-12-28)
+
+- [x] **New root-cause evidence:** `deferredTableIterator` does not create its child until its first `Next`. The outer validating iterator snapshots its semantic LocalGroup owner before entering the fused pipeline, so traversal sees `deferredTableIterator.inner == nil`. The deferred wrapper then opens the LocalGroup iterator and immediately invokes its first `Next`; that child may detach its fused chain while handling the read/cleanup failure. Consequently, the outer validator's later traversal cannot recover the semantic owner.
+- [x] **Production correction committed:** retain a `semanticLocalGroup` pointer on `deferredTableIterator` immediately after `table.Iterate()` opens the child and before invoking child `Next`. Both transparent-chain and deferred-pipeline owner lookup now consult this retained snapshot before following `inner`. Commits: `d4ca60dc63cfd9e2f51fcc05b3efa70eb92eb0f5`, `2aeea718bae9536d8e9139d11d10d0861487cc96`, `1c28b5d8e4b4c0101eecf6654ae1fb505daa0dde`, `b6b4a2d7625de2b99b3c75a424efa0e5b16e9a79`.
+- [ ] **Validation pending:** run `go test ./runtime -run '^TestJoinGroupPipelinePreservesProbeAndCleanupErrors$' -count=1 -v`. Confirm the explicit Close reports the probe source Close error and does not invoke source Close a second time.
+- [ ] Keep P10-2327 retry and JoinDistinct cleanup regressions pending; once focused JoinGroup passes, run the runtime suite and then the full repository suite. Ignore CI.
+- **Progress:** deferred lazy-open ownership gap addressed in production code; no new test file; no test result is claimed.
