@@ -19920,3 +19920,20 @@ P10-3888 one-shot reporting refinement:
 - [ ] Still outstanding: isolate the `TestMSourceGroupAggregationRetriesCanceledNativeFunction` context identity mismatch and obtain complete, individual goroutine stacks for the lazy Record/List concurrency tests before changing shared context or synchronization semantics.
 - **Validation provenance:** the six passing tests and their command are reported by the user. The assistant did not execute Go tests, race, vet, formatting, coverage, or benchmarks; this environment still has no local checkout and therefore cannot verify the user's local commit SHA. GitHub CI ignored.
 - **No production code change:** this session records new passing regression evidence only; no additional production change is justified by this result.
+
+
+
+#### Continuation session — Reconcile full-suite timeout and repeated terminal Close failures (2026-12-28)
+
+- [x] User reports `go test ./... -json -timeout=300s` exceeded the outer 5m15s execution limit (exit 1). This is a repository-wide run timeout, not evidence that all packages failed; five failing cases were reported, with only the latest three included in the supplied output.
+- [x] The three visible failures exactly reproduce the previously outstanding terminal-result replay defects:
+  - `TestIteratorWrappersNextPanicAndCloseFailureAreStable/project-distinct`: first `Next` returns the source Next panic joined with the source Close failure, but repeated `Close` returns only the Close failure.
+  - `TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors`: outer Distinct repeated `Close` loses the nested source operation error and returns only nested cleanup failure.
+  - `TestNestedIteratorWrappersPreserveClosePanicCause`: outer Distinct repeated `Close` loses the nested source operation error and returns only the nested Close panic.
+- [x] Rechecked remote `main` at `41a5b964d81f0c141fd4f9f1a3bfe6acef49f483`. The prior Distinct fix that includes `it.terminalErr` in the aggregate is still present. Therefore these failures are not explained by that line simply being absent.
+- [x] Traced the relevant paths in `projectDistinctTableIterator.fail/Close`, `distinctTableIterator.finish/Close`, `closeTableIteratorOnceAttemptWithNestedStats`, `cacheTableIteratorResult`, and `tableIteratorStableTerminalError`. The implementation maintains separate terminal, completed-close, pending-child, and public Close-result caches. The visible output establishes a mismatch between the first Next aggregate and the subsequent Close replay, but source inspection alone does not yet identify which nested cache/ownership transition drops the terminal cause.
+- [ ] Next investigation must instrument/extend the three tests to snapshot, immediately before and after each nested Close boundary: each wrapper's `terminalErr`, `closeErr`, `pendingChildErr`, `closedResultErr` / `closeResultErr`, child attachment state, and the exact returned error cause set. Focus first on the first explicit Close after terminal Next and on the distinction between the result returned by `fail` and the result cached by `Close`.
+- [ ] Do not patch only the outer Distinct aggregate again: the same symptom spans fused Project-Distinct and multiple nested wrapper layers, and the existing aggregate already includes terminalErr. Fix the common cache/ownership transition once the failing state transition is proven.
+- [ ] The two other failures in the user's five-failure summary were omitted, so their identities and causes remain unknown. Request their complete output on the next local run.
+- **Validation provenance:** the timeout and three failure outputs are user-reported. The assistant did not execute `go test`, race, vet, formatting, coverage, or benchmarks; there is still no local checkout in this environment. GitHub CI ignored.
+- **No production code change:** no safe common root-cause patch has yet been established. The repository-wide timeout also means no full-suite pass is claimed.
