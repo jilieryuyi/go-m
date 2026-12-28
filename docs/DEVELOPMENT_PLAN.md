@@ -1,3 +1,17 @@
+#### Continuation session — separate Distinct operation errors from explicit Close diagnostics (2026-12-29)
+
+- [x] Rechecked remote main, recent commits, and the development plan before editing. Starting remote HEAD: 4f09017fd2d4997e60e7a174f962e10014d6c005; branch remains main.
+- [x] Recorded the user's focused failure in TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner: ordinary Distinct and Project+Distinct correctly returned comparer+source-Close errors from terminal Next, but a subsequent explicit Close replayed the already-reported comparer operation error.
+- [x] Root cause: both Distinct Close methods cached aggregate(terminalErr, closeErr, ...) in closeResultErr and reused that same aggregate for explicit Close and closed-Next replay. Those are separate diagnostic channels: Next must replay the operation+cleanup aggregate, while explicit Close after the terminal Next must report cleanup diagnostics only.
+- [x] Split the channels in runtime/table_iterator.go: explicit Close now caches/returns cleanup-only diagnostics; ordinary Distinct finish and Project+Distinct fail separately cache the full operation+cleanup aggregate for the initial and repeated Next results. Settled-cleanup replay guards now return the cleanup-only cache and still retry whenever an owner reports pending or inconclusive cleanup.
+- [ ] Run the focused regression, then adjacent Distinct terminal-error and cleanup retry tests. Verify initial Next and repeated Next retain both causes, explicit Close contains the source Close cause but not the already-reported comparer cause, and physical source Close remains exactly once.
+- **Changes:** runtime/table_iterator.go; no API change.
+- **Validation:** source-level edit prepared against the current remote blob. This environment has no local checkout and Go 1.23.2 while the module requires Go 1.26; no gofmt/build/test/race/vet/coverage/benchmark was run. No passing result is claimed. GitHub CI ignored; user's local worktree state is unknown.
+- **Next action:** synchronize the source commit carefully while preserving local changes, then run the focused test below.
+- **Next test command:** go test ./runtime -run '^TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner$' -count=1 -v -timeout=60s
+
+---
+
 #### Continuation session — assert cached Group retry budget ownership (2026-12-28)
 
 - [x] Rechecked remote `main`, recent commits, working branch, and `docs/DEVELOPMENT_PLAN.md`. Starting HEAD was `c6292d94d55e93af6d31b01cc5274f7c5f08e7f6`.
