@@ -429,7 +429,19 @@ func valueMatchesTableType(value Value, expectedRow semantic.Type, context *Eval
 	return valueMatchesTableTypeAtDepth(value, expectedRow, context, 0, true)
 }
 
-func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, context *EvaluationContext, depth int, checkCancellation bool) (matches bool, resultErr error) {
+func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, context *EvaluationContext, depth int, checkCancellation bool) (bool, error) {
+	return valueMatchesTableTypeAtDepthMode(value, expectedRow, context, depth, checkCancellation, false)
+}
+
+// valueMatchesTableTypeForNativeArgument checks a lazy table's declared
+// contract without consuming its iterator when the iterator's row-publication
+// boundary already enforces every requested field type. This keeps argument
+// admission from executing user callbacks as a side effect.
+func valueMatchesTableTypeForNativeArgument(value Value, expectedRow semantic.Type, context *EvaluationContext) (bool, error) {
+	return valueMatchesTableTypeAtDepthMode(value, expectedRow, context, 0, true, true)
+}
+
+func valueMatchesTableTypeAtDepthMode(value Value, expectedRow semantic.Type, context *EvaluationContext, depth int, checkCancellation, allowTypedIteratorSchemaOnly bool) (matches bool, resultErr error) {
 	if depth > maxValueTypeCheckDepth {
 		return false, ErrValueTypeCheckDepthLimit
 	}
@@ -510,6 +522,14 @@ func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, contex
 			}
 		}
 	}
+	// Native argument admission must not enumerate a repeatable lazy source
+	// merely to prove a contract that its validating iterator enforces when
+	// each row is published. Require structural column types (not legacy
+	// TypeName metadata), and preserve optional-column absence semantics.
+	if allowTypedIteratorSchemaOnly && table.iteratorFactory != nil &&
+		tableIteratorSchemaEnforcesRowType(columns, columnIndexes, expectedRow) {
+		return true, nil
+	}
 	// A row may represent an omitted optional column as null. That synthesized
 	// null is the runtime's absence marker, while an explicitly supplied null
 	// still has to satisfy the declared column type.
@@ -566,6 +586,33 @@ func valueMatchesTableTypeAtDepth(value Value, expectedRow semantic.Type, contex
 		rowIndex++
 	}
 }
+
+// tableIteratorSchemaEnforcesRowType reports whether the validating iterator
+// can enforce every field in expectedRow without a separate eager traversal.
+// Structural Type annotations are required because legacy TypeName values are
+// descriptive metadata and are not checked by row normalization.
+func tableIteratorSchemaEnforcesRowType(columns []TableColumn, indexes map[string]int, expectedRow semantic.Type) bool {
+	for _, field := range expectedRow.Fields {
+		index, found := indexes[field.Name]
+		if !found {
+			if field.Optional {
+				continue
+			}
+			return false
+		}
+		column := columns[index]
+		if column.Type == nil || !semantic.IsAssignable(*column.Type, field.Type) {
+			return false
+		}
+		// An optional physical column can synthesize null for an omitted cell.
+		// A required, non-nullable expected field cannot accept that value.
+		if column.Optional && !field.Optional && field.Type.Kind != semantic.TypeNullable {
+			return false
+		}
+	}
+	return true
+}
+
 
 func typeOnlyStandardLibraryFunctions() []*NativeFunction {
 	return []*NativeFunction{
