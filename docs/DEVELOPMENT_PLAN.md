@@ -1,3 +1,36 @@
+#### Continuation session — runtime itself is not recognized as a standard-library package during race build (2026-12-28)
+
+- [x] Reconciled remote state: fixed branch `main` currently points to `611ed8d5d783fcfbec9d0f4f02fd80cbb2b85c68`; branch search returned only `main`. Read the current development plan before appending this report.
+- [x] Classified the user-provided `go test -race ./runtime -timeout=300s` output. Package setup fails at `C:\Program Files\Go\src\internal\reflectlite\value.go:11` because the compiler says `package runtime is not in std (C:\Program Files\Go\src\runtime)`. The runtime package is foundational to the Go standard library; a valid, internally consistent GOROOT must provide and recognize it. This occurs before the project runtime package or any test can compile/run.
+- [x] This strengthens the earlier GOROOT diagnosis: the reported environment has not yet been repaired. The previous run listed missing internal standard-library packages; this run cannot resolve the standard-library `runtime` package itself. It is not evidence of a race, HostRegistry, or project source defect. The output does not tell us whether the runtime source directory is absent, incomplete, mismatched with the compiler binaries, or hidden by a stale `GOROOT`/toolchain selection; do not guess which.
+- [ ] Stop retrying project tests until the active toolchain is verified. In the exact same PowerShell process that launches Go, collect:
+  ```powershell
+  where.exe go
+  go version
+  go env GOROOT GOTOOLDIR GOENV GOCACHE
+  $goroot = go env GOROOT
+  Get-ChildItem (Join-Path $goroot 'src\runtime') -ErrorAction Stop | Select-Object -First 10 Name
+  Test-Path (Join-Path $goroot 'src\runtime\runtime.go')
+  Test-Path (Join-Path $goroot 'src\internal\reflectlite\value.go')
+  ```
+  Also inspect and remove stale `GOROOT` overrides and ensure `where.exe go` does not reveal multiple unintended installations earlier on PATH.
+- [ ] If the runtime source is missing or the installation is mixed, completely uninstall the broken Go installation and install one official, complete Windows AMD64 distribution to a clean directory. Do not copy/merge `src\runtime` from another Go version. Ensure PATH and GOROOT refer to that same installation; restart the task runner so it inherits the corrected environment.
+- [ ] Verify the toolchain independently of the project before proceeding:
+  ```powershell
+  go version
+  go env GOROOT GOTOOLDIR
+  go list -e -f '{{.ImportPath}} {{.Dir}}' runtime
+  go test -run '^$' std
+  ```
+  If `go test -run '^$' std` is prohibitively broad, at minimum require `go list runtime` to resolve to the active GOROOT's `src\runtime` and compile a tiny standalone program importing `runtime`. Then configure a fresh writable GOCACHE and rerun the project's ordinary focused test before enabling `-race`.
+- [ ] Resume Runtime lifecycle and race investigation only after standard-library package resolution and ordinary compilation succeed. Preserve race detection and existing tests; do not change project sources to compensate for a broken GOROOT.
+- **Validation:** user-provided race command failed during package setup because the Go toolchain did not recognize its own standard-library `runtime` package. No test body ran. Remote branch and development plan were inspected. No local Go build/test/race/vet/gofmt/coverage/benchmark execution is claimed. GitHub CI ignored.
+- **Code changes:** none; the failure is in toolchain/package resolution, not a demonstrated project defect.
+- **Next action:** inspect the exact active Go executable, GOROOT, and runtime source directory in the task runner; repair/reinstall the complete toolchain, independently verify standard-library resolution, then resume project tests.
+- **Commit:** documentation-only record of the new standard-library runtime resolution failure.
+
+---
+
 #### Continuation session — race test blocked by missing GOROOT standard-library source packages (2026-12-28)
 
 - [x] Reconciled remote state before editing: `main` HEAD `787edf16786097592def48011d474620ef1e0a7e`; only the fixed `main` branch is present. The previous cache-failure note is in the plan.
