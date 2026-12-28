@@ -1867,7 +1867,18 @@ func (it *localGroupStreamingIterator) Close() error {
 			// duplicates user code and can consume the diagnostic before the
 			// retry owner publishes it.
 			if wasCloseCallFromNext {
-				pending, stateErr = tableIteratorCleanupPendingSafely(it.inner)
+				// The descendant's Next-owned Close may already have run its
+				// post-Close cleanup-state probe. If that probe panicked, the
+				// attempt diagnostic is the authoritative conservative
+				// pending observation for this same Close boundary. Reuse it
+				// instead of invoking a stateful callback a second time.
+				priorAttempt := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
+				if errors.Is(priorAttempt, errTableIteratorCleanupStateProbePanicked) {
+					pending = true
+					stateErr = errTableIteratorCleanupStateProbePanicked
+				} else {
+					pending, stateErr = tableIteratorCleanupPendingSafely(it.inner)
+				}
 			}
 			if errors.Is(stateErr, errTableIteratorCleanupStateProbePanicked) {
 				descendantCleanupStateErr = appendTableIteratorCloseError(descendantCleanupStateErr, stateErr)
