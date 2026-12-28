@@ -33,6 +33,9 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 	var membershipIndex int
 	var prepared bool
 	var delegate *ListIterator
+	var completedDelegateItem Value
+	var hasCompletedDelegateItem bool
+	var completedDelegateOutputIndex int64
 	var terminalErr error
 	var completed bool
 
@@ -59,10 +62,25 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 	}
 
 	generator := &listGeneratorData{}
-	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
+	generator.next = func(callContext *EvaluationContext, outputIndex int64) (Value, bool, error) {
 		if terminalErr != nil { return Value{}, false, terminalErr }
 		if completed { return Value{}, false, nil }
 		if callContext == nil { callContext = NewEvaluationContext() }
+		// The delegate cursor may have advanced successfully before the outer
+		// generator observes cancellation at its publication boundary. Retain
+		// that completed item by output index so a retry cannot skip it.
+		if hasCompletedDelegateItem {
+			if outputIndex == completedDelegateOutputIndex {
+				item := completedDelegateItem
+				completedDelegateItem = Value{}
+				hasCompletedDelegateItem = false
+				return item, true, nil
+			}
+			if outputIndex > completedDelegateOutputIndex {
+				completedDelegateItem = Value{}
+				hasCompletedDelegateItem = false
+			}
+		}
 		if !outerCollected {
 			for {
 				if !hasPendingOuter {
@@ -166,7 +184,7 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 				return Value{}, false, terminalErr
 			}
 		}
-		item, ok, nextErr := delegate.NextWithContext(callContext)
+		item, ok, nextErr := delegate.NextWithContextCommitCallbackResultWithoutCacheCharge(callContext)
 		if nextErr != nil {
 			if isTransientEvaluationError(nextErr) { return Value{}, false, nextErr }
 			terminalErr = errors.Join(finishListStreamIterator(&delegate, nextErr, "List."+operation+" delegate"), releaseState())
@@ -175,8 +193,12 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 		if !ok {
 			if closeErr := releaseState(); closeErr != nil { terminalErr = closeErr; return Value{}, false, terminalErr }
 			completed = true
+			return Value{}, false, nil
 		}
-		return item, ok, nil
+		completedDelegateItem = item
+		completedDelegateOutputIndex = outputIndex
+		hasCompletedDelegateItem = true
+		return item, true, nil
 	}
 	return Value{kind: KindList, listGenerator: generator}, nil
 }
