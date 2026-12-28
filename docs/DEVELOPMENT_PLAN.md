@@ -1,3 +1,17 @@
+#### Continuation session — Windows vet command targeting and iterator retry follow-up (2026-12-28)
+
+- [x] Reconciled remote `main`; latest code change remains `1ab070bf313c398c0f0efc274467ea714299a685` and the previous session's documentation commits are present.
+- [x] Classified the newly reported `go vet /` failure: on Windows with Git for Windows, `/` resolves to the Git installation root (reported as `C:\Program Files\Git`), not the Go module. This is a command-targeting error, not a vet finding.
+- [x] Added an explicit PowerShell invocation to `docs/DEVELOPMENT_RULES.md`: `Set-Location D:\github\go-m` followed by `go vet ./...`; documented why bare `go vet` and `go vet /` are incorrect for this repository.
+- [x] Re-inspected the nested Expand/SelectRows path: `fusedFilterTableIterator.next` preserves its retry marker across a canceled context and re-arms it on callback-argument budget failure; the outer validating iterator now clears only a stale transient child-error snapshot at a healthy resume boundary. This is source inspection, not proof that the reported regression is fixed.
+- [ ] Focused acceptance remains outstanding: `go test ./runtime -run '^TestMSourceNestedExpandSelectRowsBudgetFailureAndCancellationRecover$' -count=1 -v -timeout=60s`.
+- [ ] The full-suite timeout and lazy record/list concurrent-access stalls remain unresolved. Existing tests have channel-controlled thunk owners; the timeout stack alone does not identify why the test coordinator failed to release them. Isolate with targeted tests and inspect complete goroutine/test-coordinator stacks before changing synchronization.
+- **Validation:** no Go test, gofmt, vet, race, coverage, or benchmark was run in this GitHub-only session. The reported `go vet /` is not a static-analysis result. GitHub CI ignored.
+- **Commit:** `1f13b8eabce0cc8a63e35bd2ed5e01e6946c979d` — `docs: clarify Windows module vet invocation`.
+- **Progress:** Windows command usage is now explicit in project rules; iterator recovery and concurrency failures remain open pending executable validation.
+
+---
+
 #### Continuation session — clear stale transient child errors on healthy iterator resume (2026-12-28)
 
 - [x] Reconciled remote `main` and reviewed the reported `TestMSourceNestedExpandSelectRowsBudgetFailureAndCancellationRecover` scenario, `fusedFilterTableIterator.next`, and `validatingTableIterator.next/finish`.
