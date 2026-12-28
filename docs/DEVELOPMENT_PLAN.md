@@ -17713,3 +17713,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run focused P10-2327 regression, adjacent Group/Filter/Project/Distinct Close tests, runtime suite, then full suite. Confirm first explicit Close excludes the already-published source-read cause and retry behavior/source call counts remain correct.
 - **Validation:** remote source inspection only. No local gofmt, compile, focused test, full suite, vet, race, coverage, or benchmark was run. User-provided full-suite failure remains the latest behavioral evidence; GitHub CI ignored.
 - **Progress:** found and corrected the control-flow guard that prevented the previous terminal-splitting code from executing on mixed cleanup errors. Behavioral acceptance remains pending local test.
+
+
+#### Continuation session — classify permanent Distinct comparer failures (2026-12-28)
+
+- [x] Reconciled remote `main` at `c8768e9522b3113a20536d8013ffa1cf64a67fb9` and inspected the supplied Distinct cleanup, retry, and budget-handoff regressions.
+- [x] Confirmed `invokeTableDistinctComparer` unconditionally wrapped every returned callback error in `errTableDistinctComparerRetry`. This made permanent comparer failures retryable and prevented the terminal Next path from aggregating the comparer failure with an independent source Close failure.
+- [x] Fixed `runtime/table_iterator.go`: only errors classified as transient by `isTransientTableIteratorError` receive the retry marker; permanent callback errors now flow through the normal terminal cleanup path. Context cancellation/deadline remain retryable.
+- [ ] Remaining failures are not yet fixed: fused Distinct source ownership while nested Equality cleanup is pending; retained-index versus callback-budget ownership across fused context handoff; permanent missing-key error identity; and EOF cleanup after a transient comparer retry.
+- **Validation:** GitHub source inspection only. No local checkout is available (GitHub DNS resolution fails in this environment), so no Go test, gofmt, vet, race, coverage, or benchmark was executed. The reported test failures are user-provided; GitHub CI ignored.
+- **Commit:** `c05f68eb475ea0b8b5c1c7e1fd62042412924713` — `fix: classify distinct comparer failures by retryability`.
+- **Next action:** obtain an executable synchronized checkout, run the focused Distinct terminal comparer and transient comparer tests, then trace the remaining ownership and EOF cleanup failures independently before changing those paths.
