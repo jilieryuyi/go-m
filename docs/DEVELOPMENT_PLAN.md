@@ -1,3 +1,42 @@
+#### Continuation session — focused Group Close retry test still cannot link from shared GOCACHE (2026-12-28)
+
+- [x] Reconciled remote `main`: starting HEAD `239c1e27830652bb101d906354f6f69d0660fed0`; the repository has only the `main` branch. The previous cache-failure note is present.
+- [x] Classified the user-provided focused command:
+  ```
+  go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=60s
+  ```
+  It failed before the test binary could run. Windows `link.exe` could not open a required build-cache archive under `D:\gocache`; concurrently, `vet.exe` could not import standard-library `errors` from another missing artifact under the same cache. No assertion or source-level compiler diagnostic from the target test was produced.
+- [x] Confirmed the recurring pattern: the latest invocation still resolves its build cache to `D:\gocache`, despite prior instructions to set and verify an isolated `GOCACHE`. This does not establish whether the reply runner overwrites the environment, a persisted `GOENV` setting takes precedence in its child process, or an external process is deleting artifacts. Do not assume which cause is responsible without printing the effective value in the exact process that launches Go.
+- [x] Reviewed the current `runtime/table_group_lazy.go` implementation remotely to keep the investigation scoped. Its source iterator is retained across retryable initialization/cleanup paths; the current user output contains no evidence that this code is defective because the target test did not execute. No speculative production patch is justified.
+- [ ] Run the following as one block in a plain interactive PowerShell window (not as separate reply-runner commands). It reports the process and Go-effective cache, persisted GOENV path, and whether the cache directory remains present before/after the focused test:
+  ```powershell
+  Set-Location D:\github\go-m
+  $env:GOCACHE = Join-Path $env:LOCALAPPDATA 'go-build-go-m-focused'
+  New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null
+  $goenv = go env GOENV
+  Write-Host "Process GOCACHE: $env:GOCACHE"
+  Write-Host "Go effective GOCACHE: $(go env GOCACHE)"
+  Write-Host "GOENV: $goenv"
+  if (Test-Path $goenv) {
+      Write-Host "Persisted GOENV contents:"
+      Get-Content $goenv
+  }
+  if ((go env GOCACHE) -ne $env:GOCACHE) {
+      throw "Go is not using the requested isolated cache"
+  }
+  go test -p=1 ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=60s
+  Write-Host "Cache directory still exists: $(Test-Path $env:GOCACHE)"
+  ```
+  Adjust the checkout path only if it is not actually `D:\github\go-m`. If this succeeds in plain PowerShell but fails through the reply runner, the runner's process environment is the differentiator; configure that runner's environment rather than repeatedly changing Go source.
+- [ ] If the isolated cache is effective but artifacts disappear, inspect disk space, directory ACLs, antivirus/endpoint-protection quarantine, and cache-cleanup processes. Avoid running concurrent Go commands and do not use `go clean -cache` as a blind workaround.
+- [ ] Once the test binary links and the target test body executes, use its complete assertion/stack output to fix the Group/Distinct close-retry behavior. Keep vet enabled and preserve the test.
+- **Validation:** user-provided command failed at link/vet dependency loading due to missing artifacts in `D:\gocache`; target test did not run. Remote branch, commit, plan, and Group lazy-iterator source were inspected. No local Go test, vet, build, gofmt, race, coverage, or benchmark is claimed. GitHub CI ignored.
+- **Code changes:** none; no source-level failure was observed.
+- **Next action:** run the target test in a process whose effective GOCACHE is verified as `%LOCALAPPDATA%\go-build-go-m-focused`, then resume source-level repair from real test output.
+- **Commit:** documentation-only failure classification and cache/environment diagnostic.
+
+---
+
 #### Continuation session — focused Group/Distinct run still blocked by missing artifacts in shared GOCACHE (2026-12-28)
 
 - [x] Reconciled the remote repository and fixed branch: repository `jilieryuyi/go-m`, default branch `main`, only matching branch `main`; starting HEAD `9cf552e5e5e6c6d5f165e0530abe2147ac435fb8`. The prior toolchain-diagnosis documentation commit is present.
