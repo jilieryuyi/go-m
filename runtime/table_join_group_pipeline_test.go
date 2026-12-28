@@ -543,6 +543,29 @@ func TestJoinGroupPipelinePreservesProbeAndCleanupErrors(t *testing.T) {
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("Join-owned build/index bytes after terminal pipeline failure = %d; want 0", got)
 	}
+	if outer, ok := iterator.(*validatingTableIterator); ok {
+		group := tableIteratorLocalGroupFromTransparentChain(outer.inner)
+		t.Logf("JoinGroup before explicit Close: root terminal=%v close=%v pending=%v completed=%v stable=%v child=%T",
+			outer.terminalErr, outer.closeErr, outer.pendingChildErr,
+			tableIteratorCompletedCloseDiagnostic(outer.inner),
+			tableIteratorStableTerminalError(outer.inner), outer.inner)
+		if group != nil {
+			t.Logf("JoinGroup group before explicit Close: terminal=%v close=%v pending=%v completed=%v completedChild=%v child=%T childCompleted=%v childStable=%v childAttempt=%v",
+				group.terminalErr, group.closeErr, group.pendingChildErr,
+				tableIteratorCompletedCloseDiagnostic(group), group.completedChildCloseErr,
+				group.inner, tableIteratorCompletedCloseDiagnostic(group.inner),
+				tableIteratorStableTerminalError(group.inner),
+				tableIteratorPendingCloseAttemptDiagnostic(group.inner))
+			if join, ok := group.inner.(*streamJoinIterator); ok {
+				t.Logf("JoinGroup join before explicit Close: terminal=%v close=%v pending=%v completed=%v left=%T leftCompleted=%v leftStable=%v leftAttempt=%v",
+					join.terminalErr, join.closeErr, join.pendingChildErr,
+					tableIteratorCompletedCloseDiagnostic(join), join.left,
+					tableIteratorCompletedCloseDiagnostic(join.left),
+					tableIteratorStableTerminalError(join.left),
+					tableIteratorPendingCloseAttemptDiagnostic(join.left))
+			}
+		}
+	}
 	closeErr := iterator.Close()
 	t.Logf("JoinGroup explicit Close result: err=%v probe Next=%d Close=%d", closeErr, probe.nextCalls, probe.closeCalls)
 	if !errors.Is(closeErr, closeFailure) {
