@@ -5932,7 +5932,11 @@ func (it *filterProjectTableIterator) Close() error {
 		it.pendingSourceRowOwned = false
 		it.publishedRowOwned = false
 	}
-	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, errors.Join(it.pendingChildErr, callbackErr), it.workingSetReleaseErr)
+	// Keep the semantic LocalGroup's pre-detach Close snapshot in the
+	// public Close result. The snapshot may be the only remaining owner of a
+	// concrete Probe Close failure after the fused child chain has detached.
+	closeHistory := appendTableIteratorCloseError(it.closeErr, it.semanticCompletedCloseErr)
+	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, closeHistory, errors.Join(it.pendingChildErr, callbackErr), it.workingSetReleaseErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
