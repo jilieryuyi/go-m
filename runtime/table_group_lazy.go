@@ -1334,13 +1334,16 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// Publish the operation failure before cleanup starts. Nested cleanup
 		// can re-enter iterator lifecycle code, so assigning only after Close
 		// risks losing the primary terminal cause during that transition.
-		it.terminalErr = operationErr
+		// Keep only the operation portion in terminalErr. operationErr is the
+		// complete child Next result and may also contain an independently
+		// reported Close failure; that remainder belongs to Close history.
+		it.terminalErr = stableOperationErr
 		it.closeCallFromNext = true
 		closeErr := it.Close()
 		it.closeAttemptedFromNext = true
-		// Close is allowed to update cleanup diagnostics, but it must never
-		// erase the operation failure that caused this terminal transition.
-		it.terminalErr = operationErr
+		// Close may update cleanup diagnostics, but terminalErr remains the
+		// operation-only snapshot used by later Next/Close reconciliation.
+		it.terminalErr = stableOperationErr
 		// Close may have populated a closed-Next snapshot before the terminal
 		// operation cause was attached. Force the next closed Next to rebuild
 		// the snapshot with both independent diagnostics.
