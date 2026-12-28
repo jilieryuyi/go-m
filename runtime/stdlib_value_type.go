@@ -82,6 +82,29 @@ func valueMatchesType(value Value, expected semantic.Type, context *EvaluationCo
 	return valueMatchesTypeWithCancellation(value, expected, context, true)
 }
 
+// valueMatchesNativeArgumentType preserves ordinary value predicates while
+// admitting typed lazy tables from their declared schema. Their iterator
+// validates concrete rows as they are consumed, so argument validation must
+// not eagerly execute the source pipeline.
+func valueMatchesNativeArgumentType(value Value, expected semantic.Type, context *EvaluationContext) (bool, error) {
+	if expected.Kind == semantic.TypeNullable {
+		if value.Kind() == KindNull || expected.Item == nil {
+			return true, nil
+		}
+		return valueMatchesNativeArgumentType(value, *expected.Item, context)
+	}
+	if expected.Kind == semantic.TypeTable {
+		if value.Kind() != KindTable {
+			return false, nil
+		}
+		if expected.Row == nil || expected.Row.Kind != semantic.TypeRecord {
+			return true, nil
+		}
+		return valueMatchesTableTypeForNativeArgument(value, *expected.Row, context)
+	}
+	return valueMatchesType(value, expected, context)
+}
+
 // valueMatchesTypeForCompletionBoundary validates a callback result while
 // allowing the lifecycle owner to observe cancellation after publishing it.
 // Evaluation budgets and resource accounting still use the original context.
