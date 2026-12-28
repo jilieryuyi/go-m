@@ -17763,3 +17763,13 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** remote source inspection and sequential GitHub contents update only. No local compile, gofmt, test, vet, race, coverage, or benchmark was run because this environment cannot resolve GitHub to create a checkout. The reported compiler failure is user-provided evidence; GitHub CI ignored.
 - **Code commit:** `446da0218547fb25b0264d9ecd7d9f24f94c235d` — `fix: reuse LocalGroup terminal snapshot during close`.
 - **Next action:** verify the package compiles and the focused P10-2327 regression reaches behavioral assertions; then address any newly exposed runtime failure independently.
+
+
+#### Follow-up build fix — scope stable child terminal snapshot to direct Close (2026-12-28)
+
+- [x] Rechecked the repeated user-reported compile failure against remote `main`. The prior patch changed the inner short declaration to assignment, but left an outer declaration whose value was only consumed in one later direct-leaf branch. This made the declaration unnecessarily sensitive to scope/shadowing and did not resolve the user's repeatedly observed build state.
+- [x] Simplified the ownership of the snapshot in `runtime/table_group_lazy.go`: removed the outer declaration and its comment, and declared `stableChildTerminalErr` locally immediately before the direct child `Close` call. The value is still captured before that Close can detach the nested chain, and remains used to subtract only the already-published operation cause from the Close result. This removes the unused outer variable entirely.
+- [ ] Run `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=60s`, then `go test ./runtime -run 'GroupFilterProjectDistinct|Group.*Close|Distinct.*Close' -count=1 -timeout=120s` and `go test ./runtime -count=1 -timeout=300s`.
+- **Validation:** remote source inspection and sequential GitHub contents update only. No local compiler/test/gofmt/vet/race/coverage/benchmark execution was possible in this environment because GitHub DNS resolution prevents a local checkout. The compile failure is user-provided evidence; GitHub CI ignored.
+- **Code commit:** `dc79d03ec389c12f107bdefad1c04a261bb621c4` — `fix: scope LocalGroup terminal snapshot to direct close`.
+- **Next action:** synchronize the local checkout to this commit and rerun the focused test. If the same declaration error persists, capture `git rev-parse HEAD` and `git status --short` from the exact directory used by the test runner; the failure then indicates a stale or different worktree rather than current `main` source.
