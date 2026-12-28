@@ -274,7 +274,7 @@ func (f *NativeFunction) InvokeWithThunks(arguments []*Thunk, context *Evaluatio
 			}
 			parameterType = nil
 		}
-		checked[i] = validatedArgumentThunk(checked[i], parameterType, validate,
+		checked[i] = validatedNativeArgumentThunk(checked[i], parameterType, validate,
 			func(value Value, cause error) error {
 				if cause != nil {
 					return fmt.Errorf("%w: %w: %s.%s: %v", ErrNativeArgumentType, ErrTypeMismatch, functionName, param.Name, cause)
