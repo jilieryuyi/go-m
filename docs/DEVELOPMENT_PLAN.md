@@ -1,3 +1,15 @@
+#### Continuation session — fused SelectRows budget admission must survive cancellation (2026-12-28)
+
+- [x] Reconciled remote `main` at `354aa7f5112b8494dbe00538f846790251363ad3`; no local checkout/worktree is available through this session, so local modifications and uncommitted user changes cannot be inspected.
+- [x] Traced `TestMSourceNestedExpandSelectRowsBudgetFailureAndCancellationRecover`: fused Filter reserves its predicate argument tuple before advancing the source. A budget rejection returned before retaining a row, but unlike unfused Filter it did not record that the failed admission was retryable. The subsequent pre-canceled call therefore classified the filter as fresh, called `finish(context.Canceled)`, and permanently closed the pipeline. The later healthy retry then replayed cancellation and the retained 384-byte admission failure.
+- [x] Updated `runtime/table_iterator.go`: fused Filter now records transient failures from callback-budget reservation/transfer, child Next, and predicate execution in `retryableNextErr`; a pre-canceled call preserves the iterator when this marker is set, and a healthy retry clears it before starting a new attempt. The retryable-state and pre-canceled-context classifiers now include this marker. The existing unfused Filter already followed this contract.
+- [ ] **Focused acceptance pending:** run `go test ./runtime -run '^TestMSourceNestedExpandSelectRowsBudgetFailureAndCancellationRecover$' -count=1 -v -timeout=60s` and adjacent fused/unfused Filter cancellation and budget retry tests against this exact source commit.
+- [ ] `TestIteratorWrappersEOFCloseFailureIsStable` still fails for Filter and fused-filter. The current implementation deliberately wraps standalone EOF cleanup diagnostics in the internal cleanup-only marker; the test compares that wrapper by direct interface identity with the underlying sentinel. Reconcile the cleanup-only propagation contract with the identity requirement before changing this path; do not weaken assertions or remove cleanup-only classification speculatively.
+- **Validation:** source-level control-flow review only. This environment has no local checkout, so no local `gofmt`, Go tests, vet, race, coverage, or benchmarks were run. The user's test output remains a failure report; no pass is claimed. GitHub CI is ignored.
+- **Progress:** fused SelectRows failed-admission/cancellation checkpoint fix committed; runtime acceptance pending; EOF cleanup error identity/cleanup-only signaling remains open.
+
+---
+
 #### Continuation session — typed lazy-table validation error must not replay from Close (2026-12-28)
 
 - [x] Reconciled the user's reported pull result: local Git reported a 50-second timeout, but the output showed a completed fast-forward from `40e4eae34` to `3636982e9`. Remote `main` had subsequently advanced through `f6b716b2068c22beaaf68b2e3f49cbd0475d6834`.
