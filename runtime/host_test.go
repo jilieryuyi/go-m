@@ -745,9 +745,21 @@ func TestHostRegistryReplaceExecutorContextCancelsWaitButKeepsCleanup(t *testing
 	case <-time.After(2 * time.Second):
 		t.Fatal("background cleanup did not close drained executor")
 	}
-	statuses = hosts.ExecutorStatuses()
-	if len(statuses) != 1 || statuses[0].State != "active" {
-		t.Fatalf("statuses after cleanup = %#v, want only active generation", statuses)
+	// The executor's Close callback signals oldClosed before
+	// finalizeGeneration reacquires the registry lock and removes the retired
+	// generation. Wait for that bookkeeping to complete instead of assuming
+	// the callback signal and registry publication are one atomic event.
+	cleanupDeadline := time.After(2 * time.Second)
+	for {
+		statuses = hosts.ExecutorStatuses()
+		if len(statuses) == 1 && statuses[0].State == "active" {
+			break
+		}
+		select {
+		case <-cleanupDeadline:
+			t.Fatalf("statuses after cleanup = %#v, want only active generation", statuses)
+		case <-time.After(time.Millisecond):
+		}
 	}
 	if err := hosts.Close(); err != nil {
 		t.Fatal(err)
