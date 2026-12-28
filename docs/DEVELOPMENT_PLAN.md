@@ -1,3 +1,12 @@
+#### Continuation environment and formatting follow-up (2026-12-28)
+
+- [x] Confirmed the active container directly: working directory `/` is not a Git worktree; `go version` is `go1.23.2`; repository `go.mod` requires Go 1.26.
+- [x] Committed a focused alignment cleanup for newly added Distinct iterator state fields: `43d613e2e34b7399eedb1a83a5f5a711cf695461` (`style: align Distinct iterator state fields`). This is a targeted formatting adjustment, not a substitute for running gofmt.
+- [ ] Full gofmt and all Go verification remain blocked until a Go 1.26 checkout/worktree is available. No test pass is claimed.
+- **Next action:** run the focused Distinct regression and adjacent cleanup/fusion tests in the repository's Go 1.26 environment; only then proceed to race and full runtime/package validation. Continue the Group nested-M cancellation investigation after recording the first internal failing evaluator handoff.
+
+---
+
 #### Follow-up — exercise cleanup-only Close semantics across all Distinct fusion shapes (2026-12-28)
 
 - [x] Rechecked `main` and the latest commit after the previous continuation. No external commits appeared; the branch was at `64b6fea5842a5950e39237eb21e7ba21295e0a96`.
