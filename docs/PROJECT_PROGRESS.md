@@ -1,3 +1,7 @@
+# 2026-12-28 — race timeout classification and Group cancellation follow-up
+
+The user-provided full race run used `-timeout=60s`; the runtime package alarm fired at approximately 61 seconds and the outer command runner ended the run at 5m15s. This is an incomplete race run, not a pass or a source-level race report. The timeout stack includes a WAL temp-path test doing filesystem setup/inspection and several channel waits from concurrency tests during timeout cleanup; isolate before diagnosing deadlocks. Group's Gate/AfterGate continuation regression remains unresolved after source tracing; no unsupported production edit was made. Overall project estimate remains 43–53% (central 48%, low confidence).
+
 # 2026-12-28 — go vet timeout classification
 
 The reported `go vet ./...` run exceeded a 2-minute command limit without providing analyzer diagnostics. It is unverified, not a source finding or pass. The repository's static-analysis workflow allows 20 minutes for vet plus race detection. A rerun needs a larger command allowance, with `-p 1` as a diagnostic comparison if parallel package pressure is suspected. No source change or milestone; whole-project estimate remains 43–53% (central 48%, low confidence). The Group callback continuation defect remains unresolved.

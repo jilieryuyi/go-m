@@ -1,3 +1,16 @@
+#### Continuation session — classify race-suite timeout and continue Group cancellation trace (2026-12-28)
+
+- [x] Reconciled the user-provided `go test -race -count=1 ./... -timeout=60s` output. The runtime package's own Go test alarm fired at approximately 61 seconds; the outer command runner then stopped the overall race run after 5m15s. These are separate limits. The race-instrumented package exceeded the explicitly supplied 60-second test timeout, so this run cannot establish a full-suite race result.
+- [x] The timeout stack shows `TestWALManifestWriteAtomicRejectsUnsafeTempPaths` inside a subtest while doing ordinary temp-file setup/inspection, alongside goroutines blocked on synchronization channels in three lazy-container concurrency tests. The stack is captured during global timeout cleanup and does not prove those channel waits or `os.Stat` are independently deadlocked. The earlier injected WAL lock-release cleanup change does not cover this separate test.
+- [x] Re-traced the failing M expression. Group's deferral is active when Gate starts; evaluator depth admission, identifier lookup, eager native argument thunk forcing, native callback invocation, and closure body dispatch all have completion-aware paths. Static review has not yet isolated the exact exit between Gate returning and AfterGate invocation. The Group failure remains a real unresolved regression; no assertions were relaxed and no speculative production change was made.
+- [ ] Next: rerun the isolated Group test with `-race -count=1 -timeout=120s` (without the entire module) and inspect its exact returned error path; run the full race suite with a test timeout of at least 300s and an outer command allowance above 5m15s. If the runtime package still stalls, isolate `TestWALManifestWriteAtomicRejectsUnsafeTempPaths` and the three named concurrency tests individually, then investigate synchronization cleanup. Do not interpret timeout stack goroutines as independent defects without isolated reproduction.
+- **Changes:** documentation only. No source edits; the cancellation root cause is not yet proven.
+- **Validation:** remote source inspection only. User-provided race output is the sole execution evidence; no Go tests, race, vet, gofmt, fuzz, pinned-data, or benchmarks executed in this session. CI ignored.
+- **Overall progress:** unchanged at 43–53% (central 48%, low confidence).
+- **Remote baseline:** `1b87930b638b95ba0a751ca41432e87949bc4296`.
+
+---
+
 #### Continuation session — classify module-wide vet timeout and define a reproducible rerun (2026-12-28)
 
 - [x] Reconciled the new user-provided result: `go vet ./...` exceeded the command runner's 2-minute wall-clock limit and exited 1. No vet diagnostic was supplied, so this is an incomplete/unverified analysis run, not evidence of a source-level vet finding and not a pass.
