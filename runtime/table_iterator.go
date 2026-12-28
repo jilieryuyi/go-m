@@ -4046,9 +4046,56 @@ func tableIteratorLocalGroupFromTransparentChain(iterator TableRowIterator) *loc
 		switch child := iterator.(type) {
 		case *localGroupStreamingIterator:
 			return child
+		case *streamJoinIterator:
+			// JoinGroup owns the left probe pipeline; the right side is the
+			// lookup/build input and is not the semantic LocalGroup owner.
+			iterator = child.left
 		case *deferredTableIterator:
 			iterator = child.inner
 		case *validatingTableIterator:
+			iterator = child.inner
+		case *filterThenProjectDistinctTableIterator:
+			iterator = child.inner
+		case *filterProjectDistinctTableIterator:
+			iterator = child.inner
+		case *projectDistinctTableIterator:
+			iterator = child.inner
+		case *distinctTableIterator:
+			iterator = child.inner
+		case *filterTableIterator:
+			iterator = child.inner
+		case *projectFilterTableIterator:
+			iterator = child.inner
+		case *filterProjectTableIterator:
+			iterator = child.inner
+		case *fusedFilterTableIterator:
+			iterator = child.inner
+		case *transformTableIterator:
+			iterator = child.inner
+		case *conditionTableIterator:
+			iterator = child.inner
+		case *tableViewIterator:
+			iterator = child.inner
+		case *renameTableRowsIterator:
+			iterator = child.inner
+		case *demoteHeadersIterator:
+			iterator = child.inner
+		case *windowTableIterator:
+			iterator = child.inner
+		case *lastNTableIterator:
+			iterator = child.inner
+		case *transformColumnsTableIterator:
+			iterator = child.inner
+		case *expandListColumnIterator:
+			iterator = child.inner
+		case *expandTableColumnIterator:
+			// Prefer the outer stream: a nested expansion is not the owner
+			// of the parent pipeline's source/probe cleanup.
+			iterator = child.outer
+		case *groupLazyIterator:
+			if group := tableIteratorLocalGroupFromTransparentChain(child.sourceIterator); group != nil {
+				return group
+			}
 			iterator = child.inner
 		default:
 			return nil
