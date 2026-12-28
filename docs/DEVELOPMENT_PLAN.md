@@ -20146,3 +20146,17 @@ P10-3888 one-shot reporting refinement:
 - [ ] No production or test source changed. No Go command was run: the assistant environment has no local checkout and Go 1.23.2 while the module requires Go 1.26. The failing focused test result is user-reported; no pass is claimed. GitHub CI ignored.
 - **Next action:** capture the first runtime pointer divergence at the four invocation/thunk boundaries above, then implement the smallest root-cause fix. Do not change cancellation deferral or relax the regression assertion without that evidence.
 - **Next test command:** `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s`.
+
+
+
+#### Continuation session — preserve EvaluationContext through Table.Group dispatch (2026-12-29)
+
+- [x] Recorded the latest user-reported failure of `TestMSourceGroupAggregationRetriesCanceledNativeFunction`: AfterGate receives a different `*EvaluationContext` and an uncanceled HostContext.
+- [x] Rechecked remote `main` before the source change: `d5a8206b74cec910206c819372c376835ae302dc`.
+- [x] Identified the first concrete context-loss boundary in `runtime/stdlib.go`: the contextual `Table.Group` native callback receives `ctx`, but discarded it when dispatching to the convenience APIs `GroupLazy`, `GroupLazyWithComparer`, and `GroupLocalStreaming`. Those convenience methods create a fresh `EvaluationContext` (the lazy comparer path explicitly calls `NewEvaluationContext()`), severing the host cancellation context before the deferred aggregation callback runs. This directly explains the reported pointer and HostContext mismatch.
+- [x] Fixed all three Table.Group branches to use their context-aware counterparts: `GroupLazyWithContext(ctx, ...)`, `GroupLazyWithComparerAndContext(ctx, ...)`, and `GroupLocalStreamingWithContext(ctx, ...)`. No cancellation, completion-deferral, thunk-admission, or resume-cache semantics were changed.
+- [ ] Run the focused regression on the user's Go 1.26 checkout, then run the broader Group cancellation/retry tests and `go test ./runtime`.
+- **Environment/validation:** the change was committed through the GitHub repository API because this assistant environment still has no local checkout and only Go 1.23.2 (the module requires Go 1.26). No local gofmt, build, Go test, race, vet, coverage, or benchmark was run. The reported failing test is user-provided; no passing result is claimed. The user's local HEAD/worktree status is unknown, so synchronize deliberately and preserve local changes.
+- **Changes:** `runtime/stdlib.go` only. Remote commit: `ad7d78750c708748cbd794caa639fc0b67ec981c` (`fix: preserve evaluation context in Table.Group`).
+- **Next action:** synchronize the commit safely into the Go 1.26 checkout and run the focused regression. If it passes, proceed to the related Group cancellation/retry matrix and the full runtime package.
+- **Next test command:** `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s`.
