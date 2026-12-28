@@ -16816,3 +16816,10 @@ P10-3888 one-shot reporting refinement:
 - [ ] **Related regressions pending:** FillUp/Join EOF close publication, ExpandTableColumn -> ExpandListColumn budget retention, P10-2327 retry, JoinDistinct cleanup, and the broader runtime/full suite. Do not infer any of these pass from this code-path repair.
 - **Implementation commits:** `0bd6c2e7b9255bd2b4353fa93ea0a663d2e90207`, `6dde593be8a5f27a1ee1a04e182aa645d9c97817`.
 - **Validation status:** source edits committed on `main`; Go tests were not executable in this tool environment. No test is marked complete.
+
+
+#### JoinGroup recovered-owner persistence correction (2026-12-28)
+
+- [x] **Corrected the remaining snapshot ordering bug:** `validatingTableIterator.finish` now resolves the semantic LocalGroup from the pre-Next snapshot or, if absent, from the post-Next transparent/deferred chain, and only then stores the final resolved owner in `semanticLocalGroupAtTerminal`. The previous implementation persisted only the pre-Next snapshot, so an owner discovered by the finish-time fallback was immediately lost to enclosing wrappers. Commit: `6b96d5da1bcc8b52577b5319f40f915d02802061`.
+- [ ] **Focused acceptance pending:** rerun `go test ./runtime -run '^TestJoinGroupPipelinePreservesProbeAndCleanupErrors$' -count=1 -v`. Confirm root/parent traversal can recover the same LocalGroup after nested validator terminalization, explicit Close returns the original probe Close error, repeated Close replays it without a second probe Close, and retained bytes return to zero.
+- **Validation:** verified the edited source block and the existing traversal paths via GitHub reads; no local Go test execution available. Keep this regression open until the user-provided focused test passes.
