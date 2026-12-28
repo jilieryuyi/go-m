@@ -1,3 +1,15 @@
+#### Continuation session — verify Distinct terminal comparer/Close handoff (2026-12-28)
+
+- [x] Rechecked authoritative `main`: starting HEAD `78f56e73083b99e30d5b11ca5985fad695c27913`; recent history ends with the predicate expectation correction and no intervening source changes.
+- [x] Received the user's successful focused validation for `go test ./runtime -run '^TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner$' -count=1 -v -timeout=60s` (exit 0). This closes the previously pending focused-test item; the earlier command-level timeout is superseded by this later successful run.
+- [x] Re-read the four-shape regression matrix. It verifies terminal Next preserves comparer plus source Close errors, explicit Close reports cleanup-only diagnostics, closed Next replays the terminal aggregate, Distinct retained state is released, and source Close occurs once. Predicate invocation expectations are explicit for the two filter-bearing shapes.
+- [ ] Next validation: run adjacent Distinct terminal/Close/retry and pipeline-fusion cleanup regressions, then the broader Runtime package on the same Go 1.26 checkout. The current assistant execution environment still has no repository worktree and Go 1.23.2, so these commands must be run in the user's Go 1.26 environment; do not infer their results from the focused pass.
+- [ ] After adjacent Distinct validation, resume the unresolved Group M aggregation cancellation handoff. The existing regression requires Gate and AfterGate each to run exactly once for the canceled North aggregation, then reuse the completed North result on retry and evaluate South once. Instrument the first error returned between Gate and AfterGate and the completed-aggregation cache assignment; do not broaden thunk cancellation permissions without evidence.
+- **Validation:** the focused test pass above is user-reported. No local test, race, vet, coverage, or benchmark was run in this execution environment. GitHub CI ignored.
+- **Code changes:** development-plan update only; no production behavior changed.
+
+---
+
 #### Follow-up — correct Distinct predicate-call expectations (2026-12-28)
 
 - [x] Reviewed the user-reported focused test failure in `TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner/project-distinct`: actual predicate calls were 0, while the test incorrectly expected 2.
