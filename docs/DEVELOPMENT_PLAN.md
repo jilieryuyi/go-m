@@ -1,3 +1,17 @@
+#### Continuation session — record fused Distinct handoff verification and narrow Group context trace (2026-12-29)
+
+- [x] Rechecked the sole remote branch (`main`), current HEAD (`27936c8a1f2dac6790177cbbba232a20ab3a55ef`), recent commits, and the development plan before continuing. The latest fused Distinct implementation is present in both Filter/Project iterator Close paths.
+- [x] Recorded the user's Go 1.26 local result: the four-test Distinct terminal handoff batch passed, including ordinary Distinct, Project+Distinct, Project+Filter+Distinct, Filter+Project+Distinct, permanent missing-key classification, stable terminal Close replay, and budget-owner release. This is user-reported verification; no local test was run in this environment.
+- [x] Re-examined the Group cancellation reproducer. Its Gate callback confirms the Group-owned post-cancellation deferral is active both at callback entry and immediately after the callback cancels the host context; `checkInvocationContext(context)` also returns nil inside that scope. The failure is therefore later than the initial Group deferral setup.
+- [x] Traced the current evaluator dispatch: eager native arguments use `ForceWithCallbackCompletion` while a deferral is active; closure invocation and native invocation receive the caller's `EvaluationContext` parameter. This narrows the remaining investigation to the aggregation-to-M-call adapter / nested thunk publication path and any context recreation at that boundary. No speculative production change was made.
+- [ ] Continue tracing the exact implementation of `invokeMFunctionWithBudgetedArg` and `invokeMFunctionWithScopedBudgetedArg`, then add a minimal boundary assertion that identifies the first point where the original `EvaluationContext` or its host context is replaced. Preserve the rule that cancellation is deferred only until the successful aggregation result is stored in the Group resume cache.
+- **Changes:** development plan only. The previously completed Distinct source changes remain unchanged.
+- **Validation:** the Distinct batch is a user-reported local pass. No Go command was run in this environment; no local checkout/worktree is available here, and the available Go 1.23.2 is below the module's Go 1.26 requirement. Do not infer local worktree cleanliness. GitHub CI is not used as validation.
+- **Next action:** continue the Group adapter/context trace and then run the focused Group cancellation/retry regression.
+- **Next test command:** `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s`
+
+---
+
 #### Continuation session — fused Filter/Project Distinct terminal Close handoff (2026-12-29)
 
 - [x] Rechecked remote `main`, latest commits, development plan, and the exact failing regression. User-reported rerun: ordinary Distinct terminal Close replay now passes; permanent missing-key classification now passes; both fused Filter/Project variants still returned nil from Close after terminal comparer failure. The separate comparer+cleanup-failure diagnostic test passes for all four variants.
