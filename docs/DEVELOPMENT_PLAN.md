@@ -1,3 +1,34 @@
+#### Continuation session — vet invoked at a repository root with no Go package (2026-12-28)
+
+- [x] Reconciled remote `main`: starting HEAD `4c76d6c08243d50be00b39241d5d3811c0fbaa30`; latest plan blob SHA `f4de4b0e734d4eac22086aabecb333b2f411cca3`.
+- [x] Classified the user-provided `go vet` result: `no Go files in D:\\github\\go-m` means the command was run without a package pattern from the repository root, which contains no Go package files. Bare `go vet` checks the current directory package; it does not recursively discover module packages. This is a command-target selection error, not a vet diagnostic against source code.
+- [ ] Run vet against the affected package from the module root:
+  ```powershell
+  go vet ./runtime
+  ```
+  Or, for all packages in the module:
+  ```powershell
+  go vet ./...
+  ```
+- [ ] Preserve the isolated cache during validation in the same PowerShell session:
+  ```powershell
+  $env:GOCACHE = Join-Path $env:LOCALAPPDATA 'go-build-go-m-clean'
+  New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null
+  if ((go env GOCACHE) -ne $env:GOCACHE) { throw "Go is not using the isolated cache" }
+  go vet ./runtime
+  ```
+  If vet again reports missing cache artifacts, capture the exact path; do not conflate it with the prior `no Go files` result.
+- [ ] After vet succeeds, rerun the targeted Group/Distinct close tests with the same verified isolated cache and normal vet enabled:
+  ```powershell
+  go test -p=1 ./runtime -run 'GroupFilterProjectDistinct|Group.*Close|Distinct.*Close' -count=1 -timeout=120s
+  ```
+- **Environment/verification:** no local checkout or Go toolchain is available in this session. The reported vet invocation did not inspect any Go package. No test, vet, build, race, benchmark, or gofmt is claimed.
+- **Code changes:** none; no source change is justified by a command run against an empty root package.
+- **Next action:** run `go vet ./runtime` using the verified isolated cache, then the targeted tests with normal vet enabled; investigate actual diagnostics only if the package checks execute.
+- **Commit:** plan-only command correction.
+
+---
+
 #### Continuation session — focused lifecycle test still uses the broken shared cache (2026-12-28)
 
 - [x] Reconciled remote `main`: HEAD `1f24a7fee1e3b1b08462a2eb1f7f98e2e9d267b5`. Recent commits: `1f24a7fee1e3` docs: avoid locked Go cache during recovery; `6c74ea2b1617` docs: triage missing Go build cache artifacts; `d068ca6cb809` docs: triage runtime cancellation and cache regressions. No source-code commit since the cache-recovery documentation change.
