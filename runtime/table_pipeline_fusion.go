@@ -117,6 +117,9 @@ func tableIteratorLocalGroupFromDeferredPipeline(iterator TableRowIterator) (*lo
 			}
 			iterator = child.inner
 		case *validatingTableIterator:
+			if child.semanticLocalGroupAtTerminal != nil {
+				return child.semanticLocalGroupAtTerminal, true
+			}
 			iterator = child.inner
 		case *filterThenProjectDistinctTableIterator:
 			iterator = child.inner
