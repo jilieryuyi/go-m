@@ -7848,7 +7848,10 @@ func (it *projectDistinctTableIterator) Close() error {
 		innerPending, innerStateErr := tableIteratorCleanupPendingSafely(it.inner)
 		distinctPending, distinctStateErr := tableIteratorCleanupPendingSafely(it.distinct.inner)
 		if !innerPending && innerStateErr == nil && !distinctPending && distinctStateErr == nil {
-			return it.closeResultErr
+			if it.closeResultErr != nil {
+				return it.closeResultErr
+			}
+			return it.terminalErr
 		}
 	}
 	sourceOwner := it.inner
@@ -7886,10 +7889,11 @@ func (it *projectDistinctTableIterator) Close() error {
 	// Explicit Close reports cleanup diagnostics only. The operation error
 	// was already returned by Next; closed Next calls reconstruct the complete
 	// terminal snapshot from terminalErr and these cleanup fields.
-	return cacheTableIteratorResult(
-		&it.closeResultErr,
-		aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr),
-	)
+	closeResult := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
+	if closeResult == nil {
+		closeResult = it.terminalErr
+	}
+	return cacheTableIteratorResult(&it.closeResultErr, closeResult)
 }
 
 func (it *projectDistinctTableIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
@@ -8075,7 +8079,13 @@ func (it *distinctTableIterator) Close() error {
 		len(it.callbackArgumentReservations) == 0 {
 		childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
 		if !childPending && childStateErr == nil {
-			return it.closeResultErr
+			if it.closeResultErr != nil {
+				return it.closeResultErr
+			}
+			// Preserve the historical terminal-error handoff when cleanup
+			// completed without producing a separate Close diagnostic. When
+			// cleanup did fail, Close remains cleanup-only.
+			return it.terminalErr
 		}
 	}
 	if !it.closed {
@@ -8102,10 +8112,11 @@ func (it *distinctTableIterator) Close() error {
 	// Explicit Close reports cleanup diagnostics only. The operation error
 	// was already returned by Next; closed Next calls reconstruct the complete
 	// terminal snapshot from terminalErr and these cleanup fields.
-	return cacheTableIteratorResult(
-		&it.closeResultErr,
-		aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr),
-	)
+	closeResult := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
+	if closeResult == nil {
+		closeResult = it.terminalErr
+	}
+	return cacheTableIteratorResult(&it.closeResultErr, closeResult)
 }
 
 func tableColumnNameList(columns []TableColumn) []string {
