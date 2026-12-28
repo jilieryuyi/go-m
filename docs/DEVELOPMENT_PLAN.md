@@ -17734,3 +17734,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Re-run `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`. Require the pending diagnostic and completed history to exclude the source-read cause, first explicit Close to report only the pending cleanup failure, second Close to succeed, and source calls to remain Next=1/Close=2.
 - **Validation:** GitHub source/test inspection and sequential contents update only. No local checkout is available (GitHub DNS resolution fails), so no gofmt, compile, focused Go test, runtime suite, vet, race, coverage, or benchmark was executed. User-provided test result remains the behavioral evidence; GitHub CI ignored.
 - **Commit:** `e4d95d5ecdf6d520190801adab61f05c9a595cc6` — `fix: exclude detached operation errors from completed close history`.
+
+
+#### Validation command correction — repository-wide race invocation (2026-12-28)
+
+- [x] Reviewed the supplied `go test -race -timeout=60s` failure: `no Go files in D:\\github\\go-m` is a command-scope/setup error, not a runtime test failure. The module root contains `go.mod` but no Go package files.
+- [x] Confirmed the module declaration is `github.com/jilieryuyi/go-m` with Go 1.22; repository packages must be selected recursively for a root-invoked race run.
+- [ ] Correct command from the repository root: `go test -race ./... -timeout=60s`. For a narrower race pass, use `go test -race ./runtime -timeout=60s`.
+- **Validation:** remote source inspection only. The supplied command stopped during package discovery and ran no tests. This environment still cannot clone GitHub (DNS resolution failure), so I did not claim a local race result. GitHub CI ignored.
+- **Code changes:** none for this report; changing production code would not address a test command that selected no package.
+- **Next action:** rerun the corrected recursive race command; if it exposes an actual race, isolate the failing package/test and fix the synchronization or ownership defect before broadening verification.
