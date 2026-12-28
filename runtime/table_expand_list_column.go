@@ -139,7 +139,7 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, 
 				return it.commitPendingOutput(), true, nil
 			}
 			if it.items != nil {
-				item, hasItem, err := it.items.NextWithContextCommitCallbackResult(ctx)
+				item, hasItem, err := it.items.NextWithContextCommitCallbackResultWithoutCacheCharge(ctx)
 				if err != nil {
 					return Value{}, false, it.fail(fmt.Errorf("Table.ExpandListColumn item %d: %w", it.itemIndex, err))
 				}
