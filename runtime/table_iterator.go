@@ -5864,7 +5864,17 @@ func (it *filterProjectTableIterator) finish(err error) error {
 	// while the owner is still reachable so the outer validating boundary can
 	// persist the independent probe Close error for explicit Close retries.
 	if it.semanticLocalGroup != nil {
-		it.semanticCompletedCloseErr = tableIteratorCompletedCloseDiagnostic(it.semanticLocalGroup)
+		// The LocalGroup may still classify a concrete source Close failure as
+		// part of its live handoff while another owner remains pending. The
+		// completed accessor intentionally excludes that retry boundary, but
+		// the public terminal Next has already published the failure and the
+		// semantic owner may detach before explicit Close can observe it.
+		// Snapshot both diagnostic channels before detachment; the normalizer
+		// deduplicates overlap between completed and pending snapshots.
+		it.semanticCompletedCloseErr = joinTableIteratorCloseErrors(
+			tableIteratorCompletedCloseDiagnostic(it.semanticLocalGroup),
+			tableIteratorPendingCloseDiagnostic(it.semanticLocalGroup),
+		)
 	}
 	it.terminalErr = tableIteratorStableTerminalError(it.inner)
 	if it.terminalErr == nil {
