@@ -1100,13 +1100,40 @@ func retryTableIteratorEOFCleanup(iterator TableRowIterator, initialErr error) e
 // not proof that cleanup completed: consult the optional cleanup-state signal
 // just as for an ordinary error. Without that signal, retain ownership
 // conservatively so a later Close can finish cleanup.
-func retainTableIteratorAfterCloseFailure(iterator TableRowIterator, closeErr error) (bool, error) {
-	// A Close panic is a one-shot callback failure. Do not invoke any further
-	// methods on the panicking iterator: even an optional cleanup-state probe
-	// is user code and may have side effects or panic independently. Detach it
-	// and preserve the panic as a historical diagnostic.
-	if isTableIteratorClosePanic(closeErr) {
+// tableIteratorPanicCleanupState is an opt-in, side-effect-free snapshot of
+// cleanup ownership that remains safe to query after Close panics. Ordinary
+// cleanup probes are arbitrary callbacks and must not be re-entered after a
+// panic; owners that can expose a previously recorded state may implement this
+// narrower contract.
+type tableIteratorPanicCleanupState interface {
+	tableIteratorCleanupPendingAfterClosePanic() bool
+}
+
+func tableIteratorCleanupPendingAfterClosePanicSafely(iterator TableRowIterator) (pending bool, err error) {
+	if iterator == nil {
 		return false, nil
+	}
+	cleanup, ok := iterator.(tableIteratorPanicCleanupState)
+	if !ok || cleanup == nil {
+		return false, nil
+	}
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			pending = true
+			err = fmt.Errorf("%w: panic-safe cleanup snapshot: %v", errTableIteratorCleanupStateProbePanicked, recovered)
+		}
+	}()
+	return cleanup.tableIteratorCleanupPendingAfterClosePanic(), nil
+}
+
+func retainTableIteratorAfterCloseFailure(iterator TableRowIterator, closeErr error) (bool, error) {
+	// A Close panic is a one-shot callback failure. Never re-enter the
+	// ordinary cleanup-state probe: it is arbitrary user code. An iterator
+	// may opt in to exposing a side-effect-free ownership snapshot captured
+	// independently of the panicking Close callback.
+	if isTableIteratorClosePanic(closeErr) {
+		pending, stateErr := tableIteratorCleanupPendingAfterClosePanicSafely(iterator)
+		return pending, stateErr
 	}
 	// A nested cleanup-state probe may already have panicked while a child
 	// wrapper was deciding whether to retain its own source. Treat that result
