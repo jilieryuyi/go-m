@@ -17841,3 +17841,12 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** remote source and test inspection only. No local Go test, gofmt, vet, race, coverage, or benchmark was executed in this environment. The user's `go test ./... -count=1 -timeout=300s` remains failing; GitHub CI ignored.
 - **Current remote source fingerprints:** `runtime/stdlib_table_conversion.go` blob `0d1c8cf37b7a8bbfce1c71c4bd10dce94a8fd672`; `runtime/stdlib_list_extra.go` blob `54561b71934c476c527af787fa54aea9bb0b87f1`; `runtime/stdlib_list.go` blob `de3fa3a27af97726565c4c242033d8c700c37066`; `runtime/list_transform_many.go` blob `3b218dafa36640e864fa8b8600858db080fe82b4`.
 - **Progress:** classified a concrete source-version discrepancy rather than claiming the broad budget failures are fixed. No production code changed in this session.
+
+
+#### Continuation session — correct vet invocation directory (2026-12-28)
+
+- [x] Inspected the reported `go vet /` failure: Go reports `no Go files in C:\\Program Files\\Git`, indicating the command was executed with the Git installation directory as its working directory (or otherwise resolved the vet target to that directory), not the repository module root.
+- [x] Confirmed the repository root module is `github.com/jilieryuyi/go-m` (Go 1.22) from the tracked root `go.mod`.
+- [ ] Rerun vet from the actual repository root, with no slash target: PowerShell `Set-Location 'C:\\path\\to\\go-m'; go vet ./...`. Verify first with `Get-Location`, `git rev-parse --show-toplevel`, and `go env GOMOD` that the working directory and module path point into the intended checkout.
+- **Validation:** this is a command working-directory/target error, not evidence of a Go source vet diagnostic. No local vet or test was run in this environment; GitHub CI ignored.
+- **Progress:** no production source changes. The latest remote `main` commit before this plan update was `ae57b17ec9860a7715a7450fa79bbba6ed4e07a5`.
