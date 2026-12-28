@@ -151,6 +151,43 @@ func TestValueMatchesTypeAcceptsNilContext(t *testing.T) {
 	}
 }
 
+func TestLazyNativeArgumentValidationDoesNotConsumeTypedLazyTable(t *testing.T) {
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	factoryCalls := 0
+	table, err := NewLazyTable([]TableColumn{{Name: "id", Type: &numberType}}, func() (TableRowIterator, error) {
+		factoryCalls++
+		return &p10481TypeCheckLifecycleIterator{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tableType := semantic.Type{
+		Kind: semantic.TypeTable,
+		Row: &semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{
+			Name: "id", Type: numberType,
+		}}},
+	}
+	function := &NativeFunction{
+		Name:       "AcceptTypedLazyTable",
+		Parameters: []NativeParameter{{Name: "table", Type: &tableType}},
+		Lazy: func(arguments []*Thunk, context *EvaluationContext) (Value, error) {
+			if _, err := arguments[0].Force(context); err != nil {
+				return Value{}, err
+			}
+			return LogicalValue(true), nil
+		},
+	}
+	argument := NewThunk(func(*EvaluationContext) (Value, error) {
+		return TableValue(table), nil
+	})
+	if _, err := function.InvokeWithThunks([]*Thunk{argument}, NewEvaluationContext()); err != nil {
+		t.Fatalf("lazy native invocation: %v", err)
+	}
+	if factoryCalls != 0 {
+		t.Fatalf("lazy native argument validation opened source %d times, want 0", factoryCalls)
+	}
+}
+
 func TestValueMatchesTableRowTypeIncrementally(t *testing.T) {
 	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
 	if err != nil {
