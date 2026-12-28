@@ -1131,7 +1131,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				var value Value
 				var err error
 				if state.commitListCallbackResult {
-					value, err = pair.left.listItemWithContextCommitCallbackResult(context, pair.index)
+					value, err = pair.left.listItemWithContextCommitCallbackResultTraversal(context, pair.index)
 				} else {
 					value, err = pair.left.listItemWithContextMode(context, pair.index, true)
 				}
@@ -1150,7 +1150,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				var value Value
 				var err error
 				if state.commitListCallbackResult {
-					value, err = pair.right.listItemWithContextCommitCallbackResult(context, pair.index)
+					value, err = pair.right.listItemWithContextCommitCallbackResultTraversal(context, pair.index)
 				} else {
 					value, err = pair.right.listItemWithContextMode(context, pair.index, true)
 				}
