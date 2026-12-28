@@ -499,6 +499,9 @@ func TestListTransformPipelineBudgetFailureDoesNotPoisonAnotherConsumer(t *testi
 				close(started)
 				<-release
 			}
+			if got := context.RowsConsumed(); got != 1 {
+				t.Errorf("pipeline output row charge before callback = %d, want 1", got)
+			}
 			if err := context.consumeRows(1); err != nil {
 				return Value{}, err
 			}
