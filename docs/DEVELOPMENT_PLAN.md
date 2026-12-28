@@ -17449,3 +17449,14 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** GitHub source review and sequential file updates only. No local checkout or executable test session was available; no gofmt, compilation, focused tests, runtime suite, race, coverage, or benchmarks were run. GitHub CI ignored.
 - **Commits:** `c4bfdece7e7caca6e8848b03714240ee5700b201` — `fix: avoid charging generator cache during equality traversal`; `53378a2e76dadff3429390fa38ae4103b61a98af` — same change in Equality call sites.
 - **Progress:** fixed one source-confirmed failure with a narrow helper that separates durable callback publication from cache accounting; all other user-reported failures remain open pending independent root-cause work and local acceptance.
+
+
+#### Continuation session — repeated runtime failures require exact local checkout SHA (2026-12-28)
+
+- [x] Re-read remote `main` and confirmed the Equality traversal helper and both Equality call sites from the preceding commits are still present in the current source.
+- [x] Re-read `TestValueEqualityDynamicListTraversalDoesNotChargeGeneratorCache`: it constructs two direct generator-backed Lists and expects Equality not to charge either generator cache. The new traversal helper is on the Equality call path for both operands, but the user report still shows 768 bytes. This discrepancy cannot be resolved from the test output alone; the exact local checkout SHA is required before changing the accounting logic again.
+- [x] Confirmed remote commit history currently ends at `c263dceafbcee61ca4bec2d039912247cc28556f`; this includes `c4bfdece7e7caca6e8848b03714240ee5700b201` and `53378a2e76dadff3429390fa38ae4103b61a98af`.
+- [ ] Checkout gate: obtain local `git rev-parse HEAD`, `git rev-parse origin/main`, `git status --short`. If HEAD is behind remote main, fast-forward only, then rerun the generator-cache focused test. If already at or beyond the listed commits and the focused test still reports 768 bytes, inspect the actual runtime byte-accounting helper and add a minimal assertion isolating generator cache growth from Equality row accounting before changing semantics.
+- [ ] All other failures in the repeated package/full-suite output remain open. The truncated report is not a complete failure inventory; isolate one subsystem at a time. Do not infer that the table iterator, Group, budget, embedded-document, or outbox fixes are present in the user's checkout without the SHA.
+- **Validation:** Remote source/test inspection and commit-history inspection only. No local Go execution, formatting, compile, test, vet, race, coverage, or benchmark run. GitHub CI ignored.
+- **Progress:** no speculative code changes made in this session; the main blocker is whether the user's test runner is testing the latest committed source or a stale checkout.
