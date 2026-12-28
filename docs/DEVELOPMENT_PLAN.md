@@ -17870,3 +17870,14 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** the failed `go vet .` result is user-provided. No local Go command was executable in this session because the repository checkout is not mounted in this environment; `go vet ./...` remains unrun and unverified. GitHub CI ignored.
 - **Code changes:** none; do not add a root Go package merely to make `go vet .` select packages.
 - **Next action:** run the recursive vet command from the exact local checkout and address only diagnostics it actually reports.
+
+
+#### Continuation session — repeated LocalGroup compile report does not match current main (2026-12-28)
+
+- [x] Re-read current remote `main`: latest HEAD before this note is `3124b6aa817050535f49cce3ccfcc22d78f82355`; branch list confirms `main` exists.
+- [x] Re-fetched `runtime/table_group_lazy.go` (blob `f9f6892a32864e852e7fbf4a1f591fd2b0d6bee3`). The reported identifier `stableChildTerminalErr` is declared at source line 1988 and consumed at line 1994 as `operationCauseForClose := stableChildTerminalErr`. At reported local line 1691, current main is only the comment above `it.completedChildCloseErr` assignment; there is no declaration there. The current main source therefore does not contain the reported unused-local compile error.
+- [x] Re-fetched the focused test source: `TestMSourceGroupAggregationRetriesCanceledNativeFunction` exists in `runtime/m_source_group_aggregation_cancel_retry_test.go`. The second requested test name was not found in `runtime/table_group_lazy_test.go`; search its actual file location after local revision reconciliation rather than assuming that test is absent from the package.
+- [ ] Resolve local checkout mismatch before changing code. From the exact failing PowerShell session run: `Get-Location`; `git rev-parse --show-toplevel`; `git branch --show-current`; `git rev-parse HEAD`; `git status --short`; `go env GOMOD`; `go list -f '{{.Dir}}' ./runtime`; `Select-String runtime/table_group_lazy.go -Pattern 'stableChildTerminalErr' -Context 3,5`; and `(Get-Content runtime/table_group_lazy.go)[1685..1698]`. Confirm the checkout contains current main commit `3124b6aa817050535f49cce3ccfcc22d78f82355` and the tracked source blob above.
+- **Validation:** user-provided focused command failed at compile time; neither named test executed. Remote source inspection only; no local Go test, gofmt, vet, race, coverage, or benchmark was run. GitHub CI ignored.
+- **Code changes:** no production modification is justified; do not add a dummy use or remove a live variable that current main uses.
+- **Next action:** reconcile the exact local HEAD/source. If it is older or modified, fast-forward/revert only after preserving local work; then rerun the exact focused command. If the exact current-main source still fails compilation, provide the compiler output and exact source excerpt for a new diagnosis.
