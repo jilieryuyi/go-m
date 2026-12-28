@@ -17294,3 +17294,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] Rerun package enumeration from the directory containing `go.mod` with a longer command timeout (at least 5 minutes): `go list -e -f '{{.ImportPath}}' ./...`. If it still stalls, capture `go list -x ./...` output to identify the operation/package where it stops; do not classify the timeout as a code defect without that evidence.
 - [ ] Once enumeration completes, run `go vet ./...` with a suitable timeout from the same verified module root, then focused equality regressions and runtime tests after confirming current `main` is synced.
 - **Validation:** package paths were emitted, but `go list ./...` is user-reported timed out/exit 1. No local commands executed by this session; no test, vet, coverage, race, or benchmark pass claimed. No source patch made. GitHub CI excluded.
+
+
+#### Continuation session — `go test` invoked without package target at module root (2026-12-28)
+
+- [x] Classified the user-provided output: running bare `go test -timeout=60s` in `D:\\github\\go-m` asks Go to test only the current directory (`.`). The module root contains `go.mod` but no Go source files, so `no Go files` / `FAIL . [setup failed]` is expected for that target and does not indicate failures in the module's subpackages.
+- [x] Verified remote `go.mod`: module path `github.com/jilieryuyi/go-m`, Go 1.22. Package enumeration previously showed the actual packages live below the module root.
+- [ ] Use `go test ./... -timeout=300s` from the verified directory containing `go.mod` to test all packages. For a focused first pass, use `go test ./runtime -count=1 -timeout=180s`; then the full suite. Do not use bare `go test` for this repository.
+- [ ] Still capture local `git branch --show-current`, `git rev-parse HEAD`, and `git rev-parse origin/main`; last known remote main before this entry is `62af236d0ccd96888a6fdb5076483192ae01ca0b`. Fetch and fast-forward before evaluating the earlier source fixes.
+- **Validation:** user-provided bare `go test -timeout=60s` failed during setup because the module root itself has no Go files. No package tests were run by that command. No local test/vet/race/coverage/benchmark commands executed in this session; no pass claimed. No source patch made. GitHub CI excluded.
