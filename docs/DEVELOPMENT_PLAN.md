@@ -1,3 +1,16 @@
+#### Continuation session — make nested type-validation cancellation regression assert semantics, not Err-call count (2026-12-28)
+
+- [x] Reviewed the user-provided focused test failure: `TestRecordsTableIteratorRetriesCancellationDuringNestedTypeValidation` returned the expected `context.Canceled`, but its auxiliary counter observed 11 calls to `Context.Err()` after the cancellation threshold was configured at 10.
+- [x] Traced the validation path: `recordsTableIterator.Next` forces the selected field, `valueMatchesTypeAtDepthWithAbsence` checks cancellation recursively, and `ListIterator.NextWithContext` checks at iterator entry and after obtaining an item. The number of `Err()` observations is therefore an implementation detail across nested layers, not the behavioral contract under test.
+- [x] Replaced the brittle exact counter equality with assertions that the threshold was reached and the underlying host context is canceled. Kept the stronger behavioral assertions unchanged: Next returns cancellation, unpublished bytes and rows are fully refunded, and the same iterator successfully retries and publishes the row under a fresh context.
+- [ ] Next: run the four user-supplied focused tests, then `go test ./runtime -count=1`, module-wide tests, race, vet, maintained fuzz campaigns, and pinned-data validation on the exact resulting HEAD. No test is marked passed from source inspection.
+- **Changes:** `runtime/table_from_records_lazy_test.go` plus this plan and status/progress records. No production behavior changed.
+- **Validation:** source-level inspection only. User-provided result is the sole test execution evidence; no local Go toolchain/checkout is available in this session (installed Go 1.23.2, module requires Go 1.26; prior clone failed due DNS). gofmt, tests, race, vet, fuzz, pinned-data, and benchmarks remain unrun. CI ignored.
+- **Overall progress:** unchanged at 43–53% (central 48%, low confidence); this removes a timing/call-count-sensitive test assertion without weakening the cancellation, rollback, or retry contract.
+- **Remote baseline:** `507e0b0e9e94254abca2679afe9c552d0b0a76b3`.
+
+---
+
 #### Continuation session — finish nested M callback evaluation after cancellation (2026-12-28)
 
 - [x] Traced the existing M-source regression `TestMSourceGroupAggregationRetriesCanceledNativeFunction`: Group already opens a scoped callback-completion boundary and records successful aggregation results in `completedAggregations`, but nested calls still hit `checkInvocationContext` and `enterEvaluationDepth` cancellation gates. The eager-argument path also uses `ForceWithCallbackCompletion`, whose thunk entry check rejected the canceled host context before the remaining M expression could finish.
