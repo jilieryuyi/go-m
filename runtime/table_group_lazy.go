@@ -1677,6 +1677,15 @@ func (it *localGroupStreamingIterator) Close() error {
 	priorCompletedChildDiagnostic = removeTableIteratorCleanupStateProbeError(
 		priorCompletedChildDiagnostic,
 	)
+	// A child may expose its already-published Next operation failure through
+	// the completed-diagnostic accessor when a composed iterator cached a
+	// joined Next+Close result during terminal cleanup. That operation cause
+	// is not Close history: LocalGroup's terminal channel already preserves it
+	// for Next/parent terminal inspection. Retain only the independent Close
+	// remainder before promoting the snapshot to durable completed history.
+	priorCompletedChildDiagnostic = removeTableIteratorCloseCause(
+		priorCompletedChildDiagnostic, tableIteratorStableTerminalError(it.inner),
+	)
 	// Completed descendant Close history is independent of the retryable
 	// reservation handoff. Snapshot it before any child retry can detach or
 	// normalize its diagnostic channels; retain it on LocalGroup itself so a
