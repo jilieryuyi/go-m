@@ -2581,7 +2581,8 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 					groupCleanupErr := joinTableIteratorCloseErrors(
 						group.closeErr, group.completedChildCloseErr,
 						group.completedEqualityCloseErr, group.pendingChildErr,
-					tableIteratorPendingCloseDiagnostic(group.inner),
+						tableIteratorPendingCloseDiagnostic(group.inner),
+						tableIteratorCompletedCloseDiagnostic(group.inner),
 					)
 				groupOperationErr := removeTableIteratorCloseCause(group.terminalErr, groupCleanupErr)
 				semanticOperationErr = appendTableIteratorCloseError(semanticOperationErr, groupOperationErr)
