@@ -1,3 +1,16 @@
+#### Continuation session — correct Go package-list command at module root (2026-12-28)
+
+- [x] Reconciled remote `main`: the latest preceding commit was `210efb10446682cff92eed217f3fccb551a97e50`; repository default branch is `main`.
+- [x] Confirmed `go.mod` declares module `github.com/jilieryuyi/go-m` (Go 1.22), while the repository root contains no Go source files and implementation packages live in subdirectories such as `runtime`, `ast`, `parser`, and `lexer`.
+- [x] Classified the user-reported bare `go list` error, `no Go files in D:\\github\\go-m`: bare `go list` targets only the current directory (package `.`). Since the module root is not itself a Go package, this is expected command targeting, not a source compilation or package-discovery failure.
+- [x] Updated `docs/DEVELOPMENT_RULES.md` with the correct commands: `go list ./...` to enumerate all packages and `go list ./runtime` for the runtime package. Module-wide tests/vet should likewise use `./...`.
+- [ ] Local verification remains blocked/unavailable in this session. No `go list`, test, vet, gofmt, race, coverage, or benchmark command was executed here. GitHub CI is ignored as a quality signal.
+- [ ] The previous recurring Windows Go build-cache issue remains independently unresolved; once local execution is available, first verify the effective `GOCACHE` in the same PowerShell process, then run `go list ./...` before targeted runtime tests.
+- **Code changes:** documentation only; no Go production or test source changed.
+- **Next action:** verify the Windows checkout is at the latest `main`, confirm the effective module root and run `go list ./...`; then continue the pending runtime lifecycle regressions only after package listing/build setup works.
+
+---
+
 #### Continuation session — Windows vet command targeting and iterator retry follow-up (2026-12-28)
 
 - [x] Reconciled remote `main`; latest code change remains `1ab070bf313c398c0f0efc274467ea714299a685` and the previous session's documentation commits are present.
