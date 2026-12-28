@@ -1965,3 +1965,11 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - Correct command from PowerShell: `Set-Location D:\\github\\go-m; go vet ./...`. Equivalent: `go -C D:\\github\\go-m vet ./...`.
 - `docs/DEVELOPMENT_RULES.md` already documents this Windows-specific invocation.
 - No local vet, tests, race, coverage, or benchmark were run in this environment. CI results ignored.
+
+
+## 2026-12-28 — List set cancellation handoff
+
+- Fixed the output-skip path in `listSetFilterListsValue`: the outer generator now preserves a delegate item already consumed when cancellation is observed at the outer publication boundary. Delegate generated callbacks commit completed results without charging the generator cache twice; the outer callback retains the item by output index until publication/retry and clears it during cleanup.
+- Commits: `944711ceb468428d95157c66bf7e2217350763bb`, `4f6668de9e3b191d0ec4f21ba53c89d96966f15f`.
+- User-provided focused run still fails in multiple independent areas; no post-fix rerun has been performed. Other visible failures: distinct-index cancellation checkpoint, membership-builder byte-budget retry, Expand/Group/Distinct EOF cleanup propagation, FillUp/Join cleanup diagnostic replay, and P10-2327 fused cleanup handoff.
+- No local Go tests, gofmt, vet, race, coverage, or benchmarks were run. GitHub CI ignored.
