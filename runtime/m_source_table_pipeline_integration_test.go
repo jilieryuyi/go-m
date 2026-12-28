@@ -220,8 +220,9 @@ func TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation(t *tes
 	gate := FunctionValue(&NativeFunction{
 		Name: "GateAndCancelOnce",
 		Parameters: []NativeParameter{{Name: "value"}},
-		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+		Contextual: func(args []Value, callbackContext *EvaluationContext) (Value, error) {
 			gateCalls++
+			t.Logf("P10-891 gate entry #%d context=%p deferred=%t hostErr=%v", gateCalls, callbackContext, callbackContext.postCancellationDeferred(), callbackContext.HostContext().Err())
 			if len(args) != 1 {
 				return Value{}, ErrTypeMismatch
 			}
@@ -232,6 +233,7 @@ func TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation(t *tes
 			if gateCalls == 1 {
 				cancel()
 			}
+			t.Logf("P10-891 gate return #%d context=%p deferred=%t hostErr=%v", gateCalls, callbackContext, callbackContext.postCancellationDeferred(), callbackContext.HostContext().Err())
 			return NumberFromInt64(n.Num().Int64() * 2), nil
 		},
 	})
@@ -266,8 +268,23 @@ func TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation(t *tes
 		t.Fatalf("nested query returned %v, want list", value.Kind())
 	}
 
-	if _, err := value.ListItem(NewEvaluationContextWithContext(host), 0); !errors.Is(err, context.Canceled) {
-		t.Fatalf("first demand error=%v, want context.Canceled", err)
+	var firstDemandErr error
+	func() {
+		restoreObserver := setTableIteratorNextBudgetObserver(func(observation tableIteratorNextBudgetObservation) {
+			switch iterator := observation.iterator.(type) {
+			case *transformColumnsTableIterator:
+				t.Logf("P10-891 Next transformColumns=%p context=%p fieldIndex=%d fieldsReady=%t pendingRow=%t pendingResult=%t err=%v", iterator, observation.context, iterator.fieldIndex, iterator.fieldsReady, iterator.hasPendingRow, iterator.hasPendingResult, observation.err)
+			case *validatingTableIterator:
+				t.Logf("P10-891 Next validator=%p child=%T context=%p pendingRow=%t hasPendingRow=%t err=%v", iterator, iterator.inner, observation.context, iterator.pendingRow != nil, iterator.hasPendingRow, observation.err)
+			default:
+				t.Logf("P10-891 Next iterator=%T ptr=%p context=%p err=%v", observation.iterator, observation.iterator, observation.context, observation.err)
+			}
+		})
+		defer restoreObserver()
+		_, firstDemandErr = value.ListItem(NewEvaluationContextWithContext(host), 0)
+	}()
+	if !errors.Is(firstDemandErr, context.Canceled) {
+		t.Fatalf("first demand error=%v, want context.Canceled", firstDemandErr)
 	}
 	if gateCalls != 1 {
 		t.Fatalf("inner callback calls after cancellation=%d, want 1", gateCalls)
