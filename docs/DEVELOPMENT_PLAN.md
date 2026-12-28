@@ -19951,3 +19951,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] Obtain the complete package-timeout dump and the two omitted earlier failure names from the user's original five-failure run if they still apply. For lazy concurrency, run `TestLazyRecordConcurrentFieldAccessSharesEvaluation`, `TestLazyListConcurrentItemAccessSharesEvaluation`, and `TestNestedRecordListConcurrentAccessSharesSingleEvaluation` individually before attributing the package timeout to them.
 - **Validation provenance:** all test outcomes and the timeout stack above are user-reported. The assistant inspected remote source only; this environment has no project checkout and did not execute Go tests, race, vet, formatting, coverage, or benchmarks. GitHub CI ignored.
 - **No production code change:** no root cause is yet proven for Group context identity, repeated Close replay, or the WAL blocking frame. Avoid speculative context/synchronization changes.
+
+
+#### Continuation session — Correct repository-wide Go vet invocation (2026-12-28)
+
+- [x] Rechecked remote `main`: HEAD is `3122c11ef3e636e64115266d015a6cc2dc78a539`. The repository root contains `go.mod` (module `github.com/jilieryuyi/go-m`, Go 1.26) but no root-level Go package files; Go source packages live in subdirectories such as `runtime/`.
+- [x] User reports running bare `go vet` from `D:\\github\\go-m` and receiving `no Go files in D:\\github\\go-m`. This is a command-targeting issue, not evidence of a vet diagnostic in project code: bare `go vet` targets the current directory package, while the module root itself has no Go files.
+- [x] Correct repository-wide command from the module root is `go vet ./...`. Do not run it from an unrelated directory; first confirm the current directory contains this repository's `go.mod`.
+- [ ] User should rerun `go vet ./...` from `D:\\github\\go-m` and provide the complete output if it still fails. Any actual diagnostics must then be fixed rather than suppressed.
+- **Validation provenance:** the `no Go files` result is user-reported. The assistant verified the remote repository tree and `go.mod`; it did not execute `go vet` because this environment has no checkout of the project. No Go code change or test pass is claimed.
