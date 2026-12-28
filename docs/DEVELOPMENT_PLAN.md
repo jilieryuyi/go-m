@@ -17949,3 +17949,26 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** remote metadata and plan inspection only. User-provided full-suite command fails before tests execute; no project package test result can be inferred. No local compile, vet, gofmt, race, coverage, or benchmark was run in this environment. GitHub CI ignored.
 - **Code changes:** none. Do not modify Go packages or tests to address a shared linker input missing from the configured cache.
 - **Next action:** ensure the test process actually uses a fresh cache path, then act on the first source-level compile/test diagnostic only after the linker succeeds.
+
+#### Continuation session — runtime test blocked by missing standard-library export cache (2026-12-28)
+
+- [x] Reconciled remote main at 1672f75c14a3f169a14cb333d1b174c8e23aa7ef and confirmed the module remains Go 1.22.
+- [x] Classified the user's go test ./runtime -timeout=60s output: the test command fails during vet/build dependency loading because vet.exe cannot import internal/abi while analyzing the standard-library packages strings and runtime/pprof. Both errors point to the same absent export artifact under D:\gocache\42\...-d. No runtime package test body ran and no project-specific vet finding was emitted.
+- [x] Correlated this with the preceding full-suite linker failure and recursive vet failure: both link.exe and vet.exe have repeatedly failed to read generated cache artifacts from D:\gocache. This is recurring cache availability/corruption or process-environment configuration, not a reproducible source-level failure in runtime.
+- [ ] Run the next attempt in a plain PowerShell window, not through a task runner that may override the environment. Set a unique cache and verify the effective value immediately before invoking Go:
+
+  ```powershell
+  Set-Location (git rev-parse --show-toplevel)
+  $env:GOCACHE = Join-Path $env:TEMP ("go-m-runtime-" + [guid]::NewGuid().ToString("N"))
+  New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null
+  Write-Host "GOCACHE=$env:GOCACHE"
+  go env GOCACHE
+  go env GOMOD
+  go test ./runtime -timeout=60s
+  ```
+
+- [ ] The two printed GOCACHE values must match and must not be D:\gocache. If they differ, inspect PowerShell profile, wrapper scripts, IDE/task-runner environment, and GOENV configuration. If they match but the new directory loses files, check free space, permissions, antivirus/endpoint-protection quarantine, and concurrent cache cleanup. Do not run multiple Go commands concurrently while diagnosing.
+- [ ] Once the cache is stable, rerun the runtime package test normally (with vet enabled), then the focused Group/Distinct regressions and the full suite. Only diagnose source code from actual compiler diagnostics or test failures.
+- **Validation:** remote go.mod and plan inspection only. User-provided runtime command failed before tests due to missing Go standard-library export cache. No local Go compile, vet, test, gofmt, race, coverage, or benchmark ran in this session. GitHub CI ignored.
+- **Code changes:** none; no production source or test change is warranted by a missing standard-library cache file.
+- **Next action:** prove the test process uses a fresh, stable GOCACHE and obtain an actual runtime test result before resuming the outstanding iterator cleanup regressions.
