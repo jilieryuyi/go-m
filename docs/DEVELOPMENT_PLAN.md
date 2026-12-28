@@ -1,3 +1,16 @@
+#### Continuation session — validating iterator replays terminal Next+Close aggregate (2026-12-28)
+
+- [x] Reconciled remote `main` at `63e24ba7b487bf241380edbcdcf6f7957511673c` and inspected the failing `TestIteratorWrappersNextPanicAndCloseFailureAreStable/validating` case plus `validatingTableIterator.finish` and `Close`.
+- [x] Root cause: terminal `Next` already returned an aggregate containing the source Next panic and an independent child-Close failure. The subsequent explicit `Close` rebuilt that aggregate from the validator's terminal/cleanup channels, producing a semantically equivalent but different error object. The existing exact-replay fast path covered only results originally cached by explicit Close.
+- [x] Fixed `runtime/table_iterator.go`: when the validator is closed, all child/reservation handles are detached, and the cached Next result includes an independent `closeErr` or `pendingChildErr`, explicit Close now replays the exact cached Next aggregate. A Next-only validation/operation error still does not qualify, preserving the typed lazy-table validation fix.
+- [ ] Focused acceptance pending: `go test ./runtime -run '^TestIteratorWrappersNextPanicAndCloseFailureAreStable$' -count=1 -v`; then rerun `TestNativeArgumentValidationDoesNotConsumeTypedLazyTable`, the five-test user batch, and the relevant iterator wrapper suite.
+- [ ] Remaining user-reported Equality lifecycle, cache-accounting, List Transform budget, Group cancellation, EOF cleanup identity, and full-suite concurrency timeout issues remain open.
+- **Validation:** source-level review only; no local Go checkout or Go command is available in this session. No test pass is claimed. GitHub CI is ignored.
+- **Commit:** `c95d32495153a6eb453fb2e36aaa6dfde4586e3e` — `fix: replay validating iterator terminal cleanup result`.
+- **Progress:** narrow terminal aggregate identity mismatch addressed; runtime acceptance pending.
+
+---
+
 #### Continuation session — Close panic is a one-shot iterator callback (2026-12-28)
 
 - [x] Reconciled remote `main` at `137ace6e8ead5af90f4dff35604fd274a3e4a92c`; inspected the current equality cleanup helper and the explicit regression `TestValueEqualityCloseDetachesPanickingNestedCursor`.
