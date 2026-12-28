@@ -17544,3 +17544,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Also rerun the prior Join deferred-probe retry and nested list reservation tests, then the broader `go test ./runtime -run '^TestValueEquality' -count=1 -timeout=120s`.
 - **Validation:** source-level control-flow trace and remote GitHub file update only. No local checkout/toolchain is available; gofmt, compilation, focused tests, vet, race, coverage, and benchmarks remain unverified. GitHub CI ignored.
 - **Progress:** fixed the terminal-state gap exposed by two deterministic repeated-cleanup regressions; no claim of test pass until the user reruns the focused suite.
+
+
+#### Correction — preserve terminal factory diagnostics after cleanup recovery (2026-12-28)
+
+- [x] The user's rerun of `go test ./runtime -count=1 -timeout=300s` disproved the prior factory-cleanup fix: both factory retry tests still returned `(true, nil)` after cleanup recovered.
+- [x] Exact cause: the new terminal path stored `errors.Join(factoryErr, closeErr)`, but the generic terminal retry branch clears any transient `terminalErr` after successful cleanup. The factory error is classified transient, so successful Close erased the terminal comparison diagnostic and returned the default `equal` value.
+- [x] Added an explicit `terminalErrSticky` state bit for terminal factory failures that occur while the left cursor remains owned. The terminal retry branch may clear transient cleanup-only terminal errors as before, but cannot erase this sticky factory+cleanup diagnostic after resource release.
+- [ ] Rerun the two factory cleanup regressions first, then the full set the user reported. Other observed failures (generated-list/table cache accounting, panic ownership, generator waiter takeover, transform pipeline budgets, M-source cancellation replay, wrapper EOF/Close error stability, embedded-document binding, and stdlib conversion charging) are independent investigations and remain unresolved until isolated and traced.
+- **Validation:** user-provided runtime test output is the evidence that exposed this correction. The patch is a remote GitHub contents update; no local gofmt/build/test/vet/race/coverage/benchmark was run. GitHub CI ignored.
+- **Progress:** corrected the specific state transition that discarded the sticky diagnostic; do not claim the two regressions pass until the user reruns them.
