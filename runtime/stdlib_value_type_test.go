@@ -176,6 +176,53 @@ func TestValueMatchesTableRowTypeIncrementally(t *testing.T) {
 	}
 }
 
+func TestNativeArgumentValidationDoesNotConsumeTypedLazyTable(t *testing.T) {
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	wrongRow := mustRecord(t, RecordField{Name: "id", Value: TextValue("not a number")})
+	source := &p10481TypeCheckLifecycleIterator{row: wrongRow}
+	factoryCalls := 0
+	table, err := NewLazyTable([]TableColumn{{Name: "id", Type: &numberType}}, func() (TableRowIterator, error) {
+		factoryCalls++
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tableType := semantic.Type{
+		Kind: semantic.TypeTable,
+		Row: &semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{
+			Name: "id", Type: numberType,
+		}}},
+	}
+	function := &NativeFunction{
+		Name:       "AcceptTypedLazyTable",
+		Parameters: []NativeParameter{{Name: "table", Type: &tableType}},
+		Implementation: func([]Value) (Value, error) {
+			return LogicalValue(true), nil
+		},
+	}
+	if _, err := function.Invoke([]Value{TableValue(table)}, NewEvaluationContext()); err != nil {
+		t.Fatalf("native argument validation: %v", err)
+	}
+	if factoryCalls != 0 {
+		t.Fatalf("native argument validation opened lazy source %d times, want 0", factoryCalls)
+	}
+
+	// The schema-only admission is not permission to publish invalid rows.
+	// The ordinary validating iterator must still enforce the concrete value.
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, nextErr := iterator.Next(NewEvaluationContext())
+	if !errors.Is(nextErr, ErrTypeMismatch) {
+		t.Fatalf("typed lazy row Next error = %v, want ErrTypeMismatch", nextErr)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("typed lazy iterator Close: %v", err)
+	}
+}
+
 func TestValueMatchesTableRowCountsTowardTypeCheckDepth(t *testing.T) {
 	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
 	if err != nil {
