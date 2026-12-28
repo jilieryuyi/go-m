@@ -51,23 +51,31 @@ func (it *ListIterator) Next() (Value, bool, error) {
 // This is important for lazy iterator adapters: a list may be constructed in
 // one evaluation and consumed later under a different cancellation/budget scope.
 func (it *ListIterator) NextWithContext(context *EvaluationContext) (Value, bool, error) {
-	return it.nextWithContext(context, false, true)
+	return it.nextWithContext(context, false, true, true)
 }
 
 // NextWithContextWithoutRowCharge advances an adapter-owned cursor without
 // charging an intermediate row. The enclosing adapter charges its published
 // output (or its callbacks' explicit work), not every internal pipeline stage.
 func (it *ListIterator) NextWithContextWithoutRowCharge(context *EvaluationContext) (Value, bool, error) {
-	return it.nextWithContext(context, false, false)
+	return it.nextWithContext(context, false, false, true)
 }
 
 // NextWithContextCommitCallbackResult is for resumable consumers that retain
 // completed producer output before reporting cancellation to their caller.
 func (it *ListIterator) NextWithContextCommitCallbackResult(context *EvaluationContext) (Value, bool, error) {
-	return it.nextWithContext(context, true, true)
+	return it.nextWithContext(context, true, true, true)
 }
 
-func (it *ListIterator) nextWithContext(context *EvaluationContext, commitCallbackResult bool, chargeRow bool) (Value, bool, error) {
+// NextWithContextCommitCallbackResultWithoutCacheCharge is for adapter-owned
+// traversals that must retain a completed callback result across cancellation
+// but do not own the generator's persistent memoization cache. The enclosing
+// adapter accounts for its published output instead.
+func (it *ListIterator) NextWithContextCommitCallbackResultWithoutCacheCharge(context *EvaluationContext) (Value, bool, error) {
+	return it.nextWithContext(context, true, true, false)
+}
+
+func (it *ListIterator) nextWithContext(context *EvaluationContext, commitCallbackResult bool, chargeRow bool, chargeGeneratorCache bool) (Value, bool, error) {
 	if it == nil {
 		return Value{}, false, nil
 	}
@@ -93,7 +101,11 @@ func (it *ListIterator) nextWithContext(context *EvaluationContext, commitCallba
 	var value Value
 	var err error
 	if commitCallbackResult {
-		value, err = it.list.listItemWithContextCommitCallbackResult(context, it.index)
+		if chargeGeneratorCache {
+			value, err = it.list.listItemWithContextCommitCallbackResult(context, it.index)
+		} else {
+			value, err = it.list.listItemWithContextCommitCallbackResultTraversal(context, it.index)
+		}
 	} else {
 		value, err = it.list.listItemWithContextMode(context, it.index, true)
 	}
