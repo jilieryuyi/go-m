@@ -168,3 +168,9 @@ A workflow job exit code 143 accompanied by an explicit runner shutdown signal i
 - Validate grouping separators rather than deleting all punctuation indiscriminately; malformed groups must not turn into plausible but incorrect numbers.
 - Preserve exact numeric values through the rational representation.
 - Do not claim date/time support by changing only schema labels. Temporal conversions require dedicated runtime value semantics, formatting, equality, ordering and serialization coverage.
+
+
+### Windows Go command path and vet invocation
+- Run module-wide Go commands from the repository root and use package patterns, not a filesystem-root argument: `go vet ./...`, `go test ./...`, and `go list ./...`.
+- Do not use `go vet /` on Windows shells. In Git Bash/MSYS, the leading slash can resolve to the Git installation root (for example, `C:\\Program Files\\Git`), which is not the Go module and can produce `no Go files`. This is a command-path/working-directory error, not a vet finding.
+- Before module-wide validation, verify `Get-Location` (PowerShell) or `pwd` (POSIX shell) is the checked-out repository root and that `go.mod` exists there. Use `go env GOMOD` to confirm the selected module. A successful command invocation still does not imply vet is clean unless the command completes with exit code 0.
