@@ -217,6 +217,11 @@ type streamJoinIterator struct {
 	// owned probe-row refund; nil means the child is detached and any completed
 	// Close diagnostic must be replayed before publishing the right-side tail.
 	leftCloseComplete  bool
+	// completedFillUpCloseReported records that the probe's FillUp iterator
+	// already surfaced a completed source-Close diagnostic through Next.
+	// The public validator must not replay this cleanup-only EOF result from
+	// the outer Join Close boundary.
+	completedFillUpCloseReported bool
 	// leftCloseAttemptedFromNext records probe Close initiated while
 	// servicing Next, including EOF cleanup diagnostics returned by a child.
 	leftCloseAttemptedFromNext bool
@@ -1004,6 +1009,14 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 		// for Group and other consumers instead of promoting it to a read error.
 		completedEOFSignal := hasTableIteratorCloseAttempted(it.left) &&
 			tableIteratorStableTerminalError(it.left) == nil
+		if completedEOFSignal {
+			if validator, ok := it.left.(*validatingTableIterator); ok {
+				if fillUp, ok := validator.inner.(*fillUpTableIterator); ok &&
+					fillUp.terminalErr != nil && fillUp.closeErr != nil {
+					it.completedFillUpCloseReported = true
+				}
+			}
+		}
 		if errors.As(err, &cleanupOnlyErr) || completedEOFSignal {
 			it.leftCloseAttemptedFromNext = true
 			it.leftDone = true
