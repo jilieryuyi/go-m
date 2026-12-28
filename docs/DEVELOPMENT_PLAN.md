@@ -1,3 +1,17 @@
+#### Continuation session — Group/Distinct retry suite still blocked by GOROOT and cache resolution (2026-12-28)
+
+- [x] Reconciled remote `main`; starting HEAD was `24125ad20943db48d1d138eb60afa8f3a9a078c1`.
+- [x] Reviewed the latest user result for `go test ./runtime -run 'GroupFilterProjectDistinct|Group.*RetriesCloseAfterSourceNextFailure|CloseAfterSourceNextFailure' -count=1 -timeout=120s`. Compilation again stops in `go/internal/scannerhooks` because the active Go tree cannot resolve a dependency from `C:\\Program Files\\Go\\src\\go\\scanner\\scanner.go`.
+- [x] The same invocation reports missing cached import archives for `internal/runtime/math`, `internal/coverage/rtcov`, `internal/bytealg`, `internal/godebugs`, and `internal/strconv` under `D:\\gocache`. The changing cache keys across attempts, combined with missing standard-library source/package resolution, reinforces that the selected SDK/cache environment is unstable; it does not implicate the Group/Distinct source code.
+- [x] Reconfirmed the exact target test is present on remote `main` and exercises the intended contract: first source `Next` fails, its one cleanup attempt also fails, the public `Next` reports both causes once, explicit `Close` retries cleanup without replaying `Next`, the retry succeeds, and terminal `Close` is idempotent.
+- [ ] Validation did not reach package compilation or test assertions. No project test, gofmt, vet, race, coverage, or benchmark was run in this session. This is an environment-blocked result, neither a pass nor evidence of a test assertion regression. GitHub CI ignored.
+- [ ] Do not keep rerunning the same test against `C:\\Program Files\\Go` and `D:\\gocache` before environment repair. Repair/reinstall the complete official Go SDK, verify `src\\go\\scanner` and the previously listed standard-library directories, then set a new isolated GOCACHE in the same PowerShell session. If the fresh cache still loses archives, investigate concurrent Go processes, cache-cleanup jobs, antivirus/quarantine, and disk/filesystem health.
+- **Code changes:** none. No source edit is justified because the compiler never produced diagnostics against the repository package and the test body did not execute.
+- **Open runtime work:** Group/Filter/Project/Distinct Close retry behavior remains covered by the targeted test but not validated on the current Windows toolchain. Existing lifecycle and concurrency work remains open.
+- **Next cohesive batch:** obtain a healthy `go version`/GOROOT and fresh GOCACHE, run the exact targeted test, and only then act on concrete assertion output. Once green, run the related Group/Distinct Close subset and the full Runtime suite.
+
+---
+
 #### Continuation session — focused Group/Filter/Project/Distinct retry test blocked before package compilation (2026-12-28)
 
 - [x] Reconciled remote `main`; starting HEAD was `0a6cc794226f0ffe9d881c0c98e07ff402c3b976`.
