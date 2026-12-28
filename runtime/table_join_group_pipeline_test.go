@@ -544,17 +544,6 @@ func TestJoinGroupPipelinePreservesProbeAndCleanupErrors(t *testing.T) {
 		t.Fatalf("Join-owned build/index bytes after terminal pipeline failure = %d; want 0", got)
 	}
 	closeErr := iterator.Close()
-	t.Logf("JoinGroup explicit Close result: err=%v probe Next=%d Close=%d", closeErr, probe.nextCalls, probe.closeCalls)
-	if outer, ok := iterator.(*validatingTableIterator); ok {
-		if group := tableIteratorLocalGroupFromTransparentChain(outer.inner); group != nil {
-			t.Logf("JoinGroup after explicit Close: LocalGroup close=%v completedChild=%v completedEquality=%v pendingChild=%v handoff=%v child=%T childCompleted=%v childStable=%v childAttempt=%v",
-				group.closeErr, group.completedChildCloseErr, group.completedEqualityCloseErr,
-				group.pendingChildErr, group.pendingCloseHandoffErr, group.inner,
-				tableIteratorCompletedCloseDiagnostic(group.inner),
-				tableIteratorStableTerminalError(group.inner),
-				tableIteratorPendingCloseAttemptDiagnostic(group.inner))
-		}
-	}
 	if !errors.Is(closeErr, closeFailure) {
 		if outer, ok := iterator.(*validatingTableIterator); ok {
 			t.Logf("JoinGroup after explicit Close: root terminal=%v close=%v pending=%v child=%T completed=%v stable=%v",
