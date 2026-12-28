@@ -1,3 +1,32 @@
+#### Continuation session — race run blocked by recurring missing Go cache archives (2026-12-28)
+
+- [x] Reconciled remote state: fixed repository `jilieryuyi/go-m`, branch `main`; HEAD before this note: `ae10446f6fab6842eaff3cb3d1d8e227484dd9f8` (`docs: track group lifecycle and join timeout regressions`). Only `main` is listed.
+- [x] Classified the latest user-supplied `go test -race ./... -p 1 -timeout=300s`: the command fails during linking/vet import resolution because Go cache export archives under `D:\gocache\...\*-d` are missing. Examples include `race_windows.sys`, `internal/runtime/sys`, `internal/goarch`, `cmp`, `errors`, and `sync`. This is the same class of environment failure recorded earlier, now also affecting race-instrumented standard-library artifacts.
+- [x] No race detector result was produced for project code. The failure occurs before test binaries can be linked/run for the listed packages; it is not evidence of a data race and cannot be counted as a race-test pass or project race failure.
+- [x] Compared the local toolchain evidence with repository configuration: `go.mod` declares Go 1.22 and CI pins `actions/setup-go@v5` to `1.22.x`; the user's error paths include newer-looking standard-library internals such as `internal/runtime/gc/scan` and `internal/runtime/maps/group.go`. This suggests, but does not prove, that the local installed toolchain may differ from CI's Go 1.22.x. The actual `go version`, `go env`, and `where.exe go` output is still required.
+- [ ] Required environment isolation before another full race attempt (PowerShell):
+  ```powershell
+  go version
+  go env GOROOT GOTOOLDIR GOCACHE GOTOOLCHAIN GOOS GOARCH
+  where.exe go
+
+  $env:GOCACHE = Join-Path $env:LOCALAPPDATA "go-build-go-m-race-isolated"
+  New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null
+  go env GOCACHE
+  go list ./...
+  ```
+  If `go list ./...` succeeds, run the focused race test and then the full command:
+  ```powershell
+  go test -race ./runtime -run '^(TestLocalGroupCompletedCloseDiagnosticIncludesValidatorPublishedEOFClose|TestGroupLocalStreamingTransferRetriesAfterSourceLedgerMismatch|TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine)$' -count=1 -p 1 -timeout=180s
+  go test -race ./... -p 1 -count=1 -timeout=300s
+  ```
+  If the isolated cache still loses files during a single invocation, investigate Defender/third-party antivirus quarantine, cache-directory permissions, disk errors/free space, and background cleanup/sync software. Compare with a clean official Go 1.22.x installation matching CI before attributing behavior to project code.
+- **Validation:** latest race command is user-supplied and failed before project race execution. No local Go command was run by this session. No tests, vet, race, build, gofmt, coverage, or benchmark pass is claimed. GitHub CI ignored.
+- **Code changes:** no production or test source changed. The previously reproduced 151 runtime failures (latest three retained in the prior report) remain unresolved and require isolated test logs; this cache failure provides no new evidence about those code paths. The two LocalGroup regressions and FileJoin randomized timeout remain the first project-level isolation targets once the toolchain/cache is stable.
+- **Next action:** obtain the three environment command outputs above and rerun `go list ./...` with the isolated cache; only after it succeeds should race tests be interpreted.
+
+---
+
 #### Continuation session — LocalGroup close/transfer regressions and randomized FileJoin timeout reproduced (2026-12-28)
 
 - [x] Reconciled remote state: repository `jilieryuyi/go-m`, branch `main`; HEAD before this note: `297ca6320bfd041e37aa032d4fecb22219d4dd41` (`docs: track runtime suite regression clusters`). Confirmed only `main` is listed.
