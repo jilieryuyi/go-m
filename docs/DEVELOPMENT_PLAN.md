@@ -17916,3 +17916,14 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** remote source and regression-test inspection only. The user's linker failure is recorded as a build-cache artifact failure; no Go test, compile, gofmt, race, vet, or benchmark completed in this session. No pass is claimed. GitHub CI ignored.
 - **Code changes:** none. No production change is justified by a linker cache file that disappeared before test execution.
 - **Next action:** rerun the focused regression batch with a clean cache, then resume P10-2327 and LocalGroup refund lifecycle fixes from concrete assertion output.
+
+
+#### Continuation session — classify recursive vet failure caused by missing Go cache imports (2026-12-28)
+
+- [x] Reconciled remote `main` at `de90dbc731936f01dd255c6c734a5b1236a36e90` and confirmed the module declares Go 1.22.
+- [x] Classified the user-provided `go vet ./...` failure: `vet.exe` cannot import standard-library packages because compiled export artifacts for `internal/abi` and `internal/sysinfo` are missing from `D:\\gocache`. The failures span Windows runtime internals, `runtime`, `reflect`, `strings`, `testing`, and other standard-library packages; they occur before project-specific vet diagnostics can be evaluated. This is consistent with the previous `link.exe` missing-cache-artifact failure, not evidence of a project source defect.
+- [ ] Re-run serially with a fresh isolated cache from the actual module root. PowerShell: `$env:GOCACHE = Join-Path $env:TEMP ("go-m-vet-cache-" + [guid]::NewGuid().ToString("N")); New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null; go env GOCACHE; go env GOMOD; go vet ./...`. Do not run another Go command concurrently against that cache. If artifacts still disappear, inspect free space on D:/TEMP, cache directory permissions, antivirus/endpoint protection quarantine, and concurrent cleanup processes.
+- [ ] After vet has completed, rerun the focused Group/Distinct test batch with the same isolated cache; capture the first actual Go source/test diagnostic if one appears.
+- **Validation:** remote `go.mod` and plan inspection only. The user-provided vet run failed importing Go standard-library cache artifacts; no project vet diagnostic was produced. No local Go command, gofmt, test, race, coverage, or benchmark was run in this environment. GitHub CI ignored.
+- **Code changes:** none. Do not change project source or suppress vet checks in response to missing standard-library export files.
+- **Next action:** establish a stable isolated local GOCACHE and obtain a real vet/test result before resuming the open LocalGroup/Distinct cleanup fixes.
