@@ -304,7 +304,7 @@ func (v Value) WithMergedMetadataContext(metadata Value, context *EvaluationCont
 	if context == nil {
 		context = NewEvaluationContext()
 	}
-	merged, err := recordCombine([]Value{ListValue(*v.metadata, metadata)}, context)
+	merged, err := mergeRecordValues([]Value{*v.metadata, metadata}, context)
 	if err != nil {
 		return Value{}, fmt.Errorf("merge value metadata: %w", err)
 	}
