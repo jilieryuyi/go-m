@@ -16887,3 +16887,8 @@ P10-3888 one-shot reporting refinement:
 - [x] **Final diagnostic cleanup:** a post-acceptance source review found a second, post-Close logging block had survived the initial cleanup. Removed the remaining temporary `JoinGroup explicit Close result` and retained-owner logs from the existing regression; all behavioral assertions remain. Commit: `aa13e49e2f05f72c3f247e8ce5f49b00e4d6cf10`.
 - [ ] **Next focused batch remains unverified:** run `go test ./runtime -run 'JoinGroup|JoinDistinct|StreamJoin|FillUpJoin' -count=1 -v`. This batch includes the FillUp/Join EOF-close provenance regression and adjacent JoinDistinct/StreamJoin cleanup cases. Keep their temporary diagnostics until acceptance results identify whether they are still needed.
 - [ ] Continue with the unresolved ExpandTableColumn -> ExpandListColumn byte-budget regression, then runtime and full repository suites. Local Go tests are not executable from this GitHub-only editing session; no result is inferred from source inspection. CI ignored.
+
+#### JoinGroup focused acceptance reconfirmed (2026-12-28)
+
+- [x] **Repeated local confirmation:** user reran `go test ./runtime -run '^TestJoinGroupPipelinePreservesProbeAndCleanupErrors$' -count=1 -v` and again reported all tests passing. This independently reconfirms the focused Probe read/Close error-preservation regression after the diagnostic cleanup commits; no production-code change is indicated by this result.
+- [ ] **Next required signal:** adjacent cleanup batch `go test ./runtime -run 'JoinGroup|JoinDistinct|StreamJoin|FillUpJoin' -count=1 -v` has not yet been reported. Do not mark adjacent P10 coverage complete based on the single focused test.
