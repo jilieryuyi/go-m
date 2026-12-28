@@ -1168,7 +1168,6 @@ func TestRecordsTableIteratorRetriesWrappedFieldCancellation(t *testing.T) {
 	}
 }
 
-
 func TestLazyAndMaterializedTableIteratorsHaveDistinctStorageOwnership(t *testing.T) {
 	columns := []TableColumn{{Name: "id"}, {Name: "label"}}
 	records := []Value{
