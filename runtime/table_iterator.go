@@ -2233,14 +2233,18 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 	// one-shot descendant marker.
 	semanticLocalGroupAtFinish := it.semanticLocalGroupAtNext
 	it.semanticLocalGroupAtNext = nil
-	if semanticLocalGroupAtFinish != nil {
-		it.semanticLocalGroupAtTerminal = semanticLocalGroupAtFinish
-	}
 	if semanticLocalGroupAtFinish == nil {
 		semanticLocalGroupAtFinish = tableIteratorLocalGroupFromTransparentChain(it.inner)
 	}
 	if semanticLocalGroupAtFinish == nil {
 		semanticLocalGroupAtFinish, _ = tableIteratorLocalGroupFromDeferredPipeline(it.inner)
+	}
+	// Persist the final resolved owner, not only the pre-Next snapshot. A
+	// nested fused iterator can become discoverable only after its terminal
+	// Next has published the detach/cleanup state; parents still need this
+	// semantic owner after the nested validator finishes.
+	if semanticLocalGroupAtFinish != nil {
+		it.semanticLocalGroupAtTerminal = semanticLocalGroupAtFinish
 	}
 	completedCloseAtFinish := tableIteratorCompletedCloseDiagnostic(it.inner)
 	cleanupPendingAtFinish, cleanupStateErrAtFinish := tableIteratorCleanupPendingSafely(it.inner)
