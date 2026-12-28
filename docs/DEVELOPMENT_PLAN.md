@@ -1,3 +1,18 @@
+#### Continuation session — separate Distinct operation failures from explicit Close diagnostics (2026-12-28)
+
+- [x] Rechecked remote `main`, recent commits, and the development plan. The prior HEAD was `3e3c6ebbfd06b1f678c2d45a40b75abfcbc51d5c`; no user/source commits had arrived since the preceding continuation. Confirmed the local execution root is not a Git worktree and Go is `go1.23.2`, while `go.mod` requires Go 1.26.
+- [x] Selected the unresolved Distinct comparer diagnostic handoff from the plan. Root cause: both `distinctTableIterator.Close` and `projectDistinctTableIterator.Close` used the same cached aggregate for terminal `Next` errors and explicit cleanup. Their `finish`/`fail` methods also delegated the terminal operation result directly to `Close`. Consequently a comparer error already returned by terminal `Next` was replayed by a later explicit `Close`, conflating operation outcome with cleanup outcome.
+- [x] Fixed `runtime/table_iterator.go`: introduced independent `closeResultErr` snapshots for explicit Close, while continuing to refresh `closedResultErr` with terminal-plus-cleanup diagnostics for subsequent closed `Next` calls. `distinctTableIterator.finish` and `projectDistinctTableIterator.fail` now combine their terminal operation error with the cleanup-only result for the original failing `Next` call. Recovered-reservation diagnostic probes now inspect cleanup diagnostics rather than treating an already-reported terminal operation error as a completed Close cause.
+- [x] Extended `runtime/table_distinct_terminal_close_handoff_test.go` to cover ordinary Distinct and fused Project→Distinct: terminal Next must retain both comparer and source Close errors; explicit Close must retain the source Close diagnostic but not replay the comparer error; closed Next must still replay the original terminal aggregate. Existing fused Filter/Project/Distinct variants remain covered by the original matrix.
+- [ ] Run `go test ./runtime -run '^TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner$' -count=1 -v`, then neighboring Distinct terminal/Close/retry tests and the runtime package on Go 1.26. This execution environment cannot run those checks.
+- **Changes:** production fix and focused regression added. No public API or callback invocation behavior changed; only diagnostic ownership/caching boundaries are separated.
+- **Validation:** reviewed both GitHub commit diffs and current source snapshots. No local gofmt, compile, test, race, vet, coverage, or benchmark was executed; no pass is claimed. CI ignored.
+- **Production commit:** `5a1d8dbcb4452f4fd686e0ecf8af2c4b6daf504e` — `fix: separate Distinct terminal and close diagnostics`.
+- **Test commit:** `b8874a42cf10a8f3148be81f482ece21f77526b2` — `test: keep Distinct Close diagnostics cleanup-only`.
+- **Next action:** run the focused regression on Go 1.26; if it passes, exercise all Distinct fused iterator Close/Next paths and verify no parent wrapper depends on Close replaying a terminal comparer failure.
+
+---
+
 #### Continuation session — narrow Group nested-thunk cancellation candidates (2026-12-28)
 
 - [x] Rechecked remote `main`, recent commits, `go.mod`, and the plan. The branch remains at `009f2a6a0b8f242e0747387f7854d79a968bc7c8`; no source/test commits arrived since the prior continuation.
