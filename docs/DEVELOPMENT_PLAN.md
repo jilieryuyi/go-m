@@ -1,3 +1,36 @@
+#### Continuation session — race run blocked by missing Go standard-library package and stale cache (2026-12-28)
+
+- [x] Reconciled remote `main`; starting HEAD was `4893323409b8a420e419c1896a828c39a2ed0bc1`.
+- [x] Reviewed the user-provided `go test -race ./... -timeout=60s` output. Multiple packages fail during setup/build because the active Go installation reports `go/scanner` is not in std at `C:\\Program Files\\Go\\src\\go\\scanner`, referenced by the installed `go/ast/resolve.go`. Separately, Runtime vet/import fails to read an absent cache artifact under `D:\\gocache\\82`.
+- [x] Classified these as two distinct toolchain/environment blockers: (1) likely incomplete, damaged, or mis-selected GOROOT/Go SDK because a standard-library source package is missing; (2) the previously recurring GOCACHE artifact disappearance remains unresolved. Neither failure establishes a race detector finding or a project test assertion failure.
+- [x] Added Go SDK integrity triage to `docs/DEVELOPMENT_RULES.md`: inspect `go version`, `GOROOT`, `GOTOOLDIR`, command resolution/PATH and the exact `src\\go\\scanner` directory; repair the official Go installation rather than patching project imports or copying standard-library folders. Also documented that `go test` invokes vet by default and can fail before tests run.
+- [ ] Local verification unavailable in this session. No Go commands, tests, gofmt, vet, race, coverage, or benchmarks were run here. The failing race command/result is user-provided; no race test execution or race finding is confirmed. GitHub CI is ignored.
+- [ ] Required local Windows triage, from a fresh PowerShell session:
+  ```powershell
+  Set-Location D:\github\go-m
+  go version
+  go env GOROOT GOTOOLDIR GOCACHE
+  Get-Command go -All
+  where.exe go
+  Test-Path (Join-Path (go env GOROOT) 'src\go\scanner')
+  Get-ChildItem (Join-Path (go env GOROOT) 'src\go') -Directory
+  ```
+  If `go/scanner` is absent or command resolution/GOROOT is unintended, repair/reinstall the official Go SDK for the intended version and architecture, then open a new PowerShell session. Do not copy individual stdlib directories or alter project imports.
+- [ ] After SDK repair, explicitly select and verify a new cache in that same PowerShell process:
+  ```powershell
+  $env:GOCACHE = Join-Path $env:LOCALAPPDATA 'go-build-go-m'
+  New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null
+  go env GOROOT GOCACHE
+  go list ./...
+  go test ./... -p 1 -count=1 -timeout=300s
+  ```
+  Only after ordinary builds/tests are stable should `go test -race ./... -p 1 -timeout=300s` be retried.
+- **Code changes:** documentation only; no production or test code changed.
+- **Open runtime work:** Group/Distinct/Iterator Close retry, cancellation/budget isolation, and concurrency regressions remain unverified. Do not start interpreting race results until the Go SDK and cache can reliably build packages.
+- **Next cohesive batch:** repair and prove the Windows toolchain/cache first; then resume focused Runtime lifecycle tests, followed by full test, vet, and race gates.
+
+---
+
 #### Continuation session — Windows Go build-cache missing linker inputs (2026-12-28)
 
 - [x] Reconciled remote `main`: starting HEAD was `7a26199232fc636820d5f107cf46afa02794b06f`; the module remains Go 1.22 with packages under subdirectories.
