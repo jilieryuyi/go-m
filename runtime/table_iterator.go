@@ -7434,11 +7434,6 @@ func (it *distinctTableIterator) next(context *EvaluationContext, ownSource bool
 }
 
 func (it *distinctTableIterator) finish(err error) error {
-	// Join can report a durable EOF together with a cleanup-only diagnostic.
-	// Do not turn that Close result into Distinct's terminal read error, and
-	// do not immediately retry the child Close in this same Next call. The
-	// enclosing validator/owner will retain the diagnostic and perform the
-	// next cleanup attempt through its ordinary Close path.
 	var cleanupOnlyErr joinCleanupOnlyError
 	if errors.As(err, &cleanupOnlyErr) {
 		return err
@@ -7447,9 +7442,6 @@ func (it *distinctTableIterator) finish(err error) error {
 	if it.terminalErr == nil {
 		it.terminalErr = err
 	}
-	// A descendant may already have attempted Close while producing this
-	// terminal Next error. Defer that child's retry until the caller's next
-	// explicit Close so a single Next propagation consumes only one attempt.
 	if hasTableIteratorCloseAttempted(it.inner) {
 		if pending, _ := tableIteratorCleanupPendingSafely(it.inner); pending {
 			it.skipChildCloseOnce = true
@@ -7459,10 +7451,11 @@ func (it *distinctTableIterator) finish(err error) error {
 			)
 		}
 	}
-	// Close publishes the canonical aggregate containing terminalErr and all
-	// cleanup diagnostics. Return that cached object directly; rebuilding the
-	// aggregate would preserve its causes but break error identity on replay.
-	return it.Close()
+	// Close reports cleanup diagnostics only. Preserve the full operation plus
+	// cleanup aggregate separately for this and subsequent Next calls.
+	_ = it.Close()
+	return cacheTableIteratorResult(&it.closedResultErr,
+		aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.resourceReleaseErr))
 }
 
 func (it *distinctTableIterator) initialize(context *EvaluationContext) error {
@@ -7812,9 +7805,11 @@ func (it *projectDistinctTableIterator) next(context *EvaluationContext, ownSour
 
 func (it *projectDistinctTableIterator) fail(err error) error {
 	it.terminalErr = err
-	// Close publishes the canonical aggregate containing terminalErr. Reuse
-	// that exact object instead of rebuilding an equivalent joined error.
-	return it.Close()
+	// Explicit Close reports cleanup diagnostics only; preserve the complete
+	// operation-plus-cleanup aggregate for Next and its later replays.
+	_ = it.Close()
+	return cacheTableIteratorResult(&it.closedResultErr,
+		aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, it.distinct.resourceReleaseErr))
 }
 
 func (it *projectDistinctTableIterator) tableIteratorCleanupPending() bool {
@@ -7845,14 +7840,14 @@ func (it *projectDistinctTableIterator) Close() error {
 	// after the underlying Close attempt has completed. Check both cleanup
 	// owners rather than treating a non-nil alias as pending work. Keep retrying
 	// whenever either owner reports pending state or its probe is inconclusive.
-	if it.closed && it.closedResultErr != nil &&
+	if it.closed &&
 		!it.pendingSourceRowOwned && !it.publishedRowOwned &&
 		it.distinct.resourceReservation == nil && it.distinct.pendingEquality == nil &&
 		len(it.distinct.callbackArgumentReservations) == 0 {
 		innerPending, innerStateErr := tableIteratorCleanupPendingSafely(it.inner)
 		distinctPending, distinctStateErr := tableIteratorCleanupPendingSafely(it.distinct.inner)
 		if !innerPending && innerStateErr == nil && !distinctPending && distinctStateErr == nil {
-			return it.closedResultErr
+			return it.closeResultErr
 		}
 	}
 	sourceOwner := it.inner
@@ -7887,15 +7882,13 @@ func (it *projectDistinctTableIterator) Close() error {
 		it.distinct.resourceReservation == nil && len(it.distinct.callbackArgumentReservations) == 0 {
 		it.distinct.inner = nil
 	}
-	result := cacheTableIteratorResult(
+	// Explicit Close reports cleanup diagnostics only. The operation error
+	// was already returned by Next; closed Next calls reconstruct the complete
+	// terminal snapshot from terminalErr and these cleanup fields.
+	return cacheTableIteratorResult(
 		&it.closeResultErr,
-		aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr),
+		aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr),
 	)
-	// Next and Close replay the same terminal snapshot. Share one canonical
-	// error object so both paths preserve interface identity.
-	it.closedResultErr = result
-	return result
-}
 
 func (it *projectDistinctTableIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
 	if it == nil || it.inner != nil {
@@ -8074,13 +8067,13 @@ func (it *distinctTableIterator) Close() error {
 	// cleanup-state contract before deciding whether another Close can do work.
 	// Once every owner is settled, replay the exact Next aggregate; rebuilding
 	// it from terminalErr alone can discard an independent child cleanup cause.
-	if it.closed && it.closedResultErr != nil &&
+	if it.closed &&
 		!it.pendingSourceRowOwned && !it.publishedRowOwned &&
 		it.resourceReservation == nil && it.pendingEquality == nil &&
 		len(it.callbackArgumentReservations) == 0 {
 		childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
 		if !childPending && childStateErr == nil {
-			return it.closedResultErr
+			return it.closeResultErr
 		}
 	}
 	if !it.closed {
@@ -8104,15 +8097,13 @@ func (it *distinctTableIterator) Close() error {
 	}
 	// Retry a failed resource refund without invoking upstream Close twice.
 	resourceErr := it.releaseState()
-	result := cacheTableIteratorResult(
+	// Explicit Close reports cleanup diagnostics only. The operation error
+	// was already returned by Next; closed Next calls reconstruct the complete
+	// terminal snapshot from terminalErr and these cleanup fields.
+	return cacheTableIteratorResult(
 		&it.closeResultErr,
-		aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr),
+		aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr),
 	)
-	// Next and Close replay the same terminal snapshot. Share one canonical
-	// error object so both paths preserve interface identity.
-	it.closedResultErr = result
-	return result
-}
 
 func tableColumnNameList(columns []TableColumn) []string {
 	names := make([]string, len(columns))
