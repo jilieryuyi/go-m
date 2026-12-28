@@ -1,3 +1,16 @@
+#### Continuation session — upgrade the module and validation toolchain to Go 1.26 (2026-12-28)
+
+- [x] Reconciled remote state on the fixed `main` branch. HEAD before this change: `7a24c30b95d71ececc600b1a27fcaf52b78e17ec`.
+- [x] Updated the module language/toolchain directive in `go.mod` from `go 1.22` to `go 1.26`.
+- [x] Updated all four Go toolchain pins in `.github/workflows/go.yml` from `1.22.x` to `1.26.x` (unit tests, static analysis/race, Unicode validation, and fuzz).
+- [x] Updated the dedicated WAL recovery formatting workflow in `.github/workflows/temporary-wal-recovery-formatter.yml` to `1.26.x`.
+- [x] Left historical Go 1.22 references in older diagnostic notes intact; they describe the toolchain baseline at the time those incidents occurred and are not active configuration.
+- [ ] Validate from a clean Go 1.26 installation: `go version`, `go env GOTOOLCHAIN GOROOT GOCACHE`, `go list ./...`, `go test -count=1 ./...`, `go test -race -count=1 ./...`, and `go vet ./...`. Use a fresh isolated `GOCACHE` and verify `go env GOCACHE` in the same process before testing; the previously reported Windows cache-path failures remain an independent environment issue.
+- **Validation:** remote configuration edits only. No local Go 1.26 toolchain was available to execute `gofmt`, package listing, build, tests, race detector, vet, coverage, or benchmarks. No test pass is claimed. GitHub CI ignored.
+- **Next action:** run the complete quality gates under Go 1.26 after confirming the effective toolchain and isolated cache.
+
+---
+
 #### Continuation session — package discovery still reads the legacy cache path (2026-12-28)
 
 - [x] Reconciled remote state: repository `jilieryuyi/go-m`, branch `main`; current HEAD before this note: `f177e21b5ca0c9eb7cfe45ae7e8814be0b8ae985` (`docs: record Windows Go cache cleanup denial`). Confirmed `main` is present.
