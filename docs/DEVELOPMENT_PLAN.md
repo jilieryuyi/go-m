@@ -1,3 +1,26 @@
+#### Continuation session — Windows Go build-cache missing linker inputs (2026-12-28)
+
+- [x] Reconciled remote `main`: starting HEAD was `7a26199232fc636820d5f107cf46afa02794b06f`; the module remains Go 1.22 with packages under subdirectories.
+- [x] Reviewed the user-provided `go test ./... -json -timeout=300s` output. Three test packages (`runtime.test`, `semantic.test`, and `tools/genunicode.test`) failed during Windows `link.exe` execution because content-addressed files under `D:\\gocache\\90` and `D:\\gocache\\91` were absent.
+- [x] Classified this as a build-cache/environment failure, not a test assertion failure or evidence of a defect in those three packages. Repetition across multiple package links points to shared cache availability/integrity or external interference; the exact cause (concurrent Go process/cache cleaner, antivirus/quarantine, disk/filesystem issue, or other external deletion) is not established by the log alone.
+- [x] Added Windows cache triage guidance to `docs/DEVELOPMENT_RULES.md`: record effective `GOCACHE`, stop concurrent Go/cache-cleaning processes, try a fresh dedicated cache directory, and rerun with `-p 1` before investigating the old cache. Explicitly prohibit deleting/cleaning a cache while Go processes are using it.
+- [ ] Local verification is unavailable in this session. No Go command, tests, formatting, vet, race, coverage, or benchmark was executed here. The supplied failing test result is user-provided; GitHub CI is not used as a quality signal.
+- [ ] Next local diagnostic sequence in the repository PowerShell session:
+  ```powershell
+  Set-Location D:\github\go-m
+  go env GOCACHE GOMOD GOOS GOARCH
+  Get-Process go,compile,link -ErrorAction SilentlyContinue
+  $env:GOCACHE = Join-Path $env:LOCALAPPDATA 'go-build-go-m'
+  New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null
+  go test ./... -p 1 -json -timeout=300s
+  ```
+  Ensure no other Go build or cache cleanup is active before changing cache configuration. If the fresh-cache run passes, investigate external interference affecting `D:\\gocache`; do not treat a cache reset as a source-code fix.
+- **Code changes:** documentation only; no production or test code changed.
+- **Open runtime work:** the prior iterator lifecycle, Group/Distinct Close retry, cancellation/budget isolation, and concurrency regressions remain pending executable verification; do not mark them resolved based on this environment-only diagnosis.
+- **Next cohesive batch:** restore a reliable local Windows Go build environment, capture the fresh-cache test result, then resume the highest-priority runtime lifecycle regression with focused and adjacent tests.
+
+---
+
 #### Continuation session — correct Go package-list command at module root (2026-12-28)
 
 - [x] Reconciled remote `main`: the latest preceding commit was `210efb10446682cff92eed217f3fccb551a97e50`; repository default branch is `main`.
