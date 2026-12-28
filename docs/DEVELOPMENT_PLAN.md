@@ -17623,3 +17623,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] The package run exceeded the caller's 5m15s wall-clock limit and reported additional failures after the truncated portion. Obtain a complete post-sync result; do not infer unshown failures.
 - **Validation:** remote GitHub source and commit-history inspection only. No local Go test, gofmt, vet, race, coverage, or benchmark was run. GitHub CI ignored.
 - **Next action:** establish an exact local checkout before further code changes. Preserve any dirty worktree; use `git pull --ff-only origin main` only after reviewing `git status --short`. If fast-forward is blocked, inspect and preserve the diff rather than resetting.
+
+
+#### Follow-up — correct module-root vet invocation (2026-12-28)
+
+- [x] Classified the reported `go vet` failure: `no Go files in D:\\github\\go-m` means the command targeted the module root as a single package, while this repository keeps Go packages in subdirectories and has no Go source files at its root. It is not a vet diagnostic about project code.
+- [x] Confirmed `docs/DEVELOPMENT_RULES.md` already specifies the correct Windows PowerShell invocation and explains this exact failure mode.
+- [ ] Rerun vet across all module packages from the module root with `go vet ./...` (or `go -C D:\\github\\go-m vet ./...`). Capture the complete output; only a successful run of that command counts as vet acceptance.
+- **Validation:** command diagnosis and remote documentation review only. No local vet or Go tests were run. GitHub CI ignored.
+- **Next action:** after recording the exact local HEAD/worktree and syncing to current main, run `go vet ./...`; then resume the outstanding focused runtime regressions. Do not change production code to address this command-targeting error.
