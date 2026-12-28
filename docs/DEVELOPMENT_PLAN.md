@@ -17587,3 +17587,14 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** the user's focused test output is recorded as user-provided failure evidence. Remote source/test inspection and GitHub contents updates only; no local checkout or Go toolchain is available in this session, so no gofmt, compilation, tests, vet, race, coverage, or benchmarks were executed. GitHub CI ignored.
 - **Commit:** `c4ceb6bf51346cbb517d61a34d998be942836f26` — `test: align equality factory cleanup retry contract`.
 - **Progress:** reconciled the stale contradictory acceptance test with the now-explicit terminal factory-cleanup contract; generated-cache accounting is already fixed in remote source but requires a synchronized local rerun to determine whether the remaining report is checkout skew or a further defect.
+
+
+#### Follow-up — detect stale local equality-test checkout after cache/cleanup fixes (2026-12-28)
+
+- [x] Compared the user's repeated `^TestValueEquality` failure report against current remote `main` (`7038298820619e31241bb76a49458e6e5d25cce5`).
+- [x] Confirmed the reported test name `TestValueEqualityTableOpenCleanupFailureDoesNotPoisonSuccessfulRetry` no longer exists on current `main`; it was replaced by `TestValueEqualityTableOpenCleanupFailureRetainsTerminalDiagnosticAfterRecovery` in commit `c4ceb6bf51346cbb517d61a34d998be942836f26`. This is direct evidence that the user's latest test output came from a local checkout that does not include the latest main test changes.
+- [x] Reconfirmed current `runtime/evaluator.go` uses `listItemWithContextCommitCallbackResult` for both equality operands when preserving callback results. This is the budgeted persistent-generator-cache path introduced by `99aaebf9be884b72b370c2f4429212bc751cdfaf`; the unbudgeted traversal-only path is no longer selected there.
+- [x] Therefore the three 768-byte accounting failures and the old successful-reopen cleanup expectation cannot be treated as evidence against the current remote source until the local checkout is synchronized. Do not add another production patch based on this stale output.
+- [ ] User should verify local `git status --short` and `git rev-parse HEAD`, then fast-forward to `7038298820619e31241bb76a49458e6e5d25cce5` (or later) and rerun `go test ./runtime -run '^TestValueEquality' -count=1 -v -timeout=120s`. If fast-forward is blocked by local modifications, preserve them and inspect the diff rather than resetting.
+- **Validation:** remote GitHub source inspection only. No local Go compilation, tests, vet, race, coverage, or benchmarks were run. GitHub CI ignored.
+- **Progress:** the repeated failures are currently classified as stale-checkout evidence, not a confirmed regression in current `main`. Await a test run whose local HEAD includes the cache fix and cleanup-contract test update.
