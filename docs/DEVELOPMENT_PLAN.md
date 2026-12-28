@@ -1,3 +1,11 @@
+#### Continuation session — fused Filter retry-state formatting follow-up (2026-12-28)
+
+- [x] Applied idiomatic multi-line Go formatting to the transient-error retry-state assignments in `runtime/table_iterator.go`; behavior is unchanged from the preceding fused Filter fix.
+- **Commit:** `91ad2f862cbacafa0212744ea4002bb5a3fb63ea` — `style: format fused filter retry state handling`.
+- **Validation:** source formatting was reviewed manually; `gofmt` and tests remain unexecuted because no local checkout is available.
+
+---
+
 #### Continuation session — fused SelectRows budget admission must survive cancellation (2026-12-28)
 
 - [x] Reconciled remote `main` at `354aa7f5112b8494dbe00538f846790251363ad3`; no local checkout/worktree is available through this session, so local modifications and uncommitted user changes cannot be inspected.
