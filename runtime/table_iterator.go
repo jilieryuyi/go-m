@@ -7459,8 +7459,10 @@ func (it *distinctTableIterator) finish(err error) error {
 			)
 		}
 	}
-	closeErr := it.Close()
-	return tableIteratorClosedError(it.terminalErr, closeErr)
+	// Close publishes the canonical aggregate containing terminalErr and all
+	// cleanup diagnostics. Return that cached object directly; rebuilding the
+	// aggregate would preserve its causes but break error identity on replay.
+	return it.Close()
 }
 
 func (it *distinctTableIterator) initialize(context *EvaluationContext) error {
@@ -7810,8 +7812,9 @@ func (it *projectDistinctTableIterator) next(context *EvaluationContext, ownSour
 
 func (it *projectDistinctTableIterator) fail(err error) error {
 	it.terminalErr = err
-	closeErr := it.Close()
-	return tableIteratorClosedError(it.terminalErr, closeErr)
+	// Close publishes the canonical aggregate containing terminalErr. Reuse
+	// that exact object instead of rebuilding an equivalent joined error.
+	return it.Close()
 }
 
 func (it *projectDistinctTableIterator) tableIteratorCleanupPending() bool {
