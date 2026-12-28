@@ -4058,6 +4058,8 @@ func tableIteratorLocalGroupFromTransparentChain(iterator TableRowIterator) *loc
 			iterator = child.inner
 		case *filterProjectDistinctTableIterator:
 			iterator = child.inner
+		case *filterProjectTableIterator:
+			iterator = child.inner
 		case *projectDistinctTableIterator:
 			iterator = child.inner
 		case *distinctTableIterator:
