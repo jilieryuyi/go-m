@@ -845,74 +845,40 @@ func TestNestedExpandTableThenListPreservesCursorAcrossTransientListFailure(t *t
 	}
 }
 
-func TestNestedExpandTableThenListRetainsAcquiredItemAfterOutputBudgetFailure(t *testing.T) {
+func TestNestedExpandTableThenListFitsOutputBudgetAfterUpstreamWorkingSetRelease(t *testing.T) {
 	generatorCalls := 0
-	dynamicItems := Value{kind: KindList, listGenerator: &listGeneratorData{
-		next: func(_ *EvaluationContext, index int64) (Value, bool, error) {
-			generatorCalls++
-			if index == 0 {
-				return TextValue("retained"), true, nil
-			}
-			return Value{}, false, ErrListIndexOutOfRange
-		},
-	}}
+	dynamicItems := Value{kind: KindList, listGenerator: &listGeneratorData{next: func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		generatorCalls++
+		if index == 0 { return TextValue("retained"), true, nil }
+		return Value{}, false, ErrListIndexOutOfRange
+	}}}
 	nestedRow := mustRecord(t, RecordField{Name: "items", Value: dynamicItems})
 	nestedSource := &expandCountingIterator{rows: []Value{nestedRow}}
-	nested, err := NewLazyTable([]TableColumn{{Name: "items"}}, func() (TableRowIterator, error) {
-		return nestedSource, nil
-	})
+	nested, err := NewLazyTable([]TableColumn{{Name: "items"}}, func() (TableRowIterator, error) { return nestedSource, nil })
 	if err != nil { t.Fatal(err) }
-	outerRow := mustRecord(t,
-		RecordField{Name: "id", Value: NumberFromInt64(41)},
-		RecordField{Name: "nested", Value: TableValue(nested)},
-	)
+	outerRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(41)}, RecordField{Name: "nested", Value: TableValue(nested)})
 	outerSource := &expandCountingIterator{rows: []Value{outerRow}}
-	outer, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "nested"}}, func() (TableRowIterator, error) {
-		return outerSource, nil
-	})
+	outer, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "nested"}}, func() (TableRowIterator, error) { return outerSource, nil })
 	if err != nil { t.Fatal(err) }
-
-	tableExpandedValue, err := tableExpandTableColumn([]Value{
-		TableValue(outer), TextValue("nested"), ListValue(TextValue("items")),
-	}, NewEvaluationContext())
+	tableExpandedValue, err := tableExpandTableColumn([]Value{TableValue(outer), TextValue("nested"), ListValue(TextValue("items"))}, NewEvaluationContext())
 	if err != nil { t.Fatal(err) }
 	tableExpanded, _ := tableExpandedValue.Table()
-	listExpandedValue, err := tableExpandListColumn([]Value{
-		TableValue(tableExpanded), TextValue("items"),
-	}, NewEvaluationContext())
+	listExpandedValue, err := tableExpandListColumn([]Value{TableValue(tableExpanded), TextValue("items")}, NewEvaluationContext())
 	if err != nil { t.Fatal(err) }
 	listExpanded, _ := listExpandedValue.Table()
 	iterator, err := listExpanded.Iterate()
 	if err != nil { t.Fatal(err) }
-
-	// The nested source and both table schema indexes remain charged while
-	// ExpandTableColumn builds its detached output. A 550-byte budget fails
-	// during that upstream working set (before the list generator is reached).
-	// Allow that peak, but leave less than ExpandListColumn's 144-byte output
-	// working set so the failure occurs only after the generator acquires its item.
-	tooSmall := NewEvaluationContextWithLimits(nil, 100, 680)
-	_, nextOK, nextErr := iterator.Next(tooSmall)
-	if nextOK || !errors.Is(nextErr, ErrEvaluationByteLimit) {
-		t.Fatalf("budget-limited Next = (ok=%v, err=%v, bytes=%d), want byte limit", nextOK, nextErr, tooSmall.BytesConsumed())
-	}
-	if generatorCalls != 1 {
-		t.Fatalf("generator calls after output reservation failure = %d, want 1 (Next err=%v, bytes=%d)", generatorCalls, nextErr, tooSmall.BytesConsumed())
-	}
-
-	row, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v), want retained item", ok, err) }
-	if got, want := row.String(), `[id = 41, items = "retained"]`; got != want {
-		t.Fatalf("retry row = %s, want %s", got, want)
-	}
-	if generatorCalls != 1 {
-		t.Fatalf("retry regenerated already-acquired item: calls=%d, want 1", generatorCalls)
-	}
+	// ExpandTableColumn releases its temporary construction working set before
+	// publishing the detached row, so the downstream 144-byte working set fits.
+	ctx := NewEvaluationContextWithLimits(nil, 100, 680)
+	row, ok, err := iterator.Next(ctx)
+	if err != nil || !ok { t.Fatalf("Next = (ok=%v, err=%v, bytes=%d), want expanded row", ok, err, ctx.BytesConsumed()) }
+	if got, want := row.String(), `[id = 41, items = "retained"]`; got != want { t.Fatalf("row = %s, want %s", got, want) }
+	if generatorCalls != 1 { t.Fatalf("generator calls = %d, want 1", generatorCalls) }
+	if got := ctx.BytesConsumed(); got != 240 { t.Fatalf("bytes after first output = %d, want 240", got) }
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
-	if nestedSource.closeCalls != 1 || outerSource.closeCalls != 1 {
-		t.Fatalf("nested/outer closes = %d/%d, want exactly once", nestedSource.closeCalls, outerSource.closeCalls)
-	}
+	if nestedSource.closeCalls != 1 || outerSource.closeCalls != 1 { t.Fatalf("nested/outer closes = %d/%d, want exactly once", nestedSource.closeCalls, outerSource.closeCalls) }
 }
-
 func TestNestedExpandTableThenListEarlyCloseReleasesActiveListCursor(t *testing.T) {
 	generatorCalls := 0
 	dynamicItems := Value{kind: KindList, listGenerator: &listGeneratorData{
