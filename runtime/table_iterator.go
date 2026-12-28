@@ -7275,42 +7275,44 @@ var errDistinctReservationReleaseRecovered = fmt.Errorf(
 )
 
 type distinctTableIterator struct {
-	inner                  TableRowIterator
-	keyNames               []string
-	comparer               Value
-	seen                   map[string]struct{}
-	fallback               []Value // structural tuples containing only the selected key values
-	stats                  *TableExecutionStats
-	nodeID                 string
-	initialized            bool
-	closed                 bool
-	index                  uint64
-	pendingRow             Value
-	hasPendingRow          bool
-	pendingSourceRowOwned  bool
-	publishedRowOwned      bool
-	pendingKeep            bool
-	hasPendingKeep         bool
-	closeErr               error
-	terminalErr            error
-	pendingChildErr        error
-	closedResultErr        error
-	pendingKey             string
-	pendingKeyHashable     bool
-	pendingCompositeKey    Value
-	hasPendingCompositeKey bool
-	hasPendingKey          bool
-	fallbackCursor         int
-	pendingDuplicate       bool
-	hasPendingDecision     bool
-	pendingEquality        *valueEqualityState
-	resourceReservation    *retainedByteReservation
-	callbackArgumentReservations []*retainedByteReservation
-	resourceReleaseErr           error
-	resourceReleaseHistoryErr    error
-	skipChildCloseOnce           bool
-	closeResultErr               error
+	inner				TableRowIterator
+	keyNames			[]string
+	comparer			Value
+	seen				map[string]struct{}
+	fallback			[]Value // structural tuples containing only the selected key values
+	stats				*TableExecutionStats
+	nodeID				string
+	initialized			bool
+	closed				bool
+	index				uint64
+	pendingRow			Value
+	hasPendingRow			bool
+	pendingSourceRowOwned		bool
+	publishedRowOwned		bool
+	pendingKeep			bool
+	hasPendingKeep			bool
+	closeErr			error
+	terminalErr			error
+	pendingChildErr			error
+	closedResultErr			error
+	pendingKey			string
+	pendingKeyHashable		bool
+	pendingCompositeKey		Value
+	hasPendingCompositeKey		bool
+	hasPendingKey			bool
+	fallbackCursor			int
+	pendingDuplicate		bool
+	hasPendingDecision		bool
+	pendingEquality			*valueEqualityState
+	resourceReservation		*retainedByteReservation
+	callbackArgumentReservations	[]*retainedByteReservation
+	resourceReleaseErr		error
+	resourceReleaseHistoryErr	error
+	skipChildCloseOnce		bool
+	closeResultErr			error
 }
+
+func (it *distinctTableIterator) Next}
 
 func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	return it.next(context, false)
@@ -7623,29 +7625,31 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 // that record, preserving the semantics of Project(...).Distinct().
 
 type projectDistinctTableIterator struct {
-	inner            TableRowIterator
-	names            []string
-	distinct         distinctTableIterator
-	stats            *TableExecutionStats
-	index            int
-	closed           bool
-	pendingRow       Value
-	hasPendingRow    bool
-	pendingSourceRowOwned bool
-	publishedRowOwned     bool
-	pendingKeep           bool
-	hasPendingKeep        bool
-	pendingProjected Value
-	hasProjected     bool
-	pendingFields    []RecordField
-	projectionCursor int
-	closeErr         error
-	terminalErr      error
-	pendingChildErr  error
-	closedResultErr  error
-	closeResultErr              error
-	closedResultIgnoresContext bool
+	inner				TableRowIterator
+	names				[]string
+	distinct			distinctTableIterator
+	stats				*TableExecutionStats
+	index				int
+	closed				bool
+	pendingRow			Value
+	hasPendingRow			bool
+	pendingSourceRowOwned		bool
+	publishedRowOwned		bool
+	pendingKeep			bool
+	hasPendingKeep			bool
+	pendingProjected		Value
+	hasProjected			bool
+	pendingFields			[]RecordField
+	projectionCursor		int
+	closeErr			error
+	terminalErr			error
+	pendingChildErr			error
+	closedResultErr			error
+	closeResultErr			error
+	closedResultIgnoresContext	bool
 }
+
+func (it *projectDistinctTableIterator) resetPending}
 
 func (it *projectDistinctTableIterator) resetPending() {
 	it.pendingRow = Value{}
