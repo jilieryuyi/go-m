@@ -1,3 +1,16 @@
+#### Continuation session — trace nested eager invocation and callback-completing thunk boundaries (2026-12-28)
+
+- [x] Reconfirmed remote `main` at `4b514da9166c02c40ec93298415db5b5dfba0e1a`; the expanded diagnostics from the preceding session are present in both focused tests.
+- [x] Traced the interpreted call path in `runtime/evaluator.go`: `evaluateInvocationWithFunction` builds argument thunks, and for eager native calls it uses `ForceWithCallbackCompletion(context)` only while `context.postCancellationDeferred()` is active, then passes that same `context` into `native.Invoke`. This is the exact nested boundary for `AfterGate(Gate(...))`; the outer Group deferral should remain visible through the nested Gate expression. No context replacement is visible in this evaluator path.
+- [x] Rechecked `runtime/native.go`: direct `NativeFunction.Invoke` delegates to `invokeWithPresence`, which checks `checkInvocationContext(context)` before argument validation and callback execution. Given the pre-cancel test's direct guard already reports `context.Canceled`, a nil result from this direct method cannot be explained by the current method body if the same local source and test are running. Await the newly expanded failure diagnostic and exact local HEAD before editing this path.
+- [x] Rechecked thunk publication semantics in `runtime/thunk.go`: callback-completing thunk evaluation temporarily opens a nested completion scope and uses the completion epoch to prevent unrelated lazy thunks from publishing values after cancellation. Do not simplify this epoch logic or make all nested thunks cancellation-exempt.
+- [ ] Next evidence required: run the two focused tests from the exact current remote HEAD and provide the full new diagnostics. If they still fail, compare local source SHA and capture whether the Gate/AfterGate contexts are pointer-identical and whether the AfterGate callback is entered.
+- [ ] Keep the WAL Windows temp-directory/CloseHandle timeout separate. No new WAL evidence was supplied in this continuation.
+- **Changes:** development-plan trace only; no production behavior or test assertions changed in this session.
+- **Validation:** remote GitHub source inspection only. No local Go command, gofmt, compile, test, race, vet, fuzz, pinned-data, or benchmark executed. CI ignored.
+
+---
+
 #### Continuation session — expose invocation and Group context identity under Race (2026-12-28)
 
 - [x] Reconciled the latest user-provided `go test -race ./... -timeout=60s` result: both cancellation assertions still fail. The package-level alarm fires at 60 seconds and the outer command wrapper reports a 5m15s timeout. The captured Windows stack includes `testing.(*common).makeTempDir` cleanup blocked in `CloseHandle`; this is teardown evidence after the test alarm, not proof that the temp-directory cleanup caused either cancellation assertion.
