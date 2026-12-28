@@ -17691,3 +17691,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Execute focused P10-2327 regression on synchronized main, then adjacent Group/Filter/Project/Distinct close tests and runtime/full package suites. Verify source Next=1, first Close does not replay read error, retry succeeds, and source Close=2.
 - **Validation:** remote source/test inspection only; no local Go tests, gofmt, vet, race, coverage, or benchmark executed. GitHub CI ignored.
 - **Progress:** the deeper semantic owner contamination is now corrected in addition to the prior validator-level leak. Behavioral acceptance remains pending.
+
+
+#### P10-2327 follow-up — keep LocalGroup terminal state operation-only (2026-12-28)
+
+- [x] Reconciled the user's latest `go test ./... -json -timeout=300s` failure with current main. The failure still reproduces at the first explicit Close boundary; the detailed state shows LocalGroup's terminal snapshot contains both the source-read failure and the pending cleanup failure.
+- [x] Traced the remaining contamination to the terminal-error defer in `localGroupStreamingIterator.Next`: it already derives `stableOperationErr` separately from the pending Close remainder, but assigned the unsplit `operationErr` to `terminalErr` before and after its Next-owned Close.
+- [x] Committed `c90560773d05483a90771ce923bb1957e84ff769`: LocalGroup now stores only `stableOperationErr` in its terminal operation channel. The complete error remains the current Next result; cleanup remains in the Close diagnostic channels.
+- [x] Committed `e207a4f24241a3056167c94b2045dfbf45ed611d`: strengthened the P10-2327 regression to require LocalGroup.terminalErr to retain the source-read cause but exclude the cleanup-pending cause immediately after Next.
+- [ ] Run `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v`, then adjacent Group/Filter/Project/Distinct Close tests and `go test ./runtime -count=1 -timeout=300s`; only then run `go test ./... -count=1 -timeout=300s`.
+- **Validation:** remote source/test inspection and sequential GitHub contents updates only. No local gofmt, compilation, focused test, full suite, vet, race, coverage, or benchmark was run. The supplied full-suite failure remains user-provided evidence; GitHub CI ignored.
+- **Progress:** a third operation-vs-Close channel leak was found and corrected at the semantic LocalGroup terminal snapshot. Behavioral acceptance remains pending local execution.
