@@ -7848,13 +7848,6 @@ func (it *projectDistinctTableIterator) Close() error {
 		innerPending, innerStateErr := tableIteratorCleanupPendingSafely(it.inner)
 		distinctPending, distinctStateErr := tableIteratorCleanupPendingSafely(it.distinct.inner)
 		if !innerPending && innerStateErr == nil && !distinctPending && distinctStateErr == nil {
-			// Reuse the complete terminal Next snapshot after all cleanup
-			// owners settle. Returning the cleanup-only result here changes the
-			// error identity and drops the operation cause already published by
-			// Next.
-			if it.closedResultErr != nil {
-				return it.closedResultErr
-			}
 			// Reuse the complete terminal Next snapshot after all nested
 			// cleanup owners settle, preserving error identity across Next and
 			// Close instead of returning only the cleanup diagnostic.
@@ -8092,12 +8085,16 @@ func (it *distinctTableIterator) Close() error {
 		len(it.callbackArgumentReservations) == 0 {
 		childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
 		if !childPending && childStateErr == nil {
+			// Reuse the complete terminal Next snapshot after all cleanup
+			// owners settle. Returning the cleanup-only result here changes the
+			// error identity and drops the operation cause already published by
+			// Next.
+			if it.closedResultErr != nil {
+				return it.closedResultErr
+			}
 			if it.closeResultErr != nil {
 				return it.closeResultErr
 			}
-			// Preserve the historical terminal-error handoff when cleanup
-			// completed without producing a separate Close diagnostic. When
-			// cleanup did fail, Close remains cleanup-only.
 			return it.terminalErr
 		}
 	}
