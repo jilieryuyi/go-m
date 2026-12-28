@@ -1,3 +1,24 @@
+#### Continuation session — correct module-wide vet invocation (2026-12-28)
+
+- [x] Classified the user-provided failure: bare `go vet` ran in `D:\github\go-m` and returned `no Go files`. This is not a vet diagnostic. The repository root contains `go.mod` but intentionally has no Go source package; actual packages live in subdirectories including `ast`, `lexer`, `parser`, `runtime`, `semantic`, `token`, and `tools`.
+- [x] Read `AGENTS.md` and `docs/DEVELOPMENT_RULES.md`. The repository explicitly requires module-wide `go vet ./...` from the module root and explains why bare `go vet` is invalid for this layout.
+- [x] Verified the current module declaration is `github.com/jilieryuyi/go-m` with Go 1.26. The correct package discovery command is `go list ./...`; the module-wide static analysis command is `go vet ./...`.
+- [ ] Next: from PowerShell, confirm `Get-Location` is `D:\github\go-m`, confirm `go env GOMOD` resolves to that repository's `go.mod`, then run `go list ./...` and `go vet ./...`. Report the exact exit code/output. If it fails with import-cache or SDK errors, diagnose the environment separately; do not modify application code.
+- **Changes:** documentation only in this session; no Go source changes.
+- **Validation:** repository tree, module declaration, AGENTS, and development rules were inspected through GitHub. No local Go command was executed here. User-provided bare `go vet` failure is classified as wrong package selection, not a code finding. CI ignored.
+- **Overall progress:** retain the existing estimate 43–53% (central 48%, low confidence); this command correction does not complete a capability or alter the estimate.
+- **Current remote HEAD before this documentation batch:** `e9eefa8ebf56869f26899f758c86738cfedb138b`.
+- **Next commands:**
+  ```powershell
+  Set-Location D:\github\go-m
+  Get-Location
+  go env GOMOD
+  go list ./...
+  go vet ./...
+  ```
+
+---
+
 #### Continuation session — reconcile the third timed-out pull (2026-12-28)
 
 - [x] Reviewed the latest user-provided `git pull` output: `origin/main` advanced from `6c4c07499` to `3c19a9a98`, and the local fast-forward started from `6c4c07499`. The command exceeded 50 seconds, so the final local checkout state remains unconfirmed.
