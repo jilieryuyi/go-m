@@ -151,6 +151,41 @@ func TestValueMatchesTypeAcceptsNilContext(t *testing.T) {
 	}
 }
 
+func TestNativeArgumentAdmissionAllowsUnconstrainedLazySchemaFields(t *testing.T) {
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	factoryCalls := 0
+	table, err := NewLazyTable([]TableColumn{
+		{Name: "id", TypeName: "any"},
+		{Name: "amount", Type: &numberType},
+	}, func() (TableRowIterator, error) {
+		factoryCalls++
+		return &p10481TypeCheckLifecycleIterator{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tableType := semantic.Type{
+		Kind: semantic.TypeTable,
+		Row: &semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+			{Name: "id", Type: semantic.AnyType()},
+			{Name: "amount", Type: numberType},
+		}},
+	}
+	function := &NativeFunction{
+		Name:       "AcceptPartiallyTypedLazyTable",
+		Parameters: []NativeParameter{{Name: "table", Type: &tableType}},
+		Implementation: func([]Value) (Value, error) {
+			return LogicalValue(true), nil
+		},
+	}
+	if _, err := function.Invoke([]Value{TableValue(table)}, NewEvaluationContext()); err != nil {
+		t.Fatalf("native argument validation: %v", err)
+	}
+	if factoryCalls != 0 {
+		t.Fatalf("native argument validation opened partially typed source %d times, want 0", factoryCalls)
+	}
+}
+
 func TestLazyNativeArgumentValidationDoesNotConsumeTypedLazyTable(t *testing.T) {
 	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	factoryCalls := 0
