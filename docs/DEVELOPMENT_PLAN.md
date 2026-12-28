@@ -1,3 +1,15 @@
+#### Follow-up — repeated confirmation of Distinct terminal handoff regression (2026-12-28)
+
+- [x] Rechecked the current `main` tip before continuing: `15cd6cab3f278cff2569305728079da324794d47`; no new source commits appeared since the prior plan update.
+- [x] Received a second user-reported successful execution of `go test ./runtime -run '^TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner$' -count=1 -v -timeout=60s` (exit 0). This independently reconfirms the focused four-shape regression; it is the same test and is not counted as adjacent-suite coverage.
+- [x] Enumerated the neighboring Distinct cleanup/fusion regression tests from the current tree. Highest-value next coverage includes `TestDistinctCleanupRetryPreservesIndependentSourceCloseFailure`, `TestDistinctClosePreservesCompletedSourceDiagnosticAcrossOtherRetries`, `TestFusedDistinctIteratorsCloseAndCachePermanentSourceErrors`, `TestFusedDistinctIteratorsKeepSourceOpenForTransientReadError`, `TestFusedFilterProjectDistinctJoinsPredicateAndCloseErrors`, and `TestFilterProjectDistinctJoinsReadAndCloseFailures`.
+- [ ] Run those adjacent cases together, then the full Runtime package, on the same Go 1.26 checkout. This assistant environment still has no repository worktree and Go 1.23.2; no local compile/test/race/vet/benchmark result is claimed.
+- [ ] After adjacent Distinct coverage, return to the Group M cancellation handoff. Current static source still shows the successful callback result written to `completed[key]` before restoring callback completion deferral; the missing evidence is the first non-nil nested evaluator/closure error on the failing local revision. Do not modify the cancellation scope without that evidence.
+- **Changes:** documentation only; no production or test behavior changed.
+- **Validation:** the focused pass is user-reported (twice); adjacent tests and broader verification remain pending. GitHub CI ignored.
+
+---
+
 #### Continuation session — verify Distinct terminal comparer/Close handoff (2026-12-28)
 
 - [x] Rechecked authoritative `main`: starting HEAD `78f56e73083b99e30d5b11ca5985fad695c27913`; recent history ends with the predicate expectation correction and no intervening source changes.
