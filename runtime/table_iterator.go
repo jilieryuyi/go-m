@@ -4192,10 +4192,21 @@ func (it *validatingTableIterator) Close() error {
 	// diagnostic is semantically unchanged. Match the terminal-result
 	// contract used by other iterator owners: once the first result is cached
 	// and every reservation/child handle is gone, replay that exact result.
+	// finish may publish the complete Next+Close aggregate after Close has
+	// already detached the child. In that path closedResultFromClose is false,
+	// and the Close-only channels can be empty after terminal-cause filtering;
+	// the cached aggregate is still authoritative when it contains a cause
+	// independent of the operation error already reported by Next.
+	hasDetachedCleanupResult := it.closedResultFromClose || it.closeErr != nil || it.pendingChildErr != nil
+	if !hasDetachedCleanupResult && it.terminalErr != nil {
+		hasDetachedCleanupResult = removeTableIteratorCloseCause(
+			it.closedResultErr, it.terminalErr,
+		) != nil
+	}
 	if it.closed && it.closedResultErr != nil && it.inner == nil &&
 		it.publishedRowReservation == nil && it.pendingRowReservation == nil &&
 		it.returnedRowReservation == nil && it.indexReservation == nil &&
-		(it.closedResultFromClose || it.closeErr != nil || it.pendingChildErr != nil) {
+		hasDetachedCleanupResult {
 		// A terminal Next may already have returned the complete aggregate
 		// containing both its operation failure and an independent child-Close
 		// diagnostic. Once every child/reservation handle is detached, replay
