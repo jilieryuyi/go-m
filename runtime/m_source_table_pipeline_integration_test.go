@@ -3,6 +3,8 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -217,12 +219,16 @@ func TestMSourceNestedTransformColumnsAndRowsAcrossContexts(t *testing.T) {
 func TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	gateCalls := 0
+	var trace []string
+	tracef := func(format string, args ...any) {
+		trace = append(trace, fmt.Sprintf(format, args...))
+	}
 	gate := FunctionValue(&NativeFunction{
 		Name: "GateAndCancelOnce",
 		Parameters: []NativeParameter{{Name: "value"}},
 		Contextual: func(args []Value, callbackContext *EvaluationContext) (Value, error) {
 			gateCalls++
-			t.Logf("P10-891 gate entry #%d context=%p deferred=%t hostErr=%v", gateCalls, callbackContext, callbackContext.postCancellationDeferred(), callbackContext.HostContext().Err())
+			tracef("gate entry #%d context=%p deferred=%t hostErr=%v", gateCalls, callbackContext, callbackContext.postCancellationDeferred(), callbackContext.HostContext().Err())
 			if len(args) != 1 {
 				return Value{}, ErrTypeMismatch
 			}
@@ -233,7 +239,7 @@ func TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation(t *tes
 			if gateCalls == 1 {
 				cancel()
 			}
-			t.Logf("P10-891 gate return #%d context=%p deferred=%t hostErr=%v", gateCalls, callbackContext, callbackContext.postCancellationDeferred(), callbackContext.HostContext().Err())
+			tracef("gate return #%d context=%p deferred=%t hostErr=%v", gateCalls, callbackContext, callbackContext.postCancellationDeferred(), callbackContext.HostContext().Err())
 			return NumberFromInt64(n.Num().Int64() * 2), nil
 		},
 	})
@@ -273,11 +279,11 @@ func TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation(t *tes
 		restoreObserver := setTableIteratorNextBudgetObserver(func(observation tableIteratorNextBudgetObservation) {
 			switch iterator := observation.iterator.(type) {
 			case *transformColumnsTableIterator:
-				t.Logf("P10-891 Next transformColumns=%p context=%p fieldIndex=%d fieldsReady=%t pendingRow=%t pendingResult=%t err=%v", iterator, observation.context, iterator.fieldIndex, iterator.fieldsReady, iterator.hasPendingRow, iterator.hasPendingResult, observation.err)
+				tracef("Next transformColumns=%p context=%p fieldIndex=%d fieldsReady=%t pendingRow=%t pendingResult=%t err=%v", iterator, observation.context, iterator.fieldIndex, iterator.fieldsReady, iterator.hasPendingRow, iterator.hasPendingResult, observation.err)
 			case *validatingTableIterator:
-				t.Logf("P10-891 Next validator=%p child=%T context=%p pendingRow=%t normalized=%t err=%v", iterator, iterator.inner, observation.context, iterator.hasPendingRow, iterator.pendingRowNormalized, observation.err)
+				tracef("Next validator=%p child=%T context=%p pendingRow=%t normalized=%t err=%v", iterator, iterator.inner, observation.context, iterator.hasPendingRow, iterator.pendingRowNormalized, observation.err)
 			default:
-				t.Logf("P10-891 Next iterator=%T ptr=%p context=%p err=%v", observation.iterator, observation.iterator, observation.context, observation.err)
+				tracef("Next iterator=%T ptr=%p context=%p err=%v", observation.iterator, observation.iterator, observation.context, observation.err)
 			}
 		})
 		defer restoreObserver()
@@ -287,7 +293,7 @@ func TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation(t *tes
 		t.Fatalf("first demand error=%v, want context.Canceled", firstDemandErr)
 	}
 	if gateCalls != 1 {
-		t.Fatalf("inner callback calls after cancellation=%d, want 1", gateCalls)
+		t.Fatalf("inner callback calls after cancellation=%d, want 1; trace:\n%s", gateCalls, strings.Join(trace, "\n"))
 	}
 
 	row, err := value.ListItem(NewEvaluationContext(), 0)
