@@ -1,3 +1,19 @@
+#### Continuation session — record equality-cache pass and narrow Group cancellation callback path (2026-12-28)
+
+- [x] Reconciled `jilieryuyi/go-m` on `main`; session-start HEAD: `0c83ba678658e53626b70725cbe2957f15de0588` (`docs: isolate thunk publication ownership on cancellation`). No other branch was checked out or modified.
+- [x] Recorded the user's supplied passing result for `go test ./runtime -run '^TestValueEqualityDynamicListTraversalChargesPersistentGeneratorCache$' -count=1 -v -timeout=60s` (exit 0). This is a user-provided validation result, not a test run by this session.
+- [x] Re-read the exact Group cancellation regression. Its `Gate` is an eager contextual `NativeFunction` (not a lazy native callback): it cancels the host context on its first call and returns its input value. The M aggregation is `each Gate(Table.RowCount(_))`.
+- [x] Confirmed the eager native invocation path in `runtime/native.go`: `invokeWithPresenceAndCompletionCheck` checks cancellation on entry, runs the contextual implementation, then when `context.postCancellationDeferred()` is true uses `validateNativeResultForCompletionBoundary` instead of converting successful callback completion into cancellation. Thus the eager Gate itself is already designed to return its value within the Group completion scope.
+- [x] Confirmed the evaluator dispatch in `runtime/evaluator.go`: M closures are bound as argument thunks and invoked via `Closure.InvokeWithThunks`; eager NativeFunctions use the eager path above. This narrows the remaining gap to the outer M closure/aggregation invocation adapter or a thunk forced around that invocation, rather than Gate's own NativeFunction completion validation.
+- [x] Reconfirmed the Group state checkpoint in `runtime/table_group_lazy.go`: successful aggregation values are assigned to `pendingAggregationValue` and `hasPendingAggregationValue` before restoring the callback-completion scope and observing host cancellation.
+- [ ] Next investigation: locate the concrete `invokeMFunction` adapter and determine whether it routes a Closure through the ordinary invocation path or a thunk whose publication epoch is captured after Group opens its completion scope. Inspect the `each` closure construction and any callback wrapper introduced by table aggregation. Add a narrow regression at that adapter boundary before modifying production code.
+- [ ] Keep the nested TransformRows → TransformColumns cancellation replay case as a cross-operator regression; do not generalize completion permission to unrelated lazy thunks.
+- **Changes:** development-plan documentation only; no production or test source changed.
+- **Validation:** remote source inspection and branch verification. The equality-cache test pass above was supplied by the user. No Go command was run in this session; the available execution host has Go 1.23.2 and no local checkout, while the project requires Go 1.26. No formatting, compile, package/full test, race, vet, coverage, or benchmark result is claimed.
+- **Next action:** trace `invokeMFunction` and M `each` callback wrapper ownership, then reproduce the exact Group cancellation retry on Go 1.26.x before patching.
+
+---
+
 #### Continuation session — isolate thunk publication ownership during M callback cancellation (2026-12-28)
 
 - [x] Reconciled the fixed repository on `main`; session-start HEAD: `1e19c46c2dc68fa572d07fc9c1a1abf00f2269cf`. The only matching branch is `main`; no branch switch or source overwrite was performed.
