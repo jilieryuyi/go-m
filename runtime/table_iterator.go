@@ -7312,8 +7312,6 @@ type distinctTableIterator struct {
 	closeResultErr               error
 }
 
-func (it *distinctTableIterator) Next}
-
 func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	return it.next(context, false)
 }
@@ -7648,8 +7646,6 @@ type projectDistinctTableIterator struct {
 	closeResultErr             error
 	closedResultIgnoresContext bool
 }
-
-func (it *projectDistinctTableIterator) resetPending}
 
 func (it *projectDistinctTableIterator) resetPending() {
 	it.pendingRow = Value{}
