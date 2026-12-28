@@ -16788,3 +16788,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] **Validation pending:** run `go test ./runtime -run '^TestJoinGroupPipelinePreservesProbeAndCleanupErrors$' -count=1 -v`. Confirm the explicit Close reports the probe source Close error and does not invoke source Close a second time.
 - [ ] Keep P10-2327 retry and JoinDistinct cleanup regressions pending; once focused JoinGroup passes, run the runtime suite and then the full repository suite. Ignore CI.
 - **Progress:** deferred lazy-open ownership gap addressed in production code; no new test file; no test result is claimed.
+
+
+#### JoinGroup — preserve semantic owner across Filter+Project terminal Close (2026-12-28)
+
+- [x] **New evidence refining the deferred-open fix:** the failing reproduction is `GroupLocalStreaming -> SelectRowsLazy -> SelectColumnsLazy`, whose final fused wrapper is `filterProjectTableIterator`. On a permanent child Next error, `filterProjectTableIterator.finish` immediately calls `Close`, and that Close detaches `inner` before the outer public validator enters its own `finish`. Therefore, retaining the LocalGroup pointer only on `deferredTableIterator` is insufficient: the deferred node itself becomes unreachable through the fused wrapper before the outer validator can inspect it.
+- [x] **Production correction committed:** `filterProjectTableIterator.finish` now snapshots the semantic LocalGroup owner from its child before invoking Close. Transparent-chain and deferred-pipeline owner lookup consult that retained snapshot after the fused wrapper has detached its child. Commits: `0b3dcafb0617383868235bb02bc3e96ea9a916ee`, `a55cb6bfbc5b78c85bd14e1301b110cdecc78d6e`.
+- [ ] **Validation pending:** rerun `go test ./runtime -run '^TestJoinGroupPipelinePreservesProbeAndCleanupErrors$' -count=1 -v`. Expected: Next still exposes both read and Close causes; explicit and repeated Close expose the original probe Close error; source Close count remains exactly 1.
+- [ ] Keep P10-2327 retry and JoinDistinct cleanup regressions pending. Only after focused JoinGroup passes, run the runtime suite and then `go test ./... -json -timeout=300s`. Ignore CI.
+- **Progress:** identified the actual detach boundary in the exact fused wrapper and retained owner before detach; no new test file; no test result claimed.
