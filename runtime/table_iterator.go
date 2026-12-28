@@ -4938,7 +4938,7 @@ func (it *filterTableIterator) next(context *EvaluationContext, ownSource bool) 
 				// already accumulated final row before forwarding the diagnostic.
 				if closeErr := it.Close(); closeErr != nil {
 					if !ownSource {
-						return Value{}, false, joinCleanupOnlyError{err: closeErr}
+						return Value{}, false, closeErr
 					}
 					// The semantic owner will close this already-exhausted Filter
 					// at its own EOF boundary. Returning !ok without the error lets
@@ -5245,7 +5245,7 @@ func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource b
 				// owner (for example streaming LocalGroup) must publish its final
 				// accumulated row before retrieving the retained Close result.
 				if closeErr := it.Close(); closeErr != nil && !ownSource {
-					return Value{}, false, joinCleanupOnlyError{err: closeErr}
+					return Value{}, false, closeErr
 				}
 				return Value{}, false, nil
 			}
