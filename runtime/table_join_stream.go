@@ -521,6 +521,12 @@ func (it *streamJoinIterator) compareFallbackCandidate(right Value, context *Eva
 		// cursors and their retained reservations. Close before dropping the
 		// state; otherwise a successful comparison silently abandons those
 		// charges and Join.Close can no longer reach them.
+		// This call is a new candidate-level cleanup attempt. Equality.Next
+		// normally advances the nested iterators' one-shot Next-to-Close
+		// handoff, but a completed comparison with pending cleanup skips Next
+		// on retry and reaches Close directly. Clear that handoff here so the
+		// retained nested cursor can actually retry its Close operation.
+		clearValueEqualityStateCloseAttemptedFromNext(it.pendingEquality)
 		equalityCleanupErr := it.pendingEquality.Close()
 		if it.pendingEquality.hasPendingCleanup() {
 			if equalityCleanupErr == nil {
