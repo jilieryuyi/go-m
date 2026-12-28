@@ -1,3 +1,16 @@
+#### Continuation session — align callback-deferral regression tests with the pre-cancellation contract (2026-12-28)
+
+- [x] Reconciled the user-provided focused run: all four `Table.FromRecords` transient-cancellation/retry tests passed (`TestRecordsTableIteratorRetriesWrappedFieldCancellation`, nested type-validation cancellation, unpublished row-budget refund, and recovered transient EOF classification). This is user-supplied execution evidence, not a test run performed in this session.
+- [x] Re-read remote `main` and the preceding callback-deferral fix. Found an existing test, `TestInvocationContextDefersCancellationOnlyWithinCallbackCompletion`, that pre-canceled its host context before opening the deferral scope and then expected the scope to bypass cancellation. That expectation directly contradicted the newly-fixed contract and would make the existing regression suite fail.
+- [x] Reworked that test to open the callback-completion scope while the context is live, cancel inside the scope, verify nested invocation/depth admission remains permitted, and verify cancellation is restored after scope exit.
+- [x] Added `TestInvocationContextDoesNotCreateDeferralAfterPreCancellation` to explicitly assert that a pre-canceled host context cannot create a fresh deferral or bypass `context.Canceled`.
+- [ ] Next: run both callback-deferral tests plus the user's four passing Table.FromRecords tests on Go 1.26; then continue tracing the Group `Gate -> AfterGate` interruption. The current evaluator/native/closure paths are completion-aware on paper, but the exact first cancellation return in the Group path is not yet identified; do not broaden ordinary `Thunk.Force` semantics without a reproducer proving the precise thunk boundary.
+- **Changes:** `runtime/call_validation_test.go` only in this session; no production behavior changed. No assertions were weakened.
+- **Validation:** GitHub source inspection and file update only. No local Go tests, gofmt, compile, race, vet, fuzz, pinned-data, or benchmark commands were executed. The four passing tests above were supplied by the user. CI ignored.
+- **Test commit:** `9ba646eb826659a4986685950ef808605cb8a666`.
+
+---
+
 #### Continuation session — prevent pre-canceled callback scopes from bypassing invocation cancellation (2026-12-28)
 
 - [x] Reconciled the user-provided Runtime failure: `TestScopedDeferralDoesNotBypassPreInvocationCancellation` returned nil instead of `context.Canceled`; the Group regression still observes `Gate` but not `AfterGate`. The package-wide run also timed out at 60 seconds during Windows WAL manifest file synchronization; that timeout is distinct from the two assertion failures.
