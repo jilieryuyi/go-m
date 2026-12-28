@@ -493,16 +493,18 @@ func (emptyEqualityTableIterator) Next(*EvaluationContext) (Value, bool, error) 
 
 func (emptyEqualityTableIterator) Close() error { return nil }
 
-func TestValueEqualityTableOpenCleanupFailureDoesNotPoisonSuccessfulRetry(t *testing.T) {
+func TestValueEqualityTableOpenCleanupFailureRetainsTerminalDiagnosticAfterRecovery(t *testing.T) {
 	openFailure := errors.New("right equality table iterator open failed")
 	cleanupFailure := errors.New("left equality table iterator cleanup failed")
 	columns := []TableColumn{{Name: "id"}}
 
 	var leftOpens int
+	var leftIterator *retryableEqualityCloseIterator
 	left, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		leftOpens++
 		if leftOpens == 1 {
-			return &retryableEqualityCloseIterator{closeErr: cleanupFailure}, nil
+			leftIterator = &retryableEqualityCloseIterator{closeErr: cleanupFailure}
+			return leftIterator, nil
 		}
 		return &emptyEqualityTableIterator{}, nil
 	})
@@ -527,15 +529,34 @@ func TestValueEqualityTableOpenCleanupFailureDoesNotPoisonSuccessfulRetry(t *tes
 	if equal || !errors.Is(firstErr, openFailure) || !errors.Is(firstErr, cleanupFailure) {
 		t.Fatalf("first equality Next=(%t,%v), want both open and retryable cleanup failures", equal, firstErr)
 	}
-	if leftOpens != 1 || rightOpens != 1 {
-		t.Fatalf("first iterator opens=(%d,%d), want (1,1)", leftOpens, rightOpens)
+	if leftOpens != 1 || rightOpens != 1 || leftIterator == nil || !leftIterator.pending {
+		t.Fatalf("first attempt: opens=(%d,%d), iterator=%#v; want one open each and retained cleanup",
+			leftOpens, rightOpens, leftIterator)
 	}
 
+	// A failed peer factory makes this comparison terminal once the already
+	// opened cursor cannot be released. Recovery releases ownership, but must
+	// not silently restart the comparison or erase the diagnostic already
+	// returned to the caller.
 	equal, retryErr := state.Next(NewEvaluationContext())
-	if retryErr != nil || !equal {
-		t.Fatalf("equality retry=(%t,%v), want successful comparison after cleanup recovery", equal, retryErr)
+	if equal || !errors.Is(retryErr, openFailure) || !errors.Is(retryErr, cleanupFailure) {
+		t.Fatalf("equality cleanup retry=(%t,%v), want stable open and cleanup diagnostics", equal, retryErr)
 	}
-	if leftOpens != 2 || rightOpens != 2 {
-		t.Fatalf("retry iterator opens=(%d,%d), want (2,2)", leftOpens, rightOpens)
+	if leftIterator.calls != 2 || leftIterator.pending {
+		t.Fatalf("left cleanup state=(%d,%t), want recovered on second Close", leftIterator.calls, leftIterator.pending)
+	}
+	if leftOpens != 1 || rightOpens != 1 {
+		t.Fatalf("cleanup retry reopened factories=(%d,%d), want (1,1)", leftOpens, rightOpens)
+	}
+	if state.hasPendingCleanup() {
+		t.Fatal("recovered terminal cleanup retained equality-owned resources")
+	}
+
+	equal, repeatedErr := state.Next(NewEvaluationContext())
+	if equal || repeatedErr != retryErr {
+		t.Fatalf("repeated equality Next=(%t,%v), want stable diagnostic %v", equal, repeatedErr, retryErr)
+	}
+	if leftIterator.calls != 2 || leftOpens != 1 || rightOpens != 1 {
+		t.Fatalf("terminal replay changed work: close=%d opens=(%d,%d)", leftIterator.calls, leftOpens, rightOpens)
 	}
 }
