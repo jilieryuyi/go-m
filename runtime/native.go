@@ -411,7 +411,7 @@ func (f *NativeFunction) validateArguments(arguments []Value, supplied []bool, c
 				}
 				continue
 			}
-			matches, err := valueMatchesType(value, *parameterType, context)
+			matches, err := valueMatchesNativeArgumentType(value, *parameterType, context)
 			if err != nil {
 				return err
 			}
