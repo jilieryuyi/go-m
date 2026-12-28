@@ -1682,11 +1682,10 @@ func (it *localGroupStreamingIterator) Close() error {
 		it.completedChildCloseErr, priorCompletedChildDiagnostic,
 	)
 	completedPriorChildRetryDiagnostic = priorCompletedChildDiagnostic
-	// Snapshot the stable terminal cause before child Close can detach the
-	// nested chain. This is independent of the retryable refund handoff and
-	// must survive even when the first Close was triggered from Next.
+	// Snapshot the stable operation cause before child Close can detach the
+	// nested chain. It is used only to subtract an already-published Next
+	// failure from cleanup results; it must never enter completed Close history.
 	stableChildTerminalErr := tableIteratorStableTerminalError(it.inner)
-	it.completedChildCloseErr = appendTableIteratorCloseError(it.completedChildCloseErr, stableChildTerminalErr)
 	childOwnsRetryHistoryAtClose := false
 	switch it.inner.(type) {
 	case *groupLazyIterator, *validatingTableIterator:
@@ -1979,7 +1978,6 @@ func (it *localGroupStreamingIterator) Close() error {
 			// CloseError can be the LocalGroup terminalErr while still being
 			// an independent cleanup diagnostic that outer owners must retain.
 			stableChildTerminalErr := tableIteratorStableTerminalError(it.inner)
-			it.completedChildCloseErr = appendTableIteratorCloseError(it.completedChildCloseErr, stableChildTerminalErr)
 			// Direct leaves do not expose the optional stable-terminal channel.
 			// When their Close result repeats the exact non-cleanup Next error,
 			// subtract that known operation cause from the Close attempt without
@@ -2056,11 +2054,9 @@ func (it *localGroupStreamingIterator) Close() error {
 
 				}
 				it.closeErr = removeTableIteratorRetryAttemptCause(it.closeErr, priorPendingAttemptDiagnostic)
-				// A completed child's stable terminal diagnostic is independent
-				// of the reservation refund being retried by this owner. The child
-				// may detach its source during Close and expose no completed-history
-				// channel for that terminal cause; capture the pre-Close snapshot.
-				it.closeErr = appendTableIteratorCloseError(it.closeErr, stableChildTerminalErr)
+				// Stable terminal operation errors remain in terminalErr and have
+				// already crossed the Next boundary. Only completed child Close
+				// history belongs in this cleanup channel.
 				it.closeErr = appendTableIteratorCloseError(it.closeErr, completedChildDiagnostic)
 				it.inner = nil
 				it.descendantNextCloseHandoffPublished = false
