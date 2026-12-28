@@ -1957,3 +1957,11 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - Updated `filterThenProjectDistinctTableIterator.fail` to carry LocalGroup's independently completed child/equality Close diagnostics through the fused pending-close handoff discovered behind deferred wrappers. It deliberately does not copy the joined LocalGroup terminal aggregate, which contains the source-read failure already published by Next.
 - Effective production correction (targeted `filterThenProjectDistinctTableIterator.fail`): `00a22a5d4330ffe9935a5ae421808e2ba5cd651b`.
 - Focused and full local tests still need execution; no pass is claimed. CI results ignored. P10-2327 remains behaviorally unaccepted pending the exact 1/2 source-call and explicit Close retry assertions.
+
+
+## 2026-12-28 — vet command targeted module root instead of packages
+
+- User-reported `go vet` exited with `no Go files in D:\\github\\go-m`. This is expected when vet is invoked without a package pattern in a module root that contains no Go source files; it does not indicate a code vet finding.
+- Correct command from PowerShell: `Set-Location D:\\github\\go-m; go vet ./...`. Equivalent: `go -C D:\\github\\go-m vet ./...`.
+- `docs/DEVELOPMENT_RULES.md` already documents this Windows-specific invocation.
+- No local vet, tests, race, coverage, or benchmark were run in this environment. CI results ignored.
