@@ -1,3 +1,7 @@
+# 2026-12-28 — transient iterator diagnostics scoped to consumer attempts
+
+A healthy retry now clears a stale transient child-Next diagnostic left behind when an intervening canceled call was rejected before the child could run. This is a narrow lifecycle correctness repair in the lazy Table runtime; it does not change the whole-project estimate (43–53%, central 48%, low confidence, as recorded in the latest capability inventory). The nested Expand/SelectRows regression still needs local execution. The user's bare `go vet` command targeted the root directory, which has no Go package; the correct repository-wide command is `go vet ./...`. Commit: `1ab070bf313c398c0f0efc274467ea714299a685`.
+
 # 2026-12-28 — P10-3971: recovered transient child errors must not poison EOF
 
 The 338-failure report's latest three tests converge on one Validator state bug: after a child Next returned a transient error and a later Next succeeded, lastInnerNextErr remained populated. EOF finalization then promoted that stale attempt error into the permanent terminal channel. validatingTableIterator.next now clears the immediate child-error snapshot after every successful child advance (row or EOF), while retaining it during the original failing call for precise terminal diagnostics.
