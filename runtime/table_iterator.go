@@ -1573,7 +1573,14 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 			// terminalErr is already the operation-only cause captured by
 			// finish; use that durable snapshot rather than reclassifying it
 			// as completed Close history.
-			if stableOperationErr == nil {
+			if stableOperationErr == nil &&
+				(it.inner != nil || it.semanticLocalGroupAtTerminal != nil) {
+				// terminalErr is an operation-only fallback only while there is
+				// an attached child (or a retained semantic owner) whose stable
+				// terminal channel could have been captured by finish. With no
+				// owner at all, a directly published EOF Close diagnostic has no
+				// independent operation provenance and must remain completed
+				// Close history instead of being subtracted from itself.
 				stableOperationErr = it.terminalErr
 			}
 			completedTerminalErr := removeTableIteratorCloseCause(it.terminalErr, stableOperationErr)
