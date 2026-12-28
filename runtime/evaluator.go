@@ -1063,14 +1063,10 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					if pair.leftTableIterator != nil {
 						return false, closeErr
 					}
-					if state.cleanupErr != nil {
-						// Cleanup completed on this retry, but the earlier Close
-						// failure is still a terminal comparison diagnostic. Do not
-						// reopen either table and silently turn it into success.
-						state.terminalErr = appendTableIteratorCloseError(state.terminalErr, state.cleanupErr)
-						state.finish(false)
-						return false, state.terminalErr
-					}
+					// A completed Close diagnostic is historical comparison state,
+					// not a reason to abandon a transient iterator-factory failure.
+					// Reopen both cursors to finish the comparison; finish(false)
+					// still publishes the retained diagnostic and rejects equality.
 				}
 				leftIterator, err := leftTable.Iterate()
 				if err != nil {
