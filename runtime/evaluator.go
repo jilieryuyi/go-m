@@ -731,6 +731,9 @@ func (state *valueEqualityState) finish(equal bool) {
 type valueEqualityState struct {
 	pending                  []valueEqualityPair
 	cleanupErr               error
+	// pendingEOFCleanupErr retains a non-transient diagnostic from an EOF
+	// Close attempt until the same cursor ownership boundary completes.
+	pendingEOFCleanupErr     error
 	pendingReservation       *retainedByteReservation
 	commitListCallbackResult bool
 	// Join fallback treats one candidate comparison as a retry boundary. A
@@ -1235,11 +1238,33 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				continue
 			}
 			if pair.leftTableDone && pair.rightTableDone {
-				if closeErr := closeValueEqualityPairTableIterators(pair, &state.cleanupErr); closeErr != nil {
-					// A retryable EOF Close failure is attempt-local. Keep the
-					// completed read checkpoint and owned iterator attached; the
-					// next Next call retries this exact cleanup boundary.
-					return false, closeErr
+				closeErr := closeValueEqualityPairTableIterators(pair, &state.cleanupErr)
+				if closeErr != nil {
+					// Keep a non-transient EOF Close diagnostic while its owner
+					// remains attached. Unlike cancellation, this diagnostic is
+					// part of the comparison result even if one cleanup retry
+					// releases the resource successfully.
+					if !isTransientEvaluationError(closeErr) {
+						state.pendingEOFCleanupErr = appendTableIteratorCloseError(
+							state.pendingEOFCleanupErr, closeErr,
+						)
+					}
+					// Ordinary equality owns this EOF boundary and makes one
+					// immediate cleanup retry. Join fallback deliberately defers
+					// the retry to its next candidate call.
+					if state.deferTableEOFCleanupRetry || isTransientEvaluationError(closeErr) {
+						return false, closeErr
+					}
+					closeErr = closeValueEqualityPairTableIterators(pair, &state.cleanupErr)
+					if closeErr != nil {
+						return false, closeErr
+					}
+				}
+				if state.pendingEOFCleanupErr != nil {
+					state.cleanupErr = appendTableIteratorCloseError(
+						state.cleanupErr, state.pendingEOFCleanupErr,
+					)
+					state.pendingEOFCleanupErr = nil
 				}
 				mismatch := pair.tableLengthMismatch
 				if err := state.popPending(); err != nil {
