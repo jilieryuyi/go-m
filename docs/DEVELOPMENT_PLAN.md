@@ -17275,3 +17275,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] Rerun from the repository root (the directory containing `go.mod`): `go vet ./...`. In PowerShell, verify first with `Get-Location; Get-ChildItem go.mod`; in cmd, use `cd` to the actual module root and `dir go.mod`. If the repository is nested, change into that nested directory rather than the parent workspace folder.
 - [ ] Before acceptance, also report `git branch --show-current`, `git rev-parse HEAD`, and `git rev-parse origin/main`. The last supplied synchronization stopped at `7052973dd`; latest remote main at the start of this session was `803c2f9d323d156610cf85a1cf4bb06d59ea3d81`. Fetch/fast-forward that source before using test or vet output to evaluate the fixes.
 - **Validation:** user-provided `go vet` invocation failed because no Go files were present in its current directory. No local vet or Go tests were executed in this session. No source changes made; no vet pass claimed. GitHub CI remains excluded.
+
+
+#### Continuation session — `go vet /` resolved against Git installation directory (2026-12-28)
+
+- [x] Classified the latest user-provided failure: `go vet /` ran with effective working directory `C:\\Program Files\\Git` and reported `no Go files`. The slash target did not select the repository; the Go tool was invoked from the Git installation directory. This is still an invalid vet invocation, not a source diagnostic.
+- [x] Verified the repository root contains `go.mod` on remote main (`module github.com/jilieryuyi/go-m`, Go 1.22). The vet target should be `./...` from the local directory containing that file.
+- [ ] Require an explicit working-directory step in the runner: `Set-Location 'D:\\github\\go-m'` (or the actual clone path), then `Get-Location; Test-Path .\\go.mod; git rev-parse --show-toplevel; go vet ./...`. Stop if `Test-Path .\\go.mod` is false; locate the clone first rather than using `/` or relying on the runner's inherited cwd.
+- [ ] Capture `git branch --show-current`, `git rev-parse HEAD`, and `git rev-parse origin/main`; the last supplied pull only reached `7052973dd`. Latest remote main at this session start is `2c8910993e1ae0d6b602bc2427d2235156e616d9`. Fetch and fast-forward before source acceptance.
+- **Validation:** latest user-supplied vet command failed due to wrong effective working directory/target. No local vet or Go tests executed here; no pass claimed. No source patch justified. Coverage, race, and benchmarks remain pending; GitHub CI excluded.
