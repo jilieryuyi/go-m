@@ -1553,7 +1553,15 @@ func (e *Evaluator) evaluateInvocationWithFunction(expression *ast.InvokeExpr, e
 		}
 		arguments := make([]Value, len(argumentThunks))
 		for index, thunk := range argumentThunks {
-			arguments[index], err = thunk.Force(context)
+			// Eager native arguments are part of the invocation that owns their
+			// evaluation. Inside a callback-completion scope, let that argument
+			// thunk publish a result if the native call it evaluates cancels the
+			// host context after the argument's work has already begun.
+			if context.postCancellationDeferred() {
+				arguments[index], err = thunk.ForceWithCallbackCompletion(context)
+			} else {
+				arguments[index], err = thunk.Force(context)
+			}
 			if err != nil {
 				return Value{}, err
 			}
