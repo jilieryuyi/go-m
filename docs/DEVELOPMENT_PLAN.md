@@ -1,3 +1,27 @@
+#### Continuation session — missing GOCACHE export archives persist after cache-cleaning guidance (2026-12-28)
+
+- [x] Reconciled remote state: fixed repository `jilieryuyi/go-m`, branch `main`; HEAD before this note: `5fcc2a14adcb84fa143a6953d3d7715b18cca496` (`docs: track missing Go build cache archives`). Only `main` is listed.
+- [x] Classified the latest user-supplied `go test ./... -p 1 -count=1 -timeout=300s` result. It still fails during `vet.exe` imports of standard-library packages, with missing export archives under `D:\\gocache\\<prefix>\\<hash>-d`. The same missing `fmt` and `io` archives then cascade into project packages such as `automation`, `cmd/go-m-native-host`, `lexer`, `parser`, and `ast`. These are toolchain/cache import failures, not evidence that those project packages have source errors.
+- [x] Observed that this is a recurrence of the previously documented cache failure after the earlier recommendation to run `go clean -cache`; the new log does not prove whether the clean actually ran in the same environment or whether another process/security product is removing artifacts afterward. It does show that simply rerunning the suite with `-p 1` has not made the cache usable.
+- [ ] Next diagnostic should isolate the cache path rather than repeatedly reuse `D:\\gocache`. In the same PowerShell session, stop all Go processes and run:
+  ```powershell
+  go version
+  go env GOROOT GOTOOLDIR GOCACHE GOTOOLCHAIN GOOS GOARCH
+  where.exe go
+  $env:GOCACHE = Join-Path $env:LOCALAPPDATA "go-build-go-m-isolated"
+  New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null
+  go env GOCACHE
+  go list ./...
+  ```
+  If package listing succeeds, run `go test ./... -p 1 -count=1 -timeout=300s`. If files again disappear from the isolated cache during the same run, investigate endpoint antivirus/Defender quarantine, disk errors/free space, permissions, and background cache-cleaner processes. If it succeeds, the old `D:\\gocache` path or its external management is implicated.
+- [ ] Compare `go version` with the repository's declared Go 1.22 module baseline and checked-in workflow (`actions/setup-go@v5`, `go-version: '1.22.x'`). If local Go is not 1.22.x, reproduce with a clean official 1.22.x Windows installation and a fresh isolated cache before interpreting test outcomes. Do not mix a different Go executable with an unrelated GOROOT.
+- [ ] Once the toolchain/cache is stable, run the actual quality gates in order: `go list ./...`, `go test ./... -p 1 -count=1 -timeout=300s`, `go vet ./...`, then `go test -race ./runtime -count=1 -timeout=300s`; resume the tracked Runtime correctness regressions only after these commands can load packages.
+- **Validation:** current errors are user-supplied. No local command was run in this session; no tests, vet, race, build, formatting, coverage, or benchmark pass is claimed. The supplied output is truncated, so no assertion is made about omitted packages or test cases. GitHub CI ignored.
+- **Code changes:** no production or test source changed. The failure remains at standard-library export-data loading; editing project code would be speculative. This plan entry adds an isolated-cache experiment and explicit toolchain-version comparison.
+- **Next action:** test with a fresh per-user isolated `GOCACHE` and capture `go version`/environment output alongside the result.
+
+---
+
 #### Continuation session — Go test/vet cannot read missing standard-library export archives from GOCACHE (2026-12-28)
 
 - [x] Reconciled remote state before continuing: repository `jilieryuyi/go-m`, branch `main`; HEAD before this note: `247130e46984606dfbdf539b9c0c3ae915d6ba25` (`docs: track incomplete local Go toolchain`). Confirmed `go.mod` uses Go 1.22 and `.github/workflows/go.yml` provisions Go `1.22.x`.
