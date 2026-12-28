@@ -2072,6 +2072,10 @@ type validatingTableIterator struct {
 	// semanticLocalGroupAtNext snapshots the semantic owner before a fused child
 	// can detach its transparent chain while unwinding a terminal Next failure.
 	semanticLocalGroupAtNext *localGroupStreamingIterator
+	// semanticLocalGroupAtTerminal preserves the owner discovered before a
+	// child Next that terminalized and detached its own iterator chain. Parent
+	// transparent wrappers may need that owner after this validator finishes.
+	semanticLocalGroupAtTerminal *localGroupStreamingIterator
 	columns          []TableColumn
 	columnIndexes    map[string]int
 	indexReservation *retainedByteReservation
@@ -2229,6 +2233,9 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 	// one-shot descendant marker.
 	semanticLocalGroupAtFinish := it.semanticLocalGroupAtNext
 	it.semanticLocalGroupAtNext = nil
+	if semanticLocalGroupAtFinish != nil {
+		it.semanticLocalGroupAtTerminal = semanticLocalGroupAtFinish
+	}
 	if semanticLocalGroupAtFinish == nil {
 		semanticLocalGroupAtFinish = tableIteratorLocalGroupFromTransparentChain(it.inner)
 	}
@@ -4060,6 +4067,9 @@ func tableIteratorLocalGroupFromTransparentChain(iterator TableRowIterator) *loc
 			}
 			iterator = child.inner
 		case *validatingTableIterator:
+			if child.semanticLocalGroupAtTerminal != nil {
+				return child.semanticLocalGroupAtTerminal
+			}
 			iterator = child.inner
 		case *filterThenProjectDistinctTableIterator:
 			iterator = child.inner
