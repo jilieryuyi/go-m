@@ -7886,9 +7886,9 @@ func (it *projectDistinctTableIterator) Close() error {
 		it.distinct.resourceReservation == nil && len(it.distinct.callbackArgumentReservations) == 0 {
 		it.distinct.inner = nil
 	}
-	// Explicit Close reports cleanup diagnostics only. The operation error
-	// was already returned by Next; closed Next calls reconstruct the complete
-	// terminal snapshot from terminalErr and these cleanup fields.
+	// Explicit Close reports cleanup diagnostics when cleanup failed. If cleanup
+	// succeeded, preserve the historical terminal-error handoff. Closed Next
+	// calls always reconstruct the complete terminal snapshot.
 	closeResult := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
 	if closeResult == nil {
 		closeResult = it.terminalErr
@@ -8071,8 +8071,8 @@ func (it *distinctTableIterator) Close() error {
 	// pointer only as a diagnostic/ownership handle. A non-nil child pointer
 	// does not by itself mean cleanup is pending: consult the child's explicit
 	// cleanup-state contract before deciding whether another Close can do work.
-	// Once every owner is settled, replay the cached cleanup-only Close result;
-	// the operation-plus-cleanup aggregate remains reserved for Next replay.
+	// Once every owner is settled, replay cleanup diagnostics when present;
+	// otherwise preserve the historical terminal-error Close handoff.
 	if it.closed &&
 		!it.pendingSourceRowOwned && !it.publishedRowOwned &&
 		it.resourceReservation == nil && it.pendingEquality == nil &&
