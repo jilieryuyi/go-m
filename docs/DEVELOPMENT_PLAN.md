@@ -16831,3 +16831,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] **Focused acceptance pending:** rerun go test ./runtime -run '^TestJoinGroupPipelinePreservesProbeAndCleanupErrors$' -count=1 -v. Require explicit and repeated Close to return the probe Close error, with probe Next=1 / Close=1 and retained bytes=0.
 - [ ] If focused acceptance passes, run the adjacent JoinGroup/StreamJoin/FillUp cleanup regressions, then go test ./runtime -count=1 and go test ./... -json -timeout=300s. Ignore CI.
 - **Progress:** detach-boundary diagnosis 1/1; production snapshot/forwarding fix committed 1/1; local Go validation 0/1. P10 JoinGroup remains **in progress**; no test pass is claimed. Tests remain in the existing runtime test file.
+
+#### JoinGroup — retain pending probe Close diagnostic before Filter+Project detachment (2026-12-28)
+
+- [x] **Acceptance feedback:** the first snapshot-only change did not alter the focused test: root terminal still contained the read+Close aggregate, while root closeErr/pending/completed and child diagnostics remained nil. Therefore the missing cause was not exposed by the completed-only diagnostic accessor at the Filter+Project boundary.
+- [x] **Refined diagnosis:** LocalGroup/Join can retain the concrete Probe Close failure in its live pending diagnostic channels while a cleanup owner is still attached. `tableIteratorCompletedCloseDiagnostic` deliberately excludes some live retry handoffs, so snapshotting only that accessor before detach is insufficient.
+- [x] **Production correction committed on main:** `filterProjectTableIterator.finish` now snapshots the normalized union of completed and pending LocalGroup Close diagnostics before calling Close/detaching. This preserves concrete leaf Close history already published by terminal Next, while using the existing close-error normalizer to avoid duplicating overlap. Commit: 5e59552dc57a4b5542a23848a198a5c96d315dc3.
+- [ ] **Focused acceptance pending:** rerun `go test ./runtime -run '^TestJoinGroupPipelinePreservesProbeAndCleanupErrors$' -count=1 -v`. Require explicit Close and repeated Close to return the probe Close error, with Probe Next=1 / Close=1 and retained bytes=0.
+- [ ] If focused acceptance passes, run adjacent JoinGroup/StreamJoin/FillUp cleanup regressions, then `go test ./runtime -count=1` and `go test ./... -json -timeout=300s`. Ignore CI.
+- **Progress:** root-cause refinement 1/1; second production correction committed 1/1; local Go validation 0/1. P10 JoinGroup remains **in progress**. Existing test file retained; no new test file added.
