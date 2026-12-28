@@ -617,6 +617,14 @@ func (c *EvaluationContext) deferPostCancellationForCallback() func() {
 		return func() {}
 	}
 	c.mu.Lock()
+	// A completion scope may defer cancellation only when it starts before
+	// cancellation, or when it is nested inside an already-active scope.
+	// Otherwise a pre-canceled invocation could create its own exemption and
+	// bypass the ordinary entry check.
+	if c.postCancellationDeferrals == 0 && c.HostContext().Err() != nil {
+		c.mu.Unlock()
+		return func() {}
+	}
 	c.postCancellationDeferrals++
 	c.postCancellationEpoch++
 	c.mu.Unlock()
