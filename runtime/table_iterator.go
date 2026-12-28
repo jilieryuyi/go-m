@@ -2230,6 +2230,9 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 	semanticLocalGroupAtFinish := it.semanticLocalGroupAtNext
 	it.semanticLocalGroupAtNext = nil
 	if semanticLocalGroupAtFinish == nil {
+		semanticLocalGroupAtFinish = tableIteratorLocalGroupFromTransparentChain(it.inner)
+	}
+	if semanticLocalGroupAtFinish == nil {
 		semanticLocalGroupAtFinish, _ = tableIteratorLocalGroupFromDeferredPipeline(it.inner)
 	}
 	completedCloseAtFinish := tableIteratorCompletedCloseDiagnostic(it.inner)
@@ -2335,6 +2338,9 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		// channel before any child Close can detach the semantic owner.
 		localGroupHandoffAtFinish := hasLocalGroupNextCloseHandoff(it.inner)
 		semanticLocalGroup := semanticLocalGroupAtFinish
+		if semanticLocalGroup == nil {
+			semanticLocalGroup = tableIteratorLocalGroupFromTransparentChain(it.inner)
+		}
 		if semanticLocalGroup == nil {
 			semanticLocalGroup, _ = tableIteratorLocalGroupFromDeferredPipeline(it.inner)
 		}
@@ -2986,7 +2992,10 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 		var ok bool
 		var err error
 		childType := fmt.Sprintf("%T", it.inner)
-		it.semanticLocalGroupAtNext, _ = tableIteratorLocalGroupFromDeferredPipeline(it.inner)
+		it.semanticLocalGroupAtNext = tableIteratorLocalGroupFromTransparentChain(it.inner)
+		if it.semanticLocalGroupAtNext == nil {
+			it.semanticLocalGroupAtNext, _ = tableIteratorLocalGroupFromDeferredPipeline(it.inner)
+		}
 		if deferEOF {
 			row, ok, err = invokeTableIteratorNextDeferredEOF(it.inner, context)
 		} else if owned {
