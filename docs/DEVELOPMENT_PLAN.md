@@ -1,3 +1,17 @@
+#### Continuation session — audit Distinct transient/terminal ownership handoffs and pre-cancel deferral guard (2026-12-28)
+
+- [x] Rechecked remote `main`, recent commits, and the plan. Session starting HEAD is `c2e613216aa42b4ba8e750197143094bccb45257`; branch remains `main`.
+- [x] Reviewed the adjacent Distinct regressions: terminal close stability, terminal comparer error handoff, transient comparer retry before a failing source Close, and transient comparer retry across EvaluationContext owners. The tests separately cover EOF cleanup, terminal cleanup, transient retry, context transfer, callback charge retention, and exactly-once source Close.
+- [x] Re-read `distinctTableIterator.next/finish/Close/releaseState/reserveResource` and the Project+Distinct fused wrapper. Retained hash/fallback bytes are transferred before retry work; callback tuple charges remain on their invocation contexts; terminal failure clears index state while preserving independent cleanup owners; a failed refund retains its token for a later Close; fused cleanup retains a source alias only while nested equality cleanup remains pending. No concrete ownership defect was established by this static review.
+- [x] Revisited the previously reported pre-invocation cancellation regression. Current `deferPostCancellationForCallback` refuses to create an outermost deferral if the host context is already canceled, while allowing nested completion scopes inside an existing scope. The current regression asserts the callback is not invoked. Static source/test review only; no test execution here.
+- [ ] The Group nested-expression failure still lacks a demonstrated first rejecting boundary. The next useful evidence is the first non-nil error and deferral/epoch state at Gate callback return, argument-thunk return/publication, AfterGate invocation entry, closure body return, and Group cache insertion.
+- [ ] Focused adjacent Distinct tests, Group retry, the pre-cancel regression, full Runtime tests, race, vet, coverage, and benchmarks were not run in this environment.
+- **Changes:** no production or test code changed; this session was a source/test contract audit. The plan records the additional review without claiming a behavioral fix.
+- **Validation:** remote `main` and source/test files reviewed. The user-reported `TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner` remains a pass. The assistant environment still has no repository checkout and Go 1.23.2, while the project requires Go 1.26; no local Go command was run. GitHub CI ignored.
+- **Next action:** prioritize the unresolved Group cancellation reproducer on the Go 1.26 checkout with first-error instrumentation; then run the adjacent Distinct transient/terminal cleanup tests and the pre-cancel deferral regression as a focused batch. Do not change cancellation semantics speculatively.
+
+---
+
 #### Continuation session — record Distinct terminal cleanup regression pass; resume Group investigation (2026-12-28)
 
 - [x] Rechecked remote `main`, recent commits, and the current plan. Session starting HEAD is `8f15e9bd65e234ddc8f58c5c94f737f1d7d75dcb`; the only listed branch is `main`. No newer source commit appeared.
