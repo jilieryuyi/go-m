@@ -1,3 +1,13 @@
+#### P10-2410 — report verified WAL quarantine candidates across post-verification failures (2026-12-28)
+
+- [x] **User-provided regression:** `TestWALRetentionRecoveryAfterRemovalPreservesSubstitutedDirectoryV1` reported `found=false` when the candidate's contents had already been verified but a directory substitution raced with the quarantine operation.
+- [x] **Root cause:** the recovery result's `found` flag was set only after `quarantineAndRemoveVerifiedWALSegmentV1` returned successfully. A verified candidate could therefore be reported as absent when the subsequent move/sync/unlink step failed, even though the error correctly preserved the replacement path and stranded inode for recovery.
+- [x] **Correction:** set `found=true` immediately after the candidate passes regular-file, identity, and immutable size/SHA-256 verification, before beginning the fallible quarantine/removal operation. Corrupt, ambiguous, or identity-mismatched candidates remain unreported as verified.
+- [ ] **Validation pending:** the supplied full-suite run failed this regression on the previous HEAD. No local Go toolchain/checkout is available in this GitHub-only editing session; run `go test ./runtime -run '^TestWALRetentionRecoveryAfterRemovalPreservesSubstitutedDirectoryV1$' -count=1 -v`, then the adjacent WAL recovery tests. Do not infer a pass from this source change. CI is excluded.
+- **Progress:** narrow production correction committed; exact-HEAD local acceptance pending.
+
+---
+
 #### P10-2361 — preserve cleanup-state probe errors through validators (2026-12-28)
 
 - [x] Root cause identified from the Join → Distinct → LocalGroup ownership chain: `validatingTableIterator.tableIteratorCleanupPending` called `tableIteratorCleanupPendingSafely` on its child, observed both `pending` and `childStateErr`, but returned only the boolean. A descendant probe panic therefore became an ordinary pending state at the validator boundary and was omitted from the public Close diagnostic.

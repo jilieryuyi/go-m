@@ -321,10 +321,7 @@ func recoverQuarantinedWALRetentionSegmentWithExpectedInfoV1(
 		if uint64(len(data)) != segment.ByteSize || sha256.Sum256(data) != segment.SHA256 {
 			return found, fmt.Errorf("quarantined WAL segment %q does not match immutable size and SHA-256", segment.ID)
 		}
-		removed, err := quarantineAndRemoveVerifiedWALSegmentV1(path, segment, info, renameFile, removeFile, syncDirectory, removeDirectory...)
-		if err != nil { return found, fmt.Errorf("finish quarantined WAL segment %q: %w", segment.ID, err) }
-		if removed {
-			found = true
+		// The candidate has passed identity and content verification. Report it as\n		// found even if the subsequent quarantine/unlink operation fails: callers\n		// need to distinguish a verified stranded segment from no candidate.\n		found = true\n\t\tremoved, err := quarantineAndRemoveVerifiedWALSegmentV1(path, segment, info, renameFile, removeFile, syncDirectory, removeDirectory...)\n\t\tif err != nil { return found, fmt.Errorf("finish quarantined WAL segment %q: %w", segment.ID, err) }\n\t\tif removed {
 			// A quarantine directory can contain more than one selected
 			// segment after a crash or a grouped recovery attempt. Retire it
 			// only after the current entry is gone and the directory is empty;
