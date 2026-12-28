@@ -27,6 +27,32 @@ func validatedArgumentThunk(
 	validate func(Value) error,
 	reject argumentValidationError,
 ) *Thunk {
+	return validatedArgumentThunkWithMatcher(source, expected, validate, reject, valueMatchesType)
+}
+
+// validatedNativeArgumentThunk uses the native-argument admission policy at
+// both validation boundaries: eager argument binding and the later lazy force.
+// Without this shared matcher, a lazy native call can pass initial admission
+// and then replay a table pipeline when its validated thunk rechecks the
+// complete table value after cancellation.
+func validatedNativeArgumentThunk(
+	source *Thunk,
+	expected *semantic.Type,
+	validate func(Value) error,
+	reject argumentValidationError,
+) *Thunk {
+	return validatedArgumentThunkWithMatcher(source, expected, validate, reject, valueMatchesNativeArgumentType)
+}
+
+type argumentTypeMatcher func(Value, semantic.Type, *EvaluationContext) (bool, error)
+
+func validatedArgumentThunkWithMatcher(
+	source *Thunk,
+	expected *semantic.Type,
+	validate func(Value) error,
+	reject argumentValidationError,
+	match argumentTypeMatcher,
+) *Thunk {
 	return NewThunk(func(context *EvaluationContext) (Value, error) {
 		value, err := source.Force(context)
 		if err != nil {
@@ -38,7 +64,7 @@ func validatedArgumentThunk(
 			}
 		}
 		if expected != nil {
-			matches, err := valueMatchesType(value, *expected, context)
+			matches, err := match(value, *expected, context)
 			if err != nil {
 				return Value{}, err
 			}
