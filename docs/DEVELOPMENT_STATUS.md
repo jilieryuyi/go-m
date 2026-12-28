@@ -1,3 +1,7 @@
+## 2026-12-28 — wrapped cancellation in validator retry regression
+
+Extended the validator retry regression to run both direct `context.Canceled` and wrapped `fmt.Errorf("%w")` cancellation through the same sequence: transient source failure, intervening pre-canceled consumer without source advancement, healthy row retry, clean EOF, and one source Close. This matches the documented `isTransientTableIteratorError` contract. No production change. Local gofmt/tests/race/vet/fuzz/pinned-data validation remains outstanding; exact-HEAD status is unverified. Overall estimate unchanged at 43–53% (central 48%, low confidence). CI ignored.
+
 ## 2026-12-28 — intervening canceled consumer regression coverage
 
 Audited the validator stale-transient-error fix and found its test did not exercise the exact intervening pre-canceled Next described by the production comment. Extended `TestValidatingIteratorDoesNotPromoteRecoveredTransientNextErrorAtEOF` to place a canceled EvaluationContext between the transient child failure and healthy retry, asserting the canceled attempt does not advance the source and the later retry reaches clean EOF. No production source change. Local gofmt/tests/race/vet remain unrun in this GitHub-only session; validate the exact updated HEAD. Overall estimate unchanged at 43–53% (central 48%, low confidence). CI ignored.

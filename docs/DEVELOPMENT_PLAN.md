@@ -1,3 +1,16 @@
+#### Continuation session — cover wrapped transient cancellation in validator retry regression (2026-12-28)
+
+- [x] Rechecked remote `main` at `0dfe16ee1cb30d573003a2c369fdf220cd8cf6b9` and audited `isTransientTableIteratorError`: it explicitly promises to recognize `context.Canceled` through `fmt.Errorf("%w")` wrappers.
+- [x] Expanded `TestValidatingIteratorDoesNotPromoteRecoveredTransientNextErrorAtEOF` into direct-cancellation and wrapped-cancellation subtests. Both exercise a transient child failure, an intervening pre-canceled consumer rejected before child advancement, a healthy retry, clean EOF, and exactly one source Close. This verifies the stale diagnostic reset for both error shapes without changing production semantics.
+- [ ] Next: run `gofmt -w runtime/table_iterator_test.go`, the focused test, `go test ./runtime -count=1`, `go test -count=1 ./...`, `go test -race -count=1 ./...`, and `go vet ./...` on the exact resulting HEAD. Also complete maintained fuzz and pinned-data gates from `docs/QUALITY_GATES.md`. Do not mark verified without actual results.
+- **Changes:** strengthened one existing regression test; no production source change. Updated the development plan, status, and progress logs.
+- **Validation:** source/test and mandatory quality-gate instructions inspected via GitHub. No local Go command or formatting tool was executed. The test remains unverified until run on exact HEAD. CI ignored.
+- **Overall progress:** unchanged at 43–53% (central 48%, low confidence); this increases cancellation error-shape coverage, not feature completion.
+- **Remote baseline before this batch:** `0dfe16ee1cb30d573003a2c369fdf220cd8cf6b9`.
+- **Local checkout:** still unknown after the user's earlier timed-out pull; inspect `git status --short` and `git rev-parse HEAD` before fetching or merging.
+
+---
+
 #### Continuation session — cover an intervening canceled consumer in iterator retry regression (2026-12-28)
 
 - [x] Reconciled the supplied pull log: it fetched `eb13adcba` from `bd1d6a571` and began fast-forwarding, but the 50-second timeout leaves the local checkout's final HEAD unknown. GitHub remote `main` was independently checked at `9ea41b7ff490ad4e130b2971701bd700a4446c58`; this includes the `eb13adc` ancestry and later docs-only updates.

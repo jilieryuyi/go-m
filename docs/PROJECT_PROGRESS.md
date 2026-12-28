@@ -1,3 +1,7 @@
+# 2026-12-28 — wrapped cancellation retry coverage
+
+The existing transient iterator retry regression now covers both direct and wrapped cancellation, including an intervening canceled consumer and successful EOF cleanup. This tightens an error-classification boundary but does not complete a new capability or change the project estimate (43–53%, central 48%, low confidence). Local Go validation remains pending.
+
 # 2026-12-28 — strengthen iterator retry regression boundary
 
 The validator retry regression now includes the precise sequence that the production fix is intended to protect: transient child Next failure, intervening caller-canceled Next rejected before child advancement, healthy retry, then clean EOF. This closes a test-coverage gap but does not complete a new capability or change the whole-project estimate (43–53%, central 48%, low confidence). Local Go validation remains pending; no tests, gofmt, race, or vet were run in this session.

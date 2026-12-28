@@ -12473,54 +12473,62 @@ func TestLocalGroupCloseAttemptProvenanceIsVisibleToParents(t *testing.T) {
 }
 
 
-// A transient child Next error is useful while the same failing call is being
+// A transient child Next error is useful while the same failing call is
 // classified, but must not survive a successful retry and be promoted by the
-// later EOF finish boundary.
+// later EOF finish boundary. Both direct and wrapped cancellation are transient.
 func TestValidatingIteratorDoesNotPromoteRecoveredTransientNextErrorAtEOF(t *testing.T) {
-	rows := []Value{retryTestRow(1)}
-	var sourceIterator *retryOnceTableIterator
-	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
-		sourceIterator = &retryOnceTableIterator{rows: rows}
-		return sourceIterator, nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	iterator, err := source.Iterate()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer iterator.Close()
+	for _, wrappedCancellation := range []bool{false, true} {
+		name := "direct cancellation"
+		if wrappedCancellation {
+			name = "wrapped cancellation"
+		}
+		t.Run(name, func(t *testing.T) {
+			rows := []Value{retryTestRow(1)}
+			var sourceIterator *retryOnceTableIterator
+			source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+				sourceIterator = &retryOnceTableIterator{rows: rows, wrappedCancellation: wrappedCancellation}
+				return sourceIterator, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			iterator, err := source.Iterate()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer iterator.Close()
 
-	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, context.Canceled) {
-		t.Fatalf("first Next = (ok=%t, err=%v), want transient cancellation", ok, err)
-	}
+			if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, context.Canceled) {
+				t.Fatalf("first Next = (ok=%t, err=%v), want transient cancellation", ok, err)
+			}
 
-	// A canceled consumer can arrive after the source's transient failure but
-	// before a healthy retry. This call is rejected by the validator's
-	// preflight check and must not cause the old child error to be replayed
-	// later as though it belonged to the healthy retry.
-	canceledHost, cancel := context.WithCancel(context.Background())
-	cancel()
-	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(canceledHost)); ok || !errors.Is(err, context.Canceled) {
-		t.Fatalf("intervening canceled Next = (ok=%t, err=%v), want caller cancellation", ok, err)
-	}
-	if sourceIterator.index != 0 {
-		t.Fatalf("intervening canceled Next advanced source index to %d, want 0", sourceIterator.index)
-	}
+			// A canceled consumer can arrive after the source's transient failure but
+			// before a healthy retry. This call is rejected by the validator's
+			// preflight check and must not cause the old child error to be replayed
+			// later as though it belonged to the healthy retry.
+			canceledHost, cancel := context.WithCancel(context.Background())
+			cancel()
+			if _, ok, err := iterator.Next(NewEvaluationContextWithContext(canceledHost)); ok || !errors.Is(err, context.Canceled) {
+				t.Fatalf("intervening canceled Next = (ok=%t, err=%v), want caller cancellation", ok, err)
+			}
+			if sourceIterator.index != 0 {
+				t.Fatalf("intervening canceled Next advanced source index to %d, want 0", sourceIterator.index)
+			}
 
-	row, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok {
-		t.Fatalf("retry Next = (ok=%t, err=%v), want row", ok, err)
-	}
-	value, found := row.Field("id")
-	if !found || value.String() != "1" {
-		t.Fatalf("retried row id = %v, found=%t; want 1", value, found)
-	}
-	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
-		t.Fatalf("EOF Next = (ok=%t, err=%v), want clean exhaustion", ok, err)
-	}
-	if sourceIterator.closeCalls != 1 {
-		t.Fatalf("source Close calls = %d, want exactly one", sourceIterator.closeCalls)
+			row, ok, err := iterator.Next(NewEvaluationContext())
+			if err != nil || !ok {
+				t.Fatalf("retry Next = (ok=%t, err=%v), want row", ok, err)
+			}
+			value, found := row.Field("id")
+			if !found || value.String() != "1" {
+				t.Fatalf("retried row id = %v, found=%t; want 1", value, found)
+			}
+			if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+				t.Fatalf("EOF Next = (ok=%t, err=%v), want clean exhaustion", ok, err)
+			}
+			if sourceIterator.closeCalls != 1 {
+				t.Fatalf("source Close calls = %d, want exactly one", sourceIterator.closeCalls)
+			}
+		})
 	}
 }
