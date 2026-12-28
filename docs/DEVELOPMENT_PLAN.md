@@ -17598,3 +17598,15 @@ P10-3888 one-shot reporting refinement:
 - [ ] User should verify local `git status --short` and `git rev-parse HEAD`, then fast-forward to `7038298820619e31241bb76a49458e6e5d25cce5` (or later) and rerun `go test ./runtime -run '^TestValueEquality' -count=1 -v -timeout=120s`. If fast-forward is blocked by local modifications, preserve them and inspect the diff rather than resetting.
 - **Validation:** remote GitHub source inspection only. No local Go compilation, tests, vet, race, coverage, or benchmarks were run. GitHub CI ignored.
 - **Progress:** the repeated failures are currently classified as stale-checkout evidence, not a confirmed regression in current `main`. Await a test run whose local HEAD includes the cache fix and cleanup-contract test update.
+
+
+#### Follow-up — align scalar generated-list cache test with persistent cache ownership (2026-12-28)
+
+- [x] Reproduced the semantic conflict by source inspection: the equality path intentionally calls `listItemWithContextCommitCallbackResult`, whose contract commits a completed producer callback and charges the persistent generator memoization slot to the EvaluationContext that first publishes it. The generator cache belongs to the input Value and outlives the transient equality frame; its reservation therefore must not be refunded when equality finishes or is abandoned.
+- [x] Confirmed the focused test `TestValueEqualityDynamicListTraversalDoesNotChargeGeneratorCache` asserted the opposite (zero retained bytes), conflicting with the cache ownership contract and the nested generated-list chain tests, which explicitly require persistent outer-generator cache charges to survive reservation transfer.
+- [x] Renamed it to `TestValueEqualityDynamicListTraversalChargesPersistentGeneratorCache` and changed its expected charge to exactly one `equalityGeneratorCacheSlotBytes`. Generator invocation counts and equality behavior remain asserted; no production behavior or runtime limits were changed.
+- [ ] After syncing local `main`, run `go test ./runtime -run '^(TestValueEqualityDynamicListTraversalChargesPersistentGeneratorCache|TestValueEqualityReservationTransferFailurePreservesBufferedGeneratedRows|TestValueEqualityCanceledContextBeforeReservationTransferCanResume|TestValueEqualityCloseAbandonsGeneratedListTableNesting)$' -count=1 -v -timeout=120s`, then the full `^TestValueEquality` selection.
+- [ ] The user's remaining old test name `TestValueEqualityTableOpenCleanupFailureDoesNotPoisonSuccessfulRetry` is absent from current remote main; verify local HEAD and fast-forward before interpreting that failure. The current replacement asserts sticky terminal diagnostics after retryable cleanup recovery.
+- **Validation:** remote source/test review and GitHub contents update only. No local Go tests, gofmt, vet, race, coverage, or benchmarks were run. GitHub CI ignored.
+- **Commit:** `1c227109474f1d4972d578793d5f62a675bde7c9` — `test: assert persistent equality generator cache ownership`.
+- **Progress:** reconciled a stale zero-charge assertion with explicit persistent-cache ownership and existing reservation-transfer tests; no production code change required.
