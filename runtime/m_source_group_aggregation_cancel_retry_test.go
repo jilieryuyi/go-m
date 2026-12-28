@@ -34,11 +34,16 @@ func TestMSourceGroupAggregationRetriesCanceledNativeFunction(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	gateCalls := 0
 	postGateCalls := 0
+	gateCallsByRowCount := make(map[string]int)
+	postGateCallsByRowCount := make(map[string]int)
 	gate := FunctionValue(&NativeFunction{
 		Name:       "Gate",
 		Parameters: []NativeParameter{{Name: "value"}},
 		Contextual: func(args []Value, context *EvaluationContext) (Value, error) {
 			gateCalls++
+			if len(args) == 1 {
+				gateCallsByRowCount[args[0].String()]++
+			}
 			if context == nil || !context.postCancellationDeferred() {
 				t.Errorf("Gate callback entered without the Group completion deferral")
 			}
@@ -56,6 +61,9 @@ func TestMSourceGroupAggregationRetriesCanceledNativeFunction(t *testing.T) {
 		Parameters: []NativeParameter{{Name: "value"}},
 		Contextual: func(args []Value, evaluationContext *EvaluationContext) (Value, error) {
 			postGateCalls++
+			if len(args) == 1 {
+				postGateCallsByRowCount[args[0].String()]++
+			}
 			if evaluationContext == nil || !evaluationContext.postCancellationDeferred() {
 				t.Errorf("AfterGate callback entered without the Group completion deferral")
 			}
@@ -126,11 +134,15 @@ func TestMSourceGroupAggregationRetriesCanceledNativeFunction(t *testing.T) {
 		t.Fatalf("first group region=(%v,%t,%v) count=(%v,%t,%v), want North/2",
 			region, foundRegion, fieldErr, count, foundCount, countErr)
 	}
-	if gateCalls != 1 {
-		t.Fatalf("retry replayed completed M aggregation: Gate calls=%d, want 1", gateCalls)
+	// Group materializes all groups during its first successful initialization.
+	// The retry must reuse North's completed aggregation and evaluate South once.
+	if gateCalls != 2 || gateCallsByRowCount["2"] != 1 || gateCallsByRowCount["1"] != 1 {
+		t.Fatalf("retry aggregation calls: total=%d by row count=%v, want total=2 with North(2)=1 and South(1)=1",
+			gateCalls, gateCallsByRowCount)
 	}
-	if postGateCalls != 1 {
-		t.Fatalf("retry replayed M expression after Gate: AfterGate calls=%d, want 1", postGateCalls)
+	if postGateCalls != 2 || postGateCallsByRowCount["2"] != 1 || postGateCallsByRowCount["1"] != 1 {
+		t.Fatalf("retry M expression calls: total=%d by row count=%v, want total=2 with North(2)=1 and South(1)=1",
+			postGateCalls, postGateCallsByRowCount)
 	}
 
 	second, ok, err := iterator.Next(NewEvaluationContext())
@@ -144,11 +156,11 @@ func TestMSourceGroupAggregationRetriesCanceledNativeFunction(t *testing.T) {
 		t.Fatalf("second group region=(%v,%t,%v) count=(%v,%t,%v), want South/1",
 			region, foundRegion, fieldErr, count, foundCount, countErr)
 	}
-	if gateCalls != 2 {
-		t.Fatalf("Gate calls after second group=%d, want 2", gateCalls)
+	if gateCalls != 2 || gateCallsByRowCount["2"] != 1 || gateCallsByRowCount["1"] != 1 {
+		t.Fatalf("Gate calls after second group: total=%d by row count=%v, want no replay", gateCalls, gateCallsByRowCount)
 	}
-	if postGateCalls != 2 {
-		t.Fatalf("AfterGate calls after second group=%d, want 2", postGateCalls)
+	if postGateCalls != 2 || postGateCallsByRowCount["2"] != 1 || postGateCallsByRowCount["1"] != 1 {
+		t.Fatalf("AfterGate calls after second group: total=%d by row count=%v, want no replay", postGateCalls, postGateCallsByRowCount)
 	}
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
 		t.Fatalf("EOF: ok=%t err=%v, want clean EOF", ok, err)
