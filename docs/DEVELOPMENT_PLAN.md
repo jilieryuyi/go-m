@@ -17632,3 +17632,15 @@ P10-3888 one-shot reporting refinement:
 - [ ] Rerun vet across all module packages from the module root with `go vet ./...` (or `go -C D:\\github\\go-m vet ./...`). Capture the complete output; only a successful run of that command counts as vet acceptance.
 - **Validation:** command diagnosis and remote documentation review only. No local vet or Go tests were run. GitHub CI ignored.
 - **Next action:** after recording the exact local HEAD/worktree and syncing to current main, run `go vet ./...`; then resume the outstanding focused runtime regressions. Do not change production code to address this command-targeting error.
+
+
+#### Continuation session — preserve List set output across outer-generator cancellation (2026-12-28)
+
+- [x] Reconciled remote `main` at `0cd93a38a8b0d5bedeb8c78952f0ef12fc63b5f3` and inspected `listSetFilterListsValue`, its delegate `ListIterator`, and the supplied Intersect/Difference cancellation-window failures.
+- [x] Root cause: the outer list-set generator called `delegate.NextWithContext`. The delegate cursor could successfully advance and return an item, after which the outer generator's own publication boundary observed cancellation and discarded the callback result. The delegate cursor was already advanced, so retry emitted the next item (skipping the first accepted result).
+- [x] Changed `runtime/stdlib_list_set_lazy.go`: delegate reads now use `NextWithContextCommitCallbackResultWithoutCacheCharge`, preserving a completed generated delegate item across a cancellation boundary without charging a second persistent cache owner. The outer generator also retains the completed item with its output index and replays it on retry; cleanup clears the retained value.
+- [ ] Focused acceptance pending: `go test ./runtime -run '^TestListSetFilterCancellationWindowsResumeWithoutLosingOutput$' -count=1 -v`; then run the full `stdlib_list_set_*.go` focused test group and related list-set benchmarks.
+- [ ] Other failures in the supplied truncated batch remain separate and unaccepted: distinct-index cancellation checkpoint coverage, membership-builder byte-budget retry, Expand/Group/Distinct EOF cleanup propagation, FillUp/Join completed cleanup diagnostic replay, and the P10-2327 fused Group/Filter cleanup handoff. Do not conflate them with the output-skip fix.
+- **Validation:** remote source inspection and GitHub contents commits only. No local gofmt, compilation, Go tests, vet, race, coverage, or benchmarks were run. GitHub CI ignored.
+- **Commits:** `944711ceb468428d95157c66bf7e2217350763bb` — `fix: retain list set output across cancellation`; `4f6668de9e3b191d0ec4f21ba53c89d96966f15f` — `fix: release retained list set output on cleanup`.
+- **Next action:** verify the local checkout HEAD/status, fast-forward without discarding changes, then execute the focused acceptance command before touching the independent cleanup failures.
