@@ -16706,3 +16706,11 @@ P10-3888 one-shot reporting refinement:
 - [x] **Refined root cause:** the validator's `priorPendingChildErr` is a published retry handoff. A composed child can mirror that same marker into `priorCompletedChildDiagnostic`. The successful-detach reconciliation excluded the descendant's `priorPendingAttemptDiagnostic` but restored the completed snapshot without excluding the validator-owned published handoff, promoting an attempt-local pending marker into durable Close history.
 - [x] **Targeted correction committed:** subtract `priorPendingChildErr` from both completed-child restoration paths before appending them to validator `closeErr`. Independent completed leaf diagnostics and the stable source-read terminal cause remain on their separate channels. Commit: `096c4ec220ea0bbb3fda587557ea6eb8095c0ad9`.
 - [ ] **Validation pending:** rerun `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`; require retry Close=nil, source Next=1/Close=2, and third Close idempotent. Then rerun P10-2361 and JoinGroup regressions, runtime suite, and full local Go suite. No Go test pass claimed; CI ignored.
+
+
+#### P10-2327 / P10-2361 — focused retry regressions pass (2026-12-28)
+
+- [x] **User-reported validation:** `go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic)$' -count=1 -v` completed with all selected tests passing.
+- [x] P10-2327 and P10-2361 are now validated together against the current development state; this confirms the successful source-Close retry no longer replays the stale pending handoff, and the cleanup-state probe panic retry no longer performs the duplicate probe.
+- [ ] **JoinGroup remains open:** `TestJoinGroupPipelinePreservesProbeAndCleanupErrors` has not yet been reported as passing. Run it separately with `-v` so the existing before/after Close ownership-channel trace identifies where the concrete source Close diagnostic is lost. Do not infer the JoinGroup result from the two passing regressions.
+- [ ] Runtime-wide and full repository suites remain unverified. CI remains ignored.
