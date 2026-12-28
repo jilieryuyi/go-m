@@ -16856,3 +16856,9 @@ P10-3888 one-shot reporting refinement:
 - [ ] **Next required evidence:** rerun the focused test and provide the new `retained semantic LocalGroup` / `retained group child validator` / `retained streamJoin` log lines. Use those fields to patch the actual owner rather than adding another speculative diagnostic cache.
 - [ ] Once the focused test passes, remove or reduce temporary diagnostic logging while retaining the regression assertions; then run adjacent JoinGroup/StreamJoin/FillUp tests, `go test ./runtime -count=1`, and `go test ./... -json -timeout=300s`. Ignore CI.
 - **Progress:** detach diagnosis 1/1; retained-owner instrumentation 1/1; exact storage-layer diagnosis 0/1; local Go validation 0/1. P10 JoinGroup remains **in progress**.
+
+#### JoinGroup — verify the test runner is executing the current main revision (2026-12-28)
+
+- [x] **Latest reported failure is not from the currently committed diagnostic test source:** the report identifies `JoinGroup explicit Close result` at `table_join_group_pipeline_test.go:575` and `JoinGroup after explicit Close` at line 588. On current `main` after diagnostic commit `f588d2fb8d2453eb4b66d4e128ddf49ca0b9b3bd`, line 575 is a comment, the explicit-Close log is at line 608, and the retained semantic-owner diagnostics occupy lines 577–605. The reported line mapping therefore matches an older checkout/test file, not the latest `main` source.
+- [ ] **Do not change production logic based on this stale run.** First update the local checkout to current `origin/main`, record `git rev-parse --short HEAD`, and rerun the focused test. The expected current main includes the retained-owner diagnostic instrumentation; its output is required to identify the actual owner.
+- **Progress:** stale-checkout discrepancy identified 1/1; fresh-main focused validation 0/1; root-cause acceptance remains **in progress**. CI ignored.
