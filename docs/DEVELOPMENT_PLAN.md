@@ -1,3 +1,14 @@
+#### Continuation session — assert cached Group retry budget ownership (2026-12-28)
+
+- [x] Rechecked remote `main`, recent commits, working branch, and `docs/DEVELOPMENT_PLAN.md`. Starting HEAD was `c6292d94d55e93af6d31b01cc5274f7c5f08e7f6`.
+- [x] Added `TestTableGroupCachedAggregationRetryDoesNotRetainUnusedSubtable` in `runtime/table_group_budget_test.go`. It calls the blocking Group resume path with a pre-completed aggregation cache, makes accidental callback execution fail, checks the cached result, and asserts that the context retains exactly the published output-table reservation (not an unused per-group input-subtable reservation).
+- [ ] Run the focused budget regression and Group cancellation/retry tests, then Runtime tests/race/vet/coverage/benchmarks on Go 1.26.
+- **Changes:** this round adds a deterministic budget assertion for the lazy-subtable fix from the preceding session; no production behavior or API changed in this round.
+- **Validation:** test source and commit are verified on remote `main`. No local Go formatting/build/test command was run because this environment still lacks a checkout and has Go 1.23.2 while the module requires Go 1.26. The test is not reported as passing. GitHub CI ignored.
+- **Next action:** execute `go test ./runtime -run '^TestTableGroupCachedAggregationRetryDoesNotRetainUnusedSubtable$' -count=1 -v -timeout=60s` and the Group retry/budget regression batch in a Go 1.26 checkout; address any compile or behavioral failure before taking on the separate nested-expression cancellation investigation.
+
+---
+
 #### Continuation session — defer Group subtable construction until an uncached aggregation (2026-12-28)
 
 - [x] Rechecked remote `main`, recent commits, and the plan before work. Starting HEAD was `1803ad18c29bbbe62d1323118847d2e48ab39386`.
