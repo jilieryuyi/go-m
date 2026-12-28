@@ -16771,3 +16771,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] **Validation pending:** rerun the focused JoinGroup regression. The test's pre-Close diagnostic should now find and print the LocalGroup owner; explicit and repeated Close must return the original probe Close error without another source Close.
 - [ ] Rerun the P10-2327 and JoinDistinct cleanup regressions, then runtime/full repository tests only after the focused tests pass. Ignore CI.
 - **Progress:** exact omitted fused wrapper identified and patched; no new test file; acceptance pending.
+
+#### JoinGroup — correct the previous traversal follow-up and continue root-cause isolation (2026-12-28)
+
+- [x] **Correction to prior note:** the additional `filterProjectTableIterator` branch was already present in the helper. The previous follow-up accidentally introduced a duplicate type-switch case; removed the duplicate in commit `b053d29b6df53cd63d287dc28b40c9d9a3b019f9`. Do not count that attempted addition as a functional fix.
+- [x] Confirmed the focused failure remains unchanged: the outer validator has already detached its child by the time the test inspects it, and the original probe Close error is absent from the validator's cached Close channel.
+- [ ] **Actual unresolved question:** determine where the LocalGroup owner is instantiated and where its completed Close diagnostic is lost before the outer validator snapshots it. The pre-Next traversal can encounter a deferred iterator before its inner LocalGroup iterator exists; inspect deferred iterator initialization/Next and cleanup handoff before changing ownership semantics.
+- [ ] Keep JoinGroup focused regression, P10-2327 retry regression, JoinDistinct cleanup regression, runtime suite, and full suite pending. No completion claim until tests pass.
+- **Progress:** removed an invalid duplicate branch; functional root cause remains unresolved; no new test files.
