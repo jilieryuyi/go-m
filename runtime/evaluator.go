@@ -1085,10 +1085,21 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				if err != nil {
 					pair.leftTableIterator = leftIterator
 					closeErr := closeValueEqualityPairTableIterators(pair, &state.cleanupErr)
-					// Return this attempt's factory and cleanup diagnostics, but keep
-					// the comparison resumable. A retained iterator is retried above;
-					// a completed diagnostic remains in cleanupErr and will reject
-					// equality when the resumed comparison eventually finishes.
+					if pair.leftTableIterator != nil {
+						// The right factory failed after the left cursor was opened,
+						// and that cursor still owns retryable cleanup. This comparison
+						// cannot safely restart: retain a terminal diagnostic and let
+						// subsequent Next calls do cleanup only, without reopening
+						// either factory or advancing the comparison.
+						state.terminalErr = errors.Join(err, closeErr)
+						state.done = true
+						state.equal = false
+						return false, state.terminalErr
+					}
+					// If cleanup completed in this attempt, preserve the existing
+					// resumable factory-error behavior. Any completed Close
+					// diagnostic remains in cleanupErr and rejects equality if the
+					// comparison later reaches its terminal result.
 					return false, errors.Join(err, closeErr)
 				}
 				pair.leftTableIterator, pair.rightTableIterator = leftIterator, rightIterator
