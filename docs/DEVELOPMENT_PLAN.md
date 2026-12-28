@@ -1,3 +1,19 @@
+#### Continuation session — full-suite timeout triage: validator Close identity and retryable SelectRows budget (2026-12-28)
+
+- [x] Reconciled remote `main` before editing. Starting HEAD was `2347954d5c3ae77db4fcab23636cccbe3eea115d`.
+- [x] Recorded the user-provided full-suite result: `go test ./... -json -timeout=300s` exceeded 5m15s and reported 80 failing tests. The three supplied latest failures are:
+  - `TestIteratorWrappersNextPanicAndCloseFailureAreStable/validating`: repeated `Close` rendered the same Next-panic + Close-failure aggregate but returned a different error identity from the first terminal result.
+  - `TestMSourceNestedExpandSelectRowsBudgetFailureAndCancellationRecover`: after two byte-budget failures and an intervening canceled demand, a fresh 8192-byte context could not recover the first filtered row; returned error combined `context canceled` with a 47-byte-limit reservation failure (384 bytes requested).
+  - `TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation`: the inner callback was entered twice; prior P10-891 analysis shows the second entry is reached via `transformColumnsTableIterator.Next` -> `validatingTableIterator.Next` -> nested `valueMatchesTableTypeAtDepth`.
+- [x] **Narrow production fix:** `validatingTableIterator.Close` now replays its cached `closedResultErr` unchanged when the validator is already closed, the child is detached, and all row/schema reservation handles are nil. This is the terminal/idempotent case only; validators retaining a child or reservation still execute the retry path. The existing regression already checks repeated Close error identity and one physical upstream Close.
+- [ ] **P10-1889 budget recovery root cause remains open.** The inspected Filter path sets `retryableNextErr` after callback-tuple admission failure and correctly returns cancellation without terminalizing when that marker is set. The failure's `requested 384` does not match the tuple-reservation expression in this function (one `Value`), so the next investigation must trace the retained reservation/child validator transfer and identify which owner still points at the original 47-byte context. Do not simply enlarge the test budget or discard the old token.
+- [ ] **P10-891 remains open.** The truncated second callback stack identifies a nested type-validation traversal but not the exact validation boundary. Preserve the committed inner field cursor; inspect the full observer trace and validator call site before changing callback/thunk semantics.
+- **Validation:** the three failures and suite timeout above are user-provided output. This session has no local checkout and did not execute Go tests, gofmt, vet, race, coverage, or benchmarks. The new Close guard is source-reviewed only; focused acceptance is pending. GitHub CI remains excluded.
+- **Next gates:** run `go test ./runtime -run '^TestIteratorWrappersNextPanicAndCloseFailureAreStable$' -count=1 -v`; then isolate `TestMSourceNestedExpandSelectRowsBudgetFailureAndCancellationRecover` with observer output for reservation owner identity/context/bytes before and after each demand; then continue P10-891 with the full second-entry stack and thunk/iterator observer records.
+- **Progress:** validator repeated-Close identity guard 1/1 implemented; exact local acceptance 0/1; P10-1889 reservation-transfer root cause 0/1; P10-891 nested validator root cause 0/1.
+
+---
+
 #### Continuation session — P10-891 user trace: duplicate callback reached through nested type validation (2026-12-28)
 
 - [x] Reconciled the latest remote `main` HEAD before recording this result: `40e4eae344cf6699eb044d6dcf728486ba651543`. The preceding commits added schema-only admission for direct typed lazy-table arguments, structural schema handling for unconstrained fields, and lazy-native argument thunk matching.
