@@ -14,10 +14,11 @@ func (c *equalityIdentityCallable) Call(arguments []Value) Value {
 	return NullValue()
 }
 
-// Structural equality is a traversal over existing values. It must not
-// charge a second persistent generator memoization cache to the caller's
-// EvaluationContext; the owning operator accounts for its retained row.
-func TestValueEqualityDynamicListTraversalDoesNotChargeGeneratorCache(t *testing.T) {
+// Structural equality preserves generated callback results. A generator
+// cache is persistent state owned by the input Value, so its retained slot is
+// charged to the context that first publishes it, independently of the
+// equality traversal frame.
+func TestValueEqualityDynamicListTraversalChargesPersistentGeneratorCache(t *testing.T) {
 	leftCalls, rightCalls := 0, 0
 	makeList := func(calls *int) Value {
 		generator := &listGeneratorData{}
@@ -35,8 +36,8 @@ func TestValueEqualityDynamicListTraversalDoesNotChargeGeneratorCache(t *testing
 	if equal, err := state.Next(ctx); err != nil || !equal {
 		t.Fatalf("equality Next = (%t, %v), want equal", equal, err)
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("equality traversal retained %d generator-cache bytes, want 0", got)
+	if got := ctx.BytesConsumed(); got != equalityGeneratorCacheSlotBytes {
+		t.Fatalf("equality traversal retained %d generator-cache bytes, want persistent cache charge %d", got, equalityGeneratorCacheSlotBytes)
 	}
 	if leftCalls != 2 || rightCalls != 2 {
 		t.Fatalf("generator calls left=%d right=%d, want one item and one EOF read each", leftCalls, rightCalls)
