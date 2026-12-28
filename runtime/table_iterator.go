@@ -2997,6 +2997,15 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 			return Value{}, false, fmt.Errorf("Table iterator retained reservation transfer: %w", err)
 		}
 	}
+	// A transient child failure belongs to the consumer attempt that
+	// observed it. If an intervening canceled Next was rejected before the
+	// child could run, lastInnerNextErr still describes the older attempt.
+	// Drop that stale snapshot when a healthy consumer resumes; a new child
+	// failure below will be captured afresh for the current attempt.
+	if context.HostContext().Err() == nil && isTransientTableIteratorError(it.lastInnerNextErr) {
+		it.lastInnerNextType = ""
+		it.lastInnerNextErr = nil
+	}
 	// Publicly returned rows have already detached their reservation and
 	// remain charged to the caller's context. This field is retained only for
 	// compatibility with older in-flight iterator states.
