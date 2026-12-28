@@ -1,3 +1,17 @@
+#### Continuation session — focused Group/Filter/Project/Distinct retry test blocked before package compilation (2026-12-28)
+
+- [x] Reconciled remote `main`; starting HEAD was `0a6cc794226f0ffe9d881c0c98e07ff402c3b976`.
+- [x] Reviewed the user-provided focused command `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=60s`. The Go toolchain fails while resolving the standard-library dependency `go/internal/scannerhooks` because `C:\\Program Files\\Go\\src\\go\\scanner\\scanner.go` cannot find a package. Runtime compilation also fails importing `internal/bytealg` because a required archive under `D:\\gocache\\b6` is absent.
+- [x] Confirmed the target regression test already exists on current `main` in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`. Its intended assertions cover source Next failure propagation, independent pending Close failure propagation exactly once, preservation of the operation-only terminal cause, retrying Close successfully, and no replay of source reads/Close after recovery.
+- [x] Inspected the current `groupLazyIterator.Close` implementation and the surrounding regression tests on remote `main`. The code explicitly separates terminal operation errors, retryable child cleanup handoffs, completed cleanup diagnostics, and source iterator ownership. The supplied output contains no Go compiler diagnostic against these project files and no test assertion output; it therefore does not establish a defect in this lifecycle path.
+- [ ] Local verification unavailable in this session. The requested focused test did not reach test execution because standard-library resolution and GOCACHE import failed. No Go tests, gofmt, vet, race, coverage, or benchmarks were run here. Do not report this as a regression assertion failure or a pass. GitHub CI ignored.
+- [ ] Environment repair remains a hard prerequisite. The newly reported `go/internal/scannerhooks` failure is another symptom within the same incomplete/mis-selected GOROOT; the missing `internal/bytealg` archive is consistent with the recurring cache artifact loss. Repair/reinstall the official Go SDK, verify the full standard-library source tree, and use a fresh isolated GOCACHE before retrying the focused test.
+- **Code changes:** none. No source change is justified by a test that never compiled the package.
+- **Open runtime work:** The Group -> Filter -> Project -> Distinct source-Next-error plus retryable-Close path is present and has targeted regression coverage, but its current behavior remains unverified in the user's environment. Group/Distinct/Iterator lifecycle and concurrency gates remain open.
+- **Next cohesive batch:** first restore SDK and cache integrity; run the exact focused test; only if it reaches assertions and fails, use its diagnostic owner-chain logs to make a minimal code fix. Then run related Group/Distinct Close tests and full package tests.
+
+---
+
 #### Continuation session — multiple core standard-library packages absent from active GOROOT (2026-12-28)
 
 - [x] Reconciled remote `main`; starting HEAD was `deff26d55f684400661d3da3d848b11aa5c22c6b`.
