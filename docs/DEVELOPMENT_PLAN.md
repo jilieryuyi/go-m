@@ -17744,3 +17744,12 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** remote source inspection only. The supplied command stopped during package discovery and ran no tests. This environment still cannot clone GitHub (DNS resolution failure), so I did not claim a local race result. GitHub CI ignored.
 - **Code changes:** none for this report; changing production code would not address a test command that selected no package.
 - **Next action:** rerun the corrected recursive race command; if it exposes an actual race, isolate the failing package/test and fix the synchronization or ownership defect before broadening verification.
+
+
+#### Validation command correction — repository-wide vet invocation (2026-12-28)
+
+- [x] Reviewed the supplied bare `go vet` failure: `no Go files in D:\\github\\go-m` means vet selected only the module root, which contains `go.mod` but no Go package files. No vet analysis ran.
+- [x] Confirmed the correct repository-wide invocation is `go vet ./...`; the narrower Runtime invocation is `go vet ./runtime`.
+- **Validation:** this is a command/package-selection failure, not evidence of a vet diagnostic or source defect. No local vet run was possible in this environment because GitHub DNS resolution prevents creating a local checkout. GitHub CI ignored.
+- **Code changes:** none; do not alter production code in response to a command that selected no package.
+- **Next action:** run `go vet ./...` from the repository root and address any actual diagnostics it reports.
