@@ -16848,3 +16848,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] **Focused acceptance pending:** rerun `go test ./runtime -run '^TestJoinGroupPipelinePreservesProbeAndCleanupErrors$' -count=1 -v`. Require explicit Close and repeated Close to expose `probe source close failed`; Probe Next=1 / Close=1; retained bytes=0.
 - [ ] On focused pass, run related JoinGroup/StreamJoin/FillUp regressions, then `go test ./runtime -count=1` and `go test ./... -json -timeout=300s`. Ignore CI.
 - **Progress:** first detach snapshot 1/1; pending-channel snapshot 1/1; public Close aggregation fix 1/1; local Go validation 0/1. P10 JoinGroup remains **in progress**. Existing test file retained; no new test file added.
+
+#### JoinGroup — inspect retained semantic owner after outer-validator detach (2026-12-28)
+
+- [x] **Third acceptance feedback:** the focused test remains unchanged after the prior two fixes. The public outer validator reports the combined read+Close terminal error, but its `inner` is already detached; therefore logs that traverse `outer.inner` cannot identify the surviving semantic owner or the exact field retaining the Probe Close failure.
+- [x] **Diagnostic test instrumentation committed on main:** the existing `TestJoinGroupPipelinePreservesProbeAndCleanupErrors` now logs `outer.semanticLocalGroupAtTerminal` and its retained LocalGroup / nested validator / StreamJoin diagnostic channels after terminal Next. No new test file was created and no behavior assertion was weakened. Commit: f588d2fb8d2453eb4b66d4e128ddf49ca0b9b3bd.
+- [ ] **Next required evidence:** rerun the focused test and provide the new `retained semantic LocalGroup` / `retained group child validator` / `retained streamJoin` log lines. Use those fields to patch the actual owner rather than adding another speculative diagnostic cache.
+- [ ] Once the focused test passes, remove or reduce temporary diagnostic logging while retaining the regression assertions; then run adjacent JoinGroup/StreamJoin/FillUp tests, `go test ./runtime -count=1`, and `go test ./... -json -timeout=300s`. Ignore CI.
+- **Progress:** detach diagnosis 1/1; retained-owner instrumentation 1/1; exact storage-layer diagnosis 0/1; local Go validation 0/1. P10 JoinGroup remains **in progress**.
