@@ -47,6 +47,18 @@ func TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner(t *testi
 			distinct: func(it TableRowIterator) *distinctTableIterator { return it.(*distinctTableIterator) },
 		},
 		{
+			name: "project-distinct",
+			build: func(source TableRowIterator, _, comparer Value) TableRowIterator {
+				return &projectDistinctTableIterator{
+					inner: source, names: []string{"id"},
+					distinct: distinctTableIterator{comparer: comparer, seen: make(map[string]struct{})},
+				}
+			},
+			distinct: func(it TableRowIterator) *distinctTableIterator {
+				return &it.(*projectDistinctTableIterator).distinct
+			},
+		},
+		{
 			name: "project-filter-distinct",
 			build: func(source TableRowIterator, predicate, comparer Value) TableRowIterator {
 				return &filterProjectDistinctTableIterator{
@@ -121,8 +133,18 @@ func TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner(t *testi
 				t.Fatalf("calls predicate/comparer/source-next/source-close=%d/%d/%d/%d, want %d/1/2/1",
 					predicateCalls, comparerCalls, base.nextCalls, source.closeCalls, wantPredicateCalls)
 			}
-			if err := iterator.Close(); !errors.Is(err, closeErr) {
-				t.Fatalf("Close after terminal failure=%v, want cached close error", err)
+			closeResult := iterator.Close()
+			if !errors.Is(closeResult, closeErr) {
+				t.Fatalf("Close after terminal failure=%v, want cached close error", closeResult)
+			}
+			if (builder.name == "ordinary-distinct" || builder.name == "project-distinct") && errors.Is(closeResult, comparerErr) {
+				t.Fatalf("Close after terminal comparer failure replayed the already-reported operation error: %v", closeResult)
+			}
+			if builder.name == "ordinary-distinct" || builder.name == "project-distinct" {
+				_, replayOK, replayErr := iterator.Next(NewEvaluationContext())
+				if replayOK || !errors.Is(replayErr, comparerErr) || !errors.Is(replayErr, closeErr) {
+					t.Fatalf("closed Next replay=(ok=%t, err=%v), want original comparer and close diagnostics", replayOK, replayErr)
+				}
 			}
 			if source.closeCalls != 1 || firstContext.BytesConsumed()+secondContext.BytesConsumed() != distinctCallbackBytes(predicateCalls, comparerCalls) {
 				t.Fatalf("repeated cleanup changed state: close calls=%d budgets=%d/%d",
