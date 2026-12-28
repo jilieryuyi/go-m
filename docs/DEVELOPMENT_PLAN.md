@@ -1,3 +1,17 @@
+#### Continuation session — finish nested M callback evaluation after cancellation (2026-12-28)
+
+- [x] Traced the existing M-source regression `TestMSourceGroupAggregationRetriesCanceledNativeFunction`: Group already opens a scoped callback-completion boundary and records successful aggregation results in `completedAggregations`, but nested calls still hit `checkInvocationContext` and `enterEvaluationDepth` cancellation gates. The eager-argument path also uses `ForceWithCallbackCompletion`, whose thunk entry check rejected the canceled host context before the remaining M expression could finish.
+- [x] Updated the shared invocation gate to permit nested evaluation only while a callback-completion deferral is active. The owner still observes cancellation immediately after restoring the scope.
+- [x] Allowed evaluation-depth admission during that same scope and allowed a pending thunk to start through `ForceWithCallbackCompletion` only when the scope is active. Ordinary thunk forcing and waits on an already-evaluating thunk retain cancellation behavior.
+- [x] Added a focused context regression proving cancellation is rejected outside the scope, nested invocation/depth admission is allowed inside it, and cancellation is restored after the scope exits.
+- [ ] Next: gofmt and run `TestInvocationContextDefersCancellationOnlyWithinCallbackCompletion`, `TestMSourceGroupAggregationRetriesCanceledNativeFunction`, related Group cancellation/retry tests, then `go test ./runtime -count=1` and broader module gates on the exact resulting HEAD.
+- **Changes:** `runtime/call_validation.go`, `runtime/thunk.go`, `runtime/call_validation_test.go`; synchronized status/progress docs. No public API change.
+- **Validation:** source-level control-flow inspection only. No local checkout or Go toolchain is available in this session; gofmt, compile, tests, race, vet, fuzz, pinned-data, and benchmarks remain unrun. CI ignored.
+- **Overall progress:** unchanged at 43–53% (central 48%, low confidence); this repairs one callback-completion boundary and does not complete a new M language capability.
+- **Remote baseline:** `8bfb00ffddf72c6a94a24e8ac9e39af34c4cd120`.
+
+---
+
 #### Continuation session — cover wrapped cancellation during Table.FromRecords field forcing (2026-12-28)
 
 - [x] Audited the lazy `Table.FromRecords` adapter's error path. `recordsTableIterator.fail` classifies callback errors with `isTransientEvaluationError`, which uses `errors.Is` and therefore is intended to keep wrapped `context.Canceled` retryable. Existing focused coverage exercised cancellation during nested type validation, but did not directly cover a selected lazy field thunk returning a wrapped cancellation.

@@ -1,11 +1,37 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/semantic"
 )
+
+func TestInvocationContextDefersCancellationOnlyWithinCallbackCompletion(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	evaluationContext := NewEvaluationContextWithContext(host)
+
+	if err := checkInvocationContext(evaluationContext); !errors.Is(err, context.Canceled) {
+		t.Fatalf("ordinary invocation context error = %v, want context.Canceled", err)
+	}
+
+	restore := evaluationContext.deferPostCancellationForCallback()
+	if err := checkInvocationContext(evaluationContext); err != nil {
+		t.Fatalf("nested callback invocation rejected during completion scope: %v", err)
+	}
+	leaveDepth, err := evaluationContext.enterEvaluationDepth()
+	if err != nil {
+		t.Fatalf("nested evaluation depth rejected during completion scope: %v", err)
+	}
+	leaveDepth()
+	restore()
+
+	if err := checkInvocationContext(evaluationContext); !errors.Is(err, context.Canceled) {
+		t.Fatalf("invocation context after completion scope = %v, want context.Canceled", err)
+	}
+}
 
 func TestValidatedArgumentThunkValidatesOnDemandAndMemoizes(t *testing.T) {
 	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}

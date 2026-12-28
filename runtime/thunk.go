@@ -560,7 +560,7 @@ func (c *EvaluationContext) enterEvaluationDepth() (func(), error) {
 	if c == nil {
 		return func() {}, ErrEvaluationDepthLimit
 	}
-	if err := c.HostContext().Err(); err != nil {
+	if err := c.HostContext().Err(); err != nil && !c.postCancellationDeferred() {
 		return func() {}, err
 	}
 	c.mu.Lock()
@@ -899,7 +899,8 @@ func (t *Thunk) force(evalContext *EvaluationContext, commitCallbackResult bool)
 	defer evalContext.leave(t)
 
 	t.mu.Lock()
-	if err := evalContext.HostContext().Err(); err != nil {
+	if err := evalContext.HostContext().Err(); err != nil &&
+		!(commitCallbackResult && evalContext.postCancellationDeferred()) {
 		t.mu.Unlock()
 		return Value{}, err
 	}

@@ -81,7 +81,10 @@ func validatedArgumentThunkWithMatcher(
 // checkInvocationContext rejects calls whose host evaluation context has been
 // canceled. It is used both before dispatch and before publishing a result.
 func checkInvocationContext(context *EvaluationContext) error {
-	if context == nil {
+	if context == nil || context.postCancellationDeferred() {
+		// Once a stateful callback has started, its owner must be able to finish
+		// the complete nested M expression and commit the callback result. The
+		// owner observes cancellation immediately after leaving this scope.
 		return nil
 	}
 	return context.HostContext().Err()

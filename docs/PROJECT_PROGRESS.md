@@ -1,3 +1,7 @@
+# 2026-12-28 — callback-completion scope includes nested M evaluation
+
+Repaired a retry correctness gap in the Table.Group aggregation callback boundary: nested invocations and eager argument thunks can now finish while the owning callback-completion scope is active, while ordinary calls remain cancellation-aware before and after that scope. Added a focused context regression; the existing M-source Group test remains the composed-path acceptance test. This is a targeted runtime correctness repair, not a new language capability; whole-project estimate remains 43–53% (central 48%, low confidence). No local Go validation was available, so exact-HEAD gofmt/tests/race/vet/fuzz/pinned-data checks remain pending.
+
 # 2026-12-28 — wrapped Table.FromRecords field cancellation coverage
 
 Added regression coverage for wrapped cancellation from a selected lazy record-field thunk, verifying retry, no pre-publication row/byte charge, and clean EOF. This strengthens a narrow lazy-adapter error boundary without changing feature completion; overall estimate remains 43–53% (central 48%, low confidence). Local Go validation remains pending.
