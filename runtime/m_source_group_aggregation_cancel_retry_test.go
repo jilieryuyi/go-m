@@ -36,8 +36,11 @@ func TestMSourceGroupAggregationRetriesCanceledNativeFunction(t *testing.T) {
 	gate := FunctionValue(&NativeFunction{
 		Name:       "Gate",
 		Parameters: []NativeParameter{{Name: "value"}},
-		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+		Contextual: func(args []Value, context *EvaluationContext) (Value, error) {
 			gateCalls++
+			if context == nil || !context.postCancellationDeferred() {
+				t.Errorf("Gate callback entered without the Group completion deferral")
+			}
 			if len(args) != 1 {
 				t.Fatalf("Gate arguments=%d, want 1", len(args))
 			}
