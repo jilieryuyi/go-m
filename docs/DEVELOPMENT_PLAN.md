@@ -20040,3 +20040,16 @@ P10-3888 one-shot reporting refinement:
 - **Changes:** development-plan documentation only; no production or test code changed in this session. The available environment has no repository checkout and Go 1.23.2 while the module requires Go 1.26, so source-level changes and local test execution cannot be safely performed here.
 - **Validation provenance:** the three focused concurrency tests are user-reported passes. No local gofmt, build, tests, race, vet, coverage, or benchmarks were run. GitHub CI ignored.
 - **Next test command:** `go test ./runtime -count=1 -timeout=300s`.
+
+
+#### Continuation session — record full Runtime regression failures and planner timeout (2026-12-29)
+
+- [x] Recorded the user's successful focused regression: `go test ./runtime -run '^TestTableGroupCachedAggregationRetryDoesNotRetainUnusedSubtable$' -count=1 -v -timeout=60s`; the test passed with exit code 0. This is user-reported evidence.
+- [x] Recorded the user's failed full-package validation: `go test ./runtime -count=1 -timeout=300s` exited with failure after reporting a broad set of regressions and a 5-minute test timeout.
+- [x] Failure categories visible in the supplied output include cancellation/retry behavior, iterator and nested-resource cleanup, retained-budget accounting and ownership transfer, List/Record/Table conversion semantics, embedded-document binding/type handling, projection/lineage metadata, and join planning performance. Do not weaken assertions or treat these failures as one root cause.
+- [x] The timeout stack identifies `TestJoinOrderParetoPlannerDiagnosticsAggregateBoundedRetention`, with active work in `joinOrderSignatureWorkspace.signature` (sorting signature keys) called from `optimizeInnerJoinOrderWithFrontierPolicyAndBudget`. This is a concrete performance investigation target, but the stack alone does not prove the algorithmic root cause.
+- [ ] Before changing production code, obtain the exact local tested revision and worktree state: `git rev-parse HEAD` and `git status --short --branch`. The user's test output references a Windows checkout at `D:/github/go-m`; this assistant environment has no local checkout and cannot verify that the local source matches remote `main`.
+- [ ] Once the tested revision is confirmed, reproduce the planner timeout in isolation, inspect candidate/frontier growth and signature-workspace behavior, then choose one bounded root-cause fix. Treat the other package failures as independent until a shared cause is demonstrated.
+- **Changes:** development-plan documentation only; no production or test source changed in this session.
+- **Validation provenance:** both focused Group pass and full Runtime failure/timeout are user-reported. This environment did not run gofmt, build, Go tests, race, vet, coverage, or benchmarks. GitHub CI ignored.
+- **Next test command:** `go test ./runtime -run '^TestJoinOrderParetoPlannerDiagnosticsAggregateBoundedRetention$' -count=1 -v -timeout=360s`.
