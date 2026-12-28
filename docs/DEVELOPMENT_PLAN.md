@@ -17256,3 +17256,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] After confirming the checkout, rerun the single metadata regression and TestTableEqualityClosesFirstIteratorWhenSecondFactoryFails first, then the equality cleanup/ownership regressions. Capture complete output because the current message truncates the failure list.
 - Validation: this session performed remote source inspection only. The user's repeated runtime test remains failed; no local tests, formatting, vet, race, coverage, or benchmarks were executed here. GitHub CI remains excluded.
 - Progress: remote implementation reverified; no new source change is justified until the tested HEAD is identified. Next action is checkout synchronization/identification, not another speculative patch.
+
+
+#### Continuation session — confirmed partial fast-forward only (2026-12-28)
+
+- [x] Parsed the user's latest pull output: local fast-forward was `3636982e9..7052973dd`, and the only changed path was `docs/DEVELOPMENT_PLAN.md` (+11 lines).
+- [x] Compared `3636982e9` with `7052973dd`: exactly one commit ahead, documentation-only; no runtime source fix was included in that synchronization.
+- [x] Compared `7052973dd` with the current remote main head `c5fd2b9909bef7b838213714778b63b75d04e784`: remote main is another 19 commits ahead, with changes to `runtime/evaluator.go`, `runtime/stdlib_record.go`, `runtime/table_iterator.go`, and `runtime/value.go` as well as the plan. Reverified the relevant equality retry, metadata merge, and Next-vs-Close source changes are present at current main.
+- [ ] Required next step: complete a second fast-forward from `7052973dd` to current `origin/main`; a successful pull must report a HEAD at least `c5fd2b9909bef7b838213714778b63b75d04e784` (or a descendant). If network timeout recurs, fetch separately and inspect `git rev-parse origin/main` / `git rev-parse HEAD`; do not run acceptance tests against the stale checkout.
+- [ ] After synchronization, first run `go test ./runtime -run '^(TestEvaluatorMetaOperatorMergesExistingMetadata|TestTableEqualityClosesFirstIteratorWhenSecondFactoryFails)$' -count=1 -v -timeout=90s`, then the complete equality ownership/cleanup regression set and runtime suite.
+- **Validation:** the only new test result supplied is still failed and ran against an unconfirmed/stale checkout. No local Go commands were executed in this session. Coverage, race, vet, and benchmarks remain pending. GitHub CI is excluded.
+- **Progress:** identified why the previous pull changed only documentation; source fixes remain 19 commits beyond the user's reported local HEAD. No speculative source patch made.
