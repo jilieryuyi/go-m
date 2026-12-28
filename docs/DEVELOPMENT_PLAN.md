@@ -17927,3 +17927,25 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** remote `go.mod` and plan inspection only. The user-provided vet run failed importing Go standard-library cache artifacts; no project vet diagnostic was produced. No local Go command, gofmt, test, race, coverage, or benchmark was run in this environment. GitHub CI ignored.
 - **Code changes:** none. Do not change project source or suppress vet checks in response to missing standard-library export files.
 - **Next action:** establish a stable isolated local GOCACHE and obtain a real vet/test result before resuming the open LocalGroup/Distinct cleanup fixes.
+
+#### Continuation session — classify full-suite linker failures sharing one missing cache archive (2026-12-28)
+
+- [x] Reconciled remote main at 08a58259b4d534932c996ea413e477b3ab4fd7a0; confirmed root module path github.com/jilieryuyi/go-m and Go language version 1.22.
+- [x] Classified the latest go test ./... -json -timeout=300s result: seven unrelated test packages (ast, automation, lexer, parser, runtime, semantic, tools/genunicode) all fail at the Windows linker while opening the exact same missing archive D:\gocache\62\6223268272e6f649ee7b8b606dcbd58027974060e5809f10f3e4ced9d7ea357e-d. None of these packages reached test execution. The shared missing input points to one Go build-cache artifact disappearing or being unavailable, not seven independent package defects.
+- [x] Compared with previous failures: the same configured D:\gocache lacked compiler export artifacts imported by go vet, and a separate linker archive was missing in the prior focused test. The cache-path failure recurs across link and vet phases.
+- [ ] Require a genuinely new cache path in the same PowerShell process that launches Go (the latest report still references D:\gocache, so the previous isolated-cache instruction was not reflected in this run):
+
+  ```powershell
+  Set-Location (git rev-parse --show-toplevel)
+  $env:GOCACHE = Join-Path $env:TEMP ("go-m-clean-" + [guid]::NewGuid().ToString("N"))
+  New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null
+  Get-Location
+  git rev-parse --show-toplevel
+  go env GOMOD GOCACHE
+  go test ./... -json -timeout=300s
+  ```
+
+- [ ] If the error still names D:\gocache, inspect whether a Go wrapper, IDE/task runner, environment launcher, or script overrides GOCACHE; if the error names the new path and artifacts still vanish, inspect disk free space, filesystem/permission errors, antivirus quarantine, and cleanup utilities. Preserve stderr around the first missing-file event.
+- **Validation:** remote metadata and plan inspection only. User-provided full-suite command fails before tests execute; no project package test result can be inferred. No local compile, vet, gofmt, race, coverage, or benchmark was run in this environment. GitHub CI ignored.
+- **Code changes:** none. Do not modify Go packages or tests to address a shared linker input missing from the configured cache.
+- **Next action:** ensure the test process actually uses a fresh cache path, then act on the first source-level compile/test diagnostic only after the linker succeeds.
