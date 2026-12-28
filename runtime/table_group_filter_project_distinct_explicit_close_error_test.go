@@ -684,6 +684,10 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 		if pendingDiagnostic == nil || !strings.Contains(pendingDiagnostic.Error(), "P10-2327 pipeline cleanup remains pending") {
 			t.Fatalf("pending Close diagnostic lost the independent cleanup failure: %v", pendingDiagnostic)
 		}
+		completedDiagnostic := tableIteratorCompletedCloseDiagnostic(outer)
+		if errors.Is(completedDiagnostic, outer.terminalErr) {
+			t.Fatalf("completed Close history contains the operation-only terminal cause already returned by Next: %v", completedDiagnostic)
+		}
 	}
 
 	// Preserve the full ownership chain before the first caller Close. The
