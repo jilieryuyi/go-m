@@ -12,6 +12,9 @@ import (
 type deferredTableIterator struct {
 	table           *Table
 	inner           TableRowIterator
+	// semanticLocalGroup retains the owner discovered immediately after lazy opening,
+	// before the first child Next can detach its fused iterator chain.
+	semanticLocalGroup *localGroupStreamingIterator
 	closed          bool
 	closeErr        error
 	pendingChildErr error
@@ -44,6 +47,10 @@ func (it *deferredTableIterator) next(context *EvaluationContext, owned bool) (V
 		}
 		it.inner = inner
 		it.table = nil
+		it.semanticLocalGroup = tableIteratorLocalGroupFromTransparentChain(inner)
+		if it.semanticLocalGroup == nil {
+			it.semanticLocalGroup, _ = tableIteratorLocalGroupFromDeferredPipeline(inner)
+		}
 	}
 	if owned {
 		return invokeTableIteratorNextOwned(it.inner, context)
