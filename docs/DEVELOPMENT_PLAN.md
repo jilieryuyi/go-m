@@ -17724,3 +17724,13 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** GitHub source inspection only. No local checkout is available (GitHub DNS resolution fails in this environment), so no Go test, gofmt, vet, race, coverage, or benchmark was executed. The reported test failures are user-provided; GitHub CI ignored.
 - **Commit:** `c05f68eb475ea0b8b5c1c7e1fd62042412924713` — `fix: classify distinct comparer failures by retryability`.
 - **Next action:** obtain an executable synchronized checkout, run the focused Distinct terminal comparer and transient comparer tests, then trace the remaining ownership and EOF cleanup failures independently before changing those paths.
+
+
+#### P10-2327 follow-up — use validator's durable operation snapshot when child diagnostics detach (2026-12-28)
+
+- [x] Reconciled the latest focused-test report with the existing P10-2327 regression. The first Next boundary correctly retained an operation-only `terminalErr` and separated pending cleanup, but `tableIteratorCompletedCloseDiagnostic` could still classify that operation cause as completed Close history.
+- [x] Root cause: the completed-history accessor attempted to rediscover the stable operation cause from the live child chain or `semanticLocalGroupAtTerminal`. In a deferred/fused ownership path that semantic child may no longer be discoverable when the accessor runs, even though this validator still retains the exact operation-only snapshot in `terminalErr`.
+- [x] Updated `runtime/table_iterator.go`: when `terminalErrReportedToClose` is set and the result is not a completed-Close-only event, use the validator's durable `terminalErr` as the final fallback exclusion key. This keeps operation-only Next failures out of completed Close history after child detachment, while preserving independently completed Close diagnostics.
+- [ ] Re-run `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`. Require the pending diagnostic and completed history to exclude the source-read cause, first explicit Close to report only the pending cleanup failure, second Close to succeed, and source calls to remain Next=1/Close=2.
+- **Validation:** GitHub source/test inspection and sequential contents update only. No local checkout is available (GitHub DNS resolution fails), so no gofmt, compile, focused Go test, runtime suite, vet, race, coverage, or benchmark was executed. User-provided test result remains the behavioral evidence; GitHub CI ignored.
+- **Commit:** pending at time of this plan update.
