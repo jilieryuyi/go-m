@@ -16870,3 +16870,6 @@ P10-3888 one-shot reporting refinement:
 - [ ] **Focused acceptance pending:** run `go test ./runtime -run '^TestJoinGroupPipelinePreservesProbeAndCleanupErrors$' -count=1 -v`; require explicit and repeated Close to satisfy `errors.Is(err, closeFailure)`, Probe Next=1 / Close=1, and bytes consumed=0.
 - [ ] If focused test passes, remove/reduce temporary diagnostics and run related JoinGroup/StreamJoin/FillUp regressions, then `go test ./runtime -count=1` and `go test ./... -json -timeout=300s`. Ignore CI.
 - **Progress:** detached semantic owner identified 1/1; public Close replay path corrected 1/1; local Go validation 0/1. P10 JoinGroup remains **in progress**.
+
+- [x] **Follow-up correction:** the first detached-owner replay guard was too strict: it also required the reservation token and Equality checkpoint pointers to be nil. Those handles can remain allocated even after the source Close diagnostic is already durable, so the guard skipped the exact failing case. The validator now merges the retained semantic LocalGroup Close channels whenever the snapshot exists; live retry failures remain represented by the current pending-child channel. Commit: 19bbefed4dc232ceb6067f34c712a841442db1d2.
+- [ ] Re-run the focused JoinGroup acceptance test on this commit; local Go validation remains pending.
