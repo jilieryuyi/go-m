@@ -4143,6 +4143,17 @@ func tableIteratorLocalGroupFromTransparentChain(iterator TableRowIterator) *loc
 }
 
 func (it *validatingTableIterator) Close() error {
+	// A fully detached validator has no remaining cleanup owner to retry.
+	// Rebuilding its aggregate from terminalErr/closeErr can produce a
+	// different error identity on every explicit Close even though the
+	// diagnostic is semantically unchanged. Match the terminal-result
+	// contract used by other iterator owners: once the first result is cached
+	// and every reservation/child handle is gone, replay that exact result.
+	if it.closed && it.closedResultErr != nil && it.inner == nil &&
+		it.publishedRowReservation == nil && it.pendingRowReservation == nil &&
+		it.returnedRowReservation == nil && it.indexReservation == nil {
+		return it.closedResultErr
+	}
 	// Snapshot the previous child handoff before this retry mutates nested
 	// wrappers. Once the child detaches, only the completing attempt's durable
 	// diagnostic belongs in closeErr; a failed earlier attempt and a synthetic
