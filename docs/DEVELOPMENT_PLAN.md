@@ -1,3 +1,26 @@
+#### Continuation session — Group/Filter/Project/Distinct source-Next cleanup double-attempt (2026-12-28)
+
+- [x] Reconciled remote `main`: starting HEAD `546311c8b0cf3dff853b585c1cee104d3cdd5371`; the latest committed plan already contains the previous StreamJoin equality-cleanup and Join Optimizer investigations. No local checkout/index is exposed in this environment.
+- [x] Reviewed the user-provided focused failure for `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` in `runtime/table_group_filter_project_distinct_explicit_close_error_test.go`.
+- [x] Confirmed the regression is specifically an exactly-once cleanup-attempt violation during the same `Next` unwind: source `Next=1`, but source `Close=2`; the contract requires `Next=1/Close=1`. The operation read error and the independent pending Close diagnostic are otherwise expected to remain separately observable, with the first caller-issued Close acting as a distinct retry boundary.
+- [x] Traced the ownership chain: public `validatingTableIterator` -> fused `filterThenProjectDistinctTableIterator` -> `localGroupStreamingIterator` -> source validator -> test source. Relevant logic is split across:
+  - `validatingTableIterator.finish` / `validatingTableIterator.Close` in `runtime/table_iterator.go` (around lines 2271, 4203);
+  - fused `fail` and `Close` in `runtime/table_pipeline_fusion.go` (around lines 1090, 1175);
+  - LocalGroup's terminal-Next defer and `Close` in `runtime/table_group_lazy.go` (around lines 1210, 1564).
+- [x] The code already has multiple handoff protocols (`closeAttemptedFromNext`, `skipChildCloseOnce`, `closeCallFromNext`, `hasLocalGroupNextCloseHandoff`). The fused `Close` deliberately defers when a descendant's Next-close marker is visible, and LocalGroup's `Close` has a branch intended to preserve a descendant attempt during its own Next unwind. The observed second source Close means one of these markers is not being published/recognized at the exact nested boundary, or a second wrapper traverses the child before the semantic marker becomes visible. The provided log shows the outer validator has `attemptedFromNext=true` after the whole unwind, but that does not establish that the marker was visible to every intermediate Close invocation.
+- [ ] Next investigation: instrument each owner boundary (source validator Next/finish/Close, LocalGroup defer/Close, fused fail/Close, outer validator finish/Close) with test-only counters or state snapshots to identify exactly which invocation increments source.Close from 1 to 2. In particular compare marker visibility immediately before each `invokeTableIteratorClose`, not only after the public Next returns. Then change the single owner/handoff transition responsible for the duplicate; do not weaken the 1/1 assertion or merely skip cleanup.
+- [ ] Preserve error-channel invariants while fixing: Next returns the source read failure and the independent first Close failure exactly once; pending cleanup remains attached; first explicit Close consumes/publishes the already-attempted boundary without repeating it; the subsequent explicit Close retries the source once and may release ownership.
+- [ ] No local checkout or Go toolchain is available in this session. The failure output is user-provided. No reproduction, compilation, gofmt, tests, vet, race, benchmark, or coverage measurement was performed. No test pass is claimed; GitHub CI ignored.
+- **Code changes:** no production or test source modified in this session; investigation and plan update only.
+- **Next actions (priority order):**
+  1. Pinpoint the duplicate source Close invocation with per-boundary state tracing in the focused test.
+  2. Correct the marker handoff at the responsible wrapper without adding a second synthetic deferral or hiding the operation/cleanup diagnostics.
+  3. Run this test, the adjacent P10-2323 through P10-2327 explicit-close matrix, Group/Filter/Project/Distinct cleanup tests, then the Runtime package.
+  4. Return to the outstanding StreamJoin equality retry and 9-relation optimizer timeout after this regression is resolved.
+- **Commit:** plan-only triage update for this session.
+
+---
+
 #### Continuation session — StreamJoin equality cleanup retry and join-order optimizer timeout (2026-12-28)
 
 - [x] Reconciled remote `main`: HEAD is `d4a32825d59f2e1f9c69041c99e42f8917fb6339`, the previous session's plan-only commit. The working tree/index cannot be observed through the GitHub API; no local checkout is mounted in this execution environment.
