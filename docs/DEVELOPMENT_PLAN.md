@@ -16873,3 +16873,11 @@ P10-3888 one-shot reporting refinement:
 
 - [x] **Follow-up correction:** the first detached-owner replay guard was too strict: it also required the reservation token and Equality checkpoint pointers to be nil. Those handles can remain allocated even after the source Close diagnostic is already durable, so the guard skipped the exact failing case. The validator now merges the retained semantic LocalGroup Close channels whenever the snapshot exists; live retry failures remain represented by the current pending-child channel. Commit: 19bbefed4dc232ceb6067f34c712a841442db1d2.
 - [ ] Re-run the focused JoinGroup acceptance test on this commit; local Go validation remains pending.
+
+#### JoinGroup — focused Probe read/Close error preservation accepted (2026-12-28)
+
+- [x] **Focused acceptance passed per user-provided local result:** `go test ./runtime -run '^TestJoinGroupPipelinePreservesProbeAndCleanupErrors$' -count=1 -v`. This closes the regression where terminal Next preserved the Probe read error but public explicit/repeated Close lost the independent Probe Close failure.
+- [x] **Remove temporary diagnostics:** removed the verbose retained-owner/root field logging from the existing `TestJoinGroupPipelinePreservesProbeAndCleanupErrors`; the behavioral assertions remain intact. No new test file added. Commit: a26448ac51b209508f5d85e4db9939f70e4d7022.
+- [ ] **Next validation:** run adjacent JoinGroup/StreamJoin/FillUp cleanup regressions, especially `go test ./runtime -run 'JoinGroup|JoinDistinct|StreamJoin|FillUpJoin' -count=1 -v`.
+- [ ] Then run `go test ./runtime -count=1`, followed by `go test ./... -json -timeout=300s`. Ignore CI. Only mark each stage complete from user-provided local results.
+- **Progress:** focused JoinGroup acceptance 1/1; temporary diagnostic cleanup 1/1; adjacent regressions 0/1; runtime/full suite 0/2. P10 JoinGroup focused issue is **resolved**; broader iterator cleanup acceptance remains **in progress**.
