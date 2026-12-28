@@ -19996,3 +19996,15 @@ P10-3888 one-shot reporting refinement:
 - **Validation provenance:** the user's prior focused test batch failed on the parent commit. This assistant environment has no local Go checkout and did not run gofmt, build, tests, race, vet, coverage, or benchmarks. The patch is a narrow two-site source edit, but it is not yet test-verified. GitHub CI is not treated as local validation.
 - [ ] User should fast-forward local `main` to this commit and run the focused three-test regression batch below. If any case still fails, preserve the complete output and inspect the remaining wrapper cache handoff rather than weakening identity assertions.
 - **Next test command:** `go test ./runtime -run '^(TestIteratorWrappersNextPanicAndCloseFailureAreStable|TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors|TestNestedIteratorWrappersPreserveClosePanicCause)$' -count=1 -v -timeout=60s`.
+
+
+#### Continuation session — Unify Distinct Next/Close replay identity (2026-12-29)
+
+- [x] Reviewed the user's rerun after commit `d9489eaaadf6896252015fc7ca1d3b9402b5ca9c`. The Distinct and ProjectDistinct cases now pass the repeated-`Close` identity assertion but fail repeated-`Next`; the nested cleanup-error case fails repeated outer `Next`; the nested Close-panic case passes.
+- [x] Identified the remaining root cause in both `distinctTableIterator.Close` and `projectDistinctTableIterator.Close`: each independently built two equivalent aggregate errors and cached them separately as `closedResultErr` and `closeResultErr`. The first terminal `Next` returned the Close result, while a subsequent `Next` replayed the separately allocated closed-result object. Equal causes and text were insufficient because the contract compares error interface identity.
+- [x] Updated both Close methods to construct/cache one aggregate through `closeResultErr`, assign that exact returned object to `closedResultErr`, and return it. Subsequent Next and Close replay now share the same canonical snapshot; later cleanup attempts can still replace the snapshot when their aggregate changes.
+- [x] Verified the remote source contains exactly two shared-canonical blocks and no remaining separately constructed `nextAggregate` cache path.
+- **Commit:** `0965ab9e8619b17730bab9f1c53cc5225f85df80` — `fix: share canonical distinct close and next result`.
+- **Validation provenance:** the latest failed test output is user-reported and was produced after the preceding fix. This assistant environment has no local Go checkout and did not run gofmt, build, tests, race, vet, coverage, or benchmarks. The new fix is not yet test-verified; GitHub CI is not treated as local validation.
+- [ ] User should fast-forward local `main` and rerun the focused three-test regression batch. Preserve all output if any identity assertion still fails; do not weaken the tests.
+- **Next test command:** `go test ./runtime -run '^(TestIteratorWrappersNextPanicAndCloseFailureAreStable|TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors|TestNestedIteratorWrappersPreserveClosePanicCause)$' -count=1 -v -timeout=60s`.
