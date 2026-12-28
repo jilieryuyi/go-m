@@ -17501,3 +17501,14 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** remote source inspection and sequential GitHub file updates only. No local checkout/toolchain is available; gofmt, compilation, tests, vet, race, coverage, and benchmarks were not executed. GitHub CI ignored.
 - **Commit:** `e92c25993454a5d162134d128bba01b245b91e01` — `test: expose equality close ownership mismatch`.
 - **Progress:** the next acceptance run will identify exactly whether the frame was dropped, the wrong cursor was retained, or the child snapshot was false; no speculative production behavior change was made.
+
+#### Continuation — preserve validator-owned validation errors and retire resolved transform cleanup (2026-12-28)
+
+- [x] Investigated the new full-suite failures in `TestValidatingIteratorMaterializesLazyRecordForTypedColumns` and `TestTransformIteratorCloseClearsResolvedSourceCacheReleaseError` against the current `main` source and their exact test fixtures.
+- [x] Fixed validator error provenance: a terminal error produced by this validator's own normalization/validation path must remain available to explicit `Close`; only a failure captured from the child `Next` is considered already reported at that boundary. The previous unconditional flag suppressed `ErrTypeMismatch` on Close.
+- [x] Fixed transform cleanup replay gating: a cached Close result is replayable only after `pendingSourceRowReleaseErr` is cleared. When the source child has detached and source-row ownership is gone, the next explicit Close now proceeds through the existing stale-diagnostic reset instead of returning the prior transient cache-release error.
+- [ ] Re-run both focused regression tests and the adjacent validator/transform Close retry tests. Confirm `errors.Is(ErrTypeMismatch)`, second Close returns nil after resolved transient cache release, and child cleanup callbacks remain one-shot.
+- [ ] Investigate the separate 5-minute timeout in `TestJoinOrderPredicateCollectionDiagnostics/dense`. Stack evidence points to repeated prefix equality-closure construction in `newJoinOrderPrefixEqualityClosurePrepared` / `addPredicateKeys`; quantify the number of DP states/builds and profile before selecting an algorithmic optimization.
+- **Validation:** remote source/test inspection, exact targeted edits, and commit review only. No local worktree/toolchain is available; gofmt, compilation, tests, vet, race, coverage, and benchmarks remain unverified. The reported full-suite timeout is recorded as user-provided evidence; GitHub CI ignored.
+- **Commit:** `649cbf9bfa50c0bf00605a4eef50cd94007be5c4` — `fix: preserve validator errors and retry cache diagnostics`.
+- **Progress:** two reported deterministic cleanup regressions now have narrow source fixes; dense join-order planning remains an independent performance investigation.
