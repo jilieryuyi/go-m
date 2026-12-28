@@ -1,3 +1,15 @@
+#### Follow-up — exercise cleanup-only Close semantics across all Distinct fusion shapes (2026-12-28)
+
+- [x] Rechecked `main` and the latest commit after the previous continuation. No external commits appeared; the branch was at `64b6fea5842a5950e39237eb21e7ba21295e0a96`.
+- [x] Re-read the ordinary, Project→Distinct, Filter→Project→Distinct, and Filter→Project→Distinct (alternate stage order) implementations. The fused pipeline wrappers already deliberately construct their explicit Close aggregate from cleanup-only fields and replay the terminal operation error from closed `Next`; no production change was needed in `table_pipeline_fusion.go`.
+- [x] Strengthened `TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner` so every builder in the four-shape matrix asserts the same contract: explicit Close includes the source cleanup error but excludes the already-reported comparer error, while subsequent closed Next replays both. This removes the previous test-only exception for the fused shapes and guards the contract consistently.
+- [ ] Execute the focused test and neighboring Distinct/fusion cleanup tests on Go 1.26. The current execution environment still has no repository worktree and only Go 1.23.2; no local Go validation is possible here.
+- **Validation:** reviewed the latest test commit diff and re-read the corresponding production Close/closed-Next implementations. No gofmt, compile, unit tests, race, vet, coverage, or benchmark was executed; no pass is claimed. CI ignored.
+- **Test commit:** `5a8a9a57249f058b30b4235f27581580f5665ad6` — `test: assert Distinct close diagnostics across fused paths`.
+- **Next action:** run the focused regression on Go 1.26; investigate any failure before broadening the patch. Then resume the unresolved Group nested-M cancellation handoff with a reproducer that captures the first non-nil internal evaluator/closure error.
+
+---
+
 #### Continuation session — separate Distinct operation failures from explicit Close diagnostics (2026-12-28)
 
 - [x] Rechecked remote `main`, recent commits, and the development plan. The prior HEAD was `3e3c6ebbfd06b1f678c2d45a40b75abfcbc51d5c`; no user/source commits had arrived since the preceding continuation. Confirmed the local execution root is not a Git worktree and Go is `go1.23.2`, while `go.mod` requires Go 1.26.
