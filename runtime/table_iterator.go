@@ -2571,10 +2571,11 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 			readErr := removeTableIteratorCloseCause(err, closeCauses)
 			if readErr != nil {
 				it.terminalErr = readErr
-				// This operation/validation failure is already the result of
-				// the current Next call. Explicit Close must report independent
-				// cleanup diagnostics, not replay the same terminal cause.
-				it.terminalErrReportedToClose = true
+				// A failure returned by the child Next has already crossed the
+				// caller boundary. A validation/normalization failure created by
+				// this validator is different: retain it for explicit Close as
+				// part of the validator's terminal diagnostic.
+				it.terminalErrReportedToClose = it.lastInnerNextErr != nil
 			} else if !hasTableIteratorCloseAttempted(it.inner) {
 				// A pure Close diagnostic with no known attempt provenance is
 				// retained as a terminal fallback. With positive provenance it
@@ -6348,7 +6349,8 @@ func (it *transformTableIterator) Close() error {
 	// result. If an owner remains, a new explicit Close is a fresh cleanup
 	// attempt and may replace the prior attempt-local diagnostic.
 	if it.closed && it.closedResultErr != nil && it.inner == nil &&
-		it.workingSet == nil && !it.pendingSourceRowOwned {
+		it.workingSet == nil && !it.pendingSourceRowOwned &&
+		it.pendingSourceRowReleaseErr == nil {
 		return it.closedResultErr
 	}
 	it.closedResultErr = nil
