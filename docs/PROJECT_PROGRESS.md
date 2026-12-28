@@ -1,3 +1,7 @@
+# 2026-12-28 — normal Runtime regression reproduction
+
+The user-provided non-race Runtime suite still fails the Group cancellation retry regression: Gate runs, but AfterGate is not invoked. This confirms the defect is not limited to race instrumentation. The same run reaches the 5-minute Go test timeout; channel waits in three lazy-container concurrency tests and Windows TempDir cleanup appear in the captured stack, but no independent deadlock is established. The precise cancellation exit remains unidentified. Overall estimate remains 43–53% (central 48%, low confidence).
+
 # 2026-12-28 — race timeout classification and Group cancellation follow-up
 
 The user-provided full race run used `-timeout=60s`; the runtime package alarm fired at approximately 61 seconds and the outer command runner ended the run at 5m15s. This is an incomplete race run, not a pass or a source-level race report. The timeout stack includes a WAL temp-path test doing filesystem setup/inspection and several channel waits from concurrency tests during timeout cleanup; isolate before diagnosing deadlocks. Group's Gate/AfterGate continuation regression remains unresolved after source tracing; no unsupported production edit was made. Overall project estimate remains 43–53% (central 48%, low confidence).

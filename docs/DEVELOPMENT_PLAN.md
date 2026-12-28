@@ -1,3 +1,16 @@
+#### Continuation session — normal Runtime suite reproduces Group callback interruption (2026-12-28)
+
+- [x] Reconciled the latest user-provided command: `go test ./runtime -count=1 -timeout=300s`. The Group regression reproduces without `-race`, with `AfterGate calls ... = 0, want 1`. This rules out a race-instrumentation-only explanation.
+- [x] The Runtime package then hit Go's 5-minute test alarm; the outer runner stopped at 5m15s. The captured goroutines show three lazy-container concurrency tests blocked on channel receives while the timeout cleanup is active, and Windows `testing.TempDir` cleanup in `os.RemoveAll`. This stack alone does not identify which test owns the stall or prove a deadlock. The truncated tail omits potentially useful goroutines, so do not infer a single root cause.
+- [x] Rechecked the evaluator call pipeline: outer invocation evaluates the callable before its argument thunks; eager native arguments use `ForceWithCallbackCompletion` while Group deferral is active; native and Closure dispatch both have completion-aware paths; Group stores the aggregation value only after callback success. The exact post-Gate abort point is still not proven. An unconditional `Environment.GetWithContext -> thunk.Force` remains a candidate for lazy lexical bindings forced after cancellation, but it does not yet explain the direct `AfterGate(Gate(...))` regression by itself; do not apply a broad bypass based on that candidate.
+- [ ] Next: request/run the isolated failing test alone with verbose output and race disabled, then add temporary diagnostic instrumentation in a disposable local checkout (not committed) around evaluator invocation boundaries to capture the first returned error after Gate. Separately run the three blocked concurrency tests one at a time and inspect their parent goroutine stacks; inspect the complete, untruncated timeout output. Only implement a narrowly scoped production fix after the exact abort boundary is identified.
+- **Changes:** documentation only. No production/test assertion changes.
+- **Validation:** remote source inspection only. The latest Runtime test result is user-provided; no Go command was executed in this session. CI ignored.
+- **Overall progress:** unchanged at 43–53% (central 48%, low confidence).
+- **Remote baseline:** `8ca0b2cb2fd0bef8ab316f4d6e089c47db733a34`.
+
+---
+
 #### Continuation session — classify race-suite timeout and continue Group cancellation trace (2026-12-28)
 
 - [x] Reconciled the user-provided `go test -race -count=1 ./... -timeout=60s` output. The runtime package's own Go test alarm fired at approximately 61 seconds; the outer command runner then stopped the overall race run after 5m15s. These are separate limits. The race-instrumented package exceeded the explicitly supplied 60-second test timeout, so this run cannot establish a full-suite race result.
