@@ -17904,3 +17904,15 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** remote source-level patch only. No local checkout is mounted in this session; gofmt, compilation, and Go tests were not run. No test pass is claimed. GitHub CI ignored.
 - **Commit:** pending.
 - **Next action:** validate the ownership and budget fixes locally before changing shared Group/validator cleanup handoff logic.
+
+
+#### Continuation session — classify Windows linker cache artifact loss (2026-12-28)
+
+- [x] Reconciled remote `main` at `eb7f70e67b9936fe11087cfa70d498ac64cade94`; re-read the current LocalGroup and validating-wrapper cleanup paths and the P10-2327 regression assertions.
+- [x] Classified the user's latest command result: `go test ./runtime -run 'GroupFilterProjectDistinct|Group.*Close|Distinct.*Close' -count=1 -timeout=120s` did not reach test execution. Windows `link.exe` could not open a generated Go build-cache archive under `D:\\gocache\\01\\...`; this is a missing/corrupt/disappeared build artifact, not a Go source diagnostic and not a test assertion.
+- [ ] Retry from the repository root after rebuilding the Go cache: `go clean -cache`, then rerun the exact test command. If the configured cache continues losing artifacts, set a fresh per-user cache with PowerShell `$env:GOCACHE = "$env:TEMP\\go-m-build-cache"` and rerun. Verify `go env GOCACHE` and available disk space if the problem recurs.
+- [x] Static inspection confirms P10-2327 specifically requires exactly one Source.Next and one Source.Close during the failed Next stack, preserves the operation-only terminal cause separately from pending cleanup, and requires the first explicit Close to publish the pending cleanup error without closing Source again.
+- [ ] Do not change the P10-2327 ownership code based on this linker failure. First obtain an actual test execution result after cache recovery; if P10-2327 then fails, use its logged owner-chain state to target the exact duplicate Close edge.
+- **Validation:** remote source and regression-test inspection only. The user's linker failure is recorded as a build-cache artifact failure; no Go test, compile, gofmt, race, vet, or benchmark completed in this session. No pass is claimed. GitHub CI ignored.
+- **Code changes:** none. No production change is justified by a linker cache file that disappeared before test execution.
+- **Next action:** rerun the focused regression batch with a clean cache, then resume P10-2327 and LocalGroup refund lifecycle fixes from concrete assertion output.
