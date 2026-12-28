@@ -17753,3 +17753,13 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** this is a command/package-selection failure, not evidence of a vet diagnostic or source defect. No local vet run was possible in this environment because GitHub DNS resolution prevents creating a local checkout. GitHub CI ignored.
 - **Code changes:** none; do not alter production code in response to a command that selected no package.
 - **Next action:** run `go vet ./...` from the repository root and address any actual diagnostics it reports.
+
+
+#### Build fix — LocalGroup stable terminal snapshot shadowing (2026-12-28)
+
+- [x] Reconciled the supplied focused-test build failure against current `main`: `runtime/table_group_lazy.go` declared `stableChildTerminalErr` before child cleanup, but redeclared a shadow variable inside the later child-Close branch. The outer snapshot was therefore unused and the package did not compile.
+- [x] Changed the inner `:=` to assignment `=`, reusing the pre-Close snapshot. This both resolves the compiler error and preserves the intended ordering: capture the stable operation cause before child cleanup can detach or normalize the nested iterator chain, then use that snapshot when classifying the Close result.
+- [ ] Run `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=60s`, adjacent Group/Filter/Project/Distinct Close tests, then `go test ./runtime -count=1 -timeout=300s`.
+- **Validation:** remote source inspection and sequential GitHub contents update only. No local compile, gofmt, test, vet, race, coverage, or benchmark was run because this environment cannot resolve GitHub to create a checkout. The reported compiler failure is user-provided evidence; GitHub CI ignored.
+- **Code commit:** `446da0218547fb25b0264d9ecd7d9f24f94c235d` — `fix: reuse LocalGroup terminal snapshot during close`.
+- **Next action:** verify the package compiles and the focused P10-2327 regression reaches behavioral assertions; then address any newly exposed runtime failure independently.
