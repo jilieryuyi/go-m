@@ -1,3 +1,16 @@
+#### Continuation session — reconcile current cancellation baseline and local validation capability (2026-12-28)
+
+- [x] Rechecked remote `main` and recent history. Current HEAD is `d781b7b2ea2883aefd978c8df1dfbe6f8a4bfd07`; the latest changes are documentation-only. The latest plan entry's recorded opening HEAD (`04a9a57c...`) is historical, not the current branch tip.
+- [x] Re-read the current pre-canceled NativeFunction regression and its implementation. The test proves host cancellation and direct invocation rejection before attempting a deferral; `deferPostCancellationForCallback` correctly refuses to create the first scope on an already-canceled context. `NativeFunction.invokeWithPresenceAndCompletionCheck` checks invocation admission before argument validation and callback execution. No defect is established in this direct path by remote source inspection.
+- [x] Re-read the Group regression, `groupLazyIterator.initialize`, `groupMaterializedWithStatsAndResume`, and the streaming LocalGroup callback checkpoint. Both Group implementations retain a successful callback result before restoring their owned completion scope. The M aggregation route still crosses `invokeTableAggregation` -> `invokeMFunctionWithBudgetedArg`; the missing evidence remains the actual error returned from that nested M invocation and whether the resume map assignment is reached.
+- [x] Confirmed the existing Group regression already records Gate/AfterGate callback counts, row-count-specific counts, context identity, host cancellation, and deferral visibility. Adding another broad test assertion or relaxing the exactly-once contract would not isolate the missing boundary.
+- [x] Checked this execution workspace: it has no repository checkout (`git status` reports no repository), and its installed Go toolchain is `go1.23.2`, while the repository's `go.mod` requires Go 1.26. Therefore no local formatting, compile, focused tests, race tests, vet, coverage, or benchmarks can be truthfully run here.
+- [ ] Next required evidence: from the same local worktree that reproduces the Group issue, capture `git rev-parse HEAD`, `git status --short`, and the complete focused `TestMSourceGroupAggregationRetriesCanceledNativeFunction` output. On a matching Go 1.26 checkout, instrument the precise `invokeTableAggregation` return/error and the `completed[key]` cache hit/assignment boundary; patch only the first failed handoff.
+- **Changes:** investigation record only; no production or test behavior changed because current remote source inspection does not yet prove a safe behavioral patch.
+- **Validation:** remote GitHub ref/source review only. Local Go validation unavailable for the environment reasons above. No test pass is claimed. CI ignored.
+
+---
+
 #### Continuation session — reconcile follow-up HEAD and callback dispatch layers (2026-12-28)
 
 - [x] Rechecked `refs/heads/main`, recent commits, the current plan, and the recursive repository tree. Current branch HEAD at session start was `04a9a57c1a0a2636ae241aa22253523f39651824`; no user/source commits arrived between continuations.
