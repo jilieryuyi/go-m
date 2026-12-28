@@ -713,6 +713,22 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 		}
 	}
 	closeErr := iterator.Close()
+	if outer, ok := iterator.(*validatingTableIterator); ok {
+		if fused, ok := outer.inner.(*filterThenProjectDistinctTableIterator); ok {
+			if group, ok := localGroupFromDeferredPipelineIterator(fused.inner); ok {
+				for name, diagnostic := range map[string]error{
+					"LocalGroup closeErr": group.closeErr,
+					"LocalGroup completedChildCloseErr": group.completedChildCloseErr,
+					"LocalGroup pendingChildErr": group.pendingChildErr,
+					"LocalGroup pendingCloseHandoffErr": group.pendingCloseHandoffErr,
+				} {
+					if diagnostic != nil && strings.Contains(diagnostic.Error(), "P10-2327 pipeline source read failure") {
+						t.Fatalf("%s contains the operation error already returned by Next: %v", name, diagnostic)
+					}
+				}
+			}
+		}
+	}
 	if closeErr == nil || !strings.Contains(closeErr.Error(), "P10-2327 pipeline cleanup remains pending") {
 		t.Fatalf("first Close=%v, want pending cleanup failure (source Next=%d Close=%d iterator=%T)", closeErr, source.nextCalls, source.closeCalls, iterator)
 	}
