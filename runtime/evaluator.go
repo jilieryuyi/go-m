@@ -1285,12 +1285,20 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					}
 				}
 				if pair.leftTableIterator == nil && pair.rightTableIterator == nil {
-					// A failed EOF Close is attempt-local while its cursor remains
-					// attached. Once the retry releases every cursor, retire that
-					// diagnostic; completed-but-diagnostic failures have already
-					// been recorded in cleanupErr by closeValueEqualityPairTableIterators.
-					state.pendingEOFCleanupErr = nil
+					// A successful retry completes ownership cleanup, but it must
+					// not erase the Close diagnostic already returned to the caller
+					// at this EOF boundary. Preserve that historical diagnostic just
+					// like a completed-but-diagnostic cursor's Close result.
+					if state.pendingEOFCleanupErr != nil {
+						state.cleanupErr = appendTableIteratorCloseError(
+							state.cleanupErr, state.pendingEOFCleanupErr,
+						)
+						state.pendingEOFCleanupErr = nil
+					}
 				} else if state.pendingEOFCleanupErr != nil {
+					// If a sibling cursor is still retained, transfer the failed
+					// EOF attempt into completed cleanup history before popping
+					// this frame; the attached cursor remains independently retryable.
 					state.cleanupErr = appendTableIteratorCloseError(
 						state.cleanupErr, state.pendingEOFCleanupErr,
 					)
