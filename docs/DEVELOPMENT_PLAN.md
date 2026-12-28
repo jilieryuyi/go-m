@@ -1,3 +1,17 @@
+#### Continuation session — reconcile current HEAD and narrow cancellation publication boundaries (2026-12-28)
+
+- [x] Rechecked remote branch list and commit history: the only target branch is `main`, at `618356dde46f399fc3e534edefe343b03259deb7`.
+- [x] Corrected the prior plan entry's stale baseline reference: its opening line named `4b514da9166c02c40ec93298415db5b5dfba0e1a`, although the actual current HEAD is `618356dde46f399fc3e534edefe343b03259deb7`.
+- [x] Re-read `runtime/native.go`: `NativeFunction.Invoke` delegates to `invokeWithPresence`, and `invokeWithPresenceAndCompletionCheck` calls `checkInvocationContext` before argument validation and before invoking user code. This reinforces that the reported nil result for a pre-canceled invocation cannot be explained by the fetched method body when the same context and source revision are exercised. No production edit is justified without the exact local failing diagnostic and checkout identity.
+- [x] Re-read `runtime/thunk.go`: a callback-completing force owns its own temporary completion scope, while ordinary thunks may publish after cancellation only when the completion epoch changes during their evaluator. The existing epoch guard is intentionally narrower than a blanket cancellation exemption and must remain intact until a reproducer identifies the first rejected nested boundary.
+- [x] Re-read `runtime/table_group_lazy.go`: Group opens a completion scope around each aggregation, invokes the M aggregation, retains a successful result in its pending checkpoint, restores the scope, and then checks host cancellation before committing the aggregation to the completed output. The checkpoint design is consistent with retrying a canceled operation without replaying a completed callback; the remaining unknown is why the nested M expression returns before `AfterGate`.
+- [ ] Required next evidence remains the exact local HEAD plus the two focused test outputs, including the expanded callback/context diagnostics. For the Group case, capture the first nested thunk/closure boundary returning cancellation; for the pre-canceled case, verify the actual invoked NativeFunction and EvaluationContext are the ones checked immediately before invocation.
+- [ ] Do not change cancellation admission, callback deferral scope, or thunk completion-epoch behavior based only on remote static inspection. The previous test reports and timeout diagnostics remain user-provided, not reproduced locally here.
+- **Changes:** development-plan correction and source-trace notes only; no production behavior or test assertions changed.
+- **Validation:** GitHub remote source inspection only. No local Go workspace/command was available in this session; gofmt, compile, focused tests, full tests, race, vet, fuzz, pinned-data, and benchmarks were not run. CI ignored.
+
+---
+
 #### Continuation session — trace nested eager invocation and callback-completing thunk boundaries (2026-12-28)
 
 - [x] Reconfirmed remote `main` at `4b514da9166c02c40ec93298415db5b5dfba0e1a`; the expanded diagnostics from the preceding session are present in both focused tests.
