@@ -1046,6 +1046,52 @@ func recordCombine(args []Value, context *EvaluationContext) (Value, error) {
 	return combineRecordValues(records, context)
 }
 
+// mergeRecordValues applies right-biased record merge semantics. Unlike
+// Record.Combine, metadata merging permits a later record to replace an
+// earlier field with the same name. Field thunks are retained without forcing
+// their values, and the first occurrence determines field order.
+func mergeRecordValues(records []Value, context *EvaluationContext) (Value, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	totalFields := int64(0)
+	for index, record := range records {
+		backing, ok := record.recordBackingValue()
+		if !ok {
+			return Value{}, fmt.Errorf("metadata merge item %d: %w", index, ErrTypeMismatch)
+		}
+		count := len(backing.record)
+		if backing.lazyFields != nil {
+			count = len(backing.lazyFields)
+		}
+		if int64(count) > int64(^uint64(0)>>1)-totalFields {
+			return Value{}, fmt.Errorf("metadata merge field count overflow")
+		}
+		totalFields += int64(count)
+	}
+	if err := reserveRecordOperationStorage(context, "metadata merge output", totalFields, 72); err != nil {
+		return Value{}, err
+	}
+
+	fields := make([]LazyRecordField, 0, totalFields)
+	positions := make(map[string]int, totalFields)
+	for recordIndex, record := range records {
+		recordFields, err := recordFieldThunks(record, context)
+		if err != nil {
+			return Value{}, fmt.Errorf("metadata merge item %d: %w", recordIndex, err)
+		}
+		for _, field := range recordFields {
+			if position, exists := positions[field.Name]; exists {
+				fields[position] = field
+				continue
+			}
+			positions[field.Name] = len(fields)
+			fields = append(fields, field)
+		}
+	}
+	return lazyRecordValue(fields), nil
+}
+
 // combineRecordValues merges records while rejecting duplicate field names.
 // Field values remain lazy, and callers can share this implementation with the
 // '&' operator without materializing an intermediate list.
