@@ -10,7 +10,7 @@
 
 #### Current continuation checkpoint — 2026-12-28
 
-- **Repository state:** latest inspected `main` HEAD is `2e923f10fbf5a7a6afd9992deae29193166f52aa` (`docs: restore complete P10 validation plan`). The branch search returned `main` as the repository's active branch; no alternate branch was created or used.
+- **Repository state:** starting `main` HEAD was `2e923f10fbf5a7a6afd9992deae29193166f52aa`; this checkpoint update is committed as `f48bec7c51f83007b76bd15ae6e1bc76cb927a26`. The branch search returned `main` as the repository's active branch; no alternate branch was created or used.
 - **Latest implementation checkpoint:** `b8c24f4cf833747d8ad691d5efd9744f85011d44` updates the pending-Close diagnostic path so a validator's already-published operation-only terminal cause is excluded from pending cleanup diagnostics, while independent cleanup failures remain visible. The existing P10-2327 regression now asserts that separation. The FillUp/Join regression also asserts repeated explicit Close remains idempotent after terminal Next.
 - **Next acceptance batch:** `go test ./runtime -run 'JoinGroup|JoinDistinct|StreamJoin|FillUpJoin' -count=1 -v`. Keep the P10-2327 retry and P10-2361 probe-panic checks separate if this batch does not exercise them; do not infer their success from adjacent tests.
 - **Environment/validation:** this editing session has GitHub repository access but no mounted local checkout. A local clone attempt failed because the container could not resolve `github.com`; consequently no Go test, gofmt, vet, race, coverage, or benchmark command was executed in this session. No pass is claimed. GitHub Actions/CI results are excluded.
