@@ -1,3 +1,25 @@
+#### Continuation session — reconcile timed-out local pull with the current remote main (2026-12-28)
+
+- [x] Reviewed the user's `git pull` output: the fetch reported `origin/main` advancing from `7cd8cb1d5` to `946925ef0`, and the local update began as a fast-forward, but the overall command exceeded its 50-second limit. This output does not establish that the local checkout completed the update.
+- [x] Queried the authoritative remote ref `refs/heads/main`: current remote HEAD is `3c19a9a98af3ee36cf637a116c102992d0e326b1`. Its ancestry includes `89f675d18e345063e28448399d43b9bd0fe8feb3` (per-group retry assertions) and the plan update `3c19a9a98af3ee36cf637a116c102992d0e326b1`; these are newer than the commit shown in the user's pull output.
+- [x] Re-verified the current regression test: it checks one North callback during the canceled attempt, then requires exactly one North callback total and one South callback total after retry. The latter's total Gate/AfterGate count of two is intentional: North is served from the completion cache, while South is evaluated for the first time.
+- [x] Re-read `groupMaterializedWithStatsAndResume`: a successful aggregation value is inserted into `completed[{groupIndex, aggregationIndex}]` before the callback-completion deferral is restored and before the subsequent host-cancellation check. This is the cache-publication behavior the test is intended to protect.
+- [ ] Next: finish synchronizing the local checkout to remote HEAD `3c19a9a98af3ee36cf637a116c102992d0e326b1`, verify `git status --short` and `git rev-parse HEAD`, then run the focused Group regression. Do not diagnose the old assertion or modify production behavior based only on the pull timeout.
+- **Changes:** no production or test source changes in this session; this entry records the sync state and verified remote baseline.
+- **Validation:** no local Git pull, Go test, gofmt, build, race, vet, coverage, or benchmark was executed here. The pull timeout and its partial fast-forward output are user-provided. GitHub CI remains intentionally ignored.
+- **Remote baseline:** `3c19a9a98af3ee36cf637a116c102992d0e326b1`.
+- **Next commands:**
+  ```sh
+  git fetch origin
+  git status --short
+  git rev-parse HEAD
+  git merge --ff-only origin/main
+  git rev-parse HEAD
+  go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s
+  ```
+
+---
+
 #### Continuation session — distinguish cached Group callback replay from the next group's normal evaluation (2026-12-28)
 
 - [x] Reconciled `main` and the user-provided rerun: the focused test still failed at the post-retry aggregate count, reporting `Gate calls=2, want 1`.
