@@ -1,3 +1,25 @@
+#### Continuation session — Go cache cleanup denied by Windows file lock/permissions (2026-12-28)
+
+- [x] Reconciled remote `main`: HEAD `6c74ea2b1617eee6ed4cdd11719b220ff4d49bae`; current plan blob SHA `763d989dc48de0d87d7571454a0b3a861ee35368`.
+- [x] Classified the new user-provided `go clean -cache` failure: Windows returned `unlinkat ... D:\\gocache\\...-d: Access is denied`. The cache cleanup command itself failed to remove an artifact. This is consistent with an open/locked file or filesystem ACL/security-software denial; it does not establish a source-code or test failure.
+- [x] Corrected the recovery approach: do not repeatedly run `go clean -cache` against the locked shared cache. Avoid deleting files manually while Go processes may be using them. Close IDE/background Go test/build/vet processes (including terminals and language servers), then bypass the problematic cache with a new isolated cache directory.
+- [ ] Recommended PowerShell recovery (no cache deletion required):
+  ```powershell
+  $env:GOCACHE = Join-Path $env:LOCALAPPDATA 'go-build-go-m-clean'
+  New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null
+  go env GOCACHE
+  go test -p=1 -vet=off ./runtime -run '^TestFusedDistinctCloseRetriesEqualityWithoutRetainingConfiguration$' -count=1 -v -timeout=60s
+  ```
+  If `LOCALAPPDATA` is unavailable or restricted, choose a new writable directory under the user's profile, e.g. `$env:USERPROFILE\\go-build-cache-go-m`. Do not reuse `D:\\gocache`.
+- [ ] If the fresh cache still returns access denied, inspect which process holds the file using Resource Monitor (CPU → Associated Handles, search the exact cache filename) or Sysinternals Handle; verify free disk space and directory write/delete permissions; check endpoint protection/antivirus quarantine. Only retry `go clean -cache` after the locking process is stopped and permissions are understood.
+- [ ] Once the isolated-cache focused test executes, run `go vet ./runtime` separately, then the focused test with vet enabled. Continue the fused Distinct close retry investigation only after the test body runs.
+- **Environment/verification:** no local Windows checkout or Go toolchain is available in this session. The access-denied error is user-provided. No test, build, vet, race, benchmark, or gofmt was run here. No pass is claimed.
+- **Code changes:** none; the latest result is a Windows cache filesystem failure, not evidence supporting a source edit.
+- **Next action:** use an isolated writable `GOCACHE`, collect the focused test output, and then resume runtime lifecycle debugging. Keep the three cache/budget/cancellation regressions and P10-2327 as separate unresolved issues.
+- **Commit:** documentation-only correction to cache recovery procedure.
+
+---
+
 #### Continuation session — Distinct close retry blocked by missing Go build-cache artifacts (2026-12-28)
 
 - [x] Reconciled remote `main`: HEAD remains `d068ca6cb8096279ffb0dc29f9afe22266651869`; current plan blob SHA `2d365f782f9af07997fbd7c43588209aa7fad44e`. No intervening source commit.
