@@ -4070,6 +4070,9 @@ func tableIteratorLocalGroupFromTransparentChain(iterator TableRowIterator) *loc
 		case *projectFilterTableIterator:
 			iterator = child.inner
 		case *filterProjectTableIterator:
+			if child.semanticLocalGroup != nil {
+				return child.semanticLocalGroup
+			}
 			iterator = child.inner
 		case *fusedFilterTableIterator:
 			iterator = child.inner
@@ -5571,6 +5574,9 @@ func (it *projectFilterTableIterator) Close() error {
 
 type filterProjectTableIterator struct {
 	inner       TableRowIterator
+	// semanticLocalGroup snapshots the source owner before finish closes and
+	// detaches the deferred child after a terminal source failure.
+	semanticLocalGroup *localGroupStreamingIterator
 	predicates  []Value
 	indexes     []int
 	names       []string
@@ -5825,6 +5831,10 @@ func (it *filterProjectTableIterator) next(context *EvaluationContext, ownSource
 }
 
 func (it *filterProjectTableIterator) finish(err error) error {
+	it.semanticLocalGroup = tableIteratorLocalGroupFromTransparentChain(it.inner)
+	if it.semanticLocalGroup == nil {
+		it.semanticLocalGroup, _ = tableIteratorLocalGroupFromDeferredPipeline(it.inner)
+	}
 	it.terminalErr = tableIteratorStableTerminalError(it.inner)
 	if it.terminalErr == nil {
 		it.terminalErr = err
