@@ -16688,6 +16688,12 @@ P10-3888 one-shot reporting refinement:
 - [x] **JoinGroup diagnostic instrumentation:** extended the existing regression test to print root and child completed/stable/pending-attempt channels immediately before explicit Close. This is diagnostic-only; the failing behavior is not yet corrected. Final instrumentation commit: `52608f63e5f29764747f76be83fc187b1d6ed630` (supersedes the initial diagnostic-only commit `01b3bbdde0e0d5e7debc76f504eb63afc6285ba8`).
 - [ ] **Validation pending:** rerun the three focused regressions. In particular P10-2361 must show 2/2 after retry; P10-2327 must return nil after source Close=2; JoinGroup's new pre-Close channel trace is needed to identify exactly where the completed leaf Close diagnostic disappears. Do not claim any Go test passed. CI remains ignored.
 
+#### P10-2361 — suppress validator preflight probe when prior attempt already panicked (2026-12-28)
+
+- [x] **Latest test evidence:** the LocalGroup-level retry guard alone did not prevent a third source probe. The first Close recorded the one-shot panic; during the next explicit retry, a nested `validatingTableIterator.Close` still ran its own pre-Close cleanup-state probe before the leaf's post-Close retry probe.
+- [x] **Targeted correction committed:** the validator now checks its pre-retry pending-attempt and pending-child diagnostics for `errTableIteratorCleanupStateProbePanicked`. When present, it skips only the redundant preflight probe and lets the completing child Close establish the new state. Commit: `0757b9f276dbe4ac180b39c276fa0a3b18491a76`.
+- [ ] **Validation pending:** rerun `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic`; require source Close=2 / probe=2 after retry, only the completing retry diagnostic, and zero owner bytes. No Go test pass claimed; CI ignored.
+
 #### P10-2361 — reuse descendant Next-owned cleanup probe result (2026-12-28)
 
 - [x] Located the exact regression: `TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic` in `runtime/table_join_distinct_group_budget_transfer_test.go`. Its fixture panics only on the first cleanup-state probe after source Close; expected lifecycle is Close/probe `1/1` after the first public Close, then `2/2` after retry, with only the completing retry diagnostic retained.
