@@ -1,3 +1,14 @@
+#### Continuation session — typed lazy-table Close diagnostic regression (2026-12-28)
+
+- [x] Reconciled remote `main` at `261a198afd52628016816a0da236213cb149aa24`.
+- [x] Traced the reported `TestNativeArgumentValidationDoesNotConsumeTypedLazyTable` failure. Schema-only native argument admission correctly accepts the declared `id: number` schema without opening the lazy factory. The test then explicitly iterates the table; the validating iterator correctly rejects the actual text cell. The bug was in terminal error classification: `validatingTableIterator.finish` stored the row-validation/operation error in `terminalErr`, but did not mark it as already published by the failing `Next`. Its subsequent explicit `Close` therefore replayed the same row-validation error as if it were an independent cleanup diagnostic.
+- [x] Fixed `runtime/table_iterator.go`: when `finish` extracts a non-cleanup operation/read error from the terminal `Next` result, it now sets `terminalErrReportedToClose = true`. The existing Close aggregation then filters only that already-reported operation cause while retaining independent child Close failures and completed cleanup diagnostics. This preserves the important distinction between an invalid row (reported by Next) and a genuine cleanup failure (reported by Close).
+- [ ] Run the user's four focused tests against this exact commit, especially `TestNativeArgumentValidationDoesNotConsumeTypedLazyTable`; also add/consider a paired regression where the row is invalid and the child Close independently fails, proving Close suppresses only the row error and still returns the cleanup error.
+- [ ] P10-891 nested TransformColumns schema/callback re-entry remains unresolved; the user's earlier cancellation test still needs the runtime-vs-semantic schema comparison. EOF equality cleanup retries and other truncated equality failures also remain open.
+- **Validation:** the user-reported focused `go test ./runtime -run '^(TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation|TestNativeArgumentValidationDoesNotConsumeTypedLazyTable|TestValueMatchesTableRowTypeIncrementally|TestValueMatchesTableTypeJoinsTraversalAndCloseErrors)$'` failed. The source fix is reviewed against the exact failure path but no local Go test, gofmt, vet, race, coverage, or benchmark could be run in this environment. No test pass is claimed; GitHub CI is ignored.
+- **Progress:** fixed a concrete terminal-error replay bug in the validating iterator; typed lazy schema-only admission remains non-consuming and invalid row values remain rejected at iteration.
+
+---
 #### Continuation session — equality cache ownership and cleanup diagnostics (2026-12-28)
 
 - [x] Reconciled remote `main` at `721525f52ec795c116df8b8d7289013c6cc2ac9b` before edits.
