@@ -1,3 +1,28 @@
+#### Continuation session — full-suite run still fails on missing artifacts in the same shared GOCACHE (2026-12-28)
+
+- [x] Reconciled the fixed branch and current plan: remote `main` HEAD before this note was `3cb1c4e60596abb597b61fa18b125daaa67823cd`; branch search returned only `main`.
+- [x] Classified the user-provided `go test ./... -json -timeout=300s` result. It reports zero failing test cases and zero retained test failures; package builds stop first because standard-library imports cannot read compiled artifacts from `D:\gocache`. Examples include `compress/gzip` and `crypto/cipher` failing to import `io`, and multiple crypto packages failing to import other standard-library packages. This is not evidence of defects in `semantic` or project packages: the failures originate in the Go build/vet toolchain's cache artifact reads, before package tests execute.
+- [x] Confirmed the same cache location and recurring missing-artifact pattern across the last several user reports, including linker, vet, and compiler import failures. The cache workaround has not reached the process that launches the reported command: all reports still name `D:\gocache`. Repeating source changes or test-specific patches cannot fix this. There is also no new evidence in this report about missing GOROOT source directories; this report specifically shows missing compiled cache artifacts.
+- [ ] Fix the environment of the actual reply/task-runner process, not merely an unrelated interactive shell. Configure its inherited environment variable `GOCACHE` to a stable, writable, per-user directory such as `%LOCALAPPDATA%\go-build-go-m`, and remove any forced `D:\gocache` override from the runner, IDE, wrapper, service, or parent process. Restart the runner after changing its environment so the Go child process inherits it.
+- [ ] As a single diagnostic command in the same execution mechanism that normally launches tests, run:
+  ```powershell
+  $env:GOCACHE = Join-Path $env:LOCALAPPDATA 'go-build-go-m'
+  New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null
+  Write-Output "GOCACHE process=$env:GOCACHE"
+  Write-Output "GOCACHE go=$(go env GOCACHE)"
+  if ((go env GOCACHE) -ne $env:GOCACHE) { throw "GOCACHE override did not reach Go" }
+  go test -p=1 ./... -json -timeout=300s
+  ```
+  The output must show both paths equal and must no longer mention `D:\gocache`. If the runner only accepts a bare Go command and cannot execute a PowerShell prelude, change its job/environment configuration instead of submitting separate commands (separate commands may run in different processes).
+- [ ] If the fresh cache path is actually used but files still disappear, check free disk space, ACLs, endpoint-protection quarantine, and external cleanup processes; avoid concurrent Go invocations against that cache. Preserve vet and the complete test suite.
+- [ ] Once the build completes and real test output is available, return to the pending Group/Distinct close-retry regression and address only demonstrated source-level failures.
+- **Validation:** user-provided full-suite run failed at package build/vet import loading because artifacts were missing from `D:\gocache`; zero test failures were reported, but this is not a passing test run. Remote branch and plan were inspected. No local Go test/build/vet/race/coverage/benchmark/gofmt execution is claimed. GitHub CI ignored.
+- **Code changes:** none; no project source diagnostic was produced.
+- **Next action:** correct the environment inherited by the reply/task runner and obtain a full-suite run whose effective GOCACHE is verified to be the new path.
+- **Commit:** documentation-only record of the repeated full-suite cache failure and runner-level remediation.
+
+---
+
 #### Continuation session — focused Group Close retry test still cannot link from shared GOCACHE (2026-12-28)
 
 - [x] Reconciled remote `main`: starting HEAD `239c1e27830652bb101d906354f6f69d0660fed0`; the repository has only the `main` branch. The previous cache-failure note is present.
