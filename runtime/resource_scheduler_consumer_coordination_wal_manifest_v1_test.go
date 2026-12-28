@@ -580,6 +580,16 @@ func TestWALManifestV1LockReleaseErrorsArePropagated(t *testing.T) {
 		releaseErr := errors.New("injected manifest lock release failure")
 		calls := 0
 		store.removeLock = func(string) error { calls++; return releaseErr }
+		lockPath := store.path + ".lock"
+		t.Cleanup(func() {
+			// The injected release failure intentionally leaves the lock
+			// directory behind. Remove it before TempDir cleanup, especially
+			// on Windows where directory handles and recursive removal interact.
+			store.removeLock = os.Remove
+			if err := os.Remove(lockPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("remove injected WAL manifest lock directory: %v", err)
+			}
+		})
 		_, got := store.Load(context.Background())
 		if !errors.Is(got, releaseErr) { t.Fatalf("lock release failure not propagated: %v", got) }
 		if calls != 1 { t.Fatalf("lock removal called %d times, want 1", calls) }
@@ -596,6 +606,13 @@ func TestWALManifestV1LockReleaseErrorsArePropagated(t *testing.T) {
 		next.Generation = 100
 		calls := 0
 		store.removeLock = func(string) error { calls++; return releaseErr }
+		lockPath := store.path + ".lock"
+		t.Cleanup(func() {
+			store.removeLock = os.Remove
+			if err := os.Remove(lockPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("remove injected WAL manifest lock directory: %v", err)
+			}
+		})
 		got := store.CompareAndSwap(context.Background(), 99, next)
 		if !errors.Is(got, primaryErr) || !errors.Is(got, releaseErr) {
 			t.Fatalf("primary and release errors not both preserved: %v", got)

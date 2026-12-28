@@ -1,3 +1,7 @@
+# 2026-12-28 — Group callback continuation diagnosis and WAL lock cleanup
+
+The Group M-source regression remains unresolved: Gate executes and cancels the host context, but AfterGate is not reached. The current code path was traced through Group's completion deferral, M closure completion-boundary dispatch, evaluator depth admission, and callback-completing argument thunks; no remaining abort point is proven, so no speculative production edit was made. Separately, the full-suite run hit its 60-second alarm during TempDir cleanup in the WAL manifest lock-release error test. Both injected-release-failure subtests now explicitly remove the intentionally retained lock directory before TempDir cleanup. This is cleanup hardening, not proof of the timeout's sole cause. Overall project estimate remains 43–53% (central 48%, low confidence). Local Go validation is pending.
+
 # 2026-12-28 — robust cancellation assertion for nested Table.FromRecords validation
 
 Removed a brittle exact Context.Err invocation-count expectation from the nested list-type validation regression. The test still requires a canceled Next result, zero retained bytes/rows before publication, and a successful retry on the same iterator; it now tolerates additional cancellation observations while nested layers unwind. No production behavior changed. Overall project estimate remains 43–53% (central 48%, low confidence). Local Go validation remains pending.

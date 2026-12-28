@@ -1,3 +1,15 @@
+#### Continuation session — investigate Group callback continuation and isolate WAL lock cleanup (2026-12-28)
+
+- [x] Reconciled the supplied full-suite failure against remote `main` HEAD `7fbd0f7d51b7645df3ae604ed83b5e9d5ab452e8`. The Group regression confirms `Gate` enters while the completion deferral is active and returns after canceling the host context, but `AfterGate` is not reached. The current call chain includes the Group-owned deferral, `invokeMFunction`'s closure completion-boundary path, evaluator depth admission, and callback-completing argument thunks. Static review has not yet isolated the remaining abort point; do not claim this defect fixed or weaken the expected callback counts.
+- [x] Classified the full-suite timeout separately: the 60-second package-wide test alarm fired while `TestWALManifestV1LockReleaseErrorsArePropagated/successful load` was in TempDir cleanup. The test deliberately injects lock-removal failure, leaving the owned `.lock` directory behind after its handle is closed. Added explicit test cleanup that restores `os.Remove` and removes that intentionally retained lock directory before TempDir cleanup, for both release-error subtests.
+- [ ] Next: on the user's Go 1.26 Windows checkout, run the Group regression alone with `-v -timeout=120s`; instrument/inspect the exact nested call boundary that returns cancellation before `AfterGate`. Run `TestWALManifestV1LockReleaseErrorsArePropagated` alone with `-count=1 -v -timeout=120s`, then rerun the full suite with a realistic module-wide timeout (at least 300s). The leaked goroutines in concurrent lazy-container tests need a separate focused leak/lifecycle investigation if they persist.
+- **Changes:** `runtime/resource_scheduler_consumer_coordination_wal_manifest_v1_test.go` now cleans up injected lock-removal-failure artifacts before parent TempDir cleanup. No Group production change because the remaining cancellation gate is not yet identified.
+- **Validation:** source inspection only. User-provided full-suite result is the only execution evidence; this session cannot execute Go 1.26 tests. gofmt, focused tests, full tests, race, vet, fuzz, pinned-data, and benchmarks remain unrun. CI ignored.
+- **Overall progress:** unchanged at 43–53% (central 48%, low confidence). This is test cleanup hardening and diagnosis, not feature completion.
+- **Remote baseline:** `7fbd0f7d51b7645df3ae604ed83b5e9d5ab452e8`.
+
+---
+
 #### Continuation session — make nested type-validation cancellation regression assert semantics, not Err-call count (2026-12-28)
 
 - [x] Reviewed the user-provided focused test failure: `TestRecordsTableIteratorRetriesCancellationDuringNestedTypeValidation` returned the expected `context.Canceled`, but its auxiliary counter observed 11 calls to `Context.Err()` after the cancellation threshold was configured at 10.
