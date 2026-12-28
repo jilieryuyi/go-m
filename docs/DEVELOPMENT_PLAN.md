@@ -16807,3 +16807,12 @@ P10-3888 one-shot reporting refinement:
 - [ ] **JoinGroup regression remains pending:** user-provided full-suite excerpt still includes `TestJoinGroupPipelinePreservesProbeAndCleanupErrors`; continue from its full, untruncated diagnostics after the FillUp/Join and budget regressions are isolated.
 - [ ] After focused regressions pass, run the runtime suite and then `go test ./... -json -timeout=300s`. Ignore CI. No test is marked complete based on remote code inspection.
 - **Progress:** FillUp EOF-close provenance fix committed; ExpandList budget ownership and JoinGroup remain unresolved. No new test file added; no local Go test result claimed.
+
+
+#### JoinGroup terminal-owner snapshot follow-up (2026-12-28)
+
+- [x] **Preserve semantic LocalGroup ownership after a nested validator terminalizes:** a nested `validatingTableIterator` already snapshots the LocalGroup before invoking its child Next, but previously cleared that pointer while entering `finish`. An enclosing fused Filter/Project wrapper then saw only the detached child and could not recover the independent probe Close diagnostic. Added `semanticLocalGroupAtTerminal`, retained after terminalization, and taught both transparent-chain and deferred-pipeline traversal to consult it before following the detached child.
+- [ ] **Focused acceptance pending:** `go test ./runtime -run '^TestJoinGroupPipelinePreservesProbeAndCleanupErrors$' -count=1 -v`. Expected: the probe read and close causes remain visible from Next; explicit and repeated Close return the cached probe cleanup cause; probe Close remains exactly once; retained Join-owned bytes return to zero.
+- [ ] **Related regressions pending:** FillUp/Join EOF close publication, ExpandTableColumn -> ExpandListColumn budget retention, P10-2327 retry, JoinDistinct cleanup, and the broader runtime/full suite. Do not infer any of these pass from this code-path repair.
+- **Implementation commits:** `0bd6c2e7b9255bd2b4353fa93ea0a663d2e90207`, `6dde593be8a5f27a1ee1a04e182aa645d9c97817`.
+- **Validation status:** source edits committed on `main`; Go tests were not executable in this tool environment. No test is marked complete.
