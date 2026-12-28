@@ -17680,3 +17680,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run the focused P10-2327 test on the synchronized main commit; require first Close to publish only pending cleanup, second Close to succeed, and source Next/Close counts to remain 1/2. Then run adjacent Group/Filter/Project/Distinct cleanup tests and the runtime suite.
 - **Validation:** remote GitHub source/test/document verification only. No local Go test, gofmt, vet, race, coverage, or benchmark execution was available. User-reported full-suite timeout remains unverified against the updated commit. GitHub CI ignored.
 - **Progress:** a concrete completed-history leak path is corrected and guarded by an assertion; behavioral acceptance is still pending local execution.
+
+
+#### P10-2327 follow-up — keep LocalGroup operation errors out of Close channels (2026-12-28)
+
+- [x] Re-evaluated the user's repeated failure against the previous fix. The validator's completed-history accessor no longer returned its operation-only terminal cause, but the first public Close still replayed the source-read failure.
+- [x] Traced the remaining leak to `localGroupStreamingIterator.Close`: stable child terminal operation errors were copied into `completedChildCloseErr` at Close entry and again in the ordinary child-Close branch; the successful-child branch also copied the same operation cause into `closeErr`. These are cleanup-history channels, not operation-history channels.
+- [x] Committed `ce679cd52a64e38d0d60abc70decce3a4c2b1a67`: retain the stable child operation cause only as a subtraction key for joined Close results; do not promote it into completed or durable Close history. Independent completed child Close diagnostics remain preserved.
+- [x] Committed `f659084301edaaf38d1577d5376b08f174ef11b3`: strengthen P10-2327 to assert LocalGroup's close/completed/pending channels do not contain the source-read error after the first explicit Close.
+- [ ] Execute focused P10-2327 regression on synchronized main, then adjacent Group/Filter/Project/Distinct close tests and runtime/full package suites. Verify source Next=1, first Close does not replay read error, retry succeeds, and source Close=2.
+- **Validation:** remote source/test inspection only; no local Go tests, gofmt, vet, race, coverage, or benchmark executed. GitHub CI ignored.
+- **Progress:** the deeper semantic owner contamination is now corrected in addition to the prior validator-level leak. Behavioral acceptance remains pending.
