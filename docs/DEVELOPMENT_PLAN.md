@@ -1,3 +1,17 @@
+#### Continuation session — bare go list invoked at a repository root with no Go files (2026-12-28)
+
+- [x] Reconciled the fixed remote branch before editing: repository `jilieryuyi/go-m`, branch `main`, current HEAD `88350001f1deb6877c121c1db4b58f8dc5b19366`; branch search returned only `main`.
+- [x] Inspected the repository root listing. It contains module metadata (`go.mod`), documentation, and package directories including `ast`, `automation`, `cmd`, `lexer`, `parser`, `runtime`, `semantic`, `token`, and `tools`; it has no root-level `.go` source file.
+- [x] Classified the user's bare `go list` result, `no Go files in D:\github\go-m`: without package arguments, `go list` defaults to the current directory (`.`). Since the module root is an organizational root rather than a Go package, this is expected and does not demonstrate a GOROOT/GOCACHE failure or a project compilation defect. It is also distinct from earlier standard-library resolution and cache failures; those remain unresolved until independently diagnosed.
+- [ ] From the module root, enumerate packages with `go list ./...`. To inspect only runtime, use `go list ./runtime`. For a machine-readable package inventory, use `go list -f '{{.ImportPath}} {{.Dir}}' ./...`.
+- [ ] Do not add a dummy root Go file merely to make bare `go list` succeed; that would create an unnecessary package and alter module layout to accommodate an invocation that should specify its intended package pattern.
+- **Validation:** remote repository root listing and current branch/HEAD were inspected. The user-provided bare `go list` failed because the current directory has no Go files; no Go command was executed locally in this session. No build/test/vet/race/gofmt/coverage/benchmark pass is claimed. GitHub CI ignored.
+- **Code changes:** none; this is expected Go command behavior for this repository layout.
+- **Next action:** run `go list ./...` from `D:\github\go-m`; if that produces a new error, classify the first concrete package/toolchain diagnostic before changing source.
+- **Commit:** documentation-only record of the invocation correction.
+
+---
+
 #### Continuation session — runtime itself is not recognized as a standard-library package during race build (2026-12-28)
 
 - [x] Reconciled remote state: fixed branch `main` currently points to `611ed8d5d783fcfbec9d0f4f02fd80cbb2b85c68`; branch search returned only `main`. Read the current development plan before appending this report.
