@@ -1,3 +1,44 @@
+#### Continuation session — full-suite build blocked by missing GOROOT standard library and cache artifacts (2026-12-28)
+
+- [x] Reconciled remote `main`: HEAD `78a376e7bca2f63d3fae0c5518527f57e6010d4e`; current development-plan blob SHA `7bf7d8e216f46575d5ea1030e1106e5514355ebf`. The branch search returned only `main`; no branch switch or source change was made.
+- [x] Classified the latest user-provided `go test ./... -json -timeout=300s` output as an environment/toolchain failure before meaningful package tests:
+  - Go reports standard-library imports such as `crypto/rand`, `crypto/sha256`, `encoding/binary`, `flag`, `go/printer`, and `internal/bytealg` as unavailable under `C:\Program Files\Go\src`. These are standard-library packages; their import failures across unrelated project packages strongly indicate an incomplete, damaged, or mismatched GOROOT/toolchain installation, not missing project dependencies.
+  - The same run also reports a missing hashed artifact under `D:\gocache`, so the prior build-cache instability remains independently present.
+  - The cited project imports in `automation/manager.go`, `runtime/resource_scheduler_consumer_coordination_ownership_adapter.go`, and `cmd/go-m-native-host/main.go` are ordinary standard-library imports. No evidence supports changing these source files or replacing standard-library packages.
+- [ ] Diagnose the actual toolchain in one PowerShell session from the module root:
+  ```powershell
+  go version
+  go env GOROOT GOTOOLDIR GOCACHE GOMOD GOENV
+  $goroot = go env GOROOT
+  @(
+    'src\crypto\rand',
+    'src\crypto\sha256',
+    'src\encoding\binary',
+    'src\flag',
+    'src\go\printer',
+    'src\internal\bytealg'
+  ) | ForEach-Object {
+    $path = Join-Path $goroot $_
+    [pscustomobject]@{ Path = $path; Exists = Test-Path $path }
+  } | Format-Table -AutoSize
+  ```
+- [ ] If any standard-library source directory is absent, repair/reinstall the official Go distribution matching the project's Go 1.22 minimum (or use a supported newer stable Go release); ensure `GOROOT` points to that installation and remove any stale custom `GOROOT` override. Do not copy individual standard-library directories into the installation.
+- [ ] After the GOROOT check passes, use a fresh cache in the same shell and verify the effective path before testing:
+  ```powershell
+  $env:GOCACHE = Join-Path $env:TEMP ("go-m-clean-" + [guid]::NewGuid().ToString("N"))
+  New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null
+  if ((go env GOCACHE) -ne $env:GOCACHE) { throw "Go is not using the isolated cache" }
+  go test -p=1 ./... -json -timeout=300s
+  ```
+  Do not run concurrent Go commands against the diagnostic cache. If artifacts disappear even from this new path, investigate filesystem permissions, free disk space, endpoint protection, and concurrent cleanup processes.
+- [ ] Only after standard-library imports and linking work, resume the outstanding source-level Runtime regressions documented below. Preserve normal vet behavior on the eventual full run; do not permanently disable vet or weaken tests.
+- **Validation:** only remote GitHub source/plan inspection was possible here. The full-suite failure is user-provided and did not establish project test results. No local Go toolchain, checkout, test, build, vet, race, coverage, benchmark, or gofmt execution is claimed. GitHub CI ignored.
+- **Code changes:** none. No production edit is justified by missing standard-library packages or absent Go cache artifacts.
+- **Next action:** verify the six GOROOT directories, repair the Go installation if necessary, then rerun the full suite with a newly verified GOCACHE and provide the first project-level compiler or test diagnostic.
+- **Commit:** documentation-only environment diagnosis.
+
+---
+
 #### Continuation session — vet still resolves standard-library imports from the old shared cache (2026-12-28)
 
 - [x] Reconciled remote `main`: starting HEAD `b289facd9688e11f56ccd1db309d49c2c98fec5a`; latest plan blob SHA `e8112a5450df23b2aa676d80c3ff34c21caaba1e`.
