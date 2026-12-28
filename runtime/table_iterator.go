@@ -4682,9 +4682,14 @@ func (it *validatingTableIterator) Close() error {
 	// stable read failure. The validator retained the semantic owner explicitly
 	// at terminal Next; publish its completed Close history at this boundary
 	// rather than silently returning nil after the child has disappeared.
-	if group := it.semanticLocalGroupAtTerminal; group != nil && group.inner == nil &&
-		group.pendingChildErr == nil && group.pendingCloseHandoffErr == nil &&
-		group.retainedReservation == nil && group.candidateEquality == nil {
+	if group := it.semanticLocalGroupAtTerminal; group != nil {
+		// The semantic owner's Close channels are independent of its live
+		// resource handles. A zero-byte reservation token or a completed
+		// Equality checkpoint may remain allocated after the source has
+		// detached; neither makes an already-published leaf Close error
+		// transient. Merge the retained diagnostic unconditionally. The
+		// current Close attempt still reports any outstanding retry failure
+		// through pendingChildErr below.
 		semanticCloseHistory := joinTableIteratorCloseErrors(
 			group.closeErr,
 			group.completedChildCloseErr,
