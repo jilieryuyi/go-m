@@ -225,7 +225,8 @@ func TestScopedDeferralDoesNotBypassPreInvocationCancellation(t *testing.T) {
 		t.Fatal("pre-canceled context unexpectedly acquired a callback-completion deferral")
 	}
 	if _, err := function.Invoke(nil, evaluation); !errors.Is(err, context.Canceled) {
-		t.Fatalf("pre-canceled invocation error = %v, want context.Canceled", err)
+		t.Fatalf("pre-canceled invocation error = %v, want context.Canceled (callback called=%t, host context error=%v, deferral active=%t, direct entry check=%v)",
+			err, called, evaluation.HostContext().Err(), evaluation.postCancellationDeferred(), checkInvocationContext(evaluation))
 	}
 	if called {
 		t.Fatal("callback ran despite pre-invocation cancellation")
