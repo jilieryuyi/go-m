@@ -1,3 +1,31 @@
+#### Continuation session — runtime suite exposes multiple source-level budget and retry regressions (2026-12-28)
+
+- [x] Reconciled the fixed repository and branch before recording: `jilieryuyi/go-m`, only the `main` branch was returned by branch search. Current `main` HEAD before this note: `c0fe2075050773f26be02a9cf77c5d07d1929c26` (`docs: track vet blocked by missing cache archives`). The preceding commit is documentation-only; no uncommitted local workspace is available through this session.
+- [x] Read the current development plan, `go.mod` (module `github.com/jilieryuyi/go-m`, Go 1.22), the relevant runtime tests, and the current implementations of the lazy Group iterator, List transform pipeline, section/document binding, and conversion code.
+- [x] Classified the user-provided `go test ./runtime -count=1 -timeout=300s` report. It reached project test assertions (unlike earlier cache/linker failures), but the external reply runner exceeded its 5m15s limit. The supplied text is truncated, so the visible failures below are not claimed to be exhaustive and the run is not a pass.
+- [x] Visible failure clusters:
+  - Equality: `TestValueEqualityDynamicListTraversalChargesPersistentGeneratorCache` retains 768 bytes rather than the single persistent 384-byte cache slot expected.
+  - Transform pipeline consumer isolation: `TestListTransformPipelineBudgetFailureDoesNotPoisonAnotherConsumer` returns nil instead of the limited consumer's row-budget error.
+  - M-source Group aggregation: `TestMSourceGroupAggregationRetriesCanceledNativeFunction` invokes the already-completed `Gate` callback twice after cancellation; expected exactly one invocation for the first group.
+  - Embedded document binding: `Left.Answer` is unresolved in `TestEmbeddedDocumentValuesParticipateInFieldProjectionAndEquality`.
+  - List/Table conversion accounting: List.Buffer reports zero bytes; InsertRange/RemoveRange/ReplaceRange fail to enforce output budget; Table.ToColumns over-reserves schema snapshot bytes at the exact 224-byte boundary; FromRows/FromColumns consume 528 instead of the expected 532 bytes.
+  - Table.ToList tests fail before the expected budget boundary with a row-value-to-text type mismatch. Inspect the default combiner contract and test fixture before changing either implementation or assertion; do not simply replace the expected error.
+  - TransformMany: several nested and direct resume tests fail while reserving 768 bytes for callback arguments before producing the expected result item. Trace reservation ownership and retry checkpoints before changing constants or weakening limits.
+- [x] Source inspection confirms the Group lazy iterator retains a `completedAggregations` map and passes it to `groupMaterializedWithStatsAndResume`; however, the visible M-source test uses a LazyTable source and must be traced through the actual Group operator selection and aggregation invocation helper before deciding why its completed callback result is not retained. The separate LocalGroup streaming regression already has a `pendingAggregationValue` checkpoint; do not assume this failing M-source path uses that iterator.
+- [x] The List transform pipeline already records a completed output value by generator index. The failing consumer-isolation assertion therefore needs investigation at shared generator cache / per-consumer budget charging boundaries, not an unconditional rewrite of the transform stage retry logic.
+- [ ] Next implementation order:
+  1. Isolate and repair Group aggregation result publication across post-callback cancellation. Add/retain a regression proving the callback result is checkpointed before cancellation is surfaced and that later groups still execute exactly once.
+  2. Fix List.Buffer and List range output reservations, including rollback and exact capacity boundaries. Then fix Table constructor/conversion accounting as separate transactions; inspect schema snapshot double charging and the 4-byte constructor accounting delta.
+  3. Trace TransformMany callback-argument reservation: distinguish temporary invocation scratch from retained result storage and ensure retry reuses completed callback work without double charging.
+  4. Resolve embedded Document field binding at the binding-environment/projection layer, preserving ordinary section lookup semantics.
+  5. Re-run each exact regression, then adjacent runtime tests and the full runtime package with a stable local toolchain/cache.
+- [ ] The supplied output is truncated after the TransformMany failures. Request/preserve the complete log after the next run so any omitted failures are not silently dropped from the plan.
+- **Validation:** only remote source/test/plan inspection was performed in this session. The full runtime test result is user-supplied and failed/timed out as described. No local Go command, test, build, gofmt, vet, race, coverage, or benchmark was executed here. No pass is claimed. GitHub CI ignored.
+- **Code changes:** none in this session. The visible failures span independent accounting, retry, and binding subsystems; the available execution environment has no local checkout/Go toolchain and the truncated report is insufficient to safely patch and validate those changes. No speculative production change or test weakening was made.
+- **Next action:** start with the M-source Group callback checkpoint using the exact regression and trace its selected iterator and invocation helper; then address conversion budget families independently. Preserve the full test output and stable local cache diagnostics.
+
+---
+
 #### Continuation session — go vet still resolves missing archives from D:\\gocache (2026-12-28)
 
 - [x] Reconciled remote state before recording: only the fixed `main` branch is present; HEAD is `c145d06695aad5ce4fc37d01d32e0e09a2aca6aa`.
