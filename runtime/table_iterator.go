@@ -2069,6 +2069,9 @@ type validatingTableIterator struct {
 	// for composed lazy iterators without changing the public error contract.
 	lastInnerNextType string
 	lastInnerNextErr  error
+	// semanticLocalGroupAtNext snapshots the semantic owner before a fused child
+	// can detach its transparent chain while unwinding a terminal Next failure.
+	semanticLocalGroupAtNext *localGroupStreamingIterator
 	columns          []TableColumn
 	columnIndexes    map[string]int
 	indexReservation *retainedByteReservation
@@ -2224,6 +2227,11 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 	// cleanup-only wrapper as well as a plain terminal error. Capture its
 	// semantic replay ownership before any Close boundary consumes the
 	// one-shot descendant marker.
+	semanticLocalGroupAtFinish := it.semanticLocalGroupAtNext
+	it.semanticLocalGroupAtNext = nil
+	if semanticLocalGroupAtFinish == nil {
+		semanticLocalGroupAtFinish, _ = tableIteratorLocalGroupFromDeferredPipeline(it.inner)
+	}
 	completedCloseAtFinish := tableIteratorCompletedCloseDiagnostic(it.inner)
 	cleanupPendingAtFinish, cleanupStateErrAtFinish := tableIteratorCleanupPendingSafely(it.inner)
 	// Some transparent wrappers detach their semantic child while returning
@@ -2256,7 +2264,7 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 	// be available from a transparent child, so cleanup collection must not be
 	// nested under the "operation cause is missing" fallback.
 	var semanticCleanupAtFinish error
-	if group, ok := tableIteratorLocalGroupFromDeferredPipeline(it.inner); ok {
+	if group := semanticLocalGroupAtFinish; group != nil {
 		if stableOperationAtFinish == nil {
 			stableOperationAtFinish = tableIteratorStableTerminalError(group.inner)
 		}
@@ -2326,7 +2334,10 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		// and retain the independent remainder in this validator's Close
 		// channel before any child Close can detach the semantic owner.
 		localGroupHandoffAtFinish := hasLocalGroupNextCloseHandoff(it.inner)
-		semanticLocalGroup, _ := tableIteratorLocalGroupFromDeferredPipeline(it.inner)
+		semanticLocalGroup := semanticLocalGroupAtFinish
+		if semanticLocalGroup == nil {
+			semanticLocalGroup, _ = tableIteratorLocalGroupFromDeferredPipeline(it.inner)
+		}
 		if semanticLocalGroup != nil {
 			localGroupHandoffAtFinish = localGroupHandoffAtFinish ||
 				hasLocalGroupNextCloseHandoff(semanticLocalGroup)
@@ -2975,6 +2986,7 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 		var ok bool
 		var err error
 		childType := fmt.Sprintf("%T", it.inner)
+		it.semanticLocalGroupAtNext, _ = tableIteratorLocalGroupFromDeferredPipeline(it.inner)
 		if deferEOF {
 			row, ok, err = invokeTableIteratorNextDeferredEOF(it.inner, context)
 		} else if owned {
