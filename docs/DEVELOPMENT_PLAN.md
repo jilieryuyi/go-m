@@ -16729,3 +16729,10 @@ P10-3888 one-shot reporting refinement:
 - [x] **Production fix committed:** include `tableIteratorCompletedCloseDiagnostic(group.inner)` in the LocalGroup cleanup snapshot before subtracting the operation cause. This keeps completed probe Close diagnostics separate from the stable read failure and stores them in the public validator's durable Close channel before the fused child detaches. Commit: `3638a7f4ddd944957caafaa056e59290d7fb2183`.
 - [ ] **Validation pending:** run the focused JoinGroup regression, then the three focused regressions together. No pass claimed for this fix yet.
 - **Previously validated:** P10-2327 and P10-2361 passed together per user report. Runtime-wide/full repository suites remain unverified; CI ignored.
+
+
+#### JoinGroup — retain semantic owner across fused Next detachment (2026-12-28)
+
+- [x] **Follow-up root cause:** the public validator's `finish` can run after the fused child has already detached its transparent pipeline. At that point both `tableIteratorLocalGroupFromDeferredPipeline(it.inner)` and the descendant diagnostic accessors see `it.inner == nil`; the prior completed-diagnostic addition was therefore unreachable in this failure path. The test trace's `root child=<nil>` confirms detachment occurred before the caller's explicit Close.
+- [x] **Production fix committed:** snapshot the semantic LocalGroup pointer immediately before invoking the child's Next, then let `finish` consume that snapshot even if the fused child detached its chain. This allows the existing semantic cleanup split to preserve the source Close error in validator Close state before detachment. Commit: `8926271d46a0dbef5f7b7f90f24c0769b8bdf698`.
+- [ ] **Validation pending:** rerun `TestJoinGroupPipelinePreservesProbeAndCleanupErrors`; if it passes, run the three focused cleanup regressions together. No pass claimed for this follow-up yet.
