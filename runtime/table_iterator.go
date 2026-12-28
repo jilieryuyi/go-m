@@ -7841,14 +7841,19 @@ func (it *projectDistinctTableIterator) releasePublishedRowReservation() error {
 }
 
 func (it *projectDistinctTableIterator) Close() error {
-	// A fused Project+Distinct iterator has two views of its source ownership.
-	// Replay the terminal aggregate only after both views and all retained
-	// equality/index resources are detached; otherwise Close remains a cleanup
-	// retry and may publish a newer result.
-	if it.closed && it.closedResultErr != nil && it.inner == nil && it.distinct.inner == nil &&
+	// The fused wrapper and its Distinct state can retain diagnostic aliases
+	// after the underlying Close attempt has completed. Check both cleanup
+	// owners rather than treating a non-nil alias as pending work. Keep retrying
+	// whenever either owner reports pending state or its probe is inconclusive.
+	if it.closed && it.closedResultErr != nil &&
+		!it.pendingSourceRowOwned && !it.publishedRowOwned &&
 		it.distinct.resourceReservation == nil && it.distinct.pendingEquality == nil &&
 		len(it.distinct.callbackArgumentReservations) == 0 {
-		return it.closedResultErr
+		innerPending, innerStateErr := tableIteratorCleanupPendingSafely(it.inner)
+		distinctPending, distinctStateErr := tableIteratorCleanupPendingSafely(it.distinct.inner)
+		if !innerPending && innerStateErr == nil && !distinctPending && distinctStateErr == nil {
+			return it.closedResultErr
+		}
 	}
 	sourceOwner := it.inner
 	if sourceOwner == nil {
@@ -8063,13 +8068,20 @@ func (it *distinctTableIterator) releasePublishedRowReservation() error {
 }
 
 func (it *distinctTableIterator) Close() error {
-	// Once the child and every retained Distinct resource are detached, the
-	// first terminal aggregate is the authoritative result. Rebuilding it from
-	// terminalErr alone can discard cleanup causes already returned by Next.
-	if it.closed && it.closedResultErr != nil && it.inner == nil &&
+	// Next may already have attempted the child's Close and retained its
+	// pointer only as a diagnostic/ownership handle. A non-nil child pointer
+	// does not by itself mean cleanup is pending: consult the child's explicit
+	// cleanup-state contract before deciding whether another Close can do work.
+	// Once every owner is settled, replay the exact Next aggregate; rebuilding
+	// it from terminalErr alone can discard an independent child cleanup cause.
+	if it.closed && it.closedResultErr != nil &&
+		!it.pendingSourceRowOwned && !it.publishedRowOwned &&
 		it.resourceReservation == nil && it.pendingEquality == nil &&
 		len(it.callbackArgumentReservations) == 0 {
-		return it.closedResultErr
+		childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
+		if !childPending && childStateErr == nil {
+			return it.closedResultErr
+		}
 	}
 	if !it.closed {
 		it.closed = true
