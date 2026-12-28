@@ -1559,11 +1559,17 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 		// That result is still completed Close history for semantic owners
 		// such as LocalGroup, which must defer it until after final-row output.
 		if it.terminalErrReportedToClose && !it.completedCloseOnlyReportedToClose {
-			// A cleanup-only Join EOF may have surfaced a completed FillUp
-			// Close diagnostic through this validator's terminal channel.
-			// That exact diagnostic is already consumed by Next, unlike the
-			// ordinary semantic replay history retained for other operators.
-			completed = appendTableIteratorCloseError(completed, it.terminalErr)
+			// A cleanup-only Join EOF may surface a completed source-Close
+			// diagnostic through terminalErr. When Next also carried a stable
+			// operation failure, however, only the independent Close remainder
+			// belongs in completed history. Replaying the operation-only cause
+			// here lets semantic parents copy it into their own Close channel.
+			stableOperationErr := tableIteratorStableTerminalError(it.inner)
+			if stableOperationErr == nil && it.semanticLocalGroupAtTerminal != nil {
+				stableOperationErr = tableIteratorStableTerminalError(it.semanticLocalGroupAtTerminal.inner)
+			}
+			completedTerminalErr := removeTableIteratorCloseCause(it.terminalErr, stableOperationErr)
+			completed = appendTableIteratorCloseError(completed, completedTerminalErr)
 		}
 		return appendTableIteratorCloseError(closeErr, completed)
 	case *fillUpTableIterator:
