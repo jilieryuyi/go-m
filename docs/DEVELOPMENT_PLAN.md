@@ -1,3 +1,18 @@
+#### Continuation session — trace nested eager M invocation under Group cancellation (2026-12-28)
+
+- [x] Rechecked remote `main`, recent commits, and the current plan. Starting HEAD is `c81a06f16e1fe3d3e6d24db450e4665386c48d70`; this corrects the prior entry's stale statement that `ed32f64e...` was still the remote tip. The last three commits are documentation-only; no new production source commit appeared.
+- [x] Re-read the exact `TestMSourceGroupAggregationRetriesCanceledNativeFunction` assertions. The regression requires both Gate and AfterGate to execute once for North, the canceled Next to return `context.Canceled`, and the retry to reuse North's committed result while evaluating South once.
+- [x] Traced the current Group aggregation commit boundary in `runtime/table.go`: it starts a callback-completion deferral, invokes the aggregation, writes a successful result into `completed[{groupIndex, aggregationIndex}]` before restoring the scope, and only then returns host cancellation. This supports the intended exactly-once resume behavior.
+- [x] Traced eager native argument evaluation in `runtime/evaluator.go`, native callback completion/validation in `runtime/native.go`, closure invocation in `runtime/closure.go`, and thunk publication in `runtime/thunk.go`. Under an active Group scope, eager native arguments use `ForceWithCallbackCompletion`; native and closure entry checks remain active, while post-callback publication is deferred. Static inspection still does not identify a rejecting boundary between Gate and AfterGate.
+- [x] Confirmed this environment still has no checkout, and `go version` is `go1.23.2 linux/amd64` while the module requires Go 1.26. A direct clone attempt also failed because this runtime cannot resolve `github.com`. The GitHub connector can read remote files and update documentation but cannot run local Go commands or establish the user's worktree state.
+- [ ] Do not change cancellation scope, thunk admission, or resume-cache ordering without a reproduced first-error boundary. The next decisive experiment must capture the first error and active deferral/epoch at: Gate argument-thunk return, Gate native callback return, outer AfterGate argument-thunk return, AfterGate invocation entry, closure body return, and Group cache insertion.
+- [ ] Focused Group retry, adjacent Group cancellation tests, Distinct cleanup regressions, full Runtime tests, race, vet, coverage, and benchmarks remain unverified in this environment.
+- **Changes:** plan/status correction only. No production or test behavior changed because the available evidence does not establish a safe code fix.
+- **Validation:** remote `main` and recent commit history rechecked; current source and regression test reviewed. Local Go formatting/build/tests/race/vet/coverage/benchmarks not run. GitHub CI ignored. No test pass is claimed.
+- **Next action:** obtain the first failing boundary from the Go 1.26 checkout, then make the smallest production fix and run the focused Group retry test plus neighboring cancellation/cleanup regressions.
+
+---
+
 #### Continuation session — revalidate Group cancellation handoff and local verification constraints (2026-12-28)
 
 - [x] Rechecked remote `main`, recent commits, and the current plan. The branch search returned `main`; the latest remote commit remains `ed32f64e7f6d5390e0dc093d9a1f9ce68aaffd70` (`docs: trace Group callback completion boundary`). No newer source commit appeared.
