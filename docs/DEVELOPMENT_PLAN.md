@@ -6,9 +6,10 @@
 - [x] Added a focused context regression proving cancellation is rejected outside the scope, nested invocation/depth admission is allowed inside it, and cancellation is restored after the scope exits.
 - [ ] Next: gofmt and run `TestInvocationContextDefersCancellationOnlyWithinCallbackCompletion`, `TestMSourceGroupAggregationRetriesCanceledNativeFunction`, related Group cancellation/retry tests, then `go test ./runtime -count=1` and broader module gates on the exact resulting HEAD.
 - **Changes:** `runtime/call_validation.go`, `runtime/thunk.go`, `runtime/call_validation_test.go`; synchronized status/progress docs. No public API change.
-- **Validation:** source-level control-flow inspection only. No local checkout or Go toolchain is available in this session; gofmt, compile, tests, race, vet, fuzz, pinned-data, and benchmarks remain unrun. CI ignored.
+- **Validation:** source-level control-flow inspection only. No local checkout is available. The installed Go toolchain is go1.23.2 while the module requires Go 1.26; a read-only clone attempt also failed because this environment could not resolve github.com. Therefore gofmt, compile, tests, race, vet, fuzz, pinned-data, and benchmarks remain unrun. CI ignored.
 - **Overall progress:** unchanged at 43–53% (central 48%, low confidence); this repairs one callback-completion boundary and does not complete a new M language capability.
 - **Remote baseline:** `8bfb00ffddf72c6a94a24e8ac9e39af34c4cd120`.
+- **Implementation commit:** `e8256d08cf6ee13bf79ede73e8214a385708fd43`.
 
 ---
 
