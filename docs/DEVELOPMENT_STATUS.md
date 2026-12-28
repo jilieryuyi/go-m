@@ -1,3 +1,7 @@
+## 2026-12-28 — wrapped cancellation while forcing Table.FromRecords fields
+
+Added a focused regression for a selected lazy record-field thunk that returns wrapped `context.Canceled`. The iterator must preserve the transient classification, refund unpublished row accounting, retry the same row with a fresh context, and reach clean EOF. Existing production classification already uses `errors.Is`; this change adds missing direct adapter coverage, not a production fix. Local gofmt/tests/race/vet/fuzz/pinned-data validation remains outstanding. Overall estimate unchanged at 43–53% (central 48%, low confidence). CI ignored.
+
 ## 2026-12-28 — wrapped cancellation in validator retry regression
 
 Extended the validator retry regression to run both direct `context.Canceled` and wrapped `fmt.Errorf("%w")` cancellation through the same sequence: transient source failure, intervening pre-canceled consumer without source advancement, healthy row retry, clean EOF, and one source Close. This matches the documented `isTransientTableIteratorError` contract. No production change. Local gofmt/tests/race/vet/fuzz/pinned-data validation remains outstanding; exact-HEAD status is unverified. Overall estimate unchanged at 43–53% (central 48%, low confidence). CI ignored.

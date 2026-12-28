@@ -1,3 +1,7 @@
+# 2026-12-28 — wrapped Table.FromRecords field cancellation coverage
+
+Added regression coverage for wrapped cancellation from a selected lazy record-field thunk, verifying retry, no pre-publication row/byte charge, and clean EOF. This strengthens a narrow lazy-adapter error boundary without changing feature completion; overall estimate remains 43–53% (central 48%, low confidence). Local Go validation remains pending.
+
 # 2026-12-28 — wrapped cancellation retry coverage
 
 The existing transient iterator retry regression now covers both direct and wrapped cancellation, including an intervening canceled consumer and successful EOF cleanup. This tightens an error-classification boundary but does not complete a new capability or change the project estimate (43–53%, central 48%, low confidence). Local Go validation remains pending.

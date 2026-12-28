@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	stdruntime "runtime"
 	"strings"
 	"sync"
@@ -1110,6 +1111,63 @@ func TestRecordsTableIteratorRetriesCancellationDuringNestedTypeValidation(t *te
 		}
 	}
 }
+
+func TestRecordsTableIteratorRetriesWrappedFieldCancellation(t *testing.T) {
+	calls := 0
+	sourceRow := lazyRecordValue([]LazyRecordField{{
+		Name: "id",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			if calls == 1 {
+				return Value{}, fmt.Errorf("field callback: %w", context.Canceled)
+			}
+			return NumberFromInt64(7), nil
+		}),
+	}})
+	table, err := TableFromRecordsValueWithSchema(
+		ListValue(sourceRow),
+		[]TableColumn{{Name: "id"}},
+		true,
+		missingFieldError,
+		NewEvaluationContext(),
+	)
+	if err != nil {
+		t.Fatalf("construct lazy table: %v", err)
+	}
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	failedContext := NewEvaluationContext()
+	if _, more, err := iterator.Next(failedContext); more || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (more=%t, err=%v), want wrapped context cancellation", more, err)
+	}
+	if got := failedContext.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes retained after wrapped cancellation = %d, want 0", got)
+	}
+	if got := failedContext.RowsConsumed(); got != 0 {
+		t.Fatalf("rows consumed before wrapped-cancellation retry = %d, want 0", got)
+	}
+
+	retryContext := NewEvaluationContext()
+	row, more, err := iterator.Next(retryContext)
+	if err != nil || !more {
+		t.Fatalf("retry Next = (more=%t, err=%v), want row", more, err)
+	}
+	value, found := row.Field("id")
+	if !found || value.String() != "7" {
+		t.Fatalf("retried row id = %v, found=%t, want 7", value, found)
+	}
+	if calls != 2 {
+		t.Fatalf("field thunk calls = %d, want one failed attempt and one successful retry", calls)
+	}
+	if _, more, err := iterator.Next(retryContext); err != nil || more {
+		t.Fatalf("EOF Next = (more=%t, err=%v), want clean exhaustion", more, err)
+	}
+}
+
 
 func TestLazyAndMaterializedTableIteratorsHaveDistinctStorageOwnership(t *testing.T) {
 	columns := []TableColumn{{Name: "id"}, {Name: "label"}}

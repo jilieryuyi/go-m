@@ -1,3 +1,16 @@
+#### Continuation session — cover wrapped cancellation during Table.FromRecords field forcing (2026-12-28)
+
+- [x] Audited the lazy `Table.FromRecords` adapter's error path. `recordsTableIterator.fail` classifies callback errors with `isTransientEvaluationError`, which uses `errors.Is` and therefore is intended to keep wrapped `context.Canceled` retryable. Existing focused coverage exercised cancellation during nested type validation, but did not directly cover a selected lazy field thunk returning a wrapped cancellation.
+- [x] Added `TestRecordsTableIteratorRetriesWrappedFieldCancellation` to the existing consolidated lazy-record test file. The first field force returns `fmt.Errorf("field callback: %w", context.Canceled)`; the same iterator must retry under a fresh context, publish the original row exactly once, refund unpublished row storage on failure, and reach clean EOF.
+- [ ] Next: run gofmt on the changed test, the focused regression, the existing direct cancellation/type-validation tests, `go test ./runtime -count=1`, `go test -count=1 ./...`, `go test -race -count=1 ./...`, `go vet ./...`, all maintained fuzz campaigns, and pinned-data validation on exact HEAD. No gate is passed by source inspection.
+- **Changes:** one targeted regression test and import; no production source change. Updated plan, status, and progress logs.
+- **Validation:** source and adjacent tests inspected via GitHub. No local Go toolchain/checkout available in this session; gofmt/tests/race/vet/fuzz/pinned-data remain unrun. Test is implemented but unverified. CI ignored.
+- **Overall progress:** unchanged at 43–53% (central 48%, low confidence); this adds error-shape coverage, not a completed feature.
+- **Remote baseline before this batch:** `9c510e30a7ed5ea6674037872fdb821340cb8bdf`.
+- **Local checkout:** unknown after earlier timed-out pulls; inspect `git status --short` and `git rev-parse HEAD` before synchronizing.
+
+---
+
 #### Continuation session — cover wrapped transient cancellation in validator retry regression (2026-12-28)
 
 - [x] Rechecked remote `main` at `0dfe16ee1cb30d573003a2c369fdf220cd8cf6b9` and audited `isTransientTableIteratorError`: it explicitly promises to recognize `context.Canceled` through `fmt.Errorf("%w")` wrappers.
