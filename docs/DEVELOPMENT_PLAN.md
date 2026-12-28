@@ -17702,3 +17702,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Run `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v`, then adjacent Group/Filter/Project/Distinct Close tests and `go test ./runtime -count=1 -timeout=300s`; only then run `go test ./... -count=1 -timeout=300s`.
 - **Validation:** remote source/test inspection and sequential GitHub contents updates only. No local gofmt, compilation, focused test, full suite, vet, race, coverage, or benchmark was run. The supplied full-suite failure remains user-provided evidence; GitHub CI ignored.
 - **Progress:** a third operation-vs-Close channel leak was found and corrected at the semantic LocalGroup terminal snapshot. Behavioral acceptance remains pending local execution.
+
+
+#### P10-2327 follow-up — mixed Next/cleanup guard (2026-12-28)
+
+- [x] Reconciled the latest repeated P10-2327 failure with the current source. The previous LocalGroup terminal-snapshot fix was bypassed because `Next`'s terminal defer returned early on `errors.Is(resultErr, ErrTableRetainedResourceCleanup)`.
+- [x] Identified the classification bug: `errors.Is` matches a cleanup sentinel anywhere inside an aggregate, including a mixed source-read + pending-cleanup result. The defer therefore treated the whole mixed failure as cleanup-only and never executed the operation-vs-Close split.
+- [x] Committed `6ff19f10494bbb90f238729a6264430b75fd2f81`: use `isOnlyTableIteratorCleanupHandoffError` so only all-cleanup handoffs bypass terminal classification; mixed operation/cleanup failures proceed through the split.
+- [x] Committed `8da02d6279e75c12375d7ad24c3e8eaf0ab43a0f`: assert the P10-2327 mixed Next error is not classified as cleanup-only.
+- [ ] Run focused P10-2327 regression, adjacent Group/Filter/Project/Distinct Close tests, runtime suite, then full suite. Confirm first explicit Close excludes the already-published source-read cause and retry behavior/source call counts remain correct.
+- **Validation:** remote source inspection only. No local gofmt, compile, focused test, full suite, vet, race, coverage, or benchmark was run. User-provided full-suite failure remains the latest behavioral evidence; GitHub CI ignored.
+- **Progress:** found and corrected the control-flow guard that prevented the previous terminal-splitting code from executing on mixed cleanup errors. Behavioral acceptance remains pending local test.
