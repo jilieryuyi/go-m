@@ -19908,3 +19908,15 @@ P10-3888 one-shot reporting refinement:
 - [ ] Reconcile the user's local HEAD with remote `main` before interpreting the repeated iterator Close failures. Current remote HEAD is this plan-update commit once committed; the Distinct fix itself remains present in the tree.
 - **Validation:** the only new user-provided result is a package-target/setup error. No Go tests, race detector, vet, formatting, or benchmarks were run by the assistant. No pass is claimed. GitHub CI ignored.
 - **No production code change:** current evidence supports correcting the test target and collecting complete, isolated concurrency traces; it does not yet establish a safe production-code fix.
+
+
+
+#### Continuation session — Record focused Distinct regression pass (2026-12-28)
+
+- [x] User-reported local verification passed all six focused Distinct/fused-iterator tests with `-count=1 -v -timeout=120s`: `TestDistinctCleanupRetryPreservesIndependentSourceCloseFailure`, `TestDistinctClosePreservesCompletedSourceDiagnosticAcrossOtherRetries`, `TestFusedDistinctIteratorsCloseAndCachePermanentSourceErrors`, `TestFusedDistinctIteratorsKeepSourceOpenForTransientReadError`, `TestFusedFilterProjectDistinctJoinsPredicateAndCloseErrors`, and `TestFilterProjectDistinctJoinsReadAndCloseFailures`.
+- [x] Rechecked remote `main` at session start: HEAD was `62cbea3021ae328c20eabb22612e1b2e29910c02`; both Distinct close implementations continue to include the terminal error in the cached close aggregate.
+- [x] This pass is consistent with the earlier terminal-error/cleanup ownership fixes and provides targeted regression evidence for independent source-close failures, retained completed diagnostics, permanent vs transient source errors, and joined predicate/read/close errors.
+- [ ] Still outstanding: rerun the exact earlier failures `TestIteratorWrappersNextPanicAndCloseFailureAreStable`, `TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors`, and `TestNestedIteratorWrappersPreserveClosePanicCause` against a checkout containing the current remote `main`; the six newly passing tests do not cover those exact scenarios.
+- [ ] Still outstanding: isolate the `TestMSourceGroupAggregationRetriesCanceledNativeFunction` context identity mismatch and obtain complete, individual goroutine stacks for the lazy Record/List concurrency tests before changing shared context or synchronization semantics.
+- **Validation provenance:** the six passing tests and their command are reported by the user. The assistant did not execute Go tests, race, vet, formatting, coverage, or benchmarks; this environment still has no local checkout and therefore cannot verify the user's local commit SHA. GitHub CI ignored.
+- **No production code change:** this session records new passing regression evidence only; no additional production change is justified by this result.
