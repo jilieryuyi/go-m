@@ -20173,3 +20173,16 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** the source edit was committed to remote `main` through the GitHub file API. No local gofmt, build, Go tests, race, vet, coverage, or benchmarks were run because this environment has no repository checkout and has Go 1.23.2 while `go.mod` requires Go 1.26. The reported test failures are user-provided; no passing result is claimed. GitHub CI ignored.
 - **Next action:** synchronize the remote commit safely into the Go 1.26 checkout after checking and preserving local changes; run the focused regression batch below. If a failure remains, capture the exact wrapper state and cleanup-owner fields before changing the terminal cache rules.
 - **Next test command:** `go test ./runtime -run 'TestIteratorWrappersNextPanicAndCloseFailureAreStable|TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors|TestNestedIteratorWrappersPreserveClosePanicCause' -count=1 -v -timeout=120s`.
+
+
+#### Continuation session — correct repository-wide vet invocation (2026-12-29)
+
+- [x] Rechecked remote `main`, recent commits, and this plan. Remote HEAD before this documentation update was `8369a8c2b090e39ff51a9aa5a2820b9f5f6a4676`; the only listed branch remains `main`.
+- [x] Recorded the user's latest validation result: bare `go vet` exited 1 with `no Go files in D:\\github\\go-m`. This is a command-target issue, not evidence of a vet diagnostic: bare `go vet` targets the current directory package, while the module root has no Go source files directly in that directory.
+- [x] Correct repository-wide command from the module root is `go vet ./...`. The `./...` pattern visits packages below the module root.
+- [ ] Await the corrected vet result. If it reports diagnostics, fix the actual source issues and rerun vet; do not treat the current no-Go-files message as a source failure.
+- [ ] The latest Distinct terminal aggregate fix and the earlier Table.Group context propagation fix remain unverified by this assistant environment. After the corrected vet run, rerun the focused Distinct terminal-error batch, then the Group cancellation regression and full Runtime suite.
+- **Changes:** documentation only; no production or test code changed in this round.
+- **Validation:** remote branch/history and plan re-read. The no-Go-files result is user-reported. No local Go command was run because this environment has no repository checkout and its Go 1.23.2 toolchain does not satisfy the module's Go 1.26 requirement. No passing vet/test result is claimed. GitHub CI ignored.
+- **Next action:** from `D:\\github\\go-m`, run `go vet ./...`; then address any actual vet diagnostics before continuing behavioral changes.
+- **Next test command:** `go test ./runtime -run 'TestIteratorWrappersNextPanicAndCloseFailureAreStable|TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors|TestNestedIteratorWrappersPreserveClosePanicCause' -count=1 -v -timeout=120s`.
