@@ -1,3 +1,7 @@
+# 2026-12-28 — module-wide vet command correction
+
+The reported bare `go vet` ran at the module root and selected only the root package, which has no Go source files. The repository's explicit validation rules require `go vet ./...` to cover all subpackages; first confirm the working directory and `go env GOMOD`. This is not a vet-clean result and not a code defect. No local vet or tests were run in this session. Overall project estimate remains 43–53% (central 48%, low confidence); the command correction does not change capability completion.
+
 # 2026-12-28 — transient iterator diagnostics scoped to consumer attempts
 
 A healthy retry now clears a stale transient child-Next diagnostic left behind when an intervening canceled call was rejected before the child could run. This is a narrow lifecycle correctness repair in the lazy Table runtime; it does not change the whole-project estimate (43–53%, central 48%, low confidence, as recorded in the latest capability inventory). The nested Expand/SelectRows regression still needs local execution. The user's bare `go vet` command targeted the root directory, which has no Go package; the correct repository-wide command is `go vet ./...`. Commit: `1ab070bf313c398c0f0efc274467ea714299a685`.
