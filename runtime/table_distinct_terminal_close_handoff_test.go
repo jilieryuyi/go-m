@@ -35,9 +35,10 @@ func TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner(t *testi
 	comparerErr := errors.New("terminal distinct comparer failure")
 	closeErr := errors.New("distinct source close failure")
 	builders := []struct {
-		name string
-		build func(TableRowIterator, Value, Value) TableRowIterator
-		distinct func(TableRowIterator) *distinctTableIterator
+		name                string
+		build               func(TableRowIterator, Value, Value) TableRowIterator
+		distinct            func(TableRowIterator) *distinctTableIterator
+		wantPredicateCalls  int
 	}{
 		{
 			name: "ordinary-distinct",
@@ -59,7 +60,8 @@ func TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner(t *testi
 			},
 		},
 		{
-			name: "project-filter-distinct",
+			name:               "project-filter-distinct",
+			wantPredicateCalls: 2,
 			build: func(source TableRowIterator, predicate, comparer Value) TableRowIterator {
 				return &filterProjectDistinctTableIterator{
 					inner: source, names: []string{"id"}, predicates: []Value{predicate}, indexes: []int{0},
@@ -69,7 +71,8 @@ func TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner(t *testi
 			distinct: func(it TableRowIterator) *distinctTableIterator { return &it.(*filterProjectDistinctTableIterator).distinct },
 		},
 		{
-			name: "filter-project-distinct",
+			name:               "filter-project-distinct",
+			wantPredicateCalls: 2,
 			build: func(source TableRowIterator, predicate, comparer Value) TableRowIterator {
 				return &filterThenProjectDistinctTableIterator{
 					inner: source, names: []string{"id"}, predicates: []Value{predicate}, indexes: []int{0},
@@ -123,15 +126,9 @@ func TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner(t *testi
 					distinct.resourceReservation, len(distinct.fallback), distinct.hasPendingRow,
 					distinct.hasPendingCompositeKey, distinct.pendingEquality)
 			}
-			// Only the fused builders run a Filter predicate; plain Distinct
-			// consumes the source directly.
-			wantPredicateCalls := 0
-			if builder.name != "ordinary-distinct" {
-				wantPredicateCalls = 2
-			}
-			if predicateCalls != wantPredicateCalls || comparerCalls != 1 || base.nextCalls != 2 || source.closeCalls != 1 {
+			if predicateCalls != builder.wantPredicateCalls || comparerCalls != 1 || base.nextCalls != 2 || source.closeCalls != 1 {
 				t.Fatalf("calls predicate/comparer/source-next/source-close=%d/%d/%d/%d, want %d/1/2/1",
-					predicateCalls, comparerCalls, base.nextCalls, source.closeCalls, wantPredicateCalls)
+					predicateCalls, comparerCalls, base.nextCalls, source.closeCalls, builder.wantPredicateCalls)
 			}
 			closeResult := iterator.Close()
 			if !errors.Is(closeResult, closeErr) {
