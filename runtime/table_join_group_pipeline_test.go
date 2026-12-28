@@ -543,67 +543,6 @@ func TestJoinGroupPipelinePreservesProbeAndCleanupErrors(t *testing.T) {
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("Join-owned build/index bytes after terminal pipeline failure = %d; want 0", got)
 	}
-	if outer, ok := iterator.(*validatingTableIterator); ok {
-		t.Logf("JoinGroup before explicit Close: root terminal=%v close=%v pending=%v completed=%v stable=%v child=%T childCompleted=%v childStable=%v childAttempt=%v",
-			outer.terminalErr, outer.closeErr, outer.pendingChildErr,
-			tableIteratorCompletedCloseDiagnostic(outer.inner),
-			tableIteratorStableTerminalError(outer.inner), outer.inner,
-			tableIteratorCompletedCloseDiagnostic(outer.inner),
-			tableIteratorStableTerminalError(outer.inner),
-			tableIteratorPendingCloseAttemptDiagnostic(outer.inner))
-		if group := tableIteratorLocalGroupFromTransparentChain(outer.inner); group != nil {
-			t.Logf("JoinGroup before explicit Close: LocalGroup close=%v completedChild=%v completedEquality=%v pendingChild=%v handoff=%v child=%T childCompleted=%v childStable=%v childAttempt=%v",
-				group.closeErr, group.completedChildCloseErr, group.completedEqualityCloseErr,
-				group.pendingChildErr, group.pendingCloseHandoffErr, group.inner,
-				tableIteratorCompletedCloseDiagnostic(group.inner),
-				tableIteratorStableTerminalError(group.inner),
-				tableIteratorPendingCloseAttemptDiagnostic(group.inner))
-			if child, ok := group.inner.(*validatingTableIterator); ok {
-				if join, ok := child.inner.(*streamJoinIterator); ok {
-					t.Logf("JoinGroup before explicit Close: streamJoin terminal=%v close=%v pending=%v cleanup=%v stableLeft=%v completedLeft=%v left=%T leftCompleted=%v leftStable=%v leftAttempt=%v",
-						join.terminalErr, join.closeErr, join.pendingChildErr, join.closeCleanupErr,
-						tableIteratorStableTerminalError(join.left),
-						tableIteratorCompletedCloseDiagnostic(join.left), join.left,
-						tableIteratorCompletedCloseDiagnostic(join.left),
-						tableIteratorStableTerminalError(join.left),
-						tableIteratorPendingCloseAttemptDiagnostic(join.left))
-				}
-			}
-		}
-		// The semantic owner may already have detached from outer.inner during
-		// terminal Next. Inspect the validator's durable owner snapshot directly;
-		// otherwise this test can report only nil descendants and hide the layer
-		// that still owns the Probe Close diagnostic.
-		if group := outer.semanticLocalGroupAtTerminal; group != nil {
-			t.Logf("JoinGroup before explicit Close: retained semantic LocalGroup close=%v terminal=%v completedChild=%v completedEquality=%v pendingChild=%v handoff=%v child=%T childCompleted=%v childPending=%v childStable=%v childAttempt=%v",
-				group.closeErr, group.terminalErr, group.completedChildCloseErr,
-				group.completedEqualityCloseErr, group.pendingChildErr, group.pendingCloseHandoffErr,
-				group.inner, tableIteratorCompletedCloseDiagnostic(group.inner),
-				tableIteratorPendingCloseDiagnostic(group.inner),
-				tableIteratorStableTerminalError(group.inner),
-				tableIteratorPendingCloseAttemptDiagnostic(group.inner))
-			if child, ok := group.inner.(*validatingTableIterator); ok {
-				t.Logf("JoinGroup before explicit Close: retained group child validator terminal=%v close=%v pending=%v completed=%v pendingDiagnostic=%v stable=%v child=%T",
-					child.terminalErr, child.closeErr, child.pendingChildErr,
-					tableIteratorCompletedCloseDiagnostic(child.inner),
-					tableIteratorPendingCloseDiagnostic(child.inner),
-					tableIteratorStableTerminalError(child.inner), child.inner)
-				if join, ok := child.inner.(*streamJoinIterator); ok {
-					t.Logf("JoinGroup before explicit Close: retained streamJoin terminal=%v close=%v pending=%v cleanup=%v resourceCleanup=%v stable=%v left=%T leftCompleted=%v leftPending=%v leftStable=%v leftAttempt=%v",
-						join.terminalErr, join.closeErr, join.pendingChildErr, join.closeCleanupErr,
-						join.resourceCleanupErr, tableIteratorStableTerminalError(join),
-						join.left, tableIteratorCompletedCloseDiagnostic(join.left),
-						tableIteratorPendingCloseDiagnostic(join.left),
-						tableIteratorStableTerminalError(join.left),
-						tableIteratorPendingCloseAttemptDiagnostic(join.left))
-				}
-			}
-		} else {
-			t.Logf("JoinGroup before explicit Close: semanticLocalGroupAtTerminal=nil terminalErrReportedToClose=%v completedCloseOnlyReportedToClose=%v localGroupCloseHistoryMustReplay=%v",
-				outer.terminalErrReportedToClose, outer.completedCloseOnlyReportedToClose,
-				outer.localGroupCloseHistoryMustReplay)
-		}
-	}
 	closeErr := iterator.Close()
 	t.Logf("JoinGroup explicit Close result: err=%v probe Next=%d Close=%d", closeErr, probe.nextCalls, probe.closeCalls)
 	if outer, ok := iterator.(*validatingTableIterator); ok {
