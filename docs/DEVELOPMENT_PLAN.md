@@ -1,3 +1,18 @@
+#### Continuation session — retry retryable Value Equality EOF cursor cleanup (2026-12-28)
+
+- [x] Reconciled remote `main` at `a6ab7d16b6792eeb06ab495c7fb0e8a1c29d4997`; inspected `valueEqualityState.Next`, `Close`, `closeValueEqualityPairTableIterators`, and both reported EOF cleanup regressions.
+- [x] Root cause: after both table cursors reached EOF, the equality frame attempted cursor Close once and immediately returned a retryable cleanup error. The frame correctly retained the failed cursor, but ordinary structural equality did not advance that same EOF cleanup boundary again; therefore the required initial failed Close plus successful retry never occurred. The right cursor's independent completed diagnostic must remain in the historical cleanup channel and must not be called a second time.
+- [x] Fixed `runtime/evaluator.go`: ordinary equality makes one immediate retry only when the failed Close leaves a cursor owner attached. Join fallback retains its intentional deferred-retry boundary, and transient evaluation errors are not converted into permanent cleanup history.
+- [x] Added `pendingEOFCleanupErr` to preserve a non-transient failed EOF Close diagnostic across the retry boundary. Once that exact cursor ownership boundary completes, the original diagnostic is promoted to `cleanupErr`, so equality remains false and the historical failure remains observable even though cleanup recovered.
+- [x] Guarded the retry using the actual retained cursor handles. Completed-but-diagnostic cursors already transfer their diagnostic to `cleanupErr` and are detached; they are not re-closed or retried.
+- [ ] Focused acceptance pending: `go test ./runtime -run '^(TestValueEqualityTableEOFReportsCloseDiagnosticAfterCleanupRecovery|TestValueEqualityTableEOFPreservesBothCursorCloseDiagnostics)$' -count=1 -v`; then run the full user-supplied 14-test batch and adjacent Equality cleanup/retry tests.
+- [ ] Remaining user-reported issues (metadata merge, factory retry counts, generated-list nesting, reservation transfer, cancellation recovery, type validation, and full-suite concurrency timeout) remain open until independently revalidated.
+- **Validation:** source/diff review only. No local Go checkout or executable Go toolchain is available in this session; no test pass, gofmt, vet, race, coverage, or benchmark result is claimed. GitHub CI is ignored.
+- **Commits:** `0782904eadfc067e634c2df63f55f41620163947` — `fix: retry equality EOF cursor cleanup`; `779e6366ef3d4670f1d0a787bace61df33a2135e` — `fix: limit equality EOF retries to pending cursors`.
+- **Progress:** retryable EOF cursor ownership now receives one retry in ordinary equality while completed diagnostics remain single-shot; local acceptance pending.
+
+---
+
 #### Continuation session — validating iterator replays terminal Next+Close aggregate (2026-12-28)
 
 - [x] Reconciled remote `main` at `63e24ba7b487bf241380edbcdcf6f7957511673c` and inspected the failing `TestIteratorWrappersNextPanicAndCloseFailureAreStable/validating` case plus `validatingTableIterator.finish` and `Close`.
