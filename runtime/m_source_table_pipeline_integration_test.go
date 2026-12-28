@@ -229,7 +229,7 @@ func TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation(t *tes
 		Parameters: []NativeParameter{{Name: "value"}},
 		Contextual: func(args []Value, callbackContext *EvaluationContext) (Value, error) {
 			gateCalls++
-			tracef("gate entry #%d context=%p deferred=%t hostErr=%v stack:\\n%s", gateCalls, callbackContext, callbackContext.postCancellationDeferred(), callbackContext.HostContext().Err(), debug.Stack())
+			tracef("gate entry #%d context=%p deferred=%t completionEpoch=%d hostErr=%v stack:\n%s", gateCalls, callbackContext, callbackContext.postCancellationDeferred(), callbackContext.postCancellationCompletionEpoch(), callbackContext.HostContext().Err(), debug.Stack())
 			if len(args) != 1 {
 				return Value{}, ErrTypeMismatch
 			}
