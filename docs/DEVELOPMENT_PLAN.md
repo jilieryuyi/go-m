@@ -1,3 +1,15 @@
+#### Continuation session — nested TransformColumns callback re-entry stack (2026-12-28)
+
+- [x] Reconciled remote `main` at `23b1b5f84aff499f28d415823ab2f3b26d5c6c73`.
+- [x] Recorded the user's focused command and failure: `TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation` still observes a second `GateAndCancelOnce` entry. The stack identifies the path below the callback: `transformColumnsTableIterator.Next` → `validatingTableIterator.Next` → `valueMatchesTableTypeAtDepthMode` → `valueMatchesNativeArgumentType` → `NativeFunction.validateArguments`.
+- [x] Narrowed the guard bypass: `valueMatchesNativeArgumentType` already routes table arguments through `valueMatchesTableTypeForNativeArgument`; that function requests schema-only admission, but the schema-only fast path is conditional on both a lazy iterator factory and `tableIteratorSchemaEnforcesRowType(columns, columnIndexes, expectedRow)`. The observed stack reaches eager iterator traversal at the fallback, proving at least one of those conditions is false for the nested transform table / instantiated argument contract. The existing `TestNativeArgumentValidationDoesNotConsumeTypedLazyTable` covers a simple one-column typed lazy table and does not establish this nested transform case.
+- [x] Confirmed the schema-only fast path is deliberately strict: every constrained expected field must be structurally typed by its physical column; optional physical columns cannot satisfy required non-nullable fields. Making all lazy tables schema-only would be unsafe because untyped or mismatched lazy sources still require concrete row validation.
+- [ ] **Next P10-891 step:** record actual table columns (names, structural Type, Optional flags), expected row fields/types/open/optional flags, iteratorFactory presence, and schema-only predicate result at native argument admission for the failing nested `Table.TransformRows(columns, each _)` call. Then fix the precise schema propagation/inference mismatch or ensure the already-validating source iterator is recognized; preserve concrete row validation for untyped sources.
+- [ ] P10-1889 SelectRows 384-byte reservation owner and Validator Close error-identity state remain unresolved; no new user evidence this turn changes their root-cause status.
+- **Validation:** the focused user command failed at P10-891. The output names four tests, but only the P10-891 failure is present in the supplied excerpt; do not infer the other three passed. No local Go commands were run by this session; no fix or test pass is claimed. GitHub CI remains excluded.
+- **Progress:** P10-891 stack narrowed to native table-argument validation / schema-only fast-path bypass; root cause still unconfirmed.
+
+---
 #### Continuation session — reproduce three iterator regressions and refine ownership investigation (2026-12-28)
 
 - [x] Reconciled `main` at `7052973dd345f70d69a29728635e603baf81a940`; the preceding test-scope documentation commit is present.
