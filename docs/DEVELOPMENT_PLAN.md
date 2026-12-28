@@ -1,3 +1,15 @@
+#### Continuation session — P10-891 user trace: duplicate callback reached through nested type validation (2026-12-28)
+
+- [x] Reconciled the latest remote `main` HEAD before recording this result: `40e4eae344cf6699eb044d6dcf728486ba651543`. The preceding commits added schema-only admission for direct typed lazy-table arguments, structural schema handling for unconstrained fields, and lazy-native argument thunk matching.
+- [x] Recorded the user's focused result: `TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation` still fails because `GateAndCancelOnce` is entered twice during the first canceled demand (expected once).
+- [x] The supplied second-entry stack shows the callback is re-entered while `transformColumnsTableIterator.Next` is called through `validatingTableIterator.Next`; the path then enters `valueMatchesTableTypeAtDepth` and `valueMatchesTypeAtDepthWithAbsence`. This is concrete evidence that the replay is reached during a nested runtime type-validation traversal, rather than proving a direct loss of the already-committed `fieldIndex` checkpoint.
+- [ ] **Root cause is not yet fully proven.** The user's pasted trace is truncated before the remaining frames and the observer's `transformColumns` / validator state records. Do not infer whether the recursive table check is caused by an argument validator, callback/result validator, or another typed-container boundary; do not change thunk publication or iterator checkpoint semantics based only on this partial stack.
+- [ ] **Next discriminating gate:** capture the complete failure trace to a file and share the section after the second `valueMatchesTableTypeAtDepth` frame plus all observer records. In parallel, inspect every call site that can recursively validate a table nested in a record/list and determine which boundary is traversing the lazy table before its semantic consumer. The fix must preserve exactly-once callback execution and still validate rows at their actual publication boundary.
+- **Validation:** this is a user-provided failing test result, not a local execution by this session. No local Go test, vet, race, coverage, or benchmark was run. GitHub CI remains excluded.
+- **Progress:** new nested type-validation call-path evidence 1/1; exact validator owner/root cause 0/1; production fix 0/1; focused acceptance 0/1.
+
+---
+
 #### Continuation session — P10-891 lazy-field thunk state trace (2026-12-28)
 
 - [x] Reconciled the current `main` history before editing; the prior HEAD was `35abefc1ddae9aa5db46b89b4437ef03b2a3c782`.
