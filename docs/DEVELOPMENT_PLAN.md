@@ -1,3 +1,17 @@
+#### Continuation session — preserve completed eager native argument evaluation across Group cancellation (2026-12-28)
+
+- [x] Reconciled remote `main`: HEAD before this change was `0c5a8e7ed6a5449d82b87f07608bc10c90ebd2ba`; the user's latest focused run reports `Gate calls=2, want 1` after more than 5m15s of command timeout.
+- [x] Re-read the corrected Group diagnostic: `AfterGate` is now registered, invoked by the M expression, and asserted exactly once. The user's failure at line 106 is the post-retry Gate count, so the expression passed the post-Gate continuation assertion on the first attempt; the remaining replay occurs while the enclosing eager-native argument thunk is being published.
+- [x] Traced the publication boundary in `runtime/evaluator.go`: eager native invocation forces each AST argument thunk with ordinary `Thunk.Force`. The Group completion scope permits the eager native callback to return after cancellation, but the thunk evaluating the argument expression (which encloses `Gate(...)`) then independently rejects publication because it was forced under an already-active scope. The outer Group aggregation therefore receives cancellation and does not store its completed aggregation result.
+- [x] Changed eager native argument evaluation to use `ForceWithCallbackCompletion` only when a callback-completion scope is active. Outside that scope, ordinary `Force` semantics remain unchanged. This is the explicit owner boundary: the argument thunk whose expression contains the eager native invocation can publish its successful result; unrelated thunks forced after cancellation still fail the entry cancellation check, and direct ordinary `Force` behavior is unchanged.
+- [ ] Next: run the focused Group regression and `TestThunkDoesNotInheritCallbackCompletionDeferral` on Go 1.26.x. If the Group test still fails, capture the complete output and inspect the aggregation return/cache boundary before broadening the change.
+- **Changes:** `runtime/evaluator.go` — eager native AST argument thunks now opt into callback-completion publication only under an active completion scope.
+- **Validation:** no local Go toolchain/checkout is available in this execution environment; no test, gofmt, build, race, vet, coverage, or benchmark is claimed. The failure at `Gate calls=2` is user-provided. GitHub CI is intentionally ignored.
+- **Production commit:** `5c23b37ed120ea95ee48adc800ca44f32c41906b` — `fix: commit eager native arguments across callback cancellation`.
+- **Next action:** `go test ./runtime -run '^(TestMSourceGroupAggregationRetriesCanceledNativeFunction|TestThunkDoesNotInheritCallbackCompletionDeferral)$' -count=1 -v -timeout=60s`.
+
+---
+
 #### Continuation session — repair incomplete Group post-Gate diagnostic (2026-12-28)
 
 - [x] Reconciled remote `main`; session-start HEAD was `d4b5af53cdc3d81d37cca3daed24498be449055f`. The user supplied a newer full-suite run (>5m15s, exit 1) with only one retained failure: `TestMSourceGroupAggregationRetriesCanceledNativeFunction` (`Gate calls=2, want 1`). `TestListTransformPipelineBudgetFailureDoesNotPoisonAnotherConsumer` is no longer in the retained failures, but the supplied output does not prove that test passed independently.
