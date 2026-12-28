@@ -1,3 +1,24 @@
+#### Continuation session — Correct Go test package target (2026-12-28)
+
+- [x] Reconciled remote `main`: HEAD remains `44cb687442e4c045bc4139badec4c653c06ff880`; latest plan file blob SHA is `ae2acd6e03fbc734403683f83d73225487fa871b`.
+- [x] Diagnosed the user-provided command failure: `go test -timeout=60s` omits a package pattern, so Go defaults to testing the current directory as package `.`. The repository root contains `go.mod` but no root-level Go source files; the actual Go packages are in subdirectories (including `runtime`). Therefore `no Go files in D:\\github\\go-m` / `FAIL . [setup failed]` is a command-target error, not evidence of a source regression.
+- [x] Verified repository metadata: module path is `github.com/jilieryuyi/go-m`, Go language version is `1.22`, root entries include `ast`, `automation`, `cmd`, `lexer`, `parser`, `runtime`, `semantic`, and `token`; runtime contains Go source files.
+- [ ] Re-run from the repository root with an explicit package pattern. For the current focused cleanup regression use:
+  ```powershell
+  go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=60s
+  ```
+  For the full module use:
+  ```powershell
+  go test ./... -count=1 -timeout=300s
+  ```
+  Do not use bare `go test -timeout=60s` for this repository.
+- [ ] The earlier source cleanup issue remains unresolved: the reported P10-2327 test expected one source Close during Next unwind but observed two. The corrected command is needed to establish the current test result; this session did not execute Go tests.
+- **Environment/verification:** no local checkout or Go toolchain is mounted in this execution environment. Repository metadata was inspected through the GitHub API only. No source, tests, or runtime behavior were changed or executed.
+- **Next action:** run the focused command above from `D:\\github\\go-m` (or another verified clone of current `main`) and provide its complete output; then resume the source-level fix based on that result.
+- **Commit:** command-target diagnosis and validation guidance only.
+
+---
+
 #### Continuation session — Group/Filter/Project/Distinct source-Next cleanup double-attempt (2026-12-28)
 
 - [x] Reconciled remote `main`: starting HEAD `546311c8b0cf3dff853b585c1cee104d3cdd5371`; the latest committed plan already contains the previous StreamJoin equality-cleanup and Join Optimizer investigations. No local checkout/index is exposed in this environment.
