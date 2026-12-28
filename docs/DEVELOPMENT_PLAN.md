@@ -1,3 +1,17 @@
+#### Continuation session — record Distinct terminal cleanup regression pass; resume Group investigation (2026-12-28)
+
+- [x] Rechecked remote `main`, recent commits, and the current plan. Session starting HEAD is `8f15e9bd65e234ddc8f58c5c94f737f1d7d75dcb`; the only listed branch is `main`. No newer source commit appeared.
+- [x] Recorded the user's newly supplied successful verification: `go test ./runtime -run '^TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner$' -count=1 -v -timeout=60s` exited 0. This is user-reported evidence, not a command executed in this assistant environment.
+- [x] Re-read `runtime/table_distinct_terminal_close_handoff_test.go`. The regression covers ordinary Distinct, Project+Distinct, Project+Filter+Distinct, and Filter+Project+Distinct; it checks comparer and source-close error preservation, budget accounting across two evaluation contexts, cleared retained state, one source Close, and stable terminal diagnostics on repeated Close/Next.
+- [x] Re-read the current Group retry regression and source boundaries in `runtime/evaluator.go`, `runtime/thunk.go`, `runtime/native.go`, `runtime/closure.go`, and `runtime/table.go`. Group caches only successful aggregation values before restoring its callback-completion scope. Eager native argument dispatch uses `ForceWithCallbackCompletion` when a completion scope is active; thunk publication captures the completion epoch; closure body return uses completion-aware type validation while the scope remains active.
+- [ ] The first rejecting boundary in `AfterGate(Gate(Table.RowCount(_)))` remains unproven. Do not modify cancellation admission, completion epochs, or cache ordering without the exact first non-nil error from a Go 1.26 run.
+- [ ] Adjacent Distinct lifecycle regressions, Group cancellation retry, full Runtime tests, race, vet, coverage, and benchmarks remain unverified by this assistant environment.
+- **Changes:** no production/test changes. Plan now records the user's focused Distinct regression pass and the source-level review. No behavioral fix is claimed.
+- **Validation:** remote branch/head and files rechecked. User-reported focused Distinct test passed (exit 0). This environment remains outside a Git worktree and has Go 1.23.2; project requires Go 1.26. No local Go formatting/build/tests/race/vet/coverage/benchmarks were run. GitHub CI ignored.
+- **Next action:** use the Go 1.26 checkout to run the Group retry regression with first-error instrumentation at the Gate return, eager argument thunk return/publication, AfterGate entry, closure body return, and Group result-cache insertion. In parallel, run the adjacent Distinct lifecycle test set; keep the reported passing test unchanged.
+
+---
+
 #### Continuation session — trace nested eager M invocation under Group cancellation (2026-12-28)
 
 - [x] Rechecked remote `main`, recent commits, and the current plan. Starting HEAD is `c81a06f16e1fe3d3e6d24db450e4665386c48d70`; this corrects the prior entry's stale statement that `ed32f64e...` was still the remote tip. The last three commits are documentation-only; no new production source commit appeared.
