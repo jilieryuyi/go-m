@@ -503,6 +503,23 @@ func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) 
 	return v.listItemWithContextMode(context, index, false)
 }
 
+// listItemWithContextCommitCallbackResultTraversal commits a generated item
+// when its callback completed before cancellation, but does not charge the
+// generator's persistent memoization cache to the equality traversal. Equality
+// accounts for its own traversal rows and does not own the generator cache.
+func (v Value) listItemWithContextCommitCallbackResultTraversal(context *EvaluationContext, index int64) (Value, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, err
+	}
+	if v.kind == KindList && v.listGenerator != nil {
+		return v.listGenerator.itemWithCacheBudgetMode(context, index, false, true)
+	}
+	return v.listItemWithContextMode(context, index, true)
+}
+
 // listItemWithContextMode serves indexed reads. Traversal mode skips generator
 // cache budget charges because iterator row accounting owns that budget; the
 // direct ListItem API keeps exact cache-allocation accounting.
