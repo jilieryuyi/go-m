@@ -40,6 +40,7 @@ The progress report is mandatory even when the batch is small, blocked, or conta
 - Include positive, negative, boundary, lazy-demand, cancellation, repeatability, and composition tests for execution pipelines.
 - Run `gofmt`, `go test ./...`, `go test -race ./...`, and `go vet ./...` when a Go environment is available. Report each command separately; do not state that checks passed unless actually executed on the reported commit.
 - On Windows PowerShell, first change to the module directory (for example, `Set-Location D:\github\go-m`) and then run `go vet ./...`. Do not pass `/` as the package pattern: Git for Windows may resolve it to its installation root, which is not the Go module. A bare `go vet` checks only the current directory and can report `no Go files` when the module root has no Go source files.
+- The module root currently contains `go.mod` but no Go source package. Therefore bare `go list` (which lists only `.`) can report `no Go files in D:\github\go-m`; this is expected package-selection behavior, not a repository or compiler failure. To enumerate the module packages, run `go list ./...`; to inspect the runtime package, run `go list ./runtime`. Use the same `./...` package pattern for module-wide vet and tests.
 - Check the exact final commit's CI status and workflow runs. An empty result means no reported run, not a pass.
 - Update `docs/DEVELOPMENT_PLAN.md`, `docs/DEVELOPMENT_STATUS.md`, and relevant feature/conformance documentation in the same batch.
 
