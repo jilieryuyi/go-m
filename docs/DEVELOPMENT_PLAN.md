@@ -1,3 +1,15 @@
+#### Continuation session — vet command targeted Git installation root (2026-12-28)
+
+- [x] Reconciled remote `main`; starting HEAD was `2a76b882d818f79eadf70cc12b8b55e2913ad47f`.
+- [x] Reviewed the reported command `go vet /` and error `no Go files in C:\\Program Files\\Git`. The slash argument resolved to the Git installation root under the user's Windows shell rather than the Go module package tree. Vet did not inspect this repository; this is an invocation/path error, not a Go vet diagnostic.
+- [x] Correct module-wide command from the repository root is `go vet ./...`. Confirm the working directory contains `go.mod`; `go env GOMOD` should identify the module file. The bare root package is not a package in this repository, so do not substitute `go vet .` or `go vet /` for the recursive package pattern.
+- [ ] No vet findings were produced and vet is not verified. This latest command is independent of the earlier SDK/cache failures; those remain unresolved and may still block the corrected command.
+- [ ] No Go test, gofmt, vet, race, coverage, or benchmark was run in this GitHub-only session. GitHub CI ignored.
+- **Code changes:** documentation only; no production or test source changed.
+- **Next cohesive batch:** from the actual repository root run `Get-Location`, `go env GOMOD GOROOT GOCACHE`, then `go vet ./...`. If the standard-library/GOCACHE errors recur, repair the Go SDK and use an isolated fresh cache before treating vet as actionable.
+
+---
+
 #### Continuation session — Group/Distinct retry suite still blocked by GOROOT and cache resolution (2026-12-28)
 
 - [x] Reconciled remote `main`; starting HEAD was `24125ad20943db48d1d138eb60afa8f3a9a078c1`.
