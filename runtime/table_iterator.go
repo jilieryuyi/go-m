@@ -4675,6 +4675,23 @@ func (it *validatingTableIterator) Close() error {
 		)
 		it.closeErr = appendTableIteratorCloseError(it.closeErr, completedLocalGroupHistory)
 	}
+	// A Next-triggered LocalGroup cleanup can finish and detach its complete
+	// source chain before the public validator reaches Close. In that case the
+	// ordinary child snapshots above are empty, and localGroupCloseHistoryMustReplay
+	// may not have been armed because the detached diagnostic also contains the
+	// stable read failure. The validator retained the semantic owner explicitly
+	// at terminal Next; publish its completed Close history at this boundary
+	// rather than silently returning nil after the child has disappeared.
+	if group := it.semanticLocalGroupAtTerminal; group != nil && group.inner == nil &&
+		group.pendingChildErr == nil && group.pendingCloseHandoffErr == nil &&
+		group.retainedReservation == nil && group.candidateEquality == nil {
+		semanticCloseHistory := joinTableIteratorCloseErrors(
+			group.closeErr,
+			group.completedChildCloseErr,
+			group.completedEqualityCloseErr,
+		)
+		it.closeErr = errors.Join(it.closeErr, semanticCloseHistory)
+	}
 	aggregate := aggregateTableIteratorClosedResult(
 		closeTerminalErr,
 		it.closeErr,
