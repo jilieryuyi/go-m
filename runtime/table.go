@@ -2136,12 +2136,12 @@ func (t *Table) groupMaterializedWithStatsAndResume(context *EvaluationContext, 
 		// will consume it. Constructing one for key-only grouping creates
 		// temporary schema/row charges that have no consumer and outlive the
 		// grouping working set.
+		// Build the group input table only when an uncached aggregation
+		// actually needs it. A retry may reuse every aggregation result from
+		// the completion cache; constructing a subtable before checking that
+		// cache would detach an otherwise unowned table reservation on every
+		// retry.
 		var subtable *Table
-		if len(aggregations) > 0 {
-			var tableErr error
-			subtable, tableErr = newTableWithContext(materialized.columns, group.rows, context)
-			if tableErr != nil { return nil, tableErr }
-		}
 		fields := make([]RecordField, 0, len(columns))
 		for i, key := range keys { fields = append(fields, RecordField{Name:key, Value:group.keyValues[i]}) }
 		for aggregationIndex, aggregation := range aggregations {
@@ -2149,6 +2149,11 @@ func (t *Table) groupMaterializedWithStatsAndResume(context *EvaluationContext, 
 			if cached, ok := completed[key]; completed != nil && ok {
 				fields = append(fields, RecordField{Name:aggregation.Name, Value:cached})
 				continue
+			}
+			if subtable == nil {
+				var tableErr error
+				subtable, tableErr = newTableWithContext(materialized.columns, group.rows, context)
+				if tableErr != nil { return nil, tableErr }
 			}
 			// Keep a successful aggregation callback inside the completion
 			// boundary until its value is recorded in the resume cache. A
