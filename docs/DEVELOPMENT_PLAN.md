@@ -17491,3 +17491,13 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** remote source inspection, exact diff review, and GitHub contents update only. No local Go toolchain/worktree execution is available; formatting, compilation, tests, vet, race, coverage, and benchmarks remain unverified. GitHub CI ignored.
 - **Commit:** `f1f134622b35b1a1646e936fe369cab17803ccd2` — `fix: retain detached Next cleanup aggregate`.
 - **Progress:** repeat-Close replay now accounts for cleanup diagnostics that survive only in the public Next aggregate, without weakening outstanding-resource ownership checks.
+
+#### Continuation — diagnose equality Close panic ownership retention (2026-12-28)
+
+- [x] Reconciled remote `main` and inspected the new failure in `TestValueEqualityCloseRetriesPanicWithPendingChildOwnership`, the equality cursor cleanup loop, and the panic-safe cleanup snapshot contract.
+- [x] Confirmed this is a separate lifecycle path from validating-iterator cached-result replay. The equality cleanup loop delegates panic ownership to `retainTableIteratorAfterCloseFailure`; the regression iterator explicitly implements the side-effect-free `tableIteratorCleanupPendingAfterClosePanic` snapshot and should remain attached when that snapshot is true.
+- [x] Improved the failing assertion to print retained frame count, left/right iterator types, callback counts, pending snapshot, reservation pointer, and retained bytes. The original assertion hid which ownership invariant was violated, preventing a reliable source fix from remote-only inspection.
+- [ ] Re-run `go test ./runtime -run '^TestValueEqualityCloseRetriesPanicWithPendingChildOwnership$' -count=1 -v -timeout=60s` and use the expanded diagnostic to isolate the mismatch before changing production ownership logic.
+- **Validation:** remote source inspection and sequential GitHub file updates only. No local checkout/toolchain is available; gofmt, compilation, tests, vet, race, coverage, and benchmarks were not executed. GitHub CI ignored.
+- **Commit:** `e92c25993454a5d162134d128bba01b245b91e01` — `test: expose equality close ownership mismatch`.
+- **Progress:** the next acceptance run will identify exactly whether the frame was dropped, the wrong cursor was retained, or the child snapshot was false; no speculative production behavior change was made.
