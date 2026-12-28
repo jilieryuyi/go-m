@@ -16755,3 +16755,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] **Validation pending:** rerun the focused JoinGroup test and the exact three-test cleanup regression command supplied by the user. Require JoinGroup explicit and repeated Close to return the concrete probe Close error with source Close count still 1. Require P10-2327 retry to remain intact.
 - [ ] If focused tests pass, proceed to runtime and full repository suites. Ignore CI results.
 - **Progress:** diagnosis + 3 production corrections recorded; local test acceptance still pending. Test cases remain grouped in existing files; no new test file added.
+
+#### JoinGroup — extend semantic-owner traversal across fused wrappers (2026-12-28)
+
+- [x] **New evidence:** the previous owner-snapshot correction still did not change the focused failure. Inspection shows `tableIteratorLocalGroupFromTransparentChain` recognized only LocalGroup, deferred, and validating nodes. The actual pre-Next chain begins with fused Filter/Project/Distinct adapters (and the Join probe is behind `streamJoinIterator.left`), so traversal returned nil before reaching LocalGroup. The post-failure debug output's `child=<nil>` is the later detach symptom, not proof that the owner was absent before Next.
+- [x] **Production correction committed:** extend the transparent semantic-owner traversal through the fused filter/project/distinct adapters, the stream Join's left/probe path, and the supported transparent iterator wrappers; for GroupLazy, inspect its source owner before its output child. Commit: `ad3250dd22825b9b35c7bb00118735ddeaf2d873`.
+- [ ] **Validation pending:** rerun `TestJoinGroupPipelinePreservesProbeAndCleanupErrors` and the three-test cleanup regression command. Confirm the snapshot is non-nil before fused Next detaches the chain, explicit Close reports the probe Close error, and the source Close count remains one.
+- [ ] If focused regressions pass, run `go test ./runtime -count=1`, then `go test ./... -json -timeout=300s`. Ignore CI results.
+- **Progress:** root-cause traversal gap and third owner-capture correction recorded; acceptance remains pending. Keep tests in existing runtime files; no new test file.
