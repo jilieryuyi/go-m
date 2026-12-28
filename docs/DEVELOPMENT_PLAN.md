@@ -1,3 +1,29 @@
+#### Continuation session — Distinct close retry blocked by missing Go build-cache artifacts (2026-12-28)
+
+- [x] Reconciled remote `main`: HEAD remains `d068ca6cb8096279ffb0dc29f9afe22266651869`; current plan blob SHA `2d365f782f9af07997fbd7c43588209aa7fad44e`. No intervening source commit.
+- [x] Classified the latest user-provided result for `TestFusedDistinctCloseRetriesEqualityWithoutRetainingConfiguration`: the test body did not execute. The linker failed to open a hashed `D:\\gocache\\...-d` build artifact, and `vet.exe` independently failed to import the cached `fmt` package from another missing `...-d` artifact. This is a Go build-cache artifact availability/corruption/race problem, not a test assertion and not evidence that the Distinct cleanup implementation passed or failed.
+- [x] Reviewed current `runtime/table_pipeline_fusion.go` source on `main`. Its fused iterator Close has explicit branches for Next-owned descendant cleanup, LocalGroup handoffs, and one-boundary-per-public-Close retries. The current user result provides no runtime evidence to identify a defect in those branches because compilation/vet stopped first. Do not alter lifecycle logic based on this build failure.
+- [ ] Recover a stable Windows build cache before interpreting the focused test:
+  ```powershell
+  # Ensure no other go test / go build / go vet process is running first.
+  go clean -cache
+  go env GOCACHE
+  go test -p=1 -vet=off ./runtime -run '^TestFusedDistinctCloseRetriesEqualityWithoutRetainingConfiguration$' -count=1 -v -timeout=60s
+  ```
+  If the same missing-artifact error persists, try a fresh isolated cache:
+  ```powershell
+  $env:GOCACHE = Join-Path $env:LOCALAPPDATA 'go-build-go-m'
+  New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null
+  go test -p=1 -vet=off ./runtime -run '^TestFusedDistinctCloseRetriesEqualityWithoutRetainingConfiguration$' -count=1 -v -timeout=60s
+  ```
+  Once the focused test executes, run `go vet ./runtime` separately, then rerun the focused test with vet enabled. If artifacts disappear again, check concurrent Go processes, cache cleanup jobs, disk space, filesystem permissions, and antivirus/endpoint protection locking or quarantining files under `D:\\gocache`.
+- [ ] After build-cache recovery, resume the focused fused Distinct close retry test and the adjacent equality/Distinct cleanup retry matrix. Preserve the previous P10-2327 double-Close issue and the three unrelated Runtime regressions (Equality cache bytes, Transform consumer budget isolation, M Group callback replay) as separate outstanding work.
+- **Environment/verification:** no local Windows checkout or Go toolchain is available in this session. The linker/vet errors are user-provided. GitHub source inspection only; no tests, compiler, vet, race, benchmark, or gofmt were run here. No test pass is claimed.
+- **Code changes:** none; a build-cache failure cannot safely justify production edits.
+- **Commit:** plan-only diagnostic and cache recovery steps.
+
+---
+
 #### Continuation session — Runtime cache accounting, transform budget isolation, and Group cancellation replay (2026-12-28)
 
 - [x] Reconciled remote `main`: starting HEAD `24383cec91498a64e4b6236bdc5c3cb2b11e2717`; latest plan blob SHA `40a5259ed9fb1f931ffa22f9d83667370bc8ba70`. Recent history contains only the prior plan/triage commits; no production fix has landed since the last session.
