@@ -17881,3 +17881,15 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** user-provided focused command failed at compile time; neither named test executed. Remote source inspection only; no local Go test, gofmt, vet, race, coverage, or benchmark was run. GitHub CI ignored.
 - **Code changes:** no production modification is justified; do not add a dummy use or remove a live variable that current main uses.
 - **Next action:** reconcile the exact local HEAD/source. If it is older or modified, fast-forward/revert only after preserving local work; then rerun the exact focused command. If the exact current-main source still fails compilation, provide the compiler output and exact source excerpt for a new diagnosis.
+
+
+#### Continuation session — retain fused Distinct source alias until Equality cleanup completes (2026-12-28)
+
+- [x] Reconciled remote `main` at `001d16a1b02874639e20a968494d1290374bb530`; confirmed `main` is the only matching branch and reviewed the current Distinct lifecycle failure report.
+- [x] Root cause for `TestFusedDistinctCloseRetriesEqualityWithoutRetainingConfiguration`: both fused wrappers close their own source handle before releasing embedded Distinct state. When source Close succeeds but nested Equality Close remains retryable, the embedded `distinct.inner` alias must remain attached as the last source ownership handle until Equality cleanup succeeds. The existing Close paths never retired this alias after successful recovery.
+- [x] Updated both fused Distinct Close implementations in `runtime/table_pipeline_fusion.go`: clear the embedded Distinct source alias only when the wrapper source has detached and all local Distinct cleanup (Equality and retained reservations) has completed. The first failed Equality cleanup therefore retains the source alias; a later successful Close retry releases it without calling source Close again.
+- [ ] Focused acceptance: `go test ./runtime -run '^TestFusedDistinctCloseRetriesEqualityWithoutRetainingConfiguration$' -count=1 -v -timeout=60s`; then run the complete user-supplied Distinct/Group close batch.
+- [ ] Other reported failures remain open and must be handled independently: callback/index budget ownership transfer and refund semantics; permanent Distinct key error plus source Close error; comparer transient retry before EOF Close; LocalGroup candidate-key refund preserving source lifecycle; P10-2327 duplicate Source.Close during terminal Next cleanup.
+- **Validation:** source-level diff review only. This GitHub-only session has no mounted checkout for gofmt, compilation, or local Go tests; no test pass is claimed. User-provided command results remain failures. GitHub CI ignored.
+- **Commit:** pending in this continuation.
+- **Next action:** verify the Equality ownership regression first, then isolate budget transfer/refund failures from the Group Next/Close handoff before changing shared lifecycle helpers.

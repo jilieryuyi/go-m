@@ -729,6 +729,15 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
 	resourceErr := errors.Join(it.distinct.releaseState(), callbackErr)
+	// The fused wrapper and embedded Distinct intentionally keep separate
+	// references to the same source. If source Close completed while nested
+	// Equality cleanup is still pending, retain Distinct's reference as the
+	// cleanup owner until that retry succeeds. Detach the alias only after the
+	// complete local cleanup state has settled.
+	if resourceErr == nil && it.inner == nil && it.distinct.pendingEquality == nil &&
+		it.distinct.resourceReservation == nil && len(it.distinct.callbackArgumentReservations) == 0 {
+		it.distinct.inner = nil
+	}
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
@@ -1315,6 +1324,15 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 	// Retry the nested Distinct reservation refund without closing upstream twice.
 	callbackErr := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations)
 	resourceErr := errors.Join(it.distinct.releaseState(), callbackErr)
+	// The fused wrapper and embedded Distinct intentionally keep separate
+	// references to the same source. If source Close completed while nested
+	// Equality cleanup is still pending, retain Distinct's reference as the
+	// cleanup owner until that retry succeeds. Detach the alias only after the
+	// complete local cleanup state has settled.
+	if resourceErr == nil && it.inner == nil && it.distinct.pendingEquality == nil &&
+		it.distinct.resourceReservation == nil && len(it.distinct.callbackArgumentReservations) == 0 {
+		it.distinct.inner = nil
+	}
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
