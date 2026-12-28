@@ -1590,7 +1590,8 @@ func (it *localGroupStreamingIterator) Close() error {
 	// retry boundary. Let the retry proceed directly; its Close path will
 	// establish the new ownership state.
 	priorCleanupProbePanicked := errors.Is(it.pendingChildErr, errTableIteratorCleanupStateProbePanicked) ||
-		errors.Is(it.pendingCloseHandoffErr, errTableIteratorCleanupStateProbePanicked)
+		errors.Is(it.pendingCloseHandoffErr, errTableIteratorCleanupStateProbePanicked) ||
+		errors.Is(tableIteratorPendingCloseAttemptDiagnostic(it.inner), errTableIteratorCleanupStateProbePanicked)
 	if !it.descendantNextCloseHandoffPublished && !wasCloseCallFromNext && !wasNextClose &&
 		!priorCleanupProbePanicked && it.inner != nil && hasTableIteratorCloseAttempted(it.inner) {
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
