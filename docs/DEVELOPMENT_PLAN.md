@@ -1,3 +1,24 @@
+#### Continuation session — focused lifecycle test still uses the broken shared cache (2026-12-28)
+
+- [x] Reconciled remote `main`: HEAD `1f24a7fee1e3b1b08462a2eb1f7f98e2e9d267b5`. Recent commits: `1f24a7fee1e3` docs: avoid locked Go cache during recovery; `6c74ea2b1617` docs: triage missing Go build cache artifacts; `d068ca6cb809` docs: triage runtime cancellation and cache regressions. No source-code commit since the cache-recovery documentation change.
+- [x] Classified the latest user output: both linker and vet still reference `D:\\gocache` and fail on missing hashed `...-d` artifacts. This confirms the attempted test did not use the isolated `GOCACHE` directory recommended in the previous turn (or the override was not active in that same PowerShell process). The test body did not execute; this is not a Group/Distinct assertion failure.
+- [ ] Next run the following as one uninterrupted PowerShell block, from the repository root. The explicit path assertion prevents accidentally testing against the old cache:
+  ```powershell
+  $env:GOCACHE = Join-Path $env:LOCALAPPDATA 'go-build-go-m-clean'
+  New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null
+  Write-Host "GOCACHE=$env:GOCACHE"
+  if ((go env GOCACHE) -ne $env:GOCACHE) { throw "Go is not using the isolated cache" }
+  go test -p=1 -vet=off ./runtime -run 'GroupFilterProjectDistinct|Group.*Close|Distinct.*Close' -count=1 -timeout=120s
+  ```
+  Do not add `go clean -cache`; do not use `-vet=off` as a permanent project setting. Once the focused suite runs, run `go vet ./runtime` separately and then rerun the test without `-vet=off`.
+- [ ] If the assertion reports that Go is still using `D:\\gocache`, paste the output of `$env:GOCACHE` and `go env GOCACHE` from that same shell. If the isolated directory itself returns access denied, choose another writable directory under `$env:USERPROFILE` and repeat the explicit assertion.
+- **Environment/verification:** no local checkout or Go toolchain is available in this session. User-provided output still fails during link/vet because old cache artifacts are missing. No Runtime test body executed; no test/build/vet/race/benchmark/gofmt is claimed.
+- **Code changes:** none. No source edit is justified until a test executes and provides runtime evidence.
+- **Next action:** get the Group/Distinct close test selection running with the verified isolated cache, then diagnose any actual assertion failure independently of the cache issue.
+- **Commit:** plan-only diagnostic; no production behavior changed.
+
+---
+
 #### Continuation session — Go cache cleanup denied by Windows file lock/permissions (2026-12-28)
 
 - [x] Reconciled remote `main`: HEAD `6c74ea2b1617eee6ed4cdd11719b220ff4d49bae`; current plan blob SHA `763d989dc48de0d87d7571454a0b3a861ee35368`.
