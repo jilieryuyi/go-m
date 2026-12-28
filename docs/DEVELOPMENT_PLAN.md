@@ -17471,3 +17471,13 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** remote source and test fixture updated sequentially. No local gofmt, compilation, focused tests, race, coverage, or benchmarks were run. GitHub CI ignored.
 - **Commits:** 7787776c07d3ce9ffcedcc04007cc438593ed0e9 — production ownership-snapshot contract; 59cd29ca7f93f164d21deb84df044383267d8d36 — regression fixture.
 - **Progress:** the two panic-cleanup expectations now have an explicit opt-in contract instead of probing arbitrary iterator code after panic or unconditionally losing known pending ownership.
+
+#### Continuation session — replay detached validating-iterator Next+Close aggregate (2026-12-28)
+
+- [x] Reconciled remote `main` and inspected the reported `TestIteratorWrappersNextPanicAndCloseFailureAreStable/validating` failure, the test fixture, `validatingTableIterator.finish`, and `validatingTableIterator.Close`.
+- [x] Root cause: terminal Next invoked Close and received the independent source Close failure. The complete Next aggregate was cached, and the child was detached. However, `Close`'s exact-result fast path rejected all results marked `closeAttemptedFromNext`, even when no child or reservation remained to retry. It then rebuilt the result from the validator's separate channels, which did not contain the Close-local diagnostic, dropping the panic-path cleanup failure.
+- [x] Fixed `runtime/table_iterator.go`: allow exact cached-result replay whenever the validator is closed, the cached result is Close-owned/contains cleanup diagnostics, and all child/reservation handles are detached. The existing ownership checks still prevent replay while any retryable resource remains attached.
+- [ ] Focused acceptance pending: `go test ./runtime -run '^TestIteratorWrappersNextPanicAndCloseFailureAreStable$' -count=1 -v -timeout=60s`; then run adjacent iterator-wrapper terminal-error and Close-retry tests.
+- **Validation:** remote source/test inspection and GitHub file update only. No local checkout is mounted in this environment, so no gofmt, compilation, Go tests, vet, race, coverage, or benchmark was executed. The user's reported failure remains the only test execution evidence. GitHub CI ignored.
+- **Commit:** `223a28fb091a44ee9e3cabc4deb46a4fabd5a1a5` — `fix: replay detached validator cleanup result`.
+- **Progress:** the detached-child exact-replay gate no longer mistakes a completed Next-owned Close attempt for outstanding retry ownership; focused local acceptance remains required.
