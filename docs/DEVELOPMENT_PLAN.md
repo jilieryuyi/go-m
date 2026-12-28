@@ -1,3 +1,14 @@
+#### Follow-up — correct Distinct predicate-call expectations (2026-12-28)
+
+- [x] Reviewed the user-reported focused test failure in `TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner/project-distinct`: actual predicate calls were 0, while the test incorrectly expected 2.
+- [x] Confirmed the builder matrix: `project-distinct` has no Filter stage; only `project-filter-distinct` and `filter-project-distinct` execute the predicate. The prior name-based condition incorrectly classified every non-ordinary builder as filtered.
+- [x] Replaced the name heuristic with explicit per-builder `wantPredicateCalls` expectations. Filter-free builders default to zero; the two filter fusion builders explicitly expect two predicate calls.
+- [ ] The reported failing test has not yet been rerun against this correction. No test pass is claimed; Go 1.26 checkout/runtime validation remains required.
+- **Test correction commit:** `802ff11d3093cef861d0b2c4b6744a9bad0ecfd1` — `test: assert predicate calls by Distinct pipeline shape`.
+- **Next action:** rerun the exact reported command. If it passes, run adjacent Distinct cleanup/fusion regressions and then broader Runtime tests. Investigate any subsequent assertion as a separate failure; do not weaken cleanup/error/budget assertions.
+
+---
+
 #### Continuation session — correct Distinct struct formatting and confirm validation blockage (2026-12-28)
 
 - [x] Rechecked remote `main` and recent history. The starting HEAD was `74bf7b3b0a2fb4c77e5401d7520ac83604ae5b08`.
