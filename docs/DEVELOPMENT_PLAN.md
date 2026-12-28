@@ -1,3 +1,28 @@
+#### Continuation session — runtime test blocked by missing shared GOCACHE archives (2026-12-28)
+
+- [x] Reconciled fixed branch `main`: current HEAD before this note was `4934e51e0d0cb0b0e2c3e15834aca54d66b80040`; only `main` is the project development branch.
+- [x] Classified the latest `go test ./runtime -count=1 -timeout=300s` report. The failure is during vet/package analysis of Go standard-library packages, not a runtime test assertion. `vet.exe` and package importers cannot open hashed export archives under `D:\gocache` for `internal/byteorder`, `sync/atomic`, `internal/runtime/maps`, `internal/stringslite`, and other dependencies. The missing files are cache artifacts (`*-d`), not source files. The supplied output is truncated, so no additional failure count or test execution outcome is inferred.
+- [x] Compared with the earlier reports: this again points to the same effective cache root `D:\gocache`, despite previous advice to select a fresh cache. The output indicates the toolchain is now reading standard-library sources, but its required compiled export archives are absent. It does not establish a new project-code regression, nor does it prove the previous GOROOT inconsistency has been fully repaired.
+- [ ] Stop interpreting this invocation as a source test result until cache integrity is established. In the exact PowerShell process used by the reply/task runner, run:
+  ```powershell
+  where.exe go
+  go version
+  go env GOROOT GOTOOLDIR GOCACHE GOENV
+  $env:GOCACHE = Join-Path $env:TEMP ("go-m-runtime-" + [guid]::NewGuid().ToString("N"))
+  New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null
+  Write-Host "Process GOCACHE=$env:GOCACHE"
+  Write-Host "Go effective GOCACHE=$(go env GOCACHE)"
+  go list ./runtime
+  go test ./runtime -run '^(TestLocalGroupCompletedCloseDiagnosticIncludesValidatorPublishedEOFClose|TestGroupLocalStreamingTransferRetriesAfterSourceLedgerMismatch)$' -count=1 -v -timeout=60s
+  ```
+  Confirm the two printed cache paths match and are not `D:\gocache`. If the reply runner still uses `D:\gocache`, its launcher/IDE/task environment or GOENV is overriding the shell; configure the runner itself and restart it. If the fresh cache is selected but archives disappear, investigate concurrent cache cleanup, antivirus quarantine, permissions, and disk space. Avoid concurrent Go builds while diagnosing.
+- [ ] Once the focused tests can compile and run with a stable cache, verify both recent Group/Close fixes, then isolate `TestLeaseCommitGuardSerializesPublicationAgainstAcquire` and the lazy concurrency tests. Do not disable vet to conceal missing imports or cache files.
+- **Validation:** remote branch and plan inspected; user-provided log establishes missing Go export archives under `D:\gocache`. No local Go command was executed in this session. No source test, vet, build, race, gofmt, coverage, or benchmark pass is claimed. GitHub CI ignored.
+- **Code changes:** none. The latest failure is an environment/cache artifact failure, so changing runtime source would be unjustified.
+- **Next action:** make the actual reply/task runner use and retain a fresh GOCACHE; then rerun the two focused regressions before the full runtime suite.
+
+---
+
 #### Continuation session — Group transfer retry and completed EOF Close diagnostic regressions (2026-12-28)
 
 - [x] Reconciled remote `main` before editing. The preceding invocation-correction commit was `9b96c5385826759b27bd4bacb59680959932cd01`; only the fixed `main` branch is present.
