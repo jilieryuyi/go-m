@@ -78,6 +78,14 @@ func listTransformPipelineValue(source Value, transforms []Value) Value {
 			stage = 0
 		}
 
+		// Each attempt to produce this logical output row is charged to
+		// the active consumer before user code runs. If a callback exhausts
+		// its own remaining budget, the attempt stays retryable and a later
+		// consumer must pay for its own output-row admission.
+		if err := context.consumeRows(1); err != nil {
+			return Value{}, false, fmt.Errorf("List.Transform output item %d: %w", outputIndex, err)
+		}
+
 		for stage < len(copied) {
 			restoreCancellation := context.deferPostCancellationForCallback()
 			result, callErr := invokeHostFunctionWithBudgetedArg(copied[stage], current, context, "List.Transform callback")
@@ -91,15 +99,6 @@ func listTransformPipelineValue(source Value, transforms []Value) Value {
 			}
 			current = result
 			stage++
-		}
-
-		// The fused adapter publishes one logical output row for each
-		// completed source item. Charge that row independently of any rows
-		// consumed by user callbacks above. Keep the pipeline stage pending
-		// when this admission fails so another consumer can retry with its
-		// own evaluation budget.
-		if err := context.consumeRows(1); err != nil {
-			return Value{}, false, fmt.Errorf("List.Transform output item %d: %w", outputIndex, err)
 		}
 
 		completed = true
