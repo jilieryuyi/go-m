@@ -1,3 +1,15 @@
+#### Continuation session — race-test invocation targeted the module root instead of Go packages (2026-12-28)
+
+- [x] Reconciled current remote state before continuing. Fixed repository: `jilieryuyi/go-m`; branch: `main`; current HEAD before this note: `c65490c3f32a5c624fc2b6b1a3d30c5f11a66703` (`docs: track runtime cancellation and timeout regressions`). Confirmed `go.mod` declares module `github.com/jilieryuyi/go-m` and Go 1.22.
+- [x] Classified the latest user-provided result: `go test -race -timeout=60s` was run at repository root and failed with `no Go files in D:\github\go-m` / `FAIL . [setup failed]`. This is a package-targeting/setup error, not a race detector finding and not evidence that the Runtime package failed.
+- [x] Correct package-scoped race command: `go test -race ./runtime -timeout=60s`. Full module package coverage command: `go test -race ./... -timeout=300s`. Given the earlier Runtime package timeout and long-running lifecycle tests, prefer the package-scoped command first and retain complete timeout output.
+- [ ] After the race command is rerun correctly, classify actual race reports separately from existing functional failures and timeout symptoms. Prioritize the known M-source Group callback replay, List Transform consumer row-budget isolation, Equality generator-cache overcharge, and the concurrent lifecycle timeout only if those are reproduced by correctly targeted tests.
+- **Validation:** the no-Go-files result is user-supplied and confirms only that the root package has no Go source files. No race test, normal test, build, vet, formatting, coverage, or benchmark was executed in this session. No pass or race-free status is claimed. GitHub CI ignored.
+- **Code changes:** none. This session only corrected the test invocation and recorded the result; no production or test source was changed.
+- **Next action:** run `go test -race ./runtime -timeout=60s` from the repository root, then share the complete output (especially any `WARNING: DATA RACE` stacks or timeout goroutine dump) for source-level remediation.
+
+---
+
 #### Continuation session — runtime cancellation regressions persist and package test now times out in concurrent lifecycle coverage (2026-12-28)
 
 - [x] Reconciled remote repository state before continuing: fixed repository `jilieryuyi/go-m`; only `main` was returned by branch search. Remote HEAD before this plan update: `73d05a8a51fec5a86f6db95605ce0501367ef056` (`docs: track runtime budget and retry regressions`). The preceding plan entry was read and retained.
