@@ -17860,3 +17860,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Resolve the checkout/source mismatch before changing production code. From the same PowerShell session and directory used for the failing command, capture: `Get-Location`; `git rev-parse --show-toplevel`; `git branch --show-current`; `git rev-parse HEAD`; `git status --short`; `go env GOMOD`; `go list -f '{{.Dir}}' ./runtime`; `Select-String runtime/table_group_lazy.go -Pattern 'stableChildTerminalErr' -Context 3,5`; and `(Get-Content runtime/table_group_lazy.go)[1685..1698]`. These outputs establish the exact file and revision compiled by Go.
 - **Validation:** remote main and tracked test source inspection only. No local Go compiler/test/vet was available here. The user's focused test remains unexecuted because package compilation failed; GitHub CI ignored.
 - **Progress:** no production-code change is justified until the actual local source is reconciled with the remote blob; do not silence the compiler with a dummy assignment because the current main declaration is already used.
+
+
+#### Continuation session — classify `go vet .` empty-root-package result (2026-12-28)
+
+- [x] Recorded the user's latest local result: `go vet .` exits with `no Go files in D:\\github\\go-m`.
+- [x] Classified it as a package-target selection issue: `.` asks Go to vet only the repository root package, while this module's Go packages live in subdirectories (including `runtime`). It is not a vet diagnostic and does not establish whether any package passes vet.
+- [ ] From the actual module root, run `go vet ./...` to cover all packages. On PowerShell, verify `Get-Location` and `go env GOMOD` first; expected module file is the repository's root `go.mod`.
+- **Validation:** the failed `go vet .` result is user-provided. No local Go command was executable in this session because the repository checkout is not mounted in this environment; `go vet ./...` remains unrun and unverified. GitHub CI ignored.
+- **Code changes:** none; do not add a root Go package merely to make `go vet .` select packages.
+- **Next action:** run the recursive vet command from the exact local checkout and address only diagnostics it actually reports.
