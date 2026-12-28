@@ -7889,6 +7889,7 @@ func (it *projectDistinctTableIterator) Close() error {
 		&it.closeResultErr,
 		aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr),
 	)
+}
 
 func (it *projectDistinctTableIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
 	if it == nil || it.inner != nil {
@@ -8104,6 +8105,7 @@ func (it *distinctTableIterator) Close() error {
 		&it.closeResultErr,
 		aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr),
 	)
+}
 
 func tableColumnNameList(columns []TableColumn) []string {
 	names := make([]string, len(columns))
