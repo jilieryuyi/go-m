@@ -1,3 +1,14 @@
+#### Continuation session — typed lazy-table validation error must not replay from Close (2026-12-28)
+
+- [x] Reconciled the user's reported pull result: local Git reported a 50-second timeout, but the output showed a completed fast-forward from `40e4eae34` to `3636982e9`. Remote `main` had subsequently advanced through `f6b716b2068c22beaaf68b2e3f49cbd0475d6834`.
+- [x] Root cause isolated from the focused failure and current source: `validatingTableIterator.finish` caches a terminal Next result in `closedResultErr` so repeated Next calls preserve the same error. The detached-child fast path at the start of `Close` treated every cached result as a prior Close result. When Next had already terminalized and detached the child, explicit Close replayed the validation error instead of returning only independent cleanup diagnostics.
+- [x] Production correction in `runtime/table_iterator.go`: the detached-result fast path now requires `!it.closeAttemptedFromNext`. A cache produced while Next unwinds is therefore reconciled through the ordinary Close aggregation (which honors `terminalErrReportedToClose` and retains independent cleanup errors); a cache produced by an explicit Close still replays unchanged on repeated Close.
+- [ ] **Focused acceptance pending:** rerun the four user-specified tests, especially `TestNativeArgumentValidationDoesNotConsumeTypedLazyTable`, and add/retain coverage proving a distinct child Close failure is not suppressed when row validation has already failed.
+- [ ] Run the broader runtime suite, `go test ./...`, gofmt/vet/race checks, coverage, and relevant iterator benchmarks when a local checkout is available. The current execution environment has no repository checkout and cannot resolve github.com, so no local Go validation was performed. User-provided test output is not counted as execution here; GitHub CI is ignored.
+- **Progress:** Next-vs-Close cache provenance root cause 1/1; narrow production correction committed; focused local acceptance 0/1; independent cleanup-error regression 0/1.
+
+---
+
 #### Continuation session — typed lazy-table Close diagnostic regression (2026-12-28)
 
 - [x] Reconciled remote `main` at `261a198afd52628016816a0da236213cb149aa24`.
