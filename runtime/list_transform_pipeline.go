@@ -93,6 +93,15 @@ func listTransformPipelineValue(source Value, transforms []Value) Value {
 			stage++
 		}
 
+		// The fused adapter publishes one logical output row for each
+		// completed source item. Charge that row independently of any rows
+		// consumed by user callbacks above. Keep the pipeline stage pending
+		// when this admission fails so another consumer can retry with its
+		// own evaluation budget.
+		if err := context.consumeRows(1); err != nil {
+			return Value{}, false, fmt.Errorf("List.Transform output item %d: %w", outputIndex, err)
+		}
+
 		completed = true
 		completedIndex = outputIndex
 		completedValue = current
