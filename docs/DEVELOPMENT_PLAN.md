@@ -1,3 +1,16 @@
+#### Continuation session — assert Group cancellation scope at the nested eager NativeFunction boundary (2026-12-28)
+
+- [x] Rechecked remote `main`; session-start HEAD was `10930338282bf639fc3d9290675842cbd1740eb6`. The user supplied a repeat of `TestMSourceGroupAggregationRetriesCanceledNativeFunction`: `Gate calls=2, want 1`.
+- [x] Reconfirmed the materialized Group cache logic: `completed[key] = value` occurs immediately after `invokeTableAggregation` returns nil and before the outer Group callback-deferral scope is restored. The stable map is retained by `groupLazyIterator` on transient failure.
+- [x] Rechecked the actual eager native dispatch path in `runtime/evaluator.go`: it calls `instantiated.invokeWithPresence`, which delegates to `invokeWithPresenceAndCompletionCheck(..., true)`. `runtime/native.go` switches to `validateNativeResultForCompletionBoundary` when `context.postCancellationDeferred()` is active.
+- [x] Added a diagnostic assertion to the existing Group regression: the `Gate` contextual callback verifies that it entered while the same `EvaluationContext` reports an active post-cancellation completion deferral. This distinguishes a missing/mismatched scope from a failure after Gate's successful native return. The callback-count assertion remains unchanged.
+- [ ] Next: run this exact test. If the new assertion fails, trace why the Group deferral is absent at Gate entry (context identity/dispatch). If it passes while the replay assertion still fails, inspect the remaining completion path after native validation—especially M closure return validation and the actual `invokeTableAggregation` error—before touching cache retention.
+- **Changes:** `runtime/m_source_group_aggregation_cancel_retry_test.go` only. No production code changed; no cancellation semantics were loosened.
+- **Validation:** the repeated failure is user-provided. The added diagnostic test assertion has not been run, formatted, or compiled in this environment. No local Go 1.26 toolchain or checkout is available, so no test pass is claimed.
+- **Test commit:** `36b638b72aba809593432989e2c15a85ec626ccf` — `test: assert group callback completion scope`.
+- **Next action:** execute `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s` on Go 1.26 and report whether the new deferral assertion fires.
+
+---
 #### Continuation session — fix fused List.Transform output-row budget admission; retain Group retry investigation (2026-12-28)
 
 - [x] Reconciled the fixed repository on `main`; session-start HEAD was `900ecb1f94e9f096e692c1905c301711ee1691e6`. The user supplied a full-suite timeout (over 5m15s) with two retained failures: `TestListTransformPipelineBudgetFailureDoesNotPoisonAnotherConsumer` (limited consumer gets nil instead of `ErrEvaluationRowLimit`) and `TestMSourceGroupAggregationRetriesCanceledNativeFunction` (`Gate calls=2, want 1`).
