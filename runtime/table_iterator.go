@@ -4192,7 +4192,7 @@ func (it *validatingTableIterator) Close() error {
 	// diagnostic is semantically unchanged. Match the terminal-result
 	// contract used by other iterator owners: once the first result is cached
 	// and every reservation/child handle is gone, replay that exact result.
-	if it.closed && !it.closeAttemptedFromNext && it.closedResultErr != nil && it.inner == nil &&
+	if it.closed && it.closedResultErr != nil && it.inner == nil &&
 		it.publishedRowReservation == nil && it.pendingRowReservation == nil &&
 		it.returnedRowReservation == nil && it.indexReservation == nil &&
 		(it.closedResultFromClose || it.closeErr != nil || it.pendingChildErr != nil) {
