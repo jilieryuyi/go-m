@@ -341,6 +341,14 @@ func (it *transformColumnsTableIterator) tableIteratorCleanupPending() bool {
 }
 
 func (it *transformColumnsTableIterator) Close() error {
+	// Once terminal propagation has closed and detached the child, there is
+	// no remaining cleanup owner to retry. Replay the exact first diagnostic
+	// instead of rebuilding an equivalent aggregate with a different error
+	// identity on every explicit Close.
+	if it.closed && it.closedResultErr != nil && it.inner == nil &&
+		it.workingSet == nil && it.pendingResultReservation == nil {
+		return it.closedResultErr
+	}
 	if !it.closed {
 		it.closed = true
 		it.pendingRow = Value{}
