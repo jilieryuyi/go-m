@@ -1,3 +1,22 @@
+#### Continuation session — package discovery still reads the legacy cache path (2026-12-28)
+
+- [x] Reconciled remote state: repository `jilieryuyi/go-m`, branch `main`; current HEAD before this note: `f177e21b5ca0c9eb7cfe45ae7e8814be0b8ae985` (`docs: record Windows Go cache cleanup denial`). Confirmed `main` is present.
+- [x] Classified the latest user-supplied `go list ./...` failure: it attempts to open a missing export archive under `D:\\gocache\\...`. Package discovery therefore still resolves the legacy cache location; the isolated cache recommendation from the previous entry was not effective for this invocation. This is a cache/toolchain environment failure, not a project package compile diagnostic.
+- [x] Refined the likely configuration gap: setting `$env:GOCACHE` in one shell does not persist into a separate command-runner process. The evidence is the actual error path, which remains `D:\\gocache`. We need set the variable and run `go env GOCACHE` plus `go list ./...` inside the same process, and inspect Go's persisted GOENV setting if it still points elsewhere.
+- [ ] Run this as one command in PowerShell (do not submit the lines as separate runner commands):
+  ```powershell
+  powershell -NoProfile -Command "$env:GOCACHE = Join-Path $env:LOCALAPPDATA 'go-build-go-m-isolated'; New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null; Write-Output ('Process GOCACHE=' + $env:GOCACHE); Write-Output ('Go GOCACHE=' + (go env GOCACHE)); go list ./..."
+  ```
+  The two printed cache paths must match, and any subsequent error should reference `go-build-go-m-isolated`, not `D:\\gocache`.
+- [ ] If `go env GOCACHE` still prints `D:\\gocache`, capture `go env GOENV GOCACHE`, `$env:GOCACHE`, and `where.exe go` in the same PowerShell process. Check whether the command runner starts a different shell/process or whether a wrapper resets the environment. Do not delete the old cache.
+- [ ] If the effective path changes but files still disappear, investigate the new directory's ACL, endpoint protection, and background cleanup; then compare the installed toolchain against the repository's Go 1.22 baseline.
+- [ ] Once package discovery succeeds, run the focused LocalGroup and FileJoin tests recorded above, then runtime package tests and the full module suite. Do not interpret cache import failures as source regressions.
+- **Validation:** the `go list ./...` failure is user-supplied. Remote branch/commit/plan inspection only; no local Go command was executed. No tests, vet, race, build, formatting, coverage, or benchmark pass is claimed. GitHub CI ignored.
+- **Code changes:** documentation only. No production/test changes are justified until package loading works and project-level failures can be reproduced.
+- **Next action:** run the single-process PowerShell command above and report both printed cache paths plus the complete result.
+
+---
+
 #### Continuation session — cache cleanup denied by Windows filesystem (2026-12-28)
 
 - [x] Reconciled remote state: fixed repository `jilieryuyi/go-m`, branch `main`; HEAD before this note: `92ffe35735a3e85e679042fa6cdf5d4399f7bc47` (`docs: record race run cache failure`). The latest branch lookup lists `main`.
