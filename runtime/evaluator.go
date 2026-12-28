@@ -722,7 +722,10 @@ func (state *valueEqualityState) finish(equal bool) {
 	// Keep the computed comparison result independently of a transient
 	// cleanup interruption. Next publishes it only after cleanup has either
 	// completed or its non-transient diagnostic has been reported.
-	state.equal = equal
+	// Cleanup diagnostics invalidate structural equality even when every
+	// resource was eventually released successfully. A comparison whose
+	// cursor Close reported a completed diagnostic is not a clean equality.
+	state.equal = equal && state.terminalErr == nil
 }
 
 type valueEqualityState struct {
