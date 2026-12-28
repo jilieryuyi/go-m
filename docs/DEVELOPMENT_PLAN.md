@@ -20327,3 +20327,20 @@ P10-3888 one-shot reporting refinement:
 - **Next action:** inspect the Group callback adapter and budget-context construction; modify production code only after identifying the exact context replacement boundary.
 - **Next test command:** `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s`
 - **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
+
+
+#### Continuation session — Group callback context trace reaches M dispatch boundary (2026-12-29)
+
+- [x] Rechecked remote `main`, recent commits, and this plan. The latest observed commit before this entry is `145807a0de76dfb04e8c26af17db011aa0dd46b2`; the only runtime development branch remains `main`.
+- [x] Recorded the user's latest Go 1.26 result: `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s` still fails. `AfterGate` reports a non-canceled HostContext, HostContext identity different from the original host context, and EvaluationContext identity different from the context captured by `Gate`.
+- [x] Located and inspected `invokeMFunctionWithScopedBudgetedArg` in `runtime/list_callback_budget.go`. It normalizes only a nil context; otherwise it charges the temporary callback tuple, invokes `invokeMFunction(function, arguments[:], context)` with the exact same EvaluationContext pointer, and refunds the tuple in a defer. This helper does not derive or replace the EvaluationContext/HostContext, so it is not the context-identity break.
+- [x] Rechecked `localGroupStreamingIterator.prepareGroupResult` in `runtime/table_group_lazy.go`: the Group completion deferral is entered on the iterator's supplied context before invoking the aggregation function and remains active until the returned value is stored in the aggregation retry checkpoint.
+- [x] Rechecked `Evaluator.evaluateInvocationWithFunction` in `runtime/evaluator.go`: eager native arguments use `ForceWithCallbackCompletion(context)` when the supplied context has an active callback-completion deferral; native invocation and closure invocation both receive that same context. `Closure.invokeWithThunksAndCompletionCheck` also passes the supplied context to the contextual evaluator/body.
+- [ ] Continue tracing the implementation of `invokeMFunction` and the exact function-kind dispatch path used by Group aggregation. Determine where the EvaluationContext pointer is replaced or a fresh context is introduced between the Group aggregation entry and the nested `AfterGate` native callback. Inspect the M closure's invocation context and any callback/argument adaptation boundary before changing generic Thunk semantics.
+- [ ] Add a narrowly scoped regression at the identified boundary and make the smallest root-cause fix. Preserve ordinary pre-invocation cancellation checks; do not broaden callback-completion deferral globally.
+- [ ] Race-suite timeouts remain a separate unresolved investigation; do not conflate them with this deterministic Group context failure.
+- **Changes:** development plan only in this round. No production source or test was modified because the exact context replacement point has not yet been identified.
+- **Validation:** the failing Group test result is user-reported. The remote source and plan were inspected through GitHub; this environment still has no local checkout and no Go 1.26 toolchain, so no local gofmt/build/test/race/vet/coverage/benchmark was run. GitHub CI ignored; local worktree state cannot be verified.
+- **Next action:** locate and inspect `invokeMFunction` and the M closure dispatch boundary; follow the exact EvaluationContext pointer from Group adapter entry through `Gate` return to `AfterGate`.
+- **Next test command:** `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s`
+- **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
