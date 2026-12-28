@@ -20018,3 +20018,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] Expand verification to the full Runtime package before changing another behavior. The Group cancellation/context identity investigation remains separate and should only proceed from a reproduced local failure and its first rejecting boundary.
 - **Validation provenance:** the focused three-test result is user-reported and passed. This assistant environment has no local checkout and did not execute Go tests, race, vet, formatting, coverage, or benchmarks. GitHub CI ignored.
 - **Next test command:** `go test ./runtime -count=1 -timeout=300s`.
+
+
+#### Continuation session — record cached Group retry budget regression pass (2026-12-29)
+
+- [x] Rechecked the remote repository's `main` branch and recent commit history. The current remote tip before this documentation update is `03894fcff196f18ab657d42d515c48971de468c2` (`docs: record iterator replay regression pass`); the branch search returned `main`.
+- [x] Recorded the user's successful focused regression: `go test ./runtime -run '^TestTableGroupCachedAggregationRetryDoesNotRetainUnusedSubtable$' -count=1 -v -timeout=60s` completed with exit code 0.
+- [x] The result verifies the fully cached aggregation retry does not retain or charge an unused per-group subtable reservation. This is user-reported evidence, not a test executed by this assistant environment.
+- [ ] Next expand validation to the complete Runtime package on the user's Go 1.26 checkout. If it fails or times out, preserve the complete output and isolate each failing test before changing production behavior.
+- **Changes:** development-plan documentation only; no production code, test code, or API changed in this session.
+- **Validation provenance:** the focused Group budget regression pass is user-reported. This assistant environment has no local checkout and did not run gofmt, build, Go tests, race, vet, coverage, or benchmarks. GitHub CI ignored.
+- **Next test command:** `go test ./runtime -count=1 -timeout=300s`.
