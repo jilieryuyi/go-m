@@ -281,7 +281,16 @@ func TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation(t *tes
 		case *transformColumnsTableIterator:
 			thunks := make([]string, 0, len(iterator.pendingRow.lazyFields))
 			for _, field := range iterator.pendingRow.lazyFields {
-				thunks = append(thunks, fmt.Sprintf("%s=%p", field.Name, field.Thunk))
+				if field.Thunk == nil {
+					thunks = append(thunks, fmt.Sprintf("%s=<nil>", field.Name))
+					continue
+				}
+				field.Thunk.mu.Lock()
+				state := field.Thunk.state
+				valueKind := field.Thunk.value.Kind()
+				thunkErr := field.Thunk.err
+				field.Thunk.mu.Unlock()
+				thunks = append(thunks, fmt.Sprintf("%s=%p(state=%d,valueKind=%d,err=%v)", field.Name, field.Thunk, state, valueKind, thunkErr))
 			}
 			tracef("Next transformColumns=%p context=%p fieldIndex=%d fieldsReady=%t pendingRow=%t pendingRowLazyThunks=[%s] pendingResult=%t err=%v", iterator, observation.context, iterator.fieldIndex, iterator.fieldsReady, iterator.hasPendingRow, strings.Join(thunks, ","), iterator.hasPendingResult, observation.err)
 		case *validatingTableIterator:
