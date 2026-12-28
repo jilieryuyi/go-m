@@ -17669,3 +17669,14 @@ P10-3888 one-shot reporting refinement:
 - [ ] On synchronized source, run List Transform and M Group retry tests individually (with and without `-race`) to capture the precise errors/callback counts. Then isolate `TestRecoverFileWALRotationV1RejectsSealedDigestMismatchWithoutPublishing` and lazy-record concurrency tests in separate race invocations; preserve complete timeout goroutine dumps and test cleanup logs.
 - **Validation:** remote source/test inspection only. No local Go test, Race, gofmt, vet, coverage, or benchmark was executed. GitHub CI ignored. No production fix is claimed.
 - **Progress:** refined the two current-main failure contracts and isolated the WAL timeout location; exact local checkout and reproducible synchronized failures remain the blockers to safe source edits.
+
+
+#### P10-2327 follow-up — separate operation-only terminal errors from completed Close history (2026-12-28)
+
+- [x] Reproduced the reported ownership path by remote source/test inspection: the Next operation cause was retained separately by the root validator, and its pending Close diagnostic had already been corrected to exclude that cause, yet the first explicit Close still replayed the read error.
+- [x] Root cause: `tableIteratorCompletedCloseDiagnostic(validatingTableIterator)` forwarded the full `terminalErr` into completed Close history for the non-close-only reported-terminal case. This allowed semantic parents to copy an operation-only source-read cause into their cleanup history. It also risked forwarding an operation+Close aggregate without separating its channels.
+- [x] Committed production correction `199071040c7ef1dfcb6a812b6fe425460e002fd1`: subtract the stable operation cause recovered from the live child chain (or retained semantic LocalGroup child) before forwarding terminal diagnostics as completed Close history. Preserve any independent Close remainder and leave pure completed-Close-only replay unchanged.
+- [x] Committed a stronger assertion in the existing P10-2327 regression, `c8e2f13eb929b489bf7498007e36b604d57e786d`, requiring completed Close history to exclude the already-published operation-only terminal cause.
+- [ ] Run the focused P10-2327 test on the synchronized main commit; require first Close to publish only pending cleanup, second Close to succeed, and source Next/Close counts to remain 1/2. Then run adjacent Group/Filter/Project/Distinct cleanup tests and the runtime suite.
+- **Validation:** remote GitHub source/test/document verification only. No local Go test, gofmt, vet, race, coverage, or benchmark execution was available. User-reported full-suite timeout remains unverified against the updated commit. GitHub CI ignored.
+- **Progress:** a concrete completed-history leak path is corrected and guarded by an assertion; behavioral acceptance is still pending local execution.
