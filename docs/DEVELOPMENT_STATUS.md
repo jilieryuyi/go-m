@@ -1,3 +1,9 @@
+## 2026-12-28 — stale transient child diagnostics must not cross a healthy retry boundary
+
+The nested Expand → SelectRows regression exercises repeated byte-budget rejection, an intervening canceled consumer, and a later larger-budget retry. A validating wrapper could retain the first transient child Next error when the canceled call was rejected before the child ran. That stale snapshot could then be joined into a later transient result. `validatingTableIterator.next` now clears only transient `lastInnerNextErr` state when a healthy consumer resumes after successful reservation handoff; non-transient terminal causes remain preserved. Source commit: `1ab070bf313c398c0f0efc274467ea714299a685`.
+
+The reported `go vet` invocation ran at the module root, which has `go.mod` but no Go source package. Use `go vet ./...` for module-wide vet. No local tests, gofmt, vet, race, coverage, or benchmarks were run in this GitHub-only editing session; the focused Expand/SelectRows regression remains unverified. CI ignored.
+
 ## 2026-12-28 — P10-3971: discard recovered transient Next diagnostics at successful EOF
 
 - User-provided full test output: 338 failing cases; latest three are two TransformColumns retry tests and RemoveLastN retry. Each fails only at the final EOF assertion with the original context.Canceled resurfacing after a successful retry.
