@@ -17242,3 +17242,7 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** user-provided runtime command failed/timed out. This session used GitHub source inspection only; no local Go test, gofmt, vet, race, coverage, or benchmark ran because the execution environment has no repository checkout and cannot resolve github.com. No test pass is claimed. GitHub CI remains excluded.
 - **Commit:** `d8fb758b8638cb40f457c4cef2230310fb862dee` — `fix: resume equality after completed cursor diagnostic`.
 - **Progress:** latest remote synchronization gap identified (15 commits beyond last known local target); factory retry root cause isolated and source fix committed; acceptance pending.
+
+
+- [x] **Factory-failure retry follow-up:** the first implementation still set `terminalErr` when the right factory failed and left Close returned an error, which would have short-circuited the next `Next` before it could retry. Corrected this as well: return the attempt-local joined factory/Close error without terminalizing; retain completed diagnostics in `cleanupErr`, and retain still-pending iterators in the frame. The next call retries attached cleanup or reopens both factories. Final `finish` still makes the comparison false and publishes the historical cleanup diagnostic.
+- **Follow-up commit:** `df8ae4f9b979ee76952cba792c8512fbfac48546` — `fix: keep equality factory cleanup failures resumable`.
