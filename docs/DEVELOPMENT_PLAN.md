@@ -17481,3 +17481,13 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** remote source/test inspection and GitHub file update only. No local checkout is mounted in this environment, so no gofmt, compilation, Go tests, vet, race, coverage, or benchmark was executed. The user's reported failure remains the only test execution evidence. GitHub CI ignored.
 - **Commit:** `223a28fb091a44ee9e3cabc4deb46a4fabd5a1a5` — `fix: replay detached validator cleanup result`.
 - **Progress:** the detached-child exact-replay gate no longer mistakes a completed Next-owned Close attempt for outstanding retry ownership; focused local acceptance remains required.
+
+#### Follow-up — recognize cleanup cause retained only in detached Next aggregate (2026-12-28)
+
+- [x] Revisited the user-reported repeat-Close failure after the prior replay-gate adjustment. The earlier change removed the Next-attempt exclusion but still required the independent cleanup cause to remain in `closeErr`, `pendingChildErr`, or a Close-owned cache flag.
+- [x] Tightened the root-cause model: `finish` can publish the exact Next+Close aggregate after the Close attempt has detached its child, while terminal-cause filtering leaves the per-channel cleanup snapshots empty. In that state, the cached aggregate itself is the only surviving evidence of the independent Close cause.
+- [x] Updated `validatingTableIterator.Close` to recognize an independently retained cause by subtracting the already-reported `terminalErr` from `closedResultErr`. Exact replay remains gated on a fully detached child and all row/schema reservations being absent; Next-only terminal errors are not made replayable as Close errors.
+- [ ] Re-run the user-reported focused command, then adjacent iterator wrapper lifecycle tests. The result must preserve exact error identity and prove the source Close callback remains one-shot.
+- **Validation:** remote source inspection, exact diff review, and GitHub contents update only. No local Go toolchain/worktree execution is available; formatting, compilation, tests, vet, race, coverage, and benchmarks remain unverified. GitHub CI ignored.
+- **Commit:** `f1f134622b35b1a1646e936fe369cab17803ccd2` — `fix: retain detached Next cleanup aggregate`.
+- **Progress:** repeat-Close replay now accounts for cleanup diagnostics that survive only in the public Next aggregate, without weakening outstanding-resource ownership checks.
