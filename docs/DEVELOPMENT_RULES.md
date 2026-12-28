@@ -174,3 +174,10 @@ A workflow job exit code 143 accompanied by an explicit runner shutdown signal i
 - Run module-wide Go commands from the repository root and use package patterns, not a filesystem-root argument: `go vet ./...`, `go test ./...`, and `go list ./...`.
 - Do not use `go vet /` on Windows shells. In Git Bash/MSYS, the leading slash can resolve to the Git installation root (for example, `C:\\Program Files\\Git`), which is not the Go module and can produce `no Go files`. This is a command-path/working-directory error, not a vet finding.
 - Before module-wide validation, verify `Get-Location` (PowerShell) or `pwd` (POSIX shell) is the checked-out repository root and that `go.mod` exists there. Use `go env GOMOD` to confirm the selected module. A successful command invocation still does not imply vet is clean unless the command completes with exit code 0.
+
+
+### Windows Go SDK integrity and standard-library resolution
+- Treat errors such as `package errors is not in std`, `package unsafe is not in std`, or standard-library paths under `GOROOT\\src` reported as not in std as Go SDK integrity/configuration failures until proven otherwise. These are foundational packages; do not modify project imports to work around them.
+- Verify the selected installation is a complete official Go distribution: `go version`, `go env GOROOT GOTOOLDIR GOMOD GOCACHE`, and existence of representative directories including `src\\errors`, `src\\unsafe`, `src\\bufio`, `src\\unicode\\utf8`, `src\\internal\\runtime\\syscall\\windows`, and `src\\crypto\\internal\\fips140\\check`.
+- Remove stale `GOROOT` overrides and duplicate/obsolete Go entries from PATH, reinstall or repair the complete matching Windows amd64 SDK, and start a fresh shell. Never assemble a Go SDK by copying selected standard-library directories from another release.
+- After SDK integrity is verified, use an isolated cache for the repository, e.g. `$env:GOCACHE = Join-Path $env:LOCALAPPDATA 'go-build-go-m'`. If cache archive paths still disappear, investigate concurrent Go processes, cleanup utilities, antivirus/quarantine and disk health. Do not clear a cache while Go processes are active.
