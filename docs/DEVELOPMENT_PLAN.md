@@ -19983,3 +19983,16 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** user's `go vet ./...` pass recorded. No local Go formatting, build, focused tests, race, or package tests were run here. GitHub CI ignored.
 - **Next action:** obtain the local HEAD/status, then fix the canonical terminal-result cache identity handoff and run the focused three-test regression batch.
 - **Next test command after the fix:** `go test ./runtime -run '^(TestIteratorWrappersNextPanicAndCloseFailureAreStable|TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors|TestNestedIteratorWrappersPreserveClosePanicCause)$' -count=1 -v -timeout=60s`.
+
+
+#### Continuation session — Preserve canonical Distinct terminal error identity (2026-12-29)
+
+- [x] Confirmed the user's tested local checkout is clean and exactly matched the prior remote HEAD: `cce782c42458d9213996b05ef6a3faf52876c9fc`, branch `main`, tracking `origin/main`.
+- [x] Reproduced the reported evidence by reviewing all three focused failure outputs. The first `Next` terminal path and later `Close` replay returned equivalent diagnostics but different error interface objects.
+- [x] Root cause found in both `distinctTableIterator.finish` and `projectDistinctTableIterator.fail`: each assigned the terminal error, called `Close()` (which already constructs and caches the canonical aggregate including terminal and cleanup causes), then called `tableIteratorClosedError` again. That second aggregation recreated an equivalent joined error and discarded the canonical cached object's identity.
+- [x] Changed both terminal paths to return `it.Close()` directly, preserving the canonical aggregate and its error identity while retaining the existing terminal cause, cleanup cause aggregation, and one-attempt child-close behavior.
+- [x] Verified the remote source after the write: both paths return the cached Close result directly; no remaining `return tableIteratorClosedError(it.terminalErr, closeErr)` call exists in `runtime/table_iterator.go`.
+- **Commit:** `d9489eaaadf6896252015fc7ca1d3b9402b5ca9c` — `fix: preserve canonical distinct terminal error identity`.
+- **Validation provenance:** the user's prior focused test batch failed on the parent commit. This assistant environment has no local Go checkout and did not run gofmt, build, tests, race, vet, coverage, or benchmarks. The patch is a narrow two-site source edit, but it is not yet test-verified. GitHub CI is not treated as local validation.
+- [ ] User should fast-forward local `main` to this commit and run the focused three-test regression batch below. If any case still fails, preserve the complete output and inspect the remaining wrapper cache handoff rather than weakening identity assertions.
+- **Next test command:** `go test ./runtime -run '^(TestIteratorWrappersNextPanicAndCloseFailureAreStable|TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors|TestNestedIteratorWrappersPreserveClosePanicCause)$' -count=1 -v -timeout=60s`.
