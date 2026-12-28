@@ -822,26 +822,55 @@ func TestExpandListColumnRetainsAcquiredItemWhenOutputWorkingSetReservationFails
 	list := Value{kind: KindList, listGenerator: &listGeneratorData{
 		next: func(_ *EvaluationContext, index int64) (Value, bool, error) {
 			generatorCalls++
-			if index == 0 { return TextValue("retained"), true, nil }
+			if index == 0 {
+				return TextValue("retained"), true, nil
+			}
 			return Value{}, false, ErrListIndexOutOfRange
 		},
 	}}
-	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(41)}, RecordField{Name: "items", Value: list})
-	iterator := &expandListColumnIterator{inner: &sliceTableIterator{rows: []Value{row}}, column: "items", outerColumnCount: 2}
+	row := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(41)},
+		RecordField{Name: "items", Value: list},
+	)
+	iterator := &expandListColumnIterator{
+		inner:            &sliceTableIterator{rows: []Value{row}},
+		column:           "items",
+		outerColumnCount: 2,
+	}
+
 	// Simulate unrelated live allocations. Only 80 bytes remain, below the
 	// adapter's 144-byte output working set, after the generator yields its item.
 	ctx := NewEvaluationContextWithLimits(nil, 100, 680)
-	if err := ctx.consumeBytes(600); err != nil { t.Fatalf("precharge context: %v", err) }
+	if err := ctx.consumeBytes(600); err != nil {
+		t.Fatalf("precharge context: %v", err)
+	}
 	if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("budget-limited Next = (ok=%v, err=%v), want output working-set byte limit", ok, err)
 	}
-	if generatorCalls != 1 { t.Fatalf("generator calls after reservation failure = %d, want 1", generatorCalls) }
-	if got := ctx.BytesConsumed(); got != 600 { t.Fatalf("bytes after failure = %d, want 600", got) }
+	if generatorCalls != 1 {
+		t.Fatalf("generator calls after reservation failure = %d, want 1", generatorCalls)
+	}
+	if got := ctx.BytesConsumed(); got != 600 {
+		t.Fatalf("bytes after failure = %d, want 600", got)
+	}
+
 	row, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v), want retained item", ok, err) }
-	if got, want := row.String(), `[id = 41, items = "retained"]`; got != want { t.Fatalf("retry row = %s, want %s", got, want) }
-	if generatorCalls != 1 { t.Fatalf("retry regenerated item: calls=%d, want 1", generatorCalls) }
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
-	if !ctx.releaseBytes(600) { t.Fatal("failed to release synthetic external charge") }
-	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after cleanup = %d, want 0", got) }
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%v, err=%v), want retained item", ok, err)
+	}
+	if got, want := row.String(), `[id = 41, items = "retained"]`; got != want {
+		t.Fatalf("retry row = %s, want %s", got, want)
+	}
+	if generatorCalls != 1 {
+		t.Fatalf("retry regenerated item: calls=%d, want 1", generatorCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !ctx.releaseBytes(600) {
+		t.Fatal("failed to release synthetic external charge")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after cleanup = %d, want 0", got)
+	}
 }
