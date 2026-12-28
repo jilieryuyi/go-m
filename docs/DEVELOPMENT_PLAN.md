@@ -1,3 +1,14 @@
+#### Continuation session — `go vet .` targets a non-package module root (2026-12-28)
+
+- [x] Reconciled remote `main`; starting HEAD was `96e82a005a6b6aa1723a2bf06e0cf8a029e0f945`.
+- [x] Inspected the repository root on remote `main`: it contains `go.mod` and package subdirectories (`ast`, `automation`, `cmd`, `lexer`, `parser`, `runtime`, `semantic`, `token`, `tools`), but no root-level Go source files. The reported `go vet .` error `no Go files in D:\\github\\go-m` is therefore expected for the root package pattern and is not a vet finding.
+- [x] Correct recursive command remains `go vet ./...` from the module root. The prior `go vet ./...` attempt did reach package discovery but was blocked by the broken Go installation's unresolved standard-library packages and missing cache archive; that underlying SDK/cache problem remains open.
+- [ ] Vet is not verified. No project test, gofmt, race, coverage, or benchmark was run in this GitHub-only session. GitHub CI ignored.
+- **Code changes:** none; no code defect is indicated by this invocation error.
+- **Next action:** stop trying `go vet .`. Repair the Go SDK and cache as already documented, then run `go list ./...` and `go vet ./...`. Preserve the exact outputs if the standard-library resolution errors persist.
+
+---
+
 #### Continuation session — standard-library packages unresolved during vet (2026-12-28)
 
 - [x] Reconciled remote `main`; starting HEAD was `f3686f29f55bfa45faa0080e89f9bdac0f3ae7ed`.
