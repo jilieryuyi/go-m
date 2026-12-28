@@ -1,3 +1,31 @@
+#### Continuation session — cache cleanup denied by Windows filesystem (2026-12-28)
+
+- [x] Reconciled remote state: fixed repository `jilieryuyi/go-m`, branch `main`; HEAD before this note: `92ffe35735a3e85e679042fa6cdf5d4399f7bc47` (`docs: record race run cache failure`). The latest branch lookup lists `main`.
+- [x] Classified the latest user-supplied `go clean -cache` failure: Go could not unlink a cache artifact under `D:\\gocache` and Windows returned `Access is denied`. This is a filesystem/cache cleanup failure. It does not establish a project source defect, and it does not prove that all cached artifacts are corrupt.
+- [x] Do not repeat broad cache deletion as the first response. A process may still hold the file, the current account may lack delete/modify rights on the cache directory, or endpoint protection/indexing/backup software may be intercepting the unlink. The error alone does not distinguish these causes.
+- [ ] Use a fresh isolated cache without deleting the old one. In a new PowerShell session from the repository root:
+  ```powershell
+  go version
+  go env GOROOT GOTOOLDIR GOCACHE GOTOOLCHAIN GOOS GOARCH
+  where.exe go
+  Get-Process go -ErrorAction SilentlyContinue | Select-Object Id, ProcessName, Path
+
+  $env:GOCACHE = Join-Path $env:LOCALAPPDATA "go-build-go-m-isolated"
+  New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null
+  Write-Host "Process GOCACHE: $env:GOCACHE"
+  Write-Host "Go effective GOCACHE: $(go env GOCACHE)"
+  go list ./...
+  ```
+  Confirm the two printed cache paths match. Do not terminate unrelated Go processes; close only the IDE/build/test process known to own the cache file. If the isolated cache works, keep using it and investigate the old `D:\\gocache` ACL/owner/lock separately.
+- [ ] If the isolated cache also returns access denied, inspect the directory's ACL/owner (`Get-Acl $env:GOCACHE | Format-List`), free disk space, Windows Defender/third-party endpoint-protection history, and any cache cleanup/sync/backup process. Avoid broad permission changes or disabling security software without identifying the responsible control.
+- [ ] Compare the reported `go version` and `GOROOT` with the repository baseline: `go.mod` declares Go 1.22 and the checked-in workflow pins Go 1.22.x. Use a clean official Go 1.22.x toolchain if the local installation differs; do not mix a Go executable with a different GOROOT.
+- [ ] Once `go list ./...` succeeds using the verified isolated cache, run `go test ./runtime -run '^(TestLocalGroupCompletedCloseDiagnosticIncludesValidatorPublishedEOFClose|TestGroupLocalStreamingTransferRetriesAfterSourceLedgerMismatch|TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine)$' -count=1 -p 1 -timeout=180s`, then the broader runtime and module suites. Resume the already tracked runtime regressions only from actual source-level diagnostics.
+- **Validation:** the `go clean -cache` error is user-supplied. This session performed remote repository/plan inspection and documentation update only; it did not run Go commands or tests in the user's Windows environment. No test, vet, race, build, gofmt, coverage, or benchmark pass is claimed. GitHub CI ignored.
+- **Code changes:** documentation only. No Go source or tests were changed because an unlink permission failure is not evidence for a source modification.
+- **Next action:** verify the active Go toolchain and use a fresh isolated `GOCACHE`; after package listing works, resume the focused LocalGroup/FileJoin regression tests.
+
+---
+
 #### Continuation session — race run blocked by recurring missing Go cache archives (2026-12-28)
 
 - [x] Reconciled remote state: fixed repository `jilieryuyi/go-m`, branch `main`; HEAD before this note: `ae10446f6fab6842eaff3cb3d1d8e227484dd9f8` (`docs: track group lifecycle and join timeout regressions`). Only `main` is listed.
