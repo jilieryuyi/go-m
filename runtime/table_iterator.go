@@ -7306,10 +7306,10 @@ type distinctTableIterator struct {
 	pendingEquality        *valueEqualityState
 	resourceReservation    *retainedByteReservation
 	callbackArgumentReservations []*retainedByteReservation
-	resourceReleaseErr     error
-	resourceReleaseHistoryErr error
-	skipChildCloseOnce bool
-	closeResultErr error
+	resourceReleaseErr           error
+	resourceReleaseHistoryErr    error
+	skipChildCloseOnce           bool
+	closeResultErr               error
 }
 
 func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -7632,9 +7632,9 @@ type projectDistinctTableIterator struct {
 	pendingRow       Value
 	hasPendingRow    bool
 	pendingSourceRowOwned bool
-	publishedRowOwned bool
-	pendingKeep bool
-	hasPendingKeep bool
+	publishedRowOwned     bool
+	pendingKeep           bool
+	hasPendingKeep        bool
 	pendingProjected Value
 	hasProjected     bool
 	pendingFields    []RecordField
@@ -7643,7 +7643,7 @@ type projectDistinctTableIterator struct {
 	terminalErr      error
 	pendingChildErr  error
 	closedResultErr  error
-	closeResultErr error
+	closeResultErr              error
 	closedResultIgnoresContext bool
 }
 
