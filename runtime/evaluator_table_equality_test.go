@@ -873,8 +873,17 @@ func TestValueEqualityCloseRetriesPanicWithPendingChildOwnership(t *testing.T) {
 	if left.calls != 1 || right.calls != 1 {
 		t.Fatalf("first cleanup calls: left=%d right=%d, want one each", left.calls, right.calls)
 	}
-	if len(state.pending) != 1 || state.pending[0].leftTableIterator == nil || state.pending[0].rightTableIterator != nil {
-		t.Fatal("first Close did not retain only the child with pending cleanup")
+	var retainedLeft, retainedRight TableRowIterator
+	if len(state.pending) > 0 {
+		retainedLeft = state.pending[0].leftTableIterator
+		retainedRight = state.pending[0].rightTableIterator
+	}
+	if len(state.pending) != 1 || retainedLeft == nil || retainedRight != nil {
+		t.Fatalf(
+			"first Close retained unexpected child ownership: frames=%d left=%T right=%T leftCalls=%d rightCalls=%d leftPending=%t reservation=%p bytes=%d; want only pending left child",
+			len(state.pending), retainedLeft, retainedRight, left.calls, right.calls,
+			left.pending, state.pendingReservation, ctx.BytesConsumed(),
+		)
 	}
 	if state.pendingReservation != reservation || ctx.BytesConsumed() != valueEqualityPairRetainedBytes {
 		t.Fatal("first Close released reservation while child cleanup remained pending")
