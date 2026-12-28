@@ -1,3 +1,14 @@
+#### Continuation session — correct Go test package scope (2026-12-28)
+
+- [x] Rechecked remote `main`; current HEAD is `3636982e9e48f786793c77268d638caaa37c08cd`.
+- [x] Confirmed repository layout from the recursive tree and `go.mod`: the module root contains no Go source files; Go packages live in subdirectories (including `runtime`, `ast`, `lexer`, `parser`, and others).
+- [x] Classified the latest user-provided `go test -timeout=60s` output correctly: this invokes package `.` only, so `no Go files in D:\github\go-m` is a command-scope/setup failure, not a test assertion failure and not evidence that the prior Validator fix passed or failed.
+- [ ] **Required next validation:** run `go test ./runtime -run '^TestIteratorWrappersNextPanicAndCloseFailureAreStable$' -count=1 -v -timeout=60s` for the targeted Validator regression, then `go test ./... -timeout=300s` for the module. If the latter times out, retain the complete JSON output and isolate package/test failures; do not run bare `go test` from the module root.
+- **Validation:** no local Go command was executed by this session; these are verified command-scope findings from the repository tree and the user-provided output. No test pass is claimed. GitHub CI remains excluded.
+- **Progress:** invalid root-package test invocation diagnosed 1/1; Validator focused acceptance remains 0/1; SelectRows budget recovery and P10-891 remain open.
+
+---
+
 #### Continuation session — full-suite timeout triage: validator Close identity and retryable SelectRows budget (2026-12-28)
 
 - [x] Reconciled remote `main` before editing. Starting HEAD was `2347954d5c3ae77db4fcab23636cccbe3eea115d`.
