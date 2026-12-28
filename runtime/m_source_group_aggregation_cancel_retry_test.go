@@ -51,6 +51,23 @@ func TestMSourceGroupAggregationRetriesCanceledNativeFunction(t *testing.T) {
 			return args[0], nil
 		},
 	})
+	afterGate := FunctionValue(&NativeFunction{
+		Name:       "AfterGate",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, evaluationContext *EvaluationContext) (Value, error) {
+			postGateCalls++
+			if evaluationContext == nil || !evaluationContext.postCancellationDeferred() {
+				t.Errorf("AfterGate callback entered without the Group completion deferral")
+			}
+			if evaluationContext == nil || !errors.Is(evaluationContext.HostContext().Err(), context.Canceled) {
+				t.Errorf("AfterGate callback did not observe Gate cancellation")
+			}
+			if len(args) != 1 {
+				t.Fatalf("AfterGate arguments=%d, want 1", len(args))
+			}
+			return args[0], nil
+		},
+	})
 	environment := NewEnvironment(nil)
 	if err := InstallStandardLibrary(environment); err != nil {
 		t.Fatalf("InstallStandardLibrary: %v", err)
@@ -61,11 +78,14 @@ func TestMSourceGroupAggregationRetriesCanceledNativeFunction(t *testing.T) {
 	if err := environment.Define("Gate", gate); err != nil {
 		t.Fatal(err)
 	}
+	if err := environment.Define("AfterGate", afterGate); err != nil {
+		t.Fatal(err)
+	}
 
 	program, diagnostics := parser.Parse(`Table.Group(
 		source,
 		{"region"},
-		{{"rowCount", each Gate(Table.RowCount(_))}}
+		{{"rowCount", each AfterGate(Gate(Table.RowCount(_)))}}
 	)`)
 	if len(diagnostics) != 0 {
 		t.Fatalf("parse M source: %v", diagnostics)
