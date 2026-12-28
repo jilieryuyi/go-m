@@ -1,12 +1,13 @@
-#### P10-2410 — report verified WAL quarantine candidates across post-verification failures (2026-12-28)
+#### P10-2410 — keep WAL recovery staging independent of a replaceable quarantine directory (2026-12-28)
 
-- [x] **User-provided regression:** `TestWALRetentionRecoveryAfterRemovalPreservesSubstitutedDirectoryV1` reported `found=false` when the candidate's contents had already been verified but a directory substitution raced with the quarantine operation.
-- [x] **Root cause:** the recovery result's `found` flag was set only after `quarantineAndRemoveVerifiedWALSegmentV1` returned successfully. A verified candidate could therefore be reported as absent when the subsequent move/sync/unlink step failed, even though the error correctly preserved the replacement path and stranded inode for recovery.
-- [x] **Correction:** set `found=true` immediately after the candidate passes regular-file, identity, and immutable size/SHA-256 verification, before beginning the fallible quarantine/removal operation. Corrupt, ambiguous, or identity-mismatched candidates remain unreported as verified.
-- [ ] **Validation pending:** the supplied full-suite run failed this regression on the previous HEAD. No local Go toolchain/checkout is available in this GitHub-only editing session; run `go test ./runtime -run '^TestWALRetentionRecoveryAfterRemovalPreservesSubstitutedDirectoryV1$' -count=1 -v`, then the adjacent WAL recovery tests. Do not infer a pass from this source change. CI is excluded.
-- **Progress:** narrow production correction committed; exact-HEAD local acceptance pending.
+- [x] **User-provided regression:** `TestWALRetentionRecoveryAfterRemovalPreservesSubstitutedDirectoryV1` failed with `found=false` and an open error under `.wal-retention-quarantine-candidate/.wal-retention-quarantine-*/selected.wal`.
+- [x] **Root cause:** recovery reused the candidate quarantine directory as the parent for its second, temporary quarantine directory. After the verified segment was renamed into that nested directory, syncing the candidate parent triggered the test's directory substitution. Subsequent verification reopened the nested path through the replacement symlink, losing access to the already-moved inode and preventing unlink.
+- [x] **Production correction:** split the staging helper so normal finalization keeps its existing same-parent behavior, while recovery stages the verified segment directly under the WAL root. The candidate directory can now be substituted without redirecting the temporary inode path; verification and unlink complete through the independent staging path, after which the identity-checked retirement reports the replacement and preserves it.
+- [x] **Result semantics preserved:** `found` remains set only after the segment is actually removed; the earlier pre-removal flag adjustment was superseded because it would have reported an unremoved stranded candidate as recovered.
+- [ ] **Validation pending:** run `go test ./runtime -run '^TestWALRetentionRecoveryAfterRemovalPreservesSubstitutedDirectoryV1$' -count=1 -v`, then adjacent WAL recovery tests. No local Go execution is available in this GitHub-only editing session; no test pass is claimed. CI is excluded.
+- **Progress:** root cause corrected at the staging-directory ownership boundary; exact-HEAD local acceptance pending.
 
----
+------
 
 #### P10-2361 — preserve cleanup-state probe errors through validators (2026-12-28)
 

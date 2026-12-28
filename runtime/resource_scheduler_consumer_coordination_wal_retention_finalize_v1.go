@@ -57,6 +57,20 @@ func quarantineAndRemoveVerifiedWALSegmentV1(
 	syncDirectory func(string) error,
 	removeDirectory ...func(string, os.FileInfo, func(string) error) error,
 ) (bool,error) {
+	return quarantineAndRemoveVerifiedWALSegmentInDirectoryV1(path, segment, expected, filepath.Dir(path), renameFile, removeFile, syncDirectory, removeDirectory...)
+}
+
+// quarantineAndRemoveVerifiedWALSegmentInDirectoryV1 stages the segment in a
+// directory whose pathname remains independent of the source directory being
+// identity-checked. Recovery passes the WAL root here so a replacement of the
+// source quarantine directory cannot redirect verification or unlink.
+func quarantineAndRemoveVerifiedWALSegmentInDirectoryV1(
+	path string, segment ResourceRecoveryTaskConsumerWALSegmentV1, expected os.FileInfo,
+	quarantineParent string,
+	renameFile func(string,string) error, removeFile func(string) error,
+	syncDirectory func(string) error,
+	removeDirectory ...func(string, os.FileInfo, func(string) error) error,
+) (bool,error) {
 	retireDirectory := func(path string, expected os.FileInfo) error {
 		if len(removeDirectory) > 0 && removeDirectory[0] != nil {
 			return removeDirectory[0](path, expected, syncDirectory)
@@ -64,7 +78,8 @@ func quarantineAndRemoveVerifiedWALSegmentV1(
 		return removeWALRetentionQuarantineDirectoryIfUnchangedV1(path, expected, removeFile)
 	}
 	if syncDirectory == nil { return false, fmt.Errorf("WAL retention directory sync operation is required") }
-	quarantineDir, err := os.MkdirTemp(filepath.Dir(path), ".wal-retention-quarantine-")
+	if quarantineParent == "" { return false, fmt.Errorf("WAL quarantine parent directory is required") }
+	quarantineDir, err := os.MkdirTemp(quarantineParent, ".wal-retention-quarantine-")
 	if err != nil { return false, fmt.Errorf("create quarantine directory: %w",err) }
 	quarantineDirInfo, err := os.Lstat(quarantineDir)
 	if err != nil { return false, fmt.Errorf("inspect newly created quarantine directory %q: %w", quarantineDir, err) }
@@ -321,7 +336,16 @@ func recoverQuarantinedWALRetentionSegmentWithExpectedInfoV1(
 		if uint64(len(data)) != segment.ByteSize || sha256.Sum256(data) != segment.SHA256 {
 			return found, fmt.Errorf("quarantined WAL segment %q does not match immutable size and SHA-256", segment.ID)
 		}
-		// The candidate has passed identity and content verification. Report it as\n		// found even if the subsequent quarantine/unlink operation fails: callers\n		// need to distinguish a verified stranded segment from no candidate.\n		found = true\n\t\tremoved, err := quarantineAndRemoveVerifiedWALSegmentV1(path, segment, info, renameFile, removeFile, syncDirectory, removeDirectory...)\n\t\tif err != nil { return found, fmt.Errorf("finish quarantined WAL segment %q: %w", segment.ID, err) }\n\t\tif removed {
+		// Stage recovery outside the candidate directory. The candidate's parent
+		// may be replaced after its rename is synced; keeping the temporary inode
+		// under the WAL root lets verification and unlink continue without
+		// traversing the substituted path.
+		removed, err := quarantineAndRemoveVerifiedWALSegmentInDirectoryV1(
+			path, segment, info, directory, renameFile, removeFile, syncDirectory, removeDirectory...,
+		)
+		if err != nil { return found, fmt.Errorf("finish quarantined WAL segment %q: %w", segment.ID, err) }
+		if removed {
+			found = true
 			// A quarantine directory can contain more than one selected
 			// segment after a crash or a grouped recovery attempt. Retire it
 			// only after the current entry is gone and the directory is empty;
