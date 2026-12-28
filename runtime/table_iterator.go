@@ -5100,12 +5100,16 @@ func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource b
 		return Value{}, false, err
 	}
 	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
-		if isTransientEvaluationError(err) { it.retryableNextErr = true }
+		if isTransientEvaluationError(err) {
+			it.retryableNextErr = true
+		}
 		return Value{}, false, err
 	}
 	if it.pendingCallbackArgumentReservation != nil {
 		if err := it.pendingCallbackArgumentReservation.Transfer(context); err != nil {
-			if isTransientEvaluationError(err) { it.retryableNextErr = true }
+			if isTransientEvaluationError(err) {
+			it.retryableNextErr = true
+		}
 			return Value{}, false, err
 		}
 	}
@@ -5135,7 +5139,9 @@ func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource b
 		if !it.hasPendingRow && it.pendingCallbackArgumentReservation == nil && len(it.predicates) > 0 {
 			reservation := newRetainedByteReservation(context)
 			if err := reservation.Reserve(int64(unsafe.Sizeof(Value{}))); err != nil {
-				if isTransientEvaluationError(err) { it.retryableNextErr = true }
+				if isTransientEvaluationError(err) {
+			it.retryableNextErr = true
+		}
 				return Value{}, false, fmt.Errorf("Table.SelectRows predicate arguments: %w", err)
 			}
 			it.pendingCallbackArgumentReservation = reservation
@@ -5208,7 +5214,9 @@ func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource b
 			if it.pendingCallbackArgumentReservation == nil {
 				reservation := newRetainedByteReservation(context)
 				if err := reservation.Reserve(int64(unsafe.Sizeof(Value{}))); err != nil {
-					if isTransientEvaluationError(err) { it.retryableNextErr = true }
+					if isTransientEvaluationError(err) {
+			it.retryableNextErr = true
+		}
 					return Value{}, false, fmt.Errorf("Table.SelectRows predicate arguments: %w", err)
 				}
 				it.pendingCallbackArgumentReservation = reservation
