@@ -342,3 +342,63 @@ func TestGroupIncrementalReservesOwnershipMetadataBeforeFactory(t *testing.T) {
 		t.Fatalf("bytes after rejected reservation=%d, want 0", got)
 	}
 }
+
+func TestTableGroupCachedAggregationRetryDoesNotRetainUnusedSubtable(t *testing.T) {
+	materialized, err := NewTable(
+		[]TableColumn{{Name: "key", TypeName: "text"}, {Name: "payload", TypeName: "text"}},
+		[]Value{mustRecord(t,
+			RecordField{Name: "key", Value: TextValue("group")},
+			RecordField{Name: "payload", Value: TextValue("retained input payload")},
+		)},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	callbackCalls := 0
+	aggregation := TableAggregation{
+		Name: "total",
+		Function: FunctionValue(&NativeFunction{
+			Name:       "MustNotRunForCachedAggregation",
+			Parameters: []NativeParameter{{Name: "group"}},
+			Contextual: func([]Value, *EvaluationContext) (Value, error) {
+				callbackCalls++
+				return Value{}, errors.New("cached aggregation callback unexpectedly ran")
+			},
+		}),
+	}
+	completed := map[tableGroupAggregationResultKey]Value{
+		{groupIndex: 0, aggregationIndex: 0}: NumberFromInt64(42),
+	}
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	result, err := materialized.groupMaterializedWithStatsAndResume(
+		ctx, materialized, []string{"key"}, []TableAggregation{aggregation},
+		GroupKindGlobal, nil, completed,
+	)
+	if err != nil {
+		t.Fatalf("cached Group retry: %v", err)
+	}
+	if callbackCalls != 0 {
+		t.Fatalf("aggregation callback calls = %d, want 0 for a cache hit", callbackCalls)
+	}
+	if result == nil || result.RowCount() != 1 {
+		t.Fatalf("cached Group result = %#v, want one output row", result)
+	}
+	value, found := result.rows[0].Field("total")
+	if !found || value.String() != "42" {
+		t.Fatalf("cached aggregation value = %v, found=%t, want 42", value, found)
+	}
+
+	// The group working set is temporary and the input snapshot is supplied by
+	// the caller. With every aggregation cached, the only retained allocation
+	// charged to this context should be the published output table. Rebuilding
+	// the unused per-group input subtable would leave an additional detached
+	// schema/row reservation here.
+	wantContext := NewEvaluationContext()
+	if _, err := newTableWithContext(result.columns, result.rows, wantContext); err != nil {
+		t.Fatalf("measure output table reservation: %v", err)
+	}
+	if got, want := ctx.BytesConsumed(), wantContext.BytesConsumed(); got != want {
+		t.Fatalf("cached Group retry retained bytes = %d, want output-only bytes %d", got, want)
+	}
+}
