@@ -7246,7 +7246,10 @@ func invokeTableDistinctComparer(comparer, left, right Value, context *Evaluatio
 	}
 	result, err := invokeHostFunction(comparer, arguments[:], context)
 	if err != nil {
-		return false, fmt.Errorf("%w: %w", errTableDistinctComparerRetry, err)
+		if isTransientTableIteratorError(err) {
+			return false, fmt.Errorf("%w: %w", errTableDistinctComparerRetry, err)
+		}
+		return false, err
 	}
 	value, ok := result.Logical()
 	if !ok {
