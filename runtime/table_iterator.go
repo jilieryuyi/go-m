@@ -7841,6 +7841,15 @@ func (it *projectDistinctTableIterator) releasePublishedRowReservation() error {
 }
 
 func (it *projectDistinctTableIterator) Close() error {
+	// A fused Project+Distinct iterator has two views of its source ownership.
+	// Replay the terminal aggregate only after both views and all retained
+	// equality/index resources are detached; otherwise Close remains a cleanup
+	// retry and may publish a newer result.
+	if it.closed && it.closedResultErr != nil && it.inner == nil && it.distinct.inner == nil &&
+		it.distinct.resourceReservation == nil && it.distinct.pendingEquality == nil &&
+		len(it.distinct.callbackArgumentReservations) == 0 {
+		return it.closedResultErr
+	}
 	sourceOwner := it.inner
 	if sourceOwner == nil {
 		sourceOwner = it.distinct.inner
@@ -8054,6 +8063,14 @@ func (it *distinctTableIterator) releasePublishedRowReservation() error {
 }
 
 func (it *distinctTableIterator) Close() error {
+	// Once the child and every retained Distinct resource are detached, the
+	// first terminal aggregate is the authoritative result. Rebuilding it from
+	// terminalErr alone can discard cleanup causes already returned by Next.
+	if it.closed && it.closedResultErr != nil && it.inner == nil &&
+		it.resourceReservation == nil && it.pendingEquality == nil &&
+		len(it.callbackArgumentReservations) == 0 {
+		return it.closedResultErr
+	}
 	if !it.closed {
 		it.closed = true
 		it.pendingRow = Value{}
