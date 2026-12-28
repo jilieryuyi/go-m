@@ -1052,12 +1052,24 @@ func TestJoinFilterProjectDistinctCachesExplicitCloseFailureForNextAndClose(t *t
 	reservations := p10802JoinDistinctReservationSnapshots(iterator)
 	ownersBeforeClose := p10802JoinDistinctReservationOwners(iterator)
 	bytesBeforeClose := ctx.BytesConsumed()
+	// Public Next transfers the normalized output row's charge to the caller.
+	// Close must refund every iterator-owned token, but must not reclaim that
+	// already-published row charge. Derive the caller-owned remainder from the
+	// exact reservation snapshot instead of incorrectly requiring a zero total.
+	iteratorOwnedBytesBeforeClose := int64(0)
+	for _, reservation := range reservations {
+		iteratorOwnedBytesBeforeClose += reservation.before
+	}
+	callerOwnedRowBytes := bytesBeforeClose - iteratorOwnedBytesBeforeClose
+	if callerOwnedRowBytes < 0 {
+		t.Fatalf("iterator reservation snapshots exceed context balance: snapshots=%d context=%d", iteratorOwnedBytesBeforeClose, bytesBeforeClose)
+	}
 	closeErr := iterator.Close()
 	if !errors.Is(closeErr, errP10801SourceClose) {
 		t.Fatalf("Close error=%v, want source close error", closeErr)
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("context retained %d bytes after failed Close, want 0; bytesBeforeClose=%d ownersBeforeClose=%s ownersAfterClose=%s reservations=%s", got, bytesBeforeClose, ownersBeforeClose, p10802JoinDistinctReservationOwners(iterator), p10802JoinDistinctReservationSnapshotBalances(reservations))
+	if got := ctx.BytesConsumed(); got != callerOwnedRowBytes {
+		t.Fatalf("context retained %d bytes after failed Close, want %d caller-owned published row bytes; bytesBeforeClose=%d iteratorOwnedBeforeClose=%d ownersBeforeClose=%s ownersAfterClose=%s reservations=%s", got, callerOwnedRowBytes, bytesBeforeClose, iteratorOwnedBytesBeforeClose, ownersBeforeClose, p10802JoinDistinctReservationOwners(iterator), p10802JoinDistinctReservationSnapshotBalances(reservations))
 	}
 	if source.closeCalls != 1 || source.nextCalls != 1 {
 		t.Fatalf("after Close: source Next=%d Close=%d, want 1/1", source.nextCalls, source.closeCalls)
