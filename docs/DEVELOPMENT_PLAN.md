@@ -1,3 +1,17 @@
+#### Continuation session — repair Distinct terminal error handoff regressions (2026-12-29)
+
+- [x] Rechecked remote `main`, recent commits, source blobs, and the development plan before editing. The adjacent Distinct batch reported passes for terminal Close stability, transient comparer retry, nested equality cleanup retry, fused reservation refund, and the newer comparer+Close diagnostic split. It failed three subtest groups: terminal comparer Close replay (ordinary and two fused filter/project forms) and permanent missing-key error classification.
+- [x] Root cause for the ordinary Distinct Close regression: the cleanup-only Close split returned nil when terminal Next had failed but child cleanup succeeded. Preserve the prior handoff only when cleanup diagnostics are absent; when cleanup fails, explicit Close continues to report cleanup diagnostics without replaying the already-reported operation error.
+- [x] Root cause for missing-key classification: `tableRowKey` and `tableRowKeyValue` returned plain formatted errors for absent key fields, so callers could not use `errors.Is(err, ErrTypeMismatch)`. Missing join/distinct key fields now wrap `ErrTypeMismatch`.
+- [x] Updated `runtime/table_iterator.go` and `runtime/table.go`; no API shape change. Follow-up comments now describe the conditional terminal-error handoff accurately.
+- [ ] Re-run the focused failed tests. In particular, verify terminal comparer Close replay for ordinary and fused wrappers, and verify that a missing-key terminal Next preserves both `ErrTypeMismatch` and source Close failure through `errors.Is`.
+- [ ] The Group Gate/AfterGate context identity regression remains unresolved and is still the next separate investigation after Distinct semantics are verified.
+- **Validation:** changes are committed to remote `main`; source was re-fetched and the updated code inspected. No Go command was run here: no local checkout is available and this environment's Go 1.23.2 does not satisfy the module's Go 1.26 requirement. No build/test/race/vet/coverage/benchmark pass is claimed. User-reported test outcomes are recorded as such; GitHub CI ignored and local worktree state unknown.
+- **Next action:** run the focused Distinct terminal handoff regressions below; if fused wrappers still fail, trace their own Close result caches rather than broadening the ordinary Distinct fix.
+- **Next test command:** `go test ./runtime -run '^(TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner|TestDistinctTerminalComparerErrorReleasesLatestBudgetOwner|TestDistinctPermanentKeyErrorClosesSourceAndCachesTerminalResult)$' -count=1 -v -timeout=120s
+
+---
+
 #### Continuation session — validate Distinct terminal Close channel split and resume Group context investigation (2026-12-29)
 
 - [x] Rechecked remote main, recent commits, branch, and development plan before continuing. Latest source commit at session start: 33c425489e7c7446a491b03f4042dc0eb109a3b1; latest plan commit: 138448cd43f401c83235913a4c92aaa117cc680d1; branch remains main.
