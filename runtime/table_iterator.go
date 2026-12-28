@@ -2113,6 +2113,7 @@ type validatingTableIterator struct {
 	completedCloseOnlyReportedToClose bool
 	pendingChildErr  error
 	closedResultErr  error
+	closedResultFromClose bool
 	closedResultIgnoresContext bool
 	// skipChildCloseOnce defers cleanup when the child already attempted
 	// Close while terminalizing its own Next error. The parent retains child
@@ -2234,6 +2235,7 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 	defer func() {
 		if result != nil && it.closed {
 			it.closedResultErr = result
+			it.closedResultFromClose = false
 		}
 	}()
 	// Cleanup-only errors describe an unfinished Close attempt, not a
@@ -4154,7 +4156,7 @@ func (it *validatingTableIterator) Close() error {
 	// diagnostic is semantically unchanged. Match the terminal-result
 	// contract used by other iterator owners: once the first result is cached
 	// and every reservation/child handle is gone, replay that exact result.
-	if it.closed && !it.closeAttemptedFromNext && it.closedResultErr != nil && it.inner == nil &&
+	if it.closed && it.closedResultFromClose && !it.closeAttemptedFromNext && it.closedResultErr != nil && it.inner == nil &&
 		it.publishedRowReservation == nil && it.pendingRowReservation == nil &&
 		it.returnedRowReservation == nil && it.indexReservation == nil {
 		return it.closedResultErr
@@ -4368,6 +4370,7 @@ func (it *validatingTableIterator) Close() error {
 	// Explicit Close is a fresh cleanup attempt. A previous snapshot may contain
 	// an attempt-local child failure that this call is about to repair.
 	it.closedResultErr = nil
+	it.closedResultFromClose = false
 	if !it.closed {
 		_, it.closedResultIgnoresContext = it.inner.(interface {
 			tableIteratorClosedResultIgnoresContext()
@@ -4730,7 +4733,11 @@ func (it *validatingTableIterator) Close() error {
 		it.pendingChildErr,
 		errors.Join(it.indexReleaseErr, it.pendingRowReleaseErr),
 	)
-	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
+	result := cacheTableIteratorResult(&it.closedResultErr, aggregate)
+	if result != nil {
+		it.closedResultFromClose = true
+	}
+	return result
 }
 
 type filterTableIterator struct {
