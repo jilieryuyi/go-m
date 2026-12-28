@@ -20008,3 +20008,13 @@ P10-3888 one-shot reporting refinement:
 - **Validation provenance:** the latest failed test output is user-reported and was produced after the preceding fix. This assistant environment has no local Go checkout and did not run gofmt, build, tests, race, vet, coverage, or benchmarks. The new fix is not yet test-verified; GitHub CI is not treated as local validation.
 - [ ] User should fast-forward local `main` and rerun the focused three-test regression batch. Preserve all output if any identity assertion still fails; do not weaken the tests.
 - **Next test command:** `go test ./runtime -run '^(TestIteratorWrappersNextPanicAndCloseFailureAreStable|TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors|TestNestedIteratorWrappersPreserveClosePanicCause)$' -count=1 -v -timeout=60s`.
+
+#### Continuation session — record canonical iterator replay regression pass (2026-12-29)
+
+- [x] User reports `git pull --ff-only` completed with `Already up to date.`, and the checkout therefore included remote `main` at `82eab814ccc5abb764aec8f1e50b823a9452de47` at the time of the pull.
+- [x] Recorded the user's successful focused regression command: `go test ./runtime -run '^(TestIteratorWrappersNextPanicAndCloseFailureAreStable|TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors|TestNestedIteratorWrappersPreserveClosePanicCause)$' -count=1 -v -timeout=60s`. All three tests and all listed subtests passed (exit 0), including Distinct and ProjectDistinct repeated Next/Close identity, nested terminal/cleanup error propagation, and Close panic cause preservation.
+- [x] Re-read the current Distinct Close implementations and confirmed both use one canonical aggregate for `closedResultErr` and `closeResultErr`; the separately constructed replay aggregate is absent.
+- [x] Re-read `groupMaterializedWithStatsAndResume` and `runtime/table_group_budget_test.go`. The cached-aggregation retry checks the completion cache before constructing the per-group subtable and has a deterministic output-only budget assertion.
+- [ ] Expand verification to the full Runtime package before changing another behavior. The Group cancellation/context identity investigation remains separate and should only proceed from a reproduced local failure and its first rejecting boundary.
+- **Validation provenance:** the focused three-test result is user-reported and passed. This assistant environment has no local checkout and did not execute Go tests, race, vet, formatting, coverage, or benchmarks. GitHub CI ignored.
+- **Next test command:** `go test ./runtime -count=1 -timeout=300s`.
