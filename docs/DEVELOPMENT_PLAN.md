@@ -1,3 +1,25 @@
+#### Continuation session — reconcile the second timed-out pull (2026-12-28)
+
+- [x] Reviewed the user's latest pull output: the fetch advanced `origin/main` from `946925ef0` to `6c4c07499`, and the local fast-forward began from `946925ef0`. The 50-second timeout means the local command's final checkout state is unknown; the output does not show a completed final HEAD.
+- [x] Verified the remote commit graph through the GitHub ref and compare APIs. `6c4c074994732fbc55c5009326b18622ffb6dfc2` is a direct descendant of `5c23b37ed120ea95ee48adc800ca44f32c41906b`; current remote `main` is `bd1d6a571b2b7c8f4659d3d7ce94d8fe509cfba6`, three commits ahead of `6c4c074`: `89f675d`, `3c19a9a`, and `bd1d6a`.
+- [x] Corrected the earlier sync note's interpretation: the prior statement that remote HEAD was `3c19a9a` described an earlier observation only. It was not the final remote HEAD; `bd1d6a` is now authoritative.
+- [x] Re-read the current remote regression source and Group cache boundary. The regression now counts callbacks by the row-count argument: North (2 rows) must execute once across cancellation/retry, and South (1 row) must execute once as the next group. The expected total after successful materialization is two, not one.
+- [ ] Next: do not repeat `git pull` blindly. On the local checkout, first run `git status --short` and `git rev-parse HEAD`. If the working tree is clean, run `git fetch origin` and `git merge --ff-only origin/main`; if it is dirty, preserve and inspect those changes before merging. Confirm the final local HEAD equals `bd1d6a571b2b7c8f4659d3d7ce94d8fe509cfba6` before running the focused regression.
+- **Changes:** no runtime or test source changes in this session; this entry records the latest pull state and correct remote ancestry.
+- **Validation:** no local Git command, Go test, gofmt, build, race, vet, coverage, or benchmark was executed here. The pull output is user-provided. GitHub CI is ignored.
+- **Current remote HEAD:** `bd1d6a571b2b7c8f4659d3d7ce94d8fe509cfba6`.
+- **Next commands:**
+  ```sh
+  git status --short
+  git rev-parse HEAD
+  git fetch origin
+  git merge --ff-only origin/main
+  git rev-parse HEAD
+  go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s
+  ```
+
+---
+
 #### Continuation session — reconcile timed-out local pull with the current remote main (2026-12-28)
 
 - [x] Reviewed the user's `git pull` output: the fetch reported `origin/main` advancing from `7cd8cb1d5` to `946925ef0`, and the local update began as a fast-forward, but the overall command exceeded its 50-second limit. This output does not establish that the local checkout completed the update.
