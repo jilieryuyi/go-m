@@ -20029,3 +20029,14 @@ P10-3888 one-shot reporting refinement:
 - **Changes:** development-plan documentation only; no production code, test code, or API changed in this session.
 - **Validation provenance:** the focused Group budget regression pass is user-reported. This assistant environment has no local checkout and did not run gofmt, build, Go tests, race, vet, coverage, or benchmarks. GitHub CI ignored.
 - **Next test command:** `go test ./runtime -count=1 -timeout=300s`.
+
+
+#### Continuation session — record Lazy Record/List concurrent single-evaluation regression pass (2026-12-29)
+
+- [x] Rechecked the remote repository: `main` exists and the latest remote commit at session start is `be16905d5d17123b2aa92b888bdfbacebff9449d` (`docs: record cached Group retry budget regression pass`). Recent history contains the expected preceding iterator and Group commits; no newer source commit was present.
+- [x] Recorded the user's successful focused concurrency regression batch: `go test ./runtime -run '^(TestLazyRecordConcurrentFieldAccessSharesEvaluation|TestLazyListConcurrentItemAccessSharesEvaluation|TestNestedRecordListConcurrentAccessSharesSingleEvaluation)$' -count=1 -v -timeout=60s`. All three tests passed with exit code 0. This is user-reported validation, not a command executed in this assistant environment.
+- [x] The passing cases cover concurrent access sharing one evaluation for Lazy Record fields, Lazy List items, and nested Record/List access. They provide focused evidence for single-evaluation synchronization; they do not establish full-package race freedom or resolve the previously tracked WAL/Group issues.
+- [ ] Next expand validation to the complete Runtime package on the user's Go 1.26 checkout. Preserve the full output and isolate any failure before changing production behavior.
+- **Changes:** development-plan documentation only; no production or test code changed in this session. The available environment has no repository checkout and Go 1.23.2 while the module requires Go 1.26, so source-level changes and local test execution cannot be safely performed here.
+- **Validation provenance:** the three focused concurrency tests are user-reported passes. No local gofmt, build, tests, race, vet, coverage, or benchmarks were run. GitHub CI ignored.
+- **Next test command:** `go test ./runtime -count=1 -timeout=300s`.
