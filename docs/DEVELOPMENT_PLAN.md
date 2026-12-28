@@ -1,3 +1,21 @@
+#### Continuation session — Go test/vet cannot read missing standard-library export archives from GOCACHE (2026-12-28)
+
+- [x] Reconciled remote state before continuing: repository `jilieryuyi/go-m`, branch `main`; HEAD before this note: `247130e46984606dfbdf539b9c0c3ae915d6ba25` (`docs: track incomplete local Go toolchain`). Confirmed `go.mod` uses Go 1.22 and `.github/workflows/go.yml` provisions Go `1.22.x`.
+- [x] Classified the latest user-supplied command `go test ./... -p 1 -json -timeout=300s`. The reported package-level errors are emitted by `vet.exe` while importing standard-library packages; repeated paths point into `D:\\gocache\\<prefix>\\<hash>-d`, and Windows reports that the files do not exist. Examples include export archives for `bytes`, `errors`, `hash`, `internal/byteorder`, `internal/cpu`, `strings`, and `slices`.
+- [x] Updated the previous diagnosis: the current evidence is more specific than merely missing GOROOT source directories. The Go toolchain is resolving standard-library source under `C:\\Program Files\\Go\\src`, but the build cache contains references to missing compiled export archives. Likely causes include a stale/corrupt cache, external cleanup/antivirus quarantine, concurrent cache deletion, or a cache directory/path mismatch. The log alone cannot distinguish among them.
+- [x] Noted that `-p 1` already serializes package-level build/test work, so reducing package parallelism alone did not repair the missing cache artifacts. The output shows vet/import setup failures, not source-level test assertions or a race report.
+- [ ] Recovery sequence in the same PowerShell environment used by the reply runner:
+  1. Stop other Go builds/tests and any process that may clean `D:\\gocache`.
+  2. Capture `go version`, `go env GOROOT GOTOOLDIR GOCACHE GOTOOLCHAIN GOOS GOARCH`, `where.exe go`, and `Test-Path (go env GOCACHE)`.
+  3. Clear only the Go build cache using `go clean -cache` (do not delete module downloads or source files), then verify free disk space and that the cache directory is writable.
+  4. Run `go list ./...` to force package loading, then `go test ./... -p 1 -count=1 -timeout=300s`. If the same missing files recur immediately after a clean rebuild, inspect antivirus/quarantine, disk/permissions, and whether multiple Go installations or processes are using different cache/GOROOT settings.
+  5. Do not treat `go test -vet=off` as a final pass; it can be used only as a temporary diagnostic to determine whether test compilation/execution is independently possible after the cache is healthy.
+- **Validation:** the failure log is user-supplied. Remote inspection confirms the module directive and checked-in Go 1.22.x workflow. No local command was executed in this session; no package listing, test, vet, race, formatting, coverage, or benchmark pass is claimed. GitHub CI ignored.
+- **Code changes:** no Go source or tests changed. This failure occurs while vet imports standard-library export data, so editing project code or weakening tests would not address the demonstrated cause. This note updates the diagnostic and recovery steps only.
+- **Next action:** clear/rebuild the local Go build cache and verify `go list ./...`; then resume the tracked Runtime regressions once the toolchain can load packages reliably.
+
+---
+
 #### Continuation session — local Go standard-library tree is incomplete; package enumeration is blocked before project compilation (2026-12-28)
 
 - [x] Reconciled remote repository state: fixed repository `jilieryuyi/go-m`, branch `main`; HEAD before this note: `90224606d2701de279484b3418faa72951c08271` (`docs: correct runtime race test invocation`). Confirmed module directive: `go 1.22`.
