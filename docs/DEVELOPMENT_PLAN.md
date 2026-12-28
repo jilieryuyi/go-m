@@ -16840,3 +16840,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] **Focused acceptance pending:** rerun `go test ./runtime -run '^TestJoinGroupPipelinePreservesProbeAndCleanupErrors$' -count=1 -v`. Require explicit Close and repeated Close to return the probe Close error, with Probe Next=1 / Close=1 and retained bytes=0.
 - [ ] If focused acceptance passes, run adjacent JoinGroup/StreamJoin/FillUp cleanup regressions, then `go test ./runtime -count=1` and `go test ./... -json -timeout=300s`. Ignore CI.
 - **Progress:** root-cause refinement 1/1; second production correction committed 1/1; local Go validation 0/1. P10 JoinGroup remains **in progress**. Existing test file retained; no new test file added.
+
+#### JoinGroup — publish the retained Probe Close snapshot from Filter+Project Close (2026-12-28)
+
+- [x] **Second acceptance feedback:** after adding the pending-diagnostic snapshot, the reported public `Close()` result remained nil. Code-path inspection found the snapshot was exposed by `tableIteratorCompletedCloseDiagnostic`, but `filterProjectTableIterator.Close()` still built its returned aggregate from only terminalErr, closeErr, pendingChildErr/callbackErr, and workingSetReleaseErr. Thus the saved diagnostic never entered the public Close result.
+- [x] **Production correction committed on main:** Filter+Project Close now merges `semanticCompletedCloseErr` into its durable close-history input before building the cached closed result. The pre-detach semantic snapshot therefore participates in both the terminal Next aggregate and subsequent explicit/repeated Close results. Commit: aee7fafe480cc1e9a5450a824cce1e686176cc13.
+- [ ] **Focused acceptance pending:** rerun `go test ./runtime -run '^TestJoinGroupPipelinePreservesProbeAndCleanupErrors$' -count=1 -v`. Require explicit Close and repeated Close to expose `probe source close failed`; Probe Next=1 / Close=1; retained bytes=0.
+- [ ] On focused pass, run related JoinGroup/StreamJoin/FillUp regressions, then `go test ./runtime -count=1` and `go test ./... -json -timeout=300s`. Ignore CI.
+- **Progress:** first detach snapshot 1/1; pending-channel snapshot 1/1; public Close aggregation fix 1/1; local Go validation 0/1. P10 JoinGroup remains **in progress**. Existing test file retained; no new test file added.
