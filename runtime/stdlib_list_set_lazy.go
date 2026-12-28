@@ -58,6 +58,8 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 		first = Value{}
 		pendingOuter = Value{}
 		hasPendingOuter = false
+		completedDelegateItem = Value{}
+		hasCompletedDelegateItem = false
 		return closeErr
 	}
 
