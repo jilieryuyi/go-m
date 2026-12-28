@@ -174,6 +174,12 @@ func TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce(t *testing.T) {
 		t.Fatalf("Close after terminal failure=%v, want cleanup already completed", closeErr)
 	}
 	if leftSource.closeCalls != 1 || rightSource.closeCalls != 1 {
-		t.Fatalf("repeated cleanup changed source close counts: left=%d right=%d", leftSource.closeCalls, rightSource.closeCalls)
+		t.Fatalf("source close counts after cleanup: left=%d right=%d, want 1/1", leftSource.closeCalls, rightSource.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated Close after terminal Next: %v", err)
+	}
+	if leftSource.closeCalls != 1 || rightSource.closeCalls != 1 {
+		t.Fatalf("repeated Close reclosed a source: left=%d right=%d, want 1/1", leftSource.closeCalls, rightSource.closeCalls)
 	}
 }
