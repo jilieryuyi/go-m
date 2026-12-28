@@ -17807,3 +17807,14 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** `go test ./... -count=1 -timeout=300s` failure is user-provided evidence. Remote source and branch inspection only; no local Go command ran in this environment. GitHub CI ignored.
 - **Code changes:** none. Do not change the current tracked declaration: it is used and the reported line does not contain it.
 - **Next action:** reconcile the exact directory returned by `go list` with remote `main` at `cbc6c40bc50ef78ff16ed7a99206b5e6b03fb27f` (or newer), preserving local edits, then rerun the full suite. Treat any new diagnostics after that as fresh failures.
+
+
+#### Table.ToList exact-budget regression — reuse immutable table schema (2026-12-28)
+
+- [x] Analyzed the user-reported failures in `TestTableToListChargesRetainedResultItems` and `TestTableToListChargesEachRetainedResultItem` against the tracked test expectations and implementation.
+- [x] Root cause: `tableToList` copied the immutable table schema with `Table.Columns()`, while also charging a schema lookup map and a deep schema snapshot before processing any rows. The tests' exact peak accounting expects the retained output capacity, per-row values scratch, joined output, and combiner scratch; the additional 256-byte schema staging prevented the operation from reaching those intended row-level boundaries.
+- [x] Changed `runtime/stdlib_table_conversion.go` to read the immutable internal `table.columns` slice directly. The conversion only reads column names and does not mutate the schema, so it needs neither the defensive public `Columns()` clone nor a temporary lookup index. Row-value and output allocations remain budgeted as before.
+- [ ] Run `go test ./runtime -run '^TestTableToListCharges(RetainedResultItems|EachRetainedResultItem)$' -count=1 -v -timeout=60s`, then `go test ./runtime -run 'TableToList|TableToRows|TableToColumns' -count=1 -timeout=120s`.
+- **Validation:** source and test expectation inspection only. No local Go compiler/test/gofmt/vet/race/coverage/benchmark was run because this environment has no checkout and cannot resolve GitHub from the container. The full Runtime test failure remains user-provided evidence; GitHub CI ignored.
+- **Code commit:** `a071c05a48daea24e5ea0767c36c065e6b97b728` — `fix: avoid redundant Table.ToList schema staging`.
+- **Next action:** verify the focused Table.ToList tests locally, then investigate the separate Table.ToColumns schema over-reservation and List/TransformMany budget retry failures.
