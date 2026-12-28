@@ -812,6 +812,12 @@ func (it *equalityPanicCloseIterator) tableIteratorCleanupPending() bool {
 	return it.pending
 }
 
+// This snapshot is deliberately separate from the ordinary cleanup probe: it
+// reports state already held by the test iterator and is safe after Close panics.
+func (it *equalityPanicCloseIterator) tableIteratorCleanupPendingAfterClosePanic() bool {
+	return it.pending
+}
+
 func TestValueEqualityCloseContainsPanicAndContinuesSiblingCleanup(t *testing.T) {
 	ctx := NewEvaluationContext()
 	reservation := newRetainedByteReservation(ctx)
