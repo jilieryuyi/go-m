@@ -1,3 +1,15 @@
+#### Continuation session — standard-library packages unresolved during vet (2026-12-28)
+
+- [x] Reconciled remote `main`; starting HEAD was `f3686f29f55bfa45faa0080e89f9bdac0f3ae7ed`.
+- [x] Reviewed `go vet ./...`: it now targets the module pattern, but the active installation at `C:\\Program Files\\Go` reports foundational standard-library packages (`errors`, `unsafe`, `bufio`, `unicode/utf8`, `unicode/utf16`, Windows syscall internals, and crypto FIPS internals) as not in std. It also cannot open a required archive under `D:\\gocache`.
+- [x] Classified this as SDK/GOROOT integrity or selection failure plus a missing cache artifact, not a project vet finding. No package vet analysis can be considered complete from this output.
+- [ ] No Go test, gofmt, vet, race, coverage, or benchmark was run in this GitHub-only session. GitHub CI ignored.
+- **Code changes:** documentation only; no production/test code modified. The source tree was inspected but no source-level defect can be established from a compiler that cannot resolve standard-library packages.
+- **Required recovery:** inspect `go version`, `go env GOROOT GOTOOLDIR GOMOD GOCACHE`, PATH and any GOROOT override; verify representative standard-library directories exist in the selected installation; repair/reinstall the complete matching official Go SDK; then use an isolated cache under `LOCALAPPDATA`. Do not copy individual packages across Go releases.
+- **Next cohesive batch:** after the SDK is intact, run `go list ./...`, `go vet ./...`, the Group/Distinct retry regression test, and then the full Runtime suite. If the fresh cache still loses archives, diagnose concurrent cache cleanup/antivirus/filesystem activity before code changes.
+
+---
+
 #### Continuation session — vet command targeted Git installation root (2026-12-28)
 
 - [x] Reconciled remote `main`; starting HEAD was `2a76b882d818f79eadf70cc12b8b55e2913ad47f`.
