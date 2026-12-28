@@ -10,14 +10,11 @@ import (
 
 func TestInvocationContextDefersCancellationOnlyWithinCallbackCompletion(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
-	cancel()
+	defer cancel()
 	evaluationContext := NewEvaluationContextWithContext(host)
 
-	if err := checkInvocationContext(evaluationContext); !errors.Is(err, context.Canceled) {
-		t.Fatalf("ordinary invocation context error = %v, want context.Canceled", err)
-	}
-
 	restore := evaluationContext.deferPostCancellationForCallback()
+	cancel()
 	if err := checkInvocationContext(evaluationContext); err != nil {
 		t.Fatalf("nested callback invocation rejected during completion scope: %v", err)
 	}
@@ -30,6 +27,18 @@ func TestInvocationContextDefersCancellationOnlyWithinCallbackCompletion(t *test
 
 	if err := checkInvocationContext(evaluationContext); !errors.Is(err, context.Canceled) {
 		t.Fatalf("invocation context after completion scope = %v, want context.Canceled", err)
+	}
+}
+
+func TestInvocationContextDoesNotCreateDeferralAfterPreCancellation(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	evaluationContext := NewEvaluationContextWithContext(host)
+
+	restore := evaluationContext.deferPostCancellationForCallback()
+	defer restore()
+	if err := checkInvocationContext(evaluationContext); !errors.Is(err, context.Canceled) {
+		t.Fatalf("pre-canceled invocation context error = %v, want context.Canceled", err)
 	}
 }
 
