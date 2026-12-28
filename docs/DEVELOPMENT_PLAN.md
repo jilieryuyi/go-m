@@ -1,3 +1,16 @@
+#### Continuation session — defer Group subtable construction until an uncached aggregation (2026-12-28)
+
+- [x] Rechecked remote `main`, recent commits, and the plan before work. Starting HEAD was `1803ad18c29bbbe62d1323118847d2e48ab39386`.
+- [x] Found a concrete resource-accounting defect in `groupMaterializedWithStatsAndResume`: it constructed a per-group `newTableWithContext` subtable before checking `completed`. On a retry where all aggregation results for a group were already cached, no callback consumed that subtable, but its constructor reservation had already been detached and charged to the retry context.
+- [x] Changed `runtime/table.go` so the subtable is constructed lazily at the first cache miss and reused by subsequent uncached aggregations. A full cache hit now skips the unused table allocation entirely. This preserves callback ordering, the successful-result cache, and the existing completion/cancellation boundary.
+- [ ] Add/strengthen a focused budget regression proving a fully cached Group retry does not charge the unused per-group subtable; existing `TestMSourceGroupAggregationRetriesCanceledNativeFunction` covers exactly-once callback replay but does not directly assert this budget delta.
+- [ ] Run focused Group cancellation/retry and resource-budget tests, then Runtime package tests, race, vet, coverage, and benchmarks on Go 1.26.
+- **Changes:** production fix in `runtime/table.go`; no API or cancellation semantics changed.
+- **Validation:** remote source re-read after update and patch location confirmed. No local Go formatting/build/test command could be run: this assistant environment has no repository checkout and Go 1.23.2, while the module requires Go 1.26. No test pass is claimed. User-provided Distinct regression pass remains separately recorded. GitHub CI ignored.
+- **Next action:** add a deterministic budget assertion for the all-cache-hit retry path, then validate the focused Group retry and budget tests in Go 1.26. Revisit the separate Gate/AfterGate first-error investigation only after the resource regression is covered.
+
+---
+
 #### Continuation session — audit Distinct transient/terminal ownership handoffs and pre-cancel deferral guard (2026-12-28)
 
 - [x] Rechecked remote `main`, recent commits, and the plan. Session starting HEAD is `c2e613216aa42b4ba8e750197143094bccb45257`; branch remains `main`.
