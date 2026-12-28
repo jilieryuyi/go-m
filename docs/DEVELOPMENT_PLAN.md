@@ -1,3 +1,28 @@
+#### Continuation session — go vet still resolves missing archives from D:\\gocache (2026-12-28)
+
+- [x] Reconciled remote state before recording: only the fixed `main` branch is present; HEAD is `c145d06695aad5ce4fc37d01d32e0e09a2aca6aa`.
+- [x] Classified the latest user run, `go vet ./...`. Vet cannot import standard-library dependencies because their compiled export archives are missing from `D:\\gocache`: examples include `internal/cpu`, `crypto/internal/fips140/alias`, and `internal/abi`. This is the same failure class and same effective cache root as the immediately preceding `go test ./runtime` report. It is not a vet diagnostic about project source and provides no evidence that project packages were successfully vetted.
+- [x] The recurrence across both `go test` and standalone `go vet` confirms that merely retrying a different Go command will not help. Previous instructions to set a fresh cache have not affected the process that actually launches these commands: the observed path remains `D:\\gocache`. Potential causes include runner-level environment injection, a persistent GOENV setting, cache cleanup/race, permissions, or external quarantine; current evidence does not distinguish them.
+- [ ] Next invocation should be one PowerShell script executed by the same reply/task runner, setting the process environment before querying Go and running vet:
+  ```powershell
+  $env:GOCACHE = Join-Path $env:TEMP ("go-m-vet-" + [guid]::NewGuid().ToString("N"))
+  New-Item -ItemType Directory -Force $env:GOCACHE | Out-Null
+  Write-Output "PROCESS_GOCACHE=$env:GOCACHE"
+  Write-Output "GO_EFFECTIVE_GOCACHE=$(go env GOCACHE)"
+  where.exe go
+  go version
+  go env GOROOT GOTOOLDIR GOENV
+  go vet ./...
+  ```
+  Require `PROCESS_GOCACHE` and `GO_EFFECTIVE_GOCACHE` to match and require the output diagnostics, if any, not to point back to `D:\\gocache`. If the reply interface only accepts one command line, submit the entire block as one PowerShell script (or configure its runner environment directly); setting an environment variable in a separate invocation is not sufficient. Restart the runner after changing its persistent environment.
+- [ ] If Go reports the fresh cache path but archives still disappear, do not keep retrying blindly: inspect free disk space and write permissions for that directory, ensure no concurrent Go build or cache-cleanup task is running, and check whether endpoint protection quarantines newly generated `*-d` files. Preserve the complete first error.
+- [ ] Only after `go vet ./...` succeeds with a stable cache, rerun the two focused Group/Close regression tests, then the runtime suite. Do not use `-vet=off`, disable vet globally, or alter project code to mask missing standard-library export data.
+- **Validation:** inspected current remote branch and plan; classified the user-supplied vet log. No local Go command was run here. No project vet/test/build/race/gofmt/coverage/benchmark pass is claimed; GitHub CI ignored.
+- **Code changes:** none; this report remains an environment/cache blocker, not an established source defect.
+- **Next action:** make the reply/task runner execute the single-process fresh-cache PowerShell block above and provide the full output, including both cache path lines.
+
+---
+
 #### Continuation session — runtime test blocked by missing shared GOCACHE archives (2026-12-28)
 
 - [x] Reconciled fixed branch `main`: current HEAD before this note was `4934e51e0d0cb0b0e2c3e15834aca54d66b80040`; only `main` is the project development branch.
