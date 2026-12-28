@@ -1,3 +1,17 @@
+#### Continuation session — narrow Group nested-thunk cancellation candidates (2026-12-28)
+
+- [x] Rechecked remote `main`, recent commits, `go.mod`, and the plan. The branch remains at `009f2a6a0b8f242e0747387f7854d79a968bc7c8`; no source/test commits arrived since the prior continuation.
+- [x] Confirmed the execution workspace independently: `/` is not a Git worktree, and `go version` is `go1.23.2`; module `go.mod` requires Go 1.26. Local Go verification remains unavailable.
+- [x] Re-read the complete `Thunk.force` state machine. It rejects a pending thunk at entry after host cancellation unless the force explicitly owns callback completion and a deferral is active. It also checks cancellation when a thunk evaluator tries to acquire a depth frame. Ordinary thunks may publish after cancellation only when a completion epoch advanced after their own evaluator began. This is a deliberate boundary; globally exempting ordinary thunks would allow unrelated lazy computations to publish after cancellation.
+- [x] Re-read `Evaluator.evaluateInvocationWithFunction`: eager native arguments use `ForceWithCallbackCompletion` only while a callback-completion scope is active; otherwise they use ordinary `Force`. Closure calls remain lazy and bind argument thunks without eagerly forcing them.
+- [x] Re-read `Closure.invokeWithThunksAndCompletionCheck` and `validatedArgumentThunkWithMatcher`. Closure parameters without type annotations are bound directly; typed parameters add a lazy validation thunk whose evaluator calls the source thunk with ordinary `Force`. In the existing regression's unannotated `each` parameter `_`, this typed-parameter wrapper is not inserted, so it is not the proven cause of the observed interruption.
+- [x] Re-read the full Group regression. It already asserts the same host context and EvaluationContext at Gate/AfterGate, active deferral after cancellation, direct nested invocation admission, exact callback counts, and successful retry semantics. It does not expose the first internal thunk/closure return between Gate's successful return and AfterGate's callback entry.
+- [ ] Next useful diagnostic must be at the actual evaluator/closure handoff: record the exact first non-nil error returned after Gate, together with the active deferral count/epoch and the AST invocation currently being evaluated. The instrumentation should be test-scoped or narrowly injected; do not alter thunk admission or callback scope until that first rejecting boundary is known.
+- **Changes:** investigation record only; no production or test behavior changed. Static tracing eliminates the typed closure-parameter wrapper as a demonstrated cause but does not identify the failing edge.
+- **Validation:** GitHub source/ref review only; local Git/Go validation unavailable. No gofmt, compile, tests, race, vet, coverage, or benchmarks were run. No test pass is claimed. CI ignored.
+
+---
+
 #### Continuation session — reconcile current cancellation baseline and local validation capability (2026-12-28)
 
 - [x] Rechecked remote `main` and recent history. Current HEAD is `d781b7b2ea2883aefd978c8df1dfbe6f8a4bfd07`; the latest changes are documentation-only. The latest plan entry's recorded opening HEAD (`04a9a57c...`) is historical, not the current branch tip.
