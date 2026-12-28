@@ -1,3 +1,17 @@
+#### Continuation session — verify the available development host before Go 1.26 validation (2026-12-28)
+
+- [x] Reconciled the remote repository on the fixed `main` branch at `ccf26ed8e2b794b1c5464b5aaa81d4e3ea4edc78`; confirmed the repository default branch is `main` and the account has push permission.
+- [x] Re-read the active plan and verified the current module directive is `go 1.26`, while the active Go workflow and dedicated WAL formatting workflow both pin `1.26.x`.
+- [x] Inspected the latest commit: it changes only this development plan; it does not contain an unrecorded source or test change.
+- [x] Checked the available execution host: it is Linux with Go `1.23.2`, not a Go 1.26 toolchain, and it has no checked-out repository. A shallow clone attempt could not resolve `github.com`, so this session cannot create a trustworthy local checkout or execute project Go commands.
+- [x] Classified this as a validation-environment limitation, not a project build/test failure. The Go 1.26 upgrade remains unvalidated; no source changes are justified without a matching toolchain and runnable checkout.
+- [ ] Resume on a host with Go 1.26.x and a clean checkout of `main`. Confirm `go version`, `go env GOTOOLCHAIN GOROOT GOCACHE`, and `git rev-parse HEAD` in the same shell. Use a new isolated cache, verify its effective path, then run `go list ./...`, `go test -count=1 ./...`, `go test -race -count=1 ./...`, and `go vet ./...`. Record each result independently; do not use GitHub CI as a substitute.
+- **Validation:** remote repository/branch/file inspection only. Host probe reported Go 1.23.2; clone failed because DNS/network access to github.com is unavailable. No `gofmt`, package listing, build, unit test, race test, vet, coverage, or benchmark was run. No pass is claimed.
+- **Code changes:** development-plan documentation only. No production or test source was changed.
+- **Next action:** establish a Go 1.26.x local environment and stable isolated cache, then validate the upgraded module before selecting the next source-level Runtime regression.
+
+---
+
 #### Continuation session — upgrade the module and validation toolchain to Go 1.26 (2026-12-28)
 
 - [x] Reconciled remote state on the fixed `main` branch. HEAD before this change: `7a24c30b95d71ececc600b1a27fcaf52b78e17ec`.
