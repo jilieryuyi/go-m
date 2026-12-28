@@ -4077,7 +4077,13 @@ func (it *validatingTableIterator) Close() error {
 	// Probing the same transparent chain here makes a one-shot/panicking leaf
 	// callback run twice during one public Close. Let LocalGroup capture and
 	// publish that probe result instead of observing it again at the validator.
-	if !tableIteratorHasLocalGroupCleanupProbeOwner(it.inner) {
+	// A descendant probe panic is already a conservative pending-state
+	// observation for the preceding Close boundary. Re-entering that callback
+	// before the retry would consume a one-shot panic and then the child Close
+	// would probe again after retry, producing two observations for one retry.
+	priorCleanupProbePanicked := errors.Is(priorPendingAttemptDiagnostic, errTableIteratorCleanupStateProbePanicked) ||
+		errors.Is(priorPendingChildErr, errTableIteratorCleanupStateProbePanicked)
+	if !tableIteratorHasLocalGroupCleanupProbeOwner(it.inner) && !priorCleanupProbePanicked {
 		cleanupPendingAtCloseStart, cleanupStateErrAtCloseStart = tableIteratorCleanupPendingSafely(it.inner)
 	}
 	localGroupCloseHistoryMustReplay := it.localGroupCloseHistoryMustReplay ||
