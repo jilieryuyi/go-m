@@ -85,6 +85,14 @@ func (d *ResourceRecoveryTaskConsumerOutboxDispatcherV2) DispatchOnce(
 				return
 			case <-ticker.C:
 				if err := d.Store.RenewOutboxBatch(dispatchCtx, d.WorkerID, generations, d.Lease); err != nil {
+					// DispatchOnce cancels dispatchCtx after every worker has
+					// completed. If the ticker and that shutdown race, the
+					// renewal may observe the expected cancellation rather
+					// than a lease-store failure. Do not turn normal shutdown
+					// into a failed delivery result.
+					if dispatchCtx.Err() != nil {
+						return
+					}
 					select {
 					case heartbeatErr <- fmt.Errorf("renew outbox delivery leases: %w", err):
 					default:
