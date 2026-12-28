@@ -7309,6 +7309,7 @@ type distinctTableIterator struct {
 	resourceReleaseErr     error
 	resourceReleaseHistoryErr error
 	skipChildCloseOnce bool
+	closeResultErr error
 }
 
 func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -7458,7 +7459,8 @@ func (it *distinctTableIterator) finish(err error) error {
 			)
 		}
 	}
-	return it.Close()
+	closeErr := it.Close()
+	return tableIteratorClosedError(it.terminalErr, closeErr)
 }
 
 func (it *distinctTableIterator) initialize(context *EvaluationContext) error {
@@ -7641,6 +7643,7 @@ type projectDistinctTableIterator struct {
 	terminalErr      error
 	pendingChildErr  error
 	closedResultErr  error
+	closeResultErr error
 	closedResultIgnoresContext bool
 }
 
@@ -7807,7 +7810,8 @@ func (it *projectDistinctTableIterator) next(context *EvaluationContext, ownSour
 
 func (it *projectDistinctTableIterator) fail(err error) error {
 	it.terminalErr = err
-	return it.Close()
+	closeErr := it.Close()
+	return tableIteratorClosedError(it.terminalErr, closeErr)
 }
 
 func (it *projectDistinctTableIterator) tableIteratorCleanupPending() bool {
@@ -7866,15 +7870,17 @@ func (it *projectDistinctTableIterator) Close() error {
 		it.distinct.resourceReservation == nil && len(it.distinct.callbackArgumentReservations) == 0 {
 		it.distinct.inner = nil
 	}
-	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
-	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
+	closeAggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
+	nextAggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
+	cacheTableIteratorResult(&it.closedResultErr, nextAggregate)
+	return cacheTableIteratorResult(&it.closeResultErr, closeAggregate)
 }
 
 func (it *projectDistinctTableIterator) tableIteratorRecoveredReservationCloseDiagnostic() error {
 	if it == nil || it.inner != nil {
 		return nil
 	}
-	completed := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, nil)
+	completed := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, nil)
 	return it.distinct.recoveredReservationCloseDiagnostic(completed)
 }
 
@@ -8013,7 +8019,7 @@ func (it *distinctTableIterator) tableIteratorRecoveredReservationCloseDiagnosti
 	if it == nil || it.inner != nil {
 		return nil
 	}
-	completed := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, nil)
+	completed := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, nil)
 	return it.recoveredReservationCloseDiagnostic(completed)
 }
 
@@ -8062,8 +8068,10 @@ func (it *distinctTableIterator) Close() error {
 	}
 	// Retry a failed resource refund without invoking upstream Close twice.
 	resourceErr := it.releaseState()
-	aggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
-	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
+	closeAggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
+	nextAggregate := aggregateTableIteratorClosedResult(it.terminalErr, it.closeErr, it.pendingChildErr, resourceErr)
+	cacheTableIteratorResult(&it.closedResultErr, nextAggregate)
+	return cacheTableIteratorResult(&it.closeResultErr, closeAggregate)
 }
 
 func tableColumnNameList(columns []TableColumn) []string {
