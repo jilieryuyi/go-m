@@ -5054,6 +5054,7 @@ type fusedFilterTableIterator struct {
 	predicateCursor int
 	pendingKeep     bool
 	hasPendingKeep  bool
+	retryableNextErr bool
 	closeErr        error
 	terminalErr     error
 	pendingChildErr error
@@ -5099,10 +5100,12 @@ func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource b
 		return Value{}, false, err
 	}
 	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
+		if isTransientEvaluationError(err) { it.retryableNextErr = true }
 		return Value{}, false, err
 	}
 	if it.pendingCallbackArgumentReservation != nil {
 		if err := it.pendingCallbackArgumentReservation.Transfer(context); err != nil {
+			if isTransientEvaluationError(err) { it.retryableNextErr = true }
 			return Value{}, false, err
 		}
 	}
@@ -5111,12 +5114,13 @@ func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource b
 		// source row is terminal for a fresh filter pipeline, so its opened
 		// upstream chain must be closed. Preserve any checkpoint already owned
 		// by the fused stage or a retryable child.
-		if !it.hasPendingRow && !it.hasPendingKeep &&
+		if !it.hasPendingRow && !it.hasPendingKeep && !it.retryableNextErr &&
 			!tableIteratorHasRetryableNextError(it.inner) {
 			return Value{}, false, it.finish(err)
 		}
 		return Value{}, false, err
 	}
+	it.retryableNextErr = false
 
 	if stats := it.stats; stats != nil {
 		nodeIDs := it.nodeIDs
@@ -5131,6 +5135,7 @@ func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource b
 		if !it.hasPendingRow && it.pendingCallbackArgumentReservation == nil && len(it.predicates) > 0 {
 			reservation := newRetainedByteReservation(context)
 			if err := reservation.Reserve(int64(unsafe.Sizeof(Value{}))); err != nil {
+				if isTransientEvaluationError(err) { it.retryableNextErr = true }
 				return Value{}, false, fmt.Errorf("Table.SelectRows predicate arguments: %w", err)
 			}
 			it.pendingCallbackArgumentReservation = reservation
@@ -5158,6 +5163,7 @@ func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource b
 					}
 				}
 				if isTransientEvaluationError(err) {
+					it.retryableNextErr = true
 					return Value{}, false, err
 				}
 				return Value{}, false, it.finish(err)
@@ -5202,6 +5208,7 @@ func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource b
 			if it.pendingCallbackArgumentReservation == nil {
 				reservation := newRetainedByteReservation(context)
 				if err := reservation.Reserve(int64(unsafe.Sizeof(Value{}))); err != nil {
+					if isTransientEvaluationError(err) { it.retryableNextErr = true }
 					return Value{}, false, fmt.Errorf("Table.SelectRows predicate arguments: %w", err)
 				}
 				it.pendingCallbackArgumentReservation = reservation
@@ -5221,6 +5228,7 @@ func (it *fusedFilterTableIterator) next(context *EvaluationContext, ownSource b
 				restoreCompletion()
 				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr)
 				if isTransientEvaluationError(invokeErr) {
+					it.retryableNextErr = true
 					return Value{}, false, wrapped
 				}
 				return Value{}, false, it.finish(wrapped)
@@ -8007,7 +8015,7 @@ func tableIteratorShouldCloseOnPreCanceledContext(iterator TableRowIterator) boo
 		return !it.closed && !it.hasPendingRow && !it.hasPendingKeep &&
 			!tableIteratorHasRetryableNextError(it.inner)
 	case *fusedFilterTableIterator:
-		return !it.closed && !it.hasPendingRow && !it.hasPendingKeep &&
+		return !it.closed && !it.hasPendingRow && !it.hasPendingKeep && !it.retryableNextErr &&
 			!tableIteratorHasRetryableNextError(it.inner)
 	default:
 		return false
@@ -8037,7 +8045,7 @@ func tableIteratorHasRetryableNextError(iterator TableRowIterator) bool {
 	case *filterProjectTableIterator:
 		return !it.closed && (it.hasPendingRow || it.hasPendingKeep || tableIteratorHasRetryableNextError(it.inner))
 	case *fusedFilterTableIterator:
-		return !it.closed && (it.hasPendingRow || it.hasPendingKeep || it.pendingSourceRowOwned || tableIteratorHasRetryableNextError(it.inner))
+		return !it.closed && (it.hasPendingRow || it.hasPendingKeep || it.pendingSourceRowOwned || it.retryableNextErr || tableIteratorHasRetryableNextError(it.inner))
 	case *lastNTableIterator:
 		return !it.closed && (it.hasPendingRow || it.retryableNextErr || tableIteratorHasRetryableNextError(it.inner))
 	case *expandListColumnIterator:
