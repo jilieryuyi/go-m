@@ -1980,7 +1980,7 @@ func (it *localGroupStreamingIterator) Close() error {
 			// that result, never the other way around. In particular, an EOF
 			// CloseError can be the LocalGroup terminalErr while still being
 			// an independent cleanup diagnostic that outer owners must retain.
-			stableChildTerminalErr := tableIteratorStableTerminalError(it.inner)
+			stableChildTerminalErr = tableIteratorStableTerminalError(it.inner)
 			// Direct leaves do not expose the optional stable-terminal channel.
 			// When their Close result repeats the exact non-cleanup Next error,
 			// subtract that known operation cause from the Close attempt without
