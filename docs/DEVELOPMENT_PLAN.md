@@ -1,3 +1,24 @@
+#### Continuation session — triage race-suite assertion failures and timeout (2026-12-28)
+
+- [x] Reconciled remote `main`: starting HEAD `d2ba39b7fbdfebed166a2b52e8613583b54e56a3`; recent commits are documentation-only records of local Go SDK/cache/vet invocation failures. The branch is `main`. The GitHub API exposes the committed tree only; it does not expose a local worktree/index state, so local uncommitted changes cannot be assessed in this session.
+- [x] Reviewed the user-provided `go test -race ./... -timeout=60s` output. Unlike the previous SDK/cache-only failures, this run reached Runtime assertions and reports three concrete regressions:
+  - `TestValueEqualityDynamicListTraversalChargesPersistentGeneratorCache`: equality retains 768 bytes while the contract/test expects one persistent 384-byte generator-cache slot. The test states generator caches are persistent input-Value state, not equality-frame state. Investigate whether both operand-side caches are charged to the same traversal context or whether cache ownership is incorrectly duplicated; do not alter the expected accounting without proving ownership.
+  - `TestListTransformPipelineBudgetFailureDoesNotPoisonAnotherConsumer`: the limited first consumer receives nil rather than `ErrEvaluationRowLimit` after a second consumer joins the in-flight transform. The pipeline's producer currently runs the callback with the elected producer's EvaluationContext, then publishes a shared generator result/error. Trace per-waiter result delivery and producer-context ownership: a shared successful publication must not erase the initiating consumer's own budget failure, while a healthy waiter must still be able to resume the pending stage.
+  - `TestMSourceGroupAggregationRetriesCanceledNativeFunction`: the first M aggregation callback completes and cancels its host context, but retry invokes `Gate` a second time. The lazy Group path has a `completedAggregations` resume map; inspect the boundary between callback return, deferred cancellation observation, and memo insertion. Preserve the completed value before surfacing cancellation, without replaying the callback or advancing the group.
+- [x] Classified the 60-second timeout separately from the three assertions. The visible blocked goroutines are concurrent lazy-record/list evaluation tests waiting on channels; the main test runner timed out while a WAL file-identity test was in a Windows `CreateFile` call. The truncated stack does not prove a deadlock or identify the single cause. Re-run these concurrency and WAL tests individually with longer bounds and race instrumentation after fixing the assertion failures; capture full goroutine dumps before changing synchronization.
+- [ ] No local repository checkout or Go toolchain is mounted in this session. The failure output is user-provided. No local reproduction, compilation, gofmt, test, vet, race, coverage, or benchmark was run here. No test pass is claimed. GitHub CI ignored.
+- [ ] Source inspection confirms the transform pipeline stores a completed callback output in closure state and the Group lazy iterator retains `completedAggregations`, but the relevant lower-level generator publication and aggregation memoization implementations must be traced before a production patch. Do not make speculative code edits from truncated output.
+- **Code changes:** development-plan triage only; no production or test source modified in this session.
+- **Next actions (priority order):**
+  1. Obtain a local checkout exactly at the latest `main` SHA and inspect `git status`; preserve/reconcile any existing local work rather than overwriting it.
+  2. Reproduce each of the three named tests individually under `-race`; inspect generator cache reservation ownership, list-generator producer/waiter error handoff, and M Group aggregation completion publication respectively.
+  3. Add narrow regression tests only where the existing tests do not already capture the contract; fix each root cause independently and run adjacent tests.
+  4. Isolate the lazy record/list concurrency tests and WAL file-identity test to diagnose the timeout; do not infer deadlock from this truncated stack.
+  5. Run the Runtime race package and full race suite with an appropriately increased timeout once focused tests pass.
+- **Commit:** this plan update only; see the commit recorded for this session.
+
+---
+
 #### Continuation session — `go vet .` targets a non-package module root (2026-12-28)
 
 - [x] Reconciled remote `main`; starting HEAD was `96e82a005a6b6aa1723a2bf06e0cf8a029e0f945`.
