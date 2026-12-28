@@ -1211,13 +1211,13 @@ func NewStandardLibrary() (map[string]Value, error) {
 				}
 				var result *Table
 				if comparer.Kind() == KindFunction {
-					result, err = table.GroupLazyWithComparer(keys, aggregations, kind, comparer)
+					result, err = table.GroupLazyWithComparerAndContext(ctx, keys, aggregations, kind, comparer)
 				} else if kind == GroupKindLocal {
 					// Local grouping can stream contiguous runs with bounded
 					// state; global grouping remains a blocking lazy operator.
-					result, err = table.GroupLocalStreaming(keys, aggregations)
+					result, err = table.GroupLocalStreamingWithContext(ctx, keys, aggregations)
 				} else {
-					result, err = table.GroupLazy(keys, aggregations, kind)
+					result, err = table.GroupLazyWithContext(ctx, keys, aggregations, kind)
 				}
 				if err != nil {
 					return Value{}, err
