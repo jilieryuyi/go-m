@@ -1284,24 +1284,18 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 						}
 					}
 				}
-				if pair.leftTableIterator == nil && pair.rightTableIterator == nil {
-					// A successful retry completes ownership cleanup, but it must
-					// not erase the Close diagnostic already returned to the caller
-					// at this EOF boundary. Preserve that historical diagnostic just
-					// like a completed-but-diagnostic cursor's Close result.
-					if state.pendingEOFCleanupErr != nil {
+				if state.pendingEOFCleanupErr != nil {
+					// Join fallback deliberately publishes a retryable EOF Close
+					// failure as an attempt-local boundary. Once the next candidate
+					// call successfully closes the retained cursor, retire that
+					// failed attempt instead of poisoning the completed equality
+					// result. Other equality consumers retain the historical
+					// diagnostic behavior for their immediate cleanup retry.
+					if !state.deferTableEOFCleanupRetry {
 						state.cleanupErr = appendTableIteratorCloseError(
 							state.cleanupErr, state.pendingEOFCleanupErr,
 						)
-						state.pendingEOFCleanupErr = nil
 					}
-				} else if state.pendingEOFCleanupErr != nil {
-					// If a sibling cursor is still retained, transfer the failed
-					// EOF attempt into completed cleanup history before popping
-					// this frame; the attached cursor remains independently retryable.
-					state.cleanupErr = appendTableIteratorCloseError(
-						state.cleanupErr, state.pendingEOFCleanupErr,
-					)
 					state.pendingEOFCleanupErr = nil
 				}
 				mismatch := pair.tableLengthMismatch
