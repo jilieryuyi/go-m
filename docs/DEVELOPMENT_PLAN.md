@@ -1,3 +1,15 @@
+#### Continuation session — audit adjacent Distinct retry coverage and Group cache boundary (2026-12-28)
+
+- [x] Rechecked remote `main`, recent commits, and the development plan. Session start HEAD is `b23801bc0db24a7599e56a235d23600a690a5a27`; corrected the preceding entry's stale statement that the current tip was `15cd6cab...` (that was the prior tip before its documentation commit).
+- [x] Re-read the six named adjacent regressions in Distinct cleanup, fused pipeline cleanup, and read/Close dual-failure coverage. Their assertions exercise independent cleanup-owner retry, preservation of completed source diagnostics, permanent-source terminal caching, transient read retry without premature source Close, and separation of predicate failure from cleanup-only explicit Close diagnostics. No source-level contradiction or justified weakening of these contracts was found.
+- [x] Re-read the current `groupMaterializedWithStatsAndResume` aggregation loop. It checks the stable `{groupIndex, aggregationIndex}` resume key before invocation, enters the callback-completion deferral, invokes the aggregation, writes a successful value into `completed[key]` before restoring the deferral, and only then surfaces host cancellation. This ordering is internally consistent with exactly-once callback completion; it does not explain why the M expression might fail to reach `AfterGate`. The missing evidence remains the first non-nil nested evaluator/closure error between the Gate return and AfterGate entry.
+- [ ] Adjacent Distinct regressions and the broader Runtime package remain unverified. Run the focused adjacent command on the Go 1.26 checkout before making behavioral changes; the current assistant environment has no repository worktree and only Go 1.23.2.
+- [ ] For the Group issue, next instrument the evaluator/closure handoff around the inner `Gate(Table.RowCount(_))` expression and record the exact returned error plus active deferral state. Do not alter thunk admission, cancellation checks, or the resume cache until the first rejecting boundary is demonstrated.
+- **Changes:** investigation and plan correction only; no production/test behavior changed.
+- **Validation:** user-reported focused Distinct handoff test remains the only newly confirmed execution. No local Go command, race, vet, coverage, or benchmark was run. GitHub CI ignored.
+
+---
+
 #### Follow-up — repeated confirmation of Distinct terminal handoff regression (2026-12-28)
 
 - [x] Rechecked the current `main` tip before continuing: `15cd6cab3f278cff2569305728079da324794d47`; no new source commits appeared since the prior plan update.
