@@ -17564,3 +17564,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Rerun `go test ./runtime -run '^TestValueEqualityClose' -count=1 -v -timeout=60s`, then the generated-list reservation transfer/cancellation tests in `evaluator_value_equality_generator_table_chain_test.go` and the broader Equality suite. The prior transfer/cancellation reports are expected to exercise this same accounting path but remain unverified.
 - **Validation:** traced the exact call chain from Equality into `listGeneratorData.itemWithCacheBudgetMode`: traversal mode uses `growUnbudgetedValueSlice`; persistent-cache mode uses `growBudgetedValueSlice`. Remote GitHub update only; no local gofmt/build/test/vet/race/coverage/benchmark was run. GitHub CI ignored.
 - **Progress:** corrected the ownership/accounting mode at the two Equality generator read sites; do not mark the regression as passing until locally rerun.
+
+
+#### Follow-up — preserve concrete Filter EOF Close errors without wrapper identity loss (2026-12-28)
+
+- [x] Investigated the user-reported TestIteratorWrappersEOFCloseFailureIsStable failures for the standalone filter and fused-filter wrappers.
+- [x] Root cause: both EOF paths wrapped a concrete upstream Close error in joinCleanupOnlyError. That wrapper preserved the text and errors.Is chain but changed error identity, violating the wrapper contract asserted by the test: the first Next must return the exact completed Close diagnostic, and repeated Next/Close must replay that same cached result.
+- [x] Kept the semantic-owner behavior unchanged: when ownSource is true, Filter still returns clean EOF and retains its completed Close diagnostic for the semantic owner's final-row/EOF boundary. For ordinary standalone traversal, Filter and fused Filter now return the concrete Close error directly.
+- [ ] Local acceptance pending: go test ./runtime -run '^(TestIteratorWrappers|TestNestedIteratorWrappers)' -count=1 -timeout=120s; then run Filter/Group EOF handoff and composed-wrapper terminal-error regressions.
+- **Validation:** user-provided output is the evidence for the failing identity assertion. Inspected the current main-branch implementations and existing regression test, then updated runtime/table_iterator.go remotely. No local checkout/toolchain is available in this session; gofmt, compilation, tests, vet, race, coverage, and benchmarks were not executed. GitHub CI ignored.
+- **Progress:** narrow correction committed to main; do not mark the wrapper regression as passing until locally rerun.
