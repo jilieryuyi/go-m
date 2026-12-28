@@ -17610,3 +17610,16 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** remote source/test review and GitHub contents update only. No local Go tests, gofmt, vet, race, coverage, or benchmarks were run. GitHub CI ignored.
 - **Commit:** `1c227109474f1d4972d578793d5f62a675bde7c9` — `test: assert persistent equality generator cache ownership`.
 - **Progress:** reconciled a stale zero-charge assertion with explicit persistent-cache ownership and existing reservation-transfer tests; no production code change required.
+
+
+#### Follow-up — classify broad runtime failures against current main (2026-12-28)
+
+- [x] Reconciled remote `main`: current HEAD before this note was `aa93b859cb6f9d2909c455703bea1ddbfd8f1b45`, including the equality cache-accounting test correction.
+- [x] The supplied full `go test ./runtime -count=1 -timeout=300s` report is not a clean-current-main acceptance run. It still names the removed equality test `TestValueEqualityTableOpenCleanupFailureDoesNotPoisonSuccessfulRetry`; current `runtime/evaluator_value_equality_test.go` contains the replacement `TestValueEqualityTableOpenCleanupFailureRetainsTerminalDiagnosticAfterRecovery`.
+- [x] Confirmed a second source-version fingerprint: current `runtime/table_iterator.go` returns the concrete EOF Close error directly from both `filterTableIterator` and `fusedFilterTableIterator` when the source is not owned. Commit `772ff7c5cb8def30e9590b1f6fe257c0809de948` made that change. The supplied output still has the pre-fix wrapper-observable behavior for both `filter` and `fused-filter` subtests.
+- [x] Confirmed the current main equality implementation calls `listItemWithContextCommitCallbackResult` on both sides, and that method charges the persistent generator cache. The supplied 768-byte versus 1536-byte failures are consistent with a local production checkout that lacks the cache-accounting fix `99aaebf9be884b72b370c2f4429212bc751cdfaf`, despite containing newer reservation-transfer tests.
+- [x] Other reported tests (list-transform budget isolation, M aggregation cancellation retry, embedded-document field projection, conversion/output-storage budgets, and transform-many resume) also exist on current main. Their failures cannot safely be treated as current-main regressions while the same run exhibits the stale equality test and pre-fix filter behavior; do not patch production based on this mixed-version run.
+- [ ] User must report local `git rev-parse HEAD` and `git status --short`, then fast-forward to remote main without discarding local changes. After sync, rerun the focused equality, filter EOF, list-transform, M group aggregation, embedded-document, and stdlib conversion tests before rerunning the complete runtime package.
+- [ ] The package run exceeded the caller's 5m15s wall-clock limit and reported additional failures after the truncated portion. Obtain a complete post-sync result; do not infer unshown failures.
+- **Validation:** remote GitHub source and commit-history inspection only. No local Go test, gofmt, vet, race, coverage, or benchmark was run. GitHub CI ignored.
+- **Next action:** establish an exact local checkout before further code changes. Preserve any dirty worktree; use `git pull --ff-only origin main` only after reviewing `git status --short`. If fast-forward is blocked, inspect and preserve the diff rather than resetting.
