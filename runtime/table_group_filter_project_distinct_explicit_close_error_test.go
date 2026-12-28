@@ -646,6 +646,9 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 			group, groupOK := localGroupFromDeferredPipelineIterator(fused.inner)
 			if groupOK {
 				t.Logf("P10-2327 fused: terminal=%v close=%v pending=%v skip=%t child=%T stableChild=%v localGroupHandoff=%t; group: terminal=%v close=%v pending=%v completedChildClose=%v inner=%T closeAttemptedFromNext=%t done=%t closed=%t pendingDiagnostic=%v", fused.terminalErr, fused.closeErr, fused.pendingChildErr, fused.skipChildCloseOnce, fused.inner, tableIteratorStableTerminalError(fused.inner), hasLocalGroupNextCloseHandoff(fused.inner), group.terminalErr, group.closeErr, group.pendingChildErr, group.completedChildCloseErr, group.inner, group.closeAttemptedFromNext, group.done, group.closed, tableIteratorPendingCloseDiagnostic(fused.inner))
+				if group.terminalErr == nil || !strings.Contains(group.terminalErr.Error(), "P10-2327 pipeline source read failure") || strings.Contains(group.terminalErr.Error(), "P10-2327 pipeline cleanup remains pending") {
+					t.Fatalf("LocalGroup terminal must retain only the operation failure, got %v", group.terminalErr)
+				}
 			}
 		}
 	}
