@@ -1,3 +1,15 @@
+#### Continuation session — record persistent equality-cache regression pass; await Group scope diagnostic (2026-12-28)
+
+- [x] Reconciled the repository on `main`; session-start HEAD: `3fc9bc62097f6ba0f010d43c4256c4a26a96ee5c` (`docs: record group completion scope diagnostic`).
+- [x] Recorded the user's supplied passing result: `go test ./runtime -run '^TestValueEqualityDynamicListTraversalChargesPersistentGeneratorCache$' -count=1 -v -timeout=60s` (exit 0). This is a user-provided result and is independent of the Group cancellation regression.
+- [x] Re-read the exact Group regression and current production path. `groupMaterializedWithStatsAndResume` opens the completion scope, invokes the M aggregation, stores a successful result in the stable `{groupIndex, aggregationIndex}` resume map, restores the scope, and only then observes host cancellation. `groupLazyIterator` retains that map across transient initialization failures.
+- [x] Confirmed the current diagnostic test change is present on `main`: the contextual `Gate` callback asserts `context.postCancellationDeferred()` on entry. This test has not yet been reported as executed after the assertion was added; the latest user pass does not exercise it.
+- [ ] Next: obtain the exact result of `TestMSourceGroupAggregationRetriesCanceledNativeFunction` with the new assertion. If the assertion fails, investigate why the completion scope is not visible at the nested eager NativeFunction. If it passes but Gate is still replayed, add instrumentation at the actual `invokeTableAggregation` return and cache assignment/lookup boundary to determine whether the callback returned an error or the resume map lost its entry. Do not change production cancellation or cache behavior without that evidence.
+- **Changes:** documentation only in this session. No production or test source changed.
+- **Validation:** only the equality-cache test pass above was supplied by the user. No local Go test, formatting, compilation, race, vet, coverage, or benchmark was executed in this environment; no Group test pass is claimed.
+- **Next action:** run `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s` on Go 1.26.x and provide the full output, including whether the new Gate scope assertion fires.
+
+---
 #### Continuation session — assert Group cancellation scope at the nested eager NativeFunction boundary (2026-12-28)
 
 - [x] Rechecked remote `main`; session-start HEAD was `10930338282bf639fc3d9290675842cbd1740eb6`. The user supplied a repeat of `TestMSourceGroupAggregationRetriesCanceledNativeFunction`: `Gate calls=2, want 1`.
