@@ -275,7 +275,7 @@ func TestMSourceNestedTransformsResumeCommittedInnerCellAfterCancellation(t *tes
 			case *transformColumnsTableIterator:
 				t.Logf("P10-891 Next transformColumns=%p context=%p fieldIndex=%d fieldsReady=%t pendingRow=%t pendingResult=%t err=%v", iterator, observation.context, iterator.fieldIndex, iterator.fieldsReady, iterator.hasPendingRow, iterator.hasPendingResult, observation.err)
 			case *validatingTableIterator:
-				t.Logf("P10-891 Next validator=%p child=%T context=%p pendingRow=%t hasPendingRow=%t err=%v", iterator, iterator.inner, observation.context, iterator.hasPendingRow, iterator.hasPendingRow, observation.err)
+				t.Logf("P10-891 Next validator=%p child=%T context=%p pendingRow=%t normalized=%t err=%v", iterator, iterator.inner, observation.context, iterator.hasPendingRow, iterator.pendingRowNormalized, observation.err)
 			default:
 				t.Logf("P10-891 Next iterator=%T ptr=%p context=%p err=%v", observation.iterator, observation.iterator, observation.context, observation.err)
 			}
