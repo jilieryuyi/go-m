@@ -1101,12 +1101,12 @@ func retryTableIteratorEOFCleanup(iterator TableRowIterator, initialErr error) e
 // just as for an ordinary error. Without that signal, retain ownership
 // conservatively so a later Close can finish cleanup.
 func retainTableIteratorAfterCloseFailure(iterator TableRowIterator, closeErr error) (bool, error) {
-	// A panic aborts the Close callback and is a one-shot diagnostic, but
-	// it does not prove that the iterator released its resources. Consult the
-	// optional cleanup-state contract under panic containment; retain the
-	// iterator when it reports pending cleanup (or cannot prove completion).
+	// A Close panic is a one-shot callback failure. Do not invoke any further
+	// methods on the panicking iterator: even an optional cleanup-state probe
+	// is user code and may have side effects or panic independently. Detach it
+	// and preserve the panic as a historical diagnostic.
 	if isTableIteratorClosePanic(closeErr) {
-		return tableIteratorCleanupPendingSafely(iterator)
+		return false, nil
 	}
 	// A nested cleanup-state probe may already have panicked while a child
 	// wrapper was deciding whether to retain its own source. Treat that result
