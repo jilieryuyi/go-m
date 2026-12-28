@@ -17796,3 +17796,14 @@ P10-3888 one-shot reporting refinement:
 - **Validation:** the failed Runtime test command is user-provided evidence. Remote tracked-source inspection confirms the diagnostic does not match current `main`; no local Go test, compiler, vet, race, coverage, or benchmark ran because no repository checkout is mounted in this environment. GitHub CI ignored.
 - **Code changes:** none. Avoid dummy references or further edits to a source file whose current remote version no longer contains the reported unused declaration.
 - **Next action:** reconcile the test runner's local checkout with `205bf5e668ede3c55f4780929b205f5ea6000858`; after synchronization, rerun `go test ./runtime -count=1 -timeout=300s` and fix any subsequent behavioral failures.
+
+
+#### Repeated full-suite build report — verify the actual Go package directory (2026-12-28)
+
+- [x] Recorded the latest user-provided `go test ./... -count=1 -timeout=300s` failure. It repeats the same diagnostic at `runtime/table_group_lazy.go:1691:2`.
+- [x] Re-fetched `main`: latest source commit before this documentation entry was `cbc6c40bc50ef78ff16ed7a99206b5e6b03fb27f`; the tracked source blob remains `82c9a43a2756a9938985a6da9f728b4917366400`.
+- [x] Confirmed current `main` has exactly two `stableChildTerminalErr` occurrences: declaration at line 1979 and use at line 1985. Line 1691 is `childOwnsRetryHistoryAtClose = true`. Only `main` is present in the remote branch listing.
+- [ ] Before any further code edit, identify the exact package directory Go compiles in the user's test environment using `go list -f '{{.Dir}}' ./runtime`; also capture `Get-Location`, `go env GOMOD`, `git rev-parse HEAD`, `git status --short`, and source lines 1687-1695 from that directory. This distinguishes a different checkout, nested module/package, workspace, or modified working file from current remote `main`.
+- **Validation:** `go test ./... -count=1 -timeout=300s` failure is user-provided evidence. Remote source and branch inspection only; no local Go command ran in this environment. GitHub CI ignored.
+- **Code changes:** none. Do not change the current tracked declaration: it is used and the reported line does not contain it.
+- **Next action:** reconcile the exact directory returned by `go list` with remote `main` at `cbc6c40bc50ef78ff16ed7a99206b5e6b03fb27f` (or newer), preserving local edits, then rerun the full suite. Treat any new diagnostics after that as fresh failures.
