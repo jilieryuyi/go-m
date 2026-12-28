@@ -17284,3 +17284,13 @@ P10-3888 one-shot reporting refinement:
 - [ ] Require an explicit working-directory step in the runner: `Set-Location 'D:\\github\\go-m'` (or the actual clone path), then `Get-Location; Test-Path .\\go.mod; git rev-parse --show-toplevel; go vet ./...`. Stop if `Test-Path .\\go.mod` is false; locate the clone first rather than using `/` or relying on the runner's inherited cwd.
 - [ ] Capture `git branch --show-current`, `git rev-parse HEAD`, and `git rev-parse origin/main`; the last supplied pull only reached `7052973dd`. Latest remote main at this session start is `2c8910993e1ae0d6b602bc2427d2235156e616d9`. Fetch and fast-forward before source acceptance.
 - **Validation:** latest user-supplied vet command failed due to wrong effective working directory/target. No local vet or Go tests executed here; no pass claimed. No source patch justified. Coverage, race, and benchmarks remain pending; GitHub CI excluded.
+
+
+#### Continuation session — `go list ./...` enumerated packages but timed out (2026-12-28)
+
+- [x] Recorded the user-provided output: `go list ./...` emitted ten module package paths (`ast`, `automation`, `cmd/go-m-native-host`, `lexer`, `parser`, `runtime`, `semantic`, `token`, `tools/genunicode`) but the command wrapper timed out after 2 minutes and returned exit 1.
+- [x] Interpreted narrowly: the output is evidence that Go discovered and began listing the module packages; the timeout means the command did not complete successfully under the runner limit. It is not a source compilation or vet diagnostic, and it does not prove the package graph is fully healthy.
+- [ ] Capture the exact local context before further conclusions: `Get-Location`, `go env GOMOD GOWORK GOPROXY GOPATH`, `git branch --show-current`, `git rev-parse HEAD`, and `git rev-parse origin/main`. The previous user output did not include checkout identity, and prior synchronization was partial.
+- [ ] Rerun package enumeration from the directory containing `go.mod` with a longer command timeout (at least 5 minutes): `go list -e -f '{{.ImportPath}}' ./...`. If it still stalls, capture `go list -x ./...` output to identify the operation/package where it stops; do not classify the timeout as a code defect without that evidence.
+- [ ] Once enumeration completes, run `go vet ./...` with a suitable timeout from the same verified module root, then focused equality regressions and runtime tests after confirming current `main` is synced.
+- **Validation:** package paths were emitted, but `go list ./...` is user-reported timed out/exit 1. No local commands executed by this session; no test, vet, coverage, race, or benchmark pass claimed. No source patch made. GitHub CI excluded.
