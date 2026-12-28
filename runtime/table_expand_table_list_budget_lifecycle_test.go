@@ -71,6 +71,7 @@ func TestNestedExpandTableThenListReleasesSharedBudgetAtEOF(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = iterator.Close() }()
 
 	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
 	if _, hasRow, nextErr := iterator.Next(ctx); hasRow || !errors.Is(nextErr, ErrEvaluationByteLimit) {
