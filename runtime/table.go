@@ -1742,7 +1742,7 @@ func tableRowKeyValue(row Value, keys []string, context *EvaluationContext) (Val
 	for i, name := range keys {
 		value, found, err := row.FieldWithContext(name, context)
 		if err != nil { return Value{}, err }
-		if !found { return Value{}, fmt.Errorf("distinct key %q missing from row", name) }
+		if !found { return Value{}, fmt.Errorf("%w: distinct key %q missing from row", ErrTypeMismatch, name) }
 		values[i] = value
 	}
 	return ListValue(values...), nil
@@ -1754,7 +1754,7 @@ func tableRowKey(row Value, keys []string, context *EvaluationContext) (string, 
 	for _, name := range keys {
 		value, found, err := row.FieldWithContext(name, context)
 		if err != nil { return "", false, err }
-		if !found { return "", false, fmt.Errorf("join key %q missing from row", name) }
+		if !found { return "", false, fmt.Errorf("%w: join key %q missing from row", ErrTypeMismatch, name) }
 		ok, err := writeTableValueKey(&builder, value)
 		if err != nil { return "", false, err }
 		if !ok { return "", false, nil }
