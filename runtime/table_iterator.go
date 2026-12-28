@@ -1605,7 +1605,10 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 	case *projectFilterTableIterator:
 		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
 	case *filterProjectTableIterator:
-		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
+		return appendTableIteratorCloseError(
+			appendTableIteratorCloseError(it.closeErr, it.semanticCompletedCloseErr),
+			tableIteratorCompletedCloseDiagnostic(it.inner),
+		)
 	case *fusedFilterTableIterator:
 		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
 	case *distinctTableIterator:
@@ -5595,6 +5598,9 @@ type filterProjectTableIterator struct {
 	// semanticLocalGroup snapshots the source owner before finish closes and
 	// detaches the deferred child after a terminal source failure.
 	semanticLocalGroup *localGroupStreamingIterator
+	// semanticCompletedCloseErr snapshots the semantic owner's completed
+	// source-Close history before Close detaches its transparent child chain.
+	semanticCompletedCloseErr error
 	predicates  []Value
 	indexes     []int
 	names       []string
@@ -5852,6 +5858,13 @@ func (it *filterProjectTableIterator) finish(err error) error {
 	it.semanticLocalGroup = tableIteratorLocalGroupFromTransparentChain(it.inner)
 	if it.semanticLocalGroup == nil {
 		it.semanticLocalGroup, _ = tableIteratorLocalGroupFromDeferredPipeline(it.inner)
+	}
+	// The semantic LocalGroup can close and detach its Join/probe subtree
+	// during this same terminal Next unwind. Snapshot completed Close history
+	// while the owner is still reachable so the outer validating boundary can
+	// persist the independent probe Close error for explicit Close retries.
+	if it.semanticLocalGroup != nil {
+		it.semanticCompletedCloseErr = tableIteratorCompletedCloseDiagnostic(it.semanticLocalGroup)
 	}
 	it.terminalErr = tableIteratorStableTerminalError(it.inner)
 	if it.terminalErr == nil {
