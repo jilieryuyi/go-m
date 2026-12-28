@@ -7839,7 +7839,8 @@ func (it *projectDistinctTableIterator) Close() error {
 	// The fused wrapper and its Distinct state can retain diagnostic aliases
 	// after the underlying Close attempt has completed. Check both cleanup
 	// owners rather than treating a non-nil alias as pending work. Keep retrying
-	// whenever either owner reports pending state or its probe is inconclusive.
+	// whenever either owner reports pending state or its probe is inconclusive;
+	// a settled Close replays cleanup diagnostics, not the earlier Next error.
 	if it.closed &&
 		!it.pendingSourceRowOwned && !it.publishedRowOwned &&
 		it.distinct.resourceReservation == nil && it.distinct.pendingEquality == nil &&
@@ -8066,8 +8067,8 @@ func (it *distinctTableIterator) Close() error {
 	// pointer only as a diagnostic/ownership handle. A non-nil child pointer
 	// does not by itself mean cleanup is pending: consult the child's explicit
 	// cleanup-state contract before deciding whether another Close can do work.
-	// Once every owner is settled, replay the exact Next aggregate; rebuilding
-	// it from terminalErr alone can discard an independent child cleanup cause.
+	// Once every owner is settled, replay the cached cleanup-only Close result;
+	// the operation-plus-cleanup aggregate remains reserved for Next replay.
 	if it.closed &&
 		!it.pendingSourceRowOwned && !it.publishedRowOwned &&
 		it.resourceReservation == nil && it.pendingEquality == nil &&
