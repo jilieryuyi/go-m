@@ -1,3 +1,7 @@
+## 2026-12-28 — correct module-wide vet invocation
+
+The user-provided `go vet` result was `no Go files in D:\github\go-m`. This is expected for the module root: it contains `go.mod` but no root Go package; packages are in subdirectories. Repository rules require `go vet ./...` from the module root (and `go list ./...` to enumerate packages). This is a command/package-selection issue, not evidence of a source-level vet finding. Confirm `Get-Location` and `go env GOMOD` before rerunning. No local Go command was run in this editing session; module-wide vet remains unverified. Overall estimate unchanged at 43–53% (central 48%, low confidence). CI ignored.
+
 ## 2026-12-28 — stale transient child diagnostics must not cross a healthy retry boundary
 
 The nested Expand → SelectRows regression exercises repeated byte-budget rejection, an intervening canceled consumer, and a later larger-budget retry. A validating wrapper could retain the first transient child Next error when the canceled call was rejected before the child ran. That stale snapshot could then be joined into a later transient result. `validatingTableIterator.next` now clears only transient `lastInnerNextErr` state when a healthy consumer resumes after successful reservation handoff; non-transient terminal causes remain preserved. Source commit: `1ab070bf313c398c0f0efc274467ea714299a685`.
