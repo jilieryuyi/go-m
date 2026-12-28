@@ -16763,3 +16763,11 @@ P10-3888 one-shot reporting refinement:
 - [ ] **Validation pending:** rerun `TestJoinGroupPipelinePreservesProbeAndCleanupErrors` and the three-test cleanup regression command. Confirm the snapshot is non-nil before fused Next detaches the chain, explicit Close reports the probe Close error, and the source Close count remains one.
 - [ ] If focused regressions pass, run `go test ./runtime -count=1`, then `go test ./... -json -timeout=300s`. Ignore CI results.
 - **Progress:** root-cause traversal gap and third owner-capture correction recorded; acceptance remains pending. Keep tests in existing runtime files; no new test file.
+
+#### JoinGroup — include fused Filter+Project wrapper in owner traversal (2026-12-28)
+
+- [x] **New evidence:** the exact reproduction composes `GroupLocalStreaming -> SelectRowsLazy -> SelectColumnsLazy`. That operator sequence is represented by the dedicated `filterProjectTableIterator` fused wrapper. The previous traversal covered Filter+Project+Distinct and separate Project/Filter wrappers, but omitted this non-Distinct fused type, so the LocalGroup snapshot still stopped before its owner.
+- [x] **Production correction committed:** `tableIteratorLocalGroupFromTransparentChain` now traverses `filterProjectTableIterator.inner`. Commit: `b9a653fd6bd1860a183233bf297a6122b9d2aa46`.
+- [ ] **Validation pending:** rerun the focused JoinGroup regression. The test's pre-Close diagnostic should now find and print the LocalGroup owner; explicit and repeated Close must return the original probe Close error without another source Close.
+- [ ] Rerun the P10-2327 and JoinDistinct cleanup regressions, then runtime/full repository tests only after the focused tests pass. Ignore CI.
+- **Progress:** exact omitted fused wrapper identified and patched; no new test file; acceptance pending.
