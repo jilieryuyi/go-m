@@ -1,3 +1,20 @@
+#### Continuation session — local Go standard-library tree is incomplete; package enumeration is blocked before project compilation (2026-12-28)
+
+- [x] Reconciled remote repository state: fixed repository `jilieryuyi/go-m`, branch `main`; HEAD before this note: `90224606d2701de279484b3418faa72951c08271` (`docs: correct runtime race test invocation`). Confirmed module directive: `go 1.22`.
+- [x] Inspected the repository's checked-in Go workflow at `.github/workflows/go.yml`. It explicitly provisions Go `1.22.x` with `actions/setup-go@v5` before running tests, vet, and race detection. This is the repository's reproducible toolchain baseline.
+- [x] Classified the latest user-provided `go list ./...` failure. The Go command is resolving standard-library source under `C:\Program Files\Go\src`, but reports standard/internal packages absent from the standard library: `internal/goarch`, `internal/cpu`, `internal/runtime/gc`, `crypto/rand`, and `crypto/internal/fips140deps/byteorder`. Since these packages are part of the Go distribution and the errors arise while enumerating/importing standard-library dependencies, the current evidence points to an incomplete, damaged, or mismatched local GOROOT/toolchain installation, not a source defect in this repository.
+- [x] Distinguished this from the previous invocation issue: `go test -race -timeout=60s` targeted the repository root (no Go files); the current `go list ./...` does target module packages, but cannot complete because the installed standard-library tree is inconsistent/incomplete. Neither result is a valid race-test result.
+- [ ] Restore the local toolchain before further interpreting Go package/test failures:
+  1. Run `go version`, `go env GOROOT GOTOOLDIR GOTOOLCHAIN GOOS GOARCH`, and `where.exe go` in the same PowerShell session used by the reply runner.
+  2. Verify `Test-Path "$((go env GOROOT))\src\internal\goarch"`, `Test-Path "$((go env GOROOT))\src\internal\cpu"`, and `Test-Path "$((go env GOROOT))\src\crypto\rand"`.
+  3. Install a clean official Go `1.22.x` Windows distribution (matching the repository workflow) to a fresh directory; remove stale/duplicate Go paths from PATH and ensure GOROOT points to that installation. Do not patch files under `C:\Program Files\Go\src` manually.
+  4. Confirm `go version` and `go env GOROOT`, then run `go list ./...`; only after that succeeds, run `go test ./runtime -timeout=300s`, followed by `go test -race ./runtime -timeout=300s`.
+- **Validation:** all command errors are user-supplied. Remote inspection confirms the module Go directive and CI toolchain baseline only. No local Go executable, package listing, tests, race detector, vet, gofmt, coverage, or benchmark was run in this session. No passing validation is claimed. GitHub CI ignored.
+- **Code changes:** no production/test source changes. Updating Go source files to compensate for a broken standard-library installation would be incorrect. The development plan records the toolchain prerequisite and exact recovery/verification sequence.
+- **Next action:** restore the local Go 1.22.x toolchain and rerun `go list ./...`; once package enumeration works, resume the already-tracked runtime correctness and lifecycle regressions.
+
+---
+
 #### Continuation session — race-test invocation targeted the module root instead of Go packages (2026-12-28)
 
 - [x] Reconciled current remote state before continuing. Fixed repository: `jilieryuyi/go-m`; branch: `main`; current HEAD before this note: `c65490c3f32a5c624fc2b6b1a3d30c5f11a66703` (`docs: track runtime cancellation and timeout regressions`). Confirmed `go.mod` declares module `github.com/jilieryuyi/go-m` and Go 1.22.
