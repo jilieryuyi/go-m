@@ -4731,6 +4731,7 @@ type filterTableIterator struct {
 	hasPendingKeep  bool
 	pendingSourceRowOwned bool
 	publishedRowOwned bool
+	retryableNextErr bool
 	closeErr        error
 	terminalErr     error
 	pendingChildErr error
@@ -4765,10 +4766,16 @@ func (it *filterTableIterator) next(context *EvaluationContext, ownSource bool) 
 		return Value{}, false, err
 	}
 	if err := transferTableIteratorCallbackReservations(it.callbackArgumentReservations, context); err != nil {
+		if isTransientEvaluationError(err) {
+			it.retryableNextErr = true
+		}
 		return Value{}, false, err
 	}
 	if it.pendingCallbackArgumentReservation != nil {
 		if err := it.pendingCallbackArgumentReservation.Transfer(context); err != nil {
+			if isTransientEvaluationError(err) {
+				it.retryableNextErr = true
+			}
 			return Value{}, false, err
 		}
 		it.pendingCallbackContext = context
@@ -4781,11 +4788,14 @@ func (it *filterTableIterator) next(context *EvaluationContext, ownSource bool) 
 		// A fresh filter with no pending work and no retryable child failure can
 		// still terminate and release its already-open source chain.
 		if !it.hasPendingRow && !it.hasPendingKeep && !it.pendingCallbackArgumentCharged &&
-			!tableIteratorHasRetryableNextError(it.inner) {
+			!it.retryableNextErr && !tableIteratorHasRetryableNextError(it.inner) {
 			return Value{}, false, it.finish(err)
 		}
 		return Value{}, false, err
 	}
+	// A healthy context begins a new attempt. Any transient failure below
+	// re-arms this marker before returning to the caller.
+	it.retryableNextErr = false
 
 	for {
 		// Admit the callback tuple before asking the source for another row.
@@ -4793,6 +4803,9 @@ func (it *filterTableIterator) next(context *EvaluationContext, ownSource bool) 
 		if !it.hasPendingKeep && !it.pendingCallbackArgumentCharged {
 			reservation := newRetainedByteReservation(context)
 			if err := reservation.Reserve(int64(unsafe.Sizeof(Value{}))); err != nil {
+				if isTransientEvaluationError(err) {
+					it.retryableNextErr = true
+				}
 				return Value{}, false, fmt.Errorf("Table.SelectRows predicate arguments: %w", err)
 			}
 			it.pendingCallbackArgumentReservation = reservation
@@ -4828,6 +4841,9 @@ func (it *filterTableIterator) next(context *EvaluationContext, ownSource bool) 
 				}
 				var cleanupOnlyErr joinCleanupOnlyError
 				if errors.As(err, &cleanupOnlyErr) || isTransientEvaluationError(err) {
+					if isTransientEvaluationError(err) {
+						it.retryableNextErr = true
+					}
 					return Value{}, false, err
 				}
 				return Value{}, false, it.finish(err)
@@ -4886,6 +4902,7 @@ func (it *filterTableIterator) next(context *EvaluationContext, ownSource bool) 
 			if err != nil {
 				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.index, err)
 				if isTransientEvaluationError(err) {
+					it.retryableNextErr = true
 					return Value{}, false, wrapped
 				}
 				return Value{}, false, it.finish(wrapped)
@@ -6232,9 +6249,13 @@ func (it *transformTableIterator) tableIteratorCleanupPending() bool {
 }
 
 func (it *transformTableIterator) Close() error {
-	// An explicit Close call is a fresh cleanup attempt. Do not replay a
-	// cached result from the preceding attempt after the child Close has
-	// detached the source subtree and resolved its transient cache release.
+	// Once all cleanup owners are detached, replay the exact first Close
+	// result. If an owner remains, a new explicit Close is a fresh cleanup
+	// attempt and may replace the prior attempt-local diagnostic.
+	if it.closed && it.closedResultErr != nil && it.inner == nil &&
+		it.workingSet == nil && !it.pendingSourceRowOwned {
+		return it.closedResultErr
+	}
 	it.closedResultErr = nil
 	// A previous source-row/cache release may have failed before the child
 	// Close completed that cleanup. Once the child is detached and no owned
@@ -7956,7 +7977,7 @@ func tableIteratorShouldCloseOnPreCanceledContext(iterator TableRowIterator) boo
 			!tableIteratorHasRetryableNextError(it.inner) &&
 			tableIteratorShouldCloseOnPreCanceledContext(it.inner)
 	case *filterTableIterator:
-		if it.closed || it.hasPendingRow || it.hasPendingKeep || it.pendingCallbackArgumentCharged ||
+		if it.closed || it.hasPendingRow || it.hasPendingKeep || it.pendingCallbackArgumentCharged || it.retryableNextErr ||
 			tableIteratorHasRetryableNextError(it.inner) {
 			return false
 		}
@@ -7990,7 +8011,7 @@ func tableIteratorHasRetryableNextError(iterator TableRowIterator) bool {
 	case *windowTableIterator:
 		return !it.closed && (it.hasPendingRow || tableIteratorHasRetryableNextError(it.inner))
 	case *filterTableIterator:
-		return !it.closed && (it.hasPendingRow || it.hasPendingKeep || it.pendingCallbackArgumentCharged || tableIteratorHasRetryableNextError(it.inner))
+		return !it.closed && (it.hasPendingRow || it.hasPendingKeep || it.pendingCallbackArgumentCharged || it.retryableNextErr || tableIteratorHasRetryableNextError(it.inner))
 	case *transformTableIterator:
 		return !it.closed && (it.hasPendingRow || it.hasPendingResult || it.pendingSourceRowOwned || tableIteratorHasRetryableNextError(it.inner))
 	case *projectFilterTableIterator:
