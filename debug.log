@@ -5,7 +5,13 @@ Updated 0 paths from the index
 ===== exit 0 =====
 
 ===== git pull =====
-Already up to date.
+From https://github.com/jilieryuyi/go-m
+   8a2e3d26d..89e5ab07e  main       -> origin/main
+Updating 8a2e3d26d..89e5ab07e
+Fast-forward
+ docs/DEVELOPMENT_PLAN.md   | 16 ++++++++++++++++
+ docs/DEVELOPMENT_STATUS.md | 12 ++++++++++++
+ 2 files changed, 28 insertions(+)
 
 ===== exit 0 =====
 
@@ -19,117 +25,96 @@ ok  	github.com/jilieryuyi/go-m/automation	(cached)
 ?   	github.com/jilieryuyi/go-m/cmd/go-m-native-host	[no test files]
 ok  	github.com/jilieryuyi/go-m/lexer	(cached)
 ok  	github.com/jilieryuyi/go-m/parser	(cached)
---- FAIL: TestEmbeddedDocumentValuesParticipateInFieldProjectionAndEquality (0.00s)
-    section_test.go:1120: embedded field expression = <invalid>, err unknown binding: "Left.Answer"
 panic: test timed out after 5m0s
 	running tests:
-		TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession (0s)
+		TestFileResourceRecoveryTaskStorePersistsStateEventsAndRejectsInvalidTransition (0s)
 
-goroutine 9704 [running]:
+goroutine 8196 [running]:
 testing.(*M).startAlarm.func1()
 	C:/Program Files/Go/src/testing/testing.go:2802 +0x354
 created by time.goFunc
 	C:/Program Files/Go/src/time/sleep.go:215 +0x2d
 
 goroutine 1 [chan receive]:
-testing.(*T).Run(0x31eb581be000, {0x7ff6fc25b440?, 0x2b?}, 0x7ff6fc301518)
+testing.(*T).Run(0x31f0ee8bc000, {0x7ff79f123176?, 0x7ff79d46f48e?}, 0x7ff79f1621e8)
 	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
-testing.runTests.func1(0x31eb581be000)
+testing.runTests.func1(0x31f0ee8bc000)
 	C:/Program Files/Go/src/testing/testing.go:2585 +0x3e
-testing.tRunner(0x31eb581be000, 0x31eb58175c58)
+testing.tRunner(0x31f0ee8bc000, 0x31f0ee83dc58)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
-testing.runTests({0x7ff6fc1119a3, 0x1a}, {0x7ff6fc140a00, 0x22}, 0x31eb581b6000, {0x7ff6fd2a1600, 0x1a61, 0x1a61}, {0xc2c4f43f8699400c, 0x45de8c5f41, ...})
+testing.runTests({0x7ff79ef719a3, 0x1a}, {0x7ff79efa0a00, 0x22}, 0x31f0ee8b4000, {0x7ff7a0101600, 0x1a61, 0x1a61}, {0xc2c4f564ab6c5fcc, 0x45dd760d41, ...})
 	C:/Program Files/Go/src/testing/testing.go:2583 +0x4f0
-testing.(*M).Run(0x31eb581ae000)
+testing.(*M).Run(0x31f0ee8ac000)
 	C:/Program Files/Go/src/testing/testing.go:2443 +0x6ac
 main.main()
 	_testmain.go:14264 +0x9b
 
-goroutine 3799 [chan receive, 4 minutes]:
-github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation.func5(0x3?)
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:53 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation in goroutine 3293
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:52 +0x3ba
-
-goroutine 3828 [chan receive, 4 minutes]:
-github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation.func5(0x0?)
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:159 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation in goroutine 3786
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:158 +0x3de
-
-goroutine 3718 [chan receive, 4 minutes]:
-github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation.func4(0x7?)
+goroutine 3783 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation.func4(0x10?)
 	D:/github/go-m/runtime/lazy_container_graph_test.go:58 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation in goroutine 3716
+created by github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation in goroutine 3779
 	D:/github/go-m/runtime/lazy_container_graph_test.go:57 +0x468
 
-goroutine 9835 [chan receive]:
-github.com/jilieryuyi/go-m/runtime.(*EvaluationSession).ExecuteIncrementalPlan(_, {_, _}, {0x0, 0x259, 0x0, 0x221, {{0x0, 0x0, 0x0}, ...}, ...}, ...)
-	D:/github/go-m/runtime/session_incremental_plan_executor.go:135 +0x9dc
-github.com/jilieryuyi/go-m/runtime.TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession.func2()
-	D:/github/go-m/runtime/session_incremental_plan_executor_test.go:328 +0x8d
-created by github.com/jilieryuyi/go-m/runtime.TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession in goroutine 9834
-	D:/github/go-m/runtime/session_incremental_plan_executor_test.go:327 +0xabb
+goroutine 3834 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation.func5(0x7ff7a00ee970?)
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:53 +0x25
+created by github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation in goroutine 3828
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:52 +0x3ba
 
-goroutine 9834 [select]:
-github.com/jilieryuyi/go-m/runtime.TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession(0x31eb58727400)
-	D:/github/go-m/runtime/session_incremental_plan_executor_test.go:346 +0xd0e
-testing.tRunner(0x31eb58727400, 0x7ff6fc301518)
-	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
+goroutine 3697 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation.func5(0x0?)
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:159 +0x25
+created by github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation in goroutine 3691
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:158 +0x3de
+
+goroutine 8167 [runnable]:
+testing.pcToName(0x7ff79d46e4f2)
+	C:/Program Files/Go/src/testing/testing.go:1745 +0x16e
+testing.callerName(0x0?)
+	C:/Program Files/Go/src/testing/testing.go:1742 +0x3c
+testing.(*common).Cleanup.func1()
+	C:/Program Files/Go/src/testing/testing.go:1311 +0x72
+testing.(*common).runCleanup(0x31f0ee86c600, 0x7ff7a012a6e0?)
+	C:/Program Files/Go/src/testing/testing.go:1667 +0xea
+testing.tRunner.func2()
+	C:/Program Files/Go/src/testing/testing.go:2030 +0x25
+testing.tRunner(0x31f0ee86c600, 0x7ff79f1621e8)
+	C:/Program Files/Go/src/testing/testing.go:2042 +0xed
 created by testing.(*T).Run in goroutine 1
 	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
-
-goroutine 9837 [select]:
-github.com/jilieryuyi/go-m/runtime.(*EvaluationSession).acquireExecution(0x31eb585a4508, {0x7ff6fc336b68?, 0x7ff6fd312980?})
-	D:/github/go-m/runtime/session.go:902 +0xd9
-github.com/jilieryuyi/go-m/runtime.(*EvaluationSession).ExecuteIncrementalPlan(_, {_, _}, {0x0, 0x259, 0x0, 0x221, {{0x0, 0x0, 0x0}, ...}, ...}, ...)
-	D:/github/go-m/runtime/session_incremental_plan_executor.go:66 +0x3b0
-github.com/jilieryuyi/go-m/runtime.TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession.func3()
-	D:/github/go-m/runtime/session_incremental_plan_executor_test.go:338 +0xb4
-created by github.com/jilieryuyi/go-m/runtime.TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession in goroutine 9834
-	D:/github/go-m/runtime/session_incremental_plan_executor_test.go:336 +0xbe5
-
-goroutine 9836 [select]:
-github.com/jilieryuyi/go-m/runtime.TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession.func1(_)
-	D:/github/go-m/runtime/session_incremental_plan_executor_test.go:275 +0xe9
-github.com/jilieryuyi/go-m/runtime.evaluateThunk(_, _)
-	D:/github/go-m/runtime/thunk.go:1132 +0xda
-github.com/jilieryuyi/go-m/runtime.(*Thunk).force(_, _, _)
-	D:/github/go-m/runtime/thunk.go:1079 +0x807
-github.com/jilieryuyi/go-m/runtime.(*Thunk).Force(...)
-	D:/github/go-m/runtime/thunk.go:921
-github.com/jilieryuyi/go-m/runtime.(*Environment).GetWithContext(_, {_, _}, _)
-	D:/github/go-m/runtime/environment.go:359 +0x305
-github.com/jilieryuyi/go-m/runtime.(*Evaluator).evaluateProgramWithMemberValuesAndCollector.func1(_)
-	D:/github/go-m/runtime/section.go:203 +0xbe
-github.com/jilieryuyi/go-m/runtime.evaluateThunk(_, _)
-	D:/github/go-m/runtime/thunk.go:1132 +0xda
-github.com/jilieryuyi/go-m/runtime.(*Thunk).force(_, _, _)
-	D:/github/go-m/runtime/thunk.go:1079 +0x807
-github.com/jilieryuyi/go-m/runtime.(*Thunk).Force(...)
-	D:/github/go-m/runtime/thunk.go:921
-github.com/jilieryuyi/go-m/runtime.(*Environment).GetWithContext(_, {_, _}, _)
-	D:/github/go-m/runtime/environment.go:359 +0x305
-github.com/jilieryuyi/go-m/runtime.(*Evaluator).EvaluateWithContext(_, {_, _}, _, _)
-	D:/github/go-m/runtime/evaluator.go:93 +0x1b76
-github.com/jilieryuyi/go-m/runtime.(*Evaluator).evaluateSectionSnapshotWithMemberValuesAndCollector.func1(_)
-	D:/github/go-m/runtime/section.go:344 +0xe5
-github.com/jilieryuyi/go-m/runtime.evaluateThunk(_, _)
-	D:/github/go-m/runtime/thunk.go:1132 +0xda
-github.com/jilieryuyi/go-m/runtime.(*Thunk).force(_, _, _)
-	D:/github/go-m/runtime/thunk.go:1079 +0x807
-github.com/jilieryuyi/go-m/runtime.(*Thunk).Force(...)
-	D:/github/go-m/runtime/thunk.go:921
-github.com/jilieryuyi/go-m/runtime.(*EvaluationSession).evaluateIncrementalStep(_, {0x0, 0x259, 0x0, 0x221, {{0x0, 0x0, 0x0}, {0x0, 0x0, ...}, ...}, ...}, ...)
-	D:/github/go-m/runtime/session_incremental_step_execution.go:94 +0x889
-github.com/jilieryuyi/go-m/runtime.(*EvaluationSession).ExecuteIncrementalPlan.func1.1()
-	D:/github/go-m/runtime/session_incremental_plan_executor.go:112 +0xe5
-created by github.com/jilieryuyi/go-m/runtime.(*EvaluationSession).ExecuteIncrementalPlan.func1 in goroutine 9835
-	D:/github/go-m/runtime/session_incremental_plan_executor.go:109 +0xd6
-FAIL	github.com/jilieryuyi/go-m/runtime	300.755s
+FAIL	github.com/jilieryuyi/go-m/runtime	301.129s
 ok  	github.com/jilieryuyi/go-m/semantic	(cached)
 ?   	github.com/jilieryuyi/go-m/token	[no test files]
 ok  	github.com/jilieryuyi/go-m/tools/genunicode	(cached)
 FAIL
 
 ===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession$' -count=1 -v -timeout=20s =====
+=== RUN   TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession
+--- PASS: TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession (0.05s)
+PASS
+ok  	github.com/jilieryuyi/go-m/runtime	0.684s
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestEmbeddedDocumentValuesParticipateInFieldProjectionAndEquality$' -count=1 -v -timeout=30s =====
+=== RUN   TestEmbeddedDocumentValuesParticipateInFieldProjectionAndEquality
+    section_test.go:1120: embedded field expression = <invalid>, err unknown binding: "Left.Answer"
+--- FAIL: TestEmbeddedDocumentValuesParticipateInFieldProjectionAndEquality (0.00s)
+FAIL
+FAIL	github.com/jilieryuyi/go-m/runtime	0.408s
+FAIL
+
+===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c git rev-parse HEAD =====
+89e5ab07e5f649d77b5833e6e7a093d32643b7a2
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c git status --short --branch =====
+## main...origin/main
+ M debug.log
+
+===== exit 0 =====
