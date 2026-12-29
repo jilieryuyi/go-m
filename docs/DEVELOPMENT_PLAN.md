@@ -20709,3 +20709,17 @@ P10-3888 one-shot reporting refinement:
 - **Next action:** pull the diagnostic observer and run the targeted trace; inspect all `byte budget event` callsites and reconcile the non-token byte increments with the 384-byte residue.
 - **Next test command:** `go test ./runtime -run '^TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs$' -count=1 -v -timeout=120s`
 - **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
+
+
+#### Continuation session — refund fused Filter callback tuple charges at callback exit (2026-12-29)
+
+- [x] Read the user's root-level `debug.log` after confirming the pull reached `0c417d6244676cd01537372e126cbb0474b152e3`. The focused reservation-transfer observer test passed; the Join → Filter → Project → Distinct handoff test still failed with 384 bytes left in the first context.
+- [x] Correlated the generic byte-budget event with the reservation trace: the unexplained 384-byte increment was `charge-bytes` from `runtime/list_callback_budget.go:23`, called by `invokeTableIteratorCallbackWithEntry` at `runtime/table_iterator.go:450` / `runtime/table_iterator.go:115`, reached from the fused Filter callback at `runtime/table_pipeline_fusion.go:1021`. It is exactly one `Value` slot; the six retained tokens account for the other 654 bytes.
+- [x] Compared the callback helper with the scoped callback helper and existing fused working-set budget tests. The fused Filter callback tuple is a temporary stack-backed argument, while the callback result/checkpoint is retained separately in iterator state. Charging it with `chargeBytes` left a permanent 384-byte charge on the old EvaluationContext after the callback had returned.
+- [x] Changed both fused Project → Filter → Distinct and Filter → Project → Distinct callback boundaries to `invokeTableIteratorCallbackWithEntryScoped`, which reserves the argument slot before callback entry and refunds it on every exit. Updated the ownership comment to distinguish temporary predicate tuples from Distinct's retained index/equality state. Callback admission, callback result checkpointing, and cancellation behavior are otherwise unchanged.
+- [ ] Verify the focused cross-context handoff regression and adjacent fused pipeline callback-budget/cancellation tests. Do not claim the fix is validated until the local Go 1.26 test output is available.
+- **Changes:** `runtime/table_pipeline_fusion.go` only; both fused Filter callback invocation paths now use scoped argument accounting.
+- **Validation:** the user's log proves the prior failure and its 384-byte callsite. No Go command, gofmt, build, race, vet, coverage, or benchmark was run by the assistant; local checkout/worktree state is not observable here.
+- **Next action:** pull the source change and run the exact focused regression batch below.
+- **Next test command:** `go test ./runtime -run '^(TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs|TestJoinFilterProjectDistinctRepeatedEOFAndCloseAreStable|TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume|TestFilterProjectDistinctResumesAcrossRepeatedProjectionCancellation|TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure)$' -count=1 -v -timeout=120s`
+- **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
