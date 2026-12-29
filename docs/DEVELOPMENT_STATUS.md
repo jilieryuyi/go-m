@@ -2460,3 +2460,16 @@ go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferHonor
 ```
 
 Project estimate: 43–53% (central 48%, low confidence).
+
+
+## 2026-12-30 — latest user debug.log review
+
+- Latest observed log upload: `4edb89a90fed2ec06ba5b8d30537aca718753f3e`; tested source HEAD is its parent `edd782264b890c410644dc2035f754eac8e1cbd1`. Upload commit changes only root `debug.log` (45,858 bytes; blob `9a1be3c28d029f7fe0394f85926f91918d33565c`). One root debug log exists; preserve it. Local worktree status is unknown because no local checkout is available and `git checkout .` in the user's log says only that zero paths were updated.
+- User `go vet ./...`: PASS. User `go test ./... -timeout=300s`: FAIL; Runtime hit the 300s timeout in `TestJoinOrderParetoPlannerDiagnosticsDoNotChangePlan/large_dense`. Log has 127 top-level and 41 nested failure records across multiple subsystems. No race result; no gofmt result in this log. CI ignored.
+- User focused List command FAIL: Buffer retained output accounting 0 vs 24 bytes; allocation accounting 0 vs 216 bytes; retry generated one item instead of two; Range/Split insert/remove/replace did not return expected byte-budget errors, while Split subtest passed.
+- Static inspection confirms native dispatch passes the evaluator's existing `EvaluationContext` into Contextual native functions. List.Buffer charges output growth and each logical slot through that context after using the no-generator-cache-charge commit-callback iterator path. The exact mismatch remains unproven; next inspect generator cache traversal/no-cache-charge implementation and focused test context setup. No production or test code was changed; no assistant-run Go validation.
+- Next planned test (not executed):
+  ```bash
+  go test ./runtime -run '^TestListBufferResumesAfterOutputBudgetFailure$' -count=1 -v -timeout=30s
+  ```
+- Whole-project estimate: 43–53% (central 48%, low confidence), unchanged. Workstream remains diagnostic; no milestone accepted.
