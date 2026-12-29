@@ -64,3 +64,18 @@ go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeo
 ```
 
 本轮助手实际执行的 Go 测试：无。实际执行的本地静态检查、gofmt、build、race、coverage 和 benchmark：无。上述日志中的 vet 与测试结果均为用户本地执行。
+
+
+## Continuation checkpoint — 2026-12-30 (after diagnostic observer commit)
+
+- [x] Rechecked remote `main`: latest commit is `47e72b90c28c53747203a875c7e92f48188dec4f` (plan consolidation), immediately preceded by diagnostic test commit `c880c77e7a9f426c6f9d61907b03fd65169a38d1`. The diagnostic commit changes only `runtime/stdlib_conversion_budget_test.go`; the plan commit changes only this file.
+- [x] Rechecked root contents: still only `debug.log` (blob `00371af2f052ba5115d24594303a730b59b1683b`, 1,368 bytes). Its full contents were read. It predates both the observer instrumentation and the latest two commits; therefore it contains no execution of the newly instrumented test. Do not treat its prior 0-byte assertion as evidence about the observer output.
+- [x] Confirmed the observer implementation in `runtime/thunk.go`: successful `chargeBytes` calls notify the observer after the context lock is released, with operation, charged bytes, before/after balances, and caller frames. `releaseBytesWithBalance` does not currently notify this observer, so it diagnoses successful charge events, not refunds. The diagnostic test's intended interpretation is therefore limited to proving which charge calls succeeded; if any appear, inspect reservation release paths separately.
+- [ ] The helper definition `growBudgetedValueSlice` is still not located in the inspected source files. The available GitHub code-search endpoint returned no indexed matches, so this is a tooling/index limitation, not evidence that the helper is absent. Continue source discovery from the full Go tree before editing production code.
+- **No new user test result has been uploaded since the observer test commit.** The next useful action is to have the user pull remote `main` and run the observer-enabled focused test. Do not rerun the pre-instrumentation command as though it validated the new diagnostics.
+- **This checkpoint's assistant-executed validation:** remote GitHub source/commit inspection only; no local Go test, vet, build, formatting, race, coverage, or benchmark.
+- **Next test command (planned, not executed):**
+  ```bash
+  git pull
+  go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=60s
+  ```
