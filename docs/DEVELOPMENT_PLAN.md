@@ -1,3 +1,19 @@
+#### Continuation session — narrow the Group context identity handoff (2026-12-29)
+
+- [x] Confirmed the user's successful synchronization result: `git pull` reported `Already up to date.`. Remote `main` currently points to `d7d7a974e39b1bbb27f14306ddf93b84e0df0c58`. The repository's default branch is `main`.
+- [x] Re-read the current Group regression and the active interpreter dispatch. The test uses `Evaluator.Evaluate`, so compiled-expression dispatch is not involved.
+- [x] Re-read `Evaluator.evaluateInvocationWithFunction`: eager native calls invoke `NativeFunction.Invoke` with the supplied EvaluationContext; argument expressions are represented by thunks whose evaluators receive the context passed to Force.
+- [x] Re-read `Thunk.force`: it creates an EvaluationContext only when the caller passes nil; otherwise it forwards the original context to the thunk evaluator. The callback-completion epoch/deferral bookkeeping mutates the same EvaluationContext and does not construct a replacement.
+- [x] Re-read `Table.RowCount`: its native implementation calls `table.CountRows(ctx)`. The inspected Group aggregation boundary also passes its current context into `invokeMFunctionWithScopedBudgetedArg`.
+- [ ] Root cause remains unresolved. The static forwarding checks above do not identify the first identity transition. The remaining unverified boundary is the implementation of `invokeMFunction` / the M-call adapter that dispatches the Group aggregation function; instrument the context pointer and HostContext identity immediately before and after that dispatch, then at closure-body entry and the two nested native callbacks. Do not change context propagation speculatively.
+- **Changes:** documentation only. No production or test source was modified in this session.
+- **Validation:** no Go command was executed here. This environment has no local checkout and cannot establish the user's local worktree state; GitHub source inspection is not a substitute for Go 1.26 local tests. The prior focused Group failure remains recorded as user-reported; no new test result is claimed.
+- **Next action:** instrument the M-call adapter boundary on the user's local Go 1.26 checkout to identify the first changed EvaluationContext/HostContext pair; then add a focused regression and fix only the proven handoff.
+- **Next test command:** `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s`
+- **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
+
+---
+
 #### Continuation session — confirm reproducible Group context identity regression (2026-12-29)
 
 - [x] Rechecked remote `main`, recent commits, and `docs/DEVELOPMENT_PLAN.md`. HEAD at session start: `a93d90359d5a71a0fbd214f5948391c76fb542ce`.
