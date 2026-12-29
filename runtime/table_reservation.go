@@ -299,9 +299,9 @@ func transferRetainedReservations(reservations []*retainedByteReservation, conte
 	const maxInt64 = int64(^uint64(0) >> 1)
 	sourceBytes := make(map[*EvaluationContext]int64)
 	type transferObservation struct {
-		reservation *retainedByteReservation
-		source      *EvaluationContext
-		bytes       int64
+		reservation  *retainedByteReservation
+		source       *EvaluationContext
+		bytes        int64
 		sourceBefore int64
 		sourceAfter  int64
 	}
