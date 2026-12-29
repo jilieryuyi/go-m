@@ -6,79 +6,116 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   941f8406d..647d3ac60  main       -> origin/main
-Updating 941f8406d..647d3ac60
+   b8b643c33..0d2a17749  main       -> origin/main
+Updating b8b643c33..0d2a17749
 Fast-forward
- docs/DEVELOPMENT_PLAN.md         | 14 ++++++++++++++
- runtime/table_pipeline_fusion.go | 10 +++++-----
- 2 files changed, 19 insertions(+), 5 deletions(-)
+ docs/DEVELOPMENT_PLAN.md                                   | 14 ++++++++++++++
+ runtime/table_iterator.go                                  |  9 +++++----
+ .../table_pipeline_fusion_distinct_budget_retry_test.go    |  9 ++++++---
+ 3 files changed, 25 insertions(+), 7 deletions(-)
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs|TestJoinFilterProjectDistinctRepeatedEOFAndCloseAreStable|TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume|TestFilterProjectDistinctResumesAcrossRepeatedProjectionCancellation|TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure)$' -count=1 -v -timeout=120s =====
-=== RUN   TestFilterProjectDistinctResumesAcrossRepeatedProjectionCancellation
---- PASS: TestFilterProjectDistinctResumesAcrossRepeatedProjectionCancellation (0.00s)
-=== RUN   TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs
-    table_join_filter_project_distinct_retry_test.go:567: handoff 1 Next result: ok=false err=context canceled owners=[root{index=0 schemaColumns=2 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner{distinct=64 equality=0 equalityDepth=0 callbackArguments=0 comparerArguments=0 pendingSourceOwned=true} root.inner.inner.inner{index=0 schemaColumns=3 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner{materializedRight=88 fallbackKeys=0 output=0 publishedOutput=96 returnedOutput=0 index=166 matchTracking=0 equality=0 equalityDepth=0 leftRowOwned=true leftCloseComplete=false leftAttached=true} root.inner.inner.inner.inner.left{index=128 schemaColumns=2 pending=0 published=112 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x1741ccd96820 indexOwner=0x1741ccdbac00 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner.left.inner{type=*runtime.p8200JoinDistinctSource}] tokens=[root.inner.distinct=64→64 owner=0x1741ccdbac00→0x1741ccdbac00 root.inner.inner.inner.inner.materializedRight=88→88 owner=0x1741ccdbac00→0x1741ccdbac00 root.inner.inner.inner.inner.publishedOutput=96→96 owner=0x1741ccdbac00→0x1741ccdbac00 root.inner.inner.inner.inner.index=166→166 owner=0x1741ccdbac00→0x1741ccdbac00 root.inner.inner.inner.inner.matchTracking=0→0 owner=0x1741ccdbac00→0x1741ccdbac00 root.inner.inner.inner.inner.left.index=128→128 owner=0x1741ccdbac00→0x1741ccdbac00 root.inner.inner.inner.inner.left.published=112→112 owner=0x1741ccdbac00→0x1741ccdbac00]
-    table_join_filter_project_distinct_retry_test.go:572: handoff 1 id thunk budget: context=0x1741ccdbac00 before=558 after=558
-    table_join_filter_project_distinct_retry_test.go:572: handoff 1 payload thunk budget: context=0x1741ccdbac00 before=654 after=654
-    table_join_filter_project_distinct_retry_test.go:575: handoff 1 Next budget: context=0x1741ccdbac00 bytes=654
-    table_join_filter_project_distinct_retry_test.go:580: handoff 1 reservation event: op=reserve reservation=0x1741ccd966a0 context=0x1741ccdbac00 bytes=64 before=0 after=64 callsite="D:/github/go-m/runtime/table_iterator.go:7959 <- D:/github/go-m/runtime/table_iterator.go:7473 <- D:/github/go-m/runtime/table_pipeline_fusion.go:896 <- D:/github/go-m/runtime/table_iterator.go:8357 <- D:/github/go-m/runtime/table_iterator.go:8303" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:580: handoff 1 reservation event: op=reserve reservation=0x1741ccd96700 context=0x1741ccdbac00 bytes=64 before=64 after=128 callsite="D:/github/go-m/runtime/table_from_records_lazy.go:459 <- D:/github/go-m/runtime/table_iterator.go:6564 <- D:/github/go-m/runtime/table_iterator.go:6511 <- D:/github/go-m/runtime/table_join_stream.go:619 <- D:/github/go-m/runtime/table_join_stream.go:1478" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:580: handoff 1 reservation event: op=reserve reservation=0x1741ccd96700 context=0x1741ccdbac00 bytes=24 before=128 after=152 callsite="D:/github/go-m/runtime/table_iterator.go:6608 <- D:/github/go-m/runtime/table_iterator.go:6511 <- D:/github/go-m/runtime/table_join_stream.go:619 <- D:/github/go-m/runtime/table_join_stream.go:1478 <- D:/github/go-m/runtime/table_join_stream.go:1222" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:580: handoff 1 reservation event: op=reserve reservation=0x1741ccd967a0 context=0x1741ccdbac00 bytes=64 before=152 after=216 callsite="D:/github/go-m/runtime/table_join_stream.go:699 <- D:/github/go-m/runtime/table_join_stream.go:1478 <- D:/github/go-m/runtime/table_join_stream.go:1222 <- D:/github/go-m/runtime/table_iterator.go:8309 <- D:/github/go-m/runtime/table_iterator.go:8303" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:580: handoff 1 reservation event: op=reserve reservation=0x1741ccd967a0 context=0x1741ccdbac00 bytes=102 before=216 after=318 callsite="D:/github/go-m/runtime/table_join_stream.go:762 <- D:/github/go-m/runtime/table_join_stream.go:1478 <- D:/github/go-m/runtime/table_join_stream.go:1222 <- D:/github/go-m/runtime/table_iterator.go:8309 <- D:/github/go-m/runtime/table_iterator.go:8303" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:580: handoff 1 reservation event: op=reserve reservation=0x1741ccd96820 context=0x1741ccdbac00 bytes=128 before=318 after=446 callsite="D:/github/go-m/runtime/table_iterator.go:3302 <- D:/github/go-m/runtime/table_iterator.go:2988 <- D:/github/go-m/runtime/table_iterator.go:8309 <- D:/github/go-m/runtime/table_iterator.go:8303 <- D:/github/go-m/runtime/table_iterator.go:8308" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:580: handoff 1 reservation event: op=reserve reservation=0x1741ccd96860 context=0x1741ccdbac00 bytes=112 before=446 after=558 callsite="D:/github/go-m/runtime/table_reservation.go:505 <- D:/github/go-m/runtime/table.go:748 <- D:/github/go-m/runtime/table_iterator.go:3334 <- D:/github/go-m/runtime/table_iterator.go:2988 <- D:/github/go-m/runtime/table_iterator.go:8309" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:580: handoff 1 reservation event: op=reserve reservation=0x1741ccd96860 context=0x1741ccdbac00 bytes=48 before=558 after=606 callsite="D:/github/go-m/runtime/table.go:755 <- D:/github/go-m/runtime/table_iterator.go:3334 <- D:/github/go-m/runtime/table_iterator.go:2988 <- D:/github/go-m/runtime/table_iterator.go:8309 <- D:/github/go-m/runtime/table_iterator.go:8303" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:580: handoff 1 reservation event: op=release-bytes reservation=0x1741ccd96860 context=0x1741ccdbac00 bytes=48 before=606 after=558 callsite="" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:580: handoff 1 reservation event: op=reserve reservation=0x1741ccd968c0 context=0x1741ccdbac00 bytes=96 before=558 after=654 callsite="D:/github/go-m/runtime/table_join_stream.go:1796 <- D:/github/go-m/runtime/table_join_stream.go:1523 <- D:/github/go-m/runtime/table_join_stream.go:1222 <- D:/github/go-m/runtime/table_iterator.go:8309 <- D:/github/go-m/runtime/table_iterator.go:8303" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:580: handoff 1 reservation event: op=reserve reservation=0x1741ccd96900 context=0x1741ccdbac00 bytes=384 before=654 after=1038 callsite="D:/github/go-m/runtime/table_iterator.go:134 <- D:/github/go-m/runtime/table_pipeline_fusion.go:1021 <- D:/github/go-m/runtime/table_iterator.go:8357 <- D:/github/go-m/runtime/table_iterator.go:8303 <- D:/github/go-m/runtime/table_iterator.go:8356" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:580: handoff 1 reservation event: op=release reservation=0x1741ccd96900 context=0x1741ccdbac00 bytes=384 before=1038 after=654 callsite="" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:586: handoff 1 byte budget event: op=consume-resources context=0x1741ccdbac00 bytes=64 before=0 after=64 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_iterator.go:7959 D:/github/go-m/runtime/table_iterator.go:7473 D:/github/go-m/runtime/table_pipeline_fusion.go:896 D:/github/go-m/runtime/table_iterator.go:8357]
-    table_join_filter_project_distinct_retry_test.go:586: handoff 1 byte budget event: op=consume-resources context=0x1741ccdbac00 bytes=64 before=64 after=128 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_reservation.go:179 D:/github/go-m/runtime/table_from_records_lazy.go:459 D:/github/go-m/runtime/table_iterator.go:6564 D:/github/go-m/runtime/table_iterator.go:6511]
-    table_join_filter_project_distinct_retry_test.go:586: handoff 1 byte budget event: op=consume-resources context=0x1741ccdbac00 bytes=24 before=128 after=152 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_iterator.go:6608 D:/github/go-m/runtime/table_iterator.go:6511 D:/github/go-m/runtime/table_join_stream.go:619 D:/github/go-m/runtime/table_join_stream.go:1478]
-    table_join_filter_project_distinct_retry_test.go:586: handoff 1 byte budget event: op=consume-resources context=0x1741ccdbac00 bytes=64 before=152 after=216 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_join_stream.go:699 D:/github/go-m/runtime/table_join_stream.go:1478 D:/github/go-m/runtime/table_join_stream.go:1222 D:/github/go-m/runtime/table_iterator.go:8309]
-    table_join_filter_project_distinct_retry_test.go:586: handoff 1 byte budget event: op=consume-resources context=0x1741ccdbac00 bytes=102 before=216 after=318 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_join_stream.go:762 D:/github/go-m/runtime/table_join_stream.go:1478 D:/github/go-m/runtime/table_join_stream.go:1222 D:/github/go-m/runtime/table_iterator.go:8309]
-    table_join_filter_project_distinct_retry_test.go:586: handoff 1 byte budget event: op=consume-resources context=0x1741ccdbac00 bytes=128 before=318 after=446 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_reservation.go:179 D:/github/go-m/runtime/table_iterator.go:3302 D:/github/go-m/runtime/table_iterator.go:2988 D:/github/go-m/runtime/table_iterator.go:8309]
-    table_join_filter_project_distinct_retry_test.go:586: handoff 1 byte budget event: op=consume-resources context=0x1741ccdbac00 bytes=112 before=446 after=558 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_reservation.go:505 D:/github/go-m/runtime/table.go:748 D:/github/go-m/runtime/table_iterator.go:3334 D:/github/go-m/runtime/table_iterator.go:2988]
-    table_join_filter_project_distinct_retry_test.go:586: handoff 1 byte budget event: op=consume-resources context=0x1741ccdbac00 bytes=48 before=558 after=606 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table.go:755 D:/github/go-m/runtime/table_iterator.go:3334 D:/github/go-m/runtime/table_iterator.go:2988 D:/github/go-m/runtime/table_iterator.go:8309]
-    table_join_filter_project_distinct_retry_test.go:586: handoff 1 byte budget event: op=consume-resources context=0x1741ccdbac00 bytes=96 before=558 after=654 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_join_stream.go:1796 D:/github/go-m/runtime/table_join_stream.go:1523 D:/github/go-m/runtime/table_join_stream.go:1222 D:/github/go-m/runtime/table_iterator.go:8309]
-    table_join_filter_project_distinct_retry_test.go:586: handoff 1 byte budget event: op=consume-resources context=0x1741ccdbac00 bytes=384 before=654 after=1038 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_iterator.go:134 D:/github/go-m/runtime/table_pipeline_fusion.go:1021 D:/github/go-m/runtime/table_iterator.go:8357 D:/github/go-m/runtime/table_iterator.go:8303]
-    table_join_filter_project_distinct_retry_test.go:567: handoff 2 Next result: ok=false err=context canceled owners=[root{index=0 schemaColumns=2 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner{distinct=64 equality=0 equalityDepth=0 callbackArguments=0 comparerArguments=0 pendingSourceOwned=true} root.inner.inner.inner{index=0 schemaColumns=3 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner{materializedRight=88 fallbackKeys=0 output=0 publishedOutput=96 returnedOutput=0 index=166 matchTracking=0 equality=0 equalityDepth=0 leftRowOwned=true leftCloseComplete=false leftAttached=true} root.inner.inner.inner.inner.left{index=128 schemaColumns=2 pending=0 published=112 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x1741ccd96820 indexOwner=0x1741ccdbb880 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner.left.inner{type=*runtime.p8200JoinDistinctSource}] tokens=[root.inner.distinct=64→64 owner=0x1741ccdbb880→0x1741ccdbb880 root.inner.inner.inner.inner.materializedRight=88→88 owner=0x1741ccdbb880→0x1741ccdbb880 root.inner.inner.inner.inner.publishedOutput=96→96 owner=0x1741ccdbb880→0x1741ccdbb880 root.inner.inner.inner.inner.index=166→166 owner=0x1741ccdbb880→0x1741ccdbb880 root.inner.inner.inner.inner.matchTracking=0→0 owner=0x1741ccdbb880→0x1741ccdbb880 root.inner.inner.inner.inner.left.index=128→128 owner=0x1741ccdbb880→0x1741ccdbb880 root.inner.inner.inner.inner.left.published=112→112 owner=0x1741ccdbb880→0x1741ccdbb880]
-    table_join_filter_project_distinct_retry_test.go:572: handoff 2 payload thunk budget: context=0x1741ccdbb880 before=654 after=654
-    table_join_filter_project_distinct_retry_test.go:575: handoff 2 Next budget: context=0x1741ccdbb880 bytes=654
-    table_join_filter_project_distinct_retry_test.go:580: handoff 2 reservation event: op=batch-transfer-out reservation=0x1741ccd966a0 context=0x1741ccdbac00 bytes=64 before=654 after=0 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:580: handoff 2 reservation event: op=batch-transfer-in reservation=0x1741ccd966a0 context=0x1741ccdbb880 bytes=64 before=0 after=654 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:580: handoff 2 reservation event: op=batch-transfer-out reservation=0x1741ccd96700 context=0x1741ccdbac00 bytes=88 before=654 after=0 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:580: handoff 2 reservation event: op=batch-transfer-in reservation=0x1741ccd96700 context=0x1741ccdbb880 bytes=88 before=0 after=654 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:580: handoff 2 reservation event: op=batch-transfer-out reservation=0x1741ccd967a0 context=0x1741ccdbac00 bytes=166 before=654 after=0 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:580: handoff 2 reservation event: op=batch-transfer-in reservation=0x1741ccd967a0 context=0x1741ccdbb880 bytes=166 before=0 after=654 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:580: handoff 2 reservation event: op=batch-transfer-out reservation=0x1741ccd96820 context=0x1741ccdbac00 bytes=128 before=654 after=0 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:580: handoff 2 reservation event: op=batch-transfer-in reservation=0x1741ccd96820 context=0x1741ccdbb880 bytes=128 before=0 after=654 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:580: handoff 2 reservation event: op=batch-transfer-out reservation=0x1741ccd96860 context=0x1741ccdbac00 bytes=112 before=654 after=0 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:580: handoff 2 reservation event: op=batch-transfer-in reservation=0x1741ccd96860 context=0x1741ccdbb880 bytes=112 before=0 after=654 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:580: handoff 2 reservation event: op=batch-transfer-out reservation=0x1741ccd968c0 context=0x1741ccdbac00 bytes=96 before=654 after=0 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:580: handoff 2 reservation event: op=batch-transfer-in reservation=0x1741ccd968c0 context=0x1741ccdbb880 bytes=96 before=0 after=654 callsite="transferRetainedReservations" err=<nil>
---- PASS: TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs (0.00s)
-=== RUN   TestJoinFilterProjectDistinctRepeatedEOFAndCloseAreStable
---- PASS: TestJoinFilterProjectDistinctRepeatedEOFAndCloseAreStable (0.00s)
-=== RUN   TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume
-=== RUN   TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume/project-filter
-=== RUN   TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume/filter-project
---- PASS: TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume (0.00s)
-    --- PASS: TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume/project-filter (0.00s)
-    --- PASS: TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume/filter-project (0.00s)
-=== RUN   TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure
-=== RUN   TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure/project-filter-distinct
-    table_pipeline_fusion_distinct_budget_retry_test.go:105: charges after failed transfer: original=1664 undersized=0, want 2432/0
-=== RUN   TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure/filter-project-distinct
-    table_pipeline_fusion_distinct_budget_retry_test.go:105: charges after failed transfer: original=1664 undersized=0, want 2432/0
---- FAIL: TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure (0.00s)
-    --- FAIL: TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure/project-filter-distinct (0.00s)
-    --- FAIL: TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure/filter-project-distinct (0.00s)
-FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	1.196s
+===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./... -timeout=300s =====
+ok  	github.com/jilieryuyi/go-m/ast	3.545s
+ok  	github.com/jilieryuyi/go-m/automation	3.940s
+?   	github.com/jilieryuyi/go-m/cmd/go-m-native-host	[no test files]
+ok  	github.com/jilieryuyi/go-m/lexer	3.499s
+ok  	github.com/jilieryuyi/go-m/parser	3.447s
+--- FAIL: TestIteratorWrappersNextPanicAndCloseFailureAreStable (0.00s)
+    --- FAIL: TestIteratorWrappersNextPanicAndCloseFailureAreStable/distinct (0.00s)
+        m_source_nested_join_multi_expand_select_group_test.go:793: repeated Close=panic-path close failure, want stable terminal error table iterator Next panicked: source next panic
+            panic-path close failure
+    --- FAIL: TestIteratorWrappersNextPanicAndCloseFailureAreStable/project-distinct (0.00s)
+        m_source_nested_join_multi_expand_select_group_test.go:793: repeated Close=panic-path close failure, want stable terminal error table iterator Next panicked: source next panic
+            panic-path close failure
+--- FAIL: TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors (0.00s)
+    m_source_nested_join_multi_expand_select_group_test.go:836: outer repeated Close=nested source cleanup failure, want cached terminal result nested source operation failure
+        nested source cleanup failure
+--- FAIL: TestNestedIteratorWrappersPreserveClosePanicCause (0.00s)
+    m_source_nested_join_multi_expand_select_group_test.go:869: repeated outer Close=table iterator Close panicked: nested source close panic, want cached terminal result nested source operation failure
+        table iterator Close panicked: nested source close panic
+panic: test timed out after 5m0s
+	running tests:
+		TestOutboxClaimsAreExclusiveAcrossIndependentFileStoreInstances (7s)
+
+goroutine 8077 [running]:
+testing.(*M).startAlarm.func1()
+	C:/Program Files/Go/src/testing/testing.go:2802 +0x354
+created by time.goFunc
+	C:/Program Files/Go/src/time/sleep.go:215 +0x2d
+
+goroutine 1 [chan receive]:
+testing.(*T).Run(0x35d317d92200, {0x7ff61a294cd9?, 0x7ff61863f48e?}, 0x7ff61a336a08)
+	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
+testing.runTests.func1(0x35d317d92200)
+	C:/Program Files/Go/src/testing/testing.go:2585 +0x3e
+testing.tRunner(0x35d317d92200, 0x35d317f15c58)
+	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
+testing.runTests({0x7ff61a141924, 0x1a}, {0x7ff61a170981, 0x22}, 0x35d317d9a120, {0x7ff61b2cf5c0, 0x1a60, 0x1a60}, {0xc2c4e7789f34b5c4, 0x45e98bab45, ...})
+	C:/Program Files/Go/src/testing/testing.go:2583 +0x4f0
+testing.(*M).Run(0x35d317edc280)
+	C:/Program Files/Go/src/testing/testing.go:2443 +0x6ac
+main.main()
+	_testmain.go:14262 +0x9b
+
+goroutine 3723 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation.func4(0x0?)
+	D:/github/go-m/runtime/lazy_container_graph_test.go:58 +0x25
+created by github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation in goroutine 3699
+	D:/github/go-m/runtime/lazy_container_graph_test.go:57 +0x468
+
+goroutine 8111 [syscall]:
+syscall.syscalln(0x0?, 0x0?, {0x35d317fc4fd8?, 0x206110c1b90?, 0x0?})
+	C:/Program Files/Go/src/runtime/syscall_windows.go:431 +0x4e
+syscall.SyscallN(0x35d317fc4fe8?, {0x35d317fc4fd8?, 0x0?, 0x35d31803d2c0?})
+	C:/Program Files/Go/src/syscall/dll_windows.go:99 +0x1e
+syscall.writeFile(0x348, {0x35d3185c8000?, 0x18380, 0x31?}, 0x0?, 0x31?)
+	C:/Program Files/Go/src/syscall/zsyscall_windows.go:1180 +0xba
+syscall.WriteFile(...)
+	C:/Program Files/Go/src/syscall/syscall_windows.go:530
+internal/poll.(*FD).Write.func1(0x7ff61b2c4ea0?)
+	C:/Program Files/Go/src/internal/poll/fd_windows.go:860 +0x4a
+internal/poll.(*FD).execIO(0x35d317fd03c0, 0x77, 0x35d317fc51e0)
+	C:/Program Files/Go/src/internal/poll/fd_windows.go:304 +0x2c9
+internal/poll.(*FD).Write(0x35d317fd03c0, {0x35d3185c8000, 0x18380, 0x1e000})
+	C:/Program Files/Go/src/internal/poll/fd_windows.go:859 +0x2ba
+os.(*File).write(...)
+	C:/Program Files/Go/src/os/file_posix.go:47
+os.(*File).Write(0x35d317fda018, {0x35d3185c8000?, 0x18380, 0x35d31865467e?})
+	C:/Program Files/Go/src/os/file.go:215 +0x4e
+github.com/jilieryuyi/go-m/runtime.(*FileResourceRecoveryTaskConsumerCoordinationStoreV2).CompareAndSwap(0x35d317f00210, {0x7ff61a366948, 0x7ff61b340940}, 0x2c, {0x2d, 0x35d31835a000, 0x35d31835a210, {0x35d317f8e000, 0x1, 0x1}, ...})
+	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_store_v2_file.go:221 +0x762
+github.com/jilieryuyi/go-m/runtime.(*ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2).update(0x35d318b86160, {0x7ff61a366948, 0x7ff61b340940}, 0x35d317fc5ac0)
+	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_ownership_adapter_v2.go:62 +0x426
+github.com/jilieryuyi/go-m/runtime.(*ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2).CommitFencedOutbox(0x35d318b86160, {0x7ff61a366948, 0x7ff61b340940}, {{0x7ff61a342710, 0x1}, {0x7ff61a342568, 0x1}, {0x7ff61a10dd71, 0x4}, 0x2, ...}, ...)
+	D:/github/go-m/runtime/resource_scheduler_consumer_outbox_v2.go:87 +0x287
+github.com/jilieryuyi/go-m/runtime.TestOutboxClaimsAreExclusiveAcrossIndependentFileStoreInstances(0x35d317d92c00)
+	D:/github/go-m/runtime/resource_scheduler_consumer_outbox_file_concurrency_v2_test.go:37 +0x545
+testing.tRunner(0x35d317d92c00, 0x7ff61a336a08)
+	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
+created by testing.(*T).Run in goroutine 1
+	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
+
+goroutine 3776 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation.func5(0x35d3184eef00?)
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:159 +0x25
+created by github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation in goroutine 3764
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:158 +0x3de
+
+goroutine 3805 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation.func5(0x0?)
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:53 +0x25
+created by github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation in goroutine 3757
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:52 +0x3ba
+FAIL	github.com/jilieryuyi/go-m/runtime	303.405s
+ok  	github.com/jilieryuyi/go-m/semantic	14.537s
+?   	github.com/jilieryuyi/go-m/token	[no test files]
+ok  	github.com/jilieryuyi/go-m/tools/genunicode	7.499s
 FAIL
 
 ===== exit 1 =====
