@@ -950,3 +950,32 @@ go test ./runtime -run '^TestJoinOrderFrontierCapacityRandomGraphRegret$/^seed_0
 ```bash
 go vet ./...
 ```
+
+## 2026-12-30 — Remove repeated signature work from randomized Join frontier reference test
+
+- Rechecked remote `main` at user diagnostic upload commit `9ac11cf964c744048c5b098f2788ef6dc9b860f8` (parent `bb1920b4b4df59e533ca0d80bfda26e9739bf154`). The root contains exactly one `debug*.log`: `debug.log` (43,693 characters, blob `8edff741dd6897a1cc5be6a4c823c50342744332`); its complete contents were inspected.
+- User-run `go vet ./...`: PASS. User-run `TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover`: PASS (0.00s), validating the previous waiter-barrier correction.
+- User-run `go test ./... -timeout=300s`: FAIL. Runtime reports 145 `--- FAIL` records (including parent/subtest summaries, not 145 independent defects) and reaches the five-minute timeout in `TestRetainJoinOrderDPFrontierMatchesSortedReferenceRandomized`. The stack is in `sort.Slice` at `table_join_order_frontier_budget_test.go:573`, inside the test's sorted-reference comparator. This is distinct from the earlier production Join optimizer signature-workspace suspicion; the latest trace does not establish a production optimizer hang.
+- User-run isolated `TestJoinOrderFrontierCapacityRandomGraphRegret/seed_01`: the seed subtest itself PASS (2.24s), but the command exits FAIL because selecting only that child leaves the parent aggregation with one seed where it requires four. This was a test-selection error, not a seed_01 failure.
+- Source inspection identified avoidable repeated work in the randomized reference test: each `sort.Slice` comparison recomputed both candidates' full signatures, which sort invokes O(n log n) times. The test performs 300 iterations, six limits, and two reserve modes per iteration. Signature generation sorts/encodes statistical maps, so recalculating it inside the comparator amplified test cost dramatically.
+- Changed the reference test to compute one `frontierRankedStateForTest` (state plus signature) per candidate per randomized iteration, then sort copies of those precomputed records and reuse their signatures for deduplication and expected-map construction. Ordering, candidate generation, iteration count, limits, reserve modes, and assertions are unchanged. Test-only change; no production optimizer code changed and no assertion was weakened.
+- Commit: `26ea17d4e19865069f1ffc289fdb5fdf3b6f29a5` (`test(runtime): precompute join frontier reference signatures`).
+- Assistant validation: remote GitHub source/log/plan inspection and repository API update only. No local checkout/worktree status, Go tests, vet, build, gofmt, race, coverage, fuzz, or benchmark was executed. The available container Go 1.23.2 is below the module's Go 1.26 requirement; local branch cleanliness cannot be inspected.
+- No coverage or benchmark measurements. The change is expected to remove redundant test-only signature generation, but no measured speedup is claimed. Project coverage estimate remains 43–53% (central 48%, low confidence).
+- Next: validate the randomized sorted-reference test by itself. If it passes promptly, run the complete parent Join regret test (without selecting only seed_01), then triage unrelated List/Record/Table failures in focused clusters. Do not rerun the full suite until the randomized reference timeout and major independent clusters are resolved.
+
+**Next focused test command (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^TestRetainJoinOrderDPFrontierMatchesSortedReferenceRandomized$' -count=1 -v -timeout=60s
+```
+
+**Next Join regret test (planned, not executed; select the parent so all four seeds are included):**
+```bash
+go test ./runtime -run '^TestJoinOrderFrontierCapacityRandomGraphRegret$' -count=1 -v -timeout=120s
+```
+
+**Static check (planned, not executed by the assistant):**
+```bash
+go vet ./...
+```
