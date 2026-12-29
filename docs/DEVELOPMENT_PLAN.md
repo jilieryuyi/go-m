@@ -1,3 +1,27 @@
+#### Continuation session — List.Buffer peak-budget fixture corrected; Join statistics test isolated successfully (2026-12-29)
+
+- [x] Re-read the sole root-level diagnostic file, `debug.log` (35,602 bytes; blob `9da67de4578a953bc13e3eb4bc81bc2a2c681378`). Its log-only commit is `f848d4eb87edf99cdb72a214919f962e4c6c6505`, parent `d8d76abeeee4f79ccdd4ad37570bfad32cf0f908`.
+- [x] Confirmed the user's local checkout: `git checkout .` exit 0; `git pull` fast-forwarded to `d8d76abeeee4f79ccdd4ad37570bfad32cf0f908`; `git rev-parse HEAD` matched; branch status was `main...origin/main` with only `M debug.log`. Preserve that diagnostic file.
+- [x] User-run `go vet ./...` passed (exit 0).
+- [x] User-run `go test ./runtime -run '^TestJoinOrderStatisticsPerturbationRegret$' -count=1 -v -timeout=60s` passed in 20.266s (exit 0). This test is not independently a 60-second hang; the 300-second full-suite timeout is cumulative/order-dependent or caused by another interaction. The full-suite alarm named `TestFileFencedEffectStoreIndependentInstancesReloadBeforeMutation`, but the dump also contained three lazy record/list helper goroutines waiting on channels. The active test's full stack is not sufficient to establish its isolated root cause.
+- [x] User-run `go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=30s` failed (exit 1): expected byte-limit error was observed, but final `BytesConsumed()` was 0 rather than 24.
+- [x] Root cause of that assertion mismatch is the test's 47-byte peak budget, not evidence that List.Buffer skipped accounting. The standard-library callback temporarily reserves one 24-byte Value argument slot while List.Buffer allocates its first 24-byte output backing slot. The 48-byte simultaneous peak cannot fit in a 47-byte budget; callback cleanup then refunds the temporary 24-byte slot, leaving 0. Updated the test fixture to a 48-byte limit so the first backing slot can be allocated and the subsequent logical slot reservation fails; after temporary argument release, the expected retained output charge is 24 bytes.
+- [x] Test-only correction committed as `e0aaa8e69f654329c0187dba071c2197b828e616` (`runtime/stdlib_conversion_budget_test.go`).
+- [ ] Re-run the corrected List.Buffer evaluation budget test together with direct backing-growth coverage. Earlier user diagnostics had reported capacity 3 instead of the test's expected 4 for the three-item growth case, but that subtest was not included in the latest log; inspect the growth helper and verify on the corrected source before changing production logic or the assertion.
+- [ ] Continue the separate Group → Filter → Project → Distinct Close handoff investigation. The previous isolated regression reported leaf source Next=1/Close=2 during the failing Next stack, while the contract expects one Next-owned Close attempt and a later explicit retry. Do not suppress child Close calls broadly; isolate the exact duplicate owner.
+- [ ] Re-run the full Runtime suite only after the focused List.Buffer and Group Close cases are understood; separately isolate `TestFileFencedEffectStoreIndependentInstancesReloadBeforeMutation` and the three lazy record/list concurrency tests if the aggregate timeout repeats.
+- **Changes this round:** one test-fixture correction only; no production source changed. The 47→48 budget change accounts for temporary callback tuple peak usage.
+- **Validation provenance:** all Go/vet results above are user-run and read from `debug.log`; the 48-byte fixture correction has not yet been tested. This assistant did not run Go, gofmt, build, vet, race, coverage, or benchmarks. GitHub Actions ignored.
+- **Current main after test correction:** `e0aaa8e69f654329c0187dba071c2197b828e616`.
+- **Planned test command — corrected evaluation path and direct capacity/budget matrix:**
+  ```bash
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots)$' -count=1 -v -timeout=60s
+  ```
+- **Next test command:** run the focused List.Buffer matrix above on the latest pulled main, then save complete output and exact exit status in a new root `debug-*.log` along with `git rev-parse HEAD` and `git status --short --branch`. Keep the Group Close regression as a separate command.
+- **Per-response testing requirement:** every Go development reply must distinguish planned commands from commands actually executed. After every source/test modification, provide the exact next test command and keep this requirement documented here.
+
+---
+
 #### Continuation session — repeated diagnostic upload still omits the requested test run (2026-12-29)
 
 - [x] Re-read every root-level `debug*.log` on remote `main`. Exactly one exists: `debug.log` (376 bytes; blob `253af0d3aa8e8e65e5cdc3d01c241f9cd848f7eb`). Latest upload commit: `b140e5b4a0fb3d2bc77b519226247b27172dead7`, parent `9af81aaa00df8754ccea6695c00f4da638ac44c2`.
