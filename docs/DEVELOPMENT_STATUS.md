@@ -2203,3 +2203,16 @@ Production repair: runtime/stdlib_record.go now replaces a duplicate field thunk
 - No tester status tool is available in this session. Fresh clone/retest was attempted but failed because the environment cannot resolve `github.com`; no local checkout and no assistant-executed Go tests.
 - No code changes and no new validation evidence this round. Known lock ownership/release, Group Close, List.Buffer budget and broad Runtime issues remain open.
 - Planned focused-first reruns and full validation commands are recorded in the matching dated checkpoint in `docs/DEVELOPMENT_PLAN.md`. Keep test outcomes and plans distinct; give the next exact test command after each code change.
+
+
+## 2026-12-29 — lock ownership diagnosis checkpoint
+
+Remote `main`: `097af4429c7e0d427fea6d5a701260ba0c63dceb`. The only root `debug*.log` is unchanged `debug.log` (51,955 bytes, blob `5ca91ff70b50dc8c806a4e1ef581b287ae9ac746`). Its user-run evidence confirms the in-place lock metadata rewrite regression: `os.SameFile` returns true for the same file rewritten by `os.WriteFile`, and the old unlock deletes the changed lock. The separate rename/create replacement test passes but does not cover this case. Group/Distinct double Close and List.Buffer accounting/capacity failures also remain. The run-index writer timeout is observed in Windows `os.Rename`, but is not isolated.
+
+No source/test changes and no assistant-executed Go validation this round. No tester status tool is available. Shallow clone failed because the environment cannot resolve `github.com`; local worktree and local git status are unavailable. Do not claim local cleanliness or test success. Next work is a Windows-safe lock token ownership check with the in-place rewrite test as the first and only initial test. Planned (not executed):
+
+```bash
+go test ./runtime -run '^TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard$' -count=1 -v -timeout=45s
+```
+
+Only after that passes, run the adjacent replacement/concurrent-writer tests. Do not run `go test ./...` by default; follow focused-first. Overall project estimate unchanged; no milestone acceptance was demonstrated.
