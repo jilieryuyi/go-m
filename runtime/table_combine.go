@@ -327,8 +327,13 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (value Value, o
 				// the only ownership handle.
 				childClosed := false
 				var childCloseErr error
+				// A validating iterator may already have attempted child cleanup
+				// while returning EOF from Next. Capture that provenance before
+				// Close consumes its one-shot handoff; the Close below is then
+				// the one allowed retry for this demand.
+				closeAttemptedFromNext := hasTableIteratorCloseAttempted(it.current)
 				closeErr := closeTableIteratorOnce(&it.current, &childClosed, &childCloseErr)
-				if closeErr != nil && it.current != nil {
+				if closeErr != nil && it.current != nil && !closeAttemptedFromNext {
 					// EOF commits the input boundary. Make one bounded cleanup retry
 					// before returning control: this lets a child whose first Close
 					// failed transiently detach without requiring the caller to know

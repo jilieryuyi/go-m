@@ -2715,3 +2715,23 @@ Next focused command (planned, not executed): `go test ./runtime -run '^(TestRec
   ```
 - **Static check (planned, not executed):** `go vet ./...`.
 - Continue to triage the unrelated full-suite failure clusters independently. Whole-project estimate remains 43–53% (central 48%, low confidence); no milestone accepted.
+
+
+## 2026-12-30 — Table.Combine EOF retry provenance
+
+- Latest remote root contains one `debug*.log`: `debug.log` (56,802 bytes; blob `23e5ccb7c3eacc8bed1302bbd810b7d6f2144c8e`). The user's pull advanced from `deab2bc512b595c6290dfdf431e955fb8f6a326b` to `164fb48eae400e823ec4bc9f27f3b09634da2ad1`; upload commit `04106d76365e1522e5b4054fbd55a2d9a917794d` adds the log only. `git checkout .` updated zero paths but does not prove a clean local worktree; local worktree status is not observable here.
+- User-run `go vet ./...` passed. The focused Combine lifecycle selection and the full `^TestTableCombine` group each failed exactly two tests: `TestTableCombineEOFCleanupRetryDoesNotBecomeTerminalError` (a later explicit Close was unexpectedly already consumed) and `TestTableCombineIntermediateEOFCleanupRemainsRetryable` (Next advanced past the intermediate input and returned clean EOF instead of preserving the cleanup error). The remaining Combine tests in that group passed.
+- The full user `go test ./... -timeout=300s` failed after 248.312s with 138 top-level Runtime failure records across unrelated List/Record/Table budget, conversion, retry, Distinct/Expand/Group/Join, and Combine tests. These remain separate failure clusters and are not addressed by this change.
+- Root cause in the previous EOF retry patch: a Table iterator's validating wrapper may already attempt child Close while returning EOF from `Next`. Combine then made its own Close attempt and unconditionally made a second retry in the same call, consuming a cleanup attempt that belongs to the caller's next explicit Close. With a child configured for two failures, the third attempt ran prematurely and succeeded; with an intermediate input this incorrectly advanced to the next table.
+- Updated `tableCombineIterator.Next` to snapshot `hasTableIteratorCloseAttempted(it.current)` before calling `closeTableIteratorOnce`. If Next already attempted cleanup, the Close below is the one allowed retry for this demand and Combine does not issue another. For children with no Next-owned close attempt, the bounded additional retry remains available. Existing lifecycle tests cover both cases; no test expectations were weakened.
+- Assistant did not execute Go tests, vet, gofmt, race, coverage, fuzz, or benchmarks. Available Go is 1.23.2 while `go.mod` requires Go 1.26; a local compatible checkout is unavailable. User-reported results above are distinct from assistant-run validation.
+- **Next focused tests (planned, not executed):**
+  ```bash
+  go test ./runtime -run '^(TestTableCombineEOFRetriesRetryableChildCloseBeforeTerminalizing|TestTableCombineEOFCleanupRetryDoesNotBecomeTerminalError|TestTableCombineIntermediateEOFCleanupRemainsRetryable|TestTableCombineClosedNextPreservesPendingChildCleanupDiagnostic)$' -count=1 -v -timeout=60s
+  ```
+- **Adjacent Combine regression group (planned, not executed):**
+  ```bash
+  go test ./runtime -run '^TestTableCombine' -count=1 -v -timeout=120s
+  ```
+- **Static check (planned, not executed):** `go vet ./...`.
+- Continue independent triage of the full-suite failures. Whole-project estimate remains 43–53% (central 48%, low confidence).
