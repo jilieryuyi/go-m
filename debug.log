@@ -6,10 +6,24 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   ac43037b6..31bb7a6fe  main       -> origin/main
-Updating ac43037b6..31bb7a6fe
+   e44ee4c13..53fd7390d  main       -> origin/main
+Updating e44ee4c13..53fd7390d
 Fast-forward
- docs/DEVELOPMENT_PLAN.md | 19 +++++++++++++++++++
- 1 file changed, 19 insertions(+)
+ docs/DEVELOPMENT_PLAN.md | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
 
-===== exit 1 =====
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestJoinOptimizerMixedEvidencePlanDeterministic$/relations_09/dense$' -count=1 -v -timeout=120s =====
+=== RUN   TestJoinOptimizerMixedEvidencePlanDeterministic
+=== RUN   TestJoinOptimizerMixedEvidencePlanDeterministic/relations_09/dense
+--- PASS: TestJoinOptimizerMixedEvidencePlanDeterministic (3.07s)
+    --- PASS: TestJoinOptimizerMixedEvidencePlanDeterministic/relations_09/dense (3.07s)
+PASS
+ok  	github.com/jilieryuyi/go-m/runtime	7.500s
+
+===== exit 0 =====
