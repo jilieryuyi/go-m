@@ -6,13 +6,13 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   a04c34900..d69947d89  main       -> origin/main
-Updating a04c34900..d69947d89
+   b14d60a7f..773b2a0a6  main       -> origin/main
+Updating b14d60a7f..773b2a0a6
 Fast-forward
- docs/DEVELOPMENT_PLAN.md   | 29 +++++++++++++++++++++++++++++
+ docs/DEVELOPMENT_PLAN.md   | 27 +++++++++++++++++++++++++++
  docs/DEVELOPMENT_STATUS.md |  7 +++++++
  docs/PROJECT_PROGRESS.md   |  5 +++++
- 3 files changed, 41 insertions(+)
+ 3 files changed, 39 insertions(+)
 
 ===== exit 0 =====
 
@@ -48,13 +48,13 @@ Fast-forward
 === RUN   TestListBufferAndNonNullCountRespectCancellation
 === RUN   TestListBufferAndNonNullCountRespectCancellation/List.Buffer({1,_2,_3})
 === RUN   TestListBufferAndNonNullCountRespectCancellation/List.NonNullCount({1,_null,_3})
---- PASS: TestListBufferAndNonNullCountRespectCancellation (0.01s)
-    --- PASS: TestListBufferAndNonNullCountRespectCancellation/List.Buffer({1,_2,_3}) (0.00s)
-    --- PASS: TestListBufferAndNonNullCountRespectCancellation/List.NonNullCount({1,_null,_3}) (0.00s)
+--- PASS: TestListBufferAndNonNullCountRespectCancellation (0.03s)
+    --- PASS: TestListBufferAndNonNullCountRespectCancellation/List.Buffer({1,_2,_3}) (0.01s)
+    --- PASS: TestListBufferAndNonNullCountRespectCancellation/List.NonNullCount({1,_null,_3}) (0.01s)
 === RUN   TestListBufferKeepsNestedTableLazyUntilTableBuffer
 --- PASS: TestListBufferKeepsNestedTableLazyUntilTableBuffer (0.00s)
 PASS
-ok  	github.com/jilieryuyi/go-m/runtime	0.137s
+ok  	github.com/jilieryuyi/go-m/runtime	0.168s
 
 ===== exit 0 =====
 
