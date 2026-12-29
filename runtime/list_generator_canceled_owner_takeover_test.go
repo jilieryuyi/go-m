@@ -95,7 +95,7 @@ func TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover(t *testing.T) {
 					registered++
 				}
 			}
-			if registered >= waiters-1 {
+			if registered == waiters {
 				return true
 			}
 			if time.Now().After(deadline) {
