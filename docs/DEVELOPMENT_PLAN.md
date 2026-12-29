@@ -371,3 +371,31 @@ go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s
 ```bash
 go vet ./...
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (fifth consecutive log omits Record.Combine)
+
+- [x] Root scan found only `debug.log` matching `debug*.log`. Read the complete current blob `a65ec42319b8522e6a1db055bc63192f4e84499a` (3,493 bytes) and upload commit `c4675603ae43b98f4b1f4b05bc2f7d8be5a14614`; its diff changes only the log.
+- [x] User pull succeeded from `dfa79137f` to `fa226d4b7` (exit 0).
+- [x] The log's focused List.Buffer command passed again (exit 0; runtime 0.162s).
+- [x] `go vet ./...` passed again (exit 0, no diagnostics).
+- [x] Bare `go vet` again exited 1 with `no Go files in D:\\github\\go-m`; continue to use `go vet ./...`.
+- [ ] The log again contains no `TestRecordCombine` command, output, or exit status. This is the fifth consecutive uploaded log missing the requested focused test. No conclusion about Record.Combine test status can be made.
+- **Validation provenance:** these are user-provided log results. Assistant did not run local Go tests, vet, build, gofmt, race, coverage, fuzz, or benchmarks.
+- **Code changes:** none; no demonstrated failing test or source defect to fix. No performance claim.
+- **Remote HEAD before this documentation checkpoint:** log upload `c4675603ae43b98f4b1f4b05bc2f7d8be5a14614`.
+- **Workflow:** Go run `52597600860` pending; combined statuses empty. Not a pass.
+- **Whole-project progress:** remains 43–53% (central 48%, low confidence); repeating the same List.Buffer subset does not add feature-completion evidence.
+- **Next action:** after pulling latest `main`, run the exact Record.Combine test command below and capture its complete output and exit status. Do not substitute List.Buffer tests.
+
+**Next focused test (planned, not executed by the assistant):**
+
+```bash
+go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s
+```
+
+**Next static check (planned):**
+
+```bash
+go vet ./...
+```
