@@ -190,7 +190,7 @@ func transferTableIteratorCallbackReservations(reservations []*retainedByteReser
 // Tokens are grouped by their current owner so each same-owner set is moved
 // atomically, including Join state and parent-held published child rows.
 func transferTableIteratorRetainedReservations(iterator TableRowIterator, context *EvaluationContext, additional ...*retainedByteReservation) error {
-	if iterator == nil || context == nil {
+	if context == nil {
 		return nil
 	}
 	var tokens []*retainedByteReservation
