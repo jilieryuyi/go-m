@@ -21290,3 +21290,23 @@ P10-3888 one-shot reporting refinement:
   5. `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=30s`.
   6. After focused outcomes, rerun `go test ./... -timeout=300s`.
 - **Per-response testing requirement:** report user-run tests separately from assistant-executed validation and planned commands. After every source/test edit, provide the exact next test command and retain this requirement in this plan.
+
+
+## 2026-12-29 — latest focused debug.log and cleanup handoff trace
+
+- [x] Rechecked remote `main`: HEAD `25f41f77b61260ab31baa41d0628aa5d18956de6`, parent `08601dbebfdf6d62609137015dcb128027db26ee`. Latest commit message is `debug test`; its diff updates only root `debug.log`. Root log blob is `9809371f7be8cc70d32419608e26caf29fd69a34` (3,948 bytes). The log records `git checkout .` with zero paths updated and `git pull` fast-forwarding from `4626f49aa` to `08601dbeb`; it does not record a post-pull `git status`. Do not infer local worktree cleanliness.
+- [x] User-run focused `go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots)$' -count=1 -v -timeout=60s`: FAIL. `TestListBufferChargesOutputStorage` reports 0 consumed bytes vs 24 expected. `TestListBufferBudgetsBackingGrowthAndLogicalSlots/multiple_backing_growth_steps` reports capacity 3 vs 4; the other four subtests pass.
+- [x] User-run `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=30s`: FAIL. The source saw Next=1 and Close=2 immediately after the first failing Next; the assertion requires exactly one Close attempt.
+- [x] User-run `go test ./runtime -run '^(TestLazyRecordConcurrentFieldAccessSharesEvaluation|TestLazyListConcurrentItemAccessSharesEvaluation|TestNestedRecordListConcurrentAccessSharesSingleEvaluation)$' -count=1 -v -timeout=60s`: PASS; all three concurrency tests passed.
+- [x] No full-suite test or `go vet` command appears in this latest log. Do not carry forward results from earlier logs as results of this run.
+- [x] Static source trace: `listBufferValue` calls `growBudgetedValueSlice`, then separately charges one logical `Value` slot before append. The helper definition is still not located, so the 0-byte and capacity-3 observations are not yet explained. Do not alter budget expectations or growth policy without locating the helper and its reservation/refund contract.
+- [x] Static source trace of the Group/Filter/Project/Distinct failure: `filterThenProjectDistinctTableIterator.fail` checks descendant Close-attempt provenance, sets `closeCallFromNext`, and calls its own `Close`; its `Close` attempts to preserve LocalGroup's Next-owned handoff. The test's actual 2 source Close calls show that the suppression/handoff is not effective across this exact wrapper chain. This narrows the next trace to `hasTableIteratorCloseAttempted`, `hasLocalGroupNextCloseHandoff`, `localGroupFromDeferredPipelineIterator`, and the validating/deferred adapters between fused iterator and LocalGroup. It does not yet prove which helper or owner loses the marker.
+- **Changes this round:** documentation only. No production/test source edits. No assistant-executed Go tests, build, vet, race, coverage, or benchmarks; no local checkout is exposed in this session. All test results above are user-run evidence from `debug.log`. Preserve the diagnostic log and all user worktree files.
+- **Next investigation:** first trace the full adapter chain and handoff helper behavior for the Group test, then inspect the exact `growBudgetedValueSlice` definition and byte reservation ownership. Make the smallest production fix plus a focused regression test only after the violated ownership invariant is established.
+- **Planned next test commands (not executed here):**
+  ```bash
+  go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=30s
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots)$' -count=1 -v -timeout=60s
+  go test ./runtime -run '^(TestLazyRecordConcurrentFieldAccessSharesEvaluation|TestLazyListConcurrentItemAccessSharesEvaluation|TestNestedRecordListConcurrentAccessSharesSingleEvaluation)$' -count=1 -v -timeout=60s
+  ```
+- **Per-response testing requirement:** every Go development reply must distinguish planned commands from commands actually executed. After every source/test modification, provide the exact next test command and retain this requirement in this document.
