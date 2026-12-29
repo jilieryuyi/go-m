@@ -922,3 +922,31 @@ go test ./runtime -run '^TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeo
 ```bash
 go vet ./...
 ```
+
+## 2026-12-30 — Correct distinct generator waiter registration barriers
+
+- Read the complete latest root diagnostic `debug.log` (41,784 bytes, blob `e64d8d5dbb0596872e5dcd7475f07609bd9e3720`). It is the only root-level `debug*.log` file on `main`.
+- User-run `go vet ./...`: PASS (exit 0).
+- User-run full `go test ./... -timeout=300s`: FAIL. Runtime reports 112 `--- FAIL` records (111 distinct reported names, including nested subtests/parent summaries) and then times out at 300 seconds in `TestJoinOrderFrontierCapacityRandomGraphRegret/seed_01`. The stack is in `joinOrderSignatureWorkspace.signature` (`table_join_plan.go:1076`) called from `optimizeInnerJoinOrderWithFrontierPolicyAndBudget` (`table_join_plan.go:5195`). This is a separate Join optimizer complexity/performance investigation; do not increase timeout or conflate it with list-generator correctness.
+- User then ran the focused `TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover`; it failed at the second registration barrier. The previous edit made the shared helper require all 20 registrations on both invocations. That is impossible on the second invocation because one of the 20 waiters becomes the third producer; only the other 19 can register as waiters.
+- Corrected the helper to accept both a minimum registration count and an expected number of waiters. The first barrier now requires all 20 waiters to register once before canceling producer two. The second barrier requires 19 non-owner waiters to register a second time behind producer three. This keeps the test's concurrency guarantee while making the two distinct roles explicit; no production code changed and no assertion was weakened.
+- Commit: `e49105489a9600dec3837635b6f74ad322912338` (`test(runtime): distinguish generator waiter barrier counts`).
+- Assistant validation: remote GitHub source/log/plan inspection and repository API write only. No local checkout, Go tests, vet, build, gofmt, race, coverage, fuzz, or benchmark was executed. Local HEAD/worktree cleanliness cannot be inspected.
+- No new coverage or performance measurements. Whole-project coverage estimate remains 43–53% (central 48%, low confidence).
+- Next: validate the focused generator regression after pulling. If it passes, resume the focused List.Range/List.Split set. Separately isolate `TestJoinOrderFrontierCapacityRandomGraphRegret` with a narrowly selected test and bounded timeout/profile before changing optimizer production code. The numerous List/Record/Table failures in the full log should be grouped by shared budget/lifecycle mechanism and triaged incrementally.
+
+**Next focused test command (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover$' -count=1 -v -timeout=60s
+```
+
+**Next Join optimizer diagnostic command (planned, not executed; only after the focused generator test):**
+```bash
+go test ./runtime -run '^TestJoinOrderFrontierCapacityRandomGraphRegret$/^seed_01$' -count=1 -v -timeout=90s
+```
+
+**Static check (planned; latest user log reports PASS):**
+```bash
+go vet ./...
+```
