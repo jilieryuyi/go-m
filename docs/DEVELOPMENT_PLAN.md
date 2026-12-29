@@ -21489,3 +21489,25 @@ P10-3888 one-shot reporting refinement:
   go vet ./...
   ```
 - **Per-response testing requirement:** distinguish user-log results from assistant-executed results and planned commands. After every source/test modification, give the exact next test command. Keep both the next-test-command and planned-tests requirements in this document.
+
+
+## 2026-12-29 — tester batch f122536f unavailable; no new test evidence
+
+- [x] User reported tester batch `f122536f-bb01-436d-83f4-ade3d7d60c61` did not return within its 20-minute overall deadline. Treat every result from that batch as UNKNOWN; do not infer pass/fail or assume it is still running.
+- [x] Rechecked remote `main`: HEAD remains `c46d6decb0b5c5382cbe38af3ba78b01ab633116` (`docs: record latest runtime debug findings`); no new test-result commit was present.
+- [x] Re-listed the repository root. The only `debug*.log` is `debug.log`, blob `5ca91ff70b50dc8c806a4e1ef581b287ae9ac746`, 51,955 bytes. It is byte-for-byte the same blob inspected in the previous review; it contains only the earlier focused failures and race/full-suite timeouts, with no evidence for the reported tester batch.
+- [x] Checked available tools for a tester/task-status interface; none is exposed in this session. Do not claim to have inspected task `f122536f-bb01-436d-83f4-ade3d7d60c61` directly.
+- [x] Attempted a fresh shallow clone of `https://github.com/jilieryuyi/go-m.git` into `/mnt/data/go-m` to independently rerun tests. The environment could not resolve `github.com`; no checkout was created. Confirmed `/mnt/data/go-m` is absent. Therefore no assistant-executed Go test, vet, race, formatting, coverage or benchmark result exists for this round.
+- [ ] No source/test code changed. No new test result is accepted. The known issues remain unresolved pending fresh, trustworthy evidence: Windows file-lock release/ownership (including in-place rewrite), Group/Filter/Project/Distinct double Close, List.Buffer byte/capacity accounting, and the broad Runtime suite failures/timeouts documented above.
+- **Next action:** when tester is available, first query/retrieve the exact task result for `f122536f-bb01-436d-83f4-ade3d7d60c61`; if unavailable, rerun the isolated tests below on the current `main` checkout. Do not launch another 20-minute whole-suite batch before the focused lock tests establish the lock path is safe.
+- **Planned test commands (not executed in this session):**
+  ```bash
+  go test ./runtime -run '^(TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard|TestIncrementalExecutionFileStoreUnlockPreservesReplacementLock)$' -count=1 -v -timeout=45s
+  go test ./runtime -run '^TestFileTaskResultRunIndexConcurrentWritersRemainConsistent$' -count=1 -v -timeout=90s
+  go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=60s
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots)$' -count=1 -v -timeout=60s
+  go test ./... -timeout=300s
+  go test -race ./... -timeout=300s
+  go vet ./...
+  ```
+- **Per-response testing requirement:** explicitly separate unknown tester batches, user-supplied logs, assistant-executed tests, and planned commands. After every source/test modification, provide the exact next test command. Preserve diagnostic logs.
