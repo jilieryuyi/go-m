@@ -1,3 +1,17 @@
+## 2026-12-30 — Distinct integration fixture syntax correction
+
+The latest user root `debug.log` (51,955 bytes) reports `go vet ./...` passing and all six focused Record.FromTable tests passing (0.482s). The full `go test ./... -timeout=300s` still fails in Runtime after 221.473s, with 135 top-level failing test records across multiple subsystems; no single shared cause is assumed.
+
+Isolated `TestStandardLibraryDistinctCompositeEquationCriteriaIgnoresOtherColumns`: its first two nested record literals opened with `[` but were closed with `}`, causing the parser's expected-`]` diagnostics. Corrected those two malformed delimiters in the test's M source fixture; the third record was already correctly closed. No parser or runtime production code changed. The focused integration test has not yet been executed after the correction.
+
+Assistant Go validation remains unavailable because the container Go version is 1.23.2 and `go.mod` requires Go 1.26. No assistant test, vet, gofmt, race, coverage, fuzz, or benchmark result is claimed. Planned next test:
+
+```bash
+go test ./runtime -run '^TestStandardLibraryDistinctCompositeEquationCriteriaIgnoresOtherColumns$' -count=1 -v -timeout=60s
+```
+
+If it passes, broaden to `go test ./runtime -run '^TestStandardLibraryDistinct' -count=1 -v -timeout=120s`. Overall project estimate remains 43–53% (central 48%, low confidence).
+
 ## 2026-12-30 — Record.FromTable fast-path validation coverage
 
 The latest user root `debug.log` reports `go vet ./...` passing, all five focused Record.FromTable tests passing (0.145s), and the full `go test ./... -timeout=300s` failing in Runtime after 218.259s with failures spread across independent List, Table, Distinct, Expand, Group, Join, and iterator-lifecycle areas. The fast-path budget behavior is now user-validated, but no full-suite acceptance is claimed.

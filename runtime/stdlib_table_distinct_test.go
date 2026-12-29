@@ -262,7 +262,7 @@ func TestStandardLibraryDistinctNestedRecordListKeys(t *testing.T) {
 
 func TestStandardLibraryDistinctCompositeEquationCriteriaIgnoresOtherColumns(t *testing.T) {
 	source := `Table.Distinct(Table.FromColumns({
-		{[meta = [label = "alpha"], items = {1, 2}}, [meta = [label = "alpha"], items = {1, 2}}, [meta = [label = "alpha"], items = {1, 3}]},
+		{[meta = [label = "alpha"], items = {1, 2}], [meta = [label = "alpha"], items = {1, 2}], [meta = [label = "alpha"], items = {1, 3}]},
 		{"first", "duplicate", "different"}
 	}, {"key", "label"}), {"key"})`
 	value := evalWithStandardLibrary(t, source)

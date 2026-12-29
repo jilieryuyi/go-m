@@ -590,3 +590,18 @@ go vet ./...
 
 - Next work after this focused group: broaden only to the cohesive Record conversion tests, then select a separate high-confidence root cause from the remaining Runtime failures. Do not rerun the full suite mechanically.
 - Overall project estimate remains 43–53% (central 48%, low confidence); this test-coverage improvement is not a milestone.
+
+## 2026-12-30 — Fix malformed nested-record fixture in Distinct integration test
+
+- Rechecked remote `main`: user log-upload commit `871633d3aac4a0fd19b9c4539cf834c72a966584`, parent `57b1a48032c2fee60edba7cb06ebc4e3633dafd8`. The only root `debug*.log` is `debug.log` (51,955 bytes; blob `e027c7417727ca3a34dbde95b4ecdaed91caa31c`).
+- User-run `go vet ./...` passed. The six focused Record.FromTable tests passed (0.482s), including the new declared-type regression. The full `go test ./... -timeout=300s` still failed in Runtime after 221.473s and reported 135 top-level failing test records across several independent areas.
+- Isolated the parser failure `TestStandardLibraryDistinctCompositeEquationCriteriaIgnoresOtherColumns`: the first two nested record literals used `}` to close a record opened with `[`. The correct record terminator is `]`; the third record already had the correct delimiter. This is a malformed integration-test source fixture, not a parser production defect. Corrected only the two delimiters; runtime/parser implementation is unchanged.
+- Assistant did not execute Go tests, vet, gofmt, race, coverage, fuzz, or benchmarks. Container Go 1.23.2 does not satisfy the module's Go 1.26 requirement. The corrected integration fixture remains unverified until the focused command runs.
+- **Next focused test (planned, not executed):**
+
+  ```bash
+  go test ./runtime -run '^TestStandardLibraryDistinctCompositeEquationCriteriaIgnoresOtherColumns$' -count=1 -v -timeout=60s
+  ```
+
+- If this passes, broaden to `go test ./runtime -run '^TestStandardLibraryDistinct' -count=1 -v -timeout=120s` to verify adjacent Distinct behavior. Keep the other full-suite failures separately triaged; do not infer a common cause.
+- Overall project estimate remains 43–53% (central 48%, low confidence).
