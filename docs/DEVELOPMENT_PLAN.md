@@ -1,3 +1,17 @@
+#### Continuation session — latest diagnostic upload contains no test evidence (2026-12-29)
+
+- [x] Re-read every root-level `debug*.log` candidate on remote `main`. Exactly one exists: `debug.log` (383 bytes; blob `aac52d1f700a6551412521c0841002c4acfb17b2`). The log-only commit is `021b3701888574ff6979dd565c1374893ad31c14`, parent `f35075adfab660f3af24b9fb4a819ce5a2ca2774`.
+- [x] The log records `git checkout .` with exit 0 and `git pull` output showing a fast-forward from `35bdf183f` to `f35075adf`. A trailing `exit 1` is present without the associated command or diagnostic. Do not attribute it to `git pull` or any Go command; the log contains no final local HEAD or worktree status.
+- [x] No test, vet, gofmt, build, race, coverage, or benchmark output is present. Therefore there is no new local validation evidence for the latest Distinct/Join close-diagnostic workstream.
+- [ ] Confirm local synchronization and worktree state with `git rev-parse HEAD` and `git status --short --branch`; preserve user-owned diagnostic files.
+- [ ] Run the focused Join → Filter → Project → Distinct retry/cleanup matrix below against the pulled source. Capture full stdout/stderr and the exact exit code in a newly named root `debug-*.log`.
+- **Changes:** documentation only in this checkpoint; no production or test source change is justified by the uploaded log.
+- **Validation:** log inspection only. No local Go checkout/toolchain is available to this assistant; no gofmt, build, test, vet, race, coverage, or benchmark was run here. CI ignored.
+- **Current remote main:** `021b3701888574ff6979dd565c1374893ad31c14` (log-only commit); source/documentation parent `f35075adfab660f3af24b9fb4a819ce5a2ca2774`.
+- **Planned test command:** `go test ./runtime -run '^(TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctRetriesTransientComparerFailure|TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs|TestJoinFilterProjectDistinctRepeatedEOFAndCloseAreStable|TestJoinFilterProjectDistinctNextAfterExplicitCloseIsStableEOF|TestJoinFilterProjectDistinctCloseBeforeFirstNextDoesNotOpenSource|TestJoinFilterProjectDistinctCachesExplicitCloseFailureForNextAndClose|TestStreamJoinOwnedOutputReservationIsReleasedByParent|TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure|TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner)$' -count=1 -v -timeout=120s`
+- **Next test command:** same command as above; no source change was made.
+- **Workflow requirement:** every development response includes a planned test command; after each source/test modification, provide the exact next test command.
+
 #### Continuation session — separate Distinct Close diagnostics from terminal Next errors (2026-12-29)
 
 - [x] Recorded the user's local result after pulling `9082cfe7d545493d84b6e6082b3ddf4d0e969ead`: the focused Join → Filter → Project → Distinct matrix failed in repeated-cancellation/context-handoff, comparer-retry, Close-refund, EOF-refund, and terminal Close-diagnostic cases. The two Fused Distinct budget-transfer retry subtests and several Close/idempotency cases passed.
