@@ -2044,3 +2044,18 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - Overall progress remains 43–53% (central 48%, low confidence); no capability milestone. Current workstream acceptance remains pending exact-HEAD test validation.
 - **Next test command:** `go test ./runtime -run '^(TestDistinctTerminalComparerPanicReleasesLatestBudgetOwner|TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner|TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure|TestJoinFilterProjectDistinctRetriesTransientComparerFailure|TestDistinctTransientComparerRetryTransfersFallbackBudget)$' -count=1 -v -timeout=120s`.
 - **Planned broader checks:** `go test ./runtime -count=1 -timeout=300s`, `go test ./... -count=1 -timeout=300s`, and `go vet ./...`; run separately and record each exit status. CI ignored.
+
+
+
+## 2026-12-29 — Distinct callback-budget ownership correction
+
+- Latest uploaded root `debug.log`: 149,350 bytes, log-only commit `836ccc3e4f94214393c292f7179d5edace254fc8`; tested source HEAD `f2531c032b01b35658d97a3dba8cea1a47ea7139`. Worktree status in log: `main...origin/main`, only `M debug.log`. Do not overwrite or commit the user's log.
+- `gofmt` exited 0; `go vet ./...` exited 0. Bare `go vet` exited 1 because the module root has no Go files and is not a module-wide check.
+- Focused Distinct batch exposed the same expectation error in four tests. Fused Filter predicate callback tuple reservations are scoped and refunded at callback return (`invokeTableIteratorCallbackWithEntryScoped`); comparer tuple charges are permanent (`reserveCallbackArgumentBytes`). Updated P10-985, P10-984, P10-987 and P10-797 expectations accordingly. This is a test-only correction; no production code changed.
+- Four test commits: `1f557b4de289da058f3dd58b88881938b2e2710b`, `4eb5f6028d0fd7115de0b7542a348df0cdd22de8`, `cd43d27e8cb6204f807109564c61ea378c927731`, `68060b40257d4022a56fce6e4a737ba9eecab3ac`.
+- Focused batch on pre-correction source failed in fused subcases of P10-985/P10-984/P10-987/P10-797; ordinary cases and other included retry cases passed. The expected overcount was exactly two scoped predicate tuple charges (384 bytes each); actual comparer charge was 768 bytes.
+- Runtime suite failed after 260.047s with 145 top-level failing test entries across List budget/retry, Record, Table conversions, embedded documents, Expand/Group cleanup, and Distinct/Join fusion. Module-wide suite also failed only in Runtime; ast, automation, lexer, parser, semantic and tools/genunicode passed. No assumption that all 145 failures share one cause.
+- The four corrected tests have not yet been run. Assistant did not execute local Go commands, gofmt, tests, vet, race, coverage, benchmarks, or CI. CI ignored.
+- Whole-project estimate remains 43–53% (central 48%, low confidence); no new milestone.
+- **Next test command:** `go test ./runtime -run '^(TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner|TestDistinctTerminalComparerPanicReleasesLatestBudgetOwner|TestDistinctTransientComparerRetryTransfersFallbackBudget|TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure|TestJoinFilterProjectDistinctRetriesTransientComparerFailure|TestDistinctTransientComparerRetryPrecedesSourceCloseFailure|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff)$' -count=1 -v -timeout=120s`.
+- **Planned broader checks after focused pass:** run the fused Distinct budget/cleanup matrix, `go test ./runtime -count=1 -timeout=300s`, `go test ./... -count=1 -timeout=300s`, and `go vet ./...` separately, recording each complete output and exit status.
