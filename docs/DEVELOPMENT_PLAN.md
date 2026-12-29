@@ -21399,3 +21399,27 @@ P10-3888 one-shot reporting refinement:
   go test ./... -timeout=300s
   ```
 - **Per-response testing requirement:** every continuation must distinguish user-run results from assistant-executed validation and planned commands. After every source/test modification, provide the exact next test command. Keep this requirement documented here.
+
+
+## 2026-12-29 — latest debug.log: Record.Combine overwrite fix; Join concurrency timeout isolated
+
+- [x] Latest remote state before this batch: main was 281ee02c73b605d4f689a50615126fde7fe19392 (parent 909d0ffe54d4005f9f276314a3d0a6a615c3ad7a), with root debug.log size 54,307 bytes, blob 40d94d8882cca9c1180bb99c160ad8c1b5d15c67. The log records git checkout . as a no-op and git pull fast-forward from 7c0496915 to 909d0ffe5; this brought in only the prior development-plan checkpoint. It does not record a post-test git status or current local HEAD. Preserve debug.log.
+- [x] User-run go vet ./...: PASS (exit 0).
+- [x] User-run go test ./... -timeout=300s: FAIL; 135 --- FAIL: records are present in the log. Runtime then timed out at 300.747s in TestFileJoinAdaptiveDecisionRepositoryConcurrentAppendCompactAndSnapshot. The timeout stack shows Snapshot blocked on repository.mu, with Append also waiting for that mutex while Compact is active in os.Lstat. This proves lock contention at timeout, but not yet a deadlock: Compact holds the repository mutex across filesystem work and the test's tight compaction loop may starve append/snapshot. Isolate this test and inspect lock hold time/progress before changing synchronization.
+- [x] User-run isolated TestOptimizeInnerJoinOrderIsInvariantToPredicateInputOrder: PASS in 20.743s (test body 20.05s). This is important: the optimizer test that timed out in the prior full-suite run is not independently stuck under a 120s timeout. Do not classify it as the current timeout cause.
+- [x] User-run focused Group regression: FAIL, source Next=1 Close=2 vs expected 1/1. Root validator diagnostic still shows skipChildCloseOnce=true, closeAttemptedFromNext=true, child fused iterator. Exact second source Close caller remains unproven.
+- [x] User-run List.Buffer pair: FAIL unchanged. TestListBufferChargesOutputStorage observes 0 bytes vs 24; geometric multi-growth case observes capacity 3 vs 4; the other four capacity subtests pass.
+- [x] User-run Record.Combine/merge tests: all three fail with Record.Combine duplicate field name for overlapping keys. The source comment on recordCombine already states right-biased behavior (last record wins, first position retained), and the existing tests assert it; combineRecordValues contradicted that contract by returning an error on the second occurrence. The separate mergeRecordValues already implements the intended lazy replacement/position algorithm.
+- [x] User-run Table.ToList budget tests: fail before reaching the expected byte-budget boundary because the fixture includes a numeric first column while the default combiner requires text (M value type mismatch). This is a fixture/contract mismatch candidate, not evidence that Table.ToList budget accounting itself is wrong. Verify the M default-combiner contract and adjust the fixture to valid text input only if the contract confirms; do not weaken budget assertions.
+- [x] User-run git reset --hard: FAIL exit 128, unable to unlink old debug.log: Invalid argument. User-run git clean: FAIL exit 128 because clean.requireForce is true and -f was not supplied. Do not retry destructive cleanup. The log does not provide a current final worktree status.
+- [x] Production fix committed: runtime/stdlib_record.go now applies right-biased field replacement in combineRecordValues, retaining first-seen field order and replacing the field thunk without forcing the superseded thunk. This aligns Record.Combine and & with the documented comment and existing regressions. No new dependency or public API change.
+- [x] Validation boundary: the fix was committed through the remote repository API; no local checkout exists here. The assistant did not run gofmt, compile, Go tests, race, coverage, vet, fuzz, or benchmarks. The passing vet and test outcomes above are user-run evidence from the pre-fix source. The fix is unverified until the exact next commands pass on the new HEAD. CI ignored.
+- Next work: (1) run the Record.Combine regression family on the fix commit; (2) isolate FileJoinAdaptiveDecisionRepository concurrent append/compact/snapshot and determine whether append progress is starved; (3) continue Group Close ownership trace; (4) locate List.Buffer growth helper and accounting rollback; (5) validate Table.ToList default combiner fixture semantics.
+- Planned next commands (not executed by this assistant):
+  go test ./runtime -run '^(TestRecordCombine.*|TestRecordMergeOperatorMatchesCombineOverwriteSemantics)$' -count=1 -v -timeout=60s
+  go test ./runtime -run '^TestFileJoinAdaptiveDecisionRepositoryConcurrentAppendCompactAndSnapshot$' -count=1 -v -timeout=120s
+  go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=60s
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots)$' -count=1 -v -timeout=60s
+  go test ./... -timeout=300s
+  go vet ./...
+- Per-response testing requirement: report user-run outcomes separately from assistant-executed validation and planned commands. After every source/test modification, provide the exact next test command and keep this requirement in the development plan.
