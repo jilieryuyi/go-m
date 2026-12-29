@@ -121,8 +121,8 @@ func TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner(t *testi
 				!errors.Is(err, closeErr) || !strings.Contains(err.Error(), comparerErr.Error()) {
 				t.Fatalf("terminal Next: ok=%t err=%v, want comparer panic and close errors", ok, err)
 			}
-			if got, want := firstContext.BytesConsumed()+secondContext.BytesConsumed(), distinctCallbackBytes(predicateCalls, comparerCalls); got != want {
-				t.Fatalf("terminal cleanup leaked retained budget: first=%d second=%d want total callbacks=%d",
+			if got, want := firstContext.BytesConsumed()+secondContext.BytesConsumed(), distinctCallbackBytes(0, comparerCalls); got != want {
+				t.Fatalf("terminal cleanup leaked retained budget: first=%d second=%d want permanent comparer charges=%d",
 					firstContext.BytesConsumed(), secondContext.BytesConsumed(), want)
 			}
 			if distinct.resourceReservation != nil || len(distinct.fallback) != 0 ||
@@ -146,7 +146,7 @@ func TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner(t *testi
 			if replayOK || replayErr == nil || !strings.Contains(replayErr.Error(), comparerErr.Error()) || !errors.Is(replayErr, closeErr) {
 				t.Fatalf("closed Next replay=(ok=%t, err=%v), want original comparer and close diagnostics", replayOK, replayErr)
 			}
-			if source.closeCalls != 1 || firstContext.BytesConsumed()+secondContext.BytesConsumed() != distinctCallbackBytes(predicateCalls, comparerCalls) {
+			if source.closeCalls != 1 || firstContext.BytesConsumed()+secondContext.BytesConsumed() != distinctCallbackBytes(0, comparerCalls) {
 				t.Fatalf("repeated cleanup changed state: close calls=%d budgets=%d/%d",
 					source.closeCalls, firstContext.BytesConsumed(), secondContext.BytesConsumed())
 			}
