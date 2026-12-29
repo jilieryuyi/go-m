@@ -474,3 +474,26 @@ go vet ./...
   ```bash
   go vet ./...
   ```
+## Continuation checkpoint — 2026-12-30 (malformed Record.FromTable regression test probe)
+
+- [x] Rechecked remote repository `jilieryuyi/go-m`, branch `main`. Starting HEAD: `be858f210556fa847c29f0db366012a8e8bb987f`; the only root file matching `debug*.log` is `debug.log` (42,878 bytes). The one commit after the previous development commit changes only this uploaded log; no intervening source changes were present.
+- [x] Read the complete user-provided log. User-run `go vet ./...` passed (exit 0). User-run `go test ./... -timeout=300s` failed (exit 1): `runtime` reported 116 top-level failing tests after 243.822s. The previously requested four focused Record.FromTable ownership/Close tests passed (exit 0; runtime 0.630s). These are user-provided results, not assistant-executed commands.
+- [x] Triaged `TestRecordFromTableReleasesUnpublishedReservationsOnMalformedRow`. The production normalization path checks every schema column and rejects a missing non-optional column. The regression test's independent public-iterator probe only called `Next` once, however; its first source row is valid, while the malformed row is second. It then incorrectly asserted that the first row should fail. The test therefore failed before reaching the malformed input and did not demonstrate a production defect.
+- [x] Corrected the probe to assert that the first valid row is returned, then call `Next` again and assert that the malformed second row is rejected. The conversion-level assertion and unpublished-reservation rollback check remain intact.
+- [ ] Assistant did not execute Go tests, vet, formatting, race, coverage, fuzz, or benchmarks. The available container Go version is 1.23.2 while `go.mod` requires Go 1.26; local repository cloning remains unavailable. Do not treat the source/test patch as validated until the focused command below is run.
+- **Other failures:** 115 other top-level Runtime failures remain in this log outside this single test assertion correction. They span multiple independent List/Record/Table budget, retry, cleanup, Distinct/Expand/Group, metadata, and platform-specific areas. Do not infer a common cause or claim they are fixed.
+- **Performance:** no benchmark run and no performance claim.
+- **Source changes:** test-only correction in `runtime/stdlib_record_test.go`; production behavior is unchanged.
+- **Next focused test (planned, not executed):**
+
+  ```bash
+  go test ./runtime -run '^TestRecordFromTableReleasesUnpublishedReservationsOnMalformedRow$' -count=1 -v -timeout=60s
+  ```
+
+- **Next static check (planned, not executed):**
+
+  ```bash
+  go vet ./...
+  ```
+
+- **Next work:** after this focused probe passes, continue triaging one cohesive failure cluster from the uploaded full-suite log, starting with the independent Record/Table conversion and budget failures. Preserve focused-first validation; do not rerun the full suite mechanically.

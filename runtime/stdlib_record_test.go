@@ -990,10 +990,14 @@ func TestRecordFromTableReleasesUnpublishedReservationsOnMalformedRow(t *testing
 	if !probeValidator.normalizeRows {
 		t.Fatalf("malformed-row validator skipped normalization; inner type=%T columns=%#v", probeValidator.inner, table.columns)
 	}
+	if _, firstMore, firstErr := probe.Next(NewEvaluationContext()); firstErr != nil || !firstMore {
+		_ = probe.Close()
+		t.Fatalf("first valid row: more=%v err=%v, want one row before malformed input", firstMore, firstErr)
+	}
 	_, probeMore, probeNextErr := probe.Next(NewEvaluationContext())
 	_ = probe.Close()
 	if probeNextErr == nil || probeMore {
-		t.Fatalf("malformed row crossed iterator validation: more=%v err=%v inner=%T columns=%#v", probeMore, probeNextErr, probeValidator.inner, table.columns)
+		t.Fatalf("malformed second row crossed iterator validation: more=%v err=%v inner=%T columns=%#v", probeMore, probeNextErr, probeValidator.inner, table.columns)
 	}
 
 	_, err = recordFromTable([]Value{TableValue(table)}, ctx)
