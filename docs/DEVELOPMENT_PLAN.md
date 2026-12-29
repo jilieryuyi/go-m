@@ -20667,3 +20667,16 @@ P10-3888 one-shot reporting refinement:
 - **Next action:** inspect the new event trace, then make a narrowly-scoped ownership fix only after the 384-byte token and allocation site are identified.
 - **Next test command:** `go test ./runtime -run '^TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs$' -count=1 -v -timeout=120s`
 - **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
+
+#### Continuation session — repair the reservation trace test compile failure (2026-12-29)
+
+- [x] Read the user's latest root-level `debug.log`. The repository root currently contains `debug.log` (no other `debug*.log` entries were listed). Its recorded pull advanced from `4d2fb0088` to `05cb78db3`.
+- [x] The log reports that both `go vet ./...` and the focused Join/Filter/Project/Distinct test failed at compile time: `reservationEventsMu` and `reservationEvents` were referenced but never declared. Consequently, this run produced no reservation lifecycle trace and did not re-execute the 384-byte accounting assertion.
+- [x] Located the omission in `TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs`: the event-snapshot reads had been added, but the observer callback, mutex, event slice, and cleanup restoration were missing after iterator construction.
+- [x] Added the missing test-scoped observer setup. It records operation, reservation/context identity, byte count, before/after balances, allocation callsite, and error; the observer is restored with `t.Cleanup`. Existing `sync` and `fmt` imports were already present.
+- [ ] Re-run the focused test and inspect every `reservation event` line before making any production accounting change. The reservation helper's bulk `transferRetainedReservations` path currently needs explicit scrutiny because it updates token owners as a batch and may not emit per-token observer notifications.
+- **Changes:** test-only observer initialization in `runtime/table_join_filter_project_distinct_retry_test.go`; no production accounting behavior changed.
+- **Validation:** the compile failure is user-reported from the uploaded root log. This environment has no local checkout/toolchain and did not run gofmt, build, test, vet, race, coverage, or benchmarks. The latest remote `main` was updated through the GitHub repository API; local branch/worktree state cannot be independently verified.
+- **Next action:** run the focused test below, verify it compiles, and use the captured reservation lifecycle to isolate the previous-context 384-byte balance before changing production code.
+- **Next test command:** `go test ./runtime -run '^TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs$' -count=1 -v -timeout=120s`
+- **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
