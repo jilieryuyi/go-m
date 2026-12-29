@@ -435,17 +435,34 @@ func TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure(t *test
 func TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs(t *testing.T) {
 	var cancelCurrent context.CancelFunc
 	idCalls, payloadCalls, predicateCalls := 0, 0, 0
+	type thunkBudgetObservation struct {
+		name    string
+		context *EvaluationContext
+		before  int64
+		after   int64
+	}
+	var thunkBudgetObservations []thunkBudgetObservation
 	row := lazyRecordValue([]LazyRecordField{
-		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+		{Name: "id", Thunk: NewThunk(func(ctx *EvaluationContext) (Value, error) {
+			before := ctx.BytesConsumed()
 			idCalls++
-			return NumberFromInt64(798), nil
+			value := NumberFromInt64(798)
+			thunkBudgetObservations = append(thunkBudgetObservations, thunkBudgetObservation{
+				name: "id", context: ctx, before: before, after: ctx.BytesConsumed(),
+			})
+			return value, nil
 		})},
-		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+		{Name: "payload", Thunk: NewThunk(func(ctx *EvaluationContext) (Value, error) {
+			before := ctx.BytesConsumed()
 			payloadCalls++
 			if payloadCalls <= 2 && cancelCurrent != nil {
 				cancelCurrent()
 			}
-			return TextValue("handoff"), nil
+			value := TextValue("handoff")
+			thunkBudgetObservations = append(thunkBudgetObservations, thunkBudgetObservation{
+				name: "payload", context: ctx, before: before, after: ctx.BytesConsumed(),
+			})
+			return value, nil
 		})},
 	})
 	source := &p8200JoinDistinctSource{rows: []Value{row}}
@@ -496,7 +513,13 @@ func TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs(t *testing.T) {
 		cancelCurrent = cancel
 		ctx := NewEvaluationContextWithContext(host)
 		contexts = append(contexts, ctx)
+		observationStart := len(thunkBudgetObservations)
 		_, ok, nextErr := iterator.Next(ctx)
+		for _, observation := range thunkBudgetObservations[observationStart:] {
+			t.Logf("handoff %d %s thunk budget: context=%p before=%d after=%d",
+				attempt, observation.name, observation.context, observation.before, observation.after)
+		}
+		t.Logf("handoff %d Next budget: context=%p bytes=%d", attempt, ctx, ctx.BytesConsumed())
 		cancelCurrent = nil
 		cancel()
 		if ok || !errors.Is(nextErr, context.Canceled) {
