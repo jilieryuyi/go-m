@@ -21556,3 +21556,24 @@ P10-3888 one-shot reporting refinement:
   go test ./runtime -run '^(TestIncrementalExecutionFileStoreUnlockPreservesReplacementLock|TestFileTaskResultRunIndexConcurrentWritersRemainConsistent)$' -count=1 -v -timeout=90s
   ```
   Do not rerun `go test ./...` by default. It was run by the user in this batch and produced a broad failure/timeout inventory; subsequent work should return to one focused defect at a time.
+
+
+## 2026-12-29 — latest user debug.log review: lock rewrite regression persists
+
+- Rechecked `main`: HEAD `d732076d59c0fc38163853a5acc6ea5701ecb4c3` (`debug test`), parent `4981cb964810f44d0ab97bd85ef26030107420d5`. The latest commit changes only the root diagnostic `debug.log`; it does not contain source or documentation changes.
+- Root `debug*.log` inventory: exactly one file, `debug.log`, 51,824 bytes, blob `fb611019d644cf08e8eb4fd672f9fca083a0899e`. The log was read in full.
+- User-run focused test `go test ./runtime -run '^TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard$' -count=1 -v -timeout=45s`: **FAIL**. In-place `os.WriteFile` changes the lock JSON/LockID while retaining the same file identity; the old owner's unlock removes the replacement lock. Failure is at `table_incremental_execution_file_store_test.go:567`.
+- User-run adjacent pair `go test ./runtime -run '^(TestIncrementalExecutionFileStoreUnlockPreservesReplacementLock|TestFileTaskResultRunIndexConcurrentWritersRemainConsistent)$' -count=1 -v -timeout=90s`: **PASS** (4.948s total). This covers rename/create replacement and concurrent run-index writers, not in-place metadata rewrite.
+- User-run `go vet ./...`: **PASS** (exit 0).
+- User-run `go test ./... -timeout=300s`: **FAIL** after 301.698s. The Runtime package accumulated numerous failures, including List.Buffer/output-budget behavior, TransformMany retry, Table/Record conversion and accounting, lazy-container/concurrency, Distinct/Expand/Group cleanup and the lock metadata ownership test. The timeout site is `TestWALRotationRecoveryV1RejectsCanceledContext`; the captured stack is in Windows `os.RemoveAll` / `RemoveDirectory` during test temp-directory cleanup, with lazy-container test goroutines still waiting. This does not prove that all failures share a cause or that the WAL test's own logic is the root cause.
+- User-run `go test -race ./... -timeout=300s`: **FAIL**. The race-enabled run reports the same broad budget/conversion/retry failure families and ends in a 300-second timeout during `TestFileTaskResultStoreConcurrentBeginHasOneOwner`, with Windows temp-directory cleanup blocked in `RemoveDirectory`. No race-detector data-race report appears in the captured log.
+- The current lock code still closes the acquisition descriptor before returning the unlock closure and validates release ownership only with `os.SameFile`. That predicate cannot distinguish an in-place metadata rewrite. The previously considered retained-descriptor approach remains unvalidated for Windows file sharing/rename/delete semantics; do not ship it by assumption.
+- No source/test code changed in this review. The assistant did not execute Go tests, vet, race, gofmt, coverage or benchmarks. A fresh shallow clone was retried and failed because this environment cannot resolve `github.com`; no local worktree or git status is available. All test outcomes above are from the user's uploaded log. Preserve `debug.log`.
+- No tester/task-status tool is exposed in this session. No new tester batch status is inferred.
+- **Next work:** obtain a Windows-capable local/tester checkout and validate a token-aware ownership protocol. Keep the in-place rewrite regression intact; it must pass without compromising rename/create replacement protection, concurrent acquisition, or Windows cleanup. Do not make an unverified lock source change through remote API-only editing.
+- **Planned focused command after a verified source fix (not executed):**
+  ```bash
+  go test ./runtime -run '^TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard$' -count=1 -v -timeout=45s
+  ```
+  If it passes, run the adjacent replacement/concurrent-writer pair next. Do not default to `go test ./...`; choose only the minimum test scope that validates the current change.
+- **Testing report discipline:** separate user-log results, assistant-executed results, and planned commands. After every source/test modification, provide the exact next test command. Preserve this focused-first rule and the requirement to record planned commands separately from executed tests.

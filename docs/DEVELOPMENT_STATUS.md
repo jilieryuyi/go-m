@@ -2231,3 +2231,12 @@ go test ./runtime -run '^TestIncrementalExecutionFileStoreLockMetadataAndOwnersh
 ```
 
 Only after that passes, run the adjacent replacement and concurrent-writer pair. Focused-first remains mandatory; no default full-suite rerun. Overall project estimate unchanged at 43–53% (central 48%, low confidence).
+
+
+## 2026-12-29 — latest diagnostic review
+
+- Latest main: `d732076d59c0fc38163853a5acc6ea5701ecb4c3`; root `debug.log`: 51,824 bytes (`fb611019d644cf08e8eb4fd672f9fca083a0899e`).
+- User log: lock metadata in-place rewrite ownership test FAIL; adjacent replacement-lock and concurrent-writer pair PASS; `go vet ./...` PASS.
+- User full and race suites both timed out after broad Runtime failures; full-suite timeout occurred during Windows temp-directory cleanup in `TestWALRotationRecoveryV1RejectsCanceledContext`, race-suite timeout during cleanup while `TestFileTaskResultStoreConcurrentBeginHasOneOwner` was running. No race-detector report.
+- No source changes and no assistant-executed Go validation. Local clone still unavailable because DNS cannot resolve `github.com`.
+- Next priority: Windows-validated token-aware lock ownership fix; do not ship an untested descriptor/rename design. Focused-first testing remains mandatory.
