@@ -10,6 +10,7 @@ import (
 	"unsafe"
 
 	"github.com/jilieryuyi/go-m/parser"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func TestStandardLibraryAdvancedRecordFunctions(t *testing.T) {
@@ -840,6 +841,18 @@ func TestRecordFromMaterializedTableReservesExactFieldCapacity(t *testing.T) {
 	// published. A later field-name reservation failure rolls it back.
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes consumed after rejected field name = %d, want 0", got)
+	}
+}
+
+func TestRecordFromTableFastPathValidatesDeclaredColumnType(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	row := mustRecord(t, RecordField{Name: "Value", Value: TextValue("not a number")})
+
+	_, err := NewTable([]TableColumn{{
+		Name: "Value", TypeName: "number", Type: &number,
+	}}, []Value{row})
+	if !errors.Is(err, ErrTypeMismatch) {
+		t.Fatalf("typed materialized table error = %v, want type mismatch", err)
 	}
 }
 

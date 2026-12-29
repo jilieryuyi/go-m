@@ -1,3 +1,17 @@
+## 2026-12-30 — Record.FromTable fast-path validation coverage
+
+The latest user root `debug.log` reports `go vet ./...` passing, all five focused Record.FromTable tests passing (0.145s), and the full `go test ./... -timeout=300s` failing in Runtime after 218.259s with failures spread across independent List, Table, Distinct, Expand, Group, Join, and iterator-lifecycle areas. The fast-path budget behavior is now user-validated, but no full-suite acceptance is claimed.
+
+Added `TestRecordFromTableFastPathValidatesDeclaredColumnType` to protect the schema-ordered eager-row reuse path against accidentally skipping declared-type validation. It constructs a materialized table with a number column containing text and requires `ErrTypeMismatch`. This is test-only; no production behavior or budget expectations were changed. The new test has not been run by the assistant or yet reported by the user.
+
+Assistant Go validation remains unavailable: container Go 1.23.2 is below the module's Go 1.26 requirement. No gofmt, race, coverage, fuzz, or benchmark result is claimed. Planned next test:
+
+```bash
+go test ./runtime -run '^(TestRecordFromTableFastPathValidatesDeclaredColumnType|TestRecordFromTableChargesRetainedFieldBeforeAppend|TestRecordFromMaterializedTableReservesExactFieldCapacity|TestRecordFromTableAcceptsExplicitNullValueInOptionalSchema|TestRecordFromTableReleasesUnpublishedReservationsOnDuplicateName|TestRecordFromTableReleasesUnpublishedReservationsOnMalformedRow)$' -count=1 -v -timeout=60s
+```
+
+Planned static check: `go vet ./...`. Overall project estimate remains 43–53% (central 48%, low confidence).
+
 ## 2026-12-30 — Record.FromTable adapter Close diagnostic propagation
 
 The latest root `debug.log` (43,858 bytes; sole `debug*.log`) confirms the previous Record.ToTable cleanup-state change passed its six-test focused selection (exit 0, 0.279s), and user-run `go vet ./...` passed (exit 0). The full `go test ./... -timeout=300s` still failed (exit 1): Runtime reported 118 top-level failing tests after 256.039s. The failures span unrelated subsystems and are not treated as one root cause.

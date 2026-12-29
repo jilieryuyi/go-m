@@ -567,3 +567,26 @@ go vet ./...
   ```
 
 - **Next work:** if the focused group passes, broaden to the cohesive Record conversion tests only. Keep the remaining full-suite failures separately triaged and do not mechanically rerun the entire suite.
+
+
+## 2026-12-30 — Record.FromTable fast-path validation and type-guard regression
+
+- Rechecked remote `main` at log-upload commit `6bd0ad1c4123314effa12996f0ddd52e410dcb5e`, parent `cde1aa7ffaf76c571c3b77aa30224703472d7fbb`. The only root `debug*.log` is `debug.log` (51,767 bytes; blob `5da5e5e87770fa3e9e0894f4aead26c0d58c99b7`). Its pull transcript fast-forwarded from `cfe3531b3` to `cde1aa7ff`; checkout reported zero updated paths and does not establish a clean worktree.
+- User-run `go vet ./...` passed. The five focused Record.FromTable tests requested after the prior change all passed (Runtime 0.145s), including the previously failing retained-field budget case and the exact materialized capacity case.
+- User-run `go test ./... -timeout=300s` still failed in Runtime after 218.259s. The log contains many independent failures across List budgeting/retry, Table conversion/schema/ownership, Distinct, Expand, Group, Join, and iterator cleanup. No common root cause is inferred. The parser nested-record criteria test also fails independently; no change was made to it in this batch.
+- Added a regression test ensuring a schema-ordered eager row on the materialized-table fast path is still rejected when a declared `number` column contains text. This guards the optimization's correctness contract; the existing exact-capacity test covers its allocation behavior. No production logic or budget assertions were changed.
+- Assistant did not run Go tests, vet, gofmt, race, coverage, fuzz, or benchmarks. Available container Go is 1.23.2 while `go.mod` requires Go 1.26; no compatible local checkout/toolchain is available. The new test is unverified until run by the user.
+- **Next focused test (planned, not executed):**
+
+  ```bash
+  go test ./runtime -run '^(TestRecordFromTableFastPathValidatesDeclaredColumnType|TestRecordFromTableChargesRetainedFieldBeforeAppend|TestRecordFromMaterializedTableReservesExactFieldCapacity|TestRecordFromTableAcceptsExplicitNullValueInOptionalSchema|TestRecordFromTableReleasesUnpublishedReservationsOnDuplicateName|TestRecordFromTableReleasesUnpublishedReservationsOnMalformedRow)$' -count=1 -v -timeout=60s
+  ```
+
+- **Next static check (planned, not executed):**
+
+  ```bash
+  go vet ./...
+  ```
+
+- Next work after this focused group: broaden only to the cohesive Record conversion tests, then select a separate high-confidence root cause from the remaining Runtime failures. Do not rerun the full suite mechanically.
+- Overall project estimate remains 43–53% (central 48%, low confidence); this test-coverage improvement is not a milestone.
