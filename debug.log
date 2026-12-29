@@ -6,21 +6,42 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   182eb2375..3d6194c24  main       -> origin/main
-Updating 182eb2375..3d6194c24
+   1e8d7efe3..a6c5cf668  main       -> origin/main
+Updating 1e8d7efe3..a6c5cf668
 Fast-forward
- docs/DEVELOPMENT_PLAN.md                 | 22146 +----------------------------
- runtime/stdlib_conversion_budget_test.go |    12 +-
- 2 files changed, 68 insertions(+), 22090 deletions(-)
+ docs/DEVELOPMENT_PLAN.md                 | 19 +++++++++++++++++++
+ runtime/stdlib_conversion_budget_test.go |  8 +++++---
+ 2 files changed, 24 insertions(+), 3 deletions(-)
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=60s =====
-=== RUN   TestListBufferChargesOutputStorage
-    stdlib_conversion_budget_test.go:41: bytes consumed = 0, want 24 (first backing allocation only); error=List.Buffer item 0: List.Buffer slice allocation: evaluation byte budget exceeded: limit 48, already consumed 0, requested 384; successful byte charges=[]
---- FAIL: TestListBufferChargesOutputStorage (0.01s)
-FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	4.037s
-FAIL
+===== C:\Program Files\Git\bin\bash.exe -c go vet =====
+no Go files in D:\github\go-m
 
 ===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=60s =====
+=== RUN   TestListBufferChargesOutputStorage
+--- PASS: TestListBufferChargesOutputStorage (0.01s)
+PASS
+ok  	github.com/jilieryuyi/go-m/runtime	3.856s
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestListBufferBudgetsBackingGrowthAndLogicalSlots$' -count=1 -v -timeout=60s =====
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/exact_one_item
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/reject_logical_slot_after_backing_allocation
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/replacement_backing_array
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/reject_logical_slot_after_third_backing_allocation
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/multiple_backing_growth_steps
+--- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots (0.00s)
+    --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/exact_one_item (0.00s)
+    --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/reject_logical_slot_after_backing_allocation (0.00s)
+    --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/replacement_backing_array (0.00s)
+    --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/reject_logical_slot_after_third_backing_allocation (0.00s)
+    --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/multiple_backing_growth_steps (0.00s)
+PASS
+ok  	github.com/jilieryuyi/go-m/runtime	0.163s
+
+===== exit 0 =====
