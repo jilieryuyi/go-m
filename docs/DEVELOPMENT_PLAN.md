@@ -229,3 +229,31 @@ go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s
 ```bash
 go vet ./...
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (Record.Combine result not captured)
+
+- [x] Rechecked remote root and all root-level `debug*.log`; the only match is `debug.log`, blob `8609728969bfcdb6d5d7d24e7adf069f1d0f9f0c` (465 bytes).
+- [x] Read the complete log and upload commit diff. Upload commit `ecdf5e9baf6715b0f5f65eb941e51ca1c9482598` changes only `debug.log`. The new log replaced the previous 3,493-byte log and removed its List.Buffer test and vet output.
+- [x] The log records `git checkout .` with `Updated 0 paths from the index` (not proof of a clean worktree), followed by a successful `git pull` fast-forward from `bb5809113` to `fee91eabd` (exit 0), then an unlabelled `exit 1`.
+- [ ] No `TestRecordCombine` command, output, or exit status appears. The unlabelled exit 1 cannot be attributed to Record.Combine or any Go command. The previous List.Buffer and `go vet ./...` passes are not rerun evidence for this upload.
+- [x] The Record.Combine implementation and focused tests remain the next validation target; no source-level failure has been demonstrated, so no production-code change is justified.
+- **Assistant-executed validation:** remote GitHub root, complete log/upload diff, recent commits, plan/rules, and workflow metadata only. No local Go test, vet, build, gofmt, race, coverage, fuzz, or benchmark was run.
+- **Code changes:** none. Documentation checkpoint only.
+- **Performance:** no benchmark or performance claim.
+- **Current remote HEAD before this documentation update:** log-upload commit `ecdf5e9baf6715b0f5f65eb941e51ca1c9482598`.
+- **Workflow:** Go workflow run `52595583837` is pending; combined commit statuses are empty. This is not a pass.
+- **Whole-project estimate:** retain 43–53% (central 48%, low confidence); the incomplete log provides no basis to revise it.
+- **Next action:** after pulling the current remote `main`, run the focused Record.Combine test and preserve the complete command header, full output, and exit status. If the command runner fails before test execution, capture that runner error separately.
+
+**Next focused test command (planned, not executed):**
+
+```bash
+go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s
+```
+
+**Next static-check command (planned, not executed):**
+
+```bash
+go vet ./...
+```
