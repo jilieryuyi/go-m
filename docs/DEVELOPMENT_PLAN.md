@@ -1,3 +1,29 @@
+#### Continuation session — reconcile latest uploaded diagnostics and isolate Runtime regressions (2026-12-29)
+
+- [x] Verified remote repository and branch: `jilieryuyi/go-m`, default/current branch `main`; current remote HEAD is `a42578b603f536eb4ddae94ff3a689f1b86b02c4` (`docs: update runtime status from latest log`). Its parent is `efa35f677b68118faeed09dcea048daf37a0cb65`; the latest source-bearing ancestor in the inspected commit chain is `600c6049cc8739573e3d2614283bfe7a29f5d079`. No local checkout, local branch status, uncommitted diff, or local Go execution is available to this assistant.
+- [x] Re-read the current root `debug.log` (46,363 bytes; blob `e9e0e25704ac73405e5fc6c5df68d940e959f8b5`). It records the user's local `git pull` fast-forwarding `main` from `400a96e41` to `600c6049c`; it does not establish the user's worktree status after that pull.
+- [x] User-run `go vet ./...` passed (exit 0).
+- [x] User-run `go test -timeout=60s` failed at repository root with `no Go files in D:\\github\\go-m` (exit 1); this invocation omitted `./...` and did not test packages.
+- [x] User-run `go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=30s` failed: final byte accounting was 0, expected 24.
+- [x] User-run `go test ./runtime -run '^TestListBufferBudgetsBackingGrowthAndLogicalSlots$' -count=1 -v -timeout=30s` failed only in `multiple backing growth steps`: observed capacity 3, expected 4; the other four subtests passed.
+- [x] User-run `go test ./... -timeout=300s` failed with numerous Runtime test failures and timed out at 300.258s. The active test at the alarm was `TestOptimizeInnerJoinOrderIsInvariantToPredicateInputOrder`, whose displayed elapsed time was 7s. Do not attribute the entire timeout to that test; it may be cumulative package time. Three lazy record/list concurrency test goroutines were also waiting on channels in the dump, which is not enough to establish their root cause.
+- [ ] Isolate the List.Buffer accounting and capacity tests; trace the allocation/budget ownership contract before changing production code or expected capacity.
+- [ ] Run `TestRecoverFileWALRotationV1RejectsCommittedIntentWithSourceManifest` alone with a short timeout. The earlier full-suite WAL timeout documented below came from a different diagnostic snapshot; the latest uploaded log instead times out during the Join-order permutation test. Keep these observations separate until reproduced.
+- [ ] Isolate `TestOptimizeInnerJoinOrderIsInvariantToPredicateInputOrder` with a 60-second timeout to measure its standalone duration and determine whether it is independently slow or only reached near the cumulative package timeout.
+- **Changes this round:** documentation reconciliation only; no production or test source changes. Do not treat remote static inspection as local reproduction.
+- **Validation provenance:** all Go/vet results above are user-run and read from the current `debug.log`. This assistant did not execute Go, gofmt, build, test, vet, race, coverage, or benchmarks. GitHub Actions ignored.
+- **Current remote main:** `a42578b603f536eb4ddae94ff3a689f1b86b02c4`.
+- **Planned next test commands (not executed here):**
+  ```bash
+  go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=30s
+  go test ./runtime -run '^TestListBufferBudgetsBackingGrowthAndLogicalSlots$' -count=1 -v -timeout=30s
+  go test ./runtime -run '^TestRecoverFileWALRotationV1RejectsCommittedIntentWithSourceManifest$' -count=1 -v -timeout=60s
+  go test ./runtime -run '^TestOptimizeInnerJoinOrderIsInvariantToPredicateInputOrder$' -count=1 -v -timeout=60s
+  ```
+- **Per-response testing requirement:** every Go development reply must distinguish planned commands from commands actually executed. After every source/test modification, provide the exact next test command and keep this requirement documented here.
+
+---
+
 #### Continuation session — List.Buffer fixture correction did not resolve failures; WAL recovery test isolated next (2026-12-29)
 
 - [x] Re-read the only root-level diagnostic file, `debug.log` (7,280 bytes; blob `f6463a99327a39ab4f5788740f2e0578b1a292c8`). The log-upload commit is `ca714c050ecd7e7e4646d6b735de13d9b657457a`; its parent is `b4ca3150bc9f6d1702defb84984d6da9c2fe792d`.
