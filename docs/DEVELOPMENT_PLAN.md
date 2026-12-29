@@ -22041,3 +22041,22 @@ P10-3888 one-shot reporting refinement:
   Capture complete output and exit status. If it passes promptly, continue isolating earlier long-running tests / goroutine leaks from the package run; if it stalls, profile the optimizer path with a focused reproduction before changing production code. Preserve all correctness/regret assertions.
 - **Next test command requirement:** every development reply must distinguish planned from executed commands; after any source/test edit, state the exact next focused test command in the reply and in this plan.
 - Whole-project estimate remains 43–53% (central 48%, low confidence); no milestone accepted and no estimate change.
+
+
+## 2026-12-30 — latest root debug.log: WAL reconciliation test is the aggregate timeout point; Join seed isolation clarified
+
+- Re-read the only root-level diagnostic file, `debug.log` (6,866 bytes; blob `e72dbd061cf1f34b5d1e078ba22c98b59c5d5f9f`) from remote `main`. The latest upload commit is `1b1a9bb5c515fe602013d44128f38b5e1cc9162b` (`debug test`); it changes only `debug.log`. The root listing contains exactly one `debug*.log`. Preserve this user-owned diagnostic file.
+- The uploaded transcript records `git checkout .` as `Updated 0 paths from the index`; this does not establish a clean worktree. `git pull` fast-forwarded the user's local `main` from `39b07e4cc` to documentation commit `8367f3e52` (16 lines added to `docs/DEVELOPMENT_PLAN.md`). It does not establish the user's later local HEAD or worktree state. This assistant has no local checkout and cannot report local status.
+- User-run `go vet ./...`: PASS (exit 0).
+- User-run `go test ./... -timeout=300s`: FAIL (exit 1). Runtime package reports `panic: test timed out after 5m0s`; the active test is `TestWALRotationReconciliationV1RejectsManifestDigestMismatch`. Its stack is in Windows `syscall.WriteFile` → `os.File.Write` → `saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1` at `runtime/resource_scheduler_consumer_coordination_wal_rotation_intent_v1.go:304`. The log reports Runtime package duration 322.294s. This is the aggregate suite's final active test, not yet proof that this test independently hangs or that the production write path is defective.
+- Static source/test trace: the failing test calls `prepareWALRotationReconciliationFixtureV1`, which publishes the initial intent through the real `os.CreateTemp`/temp-file `Write` path. Its injected `openDir` only stubs directory Sync; it does not replace temp creation or writing. The stack therefore identifies a concrete I/O boundary to isolate. No production fix is justified until the exact test is run alone and complete output/exit status are captured. Keep durability/rename behavior intact.
+- User-run focused `go test ./runtime -run '^TestJoinOrderFrontierCapacityRandomGraphRegret$/seed_02$' -count=1 -v -timeout=90s`: the `seed_02` subtest PASSed in 9.96s, but the parent test FAILed because only one seed was selected while its parent-level coverage assertion requires four seeds (`covered 1 seeds, want 4`). This is a test-selection artifact, not an optimizer failure. If needed, rerun the complete parent test without a subtest suffix.
+- The log contains no fresh coverage, race, or benchmark result. The prior broad assertion-failure clusters remain independent and unresolved. User-run results only; this assistant executed no Go/gofmt/build/test/vet/race/coverage/benchmark command. GitHub Actions ignored. No production or test source changed this round.
+- Next focused diagnostic commands (planned, not executed):
+  ```bash
+  go test ./runtime -run '^TestWALRotationReconciliationV1RejectsManifestDigestMismatch$' -count=1 -v -timeout=60s
+  go test ./runtime -run '^TestJoinOrderFrontierCapacityRandomGraphRegret$' -count=1 -v -timeout=90s
+  ```
+  Run the WAL test first. If it passes in isolation, investigate suite-order/resource interaction rather than altering WAL semantics; if it reproduces, capture the full stack and inspect temp-file I/O/cleanup and injected operations before editing. The Join command deliberately selects all four seeds so the parent-level invariant remains valid.
+- **Next test command requirement:** every development reply must distinguish planned commands from commands actually executed; after any source/test edit, state the exact next focused test command in the reply and in this plan.
+- Whole-project completion estimate remains 43–53% (central 48%, low confidence); no milestone accepted and no estimate change.
