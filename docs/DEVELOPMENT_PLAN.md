@@ -1,3 +1,19 @@
+#### Continuation session — add an intermediate callback context probe (2026-12-29)
+
+- [x] Recorded the user's latest Go 1.26 failure: `AfterGate` reports `HostContext().Err() == nil`, the host context is not the original canceled context, and the EvaluationContext pointer differs from the one captured by `Gate`.
+- [x] Confirmed the diagnostic is a context-identity failure, not merely an invocation-entry cancellation check: `Gate` still reports the Group completion deferral after calling cancel, and `checkInvocationContext(context)` returns nil inside that scope.
+- [x] Located and re-read the concrete `invokeMFunction` implementation in `runtime/stdlib_record.go`. It passes the supplied non-nil EvaluationContext directly to `Closure.invokeWithContextForCompletionBoundary` or `NativeFunction.Invoke`; it does not construct a replacement context.
+- [x] Re-read `Thunk.force`, `Evaluator.evaluateInvocationWithFunction`, `NativeFunction.invokeWithPresenceAndCompletionCheck`, and `EvaluationContext.HostContext`. Their inspected paths forward the same context pointer; `HostContext()` returns the stored host context unchanged.
+- [x] Added a test-only `BetweenGateAndAfterGate` native callback to the failing M expression. Its captured EvaluationContext and HostContext are included in the failure diagnostic, distinguishing a context change while evaluating the nested argument from a change at the outer `AfterGate` invocation boundary. This is a diagnostic probe, not a production fix.
+- [ ] Root cause remains unresolved pending the new probe output. Do not infer a fix until the intermediate callback establishes which adjacent boundary first changes the context.
+- **Changes:** `runtime/m_source_group_aggregation_cancel_retry_test.go` only; added one intermediate callback and expanded failure diagnostics. No production source changed.
+- **Validation:** no Go command was executed in this environment; no local checkout or Go 1.26 toolchain is available. The user-reported focused test still fails on the pre-probe version. The new diagnostic test is unverified until the user runs it.
+- **Next action:** run the focused test below and use the intermediate callback's host/context identity to choose the first mismatching boundary for targeted tracing and root-cause repair.
+- **Next test command:** `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s`
+- **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
+
+---
+
 #### Continuation session — narrow the Group context identity handoff (2026-12-29)
 
 - [x] Confirmed the user's successful synchronization result: `git pull` reported `Already up to date.`. Remote `main` currently points to `d7d7a974e39b1bbb27f14306ddf93b84e0df0c58`. The repository's default branch is `main`.
