@@ -1731,8 +1731,21 @@ func TestEmbeddedDocumentPreservesMetadataAndDeclaredType(t *testing.T) {
 		t.Fatalf("metadata Origin = %v, want host", origin)
 	}
 	declared, found := annotated.DeclaredType()
-	if !found || declared.String() != "[Answer = number, Label = text, ...]" {
-		t.Fatalf("declared type = %v, found=%v", declared, found)
+	declaredTypeMatches := found &&
+		declared.Kind == semantic.TypeRecord &&
+		declared.Open &&
+		len(declared.Fields) == 2
+	if declaredTypeMatches {
+		declaredTypeMatches =
+			declared.Fields[0].Name == "Answer" &&
+			declared.Fields[0].Type.Kind == semantic.TypePrimitive &&
+			declared.Fields[0].Type.Name == "number" &&
+			declared.Fields[1].Name == "Label" &&
+			declared.Fields[1].Type.Kind == semantic.TypePrimitive &&
+			declared.Fields[1].Type.Name == "text"
+	}
+	if !declaredTypeMatches {
+		t.Fatalf("declared type = %v, found=%v; want open record with Answer:number and Label:text", declared, found)
 	}
 
 	removed := evaluate(`Value.RemoveMetadata(Value.ReplaceMetadata(Value.ReplaceType(Source, type [Answer = number, Label = text, ...]), [Origin = "host"]))`)
