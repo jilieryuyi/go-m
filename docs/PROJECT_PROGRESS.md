@@ -5666,3 +5666,10 @@ The size-dependent budget tests now use `unsafe.Sizeof(Value{})`, and all select
 The latest `debug.log` records only a successful `git pull` (fast-forward to `994414889`) followed by an unlabelled exit 1. The log has no Go test/vet command or diagnostics, so it supplies no new validation evidence. The earlier List.Buffer focused PASS and `go vet ./...` PASS remain prior user-reported checkpoints, not results for the latest source pull. Current remote main is `c05ef4e9f5c238c28b36f427c933b025b57ba533`; the associated Go workflow is pending, not passed.
 
 No code change is justified without an attributable failure. Whole-project estimate remains 43–53% (central 48%, low confidence); this incomplete log does not support changing it. Next request is a fresh focused List.Buffer run on the pulled main, with command, complete output and exit status preserved separately.
+
+
+# 2026-12-30 — List.Buffer validation reconfirmed; Record.Combine next
+
+The latest user log confirms `go test ./runtime -run '^(TestStandardLibraryListBuffer|TestListBuffer)' -count=1 -v -timeout=60s` passes (exit 0; runtime package 0.202s), and `go vet ./...` passes (exit 0). Bare `go vet` fails only because the module root has no Go package. List.Buffer's focused budget, growth, retry, laziness, cancellation, and nested-table cases are validated on the pulled source revision; no full-suite/race/fuzz/coverage/benchmark result is implied.
+
+The next validation target is the existing Record.Combine right-biased/lazy merge implementation and its focused tests. Planned command: `go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s`. No assistant-local Go command was run. Whole-project estimate remains 43–53% (central 48%, low confidence).
