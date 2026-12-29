@@ -245,9 +245,9 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 		}
 		return Value{}, false, it.fail(err)
 	}
-	// Predicate/comparer callback tuples remain charged to the contexts
-	// that invoked them. Only Distinct's retained index and pending equality
-	// state follow the iterator when a later context resumes it.
+	// Predicate callback tuples are temporary working state and are refunded
+	// when each callback returns. Distinct's retained index and pending
+	// equality state remain owned by the iterator and follow later contexts.
 	started := time.Now()
 	defer func() {
 		if it.stats != nil {
@@ -447,7 +447,7 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 			keep = it.pendingKeep
 		}
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
-			result, entered, invokeErr := invokeTableIteratorCallbackWithEntry(it.predicates[i], it.pendingProjected, context, "Table.SelectRows projected predicate")
+			result, entered, invokeErr := invokeTableIteratorCallbackWithEntryScoped(it.predicates[i], it.pendingProjected, context, "Table.SelectRows projected predicate")
 			if entered && it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
 			}
@@ -1018,7 +1018,7 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 			keep = it.pendingKeep
 		}
 		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
-			result, entered, invokeErr := invokeTableIteratorCallbackWithEntry(it.predicates[i], it.pendingRow, context, "Table.SelectRows predicate")
+			result, entered, invokeErr := invokeTableIteratorCallbackWithEntryScoped(it.predicates[i], it.pendingRow, context, "Table.SelectRows predicate")
 			if entered && it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
 			}
