@@ -20723,3 +20723,17 @@ P10-3888 one-shot reporting refinement:
 - **Next action:** pull the source change and run the exact focused regression batch below.
 - **Next test command:** `go test ./runtime -run '^(TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs|TestJoinFilterProjectDistinctRepeatedEOFAndCloseAreStable|TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume|TestFilterProjectDistinctResumesAcrossRepeatedProjectionCancellation|TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure)$' -count=1 -v -timeout=120s`
 - **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
+
+
+#### Continuation session — align comparer retry budget test with scoped Filter tuples (2026-12-29)
+
+- [x] Read the latest root `debug.log` after the checkout pulled `647d3ac6038afcc6f0f6763b454b0ceadbe7dd36`. The 384-byte predicate argument reservation now has a matching `release` event (1038 → 654) before the first context handoff; the three-context-handoff regression passes and the old context no longer retains that temporary charge.
+- [x] Confirmed the repeated EOF/Close test, fused projection temporary-working-set test (both fusion orders), and repeated projection-cancellation test all pass.
+- [x] Isolated the only remaining failure to a stale accounting expectation in `TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure`: it expected four callback slots to remain on the original context. The two Filter predicate slots are now scoped and refunded; `invokeTableDistinctComparer` deliberately retains two two-Value comparer tuples on the original context after its transient comparer error/retry. The observed 1664 bytes equal the retained Distinct reservation plus those two comparer slots (not four slots).
+- [x] Updated the test to assert exactly two retained comparer slots and clarified the failure/success diagnostics. Updated reservation-visitor comments to describe Filter predicate tuples as scoped/refunded and Distinct comparer tuples as retained.
+- [ ] Run the full focused regression batch and confirm both fusion orders now pass without weakening callback retry/call-count assertions.
+- **Changes:** `runtime/table_pipeline_fusion_distinct_budget_retry_test.go` updates only the stale byte-accounting expectation; `runtime/table_iterator.go` clarifies ownership comments. No production accounting behavior changed in this follow-up.
+- **Validation:** user's log shows four tests passed and the comparer retry budget test failed solely at the old 4-slot expected balance (actual 1664 vs expected 2432) for both fusion orders. Source inspection confirms comparer calls reserve two argument slots and intentionally retain them; Filter callback tuples are now scoped. No local Go command, gofmt, build, vet, race, coverage, or benchmark was run by the assistant.
+- **Next action:** pull and run the focused regression batch below.
+- **Next test command:** `go test ./runtime -run '^(TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs|TestJoinFilterProjectDistinctRepeatedEOFAndCloseAreStable|TestFusedProjectionOperatorsChargeTemporaryWorkingSetAndResume|TestFilterProjectDistinctResumesAcrossRepeatedProjectionCancellation|TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure)$' -count=1 -v -timeout=120s`
+- **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
