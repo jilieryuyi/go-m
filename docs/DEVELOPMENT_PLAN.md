@@ -21596,3 +21596,22 @@ P10-3888 one-shot reporting refinement:
   ```
   After a source fix, run this exact test first. If it passes, run the same test without `-race` and then the lock ownership regression as separate focused checks. Do not default to `go test ./...`.
 - Preserve the unresolved in-place lock metadata ownership failure and broad Runtime failure inventory. Every future response must distinguish user-log evidence from assistant-executed tests and planned commands; after every source/test edit provide the next exact test command. Focused-first remains mandatory.
+
+
+## 2026-12-29 — latest root debug.log: delayed-buffer Next/Close race reproduced in isolation
+
+- Rechecked repository `jilieryuyi/go-m`, branch `main`: HEAD `2ccccdbde3b9628e3e1cbd6a68a8a8456337a8fb` (`debug test`), parent `7b4d18b8c51536ea8b2b4230127fbe203cd2b5b2`. The new commit changes only `debug.log`.
+- Root `debug*.log` inventory: exactly one file, `debug.log`, 10,168 bytes, blob `a032ff01ae2a1cd2cbd94d63223dc0a5502ceae9`. Read the full log; preserve it.
+- User-log `go vet ./...`: **PASS** (exit 0).
+- User-log focused race command `go test ./runtime -run '^TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers$' -count=1 -race -v -timeout=45s`: **FAIL**. The test emits two explicit race-detector reports: reads in `(*validatingTableIterator).releaseTransientCaches` at `runtime/table_iterator.go:4129` and `:4136` race with writes from concurrent `Close` cleanup (reported at `:4461` and `:1906`). The test ends with `race detected during execution of test`. This is an isolated, directly reproduced data race, not merely a timeout.
+- User-log `go test -race ./... -timeout=60s`: **FAIL by timeout** at `TestWALReaderGateV1MalformedLeaseStillBlocksLifecycle` after 60.911s. The captured stack is in Windows `os.RemoveAll`/handle cleanup during test cleanup, with other lazy-container test goroutines waiting. This later timeout is separate from the isolated race; the full race run shown in this log does not add another race report.
+- User-log focused lock ownership test `go test ./runtime -run '^TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard$' -count=1 -v -timeout=45s`: **FAIL**. In-place lock metadata replacement is still removed by the old owner's unlock (failure at `table_incremental_execution_file_store_test.go:567`). The latest log does not contain a fresh ordinary full-suite run or the adjacent replacement/concurrent-writer pair; do not carry forward older results as current-batch executions.
+- Source inspection confirms `validatingTableIterator` has mutable row/cache/reservation and lifecycle fields but no iterator-local mutex. `next` and `Close` both mutate these fields; `releaseTransientCaches` releases and nils `indexReservation` and `columnIndexes`, while `Close` concurrently clears/releases related state. A naive mutex around public `Next`/ `Close` is unsafe to introduce without refactoring the Next-owned terminal cleanup path, because `next` itself can call `Close`; reentrancy and nested iterator lock ordering must be designed first. Keep the race regression unchanged.
+- Retried shallow clone of `https://github.com/jilieryuyi/go-m.git` into `/tmp/go-m`; it failed with `Could not resolve host: github.com`. No local checkout exists. The assistant executed no Go tests, race tests, vet, build, gofmt, coverage or benchmarks. All test outcomes above are user-log evidence. No tester/task-status tool is available.
+- No production/test source changed. Do not attempt a remote-API-only concurrency patch without a Windows-capable compile/race run. The in-place lock ownership regression also remains open.
+- **Next focused test after a synchronization implementation is available (planned, not executed):**
+  ```bash
+  go test ./runtime -run '^TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers$' -count=1 -race -v -timeout=45s
+  ```
+  If it passes, run the same single test without `-race`; then run the lock ownership regression separately. Keep focused-first and do not default to `go test ./...`.
+- Whole-project estimate remains **43–53% (central 48%, low confidence)**; no capability acceptance criterion was completed. Workstream status: delayed-buffer concurrency defect isolated, fix/validation pending. Every report must distinguish user-log evidence, assistant-executed checks and planned commands, and provide the next exact test command after any source/test edit.
