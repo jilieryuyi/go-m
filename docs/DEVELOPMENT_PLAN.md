@@ -315,3 +315,30 @@ go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s
 ```bash
 go vet ./...
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (third consecutive List.Buffer-only log; Record.Combine still missing)
+
+- [x] Root scan found exactly one `debug*.log`: `debug.log`, blob `982c1f7c61ea8d97f4d677b91ad2c092bc113b07`, 3,493 bytes. Complete contents and upload commit `b14d60a7f10984fc16a48774b6516b9a17b6e347` diff inspected; the upload changes only the log.
+- [x] User pulled successfully from `a04c34900` to `d69947d89` (exit 0).
+- [x] Focused List.Buffer command `go test ./runtime -run '^(TestStandardLibraryListBuffer|TestListBuffer)' -count=1 -v -timeout=60s` passed again (exit 0; runtime package 0.137s).
+- [x] `go vet ./...` passed again (exit 0, no diagnostics).
+- [x] Bare `go vet` exited 1 with `no Go files in D:\\github\\go-m`; do not use this root-level invocation.
+- [ ] The log again has no `TestRecordCombine` command/output/exit status. This is the third consecutive uploaded log containing the List.Buffer subset rather than the specifically requested Record.Combine test. No inference about Record.Combine pass/failure is justified.
+- **Code and validation scope:** no production/test source changes; no assistant-local Go command, gofmt, build, race, coverage, fuzz or benchmark was run. No performance claim.
+- **Remote HEAD before this documentation checkpoint:** log upload `b14d60a7f10984fc16a48774b6516b9a17b6e347`.
+- **Workflow:** Go workflow run `52596754045` pending; combined statuses empty. Not a pass.
+- **Whole-project progress:** retain 43–53% (central 48%, low confidence); repeated validation of an existing subset does not increase feature-completion estimate.
+- **Next action:** run the exact Record.Combine command after pulling the current `main`; preserve its full output and exit status. Avoid rerunning List.Buffer unless a relevant change requires it.
+
+**Next focused test (planned, not executed by the assistant):**
+
+```bash
+go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s
+```
+
+**Next static check (planned):**
+
+```bash
+go vet ./...
+```
