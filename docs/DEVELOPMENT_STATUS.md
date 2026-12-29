@@ -2353,3 +2353,25 @@ Follow-up List.Buffer isolation (not executed):
 go test ./runtime -run '^TestListBufferResumesAfterOutputBudgetFailure$' -count=1 -v -timeout=60s
 ```
 Focused-first remains mandatory; record user-log, assistant-executed and planned results separately.
+
+
+## 2026-12-29 — latest root debug.log review
+
+- Root contains exactly one `debug*.log`: `debug.log` (42,902 bytes). Latest upload commit is `b0bac0ce25c00bb81f6e6dd7a8c5dd192cda615e`; preserve the diagnostic.
+- User `go vet ./...`: PASS. Bare `go vet` is invalid because it has no package argument.
+- User `go test ./... -timeout=300s`: FAIL with 121 top-level Runtime failure records and 301.658s timeout in `TestIncrementalExecutionFileStoreCleanupDoesNotDeleteRecentTemporaryFiles`; stack is at Windows `CloseHandle` during `os.File.Close` in `saveLocked` invoked by `Save`. Isolated behavior is unknown.
+- User isolated `TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine`: PASS (10.73s).
+- User isolated `TestListBufferResumesAfterOutputBudgetFailure`: FAIL (source generated 1 item, expected 2 including pending item). Full run also shows List.Buffer output/allocation accounting failures (0 vs 24 and 0 vs 216).
+- User `go test -race -timeout=60s`: invalid setup invocation (no package supplied); no race result.
+- Failures span List/TransformMany, Record/Table conversions and ownership/cleanup, Distinct, Expand, Table.Combine, Join metadata and file-store behavior. Do not conflate them into one root cause.
+- Static hypothesis: List.Buffer currently calls ordinary `NextWithContext`, while an adapter-owned commit-callback/no-cache-charge iterator path already exists. This may explain pending-item behavior, but is unproven and does not explain the 0-byte accounting mismatches. No production change without focused local validation.
+- No assistant-run Go checks: no local checkout and GitHub DNS unavailable. No source/test changes this round; preserve root `debug.log`.
+- Planned next command (not executed):
+  ```bash
+  go test ./runtime -run '^TestIncrementalExecutionFileStoreCleanupDoesNotDeleteRecentTemporaryFiles$' -count=1 -v -timeout=90s
+  ```
+- Follow-up (planned, not executed):
+  ```bash
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferResumesAfterOutputBudgetFailure|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s
+  ```
+- Focused-first; clearly separate user log, assistant-executed checks and planned commands.
