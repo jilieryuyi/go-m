@@ -515,6 +515,10 @@ func TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs(t *testing.T) {
 		contexts = append(contexts, ctx)
 		observationStart := len(thunkBudgetObservations)
 		_, ok, nextErr := iterator.Next(ctx)
+		t.Logf("handoff %d Next result: ok=%t err=%v owners=%s tokens=%s",
+			attempt, ok, nextErr,
+			p10802JoinDistinctReservationOwners(iterator),
+			p10802JoinDistinctReservationSnapshotBalances(p10802JoinDistinctReservationSnapshots(iterator)))
 		for _, observation := range thunkBudgetObservations[observationStart:] {
 			t.Logf("handoff %d %s thunk budget: context=%p before=%d after=%d",
 				attempt, observation.name, observation.context, observation.before, observation.after)
