@@ -166,7 +166,7 @@ func TestTableCombineExplicitCloseRetainsRetryableChildOwnership(t *testing.T) {
 	if source.calls != 2 { t.Fatalf("child Close calls after retry=%d, want 2", source.calls) }
 }
 
-func TestTableCombineEOFRetriesRetryableChildCloseBeforeTerminalizing(t *testing.T) {
+func TestTableCombineEOFLeavesRetryableChildCloseToExplicitClose(t *testing.T) {
 	closeCause := errors.New("combine EOF retryable child close")
 	source := &p1988FusionRetryCloseIterator{failures: 1, cause: closeCause}
 	value, err := tableCombine([]Value{ListValue(TableValue(combineLifecycleTable(t, &combineLifecycleIterator{})))}, NewEvaluationContext())
@@ -181,17 +181,23 @@ func TestTableCombineEOFRetriesRetryableChildCloseBeforeTerminalizing(t *testing
 	if ok || !errors.Is(nextErr, closeCause) {
 		t.Fatalf("Next=(ok=%t, err=%v), want surfaced first close attempt", ok, nextErr)
 	}
-	if source.calls != 2 {
-		t.Fatalf("child Close calls=%d, want failed attempt plus cleanup retry", source.calls)
+	if source.calls != 1 {
+		t.Fatalf("child Close calls=%d, want one attempt during Next", source.calls)
+	}
+	if combined.current != source || !combined.tableIteratorCleanupPending() {
+		t.Fatal("EOF discarded child while cleanup remained pending")
+	}
+	if closeErr := combined.Close(); closeErr != nil {
+		t.Fatalf("explicit Close retry=%v, want successful cleanup", closeErr)
 	}
 	if combined.current != nil || combined.tableIteratorCleanupPending() {
-		t.Fatal("EOF cleanup retry did not detach completed child")
+		t.Fatal("explicit Close retry did not detach completed child")
 	}
 	_, ok, repeatedErr := combined.Next(NewEvaluationContext())
-	if ok || !errors.Is(repeatedErr, closeCause) {
-		t.Fatalf("repeated Next=(ok=%t, err=%v), want stable terminal diagnostic", ok, repeatedErr)
+	if ok || repeatedErr != nil {
+		t.Fatalf("Next after successful cleanup=(ok=%t, err=%v), want clean EOF", ok, repeatedErr)
 	}
-	if source.calls != 2 { t.Fatalf("child Close calls after terminal replay=%d, want 2", source.calls) }
+	if source.calls != 2 { t.Fatalf("child Close calls after explicit retry=%d, want 2", source.calls) }
 }
 
 

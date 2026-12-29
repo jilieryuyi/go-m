@@ -899,13 +899,20 @@ func TestTableCombineIntermediateEOFCleanupRemainsRetryable(t *testing.T) {
 	if iterator.terminalErr != nil {
 		t.Fatalf("terminalErr = %v, want nil for retryable EOF cleanup", iterator.terminalErr)
 	}
-	if !iterator.tableIteratorCleanupPending() || upstream.closeCalls != 2 {
-		t.Fatalf("pending=%v close calls=%d, want pending ownership after two failed attempts",
+	if !iterator.tableIteratorCleanupPending() || upstream.closeCalls != 1 {
+		t.Fatalf("pending=%v close calls=%d, want ownership retained after the single Next cleanup attempt",
 			iterator.tableIteratorCleanupPending(), upstream.closeCalls)
 	}
 
+	if err := iterator.Close(); !errors.Is(err, cleanupErr) {
+		t.Fatalf("second cleanup attempt = %v, want the still-pending child failure", err)
+	}
+	if !iterator.tableIteratorCleanupPending() || upstream.closeCalls != 2 {
+		t.Fatalf("pending=%v close calls=%d, want ownership retained after second attempt",
+			iterator.tableIteratorCleanupPending(), upstream.closeCalls)
+	}
 	if err := iterator.Close(); err != nil {
-		t.Fatalf("Close() retry = %v, want successful cleanup", err)
+		t.Fatalf("third cleanup attempt = %v, want successful cleanup", err)
 	}
 	if iterator.tableIteratorCleanupPending() || upstream.closeCalls != 3 {
 		t.Fatalf("pending=%v close calls=%d, want detached ownership after third attempt",

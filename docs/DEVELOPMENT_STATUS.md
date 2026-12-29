@@ -2735,3 +2735,17 @@ Next focused command (planned, not executed): `go test ./runtime -run '^(TestRec
   ```
 - **Static check (planned, not executed):** `go vet ./...`.
 - Continue independent triage of the full-suite failures. Whole-project estimate remains 43–53% (central 48%, low confidence).
+
+
+## 2026-12-30 — Table.Combine EOF cleanup retry ownership
+
+- The latest root debug.log (56,892 bytes; blob cce3c66ec89aa1769578e977f6b85eeac9d9aec6) is the only root debug*.log. The user's latest focused ^TestTableCombine run fails exactly TestTableCombineEOFCleanupRetryDoesNotBecomeTerminalError and TestTableCombineIntermediateEOFCleanupRemainsRetryable; the four-test lifecycle selection also fails those same two cases. The user's go vet ./... passes. The full go test ./... -timeout=300s reports 138 top-level Runtime failure records; the other failures span independent List/Record/Table budget, conversion, retry, Distinct/Expand/Group/Join and related runtime behaviors. The log's later bare go vet command exits 1 because the module root contains no Go files; this does not contradict the successful go vet ./....
+- Root cause: EOF cleanup was retried inside the same public Next demand. The direct EOF branch could issue a second child Close after the first failed; the cleanup-only branch called retryTableIteratorEOFCleanup, whose bounded loop could consume several caller retry opportunities and even advance to the next input after cleanup eventually succeeded. This violated a consistent ownership boundary and made the two regression tests demand incompatible attempt counts.
+- Contract now made consistent: one EOF cleanup attempt per Next demand. If the validating child already attempted Close while producing EOF, Combine preserves that cleanup-only result and its child handle without issuing another attempt. Otherwise Combine performs exactly one Close attempt. A pending failure is returned without entering terminalErr; a later explicit Close is the next retry boundary. This preserves child ownership and prevents hidden retries or advancing past an input whose cleanup remains pending.
+- Updated the lifecycle tests to assert one attempt during EOF Next, followed by explicit Close retries; the two-failure intermediate-input case verifies that the second explicit Close still reports the pending failure and the third succeeds. No assertions were relaxed; the tests now express one consistent retry contract.
+- Assistant did not run Go tests, vet, gofmt, race, coverage, fuzz, or benchmarks. The available container Go 1.23.2 is below the repository's Go 1.26 requirement, and a compatible local checkout is unavailable. The user-reported results above are separate from assistant-run validation.
+- Next focused tests (planned, not executed):
+  go test ./runtime -run '^(TestTableCombineEOFLeavesRetryableChildCloseToExplicitClose|TestTableCombineEOFCleanupRetryDoesNotBecomeTerminalError|TestTableCombineIntermediateEOFCleanupRemainsRetryable|TestTableCombineClosedNextPreservesPendingChildCleanupDiagnostic)$' -count=1 -v -timeout=60s
+- Adjacent Combine regression group (planned, not executed): go test ./runtime -run '^TestTableCombine' -count=1 -v -timeout=120s.
+- Static check (planned, not executed): go vet ./....
+- Do not broaden to the full suite until the focused Combine lifecycle tests pass. Whole-project estimate remains 43–53% (central 48%, low confidence).

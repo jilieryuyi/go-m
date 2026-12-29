@@ -181,3 +181,11 @@ A workflow job exit code 143 accompanied by an explicit runner shutdown signal i
 - Verify the selected installation is a complete official Go distribution: `go version`, `go env GOROOT GOTOOLDIR GOMOD GOCACHE`, and existence of representative directories including `src\\errors`, `src\\unsafe`, `src\\bufio`, `src\\unicode\\utf8`, `src\\internal\\runtime\\syscall\\windows`, and `src\\crypto\\internal\\fips140\\check`.
 - Remove stale `GOROOT` overrides and duplicate/obsolete Go entries from PATH, reinstall or repair the complete matching Windows amd64 SDK, and start a fresh shell. Never assemble a Go SDK by copying selected standard-library directories from another release.
 - After SDK integrity is verified, use an isolated cache for the repository, e.g. `$env:GOCACHE = Join-Path $env:LOCALAPPDATA 'go-build-go-m'`. If cache archive paths still disappear, investigate concurrent Go processes, cleanup utilities, antivirus/quarantine and disk health. Do not clear a cache while Go processes are active.
+
+
+### Table iterator EOF cleanup retry ownership
+- Treat each public Next call that reaches EOF as one cleanup demand. Do not run hidden retry loops or consume multiple child Close attempts while propagating the same EOF result through wrappers.
+- If a validating child already attempted EOF cleanup during Next, preserve its cleanup-only diagnostic and ownership handle; do not issue another child cleanup attempt in the parent Next.
+- If the parent itself performs EOF cleanup, make at most one attempt. When cleanup remains pending, return the diagnostic without promoting it to a terminal operation error and retain the child handle.
+- A later explicit Close is a distinct retry boundary. Repeated explicit Close calls may each make one attempt; detach the child only after cleanup is confirmed complete.
+- Regression tests must cover both a single failed EOF cleanup followed by a successful explicit Close, and multiple failed explicit Close attempts before eventual success. Verify attempt counts and ensure a subsequent input is not opened while prior cleanup remains pending.
