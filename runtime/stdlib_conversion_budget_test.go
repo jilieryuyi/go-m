@@ -27,9 +27,19 @@ func TestListBufferChargesOutputStorage(t *testing.T) {
     if err := environment.Define("input", ListValue(NumberFromInt64(1), NumberFromInt64(2))); err != nil { t.Fatal(err) }
 
     ctx := NewEvaluationContextWithLimits(nil, 10, 48)
+    var byteCharges []evaluationContextByteBudgetObservation
+    restoreObserver := setEvaluationContextByteBudgetObserver(func(observation evaluationContextByteBudgetObservation) {
+        if observation.context == ctx {
+            byteCharges = append(byteCharges, observation)
+        }
+    })
+    defer restoreObserver()
+
     _, err := NewEvaluator().EvaluateWithContext(program.Expression, environment, ctx)
     if !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("error = %v, want byte budget error", err) }
-    if got := ctx.BytesConsumed(); got != 24 { t.Fatalf("bytes consumed = %d, want 24 (first backing allocation only)", got) }
+    if got := ctx.BytesConsumed(); got != 24 {
+        t.Fatalf("bytes consumed = %d, want 24 (first backing allocation only); error=%v; successful byte charges=%+v", got, err, byteCharges)
+    }
 }
 
 func TestTableFromRowsChargesOutputStorage(t *testing.T) {
