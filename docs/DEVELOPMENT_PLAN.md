@@ -257,3 +257,32 @@ go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s
 ```bash
 go vet ./...
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (List.Buffer reconfirmed; Record.Combine still untested)
+
+- [x] Rechecked remote root and all root-level `debug*.log`; the only matching file is `debug.log`, blob `41e1b6de26e4f3ad626663407e624e9b3ddaef05` (3,492 bytes).
+- [x] Read complete log and upload commit diff. Upload commit `24f2855616a5ff7fe07c3765bad00b2266395318` changes only `debug.log`. The user pulled from `ecdf5e9ba` to `0bba69d72` successfully (exit 0).
+- [x] User-run focused List.Buffer regression command `go test ./runtime -run '^(TestStandardLibraryListBuffer|TestListBuffer)' -count=1 -v -timeout=60s`: PASS, exit 0; runtime package 0.149s. The selected output-storage, backing-growth/logical-slot, standard-library behavior, lazy snapshot, exactly-once source, source error, invalid input, budget retry/boundary, cancellation and nested-table laziness tests all pass.
+- [x] User-run `go vet ./...`: exit 0, no diagnostics.
+- [x] Bare `go vet`: exit 1 with `no Go files in D:\\github\\go-m`; root directory has no Go package. This is not a module-wide vet failure. Continue to use `go vet ./...`.
+- [ ] The latest log contains no `TestRecordCombine` command or output. Record.Combine remains unvalidated; the repeated List.Buffer pass does not satisfy that planned test.
+- **Assistant-executed validation:** remote repository root, complete log and upload diff, docs and workflow metadata only. No local Go test, vet, build, gofmt, race, coverage, fuzz, or benchmark was run.
+- **Code changes:** no production or test source changes. This checkpoint updates documentation only.
+- **Performance:** no benchmark or performance claim.
+- **Current remote HEAD before this documentation update:** log-upload commit `24f2855616a5ff7fe07c3765bad00b2266395318`.
+- **Workflow:** Go workflow run `52595967391` is pending; combined statuses are empty. Not a pass.
+- **Whole-project estimate:** retain 43–53% (central 48%, low confidence). Re-running an already validated focused List.Buffer subset does not warrant an overall progress increase.
+- **Next action:** after pulling current `main`, run the Record.Combine focused test. Keep the full command header, output, and exit code in the next log; do not substitute List.Buffer output.
+
+**Next focused test command (planned, not executed):**
+
+```bash
+go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s
+```
+
+**Next static-check command (planned, not executed):**
+
+```bash
+go vet ./...
+```
