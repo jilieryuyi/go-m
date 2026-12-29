@@ -979,3 +979,31 @@ go test ./runtime -run '^TestJoinOrderFrontierCapacityRandomGraphRegret$' -count
 ```bash
 go vet ./...
 ```
+
+## 2026-12-30 — Recheck Join frontier validation and isolate Windows symlink cleanup timeout
+
+- Rechecked remote `main`; latest user diagnostic upload commit is `9bb2de5d41f49b00975b266ce64b7cb2cb491583`. The repository root contains one matching `debug*.log`, `debug.log` (53,947 characters; blob `2cc74859cbced3430f5b6de061f2bc03d406c84b`); its complete contents were inspected.
+- User-run focused `TestRetainJoinOrderDPFrontierMatchesSortedReferenceRandomized`: PASS (reported package duration 1.903s; test body 0.86s). This confirms the precomputed-signature reference-test change removed the prior five-minute bottleneck.
+- User-run complete `TestJoinOrderFrontierCapacityRandomGraphRegret`: PASS (7.73s), all four seeds passed. The previous child-only selection issue is resolved by running the parent test.
+- User-run `go vet ./...`: PASS (exit 0).
+- User-run full `go test ./... -timeout=300s`: FAIL. Runtime reports 142 `--- FAIL` records (including nested subtest and parent summaries; not 142 independent defects) and times out at 300.518s. Other packages shown in the log pass or have no tests. Runtime failures span several distinct behavior families: list demand/cancellation and budget charging; record/table allocation and nested-value conversion; iterator retained-reservation transfer/refund and cleanup; expand/group/join lifecycle; schema/metadata; and standard-library argument/shape semantics. Examples include exact table-constructor accounting differing by 4 bytes (528 vs 532), lazy-list retry/budget expectations, and retained normalized-row reservations missing during context handoff. These are not safely attributable to one common root without focused reproduction.
+- The final timeout is in `TestFileJoinAdaptiveDecisionRepositoryAppendRejectsJournalReplacedBySymlink`. The goroutine stack is not in repository append logic: it is blocked in Windows `syscall.DeleteFile` called by `os.RemoveAll` from `testing.TempDir` cleanup. The test creates a file symlink and uses `t.TempDir()`; its body has no explicit cleanup of that link. This suggests the immediate hang is Windows temp-directory cleanup of the symlink fixture, but the test must be run alone to confirm before modifying it. No evidence currently shows the production repository append operation itself deadlocked.
+- Source inspection confirms the symlink test creates `path` as a symlink to `target`, calls `repository.Append`, then reads the target to assert no modification. The test relies on automatic `t.TempDir` cleanup. No source change was made this round because the cleanup diagnosis needs isolated confirmation and platform-aware handling.
+- Assistant validation: remote GitHub source/log/plan inspection only. No local checkout/worktree inspection and no Go test, vet, build, gofmt, race, coverage, fuzz, or benchmark was executed by the assistant. User log reports the listed test/vet results. Local branch cleanliness cannot be verified.
+- No new coverage or performance measurements. Do not infer broad-suite health from the two passing Join tests; the full Runtime suite remains failing.
+
+**Next focused test command (planned, not executed; reproduce the exact Windows cleanup timeout):**
+```bash
+git pull
+go test ./runtime -run '^TestFileJoinAdaptiveDecisionRepositoryAppendRejectsJournalReplacedBySymlink$' -count=1 -v -timeout=45s
+```
+
+**Next focused budget-accounting probe (planned, not executed; verify whether the 4-byte constructor discrepancy is isolated):**
+```bash
+go test ./runtime -run '^(TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget|TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging)$' -count=1 -v -timeout=60s
+```
+
+**Static check (planned; user log reports PASS):**
+```bash
+go vet ./...
+```
