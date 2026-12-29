@@ -301,12 +301,14 @@ func (c *EvaluationContext) consumeResources(rows, bytes int64) error {
 	rowLimit := c.rowLimitLocked()
 	byteLimit := c.byteLimitLocked()
 	if rows > 0 && rows > rowLimit-c.rowsUsed {
+		alreadyUsed := c.rowsUsed
 		c.mu.Unlock()
-		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationRowLimit, rowLimit, c.rowsUsed, rows)
+		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationRowLimit, rowLimit, alreadyUsed, rows)
 	}
 	if bytes > 0 && bytes > byteLimit-c.bytesUsed {
+		alreadyUsed := c.bytesUsed
 		c.mu.Unlock()
-		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationByteLimit, byteLimit, c.bytesUsed, bytes)
+		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationByteLimit, byteLimit, alreadyUsed, bytes)
 	}
 	before := c.bytesUsed
 	if rows > 0 {
@@ -363,12 +365,14 @@ func (c *EvaluationContext) consumeWorkAndBytes(work, bytes int64) error {
 	workLimit := c.workLimitLocked()
 	byteLimit := c.byteLimitLocked()
 	if work > workLimit-c.workUsed {
+		alreadyUsed := c.workUsed
 		c.mu.Unlock()
-		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationWorkLimit, workLimit, c.workUsed, work)
+		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationWorkLimit, workLimit, alreadyUsed, work)
 	}
 	if bytes > byteLimit-c.bytesUsed {
+		alreadyUsed := c.bytesUsed
 		c.mu.Unlock()
-		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationByteLimit, byteLimit, c.bytesUsed, bytes)
+		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationByteLimit, byteLimit, alreadyUsed, bytes)
 	}
 	before := c.bytesUsed
 	c.workUsed += work
@@ -417,8 +421,9 @@ func (c *EvaluationContext) chargeBytes(count int64) error {
 	c.mu.Lock()
 	limit := c.byteLimitLocked()
 	if count > limit-c.bytesUsed {
+		alreadyUsed := c.bytesUsed
 		c.mu.Unlock()
-		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationByteLimit, limit, c.bytesUsed, count)
+		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationByteLimit, limit, alreadyUsed, count)
 	}
 	before := c.bytesUsed
 	c.bytesUsed += count
