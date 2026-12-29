@@ -11,8 +11,8 @@ import (
 func TestDistinctTerminalComparerPanicReleasesLatestBudgetOwner(t *testing.T) {
 	terminalErr := errors.New("terminal distinct comparer failure")
 	builders := []struct {
-		name string
-		build func(TableRowIterator, Value, Value) TableRowIterator
+		name     string
+		build    func(TableRowIterator, Value, Value) TableRowIterator
 		distinct func(TableRowIterator) *distinctTableIterator
 	}{
 		{
@@ -30,7 +30,9 @@ func TestDistinctTerminalComparerPanicReleasesLatestBudgetOwner(t *testing.T) {
 					distinct: distinctTableIterator{comparer: comparer, seen: make(map[string]struct{})},
 				}
 			},
-			distinct: func(it TableRowIterator) *distinctTableIterator { return &it.(*filterProjectDistinctTableIterator).distinct },
+			distinct: func(it TableRowIterator) *distinctTableIterator {
+				return &it.(*filterProjectDistinctTableIterator).distinct
+			},
 		},
 		{
 			name: "filter-project-distinct",
@@ -40,7 +42,9 @@ func TestDistinctTerminalComparerPanicReleasesLatestBudgetOwner(t *testing.T) {
 					distinct: distinctTableIterator{comparer: comparer, seen: make(map[string]struct{})},
 				}
 			},
-			distinct: func(it TableRowIterator) *distinctTableIterator { return &it.(*filterThenProjectDistinctTableIterator).distinct },
+			distinct: func(it TableRowIterator) *distinctTableIterator {
+				return &it.(*filterThenProjectDistinctTableIterator).distinct
+			},
 		},
 	}
 

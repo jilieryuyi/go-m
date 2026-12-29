@@ -9,8 +9,8 @@ import (
 // distinctCloseErrorSource exposes a source cleanup failure without changing
 // the row/error behavior of the wrapped iterator.
 type distinctCloseErrorSource struct {
-	inner TableRowIterator
-	closeErr error
+	inner      TableRowIterator
+	closeErr   error
 	closeCalls int
 }
 
@@ -36,10 +36,10 @@ func TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner(t *testi
 	comparerErr := errors.New("terminal distinct comparer failure")
 	closeErr := errors.New("distinct source close failure")
 	builders := []struct {
-		name                string
-		build               func(TableRowIterator, Value, Value) TableRowIterator
-		distinct            func(TableRowIterator) *distinctTableIterator
-		wantPredicateCalls  int
+		name               string
+		build              func(TableRowIterator, Value, Value) TableRowIterator
+		distinct           func(TableRowIterator) *distinctTableIterator
+		wantPredicateCalls int
 	}{
 		{
 			name: "ordinary-distinct",
@@ -69,7 +69,9 @@ func TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner(t *testi
 					distinct: distinctTableIterator{comparer: comparer, seen: make(map[string]struct{})},
 				}
 			},
-			distinct: func(it TableRowIterator) *distinctTableIterator { return &it.(*filterProjectDistinctTableIterator).distinct },
+			distinct: func(it TableRowIterator) *distinctTableIterator {
+				return &it.(*filterProjectDistinctTableIterator).distinct
+			},
 		},
 		{
 			name:               "filter-project-distinct",
@@ -80,7 +82,9 @@ func TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner(t *testi
 					distinct: distinctTableIterator{comparer: comparer, seen: make(map[string]struct{})},
 				}
 			},
-			distinct: func(it TableRowIterator) *distinctTableIterator { return &it.(*filterThenProjectDistinctTableIterator).distinct },
+			distinct: func(it TableRowIterator) *distinctTableIterator {
+				return &it.(*filterThenProjectDistinctTableIterator).distinct
+			},
 		},
 	}
 

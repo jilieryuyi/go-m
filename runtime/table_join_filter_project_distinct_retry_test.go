@@ -72,7 +72,7 @@ func TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation(t *testing.T
 		t.Fatal(err)
 	}
 	predicate := FunctionValue(&NativeFunction{
-		Name: "P8200KeepJoinedRow",
+		Name:       "P8200KeepJoinedRow",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Contextual: func([]Value, *EvaluationContext) (Value, error) {
 			predicateCalls++
@@ -244,7 +244,7 @@ func TestJoinFilterProjectDistinctRetriesTransientComparerFailure(t *testing.T) 
 		t.Fatal(err)
 	}
 	predicate := FunctionValue(&NativeFunction{
-		Name: "P10796KeepJoinedRow",
+		Name:       "P10796KeepJoinedRow",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Implementation: func([]Value) (Value, error) {
 			predicateCalls++
@@ -260,7 +260,7 @@ func TestJoinFilterProjectDistinctRetriesTransientComparerFailure(t *testing.T) 
 		t.Fatal(err)
 	}
 	comparer := FunctionValue(&NativeFunction{
-		Name: "P10796TransientDuplicateComparer",
+		Name:       "P10796TransientDuplicateComparer",
 		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
 		Implementation: func(args []Value) (Value, error) {
 			comparerCalls++
@@ -361,7 +361,7 @@ func TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure(t *test
 		t.Fatal(err)
 	}
 	predicate := FunctionValue(&NativeFunction{
-		Name: "P10797KeepJoinedRow",
+		Name:       "P10797KeepJoinedRow",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Implementation: func([]Value) (Value, error) {
 			predicateCalls++
@@ -377,7 +377,7 @@ func TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure(t *test
 		t.Fatal(err)
 	}
 	comparer := FunctionValue(&NativeFunction{
-		Name: "P10797TransientComparer",
+		Name:       "P10797TransientComparer",
 		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
 		Implementation: func([]Value) (Value, error) {
 			comparerCalls++
@@ -399,7 +399,9 @@ func TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure(t *test
 	ctx := NewEvaluationContext()
 	var releaseEvents []string
 	restoreReleaseObserver := setRetainedByteReservationReleaseObserver(func(event retainedByteReservationReleaseObservation) {
-		if event.context != ctx { return }
+		if event.context != ctx {
+			return
+		}
 		releaseEvents = append(releaseEvents, fmt.Sprintf("%s token=%p owner=%p bytes=%d balance=%d->%d err=%v callsite=%s",
 			event.operation, event.reservation, event.context, event.bytes, event.before, event.after, event.err, event.callsite))
 	})
@@ -502,7 +504,7 @@ func TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs(t *testing.T) {
 		t.Fatal(err)
 	}
 	predicate := FunctionValue(&NativeFunction{
-		Name: "P10798KeepJoinedRow",
+		Name:       "P10798KeepJoinedRow",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Contextual: func([]Value, *EvaluationContext) (Value, error) {
 			predicateCalls++
@@ -647,7 +649,6 @@ func TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs(t *testing.T) {
 // remain EOF, Close remains idempotent, and no terminal operation reopens or
 // advances the upstream source or refunds retained budget more than once.
 
-
 // p10802JoinDistinctReservationOwners reports retained reservation owners in
 // the Join -> Filter -> Project -> Distinct iterator chain. It is included in
 // terminal-budget failures so a non-zero aggregate can be attributed without
@@ -668,32 +669,45 @@ func p10802JoinDistinctReservationOwners(iterator TableRowIterator) string {
 				reservationBytes(it.indexReservation), len(it.columns), reservationBytes(it.pendingRowReservation), reservationBytes(it.publishedRowReservation), reservationBytes(it.returnedRowReservation),
 				it.closed, it.skipChildCloseOnce, it.closeAttemptedFromNext, it.schemaReservationTransferRejected,
 				it.indexReservation,
-				func() *EvaluationContext { if it.indexReservation == nil { return nil }; return it.indexReservation.Context() }(),
+				func() *EvaluationContext {
+					if it.indexReservation == nil {
+						return nil
+					}
+					return it.indexReservation.Context()
+				}(),
 				it.terminalErr, it.pendingChildErr))
 			visit(label+".inner", it.inner)
 		case *deferredTableIterator:
 			visit(label+".inner", it.inner)
 		case *filterTableIterator:
 			callbackBytes := reservationBytes(it.pendingCallbackArgumentReservation)
-			for _, reservation := range it.callbackArgumentReservations { callbackBytes += reservationBytes(reservation) }
+			for _, reservation := range it.callbackArgumentReservations {
+				callbackBytes += reservationBytes(reservation)
+			}
 			parts = append(parts, fmt.Sprintf("%s{pendingSourceOwned=%t publishedRowOwned=%t callbackCharged=%t callbackArguments=%d}",
 				label, it.pendingSourceRowOwned, it.publishedRowOwned, it.pendingCallbackArgumentCharged, callbackBytes))
 			visit(label+".inner", it.inner)
 		case *fusedFilterTableIterator:
 			callbackBytes := int64(0)
-			for _, reservation := range it.callbackArgumentReservations { callbackBytes += reservationBytes(reservation) }
+			for _, reservation := range it.callbackArgumentReservations {
+				callbackBytes += reservationBytes(reservation)
+			}
 			parts = append(parts, fmt.Sprintf("%s{pendingSourceOwned=%t publishedRowOwned=%t pending=%t callbackArguments=%d}", label,
 				it.pendingSourceRowOwned, it.publishedRowOwned, it.hasPendingRow, callbackBytes))
 			visit(label+".inner", it.inner)
 		case *projectFilterTableIterator:
 			callbackBytes := int64(0)
-			for _, reservation := range it.callbackArgumentReservations { callbackBytes += reservationBytes(reservation) }
+			for _, reservation := range it.callbackArgumentReservations {
+				callbackBytes += reservationBytes(reservation)
+			}
 			parts = append(parts, fmt.Sprintf("%s{pendingSourceOwned=%t publishedRowOwned=%t pending=%t callbackArguments=%d}", label,
 				it.pendingSourceRowOwned, it.publishedRowOwned, it.hasPendingRow, callbackBytes))
 			visit(label+".inner", it.inner)
 		case *filterProjectTableIterator:
 			callbackBytes := int64(0)
-			for _, reservation := range it.callbackArgumentReservations { callbackBytes += reservationBytes(reservation) }
+			for _, reservation := range it.callbackArgumentReservations {
+				callbackBytes += reservationBytes(reservation)
+			}
 			parts = append(parts, fmt.Sprintf("%s{pendingSourceOwned=%t publishedRowOwned=%t pending=%t callbackArguments=%d}", label,
 				it.pendingSourceRowOwned, it.publishedRowOwned, it.hasPendingRow, callbackBytes))
 			visit(label+".inner", it.inner)
@@ -713,7 +727,9 @@ func p10802JoinDistinctReservationOwners(iterator TableRowIterator) string {
 				callbackBytes += reservationBytes(reservation)
 			}
 			comparerBytes := int64(0)
-			for _, reservation := range it.distinct.callbackArgumentReservations { comparerBytes += reservationBytes(reservation) }
+			for _, reservation := range it.distinct.callbackArgumentReservations {
+				comparerBytes += reservationBytes(reservation)
+			}
 			parts = append(parts, fmt.Sprintf("%s{distinct=%d equality=%d equalityDepth=%d callbackArguments=%d comparerArguments=%d pendingSourceOwned=%t}", label,
 				reservationBytes(it.distinct.resourceReservation), pendingEqualityBytes, pendingEqualityDepth, callbackBytes, comparerBytes, it.pendingSourceRowOwned))
 			visit(label+".inner", it.inner)
@@ -729,7 +745,9 @@ func p10802JoinDistinctReservationOwners(iterator TableRowIterator) string {
 				callbackBytes += reservationBytes(reservation)
 			}
 			comparerBytes := int64(0)
-			for _, reservation := range it.distinct.callbackArgumentReservations { comparerBytes += reservationBytes(reservation) }
+			for _, reservation := range it.distinct.callbackArgumentReservations {
+				comparerBytes += reservationBytes(reservation)
+			}
 			parts = append(parts, fmt.Sprintf("%s{distinct=%d equality=%d equalityDepth=%d callbackArguments=%d comparerArguments=%d pendingSourceOwned=%t pending=%t}", label,
 				reservationBytes(it.distinct.resourceReservation), pendingEqualityBytes, pendingEqualityDepth, callbackBytes, comparerBytes, it.pendingSourceRowOwned, it.hasPendingRow))
 			visit(label+".inner", it.inner)
@@ -741,7 +759,9 @@ func p10802JoinDistinctReservationOwners(iterator TableRowIterator) string {
 				equalityDepth = len(it.distinct.pendingEquality.pending)
 			}
 			comparerBytes := int64(0)
-			for _, reservation := range it.distinct.callbackArgumentReservations { comparerBytes += reservationBytes(reservation) }
+			for _, reservation := range it.distinct.callbackArgumentReservations {
+				comparerBytes += reservationBytes(reservation)
+			}
 			parts = append(parts, fmt.Sprintf("%s{distinct=%d equality=%d equalityDepth=%d comparerArguments=%d pendingSourceOwned=%t publishedSourceOwned=%t pending=%t}", label,
 				reservationBytes(it.distinct.resourceReservation), equalityBytes, equalityDepth, comparerBytes, it.pendingSourceRowOwned, it.publishedRowOwned, it.hasPendingRow))
 			visit(label+".inner", it.inner)
@@ -753,7 +773,9 @@ func p10802JoinDistinctReservationOwners(iterator TableRowIterator) string {
 				equalityDepth = len(it.pendingEquality.pending)
 			}
 			comparerBytes := int64(0)
-			for _, reservation := range it.callbackArgumentReservations { comparerBytes += reservationBytes(reservation) }
+			for _, reservation := range it.callbackArgumentReservations {
+				comparerBytes += reservationBytes(reservation)
+			}
 			parts = append(parts, fmt.Sprintf("%s{distinct=%d equality=%d equalityDepth=%d comparerArguments=%d pending=%t}", label,
 				reservationBytes(it.resourceReservation), equalityBytes, equalityDepth, comparerBytes, it.hasPendingRow))
 			visit(label+".inner", it.inner)
@@ -778,10 +800,10 @@ func p10802JoinDistinctReservationOwners(iterator TableRowIterator) string {
 }
 
 type p10802JoinDistinctReservationSnapshot struct {
-	label string
-	token *retainedByteReservation
+	label  string
+	token  *retainedByteReservation
 	before int64
-	owner *EvaluationContext
+	owner  *EvaluationContext
 }
 
 func p10802JoinDistinctReservationSnapshots(iterator TableRowIterator) []p10802JoinDistinctReservationSnapshot {
@@ -804,46 +826,82 @@ func p10802JoinDistinctReservationSnapshots(iterator TableRowIterator) []p10802J
 			visit(label+".inner", it.inner)
 		case *filterTableIterator:
 			add(label+".pendingCallbackArgument", it.pendingCallbackArgumentReservation)
-			for i, reservation := range it.callbackArgumentReservations { add(fmt.Sprintf("%s.callbackArgument[%d]", label, i), reservation) }
+			for i, reservation := range it.callbackArgumentReservations {
+				add(fmt.Sprintf("%s.callbackArgument[%d]", label, i), reservation)
+			}
 			visit(label+".inner", it.inner)
 		case *fusedFilterTableIterator:
-			for i, reservation := range it.callbackArgumentReservations { add(fmt.Sprintf("%s.callbackArgument[%d]", label, i), reservation) }
+			for i, reservation := range it.callbackArgumentReservations {
+				add(fmt.Sprintf("%s.callbackArgument[%d]", label, i), reservation)
+			}
 			visit(label+".inner", it.inner)
 		case *projectFilterTableIterator:
-			if it.workingSet != nil { add(label+".workingSet", it.workingSet.reservation) }
-			for i, reservation := range it.callbackArgumentReservations { add(fmt.Sprintf("%s.callbackArgument[%d]", label, i), reservation) }
+			if it.workingSet != nil {
+				add(label+".workingSet", it.workingSet.reservation)
+			}
+			for i, reservation := range it.callbackArgumentReservations {
+				add(fmt.Sprintf("%s.callbackArgument[%d]", label, i), reservation)
+			}
 			visit(label+".inner", it.inner)
 		case *filterProjectTableIterator:
-			if it.workingSet != nil { add(label+".workingSet", it.workingSet.reservation) }
-			for i, reservation := range it.callbackArgumentReservations { add(fmt.Sprintf("%s.callbackArgument[%d]", label, i), reservation) }
+			if it.workingSet != nil {
+				add(label+".workingSet", it.workingSet.reservation)
+			}
+			for i, reservation := range it.callbackArgumentReservations {
+				add(fmt.Sprintf("%s.callbackArgument[%d]", label, i), reservation)
+			}
 			visit(label+".inner", it.inner)
 		case *transformTableIterator:
-			if it.workingSet != nil { add(label+".workingSet", it.workingSet.reservation) }
+			if it.workingSet != nil {
+				add(label+".workingSet", it.workingSet.reservation)
+			}
 			visit(label+".inner", it.inner)
 		case *filterThenProjectDistinctTableIterator:
 			add(label+".distinct", it.distinct.resourceReservation)
-			if it.distinct.pendingEquality != nil { add(label+".equality", it.distinct.pendingEquality.pendingReservation) }
-			for i, reservation := range it.distinct.callbackArgumentReservations { add(fmt.Sprintf("%s.comparerArgument[%d]", label, i), reservation) }
-			for i, reservation := range it.callbackArgumentReservations { add(fmt.Sprintf("%s.callbackArgument[%d]", label, i), reservation) }
+			if it.distinct.pendingEquality != nil {
+				add(label+".equality", it.distinct.pendingEquality.pendingReservation)
+			}
+			for i, reservation := range it.distinct.callbackArgumentReservations {
+				add(fmt.Sprintf("%s.comparerArgument[%d]", label, i), reservation)
+			}
+			for i, reservation := range it.callbackArgumentReservations {
+				add(fmt.Sprintf("%s.callbackArgument[%d]", label, i), reservation)
+			}
 			visit(label+".inner", it.inner)
 		case *filterProjectDistinctTableIterator:
 			add(label+".distinct", it.distinct.resourceReservation)
-			if it.distinct.pendingEquality != nil { add(label+".equality", it.distinct.pendingEquality.pendingReservation) }
-			for i, reservation := range it.distinct.callbackArgumentReservations { add(fmt.Sprintf("%s.comparerArgument[%d]", label, i), reservation) }
-			for i, reservation := range it.callbackArgumentReservations { add(fmt.Sprintf("%s.callbackArgument[%d]", label, i), reservation) }
+			if it.distinct.pendingEquality != nil {
+				add(label+".equality", it.distinct.pendingEquality.pendingReservation)
+			}
+			for i, reservation := range it.distinct.callbackArgumentReservations {
+				add(fmt.Sprintf("%s.comparerArgument[%d]", label, i), reservation)
+			}
+			for i, reservation := range it.callbackArgumentReservations {
+				add(fmt.Sprintf("%s.callbackArgument[%d]", label, i), reservation)
+			}
 			visit(label+".inner", it.inner)
 		case *projectDistinctTableIterator:
 			add(label+".distinct", it.distinct.resourceReservation)
-			if it.distinct.pendingEquality != nil { add(label+".equality", it.distinct.pendingEquality.pendingReservation) }
-			for i, reservation := range it.distinct.callbackArgumentReservations { add(fmt.Sprintf("%s.comparerArgument[%d]", label, i), reservation) }
+			if it.distinct.pendingEquality != nil {
+				add(label+".equality", it.distinct.pendingEquality.pendingReservation)
+			}
+			for i, reservation := range it.distinct.callbackArgumentReservations {
+				add(fmt.Sprintf("%s.comparerArgument[%d]", label, i), reservation)
+			}
 			visit(label+".inner", it.inner)
 		case *distinctTableIterator:
 			add(label+".distinct", it.resourceReservation)
-			if it.pendingEquality != nil { add(label+".equality", it.pendingEquality.pendingReservation) }
-			for i, reservation := range it.callbackArgumentReservations { add(fmt.Sprintf("%s.comparerArgument[%d]", label, i), reservation) }
+			if it.pendingEquality != nil {
+				add(label+".equality", it.pendingEquality.pendingReservation)
+			}
+			for i, reservation := range it.callbackArgumentReservations {
+				add(fmt.Sprintf("%s.comparerArgument[%d]", label, i), reservation)
+			}
 			visit(label+".inner", it.inner)
 		case *streamJoinIterator:
-			if it.pendingEquality != nil { add(label+".equality", it.pendingEquality.pendingReservation) }
+			if it.pendingEquality != nil {
+				add(label+".equality", it.pendingEquality.pendingReservation)
+			}
 			add(label+".materializedRight", it.materializedRightReservation)
 			add(label+".fallbackKeys", it.fallbackLeftKeyValuesReservation)
 			add(label+".output", it.outputReservation)
@@ -888,7 +946,7 @@ func TestJoinFilterProjectDistinctRepeatedEOFAndCloseAreStable(t *testing.T) {
 		t.Fatal(err)
 	}
 	predicate := FunctionValue(&NativeFunction{
-		Name: "P10799TerminalPredicate",
+		Name:       "P10799TerminalPredicate",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Implementation: func([]Value) (Value, error) {
 			predicateCalls++
@@ -985,7 +1043,7 @@ func TestJoinFilterProjectDistinctNextAfterExplicitCloseIsStableEOF(t *testing.T
 		t.Fatal(err)
 	}
 	predicate := FunctionValue(&NativeFunction{
-		Name: "P10800KeepJoinedRow",
+		Name:       "P10800KeepJoinedRow",
 		Parameters: []NativeParameter{{Name: "row"}},
 		Implementation: func([]Value) (Value, error) {
 			predicateCalls++
@@ -1054,14 +1112,17 @@ func TestJoinFilterProjectDistinctNextAfterExplicitCloseIsStableEOF(t *testing.T
 var errP10801SourceClose = errors.New("P10-801 source close failed")
 
 type p10801CloseErrorSource struct {
-	rows []Value
-	index int
-	nextCalls int
+	rows       []Value
+	index      int
+	nextCalls  int
 	closeCalls int
 }
+
 func (it *p10801CloseErrorSource) Next(*EvaluationContext) (Value, bool, error) {
 	it.nextCalls++
-	if it.index >= len(it.rows) { return Value{}, false, nil }
+	if it.index >= len(it.rows) {
+		return Value{}, false, nil
+	}
 	row := it.rows[it.index]
 	it.index++
 	return row, true, nil
@@ -1078,20 +1139,30 @@ func p10801JoinFilterProjectDistinct(t *testing.T, left *Table) *Table {
 	right, err := TableFromRecords([]Value{
 		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(801)}),
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	predicate := FunctionValue(&NativeFunction{
-		Name: "P10801KeepJoinedRow",
-		Parameters: []NativeParameter{{Name: "row"}},
+		Name:           "P10801KeepJoinedRow",
+		Parameters:     []NativeParameter{{Name: "row"}},
 		Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil },
 	})
 	filtered, err := joined.SelectRowsLazy(predicate)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	projected, err := filtered.SelectColumnsLazy([]string{"id", "payload"})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	distinct, err := projected.DistinctLazy()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	return distinct
 }
 
@@ -1103,11 +1174,17 @@ func TestJoinFilterProjectDistinctCloseBeforeFirstNextDoesNotOpenSource(t *testi
 			mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(801)}, RecordField{Name: "payload", Value: TextValue("never-open")}),
 		}}, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	table := p10801JoinFilterProjectDistinct(t, left)
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
-	if err := iterator.Close(); err != nil { t.Fatalf("Close before first Next: %v", err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close before first Next: %v", err)
+	}
 	if factoryCalls != 0 {
 		t.Fatalf("source factory calls=%d, want 0 when closed before first Next", factoryCalls)
 	}
@@ -1116,7 +1193,9 @@ func TestJoinFilterProjectDistinctCloseBeforeFirstNextDoesNotOpenSource(t *testi
 			t.Fatalf("Next after pre-start Close %d: ok=%t err=%v, want clean EOF", attempt, ok, nextErr)
 		}
 	}
-	if err := iterator.Close(); err != nil { t.Fatalf("repeated Close: %v", err) }
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("repeated Close: %v", err)
+	}
 	if factoryCalls != 0 {
 		t.Fatalf("terminal operations opened source %d times, want 0", factoryCalls)
 	}
@@ -1130,10 +1209,14 @@ func TestJoinFilterProjectDistinctCachesExplicitCloseFailureForNextAndClose(t *t
 	left, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "payload"}}, func() (TableRowIterator, error) {
 		return source, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	table := p10801JoinFilterProjectDistinct(t, left)
 	iterator, err := table.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx := NewEvaluationContext()
 	if _, ok, nextErr := iterator.Next(ctx); nextErr != nil || !ok {
 		t.Fatalf("first Next: ok=%t err=%v, want row", ok, nextErr)
@@ -1175,7 +1258,6 @@ func TestJoinFilterProjectDistinctCachesExplicitCloseFailureForNextAndClose(t *t
 		t.Fatalf("after terminal replay: source Next=%d Close=%d, want unchanged 1/1", source.nextCalls, source.closeCalls)
 	}
 }
-
 
 // P10-3364 verifies that a streaming Join keeps its output reservation attached
 // when an upstream fused operator requests an owned row, and refunds it when
