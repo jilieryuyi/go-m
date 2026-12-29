@@ -1113,7 +1113,7 @@ func TestEmbeddedDocumentValuesParticipateInFieldProjectionAndEquality(t *testin
 	if err := environment.Define("Left", left); err != nil { t.Fatal(err) }
 	if err := environment.Define("Right", right); err != nil { t.Fatal(err) }
 
-	fieldProgram, diagnostics := parser.Parse("Left.Answer")
+	fieldProgram, diagnostics := parser.Parse("(Left).Answer")
 	if len(diagnostics) != 0 { t.Fatal(diagnostics) }
 	field, err := NewEvaluator().EvaluateProgram(fieldProgram, environment)
 	if err != nil || field.String() != "42" {
