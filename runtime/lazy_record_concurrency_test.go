@@ -33,7 +33,7 @@ func TestLazyRecordConcurrentFieldAccessSharesEvaluation(t *testing.T) {
 	type result struct {
 		value Value
 		found bool
-		err error
+		err   error
 	}
 	results := make(chan result, callers)
 	registered := make(chan struct{}, callers)
@@ -117,7 +117,6 @@ func TestLazyRecordFieldAccessDoesNotForceUnrequestedFields(t *testing.T) {
 	}
 }
 
-
 func TestLazyListConcurrentItemAccessSharesEvaluation(t *testing.T) {
 	const callers = 16
 	started := make(chan struct{})
@@ -142,7 +141,7 @@ func TestLazyListConcurrentItemAccessSharesEvaluation(t *testing.T) {
 
 	type result struct {
 		value Value
-		err error
+		err   error
 	}
 	results := make(chan result, callers)
 	registered := make(chan struct{}, callers)
@@ -207,7 +206,6 @@ func TestLazyListConcurrentItemAccessSharesEvaluation(t *testing.T) {
 	}
 }
 
-
 // P10-1839: shape transformations retain the original memoizing thunk. Reads
 // through independently transformed records must still share one evaluation.
 func TestRecordShapeTransformationsShareConcurrentLazyFieldEvaluation(t *testing.T) {
@@ -247,7 +245,7 @@ func TestRecordShapeTransformationsShareConcurrentLazyFieldEvaluation(t *testing
 	type readResult struct {
 		value Value
 		found bool
-		err error
+		err   error
 	}
 	results := make(chan readResult, callers)
 	var ready sync.WaitGroup

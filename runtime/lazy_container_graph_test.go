@@ -33,7 +33,7 @@ func TestNestedRecordListConcurrentAccessSharesSingleEvaluation(t *testing.T) {
 
 	type result struct {
 		value Value
-		err error
+		err   error
 	}
 	results := make(chan result, callers)
 	registered := make(chan struct{}, callers)
@@ -124,7 +124,6 @@ func TestEvaluationContextDetectsCycleAcrossThunkRecordAndList(t *testing.T) {
 	}
 }
 
-
 func TestNestedContainerCanceledWaitersDoNotBlockHealthyRetry(t *testing.T) {
 	const canceledWaiters = 5
 	const healthyWaiters = 5
@@ -174,7 +173,7 @@ func TestNestedContainerCanceledWaitersDoNotBlockHealthyRetry(t *testing.T) {
 
 	type waiterResult struct {
 		value Value
-		err error
+		err   error
 	}
 	waiters := make([]*afterFuncObservedContext, canceledWaiters+healthyWaiters)
 	waiterCancels := make([]context.CancelFunc, len(waiters))
