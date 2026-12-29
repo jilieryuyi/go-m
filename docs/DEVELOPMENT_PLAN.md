@@ -342,3 +342,32 @@ go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s
 ```bash
 go vet ./...
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (fourth consecutive log omits Record.Combine)
+
+- [x] Scanned repository root; only `debug.log` matches `debug*.log`. Read complete current blob `92e78c20e20e8dfb02868c1d056e560a50a7f433` (3,491 bytes) and upload commit `dfa79137f042b25d1ced438e41bdb91e77a44bbd`.
+- [x] User pull succeeded from `b14d60a7f` to `773b2a0a6` (exit 0).
+- [x] List.Buffer focused test passed again (exit 0; runtime 0.168s).
+- [x] `go vet ./...` passed (exit 0); bare `go vet` exited 1 with `no Go files in D:\\github\\go-m`, confirming wrong root-level invocation.
+- [ ] No `TestRecordCombine` command/output/exit status exists in this log. This is the fourth consecutive uploaded log without the requested focused test.
+- [x] Reviewed current `runtime/stdlib_record.go` and `runtime/stdlib_record_combine_test.go`. The test file contains three tests matching `^TestRecordCombine`: last-record-wins/first-position ordering, laziness of superseded fields, and rejection of non-record inputs. Implementation and tests show no demonstrated failure from available evidence; do not alter production behavior without a failing case.
+- **Assistant-executed validation:** remote source/test/docs/log/commit/workflow inspection only. No local Go test, vet, build, gofmt, race, coverage, fuzz, or benchmark was run.
+- **Source changes:** none. Documentation checkpoint only.
+- **Performance:** no benchmark and no performance claim.
+- **Remote HEAD before this documentation checkpoint:** `dfa79137f042b25d1ced438e41bdb91e77a44bbd`.
+- **Workflow:** Go run `52597133659` pending; combined statuses empty. Not a pass.
+- **Whole-project estimate:** retain 43–53% (central 48%, low confidence).
+- **Next action:** after pulling the current `main`, execute the exact command below. It matches all three test functions currently present in `runtime/stdlib_record_combine_test.go`; capture command, complete output and exit code.
+
+**Next focused test (planned, not executed by the assistant):**
+
+```bash
+go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s
+```
+
+**Next static check (planned):**
+
+```bash
+go vet ./...
+```
