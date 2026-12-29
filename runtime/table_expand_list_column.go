@@ -361,17 +361,18 @@ func (it *expandListColumnIterator) Close() error {
 		it.column = ""
 		it.outerColumnCount = 0
 	}
-	// Retry the complete pending-row teardown on every Close attempt. A
-	// failed owner refund must not strand the ListIterator after the owner
-	// becomes releasable on a later call.
-	_ = it.clearPending()
+	// Attempt pending-row teardown once per Close call. If the owner refund
+	// fails, retain that error and ownership for the next Close invocation;
+	// retrying immediately below could consume a one-shot failure and hide
+	// the cleanup failure from the caller.
+	pendingRowErr := it.clearPending()
 	// Closing the wrapper is terminal, but a failed child cleanup remains
 	// owned and must be retried by a later Close call.
 	it.closeRetryErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	// A row refund can fail while the child still owns its published token.
-	// Closing the child may release that token; retry the retained row owner
-	// before reporting cleanup pending to the parent.
-	if it.pendingRowOwner != nil {
+	// A child close can release a token that previously prevented the row
+	// owner refund. Only retry here when clearPending did not already attempt
+	// and fail that refund during this Close call.
+	if pendingRowErr == nil && it.pendingRowOwner != nil {
 		if err := it.releasePendingRowOwner(); err != nil {
 			it.pendingRowReleaseErr = appendTableIteratorCloseError(it.pendingRowReleaseErr, err)
 		}
