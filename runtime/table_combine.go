@@ -221,6 +221,10 @@ func (it *tableCombineIterator) finish(err error) error {
 		}
 	}
 	it.terminalErr = err
+	// Close caches the diagnostics visible at the time of the cleanup attempt.
+	// finish adds the operation failure after Close returns, so refresh that
+	// snapshot to ensure subsequent Next calls retain both read and cleanup causes.
+	it.closedResultErr = err
 	return err
 }
 

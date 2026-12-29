@@ -626,3 +626,32 @@ go vet ./...
   ```
 
 - **Next work:** if the focused lock group passes, broaden only to the incremental execution file-store tests and then isolate another independent failure cluster. Do not rerun the full suite mechanically. Whole-project estimate remains 43–53% (central 48%, low confidence); this fix does not establish a milestone.
+
+
+## 2026-12-30 — Preserve Table.Combine terminal read errors after cleanup
+
+- Rechecked remote `main` at user log-upload commit `783ede696812d56c5e9f266c0a7acb05579c39e2`, parent `1c74c5a9be2673f36338ab6b9d47cbbdf4b289e8`. The only root `debug*.log` is `debug.log` (52,709 bytes). The upload commit changes only the log. `git checkout .` reported zero updated paths; this does not prove the user's local worktree is clean.
+- User-run `go vet ./...` passed. All five targeted execution-file-lock tests passed (0.314s), and the broader `TestIncrementalExecutionFileStore` group passed (4.641s), validating the preceding lock-ownership fix.
+- User-run `go test ./... -timeout=300s` still failed in Runtime after 240.987s, with 133 top-level failing test records across independent List/Record/Table budgeting and retry, iterator cleanup, Distinct/Expand/Group/Join, and conversion behavior. No common root cause is assumed.
+- Isolated `TestTableCombinePermanentReadErrorClosesAndRetainsTerminalError`: `tableCombineIterator.finish` called `Close` before assigning the permanent read error to `terminalErr`. `Close` cached the cleanup-only diagnostic in `closedResultErr`; after `finish` later stored the read error, closed `Next` replayed the stale cached cleanup error and lost the original read cause. The existing regression test checks both causes on the first and repeated `Next` calls.
+- Updated `tableCombineIterator.finish` to refresh `closedResultErr` after composing and storing the final terminal diagnostic. This preserves the combined read+cleanup error for subsequent closed-iterator calls without retrying cleanup or changing child ownership. The existing test is the regression guard; no budget or lifecycle assertions were weakened.
+- Assistant did not execute Go tests, vet, gofmt, race, coverage, fuzz, or benchmarks. No local compatible repository/toolchain environment is available to run module Go 1.26 validation here. The change remains unverified until the user runs the focused command below.
+- **Next focused test (planned, not executed):**
+
+  ```bash
+  go test ./runtime -run '^TestTableCombinePermanentReadErrorClosesAndRetainsTerminalError$' -count=1 -v -timeout=60s
+  ```
+
+- **Adjacent Combine lifecycle tests (planned, not executed):**
+
+  ```bash
+  go test ./runtime -run '^TestTableCombine' -count=1 -v -timeout=120s
+  ```
+
+- **Next static check (planned, not executed):**
+
+  ```bash
+  go vet ./...
+  ```
+
+- **Next work:** if the focused test passes, run the adjacent Combine lifecycle group and isolate one additional independent failure cluster. Keep the remaining full-suite failures separately triaged; do not rerun the full suite mechanically. Whole-project estimate remains 43–53% (central 48%, low confidence).
