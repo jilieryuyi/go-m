@@ -21463,3 +21463,29 @@ P10-3888 one-shot reporting refinement:
   go vet ./...
   ```
 - **Per-response testing requirement:** distinguish user-log results, assistant-executed results, and planned commands. After every source/test change, give the exact next test command. The log's Join focused pass does not clear unrelated Runtime failures. Whole-project estimate remains 43–53% (central 48%, low confidence); no percentage increase is justified by this repair alone.
+
+
+## 2026-12-29 — latest root debug.log: lock ownership regression and Windows lock-release timeout
+
+- [x] Reconciled remote state: `main` is at `b017f9c887233a1c6aeaae6a83ec57b4478acca5` (message `debug test`, parent `89ea49ffe705ba5737b26526b811f48dc83befa4`). Root listing contains exactly one `debug*.log`: `debug.log` (51,955 bytes, blob `5ca91ff70b50dc8c806a4e1ef581b287ae9ac746`). The log-only commit's diff has not been locally inspected; the log itself records `git checkout .` as a no-op and a pull from 2455701d0 to 89ea49ffe. No current local worktree status is available here. Preserve the user's diagnostic file.
+- [x] User-run `go vet ./...`: PASS (exit 0). User-run `gofmt -w runtime/table_incremental_execution_file_store.go runtime/table_incremental_execution_file_store_test.go runtime/stdlib_record_field_or_default_test.go runtime/stdlib_test.go`: exit 0.
+- [x] User-run focused lock tests `TestIncrementalExecutionFileStoreUnlockPreservesReplacementLock` and `TestIncrementalExecutionFileStoreRejectsGapsInCheckpointHistory`: PASS, 1.828s. User-run Record.Combine/merge family (five tests): PASS, 0.522s.
+- [x] User-run `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`: FAIL; after one source Next error, leaf source calls are Next=1, Close=2, expected 1/1. Diagnostic chain is validatingTableIterator → filterThenProjectDistinctTableIterator; cleanup remains pending and both primary and cleanup errors are retained.
+- [x] User-run List.Buffer focused pair: FAIL. `TestListBufferChargesOutputStorage` reports 0 consumed bytes vs 24 expected; `multiple_backing_growth_steps` reports capacity 3 vs expected 4; the other four growth subtests pass.
+- [x] User-run `go test ./... -timeout=300s`: FAIL with broad Runtime failures (List/Record/Table conversion and budget behavior, lazy iterator cleanup, Group/Distinct/Expand lifecycle, schema/lineage and argument validation). Runtime times out at 300.293s in `TestFileTaskResultRunIndexConcurrentWritersRemainConsistent`; the active goroutine is in Windows `os.Rename` from `acquireRunLock.func1`. This is a focused next investigation target, not proof of a single root cause for the broad failures.
+- [x] User-run `go test -race ./... -timeout=60s`: FAIL by timeout at 61.258s in `TestWALManifestV1LockReleasePropagatesHandleCloseError`; captured stack is in Windows `os.MkdirTemp` / `CreateDirectory`. Three lazy-container concurrency helper goroutines are also waiting on channels at timeout. Do not classify this as a race detector finding or as evidence that the isolated lock test itself failed.
+- [x] Important regression found in the prior lock change: the existing `TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard` fails in the full-suite log because it rewrites the existing lock pathname in place using `os.WriteFile`. `os.SameFile` detects the same underlying file identity and therefore treats changed lock contents as the original owner's lock, then removes it. The added replacement-lock regression only renames the old file and creates a new inode, so it does not cover this in-place rewrite case. The ownership predicate must protect both inode replacement and in-place metadata/token replacement. Do not weaken or delete the existing test.
+- [x] Record.Combine repair is now supported by the user's focused PASS results on the pulled commit. The file-lock focused tests pass for the new scenario but do not cover the in-place rewrite regression; broad-suite evidence shows the gap above.
+- [ ] No production/test source was changed in this review. The assistant has no local checkout (checked `/mnt/data/go-m`; absent), so no assistant-executed Go test/build/vet/gofmt/race/coverage/benchmark is claimed. Remote source and docs were inspected only. GitHub Actions ignored.
+- **Next investigation order:** (1) fix the lock ownership predicate so release cannot delete a lock whose metadata was rewritten in place, while retaining race-safe path claiming and avoiding the Windows blocking path; isolate `TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard`, `TestIncrementalExecutionFileStoreUnlockPreservesReplacementLock`, and `TestFileTaskResultRunIndexConcurrentWritersRemainConsistent`; (2) trace the exact second leaf Close in Group → Filter → Project → Distinct; (3) trace `growBudgetedValueSlice`, logical-slot reservation and capacity accounting for List.Buffer. Keep broad Runtime failure clusters separate; do not mass-change expectations.
+- **Planned test commands (not executed by this assistant):**
+  ```bash
+  go test ./runtime -run '^(TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard|TestIncrementalExecutionFileStoreUnlockPreservesReplacementLock)$' -count=1 -v -timeout=45s
+  go test ./runtime -run '^TestFileTaskResultRunIndexConcurrentWritersRemainConsistent$' -count=1 -v -timeout=90s
+  go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=60s
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots)$' -count=1 -v -timeout=60s
+  go test ./... -timeout=300s
+  go test -race ./... -timeout=300s
+  go vet ./...
+  ```
+- **Per-response testing requirement:** distinguish user-log results from assistant-executed results and planned commands. After every source/test modification, give the exact next test command. Keep both the next-test-command and planned-tests requirements in this document.

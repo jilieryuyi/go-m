@@ -2183,3 +2183,14 @@ Production repair: runtime/stdlib_record.go now replaces a duplicate field thunk
   go vet ./...
   ```
 - **Per-response testing requirement:** distinguish user-log results, assistant-executed results, and planned commands. After every source/test change, give the exact next test command. The log's Join focused pass does not clear unrelated Runtime failures. Whole-project estimate remains 43–53% (central 48%, low confidence); no percentage increase is justified by this repair alone.
+
+
+## 2026-12-29 — latest user debug.log review
+
+- Remote main at review time: `b017f9c887233a1c6aeaae6a83ec57b4478acca5`; root diagnostic: `debug.log`, 51,955 bytes.
+- User log: `go vet ./...` and gofmt passed; focused incremental-lock and Record.Combine tests passed. Group/Filter/Project/Distinct still double-closes the source (2 vs 1); List.Buffer still reports 0 vs 24 bytes and capacity 3 vs 4.
+- User full suite failed broadly and timed out at 300.293s in `TestFileTaskResultRunIndexConcurrentWritersRemainConsistent`, with a Windows `os.Rename` stack in run-lock release. Race suite timed out at 61.258s in a WAL lock test while creating a temporary directory; this is not a reported race.
+- Lock-release regression: existing ownership test overwrites the same lock file in place. `os.SameFile` alone cannot distinguish this from the original lock and the full-suite run reports that the old owner deletes the rewritten lock. The new replacement-file test covers only rename-and-create and is insufficient.
+- No assistant-executed Go validation and no source/test changes this round; there is no local checkout in the assistant environment. Preserve root `debug.log`.
+- Next: repair ownership verification without sacrificing atomic release or Windows behavior; isolate the three lock tests above, then continue Group Close and List.Buffer budget investigations.
+- Planned tests (not executed): see the matching dated checkpoint in `docs/DEVELOPMENT_PLAN.md`. Every source/test change must be followed by an exact next test command in the response.
