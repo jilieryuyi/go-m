@@ -5683,3 +5683,8 @@ The latest root `debug.log` contains a successful pull to `fee91eabd` followed b
 # 2026-12-30 — List.Buffer reconfirmed; Record.Combine validation still pending
 
 The newest user log confirms the focused List.Buffer tests pass (exit 0; runtime package 0.149s) and `go vet ./...` passes (exit 0). Bare `go vet` fails only because the module root has no Go package. No Record.Combine test command/output is present, so that validation remains outstanding. No source code changed; no assistant-local Go command was run. Whole-project estimate remains 43–53% (central 48%, low confidence). Next planned focused command: `go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s`; static check: `go vet ./...`.
+
+
+# 2026-12-30 — Repeat List.Buffer result; Record.Combine test still missing
+
+The latest uploaded log again confirms the focused List.Buffer tests and `go vet ./...` pass, but it contains no Record.Combine test command or output. The pull to the prior documentation HEAD succeeded. Bare `go vet` is still the wrong invocation at the module root. No source changes or assistant-local Go execution. Whole-project progress remains 43–53% (central 48%, low confidence). Next required focused validation: `go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s`.
