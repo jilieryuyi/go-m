@@ -28,7 +28,7 @@ func TestListBufferChargesOutputStorage(t *testing.T) {
     if err := environment.Define("input", ListValue(NumberFromInt64(1), NumberFromInt64(2))); err != nil { t.Fatal(err) }
 
     valueSize := int64(unsafe.Sizeof(Value{}))
-	ctx := NewEvaluationContextWithLimits(nil, 10, valueSize)
+    ctx := NewEvaluationContextWithLimits(nil, 10, valueSize)
     var byteCharges []evaluationContextByteBudgetObservation
     restoreObserver := setEvaluationContextByteBudgetObserver(func(observation evaluationContextByteBudgetObservation) {
         if observation.context == ctx {
