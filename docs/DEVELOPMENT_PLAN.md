@@ -900,3 +900,25 @@ go vet ./...
 git pull
 go test ./runtime -run '^(TestListSplitReservesOnlyOwnedPageAndOuterBuffers|TestListRangeAndSplitChargeOutputStorage)$' -count=1 -v -timeout=60s
 ```
+
+## 2026-12-30 — Stabilize repeated canceled-owner waiter barrier
+
+- Re-read the sole root-level `debug.log` (42,326 bytes; blob `c3b0cc5c894f16d386d25a506fde8f38bba0c5b5`) from the latest diagnostic upload commit `72e76a136cf5c5281ac59e9f47929c475932b38d`. That commit's parent is `8fc6f44b2e651c4a272edec37f04bd72327db43f`; remote `main` now includes the test-only correction below.
+- User-run `go vet ./...`: PASS, exit 0. User-run `go test ./... -timeout=300s`: FAIL, Runtime has multiple independent failing tests and the run reaches the 300-second timeout in `TestJoinOptimizerMixedEvidencePlanDeterministic/relations_09/star`. The log also reports many unrelated List/Record/Table budget, retry, lifecycle, conversion, and metadata failures; they must be triaged as separate clusters, not treated as one regression.
+- The isolated failure `TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover` was traced to an insufficient test synchronization barrier. The test waited for only `waiters-1` (19 of 20) to register behind the second in-flight producer before canceling it. The unregistered waiter could be scheduled only after the third producer had started, so it could not satisfy the later expectation that 19 waiters had each registered twice. This is a test scheduling race; the evidence did not establish a production generator defect.
+- Changed the first barrier to require all 20 waiters to register before canceling the second owner. The later takeover barrier still expects the 19 non-owner waiters to rejoin the third producer. No production code or assertion strength was reduced.
+- Commit: `10b0ad806c48eb1edc04a39dcd3947b5980788e9` (`test(runtime): synchronize all generator takeover waiters`).
+- Assistant validation: remote GitHub source/log/plan inspection and repository API write only. No local checkout, Go tests, vet, build, gofmt, race, coverage, fuzz, or benchmarks were run. The available container Go 1.23.2 is below the module's Go 1.26 requirement. Local HEAD/worktree cleanliness cannot be inspected.
+- No coverage or performance measurements; no performance claim. Whole-project estimate remains 43–53% (central 48%, low confidence).
+- Next: pull the test correction and run the single concurrency regression first. If it passes, continue the previously queued List.Range/List.Split focused set. Do not rerun the full suite until independent high-signal clusters have been isolated and the join optimizer timeout is separately understood.
+
+**Next focused test command (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover$' -count=1 -v -timeout=60s
+```
+
+**Static check (planned; latest user log reports PASS):**
+```bash
+go vet ./...
+```
