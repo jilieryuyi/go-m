@@ -215,3 +215,10 @@ A workflow job exit code 143 accompanied by an explicit runner shutdown signal i
 - Distinguish peak budget from post-success retained bytes. If temporary staging is released before return, assert that the context retains only the output reservation after success.
 - Include a one-byte-below-peak case where practical; assert `ErrEvaluationByteLimit` and complete rollback of unpublished output and temporary staging.
 - Do not weaken production accounting or change budget helpers merely to preserve a test limit that omits a documented temporary allocation.
+
+
+### Table.ToList schema and peak scratch accounting
+- Table schemas are immutable after table construction. Read-only conversions may use the table-owned schema directly; do not require a detached schema snapshot or lookup index unless the implementation actually allocates one.
+- Budget tests for a lazy table must include iterator-owned schema-validation reservations that remain live while the current row is converted.
+- For CSV quoting peak tests, account for all simultaneously live owners: iterator staging, extracted row values, parts slice, doubled-quote replacement, quoted intermediate, and retained output. Assert one-byte-below rejection and exact-peak success, then verify temporary reservations are released while retained output remains charged.
+- When implementation removes a temporary allocation, update the test to assert the new no-allocation behavior rather than preserving an obsolete failure expectation.

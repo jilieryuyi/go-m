@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestTableToListBudgetsSchemaSnapshotBeforeOpeningIterator(t *testing.T) {
+func TestTableToListReadsImmutableSchemaWithoutSnapshotBudget(t *testing.T) {
 	typ := nestedBudgetTestType()
 	opened := false
 	source, err := NewLazyTable([]TableColumn{{Name: "payload", Type: &typ}}, func() (TableRowIterator, error) {
@@ -17,20 +17,25 @@ func TestTableToListBudgetsSchemaSnapshotBeforeOpeningIterator(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Table.ToList reads the immutable table-owned schema directly. A nested
+	// type graph does not require a detached schema snapshot or lookup index.
 	ctx := NewEvaluationContextWithLimits(nil, 100, 127)
-	_, err = tableToList([]Value{TableValue(source)}, ctx)
-	if !errors.Is(err, ErrEvaluationByteLimit) {
-		t.Fatalf("Table.ToList error = %v, want byte limit", err)
+	result, err := tableToList([]Value{TableValue(source)}, ctx)
+	if err != nil {
+		t.Fatalf("Table.ToList with no detached schema budget: %v", err)
 	}
-	if opened {
-		t.Fatal("Table.ToList opened source iterator before admitting schema snapshot")
+	if result.Kind() != KindList {
+		t.Fatalf("Table.ToList result kind = %v, want list", result.Kind())
+	}
+	if !opened {
+		t.Fatal("Table.ToList did not open the source iterator")
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("failed Table.ToList retained %d bytes, want 0", got)
+		t.Fatalf("empty Table.ToList retained %d bytes, want 0", got)
 	}
 }
 
-func TestTableToListReleasesTemporarySchemaSnapshot(t *testing.T) {
+func TestTableToListEmptySourceRetainsNoBudget(t *testing.T) {
 	typ := nestedBudgetTestType()
 	source, err := NewLazyTable([]TableColumn{{Name: "payload", Type: &typ}}, func() (TableRowIterator, error) {
 		return &sliceTableIterator{}, nil
@@ -52,7 +57,7 @@ func TestTableToListReleasesTemporarySchemaSnapshot(t *testing.T) {
 	}
 }
 
-func TestTableToListObservesCancellationAfterSchemaSnapshot(t *testing.T) {
+func TestTableToListObservesCancellationBeforeOpeningIterator(t *testing.T) {
 	typ := nestedBudgetTestType()
 	opened := false
 	source, err := NewLazyTable([]TableColumn{{Name: "payload", Type: &typ}}, func() (TableRowIterator, error) {
@@ -69,7 +74,7 @@ func TestTableToListObservesCancellationAfterSchemaSnapshot(t *testing.T) {
 	ctx := NewEvaluationContextWithLimits(wrapped, 100, 1<<20)
 	_, err = tableToList([]Value{TableValue(source)}, ctx)
 	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("Table.ToList error = %v, want cancellation after schema snapshot", err)
+		t.Fatalf("Table.ToList error = %v, want cancellation before iterator open", err)
 	}
 	if opened {
 		t.Fatal("canceled Table.ToList opened source iterator")

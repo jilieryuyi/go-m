@@ -2808,3 +2808,20 @@ Assistant performed remote source/log inspection only. No Go test, vet, build, g
 git pull
 go test ./runtime -run '^TestTableToColumnsReservesExactMaterializedCapacity$' -count=1 -v -timeout=60s
 ```
+
+
+## 2026-12-30 — Table.ToList budget tests aligned with current ownership
+
+The latest remote root debug.log is unchanged from the preceding turn (49,325 bytes; sole debug*.log) and predates the current test commits, so no post-change test results are available. The prior log's ToColumns failure is against the old 224-byte limit; the revised 480-byte peak test has not yet run.
+
+Two independent Table.ToList tests were stale:
+- CSV peak accounting omitted the 64-byte iterator schema-validation staging that remains live during row conversion. The full live peak is 193 bytes (64 + 88 + 16 + 7 + 9 + 9). The test now rejects 192 and succeeds at 193, with 33 retained bytes after scratch release.
+- The schema-snapshot test expected failure at 127 bytes, but current Table.ToList reads immutable table-owned schema directly and does not create a detached snapshot/index. It now asserts successful empty lazy conversion, iterator opening, and zero retained budget. Related test names/comments now describe the current no-snapshot and pre-open cancellation behavior.
+
+No production code changed. Prior user-log results still show the old broad conversion failures and a full-suite Runtime timeout at 302.778s; these results do not validate the current test changes. User-run focused fixture tests and go vet ./... passed in that log. Assistant executed remote inspection only; no Go commands, coverage, race, fuzz, or benchmarks. Go 1.23.2 in the available container is below the Go 1.26 module requirement. Project estimate remains 43–53% (central 48%, low confidence).
+
+**Next test command (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^(TestTableToColumnsReservesExactMaterializedCapacity|TestTableToListCSVQuotePeakScratchBudgetBoundary|TestTableToListReadsImmutableSchemaWithoutSnapshotBudget|TestTableToListEmptySourceRetainsNoBudget|TestTableToListObservesCancellationBeforeOpeningIterator)$' -count=1 -v -timeout=60s
+```

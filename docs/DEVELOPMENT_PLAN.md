@@ -783,3 +783,31 @@ go test ./runtime -run '^(TestTableToList|TestEagerTableConversions|TestTableToC
 ```bash
 go vet ./...
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (Table.ToList live-budget and immutable-schema tests)
+
+- Rechecked remote main at dc138cbfe1bf663958e5664cf6301e1bfd901c84. Root contains one debug*.log, debug.log (49,325 bytes, blob 79e7fed20954d86df3abcd657512ee8714b48b97). It is byte-for-byte the same diagnostic log inspected in the preceding turn and predates commit dc138cb; no new user test result exists for that commit.
+- The previous exact-capacity ToColumns correction is present in source but remains unvalidated by a post-commit user log. The prior log's ToColumns failure was against the old 224-byte test and must not be reported as a failure of the new 480-byte test.
+- Re-read the two remaining Table.ToList tests and implementation. The CSV test's 129-byte peak omitted a 64-byte iterator schema-validation reservation that remains live while the current row is converted. The observed failure at limit 129 (already consumed 64, requested 88) occurs before values scratch and quote scratch can be reserved. Correct full peak is 64 + 88 (row values) + 16 (parts slice) + 7 (doubled-quote intermediate) + 9 (quoted text) + 9 (retained joined output) = 193 bytes. The test now checks rejection at 192 and exact success at 193; successful retained balance remains 33 bytes (24-byte result slot + 9-byte output).
+- The schema-snapshot test is stale relative to current tableToList: the implementation now uses immutable table.columns directly and explicitly avoids detached Columns()/lookup allocations. A 127-byte budget therefore need not fail. Replaced the obsolete expectation with a positive assertion that the empty lazy table is converted, its iterator is opened, and no bytes remain charged. Renamed the adjacent empty-source and cancellation tests to describe the current no-snapshot behavior; cancellation remains checked before iterator opening.
+- No production code changed. The ToList changes are test-only and encode simultaneous-live-allocation ownership rather than weakening the budget mechanism.
+- User-run evidence remains from the older log: ToList fixture focused group PASS; broad conversion group FAIL on the old ToColumns limit, CSV 129-byte limit, and obsolete schema-snapshot expectation; go vet ./... PASS; full repository suite FAIL after 302.778s due to Runtime timeout. None of those broad failures has yet been rerun against the current commits.
+- Assistant validation: remote GitHub source, plan, rules, status, tree, and log inspection only. No local Go tests, vet, build, gofmt, race, coverage, fuzz, or benchmark executed. Container Go 1.23.2 is below the module's Go 1.26 requirement. Local worktree state cannot be inspected.
+- No coverage or performance measurements; project estimate remains 43–53% (central 48%, low confidence).
+
+**Next focused tests (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^(TestTableToColumnsReservesExactMaterializedCapacity|TestTableToListCSVQuotePeakScratchBudgetBoundary|TestTableToListReadsImmutableSchemaWithoutSnapshotBudget|TestTableToListEmptySourceRetainsNoBudget|TestTableToListObservesCancellationBeforeOpeningIterator)$' -count=1 -v -timeout=60s
+```
+
+Then rerun the focused conversion group:
+```bash
+go test ./runtime -run '^(TestTableToList|TestEagerTableConversions|TestTableToColumns)' -count=1 -v -timeout=120s
+```
+
+Static check (planned, not executed by the assistant):
+```bash
+go vet ./...
+```

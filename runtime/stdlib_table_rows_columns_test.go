@@ -875,21 +875,22 @@ func TestTableToListCSVQuotePeakScratchBudgetBoundary(t *testing.T) {
 		return table
 	}
 
-	// The peak includes the row Value slice (88 bytes), the doubled-quote
-	// intermediate (7), the surrounding quoted string (9), and the retained
-	// joined output (9): 129 bytes. The old estimate omitted the 7-byte
-	// ReplaceAll result and incorrectly admitted a 128-byte budget.
-	ctx := NewEvaluationContextWithLimits(nil, 100, 128)
+	// The peak includes the iterator's 64-byte schema-validation staging,
+	// the row Value slice (88), parts slice (16), doubled-quote intermediate
+	// (7), surrounding quoted string (9), and retained joined output (9):
+	// 193 bytes. The iterator keeps its schema staging live while the row is
+	// converted, so the quoting peak must include both owners.
+	ctx := NewEvaluationContextWithLimits(nil, 100, 192)
 	if result, err := tableToList([]Value{TableValue(newTable())}, ctx); err == nil {
-		t.Fatalf("128-byte budget unexpectedly succeeded with result %v", result)
+		t.Fatalf("192-byte budget unexpectedly succeeded with result %v", result)
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("failed conversion retained %d bytes, want complete rollback", got)
 	}
 
-	ctx = NewEvaluationContextWithLimits(nil, 100, 129)
+	ctx = NewEvaluationContextWithLimits(nil, 100, 193)
 	result, err := tableToList([]Value{TableValue(newTable())}, ctx)
-	if err != nil { t.Fatalf("129-byte peak budget failed: %v", err) }
+	if err != nil { t.Fatalf("193-byte peak budget failed: %v", err) }
 	if got, want := result.String(), `{"a,""b"""}`; got != want {
 		t.Fatalf("CSV result = %s, want %s", got, want)
 	}
