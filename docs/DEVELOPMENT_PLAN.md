@@ -20499,3 +20499,17 @@ P10-3888 one-shot reporting refinement:
 - **Next action:** add a narrow test probe to the AfterGate NativeParameter.Validate callback and adjacent invocation boundary, so the next user run identifies whether the first canceled attempt reaches argument validation before the callback is skipped.
 - **Next test command:** `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s`
 - **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
+
+
+#### Continuation session — correct Group cancellation test's per-group context assertion (2026-12-29)
+
+- [x] Rechecked the focused failure and traced the test's full lifecycle: the canceled first `Next` validates the North-group callback completion; the subsequent retry resumes that completed group and then evaluates the South group with a fresh, non-canceled evaluation context. The previous diagnostic compared every `AfterGate` call against the first group's canceled HostContext and first EvaluationContext, so it incorrectly rejected the expected second-group context.
+- [x] Corrected `runtime/m_source_group_aggregation_cancel_retry_test.go`: Gate and intermediate callback contexts now track the current aggregation invocation; AfterGate always verifies pointer identity with both callbacks, but checks the original canceled HostContext only for the first (North) group and expects a live HostContext for later groups. This removes the false positive without weakening the first-group cancellation assertion or the callback-count/retry assertions.
+- [ ] Run the focused regression to confirm the North callback observes the original cancellation, the completed aggregation is not replayed on retry, and the South callback uses a distinct live context while preserving identity across Gate/intermediate/AfterGate within that invocation.
+- [ ] If the corrected test passes, remove or simplify any now-redundant diagnostic state only if doing so improves clarity; then continue with other Group cancellation/retry combinations. Do not modify production context propagation unless a corrected regression demonstrates a real defect.
+- **Changes:** test-only correction in `runtime/m_source_group_aggregation_cancel_retry_test.go`; no production code changed.
+- **Source commit:** `005cc91e4cc156b9cb317f625c5ef380fed1cc2b` (`test: scope Group cancellation assertions per group`).
+- **Validation:** the test diff was fetched and reviewed remotely. No local checkout or Go 1.26 toolchain is available here; gofmt/build/test/race/vet/coverage/benchmark were not run by the assistant. The prior failure is user-reported; this correction remains unverified until the user runs the command. GitHub CI ignored; local worktree state unknown.
+- **Next action:** synchronize remote `main` and run the focused Group cancellation regression below.
+- **Next test command:** `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s`
+- **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
