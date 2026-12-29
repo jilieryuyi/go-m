@@ -2863,3 +2863,18 @@ go test ./runtime -run '^(TestListRangeAndSplitChargeOutputStorage|TestStandardL
 The full-suite log showed `TestListSplitReservesOnlyOwnedPageAndOuterBuffers` rejecting a 192-byte budget while the implementation requested 3,072 bytes. The test incorrectly used eight 24-byte logical slots for actual `[]Value` backing storage. It now derives the eight-slot budget from `unsafe.Sizeof(Value{})` and checks one-byte-below rollback plus exact-budget success. This is test-only; the focused test has not yet been run by the user. The latest log also shows 111 `--- FAIL` records across Runtime and a 300-second timeout in join-order frontier signature generation; `go vet ./...` passes, while the prior adjacent regex ran no tests. Assistant did not execute Go commands. No coverage/race/fuzz/benchmark evidence.
 
 Next test (planned, not executed): `go test ./runtime -run '^(TestListSplitReservesOnlyOwnedPageAndOuterBuffers|TestListRangeAndSplitChargeOutputStorage)$' -count=1 -v -timeout=60s`.
+
+
+## 2026-12-30 — Latest full-suite timeout: file task-lease lock release on Windows
+
+Latest remote diagnostic: root `debug.log` (72,461 bytes, 728 lines) from upload commit `499c204c46d8400c07091956507eca0e5f41b3d9`. User-run `go vet ./...` passes. The focused randomized Join frontier reference test passes (0.34s), and the complete Join regret test passes (7.35s, four seeds). The full `go test ./... -timeout=300s` still fails and times out in `TestTaskLeaseCompletionLinearizesAgainstConcurrentAcquire/file`. Its stack shows the test waiting for 32 concurrent Acquire calls; one call is blocked in Windows `os.Rename`/ `MoveFileEx` during shared run-lock release, and the remaining calls are queued on the lease store mutex. This is a targeted lock-release/filesystem investigation, not yet a proven production deadlock. The exact file subtest has not yet been run alone.
+
+The same log contains numerous independent Runtime failures in list demand/retry/budget accounting, record/table allocation and conversion, retained-resource ownership/refunds, expand/group/join lifecycle, metadata, and argument validation. The 528-vs-532-byte table-constructor assertion discrepancy remains unisolated. No production or test code changed this round; no assertion was weakened. The earlier symlink cleanup isolation command was not run according to this log and remains queued behind the more recent lease-store timeout.
+
+A bare `go vet` invocation fails because the module root has no Go files; the correct module-wide command is `go vet ./...`, which passes in the user log. Assistant performed remote source/log/documentation inspection only: no local worktree status, Go tests, vet, build, gofmt, race, coverage, fuzz, or benchmark. No new coverage or performance evidence. Whole-project progress remains 43–53% (central 48%, low confidence).
+
+**Next test command (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^TestTaskLeaseCompletionLinearizesAgainstConcurrentAcquire$/^file$' -count=1 -v -timeout=45s
+```
