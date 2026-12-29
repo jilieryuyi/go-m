@@ -6,17 +6,12 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   4fa388a3b..ac0d86e71  main       -> origin/main
-Updating 4fa388a3b..ac0d86e71
+   494a1e4df..5c8f62755  main       -> origin/main
+Updating 494a1e4df..5c8f62755
 Fast-forward
- docs/DEVELOPMENT_PLAN.md   | 18 ++++++++++++++++++
- docs/DEVELOPMENT_STATUS.md |  6 ++++++
- runtime/section_test.go    |  2 +-
- 3 files changed, 25 insertions(+), 1 deletion(-)
-
-===== exit 0 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
+ docs/DEVELOPMENT_PLAN.md   | 19 +++++++++++++++++++
+ docs/DEVELOPMENT_STATUS.md |  7 +++++++
+ 2 files changed, 26 insertions(+)
 
 ===== exit 0 =====
 
@@ -26,7 +21,7 @@ ok  	github.com/jilieryuyi/go-m/automation	(cached)
 ?   	github.com/jilieryuyi/go-m/cmd/go-m-native-host	[no test files]
 ok  	github.com/jilieryuyi/go-m/lexer	(cached)
 ok  	github.com/jilieryuyi/go-m/parser	(cached)
---- FAIL: TestListBufferChargesOutputStorage (0.00s)
+--- FAIL: TestListBufferChargesOutputStorage (0.01s)
     stdlib_conversion_budget_test.go:32: bytes consumed = 0, want 24 (first backing allocation only)
 --- FAIL: TestListRangeAndSplitChargeOutputStorage (0.02s)
     --- FAIL: TestListRangeAndSplitChargeOutputStorage/insert (0.00s)
@@ -50,7 +45,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
     stdlib_higher_order_test.go:96: first TransformMany item = <invalid>, err=List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 1024, already consumed 384, requested 768; want 10
 --- FAIL: TestTransformManyResumesOuterItemAfterCollectionBudgetFailure (0.00s)
     stdlib_higher_order_test.go:151: second TransformMany item = <invalid>, err=List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 2048, already consumed 1536, requested 768; want 21
---- FAIL: TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure (0.01s)
+--- FAIL: TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure (0.00s)
     stdlib_higher_order_test.go:186: first nested item = <invalid>, err=List.Transform source item 0: list item 0: List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 1024, already consumed 384, requested 768; want 10
 --- FAIL: TestNestedTransformManyResumesAcrossBothAdapters (0.00s)
     stdlib_higher_order_test.go:278: first nested TransformMany item = <invalid>, err=List.TransformMany source item 0: list item 0: List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 1024, already consumed 384, requested 768; want 10
@@ -84,7 +79,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestListLastNUsesCallerContextForDynamicLength (0.01s)
     stdlib_list_slice_test.go:103: low-budget LastN error = <nil>, want byte limit
 --- FAIL: TestLazyListAdaptersUseConsumerEvaluationContext (0.02s)
-    --- FAIL: TestLazyListAdaptersUseConsumerEvaluationContext/List.Transform(dynamic,_each___+_10) (0.00s)
+    --- FAIL: TestLazyListAdaptersUseConsumerEvaluationContext/List.Transform(dynamic,_each___+_10) (0.01s)
         stdlib_list_slice_test.go:145: consume lazy list: List generator cache slice allocation: evaluation byte budget exceeded: limit 512, already consumed 384, requested 384
 --- FAIL: TestDistinctSnapshotStateResumesLazyRecordAfterCancellation (0.00s)
     stdlib_list_snapshot_budget_test.go:150: first context consumed 0 bytes, want 117
@@ -104,7 +99,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
     stdlib_list_test.go:617: bytes consumed before rejected third logical slot = 0, want 216
 --- FAIL: TestListRangePreservesPendingItemAcrossOutputBudgetRetry (0.00s)
     stdlib_list_test.go:923: retried item = <invalid>, err=List generator cache slice allocation: evaluation byte budget exceeded: limit 24, already consumed 24, requested 384; want 42
---- FAIL: TestListTransformDynamicSourceIsLazyAndRetriesPendingItem (0.00s)
+--- FAIL: TestListTransformDynamicSourceIsLazyAndRetriesPendingItem (0.01s)
     stdlib_list_transform_retry_test.go:64: second item = <invalid>, err=List.Transform source item 1: list item 1: List.Generate next: List.Generate callback arguments: evaluation byte budget exceeded: limit 1024, already consumed 768, requested 384; want 2
 --- FAIL: TestRecordCombineLastRecordWinsAndPreservesFirstFieldPosition (0.00s)
     stdlib_record_combine_test.go:9: evaluate "Record.Combine({[a = 1, b = 2], [b = 3, c = 4], [a = 5]})": Record.Combine duplicate field name "b"
@@ -156,11 +151,11 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
     stdlib_table_nested_join_metadata_test.go:527: right payload lineage = []runtime.ColumnLineage{runtime.ColumnLineage{OutputName:"rightPayload", SourceName:"matches", SourceOperation:"ExpandTableColumn", SourceInputIndex:0, SourcePath:[]string{"payload"}, SourceColumns:[]string(nil), Sources:[]runtime.ColumnLineageSource(nil), References:[]runtime.ColumnDependencyReference(nil)}, runtime.ColumnLineage{OutputName:"matches", SourceName:"matches", SourceOperation:"NestedJoin", SourceInputIndex:1, SourcePath:[]string(nil), SourceColumns:[]string{"other", "payload"}, Sources:[]runtime.ColumnLineageSource{runtime.ColumnLineageSource{InputIndex:1, ColumnName:"other", Operation:"NestedJoin", Path:[]string{"other"}}, runtime.ColumnLineageSource{InputIndex:1, ColumnName:"payload", Operation:"NestedJoin", Path:[]string{"payload"}}}, References:[]runtime.ColumnDependencyReference(nil)}}
 --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries (0.00s)
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/empty_left (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x14180c4a4460), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x1cd3f1c15880), Optional:false}}; want required nullable number id and text key
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/empty_right (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x14180c4a4850), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x1cd3f1c15c70), Optional:false}}; want required nullable number id and text key
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/both_empty (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x14180c4a4c40), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x1cd3f170c310), Optional:false}}; want required nullable number id and text key
 --- FAIL: TestTablePivotReleasesTemporaryWorkingSetAfterTransientFailureAndRetry (0.00s)
     stdlib_table_pivot_test.go:313: bytes after transient failure=384, want 0
 --- FAIL: TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging (0.00s)
@@ -331,7 +326,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestLocalGroupCandidateKeyRefundFailureRetriesBeforeSourceAdvance (0.00s)
     table_group_candidate_key_refund_retry_test.go:62: failed candidate-key refund lost its reservation or retry checkpoint
 --- FAIL: TestLocalGroupCandidateKeyCloseRetriesAfterRefundFailure (0.00s)
-    table_group_candidate_key_refund_retry_test.go:132: failed key refund changed lifecycle: source Next/Close=0/1 token=0x14180be17400 key bytes=0
+    table_group_candidate_key_refund_retry_test.go:132: failed key refund changed lifecycle: source Next/Close=0/1 token=0x1cd3f17afe40 key bytes=0
 --- FAIL: TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure (0.00s)
     table_group_filter_project_distinct_explicit_close_error_test.go:642: P10-2327 first Next: err=P10-2327 pipeline source read failure
         P10-2327 pipeline cleanup remains pending source Next=1 Close=2 root=*runtime.validatingTableIterator
@@ -357,81 +352,73 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
         table_iterator_test.go:1173: Close retry=terminal operation failure, want nil because fused Distinct Close reports cleanup only
 panic: test timed out after 5m0s
 	running tests:
-		TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle (0s)
-		TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_47/K_06 (0s)
+		TestJoinOrderStatisticsPerturbationRegret (11s)
+		TestJoinOrderStatisticsPerturbationRegret/skew_overestimated_2x (1s)
 
-goroutine 15225 [running]:
+goroutine 18216 [running]:
 testing.(*M).startAlarm.func1()
 	C:/Program Files/Go/src/testing/testing.go:2802 +0x354
 created by time.goFunc
 	C:/Program Files/Go/src/time/sleep.go:215 +0x2d
 
 goroutine 1 [chan receive]:
-testing.(*T).Run(0x14180be36000, {0x7ff6993dbb68?, 0x3c?}, 0x7ff6994a3ea0)
+testing.(*T).Run(0x1cd3f123e000, {0x7ff70e8e63af?, 0x26?}, 0x7ff70ea74640)
 	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
-testing.runTests.func1(0x14180be36000)
+testing.runTests.func1(0x1cd3f123e000)
 	C:/Program Files/Go/src/testing/testing.go:2585 +0x3e
-testing.tRunner(0x14180be36000, 0x14180bd91c58)
+testing.tRunner(0x1cd3f123e000, 0x1cd3f11c7c58)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
-testing.runTests({0x7ff6992b19a5, 0x1a}, {0x7ff6992e0a02, 0x22}, 0x14180be2e000, {0x7ff69a441600, 0x1a61, 0x1a61}, {0xc2c4f62ffa6a3620, 0x45db116ec9, ...})
+testing.runTests({0x7ff70e8819a5, 0x1a}, {0x7ff70e8b0a02, 0x22}, 0x1cd3f1236000, {0x7ff70fa11600, 0x1a61, 0x1a61}, {0xc2c4f6b92bb5ad6c, 0x45dae28ba9, ...})
 	C:/Program Files/Go/src/testing/testing.go:2583 +0x4f0
-testing.(*M).Run(0x14180be26000)
+testing.(*M).Run(0x1cd3f122e000)
 	C:/Program Files/Go/src/testing/testing.go:2443 +0x6ac
 main.main()
 	_testmain.go:14264 +0x9b
 
-goroutine 3863 [chan receive, 4 minutes]:
+goroutine 3829 [chan receive, 4 minutes]:
 github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation.func5(0x0?)
 	D:/github/go-m/runtime/lazy_record_concurrency_test.go:53 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation in goroutine 3831
+created by github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation in goroutine 3827
 	D:/github/go-m/runtime/lazy_record_concurrency_test.go:52 +0x3ba
 
-goroutine 16635 [runnable]:
-github.com/jilieryuyi/go-m/runtime.exhaustiveJoinFrontierSignalSelection.func1(0xa?, 0x0?, {0x14180c4c9280, 0x6, 0x8?}, 0xf?, 0x3aa46)
-	D:/github/go-m/runtime/table_join_order_frontier_capacity_allocation_test.go:213 +0x489
-github.com/jilieryuyi/go-m/runtime.exhaustiveJoinFrontierSignalSelection.func1(0x14180c4be1c0?, 0x1, {0x14180c4c9280, 0x5, 0x8}, 0xf, 0x3202d)
-	D:/github/go-m/runtime/table_join_order_frontier_capacity_allocation_test.go:235 +0xe3
-github.com/jilieryuyi/go-m/runtime.exhaustiveJoinFrontierSignalSelection.func1(0x7ff699155680?, 0x2, {0x14180c4be1c0, 0x4, 0x4}, 0xf, 0x2b216)
-	D:/github/go-m/runtime/table_join_order_frontier_capacity_allocation_test.go:235 +0xe3
-github.com/jilieryuyi/go-m/runtime.exhaustiveJoinFrontierSignalSelection.func1(0x14180c48a040?, 0x3, {0x14180c4be1c0, 0x3, 0x4}, 0xf, 0x1fb84)
-	D:/github/go-m/runtime/table_join_order_frontier_capacity_allocation_test.go:235 +0xe3
-github.com/jilieryuyi/go-m/runtime.exhaustiveJoinFrontierSignalSelection.func1(0x14180cfc8000?, 0x4, {0x14180c48a040, 0x2, 0x2}, 0xd, 0xb97b)
-	D:/github/go-m/runtime/table_join_order_frontier_capacity_allocation_test.go:235 +0xe3
-github.com/jilieryuyi/go-m/runtime.exhaustiveJoinFrontierSignalSelection.func1(0x0?, 0x5, {0x14180cfc8000, 0x1, 0x1}, 0x1, 0x8f26)
-	D:/github/go-m/runtime/table_join_order_frontier_capacity_allocation_test.go:235 +0xe3
-github.com/jilieryuyi/go-m/runtime.exhaustiveJoinFrontierSignalSelection.func1(0x5?, 0x6, {0x0, 0x0, 0x0}, 0x0, 0x0)
-	D:/github/go-m/runtime/table_join_order_frontier_capacity_allocation_test.go:235 +0xe3
-github.com/jilieryuyi/go-m/runtime.exhaustiveJoinFrontierSignalSelection({0x14180c212008?, 0x14180be19110?, 0x14180c5ca420?}, 0xf?, {{0x14180bcd60c0?, 0xc?, 0x0?}, 0x14180be19110?})
-	D:/github/go-m/runtime/table_join_order_frontier_capacity_allocation_test.go:238 +0x108
-github.com/jilieryuyi/go-m/runtime.TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle.func1(0x14180c692000)
-	D:/github/go-m/runtime/table_join_order_frontier_generated_signal_oracle_test.go:69 +0x405
-testing.tRunner(0x14180c692000, 0x14180c680000)
-	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
-created by testing.(*T).Run in goroutine 16439
-	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
+goroutine 3874 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation.func5(0x1cd3f11be3c0?)
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:159 +0x25
+created by github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation in goroutine 3322
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:158 +0x3de
 
-goroutine 3780 [chan receive, 4 minutes]:
-github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation.func4(0x1?)
+goroutine 3762 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation.func4(0x9?)
 	D:/github/go-m/runtime/lazy_container_graph_test.go:58 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation in goroutine 3778
+created by github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation in goroutine 3582
 	D:/github/go-m/runtime/lazy_container_graph_test.go:57 +0x468
 
-goroutine 16439 [chan receive]:
-testing.(*T).Run(0x14180bbaa400, {0x14180d020000?, 0x14180bf23f30?}, 0x14180c680000)
+goroutine 18418 [runnable]:
+github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierPolicyAndBudget({_, _, _}, {_, _, _}, _, _, _, 0x0, ...)
+	D:/github/go-m/runtime/table_join_plan.go:5020 +0x56dd
+github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierPolicy(...)
+	D:/github/go-m/runtime/table_join_plan.go:4297
+github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithStageFrontierLimits({_, _, _}, {_, _, _}, _, _, _, 0x1cd3f14bc1e0)
+	D:/github/go-m/runtime/table_join_plan.go:4270 +0xa8
+github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierDiagnostics(...)
+	D:/github/go-m/runtime/table_join_plan.go:4255
+github.com/jilieryuyi/go-m/runtime.TestJoinOrderStatisticsPerturbationRegret.func2(0x1cd3f123e200)
+	D:/github/go-m/runtime/table_join_order_statistics_perturbation_test.go:85 +0xcef
+testing.tRunner(0x1cd3f123e200, 0x1cd3f1c82f00)
+	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
+created by testing.(*T).Run in goroutine 18116
+	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
+
+goroutine 18116 [chan receive]:
+testing.(*T).Run(0x1cd3f123e400, {0x7ff70e86ff33?, 0x795?}, 0x1cd3f1c82f00)
 	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
-github.com/jilieryuyi/go-m/runtime.TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle(0x14180bbaa400)
-	D:/github/go-m/runtime/table_join_order_frontier_generated_signal_oracle_test.go:52 +0x795
-testing.tRunner(0x14180bbaa400, 0x7ff6994a3ea0)
+github.com/jilieryuyi/go-m/runtime.TestJoinOrderStatisticsPerturbationRegret(0x1cd3f123e400)
+	D:/github/go-m/runtime/table_join_order_statistics_perturbation_test.go:51 +0xbe
+testing.tRunner(0x1cd3f123e400, 0x7ff70ea74640)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
 created by testing.(*T).Run in goroutine 1
 	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
-
-goroutine 3356 [chan receive, 4 minutes]:
-github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation.func5(0x0?)
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:159 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation in goroutine 3352
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:158 +0x3de
-FAIL	github.com/jilieryuyi/go-m/runtime	302.555s
+FAIL	github.com/jilieryuyi/go-m/runtime	300.199s
 ok  	github.com/jilieryuyi/go-m/semantic	(cached)
 ?   	github.com/jilieryuyi/go-m/token	[no test files]
 ok  	github.com/jilieryuyi/go-m/tools/genunicode	(cached)
@@ -439,30 +426,781 @@ FAIL
 
 ===== exit 1 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestEmbeddedDocumentValuesParticipateInFieldProjectionAndEquality$' -count=1 -v -timeout=30s =====
-=== RUN   TestEmbeddedDocumentValuesParticipateInFieldProjectionAndEquality
---- PASS: TestEmbeddedDocumentValuesParticipateInFieldProjectionAndEquality (0.00s)
-PASS
-ok  	github.com/jilieryuyi/go-m/runtime	0.214s
+===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestFileResourceRecoveryTaskStorePersistsStateEventsAndRejectsInvalidTransition$' -count=1 -v -timeout=30s =====
-=== RUN   TestFileResourceRecoveryTaskStorePersistsStateEventsAndRejectsInvalidTransition
---- PASS: TestFileResourceRecoveryTaskStorePersistsStateEventsAndRejectsInvalidTransition (0.18s)
-PASS
-ok  	github.com/jilieryuyi/go-m/runtime	0.363s
+===== C:\Program Files\Git\bin\bash.exe -c git rev-parse HEAD =====
+5c8f627554f96912757fe84f8cedd3945f584e5e
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestNestedRecordListConcurrentAccessSharesSingleEvaluation|TestLazyRecordConcurrentFieldAccessSharesEvaluation|TestLazyListConcurrentItemAccessSharesEvaluation)$' -count=1 -v -timeout=30s =====
-=== RUN   TestNestedRecordListConcurrentAccessSharesSingleEvaluation
---- PASS: TestNestedRecordListConcurrentAccessSharesSingleEvaluation (0.00s)
-=== RUN   TestLazyRecordConcurrentFieldAccessSharesEvaluation
---- PASS: TestLazyRecordConcurrentFieldAccessSharesEvaluation (0.00s)
-=== RUN   TestLazyListConcurrentItemAccessSharesEvaluation
---- PASS: TestLazyListConcurrentItemAccessSharesEvaluation (0.00s)
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle$' -count=1 -v -timeout=30s =====
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_00/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=3/6 coverage_regret=1 work=39503 oracle_work=62818
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_00/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=4/6 coverage_regret=0 work=79271 oracle_work=79271
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_00/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=5/6 oracle=5/6 coverage_regret=0 work=120921 oracle_work=120921
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_00/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=235569 oracle_work=235569
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_00/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=316738 oracle_work=316738
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_01/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=4/6 coverage_regret=2 work=87950 oracle_work=92358
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_01/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=5/6 coverage_regret=1 work=92926 oracle_work=110504
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_01/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=5/6 oracle=6/6 coverage_regret=1 work=150063 oracle_work=167641
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_01/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=192764 oracle_work=192764
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_01/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=300757 oracle_work=300757
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_02/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=2/6 coverage_regret=0 work=21440 oracle_work=21440
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_02/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=3/6 coverage_regret=0 work=30894 oracle_work=30894
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_02/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=4/6 coverage_regret=0 work=99683 oracle_work=59138
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_02/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=224949 oracle_work=224949
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_02/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=266867 oracle_work=266867
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_03/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=3/6 coverage_regret=1 work=27901 oracle_work=45879
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_03/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=4/6 coverage_regret=1 work=122453 oracle_work=86216
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_03/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=5/6 coverage_regret=1 work=147584 oracle_work=140620
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_03/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=242325 oracle_work=242325
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_03/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=268884 oracle_work=268884
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_04/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=2/6 coverage_regret=0 work=82764 oracle_work=82764
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_04/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=3/6 coverage_regret=0 work=168934 oracle_work=109301
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_04/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=4/6 coverage_regret=0 work=195471 oracle_work=180616
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_04/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=353842 oracle_work=353842
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_04/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=430152 oracle_work=430152
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_05/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=3/6 coverage_regret=0 work=81507 oracle_work=81507
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_05/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=4/6 coverage_regret=0 work=143720 oracle_work=143720
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_05/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=5/6 oracle=5/6 coverage_regret=0 work=238154 oracle_work=209830
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_05/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=312936 oracle_work=312936
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_05/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=383522 oracle_work=383522
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_06/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=1/6 oracle=4/6 coverage_regret=3 work=98024 oracle_work=149870
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_06/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=5/6 coverage_regret=3 work=121847 oracle_work=173693
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_06/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=5/6 oracle=6/6 coverage_regret=1 work=174563 oracle_work=209451
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_06/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=244487 oracle_work=244487
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_06/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=319082 oracle_work=319082
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_07/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=1/6 oracle=2/6 coverage_regret=1 work=70506 oracle_work=74132
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_07/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=3/6 coverage_regret=1 work=107399 oracle_work=111025
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_07/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=4/6 coverage_regret=1 work=169572 oracle_work=166806
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_07/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=5/6 oracle=6/6 coverage_regret=1 work=285256 oracle_work=326995
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_07/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=379201 oracle_work=379201
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_08/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=3/6 coverage_regret=1 work=129433 oracle_work=102998
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_08/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=5/6 coverage_regret=1 work=220589 oracle_work=194154
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_08/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=292955 oracle_work=292955
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_08/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=383521 oracle_work=383521
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_08/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=533046 oracle_work=533046
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_09/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=2/6 coverage_regret=0 work=69579 oracle_work=13879
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_09/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=3/6 coverage_regret=0 work=98178 oracle_work=42478
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_09/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=4/6 coverage_regret=0 work=138356 oracle_work=82656
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_09/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=225925 oracle_work=225925
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_09/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=282511 oracle_work=282511
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_10/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=4/6 coverage_regret=2 work=36844 oracle_work=66252
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_10/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=6/6 coverage_regret=2 work=105753 oracle_work=135161
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_10/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=144752 oracle_work=144752
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_10/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=206980 oracle_work=206980
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_10/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=314033 oracle_work=314033
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_11/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=3/6 coverage_regret=1 work=70393 oracle_work=112781
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_11/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=4/6 coverage_regret=1 work=118405 oracle_work=159156
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_11/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=5/6 coverage_regret=1 work=210137 oracle_work=207168
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_11/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=339339 oracle_work=339339
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_11/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=461147 oracle_work=461147
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_12/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=1/6 oracle=3/6 coverage_regret=2 work=64929 oracle_work=73013
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_12/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=4/6 coverage_regret=2 work=127562 oracle_work=106839
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_12/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=5/6 coverage_regret=1 work=135979 oracle_work=146960
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_12/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=209926 oracle_work=209926
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_12/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=255486 oracle_work=255486
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_13/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=3/6 coverage_regret=1 work=109010 oracle_work=132068
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_13/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=4/6 coverage_regret=0 work=143177 oracle_work=143177
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_13/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=5/6 oracle=5/6 coverage_regret=0 work=165016 oracle_work=165016
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_13/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=291337 oracle_work=291337
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_13/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=357052 oracle_work=357052
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_14/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=2/6 coverage_regret=0 work=105505 oracle_work=105505
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_14/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=3/6 coverage_regret=0 work=160635 oracle_work=160635
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_14/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=4/6 coverage_regret=0 work=245249 oracle_work=219949
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_14/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=370932 oracle_work=370932
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_14/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=417537 oracle_work=417537
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_15/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=1/6 oracle=3/6 coverage_regret=2 work=29073 oracle_work=30084
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_15/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=4/6 coverage_regret=1 work=38893 oracle_work=39120
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_15/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=5/6 coverage_regret=1 work=47929 oracle_work=86541
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_15/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=171871 oracle_work=171871
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_15/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=254969 oracle_work=254969
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_16/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=4/6 coverage_regret=1 work=63300 oracle_work=155219
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_16/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=5/6 coverage_regret=1 work=124541 oracle_work=158735
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_16/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=219976 oracle_work=219976
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_16/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=255975 oracle_work=255975
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_16/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=346005 oracle_work=346005
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_17/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=1/6 oracle=2/6 coverage_regret=1 work=55126 oracle_work=66705
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_17/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=3/6 coverage_regret=1 work=128488 oracle_work=88119
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_17/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=4/6 coverage_regret=1 work=141550 oracle_work=122544
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_17/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=5/6 oracle=6/6 coverage_regret=1 work=197389 oracle_work=252746
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_17/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=350583 oracle_work=350583
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_18/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=3/6 coverage_regret=1 work=87162 oracle_work=117318
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_18/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=4/6 coverage_regret=1 work=124713 oracle_work=179228
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_18/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=5/6 coverage_regret=1 work=192658 oracle_work=244169
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_18/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=319509 oracle_work=319509
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_18/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=409793 oracle_work=409793
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_19/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=1/6 oracle=2/6 coverage_regret=1 work=46306 oracle_work=102712
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_19/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=3/6 coverage_regret=1 work=127326 oracle_work=171417
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_19/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=4/6 coverage_regret=1 work=196031 oracle_work=250879
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_19/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=5/6 oracle=6/6 coverage_regret=1 work=345953 oracle_work=425372
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_19/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=470148 oracle_work=470148
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_20/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=4/6 coverage_regret=2 work=91264 oracle_work=104301
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_20/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=5/6 coverage_regret=2 work=123731 oracle_work=136768
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_20/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=5/6 oracle=6/6 coverage_regret=1 work=165960 oracle_work=197896
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_20/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=260797 oracle_work=260797
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_20/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=340695 oracle_work=340695
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_21/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=1/6 oracle=2/6 coverage_regret=1 work=61034 oracle_work=70624
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_21/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=3/6 coverage_regret=1 work=77057 oracle_work=98324
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_21/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=4/6 coverage_regret=1 work=107729 oracle_work=128996
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_21/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=5/6 oracle=6/6 coverage_regret=1 work=215707 oracle_work=280961
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_21/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=310739 oracle_work=310739
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_22/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=4/6 coverage_regret=2 work=62907 oracle_work=108806
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_22/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=5/6 coverage_regret=1 work=117773 oracle_work=174173
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_22/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=5/6 oracle=6/6 coverage_regret=1 work=183140 oracle_work=267697
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_22/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=287259 oracle_work=287259
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_22/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=371061 oracle_work=371061
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_23/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=4/6 coverage_regret=2 work=74688 oracle_work=147606
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_23/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=5/6 coverage_regret=2 work=169896 oracle_work=194367
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_23/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=6/6 coverage_regret=2 work=216657 oracle_work=289575
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_23/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=346386 oracle_work=346386
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_23/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=459178 oracle_work=459178
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_24/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=3/6 coverage_regret=0 work=32951 oracle_work=32951
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_24/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=4/6 coverage_regret=0 work=53165 oracle_work=53165
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_24/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=5/6 oracle=5/6 coverage_regret=0 work=98357 oracle_work=98357
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_24/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=219423 oracle_work=219423
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_24/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=305486 oracle_work=305486
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_25/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=3/6 coverage_regret=0 work=94329 oracle_work=94329
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_25/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=4/6 coverage_regret=0 work=150432 oracle_work=150036
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_25/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=5/6 oracle=5/6 coverage_regret=0 work=206139 oracle_work=206139
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_25/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=289694 oracle_work=289694
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_25/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=411054 oracle_work=411054
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_26/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=3/6 coverage_regret=1 work=99747 oracle_work=30741
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_26/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=4/6 coverage_regret=0 work=129114 oracle_work=61815
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_26/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=5/6 oracle=5/6 coverage_regret=0 work=160188 oracle_work=94979
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_26/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=207526 oracle_work=207526
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_26/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=251408 oracle_work=251408
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_27/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=3/6 coverage_regret=1 work=51040 oracle_work=83489
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_27/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=4/6 coverage_regret=1 work=147267 oracle_work=135275
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_27/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=5/6 coverage_regret=1 work=180474 oracle_work=227914
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_27/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=324899 oracle_work=324899
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_27/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=424873 oracle_work=424873
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_28/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=4/6 coverage_regret=1 work=92101 oracle_work=150434
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_28/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=5/6 coverage_regret=1 work=171926 oracle_work=225502
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_28/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=5/6 oracle=6/6 coverage_regret=1 work=245225 oracle_work=305327
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_28/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=342336 oracle_work=342336
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_28/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=418967 oracle_work=418967
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_29/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=1/6 oracle=3/6 coverage_regret=2 work=89078 oracle_work=95900
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_29/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=4/6 coverage_regret=2 work=132425 oracle_work=135809
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_29/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=5/6 coverage_regret=1 work=149162 oracle_work=178325
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_29/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=231587 oracle_work=231587
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_29/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=269744 oracle_work=269744
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_30/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=3/6 coverage_regret=0 work=84787 oracle_work=23361
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_30/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=4/6 coverage_regret=0 work=142965 oracle_work=81539
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_30/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=5/6 oracle=5/6 coverage_regret=0 work=217516 oracle_work=156090
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_30/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=277903 oracle_work=277903
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_30/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=412227 oracle_work=412227
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_31/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=1/6 oracle=3/6 coverage_regret=2 work=58905 oracle_work=91849
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_31/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=4/6 coverage_regret=2 work=157458 oracle_work=111349
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_31/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=5/6 coverage_regret=1 work=201462 oracle_work=171783
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_31/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=281396 oracle_work=281396
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_31/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=361820 oracle_work=361820
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_32/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=4/6 coverage_regret=1 work=65621 oracle_work=159525
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_32/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=5/6 coverage_regret=1 work=129972 oracle_work=162377
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_32/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=226728 oracle_work=226728
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_32/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=299976 oracle_work=299976
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_32/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=449260 oracle_work=449260
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_33/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=1/6 oracle=2/6 coverage_regret=1 work=63654 oracle_work=77759
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_33/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=3/6 coverage_regret=1 work=129338 oracle_work=110691
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_33/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=4/6 coverage_regret=1 work=143863 oracle_work=176375
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_33/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=5/6 oracle=6/6 coverage_regret=1 work=256206 oracle_work=328930
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_33/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=333367 oracle_work=333367
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_34/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=1/6 oracle=2/6 coverage_regret=1 work=46139 oracle_work=67052
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_34/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=3/6 coverage_regret=1 work=83618 oracle_work=107239
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_34/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=4/6 coverage_regret=1 work=127663 oracle_work=151284
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_34/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=5/6 oracle=6/6 coverage_regret=1 work=237813 oracle_work=269192
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_34/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=305724 oracle_work=305724
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_35/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=3/6 coverage_regret=1 work=18315 oracle_work=42085
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_35/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=4/6 coverage_regret=1 work=83485 oracle_work=84386
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_35/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=5/6 coverage_regret=1 work=110155 oracle_work=138636
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_35/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=206706 oracle_work=206706
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_35/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=231929 oracle_work=231929
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_36/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=3/6 coverage_regret=1 work=108403 oracle_work=108627
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_36/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=4/6 coverage_regret=1 work=120497 oracle_work=162111
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_36/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=5/6 coverage_regret=1 work=194237 oracle_work=234109
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_36/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=319719 oracle_work=319719
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_36/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=421043 oracle_work=421043
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_37/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=2/6 coverage_regret=0 work=51721 oracle_work=51721
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_37/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=3/6 coverage_regret=0 work=87852 oracle_work=87852
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_37/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=4/6 coverage_regret=0 work=127658 oracle_work=127658
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_37/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=272866 oracle_work=272866
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_37/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=366646 oracle_work=366646
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_38/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=2/6 coverage_regret=0 work=49095 oracle_work=49095
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_38/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=3/6 coverage_regret=0 work=148550 oracle_work=95333
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_38/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=4/6 coverage_regret=0 work=236688 oracle_work=168719
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_38/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=356312 oracle_work=356312
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_38/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=381763 oracle_work=381763
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_39/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=2/6 coverage_regret=0 work=74636 oracle_work=74636
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_39/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=3/6 coverage_regret=0 work=153362 oracle_work=83634
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_39/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=4/6 coverage_regret=0 work=162360 oracle_work=138272
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_39/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=309267 oracle_work=309267
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_39/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=366096 oracle_work=366096
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_40/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=1/6 oracle=3/6 coverage_regret=2 work=60164 oracle_work=88252
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_40/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=5/6 coverage_regret=2 work=150684 oracle_work=178772
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_40/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=5/6 oracle=6/6 coverage_regret=1 work=197075 oracle_work=250298
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_40/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=292689 oracle_work=292689
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_40/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=356333 oracle_work=356333
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_41/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=3/6 coverage_regret=1 work=91994 oracle_work=97210
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_41/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=4/6 coverage_regret=1 work=116351 oracle_work=121567
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_41/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=5/6 coverage_regret=1 work=137331 oracle_work=153065
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_41/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=247243 oracle_work=247243
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_41/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=306699 oracle_work=306699
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_42/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=1/6 oracle=3/6 coverage_regret=2 work=103288 oracle_work=170519
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_42/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=4/6 coverage_regret=1 work=174909 oracle_work=192376
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_42/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=5/6 coverage_regret=1 work=246263 oracle_work=263730
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_42/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=348616 oracle_work=348616
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_42/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=410958 oracle_work=410958
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_43/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=1/6 oracle=2/6 coverage_regret=1 work=24338 oracle_work=49233
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_43/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=3/6 coverage_regret=1 work=78221 oracle_work=103116
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_43/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=4/6 coverage_regret=1 work=107481 oracle_work=168088
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_43/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=5/6 oracle=6/6 coverage_regret=1 work=261992 oracle_work=352078
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_43/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=421408 oracle_work=421408
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_44/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=4/6 coverage_regret=2 work=15750 oracle_work=92682
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_44/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=5/6 coverage_regret=1 work=95678 oracle_work=115107
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_44/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=5/6 oracle=6/6 coverage_regret=1 work=118103 oracle_work=194782
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_44/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=213126 oracle_work=213126
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_44/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=297423 oracle_work=297423
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_45/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=4/6 coverage_regret=2 work=36790 oracle_work=55734
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_45/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=5/6 coverage_regret=2 work=120022 oracle_work=120575
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_45/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=6/6 coverage_regret=2 work=184863 oracle_work=203807
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_45/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=233092 oracle_work=233092
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_45/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=298400 oracle_work=298400
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_46/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=3/6 coverage_regret=1 work=60926 oracle_work=118546
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_46/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=3/6 oracle=4/6 coverage_regret=1 work=89621 oracle_work=131733
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_46/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=5/6 coverage_regret=1 work=148990 oracle_work=160428
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_46/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=274255 oracle_work=274255
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_46/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=432047 oracle_work=432047
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_47/K_02
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=1/6 oracle=3/6 coverage_regret=2 work=38280 oracle_work=47483
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_47/K_03
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=2/6 oracle=4/6 coverage_regret=2 work=120721 oracle_work=88778
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_47/K_04
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=4/6 oracle=5/6 coverage_regret=1 work=131558 oracle_work=152430
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_47/K_06
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=236505 oracle_work=236505
+=== RUN   TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_47/K_08
+    table_join_order_frontier_generated_signal_oracle_test.go:111: coverage=6/6 oracle=6/6 coverage_regret=0 work=285536 oracle_work=285536
+--- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle (0.03s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_00/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_00/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_00/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_00/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_00/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_01/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_01/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_01/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_01/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_01/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_02/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_02/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_02/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_02/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_02/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_03/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_03/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_03/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_03/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_03/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_04/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_04/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_04/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_04/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_04/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_05/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_05/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_05/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_05/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_05/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_06/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_06/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_06/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_06/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_06/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_07/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_07/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_07/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_07/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_07/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_08/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_08/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_08/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_08/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_08/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_09/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_09/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_09/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_09/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_09/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_10/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_10/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_10/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_10/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_10/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_11/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_11/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_11/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_11/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_11/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_12/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_12/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_12/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_12/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_12/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_13/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_13/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_13/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_13/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_13/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_14/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_14/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_14/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_14/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_14/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_15/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_15/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_15/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_15/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_15/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_16/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_16/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_16/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_16/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_16/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_17/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_17/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_17/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_17/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_17/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_18/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_18/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_18/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_18/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_18/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_19/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_19/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_19/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_19/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_19/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_20/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_20/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_20/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_20/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_20/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_21/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_21/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_21/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_21/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_21/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_22/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_22/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_22/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_22/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_22/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_23/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_23/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_23/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_23/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_23/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_24/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_24/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_24/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_24/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_24/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_25/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_25/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_25/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_25/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_25/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_26/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_26/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_26/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_26/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_26/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_27/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_27/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_27/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_27/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_27/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_28/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_28/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_28/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_28/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_28/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_29/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_29/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_29/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_29/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_29/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_30/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_30/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_30/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_30/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_30/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_31/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_31/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_31/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_31/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_31/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_32/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_32/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_32/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_32/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_32/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_33/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_33/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_33/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_33/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_33/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_34/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_34/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_34/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_34/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_34/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_35/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_35/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_35/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_35/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_35/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_36/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_36/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_36/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_36/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_36/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_37/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_37/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_37/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_37/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_37/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_38/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_38/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_38/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_38/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_38/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_39/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_39/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_39/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_39/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_39/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_40/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_40/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_40/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_40/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_40/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_41/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_41/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_41/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_41/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_41/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_42/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_42/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_42/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_42/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_42/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_43/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_43/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_43/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_43/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_43/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_44/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_44/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_44/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_44/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_44/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_45/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_45/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_45/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_45/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_45/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_46/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_46/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_46/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_46/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_46/K_08 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_47/K_02 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_47/K_03 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_47/K_04 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_47/K_06 (0.00s)
+    --- PASS: TestJoinOrderFrontierGeneratedSignalAllocationAgainstOracle/scenario_47/K_08 (0.00s)
 PASS
-ok  	github.com/jilieryuyi/go-m/runtime	0.158s
+ok  	github.com/jilieryuyi/go-m/runtime	0.306s
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=30s =====
+=== RUN   TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure
+    table_group_filter_project_distinct_explicit_close_error_test.go:642: P10-2327 first Next: err=P10-2327 pipeline source read failure
+        P10-2327 pipeline cleanup remains pending source Next=1 Close=2 root=*runtime.validatingTableIterator
+    table_group_filter_project_distinct_explicit_close_error_test.go:644: P10-2327 root: terminal=P10-2327 pipeline source read failure close=<nil> pending=P10-2327 pipeline cleanup remains pending skip=true attemptedFromNext=true child=*runtime.filterThenProjectDistinctTableIterator
+    table_group_filter_project_distinct_explicit_close_error_test.go:671: source calls immediately after Next failure: Next=1 Close=2, want 1/1; Next must make exactly one cleanup attempt (iterator=*runtime.validatingTableIterator)
+--- FAIL: TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure (0.00s)
+FAIL
+FAIL	github.com/jilieryuyi/go-m/runtime	0.268s
+FAIL
+
+===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots)$' -count=1 -v -timeout=30s =====
+=== RUN   TestListBufferChargesOutputStorage
+    stdlib_conversion_budget_test.go:32: bytes consumed = 0, want 24 (first backing allocation only)
+--- FAIL: TestListBufferChargesOutputStorage (0.01s)
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/exact_one_item
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/reject_logical_slot_after_backing_allocation
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/replacement_backing_array
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/reject_logical_slot_after_third_backing_allocation
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/multiple_backing_growth_steps
+    stdlib_list_buffer_budget_test.go:83: buffered list capacity = 3, want geometric capacity 4
+--- FAIL: TestListBufferBudgetsBackingGrowthAndLogicalSlots (0.00s)
+    --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/exact_one_item (0.00s)
+    --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/reject_logical_slot_after_backing_allocation (0.00s)
+    --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/replacement_backing_array (0.00s)
+    --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/reject_logical_slot_after_third_backing_allocation (0.00s)
+    --- FAIL: TestListBufferBudgetsBackingGrowthAndLogicalSlots/multiple_backing_growth_steps (0.00s)
+FAIL
+FAIL	github.com/jilieryuyi/go-m/runtime	0.347s
+FAIL
+
+===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c git status --short --branch =====
+## main...origin/main
+ M debug.log
 
 ===== exit 0 =====
