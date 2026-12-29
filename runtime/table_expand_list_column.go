@@ -365,9 +365,16 @@ func (it *expandListColumnIterator) Close() error {
 	// published row. Some children cannot refund a row until their own Close
 	// releases the token; that dependency is distinct from a one-shot refund
 	// failure and may be retried after a successful child Close below.
+	// Only an explicit cleanup-state contract can establish that the child
+	// actually owns pending cleanup. tableIteratorCleanupPendingSafely treats
+	// an absent contract as "unknown/pending" to prevent unsafe detachment;
+	// that conservative fallback must not be mistaken for a dependency that
+	// justifies consuming a one-shot row-refund failure in this same Close.
+	_, childHasCleanupState := it.inner.(tableIteratorCleanupState)
+	_, childHasCleanupStateWithError := it.inner.(tableIteratorCleanupStateWithError)
 	childPendingBeforeClose, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
 	// Attempt pending-row teardown once per Close call. If the owner refund
-	// fails without a child-cleanup dependency, retain it for the next
+	// fails without a known child-cleanup dependency, retain it for the next
 	// explicit Close invocation rather than consuming a one-shot failure.
 	pendingRowErr := it.clearPending()
 	// Closing the wrapper is terminal, but a failed child cleanup remains
@@ -375,7 +382,8 @@ func (it *expandListColumnIterator) Close() error {
 	it.closeRetryErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
 	if it.pendingRowOwner != nil {
 		retryAfterChildClose := pendingRowErr == nil
-		if pendingRowErr != nil && childPendingBeforeClose && childStateErr == nil && it.closeRetryErr == nil {
+		if pendingRowErr != nil && (childHasCleanupState || childHasCleanupStateWithError) &&
+			childPendingBeforeClose && childStateErr == nil && it.closeRetryErr == nil {
 			childPendingAfterClose, afterStateErr := tableIteratorCleanupPendingSafely(it.inner)
 			retryAfterChildClose = afterStateErr == nil && !childPendingAfterClose
 		}
