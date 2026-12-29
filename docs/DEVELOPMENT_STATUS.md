@@ -2552,3 +2552,10 @@ No `TestRecordCombine` command/output is present. No production/test source chan
 The latest `debug.log` (blob `982c1f7c61ea8d97f4d677b91ad2c092bc113b07`, 3,493 bytes) and upload diff were read in full. Pull from `a04c34900` to `d69947d89` succeeded. The focused List.Buffer test passed (exit 0; runtime 0.137s) and `go vet ./...` passed (exit 0). Bare `go vet` exited 1 because the module root has no Go files.
 
 The log again contains no Record.Combine test. This is the third consecutive List.Buffer-only log after requesting Record.Combine; no conclusion about Record.Combine correctness can be drawn. No source changes or assistant-local Go execution. Workflow pending; combined status empty. Overall estimate remains 43–53% (central 48%, low confidence). Next planned test: `go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s`.
+
+
+## 2026-12-30 — Fourth consecutive log omits Record.Combine
+
+The newest root `debug.log` (blob `92e78c20e20e8dfb02868c1d056e560a50a7f433`, 3,491 bytes) was read in full. Pull from `b14d60a7f` to `773b2a0a6` succeeded. List.Buffer focused tests passed (exit 0; runtime 0.168s), and `go vet ./...` passed (exit 0); bare `go vet` failed only because the module root has no Go files.
+
+No `TestRecordCombine` command/output appears. This is the fourth consecutive log missing that requested test. Current Record.Combine source and its three matching tests were reviewed; no failure is demonstrated. No production/test source change and no assistant-local Go command. Workflow pending, combined status empty. Whole-project estimate remains 43–53% (central 48%, low confidence). Next planned test: `go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s`.
