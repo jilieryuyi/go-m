@@ -6,55 +6,18 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   400a96e41..600c6049c  main       -> origin/main
-Updating 400a96e41..600c6049c
+   59839c0b6..a42578b60  main       -> origin/main
+Updating 59839c0b6..a42578b60
 Fast-forward
- docs/DEVELOPMENT_PLAN.md   | 17 +++++++++++++++++
- docs/DEVELOPMENT_STATUS.md | 17 +++++++++++++++++
- 2 files changed, 34 insertions(+)
+ docs/DEVELOPMENT_PLAN.md   | 19 +++++++++++++++++++
+ docs/DEVELOPMENT_STATUS.md | 19 +++++++++++++++++++
+ 2 files changed, 38 insertions(+)
 
 ===== exit 0 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go test -timeout=60s =====
-# .
-no Go files in D:\github\go-m
-FAIL	. [setup failed]
-
-===== exit 1 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
 
 ===== exit 0 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=30s =====
-=== RUN   TestListBufferChargesOutputStorage
-    stdlib_conversion_budget_test.go:32: bytes consumed = 0, want 24 (first backing allocation only)
---- FAIL: TestListBufferChargesOutputStorage (0.01s)
-FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.233s
-FAIL
-
-===== exit 1 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestListBufferBudgetsBackingGrowthAndLogicalSlots$' -count=1 -v -timeout=30s =====
-=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots
-=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/exact_one_item
-=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/reject_logical_slot_after_backing_allocation
-=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/replacement_backing_array
-=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/reject_logical_slot_after_third_backing_allocation
-=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/multiple_backing_growth_steps
-    stdlib_list_buffer_budget_test.go:83: buffered list capacity = 3, want geometric capacity 4
---- FAIL: TestListBufferBudgetsBackingGrowthAndLogicalSlots (0.00s)
-    --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/exact_one_item (0.00s)
-    --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/reject_logical_slot_after_backing_allocation (0.00s)
-    --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/replacement_backing_array (0.00s)
-    --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/reject_logical_slot_after_third_backing_allocation (0.00s)
-    --- FAIL: TestListBufferBudgetsBackingGrowthAndLogicalSlots/multiple_backing_growth_steps (0.00s)
-FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.236s
-FAIL
-
-===== exit 1 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go test ./... -timeout=300s =====
 ok  	github.com/jilieryuyi/go-m/ast	(cached)
@@ -82,18 +45,18 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
         stdlib_conversion_budget_test.go:364: bytes consumed = 528, want 532
     --- FAIL: TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget/FromColumns (0.01s)
         stdlib_conversion_budget_test.go:364: bytes consumed = 528, want 532
---- FAIL: TestTransformManyResumesInnerItemAfterResultBudgetFailure (0.00s)
+--- FAIL: TestTransformManyResumesInnerItemAfterResultBudgetFailure (0.01s)
     stdlib_higher_order_test.go:96: first TransformMany item = <invalid>, err=List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 1024, already consumed 384, requested 768; want 10
---- FAIL: TestTransformManyResumesOuterItemAfterCollectionBudgetFailure (0.00s)
+--- FAIL: TestTransformManyResumesOuterItemAfterCollectionBudgetFailure (0.01s)
     stdlib_higher_order_test.go:151: second TransformMany item = <invalid>, err=List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 2048, already consumed 1536, requested 768; want 21
---- FAIL: TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure (0.00s)
+--- FAIL: TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure (0.01s)
     stdlib_higher_order_test.go:186: first nested item = <invalid>, err=List.Transform source item 0: list item 0: List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 1024, already consumed 384, requested 768; want 10
---- FAIL: TestNestedTransformManyResumesAcrossBothAdapters (0.00s)
+--- FAIL: TestNestedTransformManyResumesAcrossBothAdapters (0.01s)
     stdlib_higher_order_test.go:278: first nested TransformMany item = <invalid>, err=List.TransformMany source item 0: list item 0: List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 1024, already consumed 384, requested 768; want 10
 --- FAIL: TestListBufferBudgetsBackingGrowthAndLogicalSlots (0.00s)
     --- FAIL: TestListBufferBudgetsBackingGrowthAndLogicalSlots/multiple_backing_growth_steps (0.00s)
         stdlib_list_buffer_budget_test.go:83: buffered list capacity = 3, want geometric capacity 4
---- FAIL: TestListCombineResumesInnerIteratorAfterRowBudgetFailure (0.00s)
+--- FAIL: TestListCombineResumesInnerIteratorAfterRowBudgetFailure (0.01s)
     stdlib_list_combine_test.go:108: inner generator calls = 2; want 3 (two items and EOF)
 --- FAIL: TestListBufferResumesAfterOutputBudgetFailure (0.00s)
     stdlib_list_extra_test.go:368: source generated 1 items before budget failure, want 2 (including pending item)
@@ -120,7 +83,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestListLastNUsesCallerContextForDynamicLength (0.01s)
     stdlib_list_slice_test.go:103: low-budget LastN error = <nil>, want byte limit
 --- FAIL: TestLazyListAdaptersUseConsumerEvaluationContext (0.02s)
-    --- FAIL: TestLazyListAdaptersUseConsumerEvaluationContext/List.Transform(dynamic,_each___+_10) (0.01s)
+    --- FAIL: TestLazyListAdaptersUseConsumerEvaluationContext/List.Transform(dynamic,_each___+_10) (0.00s)
         stdlib_list_slice_test.go:145: consume lazy list: List generator cache slice allocation: evaluation byte budget exceeded: limit 512, already consumed 384, requested 384
 --- FAIL: TestDistinctSnapshotStateResumesLazyRecordAfterCancellation (0.00s)
     stdlib_list_snapshot_budget_test.go:150: first context consumed 0 bytes, want 117
@@ -192,11 +155,11 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
     stdlib_table_nested_join_metadata_test.go:527: right payload lineage = []runtime.ColumnLineage{runtime.ColumnLineage{OutputName:"rightPayload", SourceName:"matches", SourceOperation:"ExpandTableColumn", SourceInputIndex:0, SourcePath:[]string{"payload"}, SourceColumns:[]string(nil), Sources:[]runtime.ColumnLineageSource(nil), References:[]runtime.ColumnDependencyReference(nil)}, runtime.ColumnLineage{OutputName:"matches", SourceName:"matches", SourceOperation:"NestedJoin", SourceInputIndex:1, SourcePath:[]string(nil), SourceColumns:[]string{"other", "payload"}, Sources:[]runtime.ColumnLineageSource{runtime.ColumnLineageSource{InputIndex:1, ColumnName:"other", Operation:"NestedJoin", Path:[]string{"other"}}, runtime.ColumnLineageSource{InputIndex:1, ColumnName:"payload", Operation:"NestedJoin", Path:[]string{"payload"}}}, References:[]runtime.ColumnDependencyReference(nil)}}
 --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries (0.00s)
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/empty_left (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0xc009b4023f0), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x130a6baa8460), Optional:false}}; want required nullable number id and text key
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/empty_right (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0xc009b4027e0), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x130a6baa8850), Optional:false}}; want required nullable number id and text key
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/both_empty (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0xc009b402bd0), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x130a6baa8c40), Optional:false}}; want required nullable number id and text key
 --- FAIL: TestTablePivotReleasesTemporaryWorkingSetAfterTransientFailureAndRetry (0.00s)
     stdlib_table_pivot_test.go:313: bytes after transient failure=384, want 0
 --- FAIL: TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging (0.00s)
@@ -227,7 +190,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
     stdlib_table_view_test.go:607: GetRows calls after retry=2, want exactly 1
 --- FAIL: TestNativeArgumentValidationDoesNotConsumeTypedLazyTable (0.00s)
     stdlib_value_type_test.go:294: typed lazy iterator Close: table row 0: table row 0 column "id": value does not conform to number: M value type mismatch
---- FAIL: TestEmbeddedDocumentParticipatesInValueAndRecordStandardLibrary (0.00s)
+--- FAIL: TestEmbeddedDocumentParticipatesInValueAndRecordStandardLibrary (0.01s)
     stdlib_value_type_test.go:1659: Value.As(Source, type [Answer = number, ...]) = <embedded-document>, want true
     stdlib_value_type_test.go:1653: Type.ForValue(Source) type = record{Answer: number, Label: text}, true
 --- FAIL: TestEmbeddedDocumentWorksAsTypeDescriptorAndErrorRecord (0.00s)
@@ -367,7 +330,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestLocalGroupCandidateKeyRefundFailureRetriesBeforeSourceAdvance (0.00s)
     table_group_candidate_key_refund_retry_test.go:62: failed candidate-key refund lost its reservation or retry checkpoint
 --- FAIL: TestLocalGroupCandidateKeyCloseRetriesAfterRefundFailure (0.00s)
-    table_group_candidate_key_refund_retry_test.go:132: failed key refund changed lifecycle: source Next/Close=0/1 token=0xc009b0b7800 key bytes=0
+    table_group_candidate_key_refund_retry_test.go:132: failed key refund changed lifecycle: source Next/Close=0/1 token=0x130a6b8c70e0 key bytes=0
 --- FAIL: TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure (0.00s)
     table_group_filter_project_distinct_explicit_close_error_test.go:642: P10-2327 first Next: err=P10-2327 pipeline source read failure
         P10-2327 pipeline cleanup remains pending source Next=1 Close=2 root=*runtime.validatingTableIterator
@@ -393,68 +356,71 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
         table_iterator_test.go:1173: Close retry=terminal operation failure, want nil because fused Distinct Close reports cleanup only
 panic: test timed out after 5m0s
 	running tests:
-		TestOptimizeInnerJoinOrderIsInvariantToPredicateInputOrder (7s)
+		TestJoinOrderReservationHighKeyCardinalityMatchesReference (0s)
+		TestJoinOrderReservationHighKeyCardinalityMatchesReference/candidates_512/keys_32 (0s)
 
-goroutine 18392 [running]:
+goroutine 16730 [running]:
 testing.(*M).startAlarm.func1()
 	C:/Program Files/Go/src/testing/testing.go:2802 +0x354
 created by time.goFunc
 	C:/Program Files/Go/src/time/sleep.go:215 +0x2d
 
 goroutine 1 [chan receive]:
-testing.(*T).Run(0xc009ac36000, {0x7ff62655f655?, 0x2f?}, 0x7ff6266369b8)
+testing.(*T).Run(0x130a6b236000, {0x7ff7a2f2f4f9?, 0x7ff7a130f48e?}, 0x7ff7a3004368)
 	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
-testing.runTests.func1(0xc009ac36000)
+testing.runTests.func1(0x130a6b236000)
 	C:/Program Files/Go/src/testing/testing.go:2585 +0x3e
-testing.tRunner(0xc009ac36000, 0xc009ab97c58)
+testing.tRunner(0x130a6b236000, 0x130a6b1efc58)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
-testing.runTests({0x7ff6264419a5, 0x1a}, {0x7ff626470a02, 0x22}, 0xc009ac2e000, {0x7ff6275d1600, 0x1a61, 0x1a61}, {0xc2c4fae527f898ec, 0x45da5ccc35, ...})
+testing.runTests({0x7ff7a2e119a5, 0x1a}, {0x7ff7a2e40a02, 0x22}, 0x130a6b22e000, {0x7ff7a3fa1600, 0x1a61, 0x1a61}, {0xc2c4fc01e4254134, 0x45dbaa89b5, ...})
 	C:/Program Files/Go/src/testing/testing.go:2583 +0x4f0
-testing.(*M).Run(0xc009ac26000)
+testing.(*M).Run(0x130a6b226000)
 	C:/Program Files/Go/src/testing/testing.go:2443 +0x6ac
 main.main()
 	_testmain.go:14264 +0x9b
 
-goroutine 18391 [runnable]:
-github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierPolicyAndBudget({_, _, _}, {_, _, _}, _, _, _, 0x0, ...)
-	D:/github/go-m/runtime/table_join_plan.go:5090 +0x5d45
-github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierPolicy(...)
-	D:/github/go-m/runtime/table_join_plan.go:4297
-github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithStageFrontierLimits({_, _, _}, {_, _, _}, _, _, _, 0x0)
-	D:/github/go-m/runtime/table_join_plan.go:4270 +0xa8
-github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierDiagnostics(...)
-	D:/github/go-m/runtime/table_join_plan.go:4255
-github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierLimit({_, _, _}, {_, _, _}, _, _)
-	D:/github/go-m/runtime/table_join_plan.go:4245 +0x99
-github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrder(...)
-	D:/github/go-m/runtime/table_join_plan.go:4015
-github.com/jilieryuyi/go-m/runtime.OptimizeInnerJoinOrder({_, _, _}, {_, _, _})
-	D:/github/go-m/runtime/table_join_plan.go:3982 +0x94
-github.com/jilieryuyi/go-m/runtime.TestOptimizeInnerJoinOrderIsInvariantToPredicateInputOrder(0xc009ac36e00)
-	D:/github/go-m/runtime/table_join_order_predicate_permutation_test.go:22 +0x325
-testing.tRunner(0xc009ac36e00, 0x7ff6266369b8)
+goroutine 3881 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation.func5(0x0?)
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:159 +0x25
+created by github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation in goroutine 3311
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:158 +0x3de
+
+goroutine 3846 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation.func5(0x0?)
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:53 +0x25
+created by github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation in goroutine 3826
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:52 +0x3ba
+
+goroutine 3374 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation.func4(0xd?)
+	D:/github/go-m/runtime/lazy_container_graph_test.go:58 +0x25
+created by github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation in goroutine 3370
+	D:/github/go-m/runtime/lazy_container_graph_test.go:57 +0x468
+
+goroutine 16850 [chan receive]:
+testing.(*T).Run(0x130a6b236200, {0x130a6b802000?, 0x130a6b5ddf30?}, 0x130a6b590060)
+	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
+github.com/jilieryuyi/go-m/runtime.TestJoinOrderReservationHighKeyCardinalityMatchesReference(0x130a6b236200)
+	D:/github/go-m/runtime/table_join_order_frontier_reservation_reference_test.go:654 +0xc6
+testing.tRunner(0x130a6b236200, 0x7ff7a3004368)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
 created by testing.(*T).Run in goroutine 1
 	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
 
-goroutine 3799 [chan receive, 4 minutes]:
-github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation.func4(0x0?)
-	D:/github/go-m/runtime/lazy_container_graph_test.go:58 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation in goroutine 3779
-	D:/github/go-m/runtime/lazy_container_graph_test.go:57 +0x468
-
-goroutine 3862 [chan receive, 4 minutes]:
-github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation.func5(0x8?)
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:53 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation in goroutine 3648
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:52 +0x3ba
-
-goroutine 3898 [chan receive, 4 minutes]:
-github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation.func5(0x0?)
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:159 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation in goroutine 2628
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:158 +0x3de
-FAIL	github.com/jilieryuyi/go-m/runtime	300.258s
+goroutine 16747 [runnable]:
+github.com/jilieryuyi/go-m/runtime.referenceJoinOrderReservation.func2({{0x1a6b3, 0x1d0, 0x0, 0x3, 0x0, {0x0, 0x0}, 0x1, 0x0, {0x130a6b9422a0, ...}, ...}, ...})
+	D:/github/go-m/runtime/table_join_order_frontier_reservation_reference_test.go:81 +0x28b
+github.com/jilieryuyi/go-m/runtime.referenceJoinOrderReservation.func4(0x1)
+	D:/github/go-m/runtime/table_join_order_frontier_reservation_reference_test.go:187 +0x61d
+github.com/jilieryuyi/go-m/runtime.referenceJoinOrderReservation({0x130a6c82c000?, 0x200, 0x200?}, 0x40, 0x1, {0x130a6b05e600, 0x10, 0x10})
+	D:/github/go-m/runtime/table_join_order_frontier_reservation_reference_test.go:191 +0x11bc
+github.com/jilieryuyi/go-m/runtime.TestJoinOrderReservationHighKeyCardinalityMatchesReference.func1(0x130a6b236400)
+	D:/github/go-m/runtime/table_join_order_frontier_reservation_reference_test.go:697 +0x88a
+testing.tRunner(0x130a6b236400, 0x130a6b590060)
+	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
+created by testing.(*T).Run in goroutine 16850
+	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
+FAIL	github.com/jilieryuyi/go-m/runtime	300.350s
 ok  	github.com/jilieryuyi/go-m/semantic	(cached)
 ?   	github.com/jilieryuyi/go-m/token	[no test files]
 ok  	github.com/jilieryuyi/go-m/tools/genunicode	(cached)
