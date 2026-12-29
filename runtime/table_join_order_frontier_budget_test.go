@@ -564,53 +564,56 @@ func TestRetainJoinOrderDPFrontierMatchesSortedReferenceRandomized(t *testing.T)
 				heuristic: rng.Intn(2) == 1,
 			}
 		}
+		// Compute each signature once per candidate. Recomputing signatures
+		// inside sort's O(n log n) comparator made this reference test dominate
+		// the runtime package suite despite its small candidate sets.
+		rankedCandidates := make([]frontierRankedStateForTest, len(candidates))
+		for i, state := range candidates {
+			rankedCandidates[i] = rankedStateForFrontierTest(state)
+		}
 		limits := []int{1, 2, 4, 8, candidateCount, candidateCount + 1}
 		for _, limit := range limits {
 			for _, reserve := range []bool{false, true} {
 				got := retainJoinOrderDPFrontier(candidates, limit, reserve)
-				ordered := make([]joinOrderDPState, len(candidates))
-				copy(ordered, candidates)
+				ordered := append([]frontierRankedStateForTest(nil), rankedCandidates...)
 				sort.Slice(ordered, func(i, j int) bool {
-					left := rankedStateForFrontierTest(ordered[i])
-					right := rankedStateForFrontierTest(ordered[j])
-					return lessRankedStateForFrontierTest(left, right)
+					return lessRankedStateForFrontierTest(ordered[i], ordered[j])
 				})
-				unique := make([]joinOrderDPState, 0, len(ordered))
+				unique := make([]frontierRankedStateForTest, 0, len(ordered))
 				seen := make(map[string]struct{}, len(ordered))
-				for _, state := range ordered {
-					signature := joinOrderStateSignature(state)
-					if _, exists := seen[signature]; exists {
+				for _, ranked := range ordered {
+					if _, exists := seen[ranked.signature]; exists {
 						continue
 					}
-					seen[signature] = struct{}{}
-					unique = append(unique, state)
+					seen[ranked.signature] = struct{}{}
+					unique = append(unique, ranked)
 				}
 				want := make(map[string]joinOrderDPState, limit)
 				allFit := candidateCount <= limit
 				if !allFit && reserve {
-					for _, state := range unique {
+					for _, ranked := range unique {
+						state := ranked.state
 						if !state.feedbackApplied {
 							// The signature keys the pre-retention state; marking
 							// the accuracy lineage must not move the map key.
-							signature := joinOrderStateSignature(state)
 							state.heuristic = true
-							want[signature] = state
+							want[ranked.signature] = state
 							break
 						}
 					}
 				}
-				for _, state := range unique {
+				for _, ranked := range unique {
 					if len(want) >= limit {
 						break
 					}
-					signature := joinOrderStateSignature(state)
-					if _, exists := want[signature]; exists {
+					if _, exists := want[ranked.signature]; exists {
 						continue
 					}
+					state := ranked.state
 					if !allFit {
 						state.heuristic = true
 					}
-					want[signature] = state
+					want[ranked.signature] = state
 				}
 				if !reflect.DeepEqual(got, want) {
 					t.Fatalf("iteration=%d limit=%d reserve=%v: randomized sorted-reference mismatch\ngot=%v\nwant=%v", iteration, limit, reserve, got, want)
