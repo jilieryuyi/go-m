@@ -547,6 +547,12 @@ func (it *recordTableIterator) Close() error {
 	return nil
 }
 
+// tableIteratorCleanupPending reports whether this iterator still retains the
+// source record. EOF and Close both clear that ownership synchronously.
+func (it *recordTableIterator) tableIteratorCleanupPending() bool {
+	return it != nil && !it.closed
+}
+
 func recordToTable(args []Value, _ *EvaluationContext) (Value, error) {
 	record := args[0]
 	if !record.IsRecordLike() {

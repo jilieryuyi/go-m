@@ -1,3 +1,11 @@
+## 2026-12-30 — full-suite log triage and Record.ToTable cleanup-state fix
+
+The latest uploaded root `debug.log` is the only `debug*.log`. It records successful `git checkout .`, `git pull` (already up to date), and user-run `go vet ./...` (exit 0), followed by user-run `go test ./... -timeout=300s` failing with exit 1. The Runtime package reports 128 top-level failing tests after 226.701s; failures span List budgeting/retry, Record/Table conversions, iterator cleanup/ownership, Distinct/Expand/Group, Join metadata, and a Windows file-lock ownership case. Other packages in the captured output passed or had no test files.
+
+A concrete Record/Table cleanup root cause was identified: `recordTableIterator` releases its source record on EOF and Close but lacked `tableIteratorCleanupPending()`. The cleanup-state probe therefore treated it as an unobservable live iterator, and the enclosing Record.FromTable adapter surfaced a false `child cleanup remains pending` error. Added an explicit state method and a regression test for EOF and explicit Close. This is a focused correction, not a claim that the other Runtime failures are fixed.
+
+No assistant Go command could be run: the available container has Go 1.23.2 but the module requires Go 1.26, and repository cloning failed because github.com DNS resolution was unavailable. No race, coverage, or benchmark result is claimed. Next focused validation is the Record/Table cleanup test group documented in `docs/DEVELOPMENT_PLAN.md`; `go vet ./...` is also planned. Whole-project estimate remains 43–53% (central 48%, low confidence).
+ 
 ## 2026-12-29 — List.Buffer source-cache double charging correction (validation pending)
 
 The latest user `debug.log` reports the three lazy-container concurrency tests PASS after the previous test-harness cleanup. The seed_02 Join subtest also passes, but the filtered parent test fails its own four-seed coverage assertion because only one seed was selected; rerun the full parent test without a seed filter. The full suite still fails broadly and times out after 302.915s in `TestOptimizeInnerJoinOrderIsDeterministicAcrossRepeatedRuns`, stack in `joinOrderPredicateKeys` / `joinOrderTransitionEvidenceCoverage`.

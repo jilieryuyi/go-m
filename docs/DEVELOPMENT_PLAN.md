@@ -427,3 +427,26 @@ go test ./runtime -run '^(TestRecord|TestP10682Record)' -count=1 -v -timeout=120
 ~~~bash
 go vet ./...
 ~~~
+
+
+## Continuation checkpoint — 2026-12-30 (full-suite log reviewed; Record.ToTable cleanup-state fix)
+
+- [x] Confirmed the remote repository is `jilieryuyi/go-m`, branch `main`, at `7c517b2d406bc76a9a89fd9b05a54c8ecf53d0f0`. Root scan found exactly one `debug*.log`: `debug.log` (44,056 bytes).
+- [x] Read the complete uploaded log. The user-run `git checkout .` and `git pull` both exited 0; pull reported already up to date. User-run `go vet ./...` passed (exit 0). User-run `go test ./... -timeout=300s` failed (exit 1): non-Runtime packages shown in the log passed/cached, while `runtime` failed after 226.701s with 128 top-level failing tests. Failures span List budgeting/retry, Record/Table conversion, resource cleanup, Distinct/Expand/Group, Join metadata, and a Windows lock-ownership test. This is not a single regression and is not resolved by the focused fix below.
+- [x] Root cause found for the Record.ToTable → Record.FromTable cleanup failures: `recordTableIterator` sets `closed` and clears `record` at EOF/Close, but did not implement `tableIteratorCleanupPending()`. `tableIteratorCleanupPendingSafely` intentionally treats live iterators without an explicit cleanup-state contract as pending. `recordFromTableRequiredFieldsIterator` forwards that conservative result, so the owner reports `child cleanup remains pending` after the source record has already been released.
+- [x] Added the explicit cleanup-state method and a focused regression test for both EOF and explicit Close.
+- [ ] Assistant did not execute Go tests, vet, race, coverage, or benchmarks. The available container has Go 1.23.2 while the module requires Go 1.26, and cloning the repository failed because the container could not resolve github.com. User-provided log results above remain separately attributed.
+- **Performance:** no benchmark run and no performance claim.
+- **Overall progress:** retain 43–53% (central 48%, low confidence). A localized cleanup-contract fix does not establish completion of the broader Record/Table capability chain.
+- **Remaining high-impact work:** validate the focused Record/Table cleanup regression; then isolate and repair the remaining Runtime failures by subsystem. Do not rerun the full suite mechanically until the focused failure clusters have been triaged.
+- **Next focused test (planned, not executed):**
+
+  ```bash
+  go test ./runtime -run '^(TestRecordTableIteratorCleanupState|TestRecordTableRoundTripPreservesNestedCompositeValues|TestRecordTableRoundTripPreservesNestedLazyTableRetryAndReplay|TestNestedLazyTableListRetryPreservesPublishedPrefixAcrossRoundTrip|TestNestedLazyTableConcurrentTraversalsSharePublishedLazyListPrefix|TestStandardLibraryRecordToTableAndFromTable)$' -count=1 -v -timeout=120s
+  ```
+
+- **Next static check (planned, not executed):**
+
+  ```bash
+  go vet ./...
+  ```

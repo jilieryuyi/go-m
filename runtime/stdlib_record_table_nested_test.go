@@ -432,3 +432,43 @@ func TestNestedLazyTableConcurrentTraversalsSharePublishedLazyListPrefix(t *test
 		t.Fatalf("shared list producer calls=%d, want one published prefix", got)
 	}
 }
+
+
+// Record.ToTable's iterator must expose its cleanup state because
+// Record.FromTable wraps it in an adapter that conservatively retains
+// iterators without an explicit cleanup-state contract.
+func TestRecordTableIteratorCleanupState(t *testing.T) {
+	record, err := RecordValue(RecordField{Name: "field", Value: TextValue("value")})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("EOF releases source record", func(t *testing.T) {
+		iterator := &recordTableIterator{record: record}
+		if !iterator.tableIteratorCleanupPending() {
+			t.Fatal("new iterator should retain its source record")
+		}
+		if _, more, err := iterator.Next(NewEvaluationContext()); err != nil || !more {
+			t.Fatalf("first Next: more=%v err=%v, want one row", more, err)
+		}
+		if !iterator.tableIteratorCleanupPending() {
+			t.Fatal("iterator released its source before EOF")
+		}
+		if _, more, err := iterator.Next(NewEvaluationContext()); err != nil || more {
+			t.Fatalf("EOF Next: more=%v err=%v", more, err)
+		}
+		if iterator.tableIteratorCleanupPending() {
+			t.Fatal("EOF retained the source record")
+		}
+	})
+
+	t.Run("Close releases source record", func(t *testing.T) {
+		iterator := &recordTableIterator{record: record}
+		if err := iterator.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if iterator.tableIteratorCleanupPending() {
+			t.Fatal("Close retained the source record")
+		}
+	})
+}
