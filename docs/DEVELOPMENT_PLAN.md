@@ -191,3 +191,28 @@ go vet ./...
 ```
 
 Capture complete stdout, stderr, and exit status for the vet command. Do not treat a blank-output exit 1 as success.
+
+
+## Continuation checkpoint — 2026-12-30 (List.Buffer focused suite and vet verified)
+
+- [x] Rechecked the remote root, recent commits, and current plan. The only root-level `debug*.log` is `debug.log`, blob `8b5423db67e3556d70e580f78beaa5ccbb79c619` (3,419 bytes). Latest log-upload commit: `d5e4ae902603de16e10cdc433c79982d384ff9b4`, changing only `debug.log`. Before the log upload, remote `main` was `d8f245fb67c15c655ed865de4925b0fd7b171e2b`.
+- [x] Read the complete log. The user's `git pull` fast-forwarded local `main` from `92904ee0e` to `d8f245fb6`. The logged `git checkout .` result (`Updated 0 paths from the index`) does not prove the final worktree is clean or establish the final local HEAD.
+- [x] User ran `go test ./runtime -run '^(TestStandardLibraryListBuffer|TestListBuffer)' -count=1 -v -timeout=60s`: PASS, exit 0, runtime package 0.199s. Every selected List.Buffer behavior test passed, including backing-growth/logical-slot accounting, output-storage charging, retry after budget failure, allocation-budget boundary, lazy/repeatable snapshots, generated-source exactly-once, source-error propagation, invalid input, cancellation, and nested-table laziness.
+- [x] User ran `go vet ./...`: PASS, exit 0, no diagnostics. This resolves the prior unexplained vet exit 1 for this invocation. The subsequent bare `go vet` in the same log failed with `no Go files in D:\\github\\go-m`, exit 1; that is expected package selection at a module root with no Go source package and is not a source vet finding. Use `go vet ./...`.
+- [x] The prior portable budget-test corrections are now validated by the complete focused List.Buffer test selection. No additional source change is indicated by this log.
+- **Assistant-executed validation:** remote GitHub root/log/source/commit inspection only. No local Go tests, vet, build, gofmt, race, coverage, or benchmark were run by the assistant. All PASS/FAIL results above are from the user's uploaded log.
+- **Performance:** no benchmark or before/after measurement; no performance claim.
+- **Workstream status:** List.Buffer focused behavior and the relevant byte-budget test assumptions are validated on the user's machine. This is a focused subsystem checkpoint, not full Runtime or repository acceptance.
+- **Next cohesive work:** choose the next independently reproducible Runtime correctness cluster from a newly uploaded full test log; do not revive historical failures solely from old status entries without current evidence.
+
+**Next focused test command (planned, not executed in this turn):**
+
+```bash
+go test ./runtime -run '^(TestStandardLibraryListBuffer|TestListBuffer)' -count=1 -v -timeout=60s
+```
+
+**Next static-check command (planned, already PASS in the latest user log):**
+
+```bash
+go vet ./...
+```
