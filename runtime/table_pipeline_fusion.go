@@ -239,7 +239,7 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 	// A parent can retain this fused row while the upstream Join owns
 	// reservations in the previous context. Transfer the complete child
 	// subtree before any pending-row path skips child.Next.
-	if err := transferTableIteratorRetainedReservations(it.inner, context); err != nil {
+	if err := transferTableIteratorRetainedReservations(it.inner, context, it.distinct.resourceReservation); err != nil {
 		if isTransientEvaluationError(err) {
 			return Value{}, false, err
 		}
@@ -860,7 +860,7 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 	// A parent can retain this fused row while the upstream Join owns
 	// reservations in the previous context. Transfer the complete child
 	// subtree before any pending-row path skips child.Next.
-	if err := transferTableIteratorRetainedReservations(it.inner, context); err != nil {
+	if err := transferTableIteratorRetainedReservations(it.inner, context, it.distinct.resourceReservation); err != nil {
 		if isTransientEvaluationError(err) {
 			return Value{}, false, err
 		}
