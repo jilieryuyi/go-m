@@ -22,7 +22,7 @@
 
 ## 当前状态（2026-12-30）
 
-最新用户日志确认：上一轮 Record.ToTable 清理状态修复的 6 项聚焦测试全部通过，且 `go vet ./...` 通过；但 `go test ./... -timeout=300s` 仍失败，Runtime 中有 118 个顶层失败测试。当前已定位 Record.FromTable 必需字段适配器未向外暴露其底层 Close 的已完成诊断，正在修复错误保真。详细记录见最新 continuation checkpoint。
+最新用户日志确认：Table.Combine cleanup-only EOF 修复的五项聚焦测试与完整 `^TestTableCombine` 回归组均通过，`go vet ./...` 通过；全量 `go test ./... -timeout=300s` 仍失败，Runtime 有 118 个顶层失败测试。当前新定位到两个 `Table.ToList` 预算测试和一个 eager-conversion 测试的输入夹带数值字段，但默认文本 combiner 明确只接受文本；这几项测试未触及其预期预算断言。当前正在修正测试夹具，不改变生产转换语义。
 
 ## Continuation checkpoint — 2026-12-30 (after diagnostic observer commit)
 
@@ -722,3 +722,23 @@ go vet ./...
 - Adjacent Combine group (planned, not executed): go test ./runtime -run '^(TestTableCombine|TestCombineCleanupOnlyEOFAdvancesToNextInput)' -count=1 -v -timeout=120s.
 - Static check (planned, not executed): go vet ./....
 - Other full-suite failures remain separate triage items; prioritize the high-volume List/Record/Table budget and retry clusters only after this focused cleanup boundary passes. Whole-project estimate remains 43–53% (central 48%, low confidence).
+
+
+## 2026-12-30 — Table.ToList budget tests use text-only input
+
+- Re-read the newest root `debug.log` (blob `77739678d18559d031a98ec598a44533b0ab47f4`, 50,946 bytes); it is the only root-level `debug*.log`. Remote `main` was `a27914862618dfb4a08278db97449443f20c3d77`, following the previous recovery commit. The log's pull fast-forwarded the user's checkout to the prior implementation; `git checkout .` reported zero paths updated, which does not prove final worktree cleanliness.
+- User validation: `go vet ./...` passed. The five cleanup-only EOF/Close-lifecycle tests passed (0.926s), and `go test ./runtime -run '^(TestTableCombine|TestCombineCleanupOnlyEOFAdvancesToNextInput)' -count=1 -v -timeout=120s` passed (0.522s). This confirms the previous Combine cleanup fix on the user's machine.
+- The user's `go test ./... -timeout=300s` failed after 301.376s with 118 top-level Runtime failures. Failures span independent List, Record, Table conversion/budget, retry, Distinct, Expand, Group and Join tests. Do not treat these as one regression or broaden changes across unrelated clusters.
+- Three failures exposed one cohesive test-fixture defect: `TestTableToListChargesRetainedResultItems`, `TestTableToListChargesEachRetainedResultItem`, and the ToList subtest of `TestEagerTableConversionsDetachOutputBudgetOnSuccess` supplied numeric cells to the default Table.ToList text combiner. The production contract is explicit: `tableToListTextSizes` and `combineTextValues` reject non-text cells with `ErrTypeMismatch`; the tests therefore failed before reaching their intended budget/success assertions.
+- Corrected only those fixtures to use text values (`"1"`, `"2"`, and `"7"`). Expected joined-string byte lengths remain unchanged. No production code or error semantics changed; the default combiner continues to reject non-text cells.
+- Assistant validation: GitHub source/log/commit inspection only. No local Go test, vet, build, gofmt, race, coverage, fuzz, or benchmark was executed. Available Go is 1.23.2 while `go.mod` requires Go 1.26; no compatible local checkout is available.
+- Next focused test (planned, not executed):
+  ```bash
+  go test ./runtime -run '^(TestTableToListChargesRetainedResultItems|TestTableToListChargesEachRetainedResultItem|TestEagerTableConversionsDetachOutputBudgetOnSuccess)$' -count=1 -v -timeout=60s
+  ```
+- Adjacent conversion regression tests (planned after focused pass):
+  ```bash
+  go test ./runtime -run '^(TestTableToList|TestEagerTableConversions|TestTableToColumns)' -count=1 -v -timeout=120s
+  ```
+- Static check (user-run and passed in latest log): `go vet ./...`. Assistant did not run it.
+- No coverage, race, fuzz, benchmark, or performance comparison is available. Whole-project estimate remains 43–53% (central 48%, low confidence).

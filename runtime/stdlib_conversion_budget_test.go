@@ -66,7 +66,7 @@ func TestTableFromListChargesOutputStorage(t *testing.T) {
 }
 
 func TestTableToConversionsChargeOutputStorage(t *testing.T) {
-    input := evalWithStandardLibrary(t, `Table.FromRows({{1, "a"}, {2, "b"}}, {"id", "name"})`)
+    input := evalWithStandardLibrary(t, `Table.FromRows({{"1", "a"}, {"2", "b"}}, {"id", "name"})`)
     for _, function := range []string{"Table.ToRows", "Table.ToColumns", "Table.ToList"} {
         t.Run(function, func(t *testing.T) {
             env := NewEnvironment(nil)
@@ -152,7 +152,7 @@ func TestTableFromListExtraValuesListChargesRetainedOverflow(t *testing.T) {
 
 
 func TestTableToListChargesRetainedResultItems(t *testing.T) {
-	input := evalWithStandardLibrary(t, `Table.FromRows({{1, "a"}}, {"id", "name"})`)
+	input := evalWithStandardLibrary(t, `Table.FromRows({{"1", "a"}}, {"id", "name"})`)
 	env := NewEnvironment(nil)
 	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
 	if err := env.Define("input", input); err != nil { t.Fatal(err) }

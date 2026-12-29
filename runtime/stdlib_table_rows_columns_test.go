@@ -568,7 +568,7 @@ func TestEagerTableConversionsReleaseOwnedOutputBudgetOnFailure(t *testing.T) {
 
 
 func TestEagerTableConversionsDetachOutputBudgetOnSuccess(t *testing.T) {
-	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)})
+	row := mustRecord(t, RecordField{Name: "id", Value: TextValue("7")})
 	tests := []struct {
 		name string
 		convert func(Value, *EvaluationContext) (Value, error)

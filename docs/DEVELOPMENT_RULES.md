@@ -196,3 +196,9 @@ A workflow job exit code 143 accompanied by an explicit runner shutdown signal i
 - Inspect explicit Next-close provenance. If a descendant already attempted Close during the current Next demand, do not issue another attempt in that demand; retain ownership for a later explicit Close.
 - If no descendant Close attempt occurred, Combine owns one cleanup attempt before advancing to the next input. Advance only when the child is detached and cleanup is confirmed complete. Retain ownership on a failed or still-pending cleanup.
 - Cover both cases with attempt-count assertions: child-owned Next-close handoff and cleanup-only EOF marker without prior Close.
+
+
+### Table.ToList default-combiner test fixtures
+- The default `Table.ToList` combiner joins row cells as text; every cell must be a text value. It does not implicitly stringify numbers or other M values.
+- Tests targeting Table.ToList byte-budget accounting or successful default conversion must use text-only row fixtures, or provide an explicit combiner when testing another value type.
+- Keep a separate regression asserting that a non-text cell is rejected with `ErrTypeMismatch`; do not weaken production type validation merely to make a budget test reach its intended assertion.

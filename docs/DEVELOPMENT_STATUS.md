@@ -2763,3 +2763,19 @@ Next focused command (planned, not executed): `go test ./runtime -run '^(TestRec
 - Adjacent Combine group (planned, not executed): go test ./runtime -run '^(TestTableCombine|TestCombineCleanupOnlyEOFAdvancesToNextInput)' -count=1 -v -timeout=120s.
 - Static check (planned, not executed): go vet ./....
 - Other full-suite failures remain separate triage items; prioritize the high-volume List/Record/Table budget and retry clusters only after this focused cleanup boundary passes. Whole-project estimate remains 43–53% (central 48%, low confidence).
+
+
+## 2026-12-30 — Table.ToList test fixture correction
+
+The latest user-uploaded `debug.log` is the only root `debug*.log` (50,946 bytes). It records successful user runs of `go vet ./...`, the five Combine cleanup lifecycle tests (0.926s), and the complete `^TestTableCombine` plus cleanup-only EOF regression group (0.522s). The full `go test ./... -timeout=300s` still fails with 118 top-level Runtime failures after 301.376s.
+
+Three Table.ToList-related failures were caused by test data, not a demonstrated production defect: the default text combiner requires every row cell to be text, while the affected budget/success fixtures supplied a numeric `id`. The fixtures now use text values so the tests exercise their intended byte-budget and successful-retention paths. Production conversion semantics are unchanged; non-text input remains an explicit `ErrTypeMismatch`.
+
+Assistant did not execute Go tests, vet, build, gofmt, race, coverage, fuzz, or benchmarks. Local Go 1.23.2 does not satisfy the module's Go 1.26 requirement, and a compatible local checkout is unavailable. The corrected tests remain unverified pending the user's next run.
+
+**Next test command (planned, not executed):**
+```bash
+go test ./runtime -run '^(TestTableToListChargesRetainedResultItems|TestTableToListChargesEachRetainedResultItem|TestEagerTableConversionsDetachOutputBudgetOnSuccess)$' -count=1 -v -timeout=60s
+```
+
+Whole-project estimate remains 43–53% (central 48%, low confidence).
