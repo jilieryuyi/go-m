@@ -2309,3 +2309,21 @@ Then repeat the single test without `-race` and separately run the lock ownershi
   ```bash
   go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots|TestListBufferResumesAfterOutputBudgetFailure|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s
   ```
+
+
+## 2026-12-29 — latest debug.log review
+
+- Root `debug.log` is 47,845 bytes; latest upload commit changes only this file. User `git pull` fast-forwarded to `f04b8d160`; `git checkout .` reported zero paths updated. The log does not prove the full local worktree was clean.
+- User `go vet ./...`: PASS. A later bare `go vet` failed because no package was supplied; treat the former as the valid vet result.
+- User `go test ./... -timeout=300s`: FAIL, 126 top-level Runtime failures and 301.418s timeout in `TestJoinOrderReservationNDVOnlyHighKeyCardinalityMatchesReference/candidates_64_keys_8192`.
+- Focused List.Buffer results: geometric backing growth test now fully PASSes after the test inspected `got.list`; the three remaining failures are output storage accounting (0 vs 24), pending generator item retry (1 vs 2), and allocation budget accounting (0 vs 216).
+- File-store replacement-lock ownership regression fails again. Iterator pipeline close retry and retained reservation/terminal diagnostic tests also fail. This log does not include `-race`; the delayed-buffer race remains a historical open item.
+- No assistant-run Go validation and no production source modification this round. Preserve `debug.log`.
+- Next planned focused validation:
+  ```bash
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferResumesAfterOutputBudgetFailure|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s
+  ```
+- Separate planned optimizer isolation:
+  ```bash
+  go test ./runtime -run '^TestJoinOrderReservationNDVOnlyHighKeyCardinalityMatchesReference$' -count=1 -v -timeout=90s
+  ```

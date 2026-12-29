@@ -21690,3 +21690,24 @@ P10-3888 one-shot reporting refinement:
   ```bash
   go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots|TestListBufferResumesAfterOutputBudgetFailure|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s
   ```
+
+
+## 2026-12-29 — latest user debug.log: List.Buffer capacity assertion passes; accounting/retry and Runtime regressions persist
+
+- Remote `main` at review start: `a64a5a093ed54573af4a261636ce1d25ab6bf990`. Latest user upload commit `a64a5a093ed54573af4a261636ce1d25ab6bf990` is a child of `f04b8d160681d2ff1611b856d3108b15b3458312`; commit comparison confirms the upload changes only root `debug.log` (81 insertions, 81 deletions). Root contains exactly `debug.log` (47,845 bytes). Preserve it.
+- User log records `git checkout .` completed with “Updated 0 paths from the index”, then `git pull` fast-forwarded local `main` from `5fecd9c7e` to `f04b8d160`, bringing in the previous test/docs correction. The log does not include `git status` or `git rev-parse HEAD`; do not infer full worktree cleanliness or claim an exact local tested SHA.
+- User-run `go vet ./...`: PASS (exit 0), before the full test run. A later separate `go vet` invocation with no package argument failed with “no Go files in D:\github\go-m”; that invocation is invalid as a project vet check and does not negate the earlier successful `go vet ./...`.
+- User-run `go test ./... -timeout=300s`: FAIL (exit 1), with 126 top-level Runtime failure records; Runtime timed out at 301.418s. The active test at timeout is `TestJoinOrderReservationNDVOnlyHighKeyCardinalityMatchesReference/candidates_64_keys_8192`, in Join-order signature/frontier generation. Treat this as the observed aggregate-suite timeout location, not proof of a standalone hang. Failures continue across list output budget/retry, Record/Table conversion and cleanup, table pipeline/iterator close retry semantics, and file-store lock ownership.
+- The focused four-test List.Buffer command ran after the test correction. `TestListBufferBudgetsBackingGrowthAndLogicalSlots` now passes all five subtests, including `multiple_backing_growth_steps`; this confirms the capacity assertion correction. Three tests still fail: `TestListBufferChargesOutputStorage` reports 0 vs 24 bytes; `TestListBufferResumesAfterOutputBudgetFailure` observes 1 generated item instead of 2; `TestListBufferHonorsAllocationBudget` reports 0 vs 216 bytes. Focus subsequent diagnosis on these three; do not reopen the now-passing capacity assertion absent new contrary evidence.
+- The latest log again fails `TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard`: an old owner removes the replacement lock during in-place metadata rewrite. It also reports a cleanup attempt count mismatch in `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` and retained-reservation refund / terminal-vs-cleanup diagnostic separation failures. These are separate lifecycle/ownership defects.
+- No `-race` invocation appears in this log. Previously observed delayed-buffer Next/Close race remains historical outstanding evidence, not revalidated here.
+- No assistant-executed Go tests, race tests, vet, build, gofmt, coverage or benchmarks were run. No local checkout is available in this execution environment; the prior clone failed because DNS could not resolve `github.com`. All pass/fail outcomes above are from the user's uploaded log. No production/test source change is justified without local focused validation and a confirmed root cause.
+- **Next focused command (planned, not executed):**
+  ```bash
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferResumesAfterOutputBudgetFailure|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s
+  ```
+- **Separate optimizer isolation command (planned, not executed after the List.Buffer diagnosis):**
+  ```bash
+  go test ./runtime -run '^TestJoinOrderReservationNDVOnlyHighKeyCardinalityMatchesReference$' -count=1 -v -timeout=90s
+  ```
+- Keep focused-first mandatory; no default `go test ./...`. Maintain explicit separation of user-log results, assistant-executed checks, and planned commands.
