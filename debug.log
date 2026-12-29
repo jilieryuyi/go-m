@@ -6,13 +6,12 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   b8b643c33..0d2a17749  main       -> origin/main
-Updating b8b643c33..0d2a17749
+   417c6273b..06fc12e6b  main       -> origin/main
+Updating 417c6273b..06fc12e6b
 Fast-forward
- docs/DEVELOPMENT_PLAN.md                                   | 14 ++++++++++++++
- runtime/table_iterator.go                                  |  9 +++++----
- .../table_pipeline_fusion_distinct_budget_retry_test.go    |  9 ++++++---
- 3 files changed, 25 insertions(+), 7 deletions(-)
+ docs/DEVELOPMENT_PLAN.md  | 14 ++++++++++++++
+ runtime/table_iterator.go | 22 ++++++++++++----------
+ 2 files changed, 26 insertions(+), 10 deletions(-)
 
 ===== exit 0 =====
 
@@ -21,101 +20,245 @@ Fast-forward
 ===== exit 0 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go test ./... -timeout=300s =====
-ok  	github.com/jilieryuyi/go-m/ast	3.545s
-ok  	github.com/jilieryuyi/go-m/automation	3.940s
+ok  	github.com/jilieryuyi/go-m/ast	(cached)
+ok  	github.com/jilieryuyi/go-m/automation	(cached)
 ?   	github.com/jilieryuyi/go-m/cmd/go-m-native-host	[no test files]
-ok  	github.com/jilieryuyi/go-m/lexer	3.499s
-ok  	github.com/jilieryuyi/go-m/parser	3.447s
---- FAIL: TestIteratorWrappersNextPanicAndCloseFailureAreStable (0.00s)
-    --- FAIL: TestIteratorWrappersNextPanicAndCloseFailureAreStable/distinct (0.00s)
-        m_source_nested_join_multi_expand_select_group_test.go:793: repeated Close=panic-path close failure, want stable terminal error table iterator Next panicked: source next panic
-            panic-path close failure
-    --- FAIL: TestIteratorWrappersNextPanicAndCloseFailureAreStable/project-distinct (0.00s)
-        m_source_nested_join_multi_expand_select_group_test.go:793: repeated Close=panic-path close failure, want stable terminal error table iterator Next panicked: source next panic
-            panic-path close failure
---- FAIL: TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors (0.00s)
-    m_source_nested_join_multi_expand_select_group_test.go:836: outer repeated Close=nested source cleanup failure, want cached terminal result nested source operation failure
-        nested source cleanup failure
---- FAIL: TestNestedIteratorWrappersPreserveClosePanicCause (0.00s)
-    m_source_nested_join_multi_expand_select_group_test.go:869: repeated outer Close=table iterator Close panicked: nested source close panic, want cached terminal result nested source operation failure
-        table iterator Close panicked: nested source close panic
+ok  	github.com/jilieryuyi/go-m/lexer	(cached)
+ok  	github.com/jilieryuyi/go-m/parser	(cached)
+--- FAIL: TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover (2.00s)
+    list_generator_canceled_owner_takeover_test.go:127: all non-owner waiters did not rejoin the third in-flight producer
+--- FAIL: TestEmbeddedDocumentValuesParticipateInFieldProjectionAndEquality (0.00s)
+    section_test.go:1120: embedded field expression = <invalid>, err unknown binding: "Left.Answer"
+--- FAIL: TestListBufferChargesOutputStorage (0.00s)
+    stdlib_conversion_budget_test.go:32: bytes consumed = 0, want 24 (first backing allocation only)
+--- FAIL: TestListRangeAndSplitChargeOutputStorage (0.02s)
+    --- FAIL: TestListRangeAndSplitChargeOutputStorage/insert (0.00s)
+        stdlib_conversion_budget_test.go:85: error = <nil>, want byte budget error
+    --- FAIL: TestListRangeAndSplitChargeOutputStorage/remove (0.01s)
+        stdlib_conversion_budget_test.go:85: error = <nil>, want byte budget error
+    --- FAIL: TestListRangeAndSplitChargeOutputStorage/replace (0.00s)
+        stdlib_conversion_budget_test.go:85: error = <nil>, want byte budget error
+--- FAIL: TestTableToListChargesRetainedResultItems (0.01s)
+    stdlib_conversion_budget_test.go:153: error = Table.ToList default combiner row 0: cannot convert row value at index 0 to text: M value type mismatch, want byte limit for retained result-list item
+--- FAIL: TestTableToListChargesEachRetainedResultItem (0.01s)
+    stdlib_conversion_budget_test.go:177: error = Table.ToList default combiner row 0: cannot convert row value at index 0 to text: M value type mismatch, want byte limit while processing second result-list item
+--- FAIL: TestTableToColumnsReservesExactMaterializedCapacity (0.01s)
+    stdlib_conversion_budget_test.go:316: exact-budget conversion: Table.ToColumns schema snapshot: evaluation byte budget exceeded: limit 224, already consumed 128, requested 128
+--- FAIL: TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget (0.01s)
+    --- FAIL: TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget/FromRows (0.00s)
+        stdlib_conversion_budget_test.go:364: bytes consumed = 528, want 532
+    --- FAIL: TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget/FromColumns (0.00s)
+        stdlib_conversion_budget_test.go:364: bytes consumed = 528, want 532
+--- FAIL: TestTransformManyResumesInnerItemAfterResultBudgetFailure (0.00s)
+    stdlib_higher_order_test.go:96: first TransformMany item = <invalid>, err=List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 1024, already consumed 384, requested 768; want 10
+--- FAIL: TestTransformManyResumesOuterItemAfterCollectionBudgetFailure (0.00s)
+    stdlib_higher_order_test.go:151: second TransformMany item = <invalid>, err=List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 2048, already consumed 1536, requested 768; want 21
+--- FAIL: TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure (0.00s)
+    stdlib_higher_order_test.go:186: first nested item = <invalid>, err=List.Transform source item 0: list item 0: List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 1024, already consumed 384, requested 768; want 10
+--- FAIL: TestNestedTransformManyResumesAcrossBothAdapters (0.00s)
+    stdlib_higher_order_test.go:278: first nested TransformMany item = <invalid>, err=List.TransformMany source item 0: list item 0: List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 1024, already consumed 384, requested 768; want 10
+--- FAIL: TestListBufferBudgetsBackingGrowthAndLogicalSlots (0.00s)
+    --- FAIL: TestListBufferBudgetsBackingGrowthAndLogicalSlots/multiple_backing_growth_steps (0.00s)
+        stdlib_list_buffer_budget_test.go:83: buffered list capacity = 3, want geometric capacity 4
+--- FAIL: TestListCombineResumesInnerIteratorAfterRowBudgetFailure (0.00s)
+    stdlib_list_combine_test.go:108: inner generator calls = 2; want 3 (two items and EOF)
+--- FAIL: TestListBufferResumesAfterOutputBudgetFailure (0.00s)
+    stdlib_list_extra_test.go:368: source generated 1 items before budget failure, want 2 (including pending item)
+--- FAIL: TestListLastNCountDefersDynamicLengthAndRetriesCancellation (0.00s)
+    stdlib_list_lastn_retry_test.go:130: source calls = 6, want 5 (canceled attempt, three items, EOF)
+--- FAIL: TestListSkipCountRetriesCancellationAfterSourceItemProduction (0.00s)
+    stdlib_list_lastn_retry_test.go:327: source calls = 3, want 2 (memoized canceled item plus next item)
+--- FAIL: TestListRangeResumesAfterSourceCancellation (0.00s)
+    stdlib_list_range_lifecycle_test.go:54: source calls = 3, want 4 (cancelled attempt, retry, second item, EOF)
+--- FAIL: TestListRangeReleasesSourceAtBoundedEOF (0.00s)
+    stdlib_list_range_lifecycle_test.go:81: List.Range retained source producer after bounded EOF
+--- FAIL: TestListSetFilterDistinctIndexCancellationHasItemContext (0.00s)
+    stdlib_list_set_cancellation_retry_test.go:111: no cancellation checkpoint exercised the distinct-index error path with item context
+--- FAIL: TestListValueSetAddWithContextResumesStructuralDuplicateCheck (0.00s)
+    stdlib_list_set_index_test.go:216: insert original composite: test structural retry index duplicate check: evaluation byte budget exceeded: limit 1024, already consumed 735, requested 768
+--- FAIL: TestListValueSetStatsSeparateScalarAndStructuralWork (0.00s)
+    stdlib_list_set_index_test.go:297: scalar hit = false, err=<nil>; want true
+--- FAIL: TestListSetMembershipBuilderResumesAfterByteBudgetFailure (0.00s)
+    stdlib_list_set_membership_builder_test.go:104: first context consumed 0 bytes, want 64
+--- FAIL: TestListSetFilterListsValueRetriesMembershipPreparation (0.00s)
+    stdlib_list_set_membership_builder_test.go:150: retried first result = <invalid>, ok:false err:list item 0: evaluation byte budget exceeded: limit 1024, already consumed 384, requested 664; want 20
+--- FAIL: TestListSetMembershipBuilderResumesStructuralDuplicateComparison (0.00s)
+    stdlib_list_set_membership_builder_test.go:184: partial builder state = composites:1 cursor:0; want two indexed values and comparison cursor 1
+--- FAIL: TestListLastNUsesCallerContextForDynamicLength (0.01s)
+    stdlib_list_slice_test.go:103: low-budget LastN error = <nil>, want byte limit
+--- FAIL: TestLazyListAdaptersUseConsumerEvaluationContext (0.02s)
+    --- FAIL: TestLazyListAdaptersUseConsumerEvaluationContext/List.Transform(dynamic,_each___+_10) (0.00s)
+        stdlib_list_slice_test.go:145: consume lazy list: List generator cache slice allocation: evaluation byte budget exceeded: limit 512, already consumed 384, requested 384
+--- FAIL: TestDistinctSnapshotStateResumesLazyRecordAfterCancellation (0.00s)
+    stdlib_list_snapshot_budget_test.go:150: first context consumed 0 bytes, want 117
+--- FAIL: TestListSetFiltersResumeAfterTransientSeenComparisonFailure (0.01s)
+    --- FAIL: TestListSetFiltersResumeAfterTransientSeenComparisonFailure/List.Intersect(source) (0.00s)
+        stdlib_list_stream_test.go:381: first = <invalid>, err=List.intersect input 1 item 1: List.intersect input 1 item 1 index duplicate check: evaluation row budget exceeded
+--- FAIL: TestListSelectRetainsGeneratedOutputWhenOuterIteratorBudgetRejectsIt (0.00s)
+    stdlib_list_stream_test.go:420: limited outer Next = (ok=true, err=<nil>), want row-limit error
+--- FAIL: TestNestedListSelectBudgetAccountsForEachPipelineStage (0.00s)
+    stdlib_list_stream_test.go:470: two-stage Next = (ok=true, err=<nil>), want row-limit error after two pipeline rows
+--- FAIL: TestStandardLibraryListSetAndSplitRejectInvalidArguments (0.02s)
+    stdlib_list_test.go:128: List.Union({1, 2}): expected argument error
+    stdlib_list_test.go:128: List.Intersect({{1}, 2}): expected argument error
+--- FAIL: TestListSplitReservesOnlyOwnedPageAndOuterBuffers (0.00s)
+    stdlib_list_test.go:548: evaluate with exact output budget: List.Split output allocation: evaluation byte budget exceeded: limit 192, already consumed 0, requested 3072
+--- FAIL: TestListBufferHonorsAllocationBudget (0.00s)
+    stdlib_list_test.go:617: bytes consumed before rejected third logical slot = 0, want 216
+--- FAIL: TestListRangePreservesPendingItemAcrossOutputBudgetRetry (0.00s)
+    stdlib_list_test.go:923: retried item = <invalid>, err=List generator cache slice allocation: evaluation byte budget exceeded: limit 24, already consumed 24, requested 384; want 42
+--- FAIL: TestListTransformDynamicSourceIsLazyAndRetriesPendingItem (0.00s)
+    stdlib_list_transform_retry_test.go:64: second item = <invalid>, err=List.Transform source item 1: list item 1: List.Generate next: List.Generate callback arguments: evaluation byte budget exceeded: limit 1024, already consumed 768, requested 384; want 2
+--- FAIL: TestRecordCombineLastRecordWinsAndPreservesFirstFieldPosition (0.00s)
+    stdlib_record_combine_test.go:9: evaluate "Record.Combine({[a = 1, b = 2], [b = 3, c = 4], [a = 5]})": Record.Combine duplicate field name "b"
+--- FAIL: TestRecordCombineDoesNotForceSupersededFields (0.00s)
+    stdlib_record_combine_test.go:35: Record.Combine: Record.Combine duplicate field name "value"
+--- FAIL: TestRecordMergeOperatorMatchesCombineOverwriteSemantics (0.00s)
+    stdlib_record_field_or_default_test.go:64: evaluate "[a = 1, b = 2] & [a = 3, c = 4]": Record.Combine duplicate field name "a"
+--- FAIL: TestRecordRenameFieldsReservesPairProcessingWorkspaceAtomically (0.00s)
+    stdlib_record_shape_test.go:771: rejected pair-processing workspace consumed 1088 bytes, want 2560 (no partial reservation)
+--- FAIL: TestRecordTableRoundTripPreservesNestedCompositeValues (0.00s)
+    stdlib_record_table_nested_test.go:46: Record.FromTable: Record.FromTable row 4: table retained resource cleanup failed: child cleanup remains pending
+--- FAIL: TestRecordTableRoundTripPreservesNestedLazyTableRetryAndReplay (0.00s)
+    stdlib_record_table_nested_test.go:170: Record.FromTable: Record.FromTable row 1: table retained resource cleanup failed: child cleanup remains pending
+--- FAIL: TestNestedLazyTableListRetryPreservesPublishedPrefixAcrossRoundTrip (0.00s)
+    stdlib_record_table_nested_test.go:265: Record.FromTable: Record.FromTable row 1: table retained resource cleanup failed: child cleanup remains pending
+--- FAIL: TestNestedLazyTableConcurrentTraversalsSharePublishedLazyListPrefix (0.00s)
+    stdlib_record_table_nested_test.go:373: Record.FromTable row 1: table retained resource cleanup failed: child cleanup remains pending
+--- FAIL: TestRecordFromTableFailureRollsBackAllOutputReservations (0.00s)
+    stdlib_record_table_ownership_test.go:68: Record.FromTable error = Record.FromTable duplicate field name "first", want duplicate-name and close errors
+--- FAIL: TestRecordFromTableSuccessfulConversionRetainsOutputReservation (0.00s)
+    stdlib_record_table_ownership_test.go:130: Record.FromTable row 1: table retained resource cleanup failed: child cleanup remains pending
+--- FAIL: TestRecordTableRoundTripDeterministicUnicodeCorpus (0.00s)
+    stdlib_record_table_roundtrip_property_test.go:54: sample 0 Record.FromTable: Record.FromTable row 14: table retained resource cleanup failed: child cleanup remains pending
+--- FAIL: TestStandardLibraryRecordToTableAndFromTable (0.01s)
+    stdlib_record_test.go:46: evaluate "Record.FromTable(Record.ToTable([a = 1, b = \"two\"]))": Record.FromTable row 2: table retained resource cleanup failed: child cleanup remains pending
+--- FAIL: TestRecordFromTableChargesRetainedFieldBeforeAppend (0.00s)
+    stdlib_record_test.go:366: exact-budget conversion failed: Record.FromTable row 0: table row 0: table row 0 staging allocation: evaluation byte budget exceeded: limit 241, already consumed 240, requested 48
+--- FAIL: TestRecordReorderFieldsReservesWorkspaceBeforeAllocation (0.00s)
+    stdlib_record_test.go:618: rejected reorder consumed 416 bytes, want only the completed field snapshot reservation 32
+--- FAIL: TestRecordFromMaterializedTableReservesExactFieldCapacity (0.00s)
+    stdlib_record_test.go:826: exact-budget conversion failed: Record.FromTable row 0: Table iterator schema lookup: evaluation byte budget exceeded: limit 113, already consumed 112, requested 128
+--- FAIL: TestRecordToTableReservesRowBeforeForcingLazyField (0.00s)
+    stdlib_record_test.go:934: exact-budget retry: more=false err=Record.ToTable row: evaluation byte budget exceeded: limit 176, already consumed 0, requested 352
+--- FAIL: TestRecordFromTableReleasesUnpublishedReservationsOnMalformedRow (0.00s)
+    stdlib_record_test.go:996: malformed row crossed iterator validation: more=true err=<nil> inner=<nil> columns=[]runtime.TableColumn{runtime.TableColumn{Name:"Name", TypeName:"text", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"Value", TypeName:"any", Type:(*semantic.Type)(nil), Optional:false}}
+--- FAIL: TestRecordFromTableReleasesReservationsWhenIteratorCloseFails (0.00s)
+    stdlib_record_test.go:1124: conversion error = <nil>, want close error
+--- FAIL: TestRecordTableRoundTripPreservesOrderNullAndCaseDistinctNames (0.00s)
+    stdlib_record_test.go:1154: Record.FromTable row 3: table retained resource cleanup failed: child cleanup remains pending
+--- FAIL: TestRecordTableRoundTripPreservesEmptyRecord (0.00s)
+    stdlib_record_test.go:1189: Record.FromTable row 0: table retained resource cleanup failed: child cleanup remains pending
+--- FAIL: TestRecordTableRoundTripDeterministicGeneratedRecords (0.00s)
+    stdlib_record_test.go:1224: sample 0 Record.FromTable: Record.FromTable row 1: table retained resource cleanup failed: child cleanup remains pending
+--- FAIL: TestTableFromListDynamicSourceStopsAtRowBudgetWithoutPublishingTable (0.00s)
+    stdlib_table_conversion_cancellation_test.go:17: bytes consumed = 1152, want 0 before table allocation
+--- FAIL: TestStandardLibraryDistinctCompositeEquationCriteriaIgnoresOtherColumns (0.00s)
+    stdlib_table_distinct_test.go:268: parse "Table.Distinct(Table.FromColumns({\n\t\t{[meta = [label = \"alpha\"], items = {1, 2}}, [meta = [label = \"alpha\"], items = {1, 2}}, [meta = [label = \"alpha\"], items = {1, 3}]},\n\t\t{\"first\", \"duplicate\", \"different\"}\n\t}, {\"key\", \"label\"}), {\"key\"})": [expected ']' after record at 2:45 expected ']' after record at 2:89 expected ')' after arguments at 2:134 expected ')' after arguments at 2:134 unexpected token after expression: }("}") at 2:134]
 panic: test timed out after 5m0s
 	running tests:
-		TestOutboxClaimsAreExclusiveAcrossIndependentFileStoreInstances (7s)
+		TestTableFromColumnsConsumesNestedDynamicLists (0s)
 
-goroutine 8077 [running]:
+goroutine 11427 [running]:
 testing.(*M).startAlarm.func1()
 	C:/Program Files/Go/src/testing/testing.go:2802 +0x354
 created by time.goFunc
 	C:/Program Files/Go/src/time/sleep.go:215 +0x2d
 
 goroutine 1 [chan receive]:
-testing.(*T).Run(0x35d317d92200, {0x7ff61a294cd9?, 0x7ff61863f48e?}, 0x7ff61a336a08)
+testing.(*T).Run(0x2f2b785b4000, {0x7ff790bf3e4c?, 0x4c?}, 0x7ff790d597a8)
 	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
-testing.runTests.func1(0x35d317d92200)
+testing.runTests.func1(0x2f2b785b4000)
 	C:/Program Files/Go/src/testing/testing.go:2585 +0x3e
-testing.tRunner(0x35d317d92200, 0x35d317f15c58)
+testing.tRunner(0x2f2b785b4000, 0x2f2b7860dc58)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
-testing.runTests({0x7ff61a141924, 0x1a}, {0x7ff61a170981, 0x22}, 0x35d317d9a120, {0x7ff61b2cf5c0, 0x1a60, 0x1a60}, {0xc2c4e7789f34b5c4, 0x45e98bab45, ...})
+testing.runTests({0x7ff790b61924, 0x1a}, {0x7ff790b90981, 0x22}, 0x2f2b785ac000, {0x7ff791cef5c0, 0x1a60, 0x1a60}, {0xc2c4e82bdf168ab8, 0x45dd5494e5, ...})
 	C:/Program Files/Go/src/testing/testing.go:2583 +0x4f0
-testing.(*M).Run(0x35d317edc280)
+testing.(*M).Run(0x2f2b785a4000)
 	C:/Program Files/Go/src/testing/testing.go:2443 +0x6ac
 main.main()
 	_testmain.go:14262 +0x9b
 
-goroutine 3723 [chan receive, 4 minutes]:
+goroutine 3916 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation.func5(0x0?)
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:159 +0x25
+created by github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation in goroutine 2348
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:158 +0x3de
+
+goroutine 3865 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation.func5(0x0?)
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:53 +0x25
+created by github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation in goroutine 3845
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:52 +0x3ba
+
+goroutine 11443 [runnable]:
+testing.(*T).Run.gowrap1()
+	C:/Program Files/Go/src/testing/testing.go:2101
+runtime.goexit({})
+	C:/Program Files/Go/src/runtime/asm_amd64.s:1771 +0x1
+created by testing.(*T).Run in goroutine 11313
+	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
+
+goroutine 3794 [chan receive, 4 minutes]:
 github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation.func4(0x0?)
 	D:/github/go-m/runtime/lazy_container_graph_test.go:58 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation in goroutine 3699
+created by github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation in goroutine 3360
 	D:/github/go-m/runtime/lazy_container_graph_test.go:57 +0x468
 
-goroutine 8111 [syscall]:
-syscall.syscalln(0x0?, 0x0?, {0x35d317fc4fd8?, 0x206110c1b90?, 0x0?})
-	C:/Program Files/Go/src/runtime/syscall_windows.go:431 +0x4e
-syscall.SyscallN(0x35d317fc4fe8?, {0x35d317fc4fd8?, 0x0?, 0x35d31803d2c0?})
-	C:/Program Files/Go/src/syscall/dll_windows.go:99 +0x1e
-syscall.writeFile(0x348, {0x35d3185c8000?, 0x18380, 0x31?}, 0x0?, 0x31?)
-	C:/Program Files/Go/src/syscall/zsyscall_windows.go:1180 +0xba
-syscall.WriteFile(...)
-	C:/Program Files/Go/src/syscall/syscall_windows.go:530
-internal/poll.(*FD).Write.func1(0x7ff61b2c4ea0?)
-	C:/Program Files/Go/src/internal/poll/fd_windows.go:860 +0x4a
-internal/poll.(*FD).execIO(0x35d317fd03c0, 0x77, 0x35d317fc51e0)
-	C:/Program Files/Go/src/internal/poll/fd_windows.go:304 +0x2c9
-internal/poll.(*FD).Write(0x35d317fd03c0, {0x35d3185c8000, 0x18380, 0x1e000})
-	C:/Program Files/Go/src/internal/poll/fd_windows.go:859 +0x2ba
-os.(*File).write(...)
-	C:/Program Files/Go/src/os/file_posix.go:47
-os.(*File).Write(0x35d317fda018, {0x35d3185c8000?, 0x18380, 0x35d31865467e?})
-	C:/Program Files/Go/src/os/file.go:215 +0x4e
-github.com/jilieryuyi/go-m/runtime.(*FileResourceRecoveryTaskConsumerCoordinationStoreV2).CompareAndSwap(0x35d317f00210, {0x7ff61a366948, 0x7ff61b340940}, 0x2c, {0x2d, 0x35d31835a000, 0x35d31835a210, {0x35d317f8e000, 0x1, 0x1}, ...})
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_store_v2_file.go:221 +0x762
-github.com/jilieryuyi/go-m/runtime.(*ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2).update(0x35d318b86160, {0x7ff61a366948, 0x7ff61b340940}, 0x35d317fc5ac0)
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_ownership_adapter_v2.go:62 +0x426
-github.com/jilieryuyi/go-m/runtime.(*ResourceRecoveryTaskConsumerCoordinationOwnershipStoreV2).CommitFencedOutbox(0x35d318b86160, {0x7ff61a366948, 0x7ff61b340940}, {{0x7ff61a342710, 0x1}, {0x7ff61a342568, 0x1}, {0x7ff61a10dd71, 0x4}, 0x2, ...}, ...)
-	D:/github/go-m/runtime/resource_scheduler_consumer_outbox_v2.go:87 +0x287
-github.com/jilieryuyi/go-m/runtime.TestOutboxClaimsAreExclusiveAcrossIndependentFileStoreInstances(0x35d317d92c00)
-	D:/github/go-m/runtime/resource_scheduler_consumer_outbox_file_concurrency_v2_test.go:37 +0x545
-testing.tRunner(0x35d317d92c00, 0x7ff61a336a08)
+goroutine 11313 [chan receive]:
+testing.(*T).Run(0x2f2b785b4200, {0x7ff790b6393c?, 0x755?}, 0x2f2b788027c0)
+	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
+github.com/jilieryuyi/go-m/runtime.TestTableFromColumnsConsumesNestedDynamicLists(0x2f2b785b4200)
+	D:/github/go-m/runtime/stdlib_table_dynamic_list_interop_test.go:64 +0x14d
+testing.tRunner(0x2f2b785b4200, 0x7ff790d597a8)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
 created by testing.(*T).Run in goroutine 1
 	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
-
-goroutine 3776 [chan receive, 4 minutes]:
-github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation.func5(0x35d3184eef00?)
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:159 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation in goroutine 3764
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:158 +0x3de
-
-goroutine 3805 [chan receive, 4 minutes]:
-github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation.func5(0x0?)
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:53 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation in goroutine 3757
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:52 +0x3ba
-FAIL	github.com/jilieryuyi/go-m/runtime	303.405s
-ok  	github.com/jilieryuyi/go-m/semantic	14.537s
+FAIL	github.com/jilieryuyi/go-m/runtime	300.962s
+ok  	github.com/jilieryuyi/go-m/semantic	(cached)
 ?   	github.com/jilieryuyi/go-m/token	[no test files]
-ok  	github.com/jilieryuyi/go-m/tools/genunicode	7.499s
+ok  	github.com/jilieryuyi/go-m/tools/genunicode	(cached)
 FAIL
 
 ===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c git status =====
+On branch main
+Your branch is up to date with 'origin/main'.
+
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   debug.log
+
+no changes added to commit (use "git add" and/or "git commit -a")
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestIteratorWrappersNextPanicAndCloseFailureAreStable|TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors|TestNestedIteratorWrappersPreserveClosePanicCause)$' -count=1 -v -timeout=120s =====
+=== RUN   TestIteratorWrappersNextPanicAndCloseFailureAreStable
+=== RUN   TestIteratorWrappersNextPanicAndCloseFailureAreStable/validating
+=== RUN   TestIteratorWrappersNextPanicAndCloseFailureAreStable/filter
+=== RUN   TestIteratorWrappersNextPanicAndCloseFailureAreStable/fused-filter
+=== RUN   TestIteratorWrappersNextPanicAndCloseFailureAreStable/project-filter
+=== RUN   TestIteratorWrappersNextPanicAndCloseFailureAreStable/filter-project
+=== RUN   TestIteratorWrappersNextPanicAndCloseFailureAreStable/transform
+=== RUN   TestIteratorWrappersNextPanicAndCloseFailureAreStable/distinct
+=== RUN   TestIteratorWrappersNextPanicAndCloseFailureAreStable/project-distinct
+--- PASS: TestIteratorWrappersNextPanicAndCloseFailureAreStable (0.00s)
+    --- PASS: TestIteratorWrappersNextPanicAndCloseFailureAreStable/validating (0.00s)
+    --- PASS: TestIteratorWrappersNextPanicAndCloseFailureAreStable/filter (0.00s)
+    --- PASS: TestIteratorWrappersNextPanicAndCloseFailureAreStable/fused-filter (0.00s)
+    --- PASS: TestIteratorWrappersNextPanicAndCloseFailureAreStable/project-filter (0.00s)
+    --- PASS: TestIteratorWrappersNextPanicAndCloseFailureAreStable/filter-project (0.00s)
+    --- PASS: TestIteratorWrappersNextPanicAndCloseFailureAreStable/transform (0.00s)
+    --- PASS: TestIteratorWrappersNextPanicAndCloseFailureAreStable/distinct (0.00s)
+    --- PASS: TestIteratorWrappersNextPanicAndCloseFailureAreStable/project-distinct (0.00s)
+=== RUN   TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors
+--- PASS: TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors (0.00s)
+=== RUN   TestNestedIteratorWrappersPreserveClosePanicCause
+--- PASS: TestNestedIteratorWrappersPreserveClosePanicCause (0.00s)
+PASS
+ok  	github.com/jilieryuyi/go-m/runtime	0.787s
+
+===== exit 0 =====
