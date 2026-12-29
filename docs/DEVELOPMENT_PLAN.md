@@ -886,3 +886,8 @@ go test ./runtime -run '^(TestListRangeAndSplitChargeOutputStorage|TestStandardL
 ```bash
 go vet ./...
 ```
+
+
+### List.Split owned-buffer budget tests
+- `List.Split` allocates and retains actual outer-page and per-page `[]Value` backing arrays. Its budget tests must charge all eight slots in the five-element / three-page fixture using `unsafe.Sizeof(Value{})`, not the 24-byte logical slot size used by selected list helpers.
+- Assert both one-byte-below rejection with rollback and exact-budget success with the exact retained charge.

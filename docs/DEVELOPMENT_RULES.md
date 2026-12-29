@@ -239,3 +239,10 @@ A workflow job exit code 143 accompanied by an explicit runner shutdown signal i
 - A `go test` exit code of zero accompanied by `[no tests to run]` is not test coverage and must be recorded as an ineffective selection, not a passing regression suite.
 - Prefer an explicit alternation of confirmed top-level test names for narrow regression clusters; avoid guessing test names from production API names (for example, a `List.Split` API does not imply a top-level test named `TestListSplit`).
 - When a focused selection is expanded, keep it limited to the related behavior and use a reasonable timeout; investigate unrelated full-suite timeouts separately.
+
+
+## 2026-12-30 — List.Split budget fixture correction
+
+The full-suite log showed `TestListSplitReservesOnlyOwnedPageAndOuterBuffers` rejecting a 192-byte budget while the implementation correctly requested 3,072 bytes. The test had incorrectly used eight 24-byte logical slots for actual `[]Value` allocations. It now derives the charge from `unsafe.Sizeof(Value{})` and checks both one-byte-below rollback and exact-budget success. This is a test-only correction; the focused test has not yet been run by the user. Assistant did not execute Go commands. No coverage/race/fuzz/benchmark data.
+
+Next test (planned, not executed): `go test ./runtime -run '^(TestListSplitReservesOnlyOwnedPageAndOuterBuffers|TestListRangeAndSplitChargeOutputStorage)$' -count=1 -v -timeout=60s`.
