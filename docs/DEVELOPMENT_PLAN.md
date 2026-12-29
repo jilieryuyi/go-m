@@ -21759,3 +21759,27 @@ P10-3888 one-shot reporting refinement:
   go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferResumesAfterOutputBudgetFailure|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s
   ```
 - Focused-first remains mandatory. Keep user-log results, assistant-executed checks and planned commands separate; after any source/test edit, provide the exact next focused test command.
+
+
+## 2026-12-29 — latest debug.log review: file-store isolation passes; List.Buffer trio still fails
+
+- Latest remote `main` at review: `f01c94cfff4fabb554f174e534ffa43bf484ec8a` (commit message: `debug test`; parent `9b6ee58bef5c19e69566b266ce6e29f5713d1a7b`). Root inventory contains exactly one `debug*.log`: `debug.log` (45,304 bytes, blob `cb1a26fd40806ea24b45624169dd31c1aecfcfe1`). The log is preserved.
+- User-log `go vet ./...`: **PASS**, exit 0.
+- User-log `go test ./... -timeout=300s`: **FAIL**, with 123 top-level Runtime `--- FAIL` records and a 300-second timeout. The active test at timeout is `TestFileJoinOrderAccuracyStoreDoesNotReplaceBackupWithCorruptPrimary`; the captured stack is in testing temporary-directory cleanup (`testing.removeAll` / Windows `os.RemoveAll` / `syscall.RemoveDirectory`). Three goroutines from earlier lazy-container concurrency tests are shown waiting on channels. This is aggregate-suite evidence only; it does not prove the named test independently hangs or identify which earlier test owns the outstanding goroutines.
+- User-log isolated `TestIncrementalExecutionFileStoreCleanupDoesNotDeleteRecentTemporaryFiles`: **PASS** (0.16s; package 3.621s). This supersedes the previous aggregate-only suspicion around that cleanup test: its isolated run is healthy in this batch. Do not change file-store cleanup based solely on the prior full-suite timeout.
+- User-log focused List.Buffer trio: **FAIL**, all three tests: `TestListBufferChargesOutputStorage` reports 0 vs 24 bytes; `TestListBufferResumesAfterOutputBudgetFailure` reports one generated item instead of two including the pending item; `TestListBufferHonorsAllocationBudget` reports 0 vs 216 bytes. These are separate observed assertions; shared root cause is not established.
+- User-log `go test -race -timeout=60s`: **invalid invocation**, no package was supplied; output says `no Go files in D:\\github\\go-m`. It yields no race-detector evidence. The previously documented delayed-buffer Next/Close race remains historical open evidence, not a result of this log.
+- The full-suite failure families continue to span List/TransformMany budgets and retries, Record/Table conversions and ownership, Distinct reservation/lifecycle, Expand cleanup, Join metadata, group cleanup, and file-lock ownership. Do not conflate them into one root cause. The in-place/replacement lock ownership regression is still present in the aggregate output; this batch does not include a fresh isolated lock test.
+- Static List.Buffer review: `listBufferValue` still calls ordinary `NextWithContext`, while `ListIterator.NextWithContextCommitCallbackResultWithoutCacheCharge` exists for adapter-owned traversal that retains completed callback output across cancellation without charging the generator memoization cache. This remains a plausible lead for the pending-item retry failure, not a proven fix. The two 0-byte accounting mismatches are not explained by this API alone. Do not patch production code without focused local validation.
+- User log includes `git checkout .` reporting zero paths updated and `git pull` fast-forwarding the user's checkout from `b0bac0ce2` to `9b6ee58be`; this does not establish the full local worktree was clean. No assistant-local checkout is available, and the assistant executed no Go test, race, vet, build, gofmt, coverage, or benchmark. All test outcomes in this checkpoint are user-log evidence.
+- No production/test source changed in this review. Preserve the diagnostic log. Focused-first remains mandatory; no default `go test ./...` rerun.
+- **Next planned isolation (not executed):**
+  ```bash
+  go test ./runtime -run '^TestFileJoinOrderAccuracyStoreDoesNotReplaceBackupWithCorruptPrimary$' -count=1 -v -timeout=90s
+  ```
+  This checks whether the test active at aggregate timeout reproduces alone. If it passes, investigate the earlier lazy-concurrency tests and cleanup lifecycle based on targeted evidence; if it times out, inspect its isolated stack before changing the journal/backup implementation.
+- **List.Buffer follow-up (not executed):** after the timeout test is isolated, focus the retry regression independently:
+  ```bash
+  go test ./runtime -run '^TestListBufferResumesAfterOutputBudgetFailure$' -count=1 -v -timeout=60s
+  ```
+- Keep user-log results, assistant-executed validation, and planned commands distinct. After any source/test edit, provide the exact next focused test command.

@@ -2375,3 +2375,16 @@ Focused-first remains mandatory; record user-log, assistant-executed and planned
   go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferResumesAfterOutputBudgetFailure|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s
   ```
 - Focused-first; clearly separate user log, assistant-executed checks and planned commands.
+
+
+## 2026-12-29 — latest debug.log review
+
+- Latest `main`: `f01c94cfff4fabb554f174e534ffa43bf484ec8a`; root `debug.log`: 45,304 bytes, blob `cb1a26fd40806ea24b45624169dd31c1aecfcfe1`. It is the only root `debug*.log`; preserved.
+- User `go vet ./...`: PASS (exit 0).
+- User `go test ./... -timeout=300s`: FAIL, 123 top-level Runtime failure records; timeout at 300s with active test `TestFileJoinOrderAccuracyStoreDoesNotReplaceBackupWithCorruptPrimary`. Stack is in Windows testing temp-directory cleanup; three lazy-container concurrency-test goroutines are waiting on channels. Isolated behavior and causality are unknown.
+- User isolated `TestIncrementalExecutionFileStoreCleanupDoesNotDeleteRecentTemporaryFiles`: PASS (0.16s). Do not infer a file-store cleanup defect from the earlier aggregate timeout.
+- User List.Buffer focused trio: all three FAIL: output storage 0 vs 24 bytes; pending-item retry generated 1 vs 2; allocation budget 0 vs 216 bytes.
+- User `go test -race -timeout=60s`: invalid (missing package; `no Go files`), not race evidence. Historical delayed-buffer race remains unresolved.
+- No assistant-executed Go checks and no production/test source edits. No local checkout; user-log `git checkout .` output does not prove worktree cleanliness. Preserve log.
+- Next planned test, not executed: `go test ./runtime -run '^TestFileJoinOrderAccuracyStoreDoesNotReplaceBackupWithCorruptPrimary$' -count=1 -v -timeout=90s`. Then isolate List.Buffer retry: `go test ./runtime -run '^TestListBufferResumesAfterOutputBudgetFailure$' -count=1 -v -timeout=60s`.
+- Continue focused-first and report user evidence separately from assistant-executed validation.
