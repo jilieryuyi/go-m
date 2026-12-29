@@ -21351,3 +21351,26 @@ P10-3888 one-shot reporting refinement:
   go vet ./...
   ```
 - **Per-response testing requirement:** report user-run outcomes separately from assistant-executed validation and planned commands. After every source/test modification, give the exact next test command. Keep this requirement documented in every continuation checkpoint.
+
+
+## 2026-12-29 — latest debug.log: repeated cleanup failure, List.Buffer failures, and vet pass
+
+- [x] Reconciled remote state: `main` HEAD before this checkpoint was `123362fb4140417ba1a8c5aa4b10dcef2d240681` (message `debug test`, parent `8b5930d1794b0e0990b841690f014fc9d220b588`). Its diff changes only root `debug.log`. Latest log is 12,818 bytes, blob `322f0fa037aacae9343b617b3bd6f2d6dcb4667c`. The user's `git status` says branch `main` is up to date with `origin/main`, with only `debug.log` modified and unstaged. Preserve that local diagnostic file; do not reset, checkout, or overwrite it.
+- [x] User-run `go vet ./...`: PASS (exit 0). The earlier bare `go vet` invocation still failed with `no Go files in D:\\github\\go-m`; keep the two outcomes distinct.
+- [x] User-run `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=10 -v -timeout=60s`: FAIL on all 10 repetitions. Every run reports source Next=1, Close=2 immediately after the first Next failure; expected 1/1. The diagnostic outer wrapper remains `*validatingTableIterator`, child `*filterThenProjectDistinctTableIterator`, with `skipChildCloseOnce=true` and `closeAttemptedFromNext=true`. Both the source-read error and pending cleanup error remain present exactly once in the returned error. This establishes a deterministic double-Close, not a flaky race.
+- [x] User-run List.Buffer pair: FAIL. `TestListBufferChargesOutputStorage` reports 0 bytes consumed vs 24 expected. `TestListBufferBudgetsBackingGrowthAndLogicalSlots/multiple_backing_growth_steps` reports capacity 3 vs expected geometric capacity 4; the other four subtests pass.
+- [x] User-run Lazy Record/List concurrency trio: PASS (all three tests).
+- [x] User-run log has no full `go test ./...` run and no coverage, race, or benchmark results.
+- [x] Further source inspection confirms the test's source is a purpose-built iterator whose `Next` always returns a source-read error and whose first `Close` returns a pending-cleanup error; the test composes LocalGroup → Filter → Project → Distinct and checks exactly one source Close during the failing Next. The fused iterator's `Close` contains explicit branches for descendant Next-close provenance, LocalGroup handoff, and one-shot skip publication. The outer validator also has corresponding handoff logic. Although the failure is now reproduced 10/10, the log's diagnostic only exposes the outer validator and fused child; the exact second source Close caller is still not proven. Do not change cleanup flags or skip logic speculatively.
+- [x] List.Buffer production path in `stdlib_list_extra.go` visibly calls `growBudgetedValueSlice`, then charges one logical `Value` slot through `context.consumeBytes`, then appends. Further targeted source searches did not yet establish the helper's definition or the budget context's authoritative accounting/rollback path. Capacity-3 versus 4 could be a growth-policy issue or an incorrect test contract; the 0-byte observation may be related to evaluation accounting/rollback. Neither is proven. Do not change production semantics or assertions until both contracts are traced.
+- **Changes this session:** development-plan documentation only; no production/test source edits. The remote root `debug.log` was read but not modified. Local worktree status is known only from the user's log; assistant environment has no local checkout.
+- **Validation provenance:** all Go test/vet results above were run by the user and read from `debug.log`. The assistant did not execute Go tests, build, vet, gofmt, race, coverage, or benchmarks. The valid `go vet ./...` PASS is user-provided evidence.
+- **Next investigation:** identify the exact second Close caller by tracing the full concrete iterator adapter chain and the source Close entry points, including the aliases held by fused Distinct; add instrumentation only in a temporary local diagnostic/test if needed, not production logging. Separately find the complete definition and caller contract for `growBudgetedValueSlice`, then trace `EvaluationContext.consumeBytes` and evaluation rollback. Do not infer source ownership from wrapper type names alone.
+- **Planned tests (not executed by this assistant):**
+  ```bash
+  go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=60s
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots)$' -count=1 -v -timeout=60s
+  go test ./runtime -run '^(TestLazyRecordConcurrentFieldAccessSharesEvaluation|TestLazyListConcurrentItemAccessSharesEvaluation|TestNestedRecordListConcurrentAccessSharesSingleEvaluation)$' -count=1 -v -timeout=60s
+  go vet ./...
+  ```
+- **Per-response testing requirement:** distinguish user-run outcomes from assistant-executed validation and planned commands. After every source/test modification, provide the exact next test command. Keep this requirement in the development plan.
