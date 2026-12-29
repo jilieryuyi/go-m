@@ -22,49 +22,7 @@
 
 ## 当前状态（2026-12-30）
 
-### 仓库与最新提交
-
-- 本轮开始时远程 `main` 最新提交为 `182eb23758a205533a4ff7cb5ed328be0edeb3da`，仅更新根目录 `debug.log`。
-- 最新 `debug.log` blob：`00371af2f052ba5115d24594303a730b59b1683b`，1,368 bytes；根目录当时只有该一个 `debug*.log`。
-- 日志中的 `git checkout .` 输出为 `Updated 0 paths from the index`，不能证明本地工作区干净。日志记录的 `git pull` 将用户本地 `main` 快进到 `ef1f3301e`；不能据此推断测试结束后的本地 HEAD 或工作区状态。
-- 本会话没有本地 checkout。助手未执行本地 `git status`、Go 测试、gofmt、build、vet、race、coverage 或 benchmark。
-
-### 最新日志中的用户验证
-
-- 用户执行 `go vet ./...`：PASS，exit 0。
-- 用户执行 `go test ./runtime -run '^TestJoinOptimizerMixedEvidencePlanDeterministic$/relations_09/dense$' -count=1 -v -timeout=120s`：PASS，3.88s，exit 0。此前聚合测试超时中最后活动的该子测试已独立通过，不应据此修改 Join optimizer frontier policy。
-- 用户执行 `go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=60s`：FAIL，exit 1。错误位于 `runtime/stdlib_conversion_budget_test.go:32`：`BytesConsumed() == 0`，预期 24。该失败在此前日志中也出现过，现已再次独立复现。
-- 最新日志没有提供新的全量测试、race、coverage 或 benchmark 结果。
-
-### 当前 List.Buffer 调查
-
-- `runtime/stdlib_list_extra.go:listBufferValue` 对每个输出项先调用 `growBudgetedValueSlice`，再调用 `context.consumeBytes(sizeof(Value{}))` 记账逻辑槽，最后 append。注释要求同时计算替换 backing array 与逻辑项；扩容复制时旧 backing array 仍存活。
-- `runtime/list_iterator.go` 中 `NextWithContextCommitCallbackResultWithoutCacheCharge` 选择提交 callback 结果但不把 generator memoization cache 作为第二个所有者收费。
-- `runtime/thunk.go` 提供 `setEvaluationContextByteBudgetObserver`，可记录指定 `EvaluationContext` 上成功发生的 byte charge、操作名和调用位置。此观测点可以区分“没有发生输出 charge”与“发生后又被释放”。
-- `runtime/native.go:invokeWithPresenceAndCompletionCheck` 在 native implementation 返回错误时直接返回错误；`Evaluator.EvaluateWithContext` 也没有看到通用 byte-budget rollback。因此目前不能把最终 0 字节简单归因于 evaluator/native wrapper 的通用回滚。
-- `TestListBufferBudgetsBackingGrowthAndLogicalSlots` 的容量/记账断言需要继续独立核验；历史日志曾报告三项输出 capacity 为 3、测试预期 4，但当前最新日志没有重跑该测试。不要改期望值或扩容策略，除非先确定真实分配契约。
-- 本轮已修改 `runtime/stdlib_conversion_budget_test.go`：为 `TestListBufferChargesOutputStorage` 增加仅针对当前 context 的 byte-charge observer；若最终余额仍不符合预期，失败信息会包含错误文本和所有成功 charge 记录及调用位置。此修改是诊断性测试增强，不是根因修复。
-- 测试修改提交：`c880c77e7a9f426c6f9d61907b03fd65169a38d1`，提交说明 `test: trace List.Buffer byte budget charges`，仅修改 `runtime/stdlib_conversion_budget_test.go`。该提交已写入远程 `main`；下一步需核验远程最新提交并请求用户执行新测试。
-
-### 历史问题池（未视为本轮新结果）
-
-早先一次完整 Runtime 日志曾记录大量独立失败簇（约 123 条顶层 FAIL 记录），包括 List/TransformMany budget 与 retry、Record/Table conversion/schema、iterator/Distinct/Expand/Group cleanup、Join metadata/optimizer，以及 file-store ownership/concurrency。它们不能合并成单一根因，也不能视为当前全部仍可复现。逐项隔离时以最新完整日志为准。此前 WAL digest mismatch、Join frontier random graph、Join dense 子测试和 file-store independent-process 等若有独立 PASS，只说明对应隔离用例在当次环境通过，不代表整个子系统全面验收。
-
-## 下一步
-
-1. 先运行带 observer 的 List.Buffer 单测，收集成功 byte charge 的操作名、调用位置和最终错误文本；不要先改生产逻辑或测试期望。
-2. 根据 observer 结果定位 charge 缺失或释放路径，再检查 `growBudgetedValueSlice` 的实现和 reservation ownership。必要时增加最小回归测试，随后才修改生产代码。
-3. 若该测试通过或定位后完成修复，再运行 `TestListBufferBudgetsBackingGrowthAndLogicalSlots`，确认 capacity 与 backing/logical charge 语义。
-4. 继续处理历史失败簇时，每次只选一个有证据的根因，先隔离后修改。
-
-**下一次需要运行的测试指令（计划执行，助手尚未执行）：**
-
-```bash
-go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=60s
-```
-
-本轮助手实际执行的 Go 测试：无。实际执行的本地静态检查、gofmt、build、race、coverage 和 benchmark：无。上述日志中的 vet 与测试结果均为用户本地执行。
-
+本轮最新用户日志确认 List.Buffer 聚焦测试和 `go vet ./...` 均通过。裸 `go vet` 因仓库根目录没有 Go 源码包而失败，不是模块级 vet 结果。下一验证目标为已有的 Record.Combine 右偏合并与惰性测试。详细记录见下方最新 continuation checkpoint。
 
 ## Continuation checkpoint — 2026-12-30 (after diagnostic observer commit)
 
@@ -234,6 +192,36 @@ go vet ./...
 
 ```bash
 go test ./runtime -run '^(TestStandardLibraryListBuffer|TestListBuffer)' -count=1 -v -timeout=60s
+```
+
+**Next static-check command (planned, not executed in this turn):**
+
+```bash
+go vet ./...
+```
+
+
+## Continuation checkpoint — 2026-12-30 (List.Buffer regression revalidated; Record.Combine next)
+
+- [x] Rechecked remote root, recent commits, plan, and all root-level `debug*.log`. Exactly one root debug log exists: `debug.log`, blob `3e7263903703dd3d6773d84f94e44313908fa559` (3,493 bytes). Upload commit `bb580911379b0fee1cee8582ea06a6652b49951e` changes only this log.
+- [x] Read the complete log and upload diff. User pulled remote `main` from `c05ef4e9f` to `bb4c9e189` successfully (exit 0); this records the source/docs revision on which the following user commands were run.
+- [x] User ran `go test ./runtime -run '^(TestStandardLibraryListBuffer|TestListBuffer)' -count=1 -v -timeout=60s`: PASS, exit 0, package time 0.202s. All selected List.Buffer tests passed, including output-storage charge, all five backing-growth/logical-slot subtests, lazy/repeatable snapshot behavior, exactly-once generated source, indexed source errors, invalid input, retry after budget failure, allocation-budget boundary, cancellation, and nested-table laziness.
+- [x] User ran bare `go vet`: FAIL, exit 1, diagnostic `no Go files in D:\\github\\go-m`. This checks only the module root, which has no Go source package; it is not a module-wide source vet failure.
+- [x] User ran `go vet ./...`: PASS, exit 0, no diagnostics. Use this package pattern for future module-wide vet.
+- [x] No new full-suite, race, fuzz, coverage, formatting, build, or benchmark result appears in this log. The prior focused List.Buffer pass is a subsystem checkpoint, not full Runtime acceptance.
+- [x] Reviewed the existing Record.Combine implementation in `runtime/stdlib_record.go` and focused tests in `runtime/stdlib_record_combine_test.go`. Implementation uses last-record-wins replacement while preserving first-seen field order and laziness; focused tests cover right-biased replacement, not forcing superseded thunks, and rejecting non-record inputs. This is a pre-existing implementation/test batch awaiting execution evidence; no new source edit is justified before running it.
+- **Assistant-executed validation:** remote GitHub root, complete log/diff, source, tests, rules, plan and progress inspection only. No local Go tests, vet, build, gofmt, race, coverage, fuzz, or benchmark were run.
+- **Code changes:** none. The latest user log validates the prior List.Buffer budget test corrections; no production change is indicated.
+- **Performance:** no benchmark or before/after measurement; no performance claim.
+- **Current remote HEAD before this documentation update:** log-upload commit `bb580911379b0fee1cee8582ea06a6652b49951e`.
+- **Workflow:** the Go workflow for the log-upload commit was pending when queried; no combined commit status was reported. Do not treat this as a pass.
+- **Whole-project estimate:** retain 43–53% (central 48%, low confidence). The focused List.Buffer validation does not justify increasing whole-project conformance.
+- **Next cohesive work:** validate the existing Record.Combine right-biased merge and laziness behavior with its focused tests; if it passes, continue with the next independently evidenced Record/Table compatibility gap.
+
+**Next focused test command (planned, not executed in this turn):**
+
+```bash
+go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s
 ```
 
 **Next static-check command (planned, not executed in this turn):**
