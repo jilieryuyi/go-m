@@ -6,16 +6,28 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   417c6273b..06fc12e6b  main       -> origin/main
-Updating 417c6273b..06fc12e6b
+   57e601906..107f776a2  main       -> origin/main
+Updating 57e601906..107f776a2
 Fast-forward
- docs/DEVELOPMENT_PLAN.md  | 14 ++++++++++++++
- runtime/table_iterator.go | 22 ++++++++++++----------
- 2 files changed, 26 insertions(+), 10 deletions(-)
+ docs/DEVELOPMENT_PLAN.md | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
 
 ===== exit 0 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c git status =====
+On branch main
+Your branch is up to date with 'origin/main'.
+
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   debug.log
+
+no changes added to commit (use "git add" and/or "git commit -a")
 
 ===== exit 0 =====
 
@@ -25,16 +37,14 @@ ok  	github.com/jilieryuyi/go-m/automation	(cached)
 ?   	github.com/jilieryuyi/go-m/cmd/go-m-native-host	[no test files]
 ok  	github.com/jilieryuyi/go-m/lexer	(cached)
 ok  	github.com/jilieryuyi/go-m/parser	(cached)
---- FAIL: TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover (2.00s)
-    list_generator_canceled_owner_takeover_test.go:127: all non-owner waiters did not rejoin the third in-flight producer
 --- FAIL: TestEmbeddedDocumentValuesParticipateInFieldProjectionAndEquality (0.00s)
     section_test.go:1120: embedded field expression = <invalid>, err unknown binding: "Left.Answer"
---- FAIL: TestListBufferChargesOutputStorage (0.00s)
+--- FAIL: TestListBufferChargesOutputStorage (0.01s)
     stdlib_conversion_budget_test.go:32: bytes consumed = 0, want 24 (first backing allocation only)
 --- FAIL: TestListRangeAndSplitChargeOutputStorage (0.02s)
     --- FAIL: TestListRangeAndSplitChargeOutputStorage/insert (0.00s)
         stdlib_conversion_budget_test.go:85: error = <nil>, want byte budget error
-    --- FAIL: TestListRangeAndSplitChargeOutputStorage/remove (0.01s)
+    --- FAIL: TestListRangeAndSplitChargeOutputStorage/remove (0.00s)
         stdlib_conversion_budget_test.go:85: error = <nil>, want byte budget error
     --- FAIL: TestListRangeAndSplitChargeOutputStorage/replace (0.00s)
         stdlib_conversion_budget_test.go:85: error = <nil>, want byte budget error
@@ -53,7 +63,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
     stdlib_higher_order_test.go:96: first TransformMany item = <invalid>, err=List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 1024, already consumed 384, requested 768; want 10
 --- FAIL: TestTransformManyResumesOuterItemAfterCollectionBudgetFailure (0.00s)
     stdlib_higher_order_test.go:151: second TransformMany item = <invalid>, err=List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 2048, already consumed 1536, requested 768; want 21
---- FAIL: TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure (0.00s)
+--- FAIL: TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure (0.01s)
     stdlib_higher_order_test.go:186: first nested item = <invalid>, err=List.Transform source item 0: list item 0: List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 1024, already consumed 384, requested 768; want 10
 --- FAIL: TestNestedTransformManyResumesAcrossBothAdapters (0.00s)
     stdlib_higher_order_test.go:278: first nested TransformMany item = <invalid>, err=List.TransformMany source item 0: list item 0: List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 1024, already consumed 384, requested 768; want 10
@@ -155,66 +165,118 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
     stdlib_table_conversion_cancellation_test.go:17: bytes consumed = 1152, want 0 before table allocation
 --- FAIL: TestStandardLibraryDistinctCompositeEquationCriteriaIgnoresOtherColumns (0.00s)
     stdlib_table_distinct_test.go:268: parse "Table.Distinct(Table.FromColumns({\n\t\t{[meta = [label = \"alpha\"], items = {1, 2}}, [meta = [label = \"alpha\"], items = {1, 2}}, [meta = [label = \"alpha\"], items = {1, 3}]},\n\t\t{\"first\", \"duplicate\", \"different\"}\n\t}, {\"key\", \"label\"}), {\"key\"})": [expected ']' after record at 2:45 expected ']' after record at 2:89 expected ')' after arguments at 2:134 expected ')' after arguments at 2:134 unexpected token after expression: }("}") at 2:134]
+--- FAIL: TestNestedJoinRightOuterExpandAllUnmatchedRowsAndNullableSchema (0.00s)
+    stdlib_table_nested_join_metadata_test.go:527: right payload lineage = []runtime.ColumnLineage{runtime.ColumnLineage{OutputName:"rightPayload", SourceName:"matches", SourceOperation:"ExpandTableColumn", SourceInputIndex:0, SourcePath:[]string{"payload"}, SourceColumns:[]string(nil), Sources:[]runtime.ColumnLineageSource(nil), References:[]runtime.ColumnDependencyReference(nil)}, runtime.ColumnLineage{OutputName:"matches", SourceName:"matches", SourceOperation:"NestedJoin", SourceInputIndex:1, SourcePath:[]string(nil), SourceColumns:[]string{"other", "payload"}, Sources:[]runtime.ColumnLineageSource{runtime.ColumnLineageSource{InputIndex:1, ColumnName:"other", Operation:"NestedJoin", Path:[]string{"other"}}, runtime.ColumnLineageSource{InputIndex:1, ColumnName:"payload", Operation:"NestedJoin", Path:[]string{"payload"}}}, References:[]runtime.ColumnDependencyReference(nil)}}
+--- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries (0.00s)
+    --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/empty_left (0.00s)
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x370ed488afc0), Optional:false}}; want required nullable number id and text key
+    --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/empty_right (0.00s)
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x370ed488b3b0), Optional:false}}; want required nullable number id and text key
+    --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/both_empty (0.00s)
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x370ed488b7a0), Optional:false}}; want required nullable number id and text key
+--- FAIL: TestTablePivotReleasesTemporaryWorkingSetAfterTransientFailureAndRetry (0.00s)
+    stdlib_table_pivot_test.go:313: bytes after transient failure=384, want 0
+--- FAIL: TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging (0.00s)
+    --- FAIL: TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging/FromRows (0.00s)
+        stdlib_table_rows_columns_test.go:170: retained bytes = 528, want 532 after schema staging release
+    --- FAIL: TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging/FromColumns (0.00s)
+        stdlib_table_rows_columns_test.go:170: retained bytes = 528, want 532 after schema staging release
+--- FAIL: TestEagerTableConversionsDetachOutputBudgetOnSuccess (0.00s)
+    --- FAIL: TestEagerTableConversionsDetachOutputBudgetOnSuccess/ToList (0.00s)
+        stdlib_table_rows_columns_test.go:595: conversion failed: Table.ToList default combiner row 0: cannot convert row value at index 0 to text: M value type mismatch
+--- FAIL: TestTableConstructorsDoNotDoubleChargeNestedValues (0.00s)
+    --- FAIL: TestTableConstructorsDoNotDoubleChargeNestedValues/FromRows (0.00s)
+        stdlib_table_rows_columns_test.go:651: retained bytes = 392, want new table containers only (136)
+    --- FAIL: TestTableConstructorsDoNotDoubleChargeNestedValues/FromColumns (0.00s)
+        stdlib_table_rows_columns_test.go:651: retained bytes = 392, want new table containers only (136)
+--- FAIL: TestTableEagerConversionsDoNotDoubleChargeNestedValues (0.00s)
+    --- FAIL: TestTableEagerConversionsDoNotDoubleChargeNestedValues/ToRows (0.00s)
+        stdlib_table_rows_columns_test.go:695: nested row field: found=false err=M value type mismatch
+--- FAIL: TestTableToListCSVQuotePeakScratchBudgetBoundary (0.00s)
+    stdlib_table_rows_columns_test.go:892: 129-byte peak budget failed: table row 0: table row 0 allocation: Table row normalization output allocation: evaluation byte budget exceeded: limit 129, already consumed 64, requested 88
+--- FAIL: TestTableUnpivotPreservesMissingOptionalRetainedFields (0.00s)
+    stdlib_table_unpivot_test.go:164: optional retained key should remain absent, found=true err=<nil>
+--- FAIL: TestTableUnpivotReleasesWorkingSetAfterTransientFieldFailureAndCompletedRow (0.00s)
+    stdlib_table_unpivot_test.go:334: bytes after source row completed=680, want 0
+--- FAIL: TestTableViewTypedClosureGetRowsCommitsBeforeCancellation (0.00s)
+    stdlib_table_view_test.go:560: GetRows calls after retry=2, want exactly 1
+--- FAIL: TestTableViewTypedClosureGetRowsEmptyTableCommitsBeforeCancellation (0.00s)
+    stdlib_table_view_test.go:607: GetRows calls after retry=2, want exactly 1
+--- FAIL: TestNativeArgumentValidationDoesNotConsumeTypedLazyTable (0.00s)
+    stdlib_value_type_test.go:294: typed lazy iterator Close: table row 0: table row 0 column "id": value does not conform to number: M value type mismatch
+--- FAIL: TestEmbeddedDocumentParticipatesInValueAndRecordStandardLibrary (0.01s)
+    stdlib_value_type_test.go:1659: Value.As(Source, type [Answer = number, ...]) = <embedded-document>, want true
+    stdlib_value_type_test.go:1653: Type.ForValue(Source) type = record{Answer: number, Label: text}, true
 panic: test timed out after 5m0s
 	running tests:
-		TestTableFromColumnsConsumesNestedDynamicLists (0s)
+		TestEmbeddedDocumentPreservesMetadataAndDeclaredType (0s)
 
-goroutine 11427 [running]:
+goroutine 11872 [running]:
 testing.(*M).startAlarm.func1()
 	C:/Program Files/Go/src/testing/testing.go:2802 +0x354
 created by time.goFunc
 	C:/Program Files/Go/src/time/sleep.go:215 +0x2d
 
 goroutine 1 [chan receive]:
-testing.(*T).Run(0x2f2b785b4000, {0x7ff790bf3e4c?, 0x4c?}, 0x7ff790d597a8)
+testing.(*T).Run(0x370ed413e000, {0x7ff6a58a6b06?, 0x40?}, 0x7ff6a59c0af0)
 	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
-testing.runTests.func1(0x2f2b785b4000)
+testing.runTests.func1(0x370ed413e000)
 	C:/Program Files/Go/src/testing/testing.go:2585 +0x3e
-testing.tRunner(0x2f2b785b4000, 0x2f2b7860dc58)
+testing.tRunner(0x370ed413e000, 0x370ed4107c58)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
-testing.runTests({0x7ff790b61924, 0x1a}, {0x7ff790b90981, 0x22}, 0x2f2b785ac000, {0x7ff791cef5c0, 0x1a60, 0x1a60}, {0xc2c4e82bdf168ab8, 0x45dd5494e5, ...})
+testing.runTests({0x7ff6a57d1924, 0x1a}, {0x7ff6a5800981, 0x22}, 0x370ed4136000, {0x7ff6a695f5c0, 0x1a60, 0x1a60}, {0xc2c4e8d71bacdd00, 0x45dc66d59d, ...})
 	C:/Program Files/Go/src/testing/testing.go:2583 +0x4f0
-testing.(*M).Run(0x2f2b785a4000)
+testing.(*M).Run(0x370ed412e000)
 	C:/Program Files/Go/src/testing/testing.go:2443 +0x6ac
 main.main()
 	_testmain.go:14262 +0x9b
 
-goroutine 3916 [chan receive, 4 minutes]:
-github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation.func5(0x0?)
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:159 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation in goroutine 2348
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:158 +0x3de
-
-goroutine 3865 [chan receive, 4 minutes]:
+goroutine 3776 [chan receive, 4 minutes]:
 github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation.func5(0x0?)
 	D:/github/go-m/runtime/lazy_record_concurrency_test.go:53 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation in goroutine 3845
+created by github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation in goroutine 3768
 	D:/github/go-m/runtime/lazy_record_concurrency_test.go:52 +0x3ba
 
-goroutine 11443 [runnable]:
-testing.(*T).Run.gowrap1()
-	C:/Program Files/Go/src/testing/testing.go:2101
-runtime.goexit({})
-	C:/Program Files/Go/src/runtime/asm_amd64.s:1771 +0x1
-created by testing.(*T).Run in goroutine 11313
-	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
+goroutine 2816 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation.func5(0x0?)
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:159 +0x25
+created by github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation in goroutine 2810
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:158 +0x3de
 
-goroutine 3794 [chan receive, 4 minutes]:
-github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation.func4(0x0?)
+goroutine 3755 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation.func4(0xf?)
 	D:/github/go-m/runtime/lazy_container_graph_test.go:58 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation in goroutine 3360
+created by github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation in goroutine 3375
 	D:/github/go-m/runtime/lazy_container_graph_test.go:57 +0x468
 
-goroutine 11313 [chan receive]:
-testing.(*T).Run(0x2f2b785b4200, {0x7ff790b6393c?, 0x755?}, 0x2f2b788027c0)
-	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
-github.com/jilieryuyi/go-m/runtime.TestTableFromColumnsConsumesNestedDynamicLists(0x2f2b785b4200)
-	D:/github/go-m/runtime/stdlib_table_dynamic_list_interop_test.go:64 +0x14d
-testing.tRunner(0x2f2b785b4200, 0x7ff790d597a8)
+goroutine 12131 [runnable]:
+github.com/jilieryuyi/go-m/semantic.cloneTypeGraph.func1(...)
+	D:/github/go-m/semantic/generic_instantiation_cache.go:215
+github.com/jilieryuyi/go-m/semantic.cloneTypeGraph({0x7, {0x0, 0x0}, 0x0, {0x0, 0x0, 0x0}, 0x0, {0x370ed43bcc00, 0x2, ...}, ...})
+	D:/github/go-m/semantic/generic_instantiation_cache.go:230 +0x2e9
+github.com/jilieryuyi/go-m/semantic.CloneType(...)
+	D:/github/go-m/semantic/type_graph.go:13
+github.com/jilieryuyi/go-m/semantic.cloneBuiltinDescriptor({{0x7ff6a57af265, 0x10}, {0x7ff6a579dd95, 0x4}, {0x7ff6a58ec47e, 0x39}, 0x370ed4a7e770, 0x0})
+	D:/github/go-m/semantic/builtin.go:97 +0x17c
+github.com/jilieryuyi/go-m/semantic.NewBuiltinRegistry({0x7ff6a580017a, 0x21}, {0x370ed4554ac8, 0x24, 0x370ed4141730?})
+	D:/github/go-m/semantic/builtin.go:62 +0x6a5
+github.com/jilieryuyi/go-m/semantic.StandardLibraryRegistry()
+	D:/github/go-m/semantic/stdlib_registry.go:272 +0x12f32
+github.com/jilieryuyi/go-m/runtime.applyGenericStandardLibrarySignatures({0x370ed4509cc0, 0x2, 0x2})
+	D:/github/go-m/runtime/stdlib.go:1982 +0x3a
+github.com/jilieryuyi/go-m/runtime.applyStandardLibrarySignatures({0x370ed4509cc0, 0x2, 0x2})
+	D:/github/go-m/runtime/stdlib.go:1974 +0x923d
+github.com/jilieryuyi/go-m/runtime.NewStandardLibrary()
+	D:/github/go-m/runtime/stdlib.go:1684 +0xfae5
+github.com/jilieryuyi/go-m/runtime.InstallStandardLibrary(0x370ed4047140)
+	D:/github/go-m/runtime/stdlib.go:2029 +0x36
+github.com/jilieryuyi/go-m/runtime.TestEmbeddedDocumentPreservesMetadataAndDeclaredType(0x370ed41db000)
+	D:/github/go-m/runtime/stdlib_value_type_test.go:1696 +0x465
+testing.tRunner(0x370ed41db000, 0x7ff6a59c0af0)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
 created by testing.(*T).Run in goroutine 1
 	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
-FAIL	github.com/jilieryuyi/go-m/runtime	300.962s
+FAIL	github.com/jilieryuyi/go-m/runtime	300.747s
 ok  	github.com/jilieryuyi/go-m/semantic	(cached)
 ?   	github.com/jilieryuyi/go-m/token	[no test files]
 ok  	github.com/jilieryuyi/go-m/tools/genunicode	(cached)
@@ -222,43 +284,29 @@ FAIL
 
 ===== exit 1 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c git status =====
-On branch main
-Your branch is up to date with 'origin/main'.
-
-Changes not staged for commit:
-  (use "git add <file>..." to update what will be committed)
-  (use "git restore <file>..." to discard changes in working directory)
-	modified:   debug.log
-
-no changes added to commit (use "git add" and/or "git commit -a")
+===== C:\Program Files\Git\bin\bash.exe -c git rev-parse HEAD =====
+107f776a27c9bfedac706a21e853f4ddc3e84a40
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestIteratorWrappersNextPanicAndCloseFailureAreStable|TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors|TestNestedIteratorWrappersPreserveClosePanicCause)$' -count=1 -v -timeout=120s =====
-=== RUN   TestIteratorWrappersNextPanicAndCloseFailureAreStable
-=== RUN   TestIteratorWrappersNextPanicAndCloseFailureAreStable/validating
-=== RUN   TestIteratorWrappersNextPanicAndCloseFailureAreStable/filter
-=== RUN   TestIteratorWrappersNextPanicAndCloseFailureAreStable/fused-filter
-=== RUN   TestIteratorWrappersNextPanicAndCloseFailureAreStable/project-filter
-=== RUN   TestIteratorWrappersNextPanicAndCloseFailureAreStable/filter-project
-=== RUN   TestIteratorWrappersNextPanicAndCloseFailureAreStable/transform
-=== RUN   TestIteratorWrappersNextPanicAndCloseFailureAreStable/distinct
-=== RUN   TestIteratorWrappersNextPanicAndCloseFailureAreStable/project-distinct
---- PASS: TestIteratorWrappersNextPanicAndCloseFailureAreStable (0.00s)
-    --- PASS: TestIteratorWrappersNextPanicAndCloseFailureAreStable/validating (0.00s)
-    --- PASS: TestIteratorWrappersNextPanicAndCloseFailureAreStable/filter (0.00s)
-    --- PASS: TestIteratorWrappersNextPanicAndCloseFailureAreStable/fused-filter (0.00s)
-    --- PASS: TestIteratorWrappersNextPanicAndCloseFailureAreStable/project-filter (0.00s)
-    --- PASS: TestIteratorWrappersNextPanicAndCloseFailureAreStable/filter-project (0.00s)
-    --- PASS: TestIteratorWrappersNextPanicAndCloseFailureAreStable/transform (0.00s)
-    --- PASS: TestIteratorWrappersNextPanicAndCloseFailureAreStable/distinct (0.00s)
-    --- PASS: TestIteratorWrappersNextPanicAndCloseFailureAreStable/project-distinct (0.00s)
-=== RUN   TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors
---- PASS: TestNestedIteratorWrappersPropagateTerminalAndCleanupErrors (0.00s)
-=== RUN   TestNestedIteratorWrappersPreserveClosePanicCause
---- PASS: TestNestedIteratorWrappersPreserveClosePanicCause (0.00s)
+===== C:\Program Files\Git\bin\bash.exe -c git status --short --branch =====
+## main...origin/main
+ M debug.log
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover|TestTableFromColumnsConsumesNestedDynamicLists)$' -count=1 -v -timeout=120s =====
+=== RUN   TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover
+--- PASS: TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover (0.00s)
+=== RUN   TestTableFromColumnsConsumesNestedDynamicLists
+=== RUN   TestTableFromColumnsConsumesNestedDynamicLists/dynamic_outer_column_list
+=== RUN   TestTableFromColumnsConsumesNestedDynamicLists/dynamic_inner_column_lists
+=== RUN   TestTableFromColumnsConsumesNestedDynamicLists/dynamic_columns_round_trip_through_rows
+--- PASS: TestTableFromColumnsConsumesNestedDynamicLists (0.02s)
+    --- PASS: TestTableFromColumnsConsumesNestedDynamicLists/dynamic_outer_column_list (0.01s)
+    --- PASS: TestTableFromColumnsConsumesNestedDynamicLists/dynamic_inner_column_lists (0.00s)
+    --- PASS: TestTableFromColumnsConsumesNestedDynamicLists/dynamic_columns_round_trip_through_rows (0.00s)
 PASS
-ok  	github.com/jilieryuyi/go-m/runtime	0.787s
+ok  	github.com/jilieryuyi/go-m/runtime	0.948s
 
 ===== exit 0 =====
