@@ -20635,3 +20635,19 @@ P10-3888 one-shot reporting refinement:
 - **Next action:** run the per-attempt owner snapshot regression to locate the exact detached-row ownership boundary.
 - **Next test command:** `go test ./runtime -run '^TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs$' -count=1 -v -timeout=120s`
 - **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
+
+
+#### Continuation session — review of the second Join/Distinct owner snapshot (2026-12-29)
+
+- [x] Rechecked remote `main` and all root-level `debug*.log` files. There is one log, `debug.log`, at blob `190fe5660e97eaa9cee57b1c4f01d8a1f945e5b9`; the log was added by commit `5c22f5e97b82f65b43823011e83979dd16eaa9a8`. The source HEAD immediately before that log-only commit is `beb326dedeef78510ebe3a85d2a37766704611ef`.
+- [x] The new per-attempt snapshots confirm both calls return `context canceled`. The fused iterator reports `pendingSourceOwned=true`; Join reports `leftRowOwned=true`. The enumerated live reservations (Distinct 64, Join materialized-right 88, Join published-output 96, Join index 166, left validator index 128, left validator published-row 112) all move to context 2 and total 654 bytes. Context 1 nevertheless retains 384 bytes.
+- [x] Re-read the current transfer visitor, fused Filter/Project/Distinct Next path, Join probe-row ownership, validating iterator publication, and row normalization. The ownership booleans are not themselves byte reservations. The current snapshot still does not expose a live token corresponding to the 384-byte remainder; the log therefore does not prove which iterator detached or omitted that allocation. No production change is justified yet.
+- [x] The latest user log reports `go vet ./...` with exit 1 and no diagnostic text. This is a new failure relative to the previous user log; its cause is unknown and must not be described as a source vet finding without captured stderr.
+- [ ] Add a test-only reservation admission/ownership trace that captures every reservation affecting the first EvaluationContext, including token pointer, size, callsite, owner, transfer, and detach/release events. Correlate the exact 384-byte token with the validator/fused/Join state before changing production ownership.
+- [ ] Capture the complete `go vet ./...` output (including stderr) on the user's Go 1.26 environment.
+- **Changes:** documentation-only record of the new log review; no production or test code changed.
+- **Source HEAD reviewed:** `beb326dedeef78510ebe3a85d2a37766704611ef`; the current remote `main` tip also includes the subsequent user log-only commit `5c22f5e97b82f65b43823011e83979dd16eaa9a8`.
+- **Validation:** the user log reports the focused test failing and `go vet ./...` exit 1 without output. No local Go test, vet, build, gofmt, race, coverage, or benchmark was run by the assistant; this environment still has no local checkout and cannot resolve GitHub from the container. GitHub CI is ignored.
+- **Next action:** instrument retained-byte reservation admission and lifecycle events in the focused test, then use the exact token/callsite to fix the owner boundary rather than adding a guessed token.
+- **Next test command:** `go test ./runtime -run '^TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs$' -count=1 -v -timeout=120s`
+- **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
