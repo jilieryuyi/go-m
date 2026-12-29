@@ -6,11 +6,11 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   a225b6c68..dd7d33d75  main       -> origin/main
-Updating a225b6c68..dd7d33d75
+   35bdf183f..f35075adf  main       -> origin/main
+Updating 35bdf183f..f35075adf
 Fast-forward
- docs/DEVELOPMENT_PLAN.md                   | 17 +++++++++++++++++
- runtime/table_join_frontier_oracle_test.go | 29 ++++++++++++++++++++++++++++-
- 2 files changed, 45 insertions(+), 1 deletion(-)
+ docs/DEVELOPMENT_PLAN.md   | 15 +++++++++++++++
+ docs/DEVELOPMENT_STATUS.md | 10 ++++++++++
+ 2 files changed, 25 insertions(+)
 
 ===== exit 1 =====
