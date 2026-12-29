@@ -21711,3 +21711,27 @@ P10-3888 one-shot reporting refinement:
   go test ./runtime -run '^TestJoinOrderReservationNDVOnlyHighKeyCardinalityMatchesReference$' -count=1 -v -timeout=90s
   ```
 - Keep focused-first mandatory; no default `go test ./...`. Maintain explicit separation of user-log results, assistant-executed checks, and planned commands.
+
+
+## 2026-12-29 — latest root debug.log review: Join isolation passes; adaptive-decision state-machine timeout remains unisolated
+
+- Remote `main` at review: `363d07dd2a0db5259eb1c0a86cef18018dedfbba`, parent `27506c9b78731b4e5a76a756a6550cb59d13eaed`. The latest upload commit changes only root `debug.log`; preserve the diagnostic.
+- Root `debug*.log` inventory: exactly `debug.log`, 46,157 bytes (blob `7cd888509dd48b793b51eed98f31df750c8a03c0`). The full file was read.
+- User-log `go vet` without package arguments: **FAIL**, “no Go files in D:\\github\\go-m”. This is not a valid project vet run; this log contains no successful `go vet ./...`.
+- User-log focused List.Buffer command `go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferResumesAfterOutputBudgetFailure|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s`: **FAIL**. The three independent observations remain: output storage accounting reports 0 rather than 24 bytes; the generator has produced one item rather than two (including the pending item) when output-budget failure occurs; allocation-budget accounting reports 0 rather than 216 bytes.
+- User-log isolated Join high-cardinality command `go test ./runtime -run '^TestJoinOrderReservationNDVOnlyHighKeyCardinalityMatchesReference$' -count=1 -v -timeout=90s`: **PASS** (both subtests; package 6.429s). This clears the previous aggregate-suite timeout location as a demonstrated standalone hang; it does not clear other Join optimizer tests.
+- User-log `go test ./... -timeout=300s`: **FAIL**, Runtime reports numerous failures and times out at 300.812s. At the timeout the active test is `TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine`, with the captured stack in `verifyJoinAdaptiveDecisionJournalFile` (`os.Lstat`), called by `markLoadedFileCurrentLocked` after `CompactWithPolicy`. This is an aggregate-suite timeout location only; no isolated run establishes whether this test itself is slow or blocked. Keep the independent List/Record/Table/iterator/lock failures separate.
+- This log contains no `-race` invocation. The previously confirmed delayed-buffer Next/Close data race remains outstanding historical evidence, not a fresh result from this batch.
+- Static List.Buffer trace: `listBufferValue` calls `ListIterator.NextWithContext`, then `growBudgetedValueSlice` and `context.consumeBytes`. The iterator's normal path uses the generator-cache-charging traversal; the generator has a separate callback-completion/no-cache-charge iterator API and explicitly retains a pending produced value when cache admission fails. This is a concrete investigation lead, not yet a proven root cause or approved fix. The evaluator-path 0-byte accounting mismatch is still unexplained. Do not modify production code based on this hypothesis alone.
+- Retried local workspace discovery and `git ls-remote https://github.com/jilieryuyi/go-m.git refs/heads/main`; no local checkout exists and DNS resolution for `github.com` fails. The assistant executed no Go test, race test, vet, build, gofmt, coverage or benchmark. All pass/fail results above are from the user's log.
+- No production/test source changed this round. Preserve root `debug.log`. Do not claim local worktree cleanliness or local validation.
+- **Next focused command (planned, not executed):** isolate the exact test active at the aggregate timeout:
+  ```bash
+  go test ./runtime -run '^TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine$' -count=1 -v -timeout=180s
+  ```
+  If it passes in isolation, treat the aggregate timeout as cumulative/environment-sensitive and investigate the remaining focused regressions separately. If it times out, inspect its own stack and filesystem operations before changing the journal implementation.
+- **Follow-up List.Buffer isolation (planned, not executed):**
+  ```bash
+  go test ./runtime -run '^TestListBufferResumesAfterOutputBudgetFailure$' -count=1 -v -timeout=60s
+  ```
+- Focused-first remains mandatory. Continue to distinguish user-log evidence, assistant-executed checks and planned commands; after every source/test edit, provide the exact next test command.

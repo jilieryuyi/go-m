@@ -2327,3 +2327,29 @@ Then repeat the single test without `-race` and separately run the lock ownershi
   ```bash
   go test ./runtime -run '^TestJoinOrderReservationNDVOnlyHighKeyCardinalityMatchesReference$' -count=1 -v -timeout=90s
   ```
+
+
+## 2026-12-29 — latest debug.log review
+
+Remote `main`: `363d07dd2a0db5259eb1c0a86cef18018dedfbba`. Root has exactly one `debug*.log`: `debug.log` (46,157 bytes). The latest commit only uploads this diagnostic.
+
+User-log results:
+- Bare `go vet`: FAIL because no package was specified; no successful `go vet ./...` appears in this log.
+- Focused List.Buffer accounting/retry trio: FAIL (0 vs 24 bytes; generated 1 instead of 2 including pending item; 0 vs 216 bytes).
+- Isolated Join high-cardinality reference test: PASS, both subtests, 6.429s.
+- `go test ./... -timeout=300s`: FAIL with many Runtime failures; timeout at 300.812s in `TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine`, stack through journal path `os.Lstat` during `CompactWithPolicy`. Standalone behavior is unknown.
+- No race test in this log; historical delayed-buffer Next/Close race remains open.
+
+Static review connected List.Buffer's use of the normal cache-charging iterator path with generator cache admission/pending-value logic. A no-cache-charge completion-aware iterator path exists, but this is only a hypothesis for the retry issue; the 0-byte evaluator-path accounting mismatch remains unexplained. No source/test changes were made.
+
+The assistant environment has no local checkout and cannot resolve `github.com`; no assistant Go validation was run. Preserve `debug.log`; do not claim a clean local worktree or test success.
+
+Planned next focused command (not executed):
+```bash
+go test ./runtime -run '^TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine$' -count=1 -v -timeout=180s
+```
+Follow-up List.Buffer isolation (not executed):
+```bash
+go test ./runtime -run '^TestListBufferResumesAfterOutputBudgetFailure$' -count=1 -v -timeout=60s
+```
+Focused-first remains mandatory; record user-log, assistant-executed and planned results separately.
