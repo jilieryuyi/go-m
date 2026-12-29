@@ -26,7 +26,7 @@ func TestListBufferChargesOutputStorage(t *testing.T) {
     if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
     if err := environment.Define("input", ListValue(NumberFromInt64(1), NumberFromInt64(2))); err != nil { t.Fatal(err) }
 
-    ctx := NewEvaluationContextWithLimits(nil, 10, 47)
+    ctx := NewEvaluationContextWithLimits(nil, 10, 48)
     _, err := NewEvaluator().EvaluateWithContext(program.Expression, environment, ctx)
     if !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("error = %v, want byte budget error", err) }
     if got := ctx.BytesConsumed(); got != 24 { t.Fatalf("bytes consumed = %d, want 24 (first backing allocation only)", got) }
