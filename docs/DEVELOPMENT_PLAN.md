@@ -98,3 +98,28 @@ go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeo
 ```bash
 go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=60s
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (List.Buffer focused validation)
+
+- [x] Read the latest root-level `debug.log` (blob `5c3f1de0884353e75278d60d4a3eb8220adda927`, 2,189 bytes). The log's pull fast-forwarded local `main` from `1e8d7efe3` to `a6c5cf668`; it does not establish the final local HEAD or worktree cleanliness.
+- [x] User ran `go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=60s`: PASS, exit 0, package 3.856s.
+- [x] User ran `go test ./runtime -run '^TestListBufferBudgetsBackingGrowthAndLogicalSlots$' -count=1 -v -timeout=60s`: PASS, exit 0. All five subtests passed: exact one item, reject logical slot after backing allocation, replacement backing array, reject logical slot after third backing allocation, and multiple backing growth steps.
+- [x] These results validate the portable `unsafe.Sizeof(Value{})` test budget and the existing geometric backing-growth/logical-slot accounting assertions. No production change is indicated by this evidence.
+- [!] User attempted `go vet` from repository root without package pattern: it printed `no Go files in D:\\github\\go-m` and exited 1. This is not a successful vet run and does not establish a source defect. Correct invocation is `go vet ./...` from the repository root; it has not yet been run in this checkpoint.
+- [ ] Run the complete focused List.Buffer behavioral set, including lazy-source, exactly-once generation, source error, invalid input, retry-after-budget-failure, and standard-library integration tests.
+- **Assistant-executed validation:** remote GitHub root/log/source/commit inspection only. No local Go tests, vet, build, gofmt, race, coverage, or benchmark were executed by the assistant.
+- **Performance:** no benchmark run; no performance claim.
+- **Next step:** validate all List.Buffer behavior tests together, then correct and run repository-wide vet from the repository root. Only expand test scope if the focused set exposes a dependency or regression.
+
+**Next test command (planned, not executed):**
+
+```bash
+go test ./runtime -run '^(TestStandardLibraryListBuffer|TestListBuffer)' -count=1 -v -timeout=60s
+```
+
+**Next static-check command (planned, not executed):**
+
+```bash
+go vet ./...
+```
