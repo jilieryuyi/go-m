@@ -163,3 +163,20 @@ func TestRecordTableIteratorReleasesSourceRecordOnCloseAndEOF(t *testing.T) {
 		t.Fatalf("repeated Next after EOF: more=%v err=%v, want clean EOF", more, err)
 	}
 }
+
+
+// Record.FromTable's required-fields adapter owns the Close diagnostic
+// returned by closeTableIteratorOnceAttempt. Diagnostic traversal must expose
+// that completed history to an outer validating iterator.
+func TestRecordFromTableRequiredFieldsIteratorExposesCompletedCloseDiagnostic(t *testing.T) {
+	closeErr := errors.New("required-fields source close failed")
+	source := &recordFromTableLifecycleIterator{closeErr: closeErr}
+	iterator := &recordFromTableRequiredFieldsIterator{inner: source}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close returned %v, want completed diagnostic to remain separately observable", err)
+	}
+	if !errors.Is(tableIteratorCompletedCloseDiagnostic(iterator), closeErr) {
+		t.Fatalf("completed close diagnostic = %v, want source error", tableIteratorCompletedCloseDiagnostic(iterator))
+	}
+}

@@ -1381,6 +1381,8 @@ func tableIteratorPendingCloseAttemptDiagnostic(iterator TableRowIterator) error
 		return nil
 	}
 	switch it := iterator.(type) {
+	case *recordFromTableRequiredFieldsIterator:
+		return tableIteratorPendingCloseAttemptDiagnostic(it.inner)
 	case *validatingTableIterator:
 		// Close may retain a failed child.Close result in closeErr while the
 		// child remains attached for a later retry. That result is an attempt
@@ -1529,6 +1531,8 @@ func tableIteratorCompletedCloseDiagnostic(iterator TableRowIterator) error {
 		return nil
 	}
 	switch it := iterator.(type) {
+	case *recordFromTableRequiredFieldsIterator:
+		return appendTableIteratorCloseError(it.closeErr, tableIteratorCompletedCloseDiagnostic(it.inner))
 	case *validatingTableIterator:
 		// A validator can cache a child Close handoff in closeErr while the
 		// child still owns retryable cleanup. That cache is not completed

@@ -1,3 +1,11 @@
+## 2026-12-30 — Record.FromTable adapter Close diagnostic propagation
+
+The latest root `debug.log` (43,858 bytes; sole `debug*.log`) confirms the previous Record.ToTable cleanup-state change passed its six-test focused selection (exit 0, 0.279s), and user-run `go vet ./...` passed (exit 0). The full `go test ./... -timeout=300s` still failed (exit 1): Runtime reported 118 top-level failing tests after 256.039s. The failures span unrelated subsystems and are not treated as one root cause.
+
+A specific Record.FromTable error-propagation defect was found: `recordFromTableRequiredFieldsIterator.Close` caches completed source Close diagnostics in `closeErr`, but the shared completed-close diagnostic traversal did not recognize this adapter. An outer validating iterator therefore lost the source Close error. The pending-attempt diagnostic traversal also did not recurse through this adapter. Added both traversal cases and a focused regression test for completed Close-error visibility. Assistant did not execute Go commands; validation is pending on the user's Go 1.26 environment. No race, coverage, or benchmark result is claimed.
+
+Next focused command: `go test ./runtime -run '^(TestRecordFromTableRequiredFieldsIteratorExposesCompletedCloseDiagnostic|TestRecordFromTableFailureRollsBackAllOutputReservations|TestRecordFromTableReleasesReservationsWhenIteratorCloseFails|TestRecordFromTableMissingValueRollsBackMaterializedReservation)$' -count=1 -v -timeout=60s`. Preserve the uploaded `debug.log`; CI ignored.
+
 ## 2026-12-30 — full-suite log triage and Record.ToTable cleanup-state fix
 
 The latest uploaded root `debug.log` is the only `debug*.log`. It records successful `git checkout .`, `git pull` (already up to date), and user-run `go vet ./...` (exit 0), followed by user-run `go test ./... -timeout=300s` failing with exit 1. The Runtime package reports 128 top-level failing tests after 226.701s; failures span List budgeting/retry, Record/Table conversions, iterator cleanup/ownership, Distinct/Expand/Group, Join metadata, and a Windows file-lock ownership case. Other packages in the captured output passed or had no test files.

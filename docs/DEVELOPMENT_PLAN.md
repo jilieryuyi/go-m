@@ -22,7 +22,7 @@
 
 ## 当前状态（2026-12-30）
 
-本轮最新用户日志确认 List.Buffer 聚焦测试和 `go vet ./...` 均通过。裸 `go vet` 因仓库根目录没有 Go 源码包而失败，不是模块级 vet 结果。下一验证目标为已有的 Record.Combine 右偏合并与惰性测试。详细记录见下方最新 continuation checkpoint。
+最新用户日志确认：上一轮 Record.ToTable 清理状态修复的 6 项聚焦测试全部通过，且 `go vet ./...` 通过；但 `go test ./... -timeout=300s` 仍失败，Runtime 中有 118 个顶层失败测试。当前已定位 Record.FromTable 必需字段适配器未向外暴露其底层 Close 的已完成诊断，正在修复错误保真。详细记录见最新 continuation checkpoint。
 
 ## Continuation checkpoint — 2026-12-30 (after diagnostic observer commit)
 
@@ -446,6 +446,30 @@ go vet ./...
   ```
 
 - **Next static check (planned, not executed):**
+
+  ```bash
+  go vet ./...
+  ```
+
+
+## Continuation checkpoint — 2026-12-30 (Record.FromTable adapter Close diagnostic propagation)
+
+- [x] Rechecked remote `main`: current starting HEAD was `b5a289ad3021c9ba50ead9e58f37e62db1dd384a`; only root `debug.log` matches `debug*.log` (43,858 bytes). The log upload commit changes the log only. User pull fast-forwarded from `7c517b2d4` to `20a343ec0`; `git checkout .` reported zero paths updated, which does not prove the final local worktree is clean.
+- [x] Read the complete log. User-run `go test ./... -timeout=300s` failed (exit 1); Runtime reports 118 top-level failing tests after 256.039s. User-run `go vet ./...` passed (exit 0).
+- [x] The exact focused Record/Table command from the previous checkpoint passed (exit 0; runtime 0.279s): all six selected tests passed, including nested lazy table replay, concurrent traversal, cleanup state at EOF/Close, and standard-library round trip.
+- [x] Root cause for `TestRecordFromTableFailureRollsBackAllOutputReservations`: `recordFromTableRequiredFieldsIterator.Close` stores completed source-close errors in its `closeErr` field through `closeTableIteratorOnceAttempt`, but the shared `tableIteratorCompletedCloseDiagnostic` switch had no case for this adapter. The outer validating iterator therefore could not observe the stored completed diagnostic, and `errors.Is(err, closeErr)` failed. The pending-close diagnostic traversal also lacked an adapter case, so it could lose a still-retryable child close attempt.
+- [x] Added both diagnostic traversal cases: pending diagnostics recurse into the wrapped source; completed diagnostics combine the adapter's cached `closeErr` with the wrapped source's completed history.
+- [x] Added a focused regression test proving a completed source Close error remains discoverable through `tableIteratorCompletedCloseDiagnostic`.
+- [ ] Assistant did not execute Go tests, vet, race, coverage, formatting, or benchmarks. The available container has Go 1.23.2 while the module requires Go 1.26; repository cloning was unavailable due DNS resolution. All prior test/vet results are from the user log, not assistant execution.
+- **Other failures:** 117 other top-level Runtime failures remain outside this narrow fix, across List/Record/Table budget accounting, lazy retry, Distinct/Expand/Group cleanup, Join metadata, and Windows file-lock ownership. Do not assume they share this root cause.
+- **Performance:** no benchmark and no performance claim.
+- **Next focused test (planned, not executed):**
+
+  ```bash
+  go test ./runtime -run '^(TestRecordFromTableRequiredFieldsIteratorExposesCompletedCloseDiagnostic|TestRecordFromTableFailureRollsBackAllOutputReservations|TestRecordFromTableReleasesReservationsWhenIteratorCloseFails|TestRecordFromTableMissingValueRollsBackMaterializedReservation)$' -count=1 -v -timeout=60s
+  ```
+
+- **Next static check (planned):**
 
   ```bash
   go vet ./...
