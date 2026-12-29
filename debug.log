@@ -6,100 +6,14 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   f848d4eb8..b4ca3150b  main       -> origin/main
-Updating f848d4eb8..b4ca3150b
+   ca714c050..56b04136c  main       -> origin/main
+Updating ca714c050..56b04136c
 Fast-forward
- docs/DEVELOPMENT_PLAN.md                 | 24 ++++++++++++++++++++++++
- docs/DEVELOPMENT_STATUS.md               |  4 ++++
- runtime/stdlib_conversion_budget_test.go |  2 +-
- 3 files changed, 29 insertions(+), 1 deletion(-)
+ docs/DEVELOPMENT_PLAN.md   | 27 +++++++++++++++++++++++++++
+ docs/DEVELOPMENT_STATUS.md |  4 ++++
+ 2 files changed, 31 insertions(+)
 
 ===== exit 0 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
-
-===== exit 1 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go test ./... -timeout=300s =====
-ok  	github.com/jilieryuyi/go-m/ast	(cached)
-ok  	github.com/jilieryuyi/go-m/automation	(cached)
-?   	github.com/jilieryuyi/go-m/cmd/go-m-native-host	[no test files]
-ok  	github.com/jilieryuyi/go-m/lexer	(cached)
-ok  	github.com/jilieryuyi/go-m/parser	(cached)
-panic: test timed out after 5m0s
-	running tests:
-		TestRecoverFileWALRotationV1RejectsCommittedIntentWithSourceManifest (1s)
-
-goroutine 7619 [running]:
-testing.(*M).startAlarm.func1()
-	C:/Program Files/Go/src/testing/testing.go:2802 +0x354
-created by time.goFunc
-	C:/Program Files/Go/src/time/sleep.go:215 +0x2d
-
-goroutine 1 [chan receive]:
-testing.(*T).Run(0x38ae0c0b6000, {0x7ff7a84a0f33?, 0x46?}, 0x7ff7a85174b8)
-	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
-testing.runTests.func1(0x38ae0c0b6000)
-	C:/Program Files/Go/src/testing/testing.go:2585 +0x3e
-testing.tRunner(0x38ae0c0b6000, 0x38ae0c033c58)
-	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
-testing.runTests({0x7ff7a83219a5, 0x1a}, {0x7ff7a8350a02, 0x22}, 0x38ae0c0ae000, {0x7ff7a94b1600, 0x1a61, 0x1a61}, {0xc2c4f89da16c764c, 0x45e67d09c1, ...})
-	C:/Program Files/Go/src/testing/testing.go:2583 +0x4f0
-testing.(*M).Run(0x38ae0c0a6000)
-	C:/Program Files/Go/src/testing/testing.go:2443 +0x6ac
-main.main()
-	_testmain.go:14264 +0x9b
-
-goroutine 3868 [chan receive, 4 minutes]:
-github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation.func5(0x0?)
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:53 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation in goroutine 3836
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:52 +0x3ba
-
-goroutine 3902 [chan receive, 4 minutes]:
-github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation.func5(0x38ae0c02a960?)
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:159 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation in goroutine 3870
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:158 +0x3de
-
-goroutine 3798 [chan receive, 4 minutes]:
-github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation.func4(0x0?)
-	D:/github/go-m/runtime/lazy_container_graph_test.go:58 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation in goroutine 2878
-	D:/github/go-m/runtime/lazy_container_graph_test.go:57 +0x468
-
-goroutine 7473 [syscall]:
-syscall.syscalln(0x0?, 0x0?, {0x38ae0d196a78?, 0xf0?, 0x0?})
-	C:/Program Files/Go/src/runtime/syscall_windows.go:431 +0x4e
-syscall.SyscallN(0x7ff7a679419e?, {0x38ae0d196a78?, 0x77?, 0x38ae0bffb3b0?})
-	C:/Program Files/Go/src/syscall/dll_windows.go:99 +0x1e
-internal/syscall/windows.MoveFileEx(0x38ae0d360000?, 0x77?, 0x1)
-	C:/Program Files/Go/src/internal/syscall/windows/zsyscall_windows.go:455 +0x85
-internal/syscall/windows.Rename({0x38ae0c61c000?, 0x0?}, {0x38ae0d360000, 0x77})
-	C:/Program Files/Go/src/internal/syscall/windows/syscall_windows.go:366 +0x86
-os.rename({0x38ae0c61c000, 0x81}, {0x38ae0d360000, 0x77})
-	C:/Program Files/Go/src/os/file_windows.go:260 +0x85
-os.Rename({0x38ae0c61c000?, 0x38ae0c294f50?}, {0x38ae0d360000?, 0x38ae0c295030?})
-	C:/Program Files/Go/src/os/file.go:438 +0x1d
-github.com/jilieryuyi/go-m/runtime.saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1({_, _}, {_, _}, {0x1, {0x7ff7a830b359, 0x14}, {0x7ff7a82faeff, 0xe}, 0x1, ...}, ...)
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_rotation_intent_v1.go:316 +0x1f3d
-github.com/jilieryuyi/go-m/runtime.SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1({_, _}, {_, _}, {0x1, {0x7ff7a830b359, 0x14}, {0x7ff7a82faeff, 0xe}, 0x1, ...})
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_rotation_intent_v1.go:191 +0x10c
-github.com/jilieryuyi/go-m/runtime.prepareInterruptedWALRotationV1(_, {_, _}, _)
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_rotation_recovery_v1_test.go:57 +0x9d0
-github.com/jilieryuyi/go-m/runtime.TestRecoverFileWALRotationV1RejectsCommittedIntentWithSourceManifest(0x38ae0c0b6200)
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_rotation_recovery_v1_test.go:708 +0x67
-testing.tRunner(0x38ae0c0b6200, 0x7ff7a85174b8)
-	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
-created by testing.(*T).Run in goroutine 1
-	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
-FAIL	github.com/jilieryuyi/go-m/runtime	301.023s
-ok  	github.com/jilieryuyi/go-m/semantic	(cached)
-?   	github.com/jilieryuyi/go-m/token	[no test files]
-ok  	github.com/jilieryuyi/go-m/tools/genunicode	(cached)
-FAIL
-
-===== exit 1 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots)$' -count=1 -v -timeout=60s =====
 === RUN   TestListBufferChargesOutputStorage
@@ -119,18 +33,200 @@ FAIL
     --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/reject_logical_slot_after_third_backing_allocation (0.00s)
     --- FAIL: TestListBufferBudgetsBackingGrowthAndLogicalSlots/multiple_backing_growth_steps (0.00s)
 FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.959s
+FAIL	github.com/jilieryuyi/go-m/runtime	0.580s
 FAIL
 
 ===== exit 1 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c git rev-parse HEAD =====
-b4ca3150bc9f6d1702defb84984d6da9c2fe792d
+===== C:\Program Files\Git\bin\bash.exe -c go test ./... -timeout=300s =====
+ok  	github.com/jilieryuyi/go-m/ast	(cached)
+ok  	github.com/jilieryuyi/go-m/automation	(cached)
+?   	github.com/jilieryuyi/go-m/cmd/go-m-native-host	[no test files]
+ok  	github.com/jilieryuyi/go-m/lexer	(cached)
+ok  	github.com/jilieryuyi/go-m/parser	(cached)
+panic: test timed out after 5m0s
+	running tests:
+		TestFileFencedEffectStoreIndependentInstancesDoNotLoseUpdates (0s)
+
+goroutine 7630 [running]:
+testing.(*M).startAlarm.func1()
+	C:/Program Files/Go/src/testing/testing.go:2802 +0x354
+created by time.goFunc
+	C:/Program Files/Go/src/time/sleep.go:215 +0x2d
+
+goroutine 1 [chan receive]:
+testing.(*T).Run(0x2bd1694f2000, {0x7ff769810618?, 0x7ff767bcf48e?}, 0x7ff7698c1cf8)
+	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
+testing.runTests.func1(0x2bd1694f2000)
+	C:/Program Files/Go/src/testing/testing.go:2585 +0x3e
+testing.tRunner(0x2bd1694f2000, 0x2bd1694e3c58)
+	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
+testing.runTests({0x7ff7696d19a5, 0x1a}, {0x7ff769700a02, 0x22}, 0x2bd16948a0f0, {0x7ff76a861600, 0x1a61, 0x1a61}, {0xc2c4f9489c2c70c4, 0x45e0ab0b79, ...})
+	C:/Program Files/Go/src/testing/testing.go:2583 +0x4f0
+testing.(*M).Run(0x2bd1694da140)
+	C:/Program Files/Go/src/testing/testing.go:2443 +0x6ac
+main.main()
+	_testmain.go:14264 +0x9b
+
+goroutine 7629 [select]:
+github.com/jilieryuyi/go-m/runtime.acquireResourceRecoveryTaskConsumerFenceFileLock({0x7ff7698f6b68, 0x7ff76a8d2980}, {0x2bd1693332d0, 0x6c})
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file.go:217 +0x18b
+github.com/jilieryuyi/go-m/runtime.(*FileResourceRecoveryTaskConsumerFencedEffectStore).ActivateOwnership(0x2bd16a730e10, {0x7ff7698f6b68, 0x7ff76a8d2980}, {{0x7ff7698d2920, 0x1}, {0x7ff7698daf68, 0x1}, {0x2bd16981e2a8, 0x6}, 0x1, ...})
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file.go:68 +0x16c
+github.com/jilieryuyi/go-m/runtime.TestFileFencedEffectStoreIndependentInstancesDoNotLoseUpdates.func1(0x7)
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file_test.go:98 +0x19a
+created by github.com/jilieryuyi/go-m/runtime.TestFileFencedEffectStoreIndependentInstancesDoNotLoseUpdates in goroutine 7622
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file_test.go:95 +0x1a6
+
+goroutine 7622 [sync.WaitGroup.Wait]:
+sync.runtime_SemacquireWaitGroup(0x2bd1695a41b0?, 0x40?)
+	C:/Program Files/Go/src/runtime/sema.go:114 +0x2e
+sync.(*WaitGroup).Wait(0x2bd1697402f0)
+	C:/Program Files/Go/src/sync/waitgroup.go:206 +0x85
+github.com/jilieryuyi/go-m/runtime.TestFileFencedEffectStoreIndependentInstancesDoNotLoseUpdates(0x2bd1695b0400)
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file_test.go:101 +0x2d2
+testing.tRunner(0x2bd1695b0400, 0x7ff7698c1cf8)
+	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
+created by testing.(*T).Run in goroutine 1
+	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
+
+goroutine 3778 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation.func4(0x10?)
+	D:/github/go-m/runtime/lazy_container_graph_test.go:58 +0x25
+created by github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation in goroutine 3324
+	D:/github/go-m/runtime/lazy_container_graph_test.go:57 +0x468
+
+goroutine 7624 [select]:
+github.com/jilieryuyi/go-m/runtime.acquireResourceRecoveryTaskConsumerFenceFileLock({0x7ff7698f6b68, 0x7ff76a8d2980}, {0x2bd16958c000, 0x6c})
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file.go:217 +0x18b
+github.com/jilieryuyi/go-m/runtime.(*FileResourceRecoveryTaskConsumerFencedEffectStore).ActivateOwnership(0x2bd16a730a20, {0x7ff7698f6b68, 0x7ff76a8d2980}, {{0x7ff7698d2920, 0x1}, {0x7ff7698daf68, 0x1}, {0x2bd169d04008, 0x6}, 0x1, ...})
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file.go:68 +0x16c
+github.com/jilieryuyi/go-m/runtime.TestFileFencedEffectStoreIndependentInstancesDoNotLoseUpdates.func1(0x2)
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file_test.go:98 +0x19a
+created by github.com/jilieryuyi/go-m/runtime.TestFileFencedEffectStoreIndependentInstancesDoNotLoseUpdates in goroutine 7622
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file_test.go:95 +0x1a6
+
+goroutine 3892 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation.func5(0x2bd1694fc1e0?)
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:159 +0x25
+created by github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation in goroutine 3890
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:158 +0x3de
+
+goroutine 3184 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation.func5(0x0?)
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:53 +0x25
+created by github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation in goroutine 3174
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:52 +0x3ba
+
+goroutine 7627 [runnable]:
+syscall.(*LazyProc).Find(0x7ff76a8561a0)
+	C:/Program Files/Go/src/syscall/dll_windows.go:332 +0x16b
+syscall.(*LazyProc).mustFind(...)
+	C:/Program Files/Go/src/syscall/dll_windows.go:357
+syscall.(*LazyProc).Addr(...)
+	C:/Program Files/Go/src/syscall/dll_windows.go:366
+syscall.readFile(0x964, {0x2bd16959e200?, 0x200, 0x68?}, 0x7ff7695080e0?, 0x7ff767af9ee0?)
+	C:/Program Files/Go/src/syscall/zsyscall_windows.go:1030 +0x4f
+syscall.ReadFile(...)
+	C:/Program Files/Go/src/syscall/syscall_windows.go:510
+internal/poll.(*FD).Read.func1(0x7ff76a856ee0?)
+	C:/Program Files/Go/src/internal/poll/fd_windows.go:586 +0x4a
+internal/poll.(*FD).execIO(0x2bd1694a3440, 0x72, 0x2bd16968b590)
+	C:/Program Files/Go/src/internal/poll/fd_windows.go:304 +0x2c9
+internal/poll.(*FD).Read(0x2bd1694a3440, {0x2bd16959e200, 0x200, 0x200})
+	C:/Program Files/Go/src/internal/poll/fd_windows.go:585 +0x290
+os.(*File).read(...)
+	C:/Program Files/Go/src/os/file_posix.go:30
+os.(*File).Read(0x2bd1692ee130, {0x2bd16959e200?, 0x7ff7695257a0?, 0x2bd16968b601?})
+	C:/Program Files/Go/src/os/file.go:144 +0x4f
+os.readFileContents(0x1e4, 0x2bd16971d738)
+	C:/Program Files/Go/src/os/file.go:908 +0x90
+os.ReadFile({0x2bd169333180?, 0x2bd16968b788?})
+	C:/Program Files/Go/src/os/file.go:871 +0xd3
+github.com/jilieryuyi/go-m/runtime.(*FileResourceRecoveryTaskConsumerFencedEffectStore).refreshFromDisk(0x2bd16a874e70)
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file.go:231 +0x57
+github.com/jilieryuyi/go-m/runtime.(*FileResourceRecoveryTaskConsumerFencedEffectStore).ActivateOwnership(0x2bd16a874e70, {0x7ff7698f6b68, 0x7ff76a8d2980}, {{0x7ff7698d2920, 0x1}, {0x7ff7698daf68, 0x1}, {0x2bd16a8b6008, 0x6}, 0x1, ...})
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file.go:71 +0x1b2
+github.com/jilieryuyi/go-m/runtime.TestFileFencedEffectStoreIndependentInstancesDoNotLoseUpdates.func1(0x5)
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file_test.go:98 +0x19a
+created by github.com/jilieryuyi/go-m/runtime.TestFileFencedEffectStoreIndependentInstancesDoNotLoseUpdates in goroutine 7622
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file_test.go:95 +0x1a6
+
+goroutine 7626 [select]:
+github.com/jilieryuyi/go-m/runtime.acquireResourceRecoveryTaskConsumerFenceFileLock({0x7ff7698f6b68, 0x7ff76a8d2980}, {0x2bd169704000, 0x6c})
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file.go:217 +0x18b
+github.com/jilieryuyi/go-m/runtime.(*FileResourceRecoveryTaskConsumerFencedEffectStore).ActivateOwnership(0x2bd16a730c60, {0x7ff7698f6b68, 0x7ff76a8d2980}, {{0x7ff7698d2920, 0x1}, {0x7ff7698daf68, 0x1}, {0x2bd16a734008, 0x6}, 0x1, ...})
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file.go:68 +0x16c
+github.com/jilieryuyi/go-m/runtime.TestFileFencedEffectStoreIndependentInstancesDoNotLoseUpdates.func1(0x4)
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file_test.go:98 +0x19a
+created by github.com/jilieryuyi/go-m/runtime.TestFileFencedEffectStoreIndependentInstancesDoNotLoseUpdates in goroutine 7622
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file_test.go:95 +0x1a6
+
+goroutine 7623 [select]:
+github.com/jilieryuyi/go-m/runtime.acquireResourceRecoveryTaskConsumerFenceFileLock({0x7ff7698f6b68, 0x7ff76a8d2980}, {0x2bd1694a01c0, 0x6c})
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file.go:217 +0x18b
+github.com/jilieryuyi/go-m/runtime.(*FileResourceRecoveryTaskConsumerFencedEffectStore).ActivateOwnership(0x2bd16a874cc0, {0x7ff7698f6b68, 0x7ff76a8d2980}, {{0x7ff7698d2920, 0x1}, {0x7ff7698daf68, 0x1}, {0x2bd1692fe008, 0x6}, 0x1, ...})
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file.go:68 +0x16c
+github.com/jilieryuyi/go-m/runtime.TestFileFencedEffectStoreIndependentInstancesDoNotLoseUpdates.func1(0x1)
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file_test.go:98 +0x19a
+created by github.com/jilieryuyi/go-m/runtime.TestFileFencedEffectStoreIndependentInstancesDoNotLoseUpdates in goroutine 7622
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file_test.go:95 +0x1a6
+
+goroutine 7628 [select]:
+github.com/jilieryuyi/go-m/runtime.acquireResourceRecoveryTaskConsumerFenceFileLock({0x7ff7698f6b68, 0x7ff76a8d2980}, {0x2bd169684000, 0x6c})
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file.go:217 +0x18b
+github.com/jilieryuyi/go-m/runtime.(*FileResourceRecoveryTaskConsumerFencedEffectStore).ActivateOwnership(0x2bd16a730cf0, {0x7ff7698f6b68, 0x7ff76a8d2980}, {{0x7ff7698d2920, 0x1}, {0x7ff7698daf68, 0x1}, {0x2bd1692f4088, 0x6}, 0x1, ...})
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file.go:68 +0x16c
+github.com/jilieryuyi/go-m/runtime.TestFileFencedEffectStoreIndependentInstancesDoNotLoseUpdates.func1(0x6)
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file_test.go:98 +0x19a
+created by github.com/jilieryuyi/go-m/runtime.TestFileFencedEffectStoreIndependentInstancesDoNotLoseUpdates in goroutine 7622
+	D:/github/go-m/runtime/resource_scheduler_consumer_fenced_effects_file_test.go:95 +0x1a6
+FAIL	github.com/jilieryuyi/go-m/runtime	301.053s
+ok  	github.com/jilieryuyi/go-m/semantic	(cached)
+?   	github.com/jilieryuyi/go-m/token	[no test files]
+ok  	github.com/jilieryuyi/go-m/tools/genunicode	(cached)
+FAIL
+
+===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c git status --short --branch =====
-## main...origin/main
- M debug.log
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestRecoverFileWALRotationV1RejectsCommittedIntentWithSourceManifest$' -count=1 -v -timeout=60s =====
+=== RUN   TestRecoverFileWALRotationV1RejectsCommittedIntentWithSourceManifest
+--- PASS: TestRecoverFileWALRotationV1RejectsCommittedIntentWithSourceManifest (0.27s)
+PASS
+ok  	github.com/jilieryuyi/go-m/runtime	0.487s
 
 ===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=30s =====
+=== RUN   TestListBufferChargesOutputStorage
+    stdlib_conversion_budget_test.go:32: bytes consumed = 0, want 24 (first backing allocation only)
+--- FAIL: TestListBufferChargesOutputStorage (0.01s)
+FAIL
+FAIL	github.com/jilieryuyi/go-m/runtime	0.340s
+FAIL
+
+===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestListBufferBudgetsBackingGrowthAndLogicalSlots$' -count=1 -v -timeout=30s =====
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/exact_one_item
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/reject_logical_slot_after_backing_allocation
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/replacement_backing_array
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/reject_logical_slot_after_third_backing_allocation
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/multiple_backing_growth_steps
+    stdlib_list_buffer_budget_test.go:83: buffered list capacity = 3, want geometric capacity 4
+--- FAIL: TestListBufferBudgetsBackingGrowthAndLogicalSlots (0.00s)
+    --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/exact_one_item (0.00s)
+    --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/reject_logical_slot_after_backing_allocation (0.00s)
+    --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/replacement_backing_array (0.00s)
+    --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/reject_logical_slot_after_third_backing_allocation (0.00s)
+    --- FAIL: TestListBufferBudgetsBackingGrowthAndLogicalSlots/multiple_backing_growth_steps (0.00s)
+FAIL
+FAIL	github.com/jilieryuyi/go-m/runtime	0.406s
+FAIL
+
+===== exit 1 =====
