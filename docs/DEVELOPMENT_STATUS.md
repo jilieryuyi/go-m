@@ -2566,3 +2566,10 @@ No `TestRecordCombine` command/output appears. This is the fourth consecutive lo
 The latest root `debug.log` (blob `a65ec42319b8522e6a1db055bc63192f4e84499a`, 3,493 bytes) was read in full. Pull from `dfa79137f` to `fa226d4b7` succeeded. List.Buffer focused tests passed (exit 0; runtime 0.162s), and `go vet ./...` passed (exit 0). Bare `go vet` again failed because the module root has no Go files.
 
 The log has no `TestRecordCombine` command/output/exit status; this is the fifth consecutive missing run. No Record.Combine result can be inferred. No source change and no assistant-local Go command. Workflow pending; combined status empty. Whole-project estimate remains 43–53% (central 48%, low confidence). Next required focused test: `go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s`.
+
+
+## 2026-12-30 — Record.Combine focused validation passed
+
+The latest root debug.log (blob abc1925e63f0ca7eb43200839192f1acfe045a50, 1,223 bytes) and upload diff were inspected. Pull from c4675603a to 7f403d660 succeeded. The requested go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s passed (exit 0; runtime 0.128s); all three right-biased ordering, laziness, and invalid-input tests passed. go vet ./... also passed (exit 0). Bare go vet failed because the module root has no Go files.
+
+This validates the focused Record.Combine behavior only. No assistant-local Go command, source change, benchmark, race, coverage, fuzz, or full-suite run. Next: broaden focused Record API tests with go test ./runtime -run '^(TestRecord|TestP10682Record)' -count=1 -v -timeout=120s. Workflow pending; combined status empty. Overall project estimate remains 43–53% (central 48%, low confidence).
