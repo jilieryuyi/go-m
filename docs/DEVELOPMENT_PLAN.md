@@ -20618,3 +20618,20 @@ P10-3888 one-shot reporting refinement:
 - **Next action:** run the instrumented handoff regression and use the per-thunk budget deltas to locate the first untracked 384-byte charge.
 - **Next test command:** `go test ./runtime -run '^TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs$' -count=1 -v -timeout=120s`
 - **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
+
+
+#### Continuation session — trace detached row bytes during canceled Join handoff (2026-12-29)
+
+- [x] Re-read the latest root `debug.log` at commit `9b531b9dfe3387c6c7d1fcf915f338ec4a885b4e`. The user's Go 1.26 run reports `go vet ./...` passing and the instrumented handoff regression failing. On handoff 1, the `id` thunk sees 558 bytes before/after and the `payload` thunk sees 1038 bytes before/after. On handoff 2, `payload` sees 654 bytes before/after. Thus 480 bytes are admitted between the two thunk observations, and the old-context residual is exactly 1038-654 = 384 bytes.
+- [x] Compared the second-context balance with the enumerated live tokens: Distinct 64 + Join materialized-right 88 + Join published output 96 + Join index 166 + left validator index 128 + left validator published row 112 = 654 bytes. The live token snapshot accounts for the second context exactly; the first context's 384-byte residual is outside the currently enumerated token set.
+- [x] Re-read `validatingTableIterator.next`: public rows detach their normalized-row reservation, while parent-owned rows keep a published token. Re-read `streamJoinIterator.loadLeft`: ordinary Join probe rows are requested through `invokeTableIteratorNextOwned`, and Join output rows use a separate reservation. A detached normalized row charge at an intermediate/public validation boundary is therefore a plausible source of the residual, but the exact validator boundary has not yet been demonstrated.
+- [x] Re-read `normalizeTableRowWithIndexes` and Join output publication. Normalization uses a retained reservation for its normalized row and releases temporary staging before publication; Join separately reserves and publishes its output row. Do not add another token to the transfer visitor until the diagnostic identifies which layer detached the 384 bytes.
+- [x] Extended the handoff regression to log `ok`, the exact returned error, and iterator owner/token snapshots after each canceled Next, not only after the second handoff. This captures the intermediate ownership state before the first-context balance assertion.
+- [ ] Run the newly instrumented test and inspect the first handoff's owner/token snapshot alongside the second. Identify which validating wrapper has already detached a normalized row reservation even though the public root Next returned cancellation.
+- [ ] Once the exact boundary is proven, either keep that row reservation attached to the owning iterator until parent publication or explicitly transfer/refund it at the correct ownership boundary. Preserve public Next semantics: a row actually returned to the caller must remain charged to that caller's context.
+- **Changes:** test-only diagnostics in `runtime/table_join_filter_project_distinct_retry_test.go`; no production code changed.
+- **Source commit:** `ab54a12941820931f6d17e0d0d8793f73313b6c8` (`test: snapshot Join owners after each canceled handoff`).
+- **Validation:** the user's latest `debug.log` reports `go vet ./...` passing and the focused handoff test failing. No local Go command was run here; no gofmt/build/test/race/vet/coverage/benchmark result is claimed by the assistant. GitHub CI ignored.
+- **Next action:** run the per-attempt owner snapshot regression to locate the exact detached-row ownership boundary.
+- **Next test command:** `go test ./runtime -run '^TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs$' -count=1 -v -timeout=120s`
+- **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
