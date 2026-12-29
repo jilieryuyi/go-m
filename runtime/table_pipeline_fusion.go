@@ -236,6 +236,15 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 	if it.closed {
 		return Value{}, false, it.closedNextResult(context)
 	}
+	// A parent can retain this fused row while the upstream Join owns
+	// reservations in the previous context. Transfer the complete child
+	// subtree before any pending-row path skips child.Next.
+	if err := transferTableIteratorRetainedReservations(it.inner, context); err != nil {
+		if isTransientEvaluationError(err) {
+			return Value{}, false, err
+		}
+		return Value{}, false, it.fail(err)
+	}
 	// Predicate/comparer callback tuples remain charged to the contexts
 	// that invoked them. Only Distinct's retained index and pending equality
 	// state follow the iterator when a later context resumes it.
@@ -847,6 +856,15 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 	}
 	if it.closed {
 		return Value{}, false, it.closedNextResult(context)
+	}
+	// A parent can retain this fused row while the upstream Join owns
+	// reservations in the previous context. Transfer the complete child
+	// subtree before any pending-row path skips child.Next.
+	if err := transferTableIteratorRetainedReservations(it.inner, context); err != nil {
+		if isTransientEvaluationError(err) {
+			return Value{}, false, err
+		}
+		return Value{}, false, it.fail(err)
 	}
 	// Predicate/comparer callback tuples remain charged to the contexts
 	// that invoked them. Only Distinct's retained index and pending equality
