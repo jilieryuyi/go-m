@@ -1,3 +1,19 @@
+#### Continuation session — verify Group retry matrix and extend fused Distinct retry coverage (2026-12-29)
+
+- [x] Rechecked the latest remote `main`: HEAD is `46577aa6f6b07a07a8e69f571a7bbd97976a8f21`; this matches the user's reported fast-forward target. No newer commit was found.
+- [x] Recorded the user's local synchronization and formatting results: `git checkout .` reported `Updated 0 paths from the index`, `git pull` fast-forwarded from `564a41465` to `46577aa6f`, and the reported `gofmt` invocation passed.
+- [x] Recorded the user's Go 1.26 result for the six-test Group cancellation/retry matrix: **PASS** (all six named tests passed; package result `ok github.com/jilieryuyi/go-m/runtime 0.506s`). This is user-reported local verification, not a test run by this environment.
+- [x] Re-reviewed the fused Filter/Project/Distinct retry and cleanup paths against existing regression coverage: repeated projection cancellation, cancellation followed by explicit Close, retry after failed Close, combined source-read/source-Close failures, retained-budget transfer across canceled contexts, transient comparer retry before source Close failure, and terminal comparer/missing-key cleanup. The reviewed tests assert callback/source call counts, error identity via `errors.Is`, retained reservation ownership, and cleanup behavior.
+- [x] No new production defect is established by this static review. Avoid changing iterator state transitions without a failing local regression or a demonstrable missing invariant.
+- [ ] Run the expanded fused Distinct cancellation/cleanup regression batch below on the local Go 1.26 checkout. Use any failure to identify a concrete ownership, retry, or error-handoff defect before editing production code.
+- **Changes:** this entry only; no production or test source changed in this round.
+- **Validation:** the six-test Group matrix and `gofmt` result are user-reported. No local Go command, race, vet, coverage, or benchmark was run by this environment. GitHub CI is ignored; local worktree state is not independently observable.
+- **Next action:** validate the adjacent fused Distinct retry and terminal cleanup matrix.
+- **Next test command:** `go test ./runtime -run '^(TestFilterProjectDistinctResumesAcrossRepeatedProjectionCancellation|TestFilterProjectDistinctClosesSourceAfterConsumerCancellation|TestFilterProjectDistinctRetriesCloseAfterCancellationCleanupFailure|TestFilterProjectDistinctJoinsReadAndCloseFailures|TestFusedDistinctBudgetTransferAcrossCanceledContext|TestDistinctTransientComparerRetryPrecedesSourceCloseFailure|TestDistinctTerminalComparerErrorReleasesLatestBudgetOwner|TestDistinctPermanentKeyErrorClosesSourceAndCachesTerminalResult)$' -count=1 -v -timeout=120s`
+- **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
+
+---
+
 #### Continuation session — verify M-source Group cancellation retry and close the false-positive investigation (2026-12-29)
 
 - [x] Rechecked remote `main` and the latest development-plan/test changes. Remote HEAD at session start: `564a41465b366b584a34098d550b95926430cbf3`; no newer commit was found.
