@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"unsafe"
 
 	"github.com/jilieryuyi/go-m/parser"
 )
@@ -360,7 +361,8 @@ func TestListBufferResumesAfterOutputBudgetFailure(t *testing.T) {
 	}
 	list := Value{kind: KindList, listGenerator: source}
 
-	limited := NewEvaluationContextWithLimits(nil, 10, 48)
+	valueSize := int64(unsafe.Sizeof(Value{}))
+	limited := NewEvaluationContextWithLimits(nil, 10, 4*valueSize)
 	if _, err := listBufferValue(list, limited); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("limited buffer error = %v, want byte limit", err)
 	}
@@ -368,7 +370,7 @@ func TestListBufferResumesAfterOutputBudgetFailure(t *testing.T) {
 		t.Fatalf("source generated %d items before budget failure, want 2 (including pending item)", generated)
 	}
 
-	retry := NewEvaluationContextWithLimits(nil, 10, 240)
+	retry := NewEvaluationContextWithLimits(nil, 10, 10*valueSize)
 	buffered, err := listBufferValue(list, retry)
 	if err != nil {
 		t.Fatalf("retry List.Buffer: %v", err)
