@@ -7862,13 +7862,14 @@ func (it *projectDistinctTableIterator) Close() error {
 		innerPending, innerStateErr := tableIteratorCleanupPendingSafely(it.inner)
 		distinctPending, distinctStateErr := tableIteratorCleanupPendingSafely(it.distinct.inner)
 		if !innerPending && innerStateErr == nil && !distinctPending && distinctStateErr == nil {
-			// The complete terminal Next snapshot remains available to Next;
-			// settled Close replays only its cached cleanup result.
-			if it.closeResultErr != nil {
-				return it.closeResultErr
-			}
+			// A terminal Next may already have published the complete
+			// operation-plus-cleanup result. Once all owners are settled,
+			// replay that exact snapshot before the cleanup-only Close result.
 			if it.closedResultErr != nil {
 				return it.closedResultErr
+			}
+			if it.closeResultErr != nil {
+				return it.closeResultErr
 			}
 			return it.terminalErr
 		}
@@ -8098,13 +8099,14 @@ func (it *distinctTableIterator) Close() error {
 		len(it.callbackArgumentReservations) == 0 {
 		childPending, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
 		if !childPending && childStateErr == nil {
-			// The complete terminal Next snapshot remains available to Next;
-			// settled Close replays only its cached cleanup result.
-			if it.closeResultErr != nil {
-				return it.closeResultErr
-			}
+			// A terminal Next may already have published the complete
+			// operation-plus-cleanup result. Once all owners are settled,
+			// replay that exact snapshot before the cleanup-only Close result.
 			if it.closedResultErr != nil {
 				return it.closedResultErr
+			}
+			if it.closeResultErr != nil {
+				return it.closeResultErr
 			}
 			return it.terminalErr
 		}
