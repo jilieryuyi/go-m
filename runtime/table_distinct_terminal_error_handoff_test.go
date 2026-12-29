@@ -2,12 +2,13 @@ package runtime
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
 // P10-984 compares ordinary and fused Distinct cleanup when a comparer
-// returns a terminal error after retained fallback state changes context owner.
-func TestDistinctTerminalComparerErrorReleasesLatestBudgetOwner(t *testing.T) {
+// panics terminally after retained fallback state changes context owner.
+func TestDistinctTerminalComparerPanicReleasesLatestBudgetOwner(t *testing.T) {
 	terminalErr := errors.New("terminal distinct comparer failure")
 	builders := []struct {
 		name string
@@ -63,7 +64,7 @@ func TestDistinctTerminalComparerErrorReleasesLatestBudgetOwner(t *testing.T) {
 			})
 			comparer := retryTestComparer("terminal-comparer", func([]Value) (Value, error) {
 				comparerCalls++
-				return Value{}, terminalErr
+				panic(terminalErr)
 			})
 			iterator := builder.build(source, predicate, comparer)
 			distinct := builder.distinct(iterator)
@@ -92,8 +93,8 @@ func TestDistinctTerminalComparerErrorReleasesLatestBudgetOwner(t *testing.T) {
 			// Retained budget moves to secondContext, so the first context must
 			// be refunded while the terminal path refunds the new owner. Only
 			// the permanent callback-tuple charges remain on either context.
-			if _, ok, err := iterator.Next(secondContext); ok || !errors.Is(err, terminalErr) {
-				t.Fatalf("terminal Next: ok=%t err=%v, want comparer error", ok, err)
+			if _, ok, err := iterator.Next(secondContext); ok || err == nil || !strings.Contains(err.Error(), terminalErr.Error()) {
+				t.Fatalf("terminal Next: ok=%t err=%v, want comparer panic", ok, err)
 			}
 			if got, want := firstContext.BytesConsumed()+secondContext.BytesConsumed(), distinctCallbackBytes(predicateCalls, comparerCalls); got != want {
 				t.Fatalf("terminal error leaked retained budget: first=%d second=%d want total callbacks=%d",
@@ -112,8 +113,8 @@ func TestDistinctTerminalComparerErrorReleasesLatestBudgetOwner(t *testing.T) {
 			}
 			// Distinct caches the terminal operation error, so an explicit Close
 			// replays it alongside any cleanup diagnostic.
-			if err := iterator.Close(); !errors.Is(err, terminalErr) {
-				t.Fatalf("Close after terminal error=%v, want cached terminal error", err)
+			if err := iterator.Close(); err == nil || !strings.Contains(err.Error(), terminalErr.Error()) {
+				t.Fatalf("Close after terminal panic=%v, want cached terminal panic", err)
 			}
 			// Callback tuples are permanent charges, so cleanup must not refund
 			// them a second time.
