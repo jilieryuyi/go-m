@@ -222,3 +222,8 @@ A workflow job exit code 143 accompanied by an explicit runner shutdown signal i
 - Budget tests for a lazy table must include iterator-owned schema-validation reservations that remain live while the current row is converted.
 - For CSV quoting peak tests, account for all simultaneously live owners: iterator staging, extracted row values, parts slice, doubled-quote replacement, quoted intermediate, and retained output. Assert one-byte-below rejection and exact-peak success, then verify temporary reservations are released while retained output remains charged.
 - When implementation removes a temporary allocation, update the test to assert the new no-allocation behavior rather than preserving an obsolete failure expectation.
+
+
+### Table.ToList CSV field assertions
+- Test CSV field encoding by extracting the result list item and its raw text value; do not compare the container's `Value.String()` rendering when the intended assertion concerns CSV contents.
+- Distinguish CSV field quoting (surrounding quotes for delimiters and doubled embedded quotes) from the M-value display escaping used by `Value.String()`. Keep exact raw field assertions and independent peak-budget assertions.

@@ -811,3 +811,29 @@ Static check (planned, not executed by the assistant):
 ```bash
 go vet ./...
 ```
+
+
+## 2026-12-30 — Table.ToList CSV quoting assertion
+
+- Rechecked remote `main`: starting HEAD `0acc73971740a72e8b26351dd1bd484846bbbd8c` (user diagnostic-log upload), parent `1ccb14c7ff0bddbafc436fd24b4518709abdfcf0`. The root contains exactly one `debug*.log`: `debug.log` (6,362 bytes, blob `6464403f4f375b7455cd34acabaf2a16dfbc4985`); its complete contents were read.
+- User-run focused conversion command `go test ./runtime -run '^(TestTableToList|TestEagerTableConversions|TestTableToColumns)' -count=1 -v -timeout=120s` failed only `TestTableToListCSVQuotePeakScratchBudgetBoundary`. The other tests in that selection passed, including the exact ToColumns peak test and the no-snapshot/empty-source/cancellation cases. The focused five-test command likewise failed only the CSV assertion. User-run `go vet ./...` passed.
+- Failure is an assertion-formatting defect, not a CSV encoding or budget failure. The actual field contains the expected CSV quoting: the comma requires surrounding quotes and embedded quotes are doubled (RFC-style field: `"a,""b"""`). The test compared `Value.String()`, which renders the enclosing M list and escapes the text value for display; its expected string omitted those display-escaping backslashes. The budget assertions (192-byte rejection, 193-byte success, and 33-byte retained charge) were reached and did not fail.
+- Updated the test to inspect the result list structure and extract its sole text value with `List()` and `Text()`, then compare the raw CSV field. This tests the encoding contract directly and avoids coupling the assertion to `Value.String()` display escaping. No production code or budget calculation changed; no assertions were weakened.
+- Assistant validation: remote GitHub source/log/doc inspection only. No local Go test, vet, build, gofmt, race, coverage, fuzz, or benchmark was executed. The available container Go 1.23.2 is below the module's Go 1.26 requirement; no compatible local checkout/worktree is available. The passing `go vet ./...` is user-reported from the uploaded log.
+- Coverage/performance: no new coverage, race, fuzz, or benchmark evidence; no performance claim. Project estimate remains 43–53% (central 48%, low confidence).
+
+**Next focused test command (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^TestTableToListCSVQuotePeakScratchBudgetBoundary$' -count=1 -v -timeout=60s
+```
+
+After that passes, rerun the conversion regression group:
+```bash
+go test ./runtime -run '^(TestTableToList|TestEagerTableConversions|TestTableToColumns)' -count=1 -v -timeout=120s
+```
+
+Static check (planned, not executed by the assistant):
+```bash
+go vet ./...
+```

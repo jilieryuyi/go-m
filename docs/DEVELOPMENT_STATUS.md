@@ -2825,3 +2825,10 @@ No production code changed. Prior user-log results still show the old broad conv
 git pull
 go test ./runtime -run '^(TestTableToColumnsReservesExactMaterializedCapacity|TestTableToListCSVQuotePeakScratchBudgetBoundary|TestTableToListReadsImmutableSchemaWithoutSnapshotBudget|TestTableToListEmptySourceRetainsNoBudget|TestTableToListObservesCancellationBeforeOpeningIterator)$' -count=1 -v -timeout=60s
 ```
+
+
+## 2026-12-30 — Table.ToList CSV assertion follow-up
+
+The latest user log (root `debug.log`, 6,362 bytes) reports that the focused conversion group fails only `TestTableToListCSVQuotePeakScratchBudgetBoundary`; ToColumns exact-capacity and the other ToList schema/cancellation tests pass. `go vet ./...` passes in the user log. The CSV encoder output is correct: comma-delimited content is surrounded by quotes and embedded quotes are doubled. The test's use of `Value.String()` compared M list display escaping rather than the raw text field. The test now extracts the sole list item and compares its raw `Text()` value. This is test-only; awaiting focused user validation. Assistant did not execute Go commands. No new coverage/performance evidence.
+
+Next test (planned, not executed): `go test ./runtime -run '^TestTableToListCSVQuotePeakScratchBudgetBoundary$' -count=1 -v -timeout=60s`.

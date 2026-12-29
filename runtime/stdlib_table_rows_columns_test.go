@@ -891,8 +891,16 @@ func TestTableToListCSVQuotePeakScratchBudgetBoundary(t *testing.T) {
 	ctx = NewEvaluationContextWithLimits(nil, 100, 193)
 	result, err := tableToList([]Value{TableValue(newTable())}, ctx)
 	if err != nil { t.Fatalf("193-byte peak budget failed: %v", err) }
-	if got, want := result.String(), `{"a,""b"""}`; got != want {
-		t.Fatalf("CSV result = %s, want %s", got, want)
+	items, ok := result.List()
+	if !ok || len(items) != 1 {
+		t.Fatalf("CSV result list = %s, want one text item", result)
+	}
+	got, ok := items[0].Text()
+	if !ok {
+		t.Fatalf("CSV result item = %s, want text", items[0])
+	}
+	if want := `"a,""b"""`; got != want {
+		t.Fatalf("CSV field = %q, want %q", got, want)
 	}
 	if got, want := ctx.BytesConsumed(), int64(33); got != want {
 		t.Fatalf("retained bytes = %d, want joined output plus result slot %d", got, want)
