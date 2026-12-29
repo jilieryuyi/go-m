@@ -101,9 +101,12 @@ func TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure(t *testing.T) {
 			if originalBefore <= retained {
 				t.Fatalf("original context charge=%d, want distinct reservation %d plus retained callback tuples", originalBefore, retained)
 			}
-			if originalBefore != retained+4*fusionBudgetCallbackSlotBytes() || undersized.BytesConsumed() != 0 {
+			// The two failed/retried comparer invocations retain their two-Value
+			// argument tuples on the original context. Fused Filter predicate
+			// tuples are scoped and have already been refunded.
+			if originalBefore != retained+2*fusionBudgetCallbackSlotBytes() || undersized.BytesConsumed() != 0 {
 				t.Fatalf("charges after failed transfer: original=%d undersized=%d, want %d/0",
-					original.BytesConsumed(), undersized.BytesConsumed(), retained+4*fusionBudgetCallbackSlotBytes())
+					original.BytesConsumed(), undersized.BytesConsumed(), retained+2*fusionBudgetCallbackSlotBytes())
 			}
 
 			retry := NewEvaluationContextWithLimits(nil, 100, 4096)
@@ -120,7 +123,7 @@ func TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure(t *testing.T) {
 					predicateCalls, comparerCalls, source.nextCalls)
 			}
 			if got := original.BytesConsumed(); got != originalBefore-retained {
-				t.Fatalf("original context after successful transfer=%d, want retained callback tuples %d", got, originalBefore-retained)
+				t.Fatalf("original context after successful transfer=%d, want retained comparer argument tuples %d", got, originalBefore-retained)
 			}
 			if undersized.BytesConsumed() != 0 {
 				t.Fatalf("undersized budget owner charged after successful transfer: %d", undersized.BytesConsumed())
