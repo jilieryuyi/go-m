@@ -361,20 +361,28 @@ func (it *expandListColumnIterator) Close() error {
 		it.column = ""
 		it.outerColumnCount = 0
 	}
+	// Snapshot whether child cleanup is pending before releasing the
+	// published row. Some children cannot refund a row until their own Close
+	// releases the token; that dependency is distinct from a one-shot refund
+	// failure and may be retried after a successful child Close below.
+	childPendingBeforeClose, childStateErr := tableIteratorCleanupPendingSafely(it.inner)
 	// Attempt pending-row teardown once per Close call. If the owner refund
-	// fails, retain that error and ownership for the next Close invocation;
-	// retrying immediately below could consume a one-shot failure and hide
-	// the cleanup failure from the caller.
+	// fails without a child-cleanup dependency, retain it for the next
+	// explicit Close invocation rather than consuming a one-shot failure.
 	pendingRowErr := it.clearPending()
 	// Closing the wrapper is terminal, but a failed child cleanup remains
 	// owned and must be retried by a later Close call.
 	it.closeRetryErr = closeTableIteratorOnceAttempt(&it.inner, &it.closeErr)
-	// A child close can release a token that previously prevented the row
-	// owner refund. Only retry here when clearPending did not already attempt
-	// and fail that refund during this Close call.
-	if pendingRowErr == nil && it.pendingRowOwner != nil {
-		if err := it.releasePendingRowOwner(); err != nil {
-			it.pendingRowReleaseErr = appendTableIteratorCloseError(it.pendingRowReleaseErr, err)
+	if it.pendingRowOwner != nil {
+		retryAfterChildClose := pendingRowErr == nil
+		if pendingRowErr != nil && childPendingBeforeClose && childStateErr == nil && it.closeRetryErr == nil {
+			childPendingAfterClose, afterStateErr := tableIteratorCleanupPendingSafely(it.inner)
+			retryAfterChildClose = afterStateErr == nil && !childPendingAfterClose
+		}
+		if retryAfterChildClose {
+			if err := it.releasePendingRowOwner(); err != nil {
+				it.pendingRowReleaseErr = appendTableIteratorCloseError(it.pendingRowReleaseErr, err)
+			}
 		}
 	}
 	_ = it.releaseWorkingSet("close cleanup")
