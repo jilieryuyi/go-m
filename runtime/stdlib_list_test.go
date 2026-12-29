@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math/big"
 	"testing"
+	"unsafe"
 
 	"github.com/jilieryuyi/go-m/parser"
 )
@@ -609,15 +610,16 @@ func TestListBufferHonorsAllocationBudget(t *testing.T) {
 	// Backing-array growth is charged at each capacity transition while
 	// logical output slots are charged separately: 1 + 2 + 4 backing slots,
 	// plus three retained logical slots, for ten Value slots total.
-	limited := NewEvaluationContextWithLimits(nil, 10, 239)
+	valueSize := int64(unsafe.Sizeof(Value{}))
+	limited := NewEvaluationContextWithLimits(nil, 10, 10*valueSize-1)
 	if _, err := NewEvaluator().EvaluateWithContext(program.Expression, environment, limited); err == nil {
 		t.Fatal("expected List.Buffer to fail when its output allocation exceeds the byte budget")
 	}
-	if got := limited.BytesConsumed(); got != 216 {
-		t.Fatalf("bytes consumed before rejected third logical slot = %d, want 216", got)
+	if got, want := limited.BytesConsumed(), 9*valueSize; got != want {
+		t.Fatalf("bytes consumed before rejected third logical slot = %d, want %d", got, want)
 	}
 
-	exact := NewEvaluationContextWithLimits(nil, 10, 240)
+	exact := NewEvaluationContextWithLimits(nil, 10, 10*valueSize)
 	result, err := NewEvaluator().EvaluateWithContext(program.Expression, environment, exact)
 	if err != nil {
 		t.Fatalf("evaluate with exact allocation budget: %v", err)
@@ -625,8 +627,8 @@ func TestListBufferHonorsAllocationBudget(t *testing.T) {
 	if got, want := result.String(), "{1, 2, 3}"; got != want {
 		t.Fatalf("buffer result = %s, want %s", got, want)
 	}
-	if got := exact.BytesConsumed(); got != 240 {
-		t.Fatalf("bytes consumed = %d, want 240", got)
+	if got, want := exact.BytesConsumed(), 10*valueSize; got != want {
+		t.Fatalf("bytes consumed = %d, want %d", got, want)
 	}
 }
 
