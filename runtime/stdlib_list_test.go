@@ -1061,16 +1061,3 @@ func TestListAllTrueAndAnyTrueShortCircuitLazySources(t *testing.T) {
 		})
 	}
 }
-
-## 2026-12-30 — Correct the List.Split owned-buffer boundary fixture
-
-- The latest full-suite log reports `TestListSplitReservesOnlyOwnedPageAndOuterBuffers` failing with a 192-byte limit while the implementation requests 3,072 bytes. Inspection confirms the test incorrectly modeled eight actual `[]Value` slots as eight 24-byte logical slots. `List.Split` uses `unsafe.Sizeof(Value{})` because it owns and allocates the outer page slice and each page backing slice; the 24-byte logical slot convention applies to other helpers, not this allocation.
-- Updated the test to derive the exact eight-slot charge from `unsafe.Sizeof(Value{})`, assert a one-byte-below `ErrEvaluationByteLimit` with full rollback, and assert exact-budget success with the expected retained charge. Production behavior is unchanged.
-- This is a separate stale test fixture from `TestListRangeAndSplitChargeOutputStorage`, which already passed in the user's latest log. The new focused test is pending user execution; the previous full-suite failure is not treated as validation of this correction.
-- No assistant-run Go tests or static checks; container Go 1.23.2 is below the module's Go 1.26 requirement. No coverage, race, fuzz, or benchmark evidence.
-
-**Next focused command (planned, not executed):**
-```bash
-git pull
-go test ./runtime -run '^(TestListSplitReservesOnlyOwnedPageAndOuterBuffers|TestListRangeAndSplitChargeOutputStorage)$' -count=1 -v -timeout=60s
-```

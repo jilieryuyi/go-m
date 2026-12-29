@@ -2857,4 +2857,9 @@ No production code changed. This round updates only the plan, rules, and status 
 git pull
 go test ./runtime -run '^(TestListRangeAndSplitChargeOutputStorage|TestStandardLibraryListRangeOperations|TestStandardLibraryListRangeOperationsRejectInvalidArguments|TestListRangeMutationFunctionsRejectNonListInputs|TestListRangeOperationsReserveOnlyTheirOwnedOutputBuffer|TestListSplitReservesOnlyOwnedPageAndOuterBuffers|TestListRangeLazyPositiveOffsetAndCount|TestListRangeZeroCountDoesNotDemandSource|TestListRangeNegativeOffsetUsesEndRelativePosition|TestListRangePreservesPendingItemAcrossOutputBudgetRetry|TestListRangeArgumentValidationDoesNotDemandSource|TestListRangeBoundaryAndOptionalCountSemantics|TestListRangeNegativeOffsetHonorsOutputBudgetBeforePublishing|TestListRangeResumesAfterSourceCancellation|TestListRangeReleasesSourceAtBoundedEOF|TestListRangeMemoizesPermanentSourceFailureAndReleasesIterator)$' -count=1 -v -timeout=120s
 ```
-undefined
+
+## 2026-12-30 — List.Split budget fixture correction
+
+The full-suite log showed `TestListSplitReservesOnlyOwnedPageAndOuterBuffers` rejecting a 192-byte budget while the implementation requested 3,072 bytes. The test incorrectly used eight 24-byte logical slots for actual `[]Value` backing storage. It now derives the eight-slot budget from `unsafe.Sizeof(Value{})` and checks one-byte-below rollback plus exact-budget success. This is test-only; the focused test has not yet been run by the user. The latest log also shows 111 `--- FAIL` records across Runtime and a 300-second timeout in join-order frontier signature generation; `go vet ./...` passes, while the prior adjacent regex ran no tests. Assistant did not execute Go commands. No coverage/race/fuzz/benchmark evidence.
+
+Next test (planned, not executed): `go test ./runtime -run '^(TestListSplitReservesOnlyOwnedPageAndOuterBuffers|TestListRangeAndSplitChargeOutputStorage)$' -count=1 -v -timeout=60s`.

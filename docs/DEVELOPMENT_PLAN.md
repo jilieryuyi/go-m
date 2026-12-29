@@ -887,7 +887,16 @@ go test ./runtime -run '^(TestListRangeAndSplitChargeOutputStorage|TestStandardL
 go vet ./...
 ```
 
+## 2026-12-30 — List.Split owned-buffer budget boundary
 
-### List.Split owned-buffer budget tests
-- `List.Split` allocates and retains actual outer-page and per-page `[]Value` backing arrays. Its budget tests must charge all eight slots in the five-element / three-page fixture using `unsafe.Sizeof(Value{})`, not the 24-byte logical slot size used by selected list helpers.
-- Assert both one-byte-below rejection with rollback and exact-budget success with the exact retained charge.
+- The full-suite diagnostic reports `TestListSplitReservesOnlyOwnedPageAndOuterBuffers` failing with a 192-byte budget while the implementation requests 3,072 bytes. Source inspection confirms the implementation owns eight actual `Value` slots for the five page elements and three outer page references, and charges each using `unsafe.Sizeof(Value{})`. The test incorrectly used eight 24-byte logical slots.
+- Updated the test to derive its exact budget from `unsafe.Sizeof(Value{})`, verify one-byte-below rejection with full rollback, then verify exact-budget success and retained charge. No production code changed.
+- This is independent of `TestListRangeAndSplitChargeOutputStorage`, which passed in the user log. The revised split test is awaiting focused user validation.
+- User-run evidence: the full suite contains 111 `--- FAIL` records across Runtime and timed out after 300 seconds in join-order frontier signature generation. The 111 records include parent/subtest summaries and are not a count of unique failing top-level tests. `go vet ./...` passed. The attempted adjacent range/split regex ran zero tests.
+- Assistant validation: remote GitHub source/log/doc inspection only; no local Go test, vet, build, gofmt, race, coverage, fuzz, or benchmark. Container Go 1.23.2 is below module Go 1.26; local worktree status is unavailable. No new coverage or performance measurements.
+
+**Next focused test command (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^(TestListSplitReservesOnlyOwnedPageAndOuterBuffers|TestListRangeAndSplitChargeOutputStorage)$' -count=1 -v -timeout=60s
+```
