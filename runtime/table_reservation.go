@@ -288,14 +288,26 @@ func transferRetainedReservations(reservations []*retainedByteReservation, conte
 	for _, reservation := range locked {
 		reservation.mu.Lock()
 	}
-	defer func() {
+	unlock := func() {
 		for i := len(locked) - 1; i >= 0; i-- {
 			locked[i].mu.Unlock()
 		}
-	}()
+		locked = nil
+	}
+	defer unlock()
 
 	const maxInt64 = int64(^uint64(0) >> 1)
 	sourceBytes := make(map[*EvaluationContext]int64)
+	type transferObservation struct {
+		reservation  *retainedByteReservation
+		source       *EvaluationContext
+		bytes        int64
+		sourceBefore int64
+		sourceAfter  int64
+	}
+	transfers := make([]transferObservation, 0, len(locked))
+	sourceBefore := make(map[*EvaluationContext]int64)
+	destinationBefore := context.BytesConsumed()
 	for _, reservation := range locked {
 		if reservation.released || reservation.bytes == 0 {
 			continue
@@ -310,7 +322,16 @@ func transferRetainedReservations(reservations []*retainedByteReservation, conte
 		if sourceBytes[owner] > maxInt64-reservation.bytes {
 			return fmt.Errorf("retained reservation transfer size overflow")
 		}
+		if _, ok := sourceBefore[owner]; !ok {
+			sourceBefore[owner] = owner.BytesConsumed()
+		}
 		sourceBytes[owner] += reservation.bytes
+		transfers = append(transfers, transferObservation{
+			reservation: reservation,
+			source: owner,
+			bytes: reservation.bytes,
+			sourceBefore: sourceBefore[owner],
+		})
 	}
 	if err := context.transferBytesFromMany(sourceBytes); err != nil {
 		return fmt.Errorf("transfer retained reservations: %w", err)
@@ -319,6 +340,39 @@ func transferRetainedReservations(reservations []*retainedByteReservation, conte
 		if !reservation.released {
 			reservation.context = context
 		}
+	}
+	destinationAfter := context.BytesConsumed()
+	sourceAfter := make(map[*EvaluationContext]int64, len(sourceBefore))
+	for source := range sourceBefore {
+		sourceAfter[source] = source.BytesConsumed()
+	}
+	for i := range transfers {
+		transfers[i].sourceAfter = sourceAfter[transfers[i].source]
+	}
+	unlock()
+
+	// Emit per-token events only after releasing token locks. The aggregate
+	// context balances are repeated for tokens sharing an owner so a trace can
+	// reconcile each token's move with the atomic batch totals.
+	for _, transfer := range transfers {
+		notifyRetainedByteReservationRelease(retainedByteReservationReleaseObservation{
+			operation: "batch-transfer-out",
+			reservation: transfer.reservation,
+			context: transfer.source,
+			bytes: transfer.bytes,
+			before: transfer.sourceBefore,
+			after: transfer.sourceAfter,
+			callsite: "transferRetainedReservations",
+		})
+		notifyRetainedByteReservationRelease(retainedByteReservationReleaseObservation{
+			operation: "batch-transfer-in",
+			reservation: transfer.reservation,
+			context: context,
+			bytes: transfer.bytes,
+			before: destinationBefore,
+			after: destinationAfter,
+			callsite: "transferRetainedReservations",
+		})
 	}
 	return nil
 }
