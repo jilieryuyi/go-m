@@ -6,12 +6,11 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   4cdd88652..c8a90f778  main       -> origin/main
-Updating 4cdd88652..c8a90f778
+   7bcafa260..cf9366639  main       -> origin/main
+Updating 7bcafa260..cf9366639
 Fast-forward
- docs/DEVELOPMENT_PLAN.md   | 19 +++++++++++++++++++
- docs/DEVELOPMENT_STATUS.md | 13 +++++++++++++
- 2 files changed, 32 insertions(+)
+ docs/DEVELOPMENT_PLAN.md | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
 
 ===== exit 0 =====
 
@@ -25,35 +24,35 @@ ok  	github.com/jilieryuyi/go-m/automation	(cached)
 ?   	github.com/jilieryuyi/go-m/cmd/go-m-native-host	[no test files]
 ok  	github.com/jilieryuyi/go-m/lexer	(cached)
 ok  	github.com/jilieryuyi/go-m/parser	(cached)
---- FAIL: TestListBufferChargesOutputStorage (0.00s)
+--- FAIL: TestListBufferChargesOutputStorage (0.01s)
     stdlib_conversion_budget_test.go:32: bytes consumed = 0, want 24 (first backing allocation only)
 --- FAIL: TestListRangeAndSplitChargeOutputStorage (0.02s)
-    --- FAIL: TestListRangeAndSplitChargeOutputStorage/insert (0.00s)
+    --- FAIL: TestListRangeAndSplitChargeOutputStorage/insert (0.01s)
         stdlib_conversion_budget_test.go:85: error = <nil>, want byte budget error
-    --- FAIL: TestListRangeAndSplitChargeOutputStorage/remove (0.00s)
+    --- FAIL: TestListRangeAndSplitChargeOutputStorage/remove (0.01s)
         stdlib_conversion_budget_test.go:85: error = <nil>, want byte budget error
-    --- FAIL: TestListRangeAndSplitChargeOutputStorage/replace (0.00s)
+    --- FAIL: TestListRangeAndSplitChargeOutputStorage/replace (0.01s)
         stdlib_conversion_budget_test.go:85: error = <nil>, want byte budget error
 --- FAIL: TestTableToListChargesRetainedResultItems (0.01s)
     stdlib_conversion_budget_test.go:153: error = Table.ToList default combiner row 0: cannot convert row value at index 0 to text: M value type mismatch, want byte limit for retained result-list item
 --- FAIL: TestTableToListChargesEachRetainedResultItem (0.01s)
     stdlib_conversion_budget_test.go:177: error = Table.ToList default combiner row 0: cannot convert row value at index 0 to text: M value type mismatch, want byte limit while processing second result-list item
---- FAIL: TestTableToColumnsReservesExactMaterializedCapacity (0.01s)
+--- FAIL: TestTableToColumnsReservesExactMaterializedCapacity (0.02s)
     stdlib_conversion_budget_test.go:316: exact-budget conversion: Table.ToColumns schema snapshot: evaluation byte budget exceeded: limit 224, already consumed 128, requested 128
 --- FAIL: TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget (0.01s)
-    --- FAIL: TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget/FromRows (0.00s)
+    --- FAIL: TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget/FromRows (0.01s)
         stdlib_conversion_budget_test.go:364: bytes consumed = 528, want 532
-    --- FAIL: TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget/FromColumns (0.00s)
+    --- FAIL: TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget/FromColumns (0.01s)
         stdlib_conversion_budget_test.go:364: bytes consumed = 528, want 532
---- FAIL: TestTransformManyResumesInnerItemAfterResultBudgetFailure (0.00s)
+--- FAIL: TestTransformManyResumesInnerItemAfterResultBudgetFailure (0.01s)
     stdlib_higher_order_test.go:96: first TransformMany item = <invalid>, err=List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 1024, already consumed 384, requested 768; want 10
---- FAIL: TestTransformManyResumesOuterItemAfterCollectionBudgetFailure (0.00s)
+--- FAIL: TestTransformManyResumesOuterItemAfterCollectionBudgetFailure (0.01s)
     stdlib_higher_order_test.go:151: second TransformMany item = <invalid>, err=List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 2048, already consumed 1536, requested 768; want 21
---- FAIL: TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure (0.00s)
+--- FAIL: TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure (0.01s)
     stdlib_higher_order_test.go:186: first nested item = <invalid>, err=List.Transform source item 0: list item 0: List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 1024, already consumed 384, requested 768; want 10
---- FAIL: TestNestedTransformManyResumesAcrossBothAdapters (0.00s)
+--- FAIL: TestNestedTransformManyResumesAcrossBothAdapters (0.01s)
     stdlib_higher_order_test.go:278: first nested TransformMany item = <invalid>, err=List.TransformMany source item 0: list item 0: List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 1024, already consumed 384, requested 768; want 10
---- FAIL: TestListCombineResumesInnerIteratorAfterRowBudgetFailure (0.00s)
+--- FAIL: TestListCombineResumesInnerIteratorAfterRowBudgetFailure (0.01s)
     stdlib_list_combine_test.go:108: inner generator calls = 2; want 3 (two items and EOF)
 --- FAIL: TestListBufferResumesAfterOutputBudgetFailure (0.00s)
     stdlib_list_extra_test.go:368: source generated 1 items before budget failure, want 2 (including pending item)
@@ -80,7 +79,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestListLastNUsesCallerContextForDynamicLength (0.01s)
     stdlib_list_slice_test.go:103: low-budget LastN error = <nil>, want byte limit
 --- FAIL: TestLazyListAdaptersUseConsumerEvaluationContext (0.02s)
-    --- FAIL: TestLazyListAdaptersUseConsumerEvaluationContext/List.Transform(dynamic,_each___+_10) (0.00s)
+    --- FAIL: TestLazyListAdaptersUseConsumerEvaluationContext/List.Transform(dynamic,_each___+_10) (0.01s)
         stdlib_list_slice_test.go:145: consume lazy list: List generator cache slice allocation: evaluation byte budget exceeded: limit 512, already consumed 384, requested 384
 --- FAIL: TestDistinctSnapshotStateResumesLazyRecordAfterCancellation (0.00s)
     stdlib_list_snapshot_budget_test.go:150: first context consumed 0 bytes, want 117
@@ -138,7 +137,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
     stdlib_record_test.go:1189: Record.FromTable row 0: table retained resource cleanup failed: child cleanup remains pending
 --- FAIL: TestRecordTableRoundTripDeterministicGeneratedRecords (0.00s)
     stdlib_record_test.go:1224: sample 0 Record.FromTable: Record.FromTable row 1: table retained resource cleanup failed: child cleanup remains pending
---- FAIL: TestTableFromListDynamicSourceStopsAtRowBudgetWithoutPublishingTable (0.00s)
+--- FAIL: TestTableFromListDynamicSourceStopsAtRowBudgetWithoutPublishingTable (0.02s)
     stdlib_table_conversion_cancellation_test.go:17: bytes consumed = 1152, want 0 before table allocation
 --- FAIL: TestStandardLibraryDistinctCompositeEquationCriteriaIgnoresOtherColumns (0.00s)
     stdlib_table_distinct_test.go:268: parse "Table.Distinct(Table.FromColumns({\n\t\t{[meta = [label = \"alpha\"], items = {1, 2}}, [meta = [label = \"alpha\"], items = {1, 2}}, [meta = [label = \"alpha\"], items = {1, 3}]},\n\t\t{\"first\", \"duplicate\", \"different\"}\n\t}, {\"key\", \"label\"}), {\"key\"})": [expected ']' after record at 2:45 expected ']' after record at 2:89 expected ')' after arguments at 2:134 expected ')' after arguments at 2:134 unexpected token after expression: }("}") at 2:134]
@@ -146,11 +145,11 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
     stdlib_table_nested_join_metadata_test.go:527: right payload lineage = []runtime.ColumnLineage{runtime.ColumnLineage{OutputName:"rightPayload", SourceName:"matches", SourceOperation:"ExpandTableColumn", SourceInputIndex:0, SourcePath:[]string{"payload"}, SourceColumns:[]string(nil), Sources:[]runtime.ColumnLineageSource(nil), References:[]runtime.ColumnDependencyReference(nil)}, runtime.ColumnLineage{OutputName:"matches", SourceName:"matches", SourceOperation:"NestedJoin", SourceInputIndex:1, SourcePath:[]string(nil), SourceColumns:[]string{"other", "payload"}, Sources:[]runtime.ColumnLineageSource{runtime.ColumnLineageSource{InputIndex:1, ColumnName:"other", Operation:"NestedJoin", Path:[]string{"other"}}, runtime.ColumnLineageSource{InputIndex:1, ColumnName:"payload", Operation:"NestedJoin", Path:[]string{"payload"}}}, References:[]runtime.ColumnDependencyReference(nil)}}
 --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries (0.00s)
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/empty_left (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0xaeb6a859730), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x349716a82cb0), Optional:false}}; want required nullable number id and text key
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/empty_right (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0xaeb6a859b20), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x349716a830a0), Optional:false}}; want required nullable number id and text key
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/both_empty (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0xaeb6a580070), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x349716a83490), Optional:false}}; want required nullable number id and text key
 --- FAIL: TestTablePivotReleasesTemporaryWorkingSetAfterTransientFailureAndRetry (0.00s)
     stdlib_table_pivot_test.go:313: bytes after transient failure=384, want 0
 --- FAIL: TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging (0.00s)
@@ -181,10 +180,10 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
     stdlib_table_view_test.go:607: GetRows calls after retry=2, want exactly 1
 --- FAIL: TestNativeArgumentValidationDoesNotConsumeTypedLazyTable (0.00s)
     stdlib_value_type_test.go:294: typed lazy iterator Close: table row 0: table row 0 column "id": value does not conform to number: M value type mismatch
---- FAIL: TestEmbeddedDocumentParticipatesInValueAndRecordStandardLibrary (0.00s)
+--- FAIL: TestEmbeddedDocumentParticipatesInValueAndRecordStandardLibrary (0.01s)
     stdlib_value_type_test.go:1659: Value.As(Source, type [Answer = number, ...]) = <embedded-document>, want true
     stdlib_value_type_test.go:1653: Type.ForValue(Source) type = record{Answer: number, Label: text}, true
---- FAIL: TestEmbeddedDocumentWorksAsTypeDescriptorAndErrorRecord (0.00s)
+--- FAIL: TestEmbeddedDocumentWorksAsTypeDescriptorAndErrorRecord (0.01s)
     stdlib_value_type_test.go:1817: evaluate "Type.ForRecord(Source)": Type.ForRecord field "Answer": expected a type value or [Type, Optional] descriptor
 --- FAIL: TestValueMatchesNestedRecordTypesShareScratchBudget (0.00s)
     stdlib_value_type_test.go:2445: nested record scratch consumed 0 bytes, want outer reservation 96
@@ -218,7 +217,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
     table_combine_distinct_budget_transfer_test.go:35: first context bytes=468, want only retained Distinct bytes 164 (Combine working set must be released)
 --- FAIL: TestTableCombineEOFRetriesRetryableChildCloseBeforeTerminalizing (0.00s)
     table_combine_lifecycle_test.go:185: child Close calls=1, want failed attempt plus cleanup retry
---- FAIL: TestStandardLibraryTableCombineAcceptsExplicitTableType (0.00s)
+--- FAIL: TestStandardLibraryTableCombineAcceptsExplicitTableType (0.01s)
     table_combine_test.go:85: rows = {[name = "a", id = 1], [name = "b", id = 2]}, want {{"a", 1}, {"b", 2}}
 --- FAIL: TestTableCombinePermanentReadErrorClosesAndRetainsTerminalError (0.00s)
     table_combine_test.go:471: second Next = (ok=false, err=upstream cleanup failed), want retained terminal error
@@ -321,14 +320,14 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestLocalGroupCandidateKeyRefundFailureRetriesBeforeSourceAdvance (0.00s)
     table_group_candidate_key_refund_retry_test.go:62: failed candidate-key refund lost its reservation or retry checkpoint
 --- FAIL: TestLocalGroupCandidateKeyCloseRetriesAfterRefundFailure (0.00s)
-    table_group_candidate_key_refund_retry_test.go:132: failed key refund changed lifecycle: source Next/Close=0/1 token=0xaeb6a3455a0 key bytes=0
+    table_group_candidate_key_refund_retry_test.go:132: failed key refund changed lifecycle: source Next/Close=0/1 token=0x34971640ab20 key bytes=0
 --- FAIL: TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure (0.00s)
     table_group_filter_project_distinct_explicit_close_error_test.go:642: P10-2327 first Next: err=P10-2327 pipeline source read failure
         P10-2327 pipeline cleanup remains pending source Next=1 Close=2 root=*runtime.validatingTableIterator
     table_group_filter_project_distinct_explicit_close_error_test.go:644: P10-2327 root: terminal=P10-2327 pipeline source read failure close=<nil> pending=P10-2327 pipeline cleanup remains pending skip=true attemptedFromNext=true child=*runtime.filterThenProjectDistinctTableIterator
     table_group_filter_project_distinct_explicit_close_error_test.go:671: source calls immediately after Next failure: Next=1 Close=2, want 1/1; Next must make exactly one cleanup attempt (iterator=*runtime.validatingTableIterator)
---- FAIL: TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard (0.04s)
-    table_incremental_execution_file_store_test.go:567: replacement lock was removed by old owner: open C:\cygwin64\tmp\TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard1157096981\001\65024977644cccef8a683aef83dcab7c9624fe799e653ed1bb0e76b3d8726571.json.lock: The system cannot find the file specified.
+--- FAIL: TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard (0.10s)
+    table_incremental_execution_file_store_test.go:567: replacement lock was removed by old owner: open C:\cygwin64\tmp\TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard2121952331\001\65024977644cccef8a683aef83dcab7c9624fe799e653ed1bb0e76b3d8726571.json.lock: The system cannot find the file specified.
 --- FAIL: TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics (0.00s)
     --- FAIL: TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics/distinct (0.00s)
         table_iterator_test.go:1072: Next after cleanup retry = (ok=false, err=completed child close diagnostic
@@ -349,52 +348,66 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
         table_iterator_test.go:1173: Close retry=terminal operation failure, want nil because fused Distinct Close reports cleanup only
 panic: test timed out after 5m0s
 	running tests:
-		TestFileJoinOrderAccuracyStoreSerializesIndependentProcesses (1s)
+		TestJoinOrderFrontierCapacityRandomGraphRegret (4s)
+		TestJoinOrderFrontierCapacityRandomGraphRegret/seed_02 (2s)
 
-goroutine 16006 [running]:
+goroutine 16231 [running]:
 testing.(*M).startAlarm.func1()
 	C:/Program Files/Go/src/testing/testing.go:2802 +0x354
 created by time.goFunc
 	C:/Program Files/Go/src/time/sleep.go:215 +0x2d
 
 goroutine 1 [chan receive]:
-testing.(*T).Run(0xaeb6a136000, {0x7ff7c84d8441?, 0x44?}, 0x7ff7c85931f0)
+testing.(*T).Run(0x3497161be000, {0x7ff756a658cf?, 0x42?}, 0x7ff756bc4e90)
 	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
-testing.runTests.func1(0xaeb6a136000)
+testing.runTests.func1(0x3497161be000)
 	C:/Program Files/Go/src/testing/testing.go:2585 +0x3e
-testing.tRunner(0xaeb6a136000, 0xaeb6a075c58)
+testing.tRunner(0x3497161be000, 0x34971617bc58)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
-testing.runTests({0x7ff7c83a29eb, 0x1a}, {0x7ff7c83d1a48, 0x22}, 0xaeb6a12e000, {0x7ff7c9532600, 0x1a62, 0x1a62}, {0xc2c519c5c992c5a8, 0x45dfe022f1, ...})
+testing.runTests({0x7ff7569d29eb, 0x1a}, {0x7ff756a01a48, 0x22}, 0x3497161b6000, {0x7ff757b62600, 0x1a62, 0x1a62}, {0xc2c51a4f4507ec34, 0x45dae38e41, ...})
 	C:/Program Files/Go/src/testing/testing.go:2583 +0x4f0
-testing.(*M).Run(0xaeb6a126000)
+testing.(*M).Run(0x3497161ae000)
 	C:/Program Files/Go/src/testing/testing.go:2443 +0x6ac
 main.main()
 	_testmain.go:14266 +0x9b
 
-goroutine 15647 [syscall]:
-syscall.syscalln(0x0?, 0x0?, {0xaeb6a187a40?, 0x2?, 0x0?})
-	C:/Program Files/Go/src/runtime/syscall_windows.go:431 +0x4e
-syscall.SyscallN(0x25c0950e158?, {0xaeb6a187a40?, 0x31?, 0x3?})
-	C:/Program Files/Go/src/syscall/dll_windows.go:99 +0x1e
-syscall.WaitForSingleObject(0x63c, 0xffffffff)
-	C:/Program Files/Go/src/syscall/zsyscall_windows.go:1159 +0x6a
-os.(*Process).wait(0xaeb6a6ae500)
-	C:/Program Files/Go/src/os/exec_windows.go:28 +0x89
-os.(*Process).Wait(...)
-	C:/Program Files/Go/src/os/exec.go:346
-os/exec.(*Cmd).Wait(0xaeb69f4d040)
-	C:/Program Files/Go/src/os/exec/exec.go:930 +0x45
-github.com/jilieryuyi/go-m/runtime.TestFileJoinOrderAccuracyStoreSerializesIndependentProcesses(0xaeb6a136600)
-	D:/github/go-m/runtime/table_join_order_accuracy_store_test.go:2014 +0x7be
-testing.tRunner(0xaeb6a136600, 0x7ff7c85931f0)
+goroutine 16461 [chan receive]:
+testing.(*T).Run(0x3497166ea000, {0x349716c5e1a5?, 0x349716bddf00?}, 0x3497161a2120)
+	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
+github.com/jilieryuyi/go-m/runtime.TestJoinOrderFrontierCapacityRandomGraphRegret(0x3497166ea000)
+	D:/github/go-m/runtime/table_join_order_frontier_plan_regret_test.go:256 +0x265
+testing.tRunner(0x3497166ea000, 0x7ff756bc4e90)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
 created by testing.(*T).Run in goroutine 1
 	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
-FAIL	github.com/jilieryuyi/go-m/runtime	301.050s
+
+goroutine 15293 [runnable]:
+github.com/jilieryuyi/go-m/runtime.cloneJoinOrderStatsCapped(...)
+	D:/github/go-m/runtime/table_join_plan.go:891
+github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierPolicyAndBudget({_, _, _}, {_, _, _}, _, _, _, 0x0, ...)
+	D:/github/go-m/runtime/table_join_plan.go:5083 +0x9e45
+github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierPolicy(...)
+	D:/github/go-m/runtime/table_join_plan.go:4297
+github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithStageFrontierLimits({_, _, _}, {_, _, _}, _, _, _, 0x349716e7d3c0)
+	D:/github/go-m/runtime/table_join_plan.go:4270 +0xa8
+github.com/jilieryuyi/go-m/runtime.TestJoinOrderFrontierCapacityRandomGraphRegret.func1(0x3497161bec00)
+	D:/github/go-m/runtime/table_join_order_frontier_plan_regret_test.go:444 +0x26c6
+testing.tRunner(0x3497161bec00, 0x3497161a2120)
+	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
+created by testing.(*T).Run in goroutine 16461
+	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
+FAIL	github.com/jilieryuyi/go-m/runtime	300.323s
 ok  	github.com/jilieryuyi/go-m/semantic	(cached)
 ?   	github.com/jilieryuyi/go-m/token	[no test files]
 ok  	github.com/jilieryuyi/go-m/tools/genunicode	(cached)
 FAIL
-go: unlinkat D:\gotmp\go-build4254988821\b149\runtime.test.exe: Access is denied.
 
 ===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestFileJoinOrderAccuracyStoreSerializesIndependentProcesses$' -count=1 -v -timeout=60s =====
+=== RUN   TestFileJoinOrderAccuracyStoreSerializesIndependentProcesses
+--- PASS: TestFileJoinOrderAccuracyStoreSerializesIndependentProcesses (9.82s)
+PASS
+ok  	github.com/jilieryuyi/go-m/runtime	10.294s
+
+===== exit 0 =====
