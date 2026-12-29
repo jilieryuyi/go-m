@@ -2059,3 +2059,15 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - Whole-project estimate remains 43–53% (central 48%, low confidence); no new milestone.
 - **Next test command:** `go test ./runtime -run '^(TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner|TestDistinctTerminalComparerPanicReleasesLatestBudgetOwner|TestDistinctTransientComparerRetryTransfersFallbackBudget|TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure|TestJoinFilterProjectDistinctRetriesTransientComparerFailure|TestDistinctTransientComparerRetryPrecedesSourceCloseFailure|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff)$' -count=1 -v -timeout=120s`.
 - **Planned broader checks after focused pass:** run the fused Distinct budget/cleanup matrix, `go test ./runtime -count=1 -timeout=300s`, `go test ./... -count=1 -timeout=300s`, and `go vet ./...` separately, recording each complete output and exit status.
+
+## 2026-12-29 — latest user debug log: embedded-document lookup and incremental-plan timeout
+
+The sole root-level diagnostic file is `debug.log` (7,380 bytes). It records successful `git checkout .`, `git pull` ("Already up to date"), and user-run `go vet ./...` (exit 0). User-run `go test ./... -timeout=300s` failed: `TestEmbeddedDocumentValuesParticipateInFieldProjectionAndEquality` returned unknown binding for `Left.Answer`, and Runtime then hit its 300-second test timeout in `TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession`. The goroutine excerpt shows a worker in the GateValue section thunk and a second caller waiting in `acquireExecution`, but does not prove why the first thunk failed to return. The log omits local HEAD/status, so tested source revision is not independently established.
+
+No production/test edit is justified by this aggregate run. The development plan now tracks two isolated focused commands and the required source audits. The current main documentation-only triage commit is `7fdf3e70b2643dde1d48e046b8164fb7c818ec84` (parent `8a2e3d26d42444a086b77105887139bd83328684`). No local Go commands, gofmt, build, race, coverage, or benchmarks were run by this assistant; a shallow clone failed because github.com DNS is unavailable. User-provided `go vet` is the only passing verification in this checkpoint. Overall estimate remains 43–53% (central 48%, low confidence).
+
+Next, run separately:
+- `go test ./runtime -run '^TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession$' -count=1 -v -timeout=20s`
+- `go test ./runtime -run '^TestEmbeddedDocumentValuesParticipateInFieldProjectionAndEquality$' -count=1 -v -timeout=30s`
+
+Record each command's full output and exact exit code in a fresh root `debug-*.log`, together with `git rev-parse HEAD` and `git status --short --branch`. Do not combine the commands or infer a root cause from the existing timeout dump. Every response must distinguish planned from actually executed tests and provide the next test command after any source/test edit. CI ignored.
