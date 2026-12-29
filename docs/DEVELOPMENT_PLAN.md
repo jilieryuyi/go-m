@@ -21675,3 +21675,18 @@ P10-3888 one-shot reporting refinement:
   go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots|TestListBufferResumesAfterOutputBudgetFailure|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s
   ```
 - After collecting this focused output, trace the shared capacity helper and the generator's pending-item handoff separately. Only then implement a minimal fix and rerun the same focused command. Keep focused-first; no default module-wide test.
+
+
+## 2026-12-29 — latest debug.log review and List.Buffer capacity assertion correction
+
+- Remote `main` before this change: `5fecd9c7ec3b5c74c27dbb5d333ef3b00bc21b74`. The immediately preceding user upload commit `5fecd9c7ec3b5c74c27dbb5d333ef3b00bc21b74` has parent `90e9810a963947233ddb9f319859325401676fdb`; compare confirms it changes only root `debug.log`. Root inventory contains exactly `debug.log` (47,667 bytes); preserve it.
+- User log records `go vet ./...` PASS (exit 0). User `go test ./... -timeout=300s` FAILs with 128 top-level Runtime failure records and times out at 300.795s. At timeout the active test is `TestJoinOptimizerMixedEvidencePlanDeterministic/relations_09/star`, in Join-order state dominance/pruning. This is an aggregate-suite timeout location, not proof of a standalone optimizer hang. Other Runtime failures span list budget/retry behavior, Record/Table conversion and cleanup, Join metadata, and iterator lifecycle.
+- User also ran the four-case focused List.Buffer command. `TestListBufferChargesOutputStorage` fails with 0 vs 24 bytes; `TestListBufferHonorsAllocationBudget` fails with 0 vs 216 bytes; `TestListBufferResumesAfterOutputBudgetFailure` observes one generated item instead of two. The backing-growth test's exact-one-item, reject-logical-slot, replacement-array, and reject-third-slot subtests PASS; only `multiple_backing_growth_steps` fails its capacity assertion.
+- Static source review located `growBudgetedValueSlice` in `runtime/stdlib_list_set_index.go`. Its capacity helper doubles 0→1→2→4 and explicitly allocates that capacity. `listValueOwned` preserves the supplied slice. However, the test obtains `items` through `Value.List()`, whose public contract returns a defensive copy via `append([]Value{}, v.list...)`; that copy has capacity equal to its length. Therefore `cap(items)==3` does not measure the buffered list's backing capacity and is a test-observation defect, not evidence that List.Buffer allocated capacity 3. Corrected the test to inspect the package-private owned slice capacity (`cap(got.list)`) while retaining the public accessor for value/length checks.
+- The evaluator-path accounting mismatch and generated-item retry mismatch remain open and are not explained by the capacity-test correction. Do not conflate them or change production code without a focused root-cause trace.
+- No assistant-executed Go tests, race tests, vet, build, gofmt, coverage or benchmarks were run: this environment still has no local checkout, and the previous shallow clone failed on DNS resolution for `github.com`. All pass/fail outcomes above are user-log evidence.
+- Historical delayed-buffer Next/Close race and file-lock in-place ownership regression remain outstanding; this log does not re-run them. Focused-first testing remains mandatory; no default `go test ./...`.
+- **Next focused test command (planned, not executed after this test assertion correction):**
+  ```bash
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots|TestListBufferResumesAfterOutputBudgetFailure|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s
+  ```

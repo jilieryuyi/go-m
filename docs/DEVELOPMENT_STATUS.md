@@ -2298,3 +2298,14 @@ Then repeat the single test without `-race` and separately run the lock ownershi
   go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots|TestListBufferResumesAfterOutputBudgetFailure|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s
   ```
 - Continue focused-first; keep delayed-buffer Next/Close race and lock ownership regression outstanding pending fresh focused evidence.
+
+
+## 2026-12-29 — latest diagnostic review
+
+- Latest root `debug.log` (47,667 bytes) reports user-run `go vet ./...` PASS; `go test ./... -timeout=300s` FAIL with 128 top-level Runtime failures and a 300.795s timeout in the Join optimizer mixed-evidence determinism test.
+- The focused List.Buffer run has two accounting failures (0 vs 24 and 0 vs 216), one generated-item retry failure (1 vs 2), and one misleading capacity assertion. Source inspection proves `Value.List()` returns a defensive copy with capacity equal to length; the capacity test was corrected to inspect `got.list` directly. Other two List.Buffer defects remain open.
+- No assistant-executed Go validation and no production-code change this round. Preserve `debug.log`; delayed-buffer race and file-lock ownership defects remain open pending fresh focused runs.
+- Next planned validation (not yet executed):
+  ```bash
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots|TestListBufferResumesAfterOutputBudgetFailure|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s
+  ```

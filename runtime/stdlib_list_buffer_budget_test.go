@@ -79,7 +79,7 @@ func TestListBufferBudgetsBackingGrowthAndLogicalSlots(t *testing.T) {
 		if !ok || len(items) != 3 || items[0].String() != "7" || items[1].String() != "8" || items[2].String() != "9" {
 			t.Fatalf("buffered list = %v, want [7, 8, 9]", got)
 		}
-		if gotCapacity := cap(items); gotCapacity != 4 {
+		if gotCapacity := cap(got.list); gotCapacity != 4 {
 			t.Fatalf("buffered list capacity = %d, want geometric capacity 4", gotCapacity)
 		}
 		// Growth allocates capacities 1 + 2 + 4 while each of the three
