@@ -2031,3 +2031,16 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - No source change is justified from the current upload. Next: confirm local HEAD/status, run the focused join-order batch, and capture stdout/stderr plus exit status in a fresh `debug-*.log`.
 - No tests, gofmt, vet, race, coverage, benchmarks, or CI were run in this assistant environment. Overall project estimate remains 43–53% (central 48%, low confidence).
 
+
+
+## 2026-12-29 — Distinct terminal comparer contract and retained-budget accounting
+
+- Read root `debug.log` (37,387 bytes), uploaded in log-only commit `43a51662442e8bb7aa0eb9e01d8cf0721fdd2245`; test source HEAD in the log was `0f8edc6b768ba5a9bd411a462328d1d0ee7bd3c0`. Local status showed only user-modified `debug.log`; preserved.
+- Focused Join → Filter → Project → Distinct batch: 9 top-level tests passed, 2 failed. The four subcases in `TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner` exposed a fixture/contract mismatch: returned comparer errors are retryable; recovered panics are terminal. Updated P10-984 and P10-985 fixtures to panic and assert the panic text while preserving independent Close-error assertions.
+- `TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure` expected zero bytes after Close but the run retained 768 bytes. This equals the permanent callback argument charges for two predicate calls and one comparer call. The Join/Distinct retained reservation tokens were released; the old zero-balance assertion misclassified permanent callback charges as an iterator leak. Updated the test to expect `distinctCallbackBytes(predicateCalls, comparerCalls)` after both Close calls.
+- Test-only commits: `f2d2bba484385968cff5a845b9baeb36e6cb6dea`, `54b24fc6e9c4246b409e40bac82f9534ecc58f5b`, `f07873eaa45153626fcf9db3790747fac5d75e36`. No production code changed.
+- The uploaded bare `go vet` exited 1 with `no Go files in D:\\github\\go-m`; it did not vet module packages. Use `go vet ./...`.
+- No local Go commands, gofmt, race, coverage, benchmarks, or CI were run by the assistant. Corrected tests remain unverified; the 9/11 result is pre-correction evidence only.
+- Overall progress remains 43–53% (central 48%, low confidence); no capability milestone. Current workstream acceptance remains pending exact-HEAD test validation.
+- **Next test command:** `go test ./runtime -run '^(TestDistinctTerminalComparerPanicReleasesLatestBudgetOwner|TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner|TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure|TestJoinFilterProjectDistinctRetriesTransientComparerFailure|TestDistinctTransientComparerRetryTransfersFallbackBudget)$' -count=1 -v -timeout=120s`.
+- **Planned broader checks:** `go test ./runtime -count=1 -timeout=300s`, `go test ./... -count=1 -timeout=300s`, and `go vet ./...`; run separately and record each exit status. CI ignored.
