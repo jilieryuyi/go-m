@@ -582,7 +582,11 @@ func recordFromTable(args []Value, context *EvaluationContext) (result Value, re
 	if context == nil {
 		context = NewEvaluationContext()
 	}
+	materialized := table.iteratorFactory == nil &&
+		table.distinctSource == nil && table.filterSource == nil &&
+		table.projectionSource == nil && table.renameSource == nil && table.windowSource == nil
 	var conversionTable *Table
+	var err error
 	if materialized {
 		// A materialized Table has already validated and normalized every row
 		// at construction. Reuse its slice iterator instead of wrapping it in a
@@ -631,9 +635,6 @@ func recordFromTable(args []Value, context *EvaluationContext) (result Value, re
 			context.releaseBytes(reservedBytes)
 		}
 	}()
-	materialized := table.iteratorFactory == nil &&
-		table.distinctSource == nil && table.filterSource == nil &&
-		table.projectionSource == nil && table.renameSource == nil && table.windowSource == nil
 	fields := make([]RecordField, 0)
 	seen := make(map[string]struct{})
 	if materialized && len(table.rows) > 0 {

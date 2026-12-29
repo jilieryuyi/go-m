@@ -520,3 +520,26 @@ go vet ./...
   ```
 
 - **Next work:** verify the materialized fast path, then isolate the remaining lazy Record.FromTable budget mismatch and broaden Record API tests. Keep focused-first testing.
+
+
+## Continuation checkpoint — 2026-12-30 (Record.FromTable compile regression)
+
+- [x] Rechecked remote `main`: starting HEAD `d69038adfbeba657d6a69c0a432585133823fb5c`; latest user log upload is commit `d69038adfbeba657d6a69c0a432585133823fb5c` (`debug test`), whose only changed file is root `debug.log`. Exactly one root `debug*.log` exists (2,274 bytes; blob `1acf7d536c954a2c42c023b4149b9bc079dfd148`). The preceding development commit is `6292eb40ca697093685f34c33f20ad52449448e5`.
+- [x] Read the complete log. User-run `go vet ./...` failed (exit 1): `runtime/stdlib_record.go:586:5: undefined: materialized`. User-run `go test ./... -timeout=300s` failed at build time (exit 1) with undefined `materialized` and `err` at lines 586, 595, 614, and 615. The four-test focused Record.FromTable command also failed at build time with the same diagnostics; none of its tests executed. The log's `git checkout .` reported zero paths updated and does not establish worktree cleanliness. The user pull was fast-forward from `789518b2f` to `6292eb40c`.
+- [x] Root cause: the previous patch moved the materialized-table branch ahead of the `materialized` declaration, and assigned to `err` without declaring it in the function scope. This is a compile-time regression in the prior Record.FromTable optimization, not a failing behavioral assertion.
+- [x] Corrected declaration order by computing the materialized predicate before selecting the conversion table and declaring the function-scope `err` used by lazy-table construction. Removed the later duplicate predicate declaration. No behavior or budget assertions were weakened.
+- [ ] Assistant did not execute Go tests, vet, gofmt, race, coverage, fuzz, or benchmarks. The available container has Go 1.23.2 while the module requires Go 1.26; no compatible local Go toolchain or checkout is available. The source correction remains unverified until the user's focused command runs.
+- **Performance/coverage:** no benchmark, coverage, or performance claim. The previous materialized-table optimization remains behaviorally unverified because the build never reached tests.
+- **Next focused test (planned, not executed):**
+
+  ```bash
+  go test ./runtime -run '^(TestRecordFromMaterializedTableReservesExactFieldCapacity|TestRecordFromTableAcceptsExplicitNullValueInOptionalSchema|TestRecordFromTableReleasesUnpublishedReservationsOnDuplicateName|TestRecordFromTableReleasesUnpublishedReservationsOnMalformedRow)$' -count=1 -v -timeout=60s
+  ```
+
+- **Next static check (planned, not executed):**
+
+  ```bash
+  go vet ./...
+  ```
+
+- **Next work:** if the focused group passes, isolate `TestRecordFromTableChargesRetainedFieldBeforeAppend` as a separate lazy-source budget case. Do not broaden to the full suite until the compile fix and focused conversion behavior are verified.
