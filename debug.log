@@ -6,29 +6,19 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   6942b230c..d8d76abee  main       -> origin/main
-Updating 6942b230c..d8d76abee
+   f848d4eb8..b4ca3150b  main       -> origin/main
+Updating f848d4eb8..b4ca3150b
 Fast-forward
- docs/DEVELOPMENT_PLAN.md   | 19 +++++++++++++++++++
- docs/DEVELOPMENT_STATUS.md |  7 +++++++
- 2 files changed, 26 insertions(+)
-
-===== exit 0 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c git rev-parse HEAD =====
-d8d76abeeee4f79ccdd4ad37570bfad32cf0f908
-
-===== exit 0 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c git status --short --branch =====
-## main...origin/main
- M debug.log
+ docs/DEVELOPMENT_PLAN.md                 | 24 ++++++++++++++++++++++++
+ docs/DEVELOPMENT_STATUS.md               |  4 ++++
+ runtime/stdlib_conversion_budget_test.go |  2 +-
+ 3 files changed, 29 insertions(+), 1 deletion(-)
 
 ===== exit 0 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
 
-===== exit 0 =====
+===== exit 1 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go test ./... -timeout=300s =====
 ok  	github.com/jilieryuyi/go-m/ast	(cached)
@@ -38,78 +28,72 @@ ok  	github.com/jilieryuyi/go-m/lexer	(cached)
 ok  	github.com/jilieryuyi/go-m/parser	(cached)
 panic: test timed out after 5m0s
 	running tests:
-		TestFileFencedEffectStoreIndependentInstancesReloadBeforeMutation (1s)
+		TestRecoverFileWALRotationV1RejectsCommittedIntentWithSourceManifest (1s)
 
-goroutine 7237 [running]:
+goroutine 7619 [running]:
 testing.(*M).startAlarm.func1()
 	C:/Program Files/Go/src/testing/testing.go:2802 +0x354
 created by time.goFunc
 	C:/Program Files/Go/src/time/sleep.go:215 +0x2d
 
 goroutine 1 [chan receive]:
-testing.(*T).Run(0x340af68c4000, {0x7ff679ed8736?, 0x30?}, 0x7ff679f61d00)
+testing.(*T).Run(0x38ae0c0b6000, {0x7ff7a84a0f33?, 0x46?}, 0x7ff7a85174b8)
 	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
-testing.runTests.func1(0x340af68c4000)
+testing.runTests.func1(0x38ae0c0b6000)
 	C:/Program Files/Go/src/testing/testing.go:2585 +0x3e
-testing.tRunner(0x340af68c4000, 0x340af690fc58)
+testing.tRunner(0x38ae0c0b6000, 0x38ae0c033c58)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
-testing.runTests({0x7ff679d719a5, 0x1a}, {0x7ff679da0a02, 0x22}, 0x340af6894018, {0x7ff67af01600, 0x1a61, 0x1a61}, {0xc2c4f7610009ccfc, 0x45db50b0ed, ...})
+testing.runTests({0x7ff7a83219a5, 0x1a}, {0x7ff7a8350a02, 0x22}, 0x38ae0c0ae000, {0x7ff7a94b1600, 0x1a61, 0x1a61}, {0xc2c4f89da16c764c, 0x45e67d09c1, ...})
 	C:/Program Files/Go/src/testing/testing.go:2583 +0x4f0
-testing.(*M).Run(0x340af6890140)
+testing.(*M).Run(0x38ae0c0a6000)
 	C:/Program Files/Go/src/testing/testing.go:2443 +0x6ac
 main.main()
 	_testmain.go:14264 +0x9b
 
-goroutine 3712 [chan receive, 4 minutes]:
-github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation.func4(0xa?)
-	D:/github/go-m/runtime/lazy_container_graph_test.go:58 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation in goroutine 3702
-	D:/github/go-m/runtime/lazy_container_graph_test.go:57 +0x468
-
-goroutine 3787 [chan receive, 4 minutes]:
+goroutine 3868 [chan receive, 4 minutes]:
 github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation.func5(0x0?)
 	D:/github/go-m/runtime/lazy_record_concurrency_test.go:53 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation in goroutine 3779
+created by github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation in goroutine 3836
 	D:/github/go-m/runtime/lazy_record_concurrency_test.go:52 +0x3ba
 
-goroutine 3831 [chan receive, 4 minutes]:
-github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation.func5(0x340af687a550?)
+goroutine 3902 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation.func5(0x38ae0c02a960?)
 	D:/github/go-m/runtime/lazy_record_concurrency_test.go:159 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation in goroutine 3767
+created by github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation in goroutine 3870
 	D:/github/go-m/runtime/lazy_record_concurrency_test.go:158 +0x3de
 
-goroutine 7585 [syscall]:
-syscall.syscalln(0x0?, 0x0?, {0x340af6dcdac8?, 0x340af6dcdb08?, 0x0?})
+goroutine 3798 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation.func4(0x0?)
+	D:/github/go-m/runtime/lazy_container_graph_test.go:58 +0x25
+created by github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation in goroutine 2878
+	D:/github/go-m/runtime/lazy_container_graph_test.go:57 +0x468
+
+goroutine 7473 [syscall]:
+syscall.syscalln(0x0?, 0x0?, {0x38ae0d196a78?, 0xf0?, 0x0?})
 	C:/Program Files/Go/src/runtime/syscall_windows.go:431 +0x4e
-syscall.SyscallN(0x7ff679cadf80?, {0x340af6dcdac8?, 0x340af6dcdb50?, 0x10080?})
+syscall.SyscallN(0x7ff7a679419e?, {0x38ae0d196a78?, 0x77?, 0x38ae0bffb3b0?})
 	C:/Program Files/Go/src/syscall/dll_windows.go:99 +0x1e
-internal/syscall/windows.NtSetInformationFile(0xbc8, 0x10080?, 0x340af6f20250?, 0x4, 0x40)
-	C:/Program Files/Go/src/internal/syscall/windows/zsyscall_windows.go:581 +0xb5
-internal/syscall/windows.Deleteat(0x340af685b500?, {0x340af6f20250?, 0x3?}, 0x1)
-	C:/Program Files/Go/src/internal/syscall/windows/at_windows.go:293 +0x216
-os.removedirat(...)
-	C:/Program Files/Go/src/os/root_windows.go:357
-os.removeAllFrom(0x52c, {0x340af6f20250, 0x4a})
-	C:/Program Files/Go/src/os/removeall_at.go:156 +0x659
-os.removeAll({0x340af6f20240, 0x5a})
-	C:/Program Files/Go/src/os/removeall_at.go:56 +0x246
-os.RemoveAll(...)
-	C:/Program Files/Go/src/os/path.go:74
-testing.removeAll({0x340af6f20240, 0x5a})
-	C:/Program Files/Go/src/testing/testing.go:1503 +0x8b
-testing.(*common).makeTempDir.func1()
-	C:/Program Files/Go/src/testing/testing.go:1463 +0x2a
-testing.(*common).Cleanup.func1()
-	C:/Program Files/Go/src/testing/testing.go:1317 +0x109
-testing.(*common).runCleanup(0x340af6a7c200, 0x340af6dcdf48?)
-	C:/Program Files/Go/src/testing/testing.go:1667 +0xea
-testing.tRunner.func2()
-	C:/Program Files/Go/src/testing/testing.go:2030 +0x25
-testing.tRunner(0x340af6a7c200, 0x7ff679f61d00)
-	C:/Program Files/Go/src/testing/testing.go:2042 +0xed
+internal/syscall/windows.MoveFileEx(0x38ae0d360000?, 0x77?, 0x1)
+	C:/Program Files/Go/src/internal/syscall/windows/zsyscall_windows.go:455 +0x85
+internal/syscall/windows.Rename({0x38ae0c61c000?, 0x0?}, {0x38ae0d360000, 0x77})
+	C:/Program Files/Go/src/internal/syscall/windows/syscall_windows.go:366 +0x86
+os.rename({0x38ae0c61c000, 0x81}, {0x38ae0d360000, 0x77})
+	C:/Program Files/Go/src/os/file_windows.go:260 +0x85
+os.Rename({0x38ae0c61c000?, 0x38ae0c294f50?}, {0x38ae0d360000?, 0x38ae0c295030?})
+	C:/Program Files/Go/src/os/file.go:438 +0x1d
+github.com/jilieryuyi/go-m/runtime.saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1({_, _}, {_, _}, {0x1, {0x7ff7a830b359, 0x14}, {0x7ff7a82faeff, 0xe}, 0x1, ...}, ...)
+	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_rotation_intent_v1.go:316 +0x1f3d
+github.com/jilieryuyi/go-m/runtime.SaveFileResourceRecoveryTaskConsumerWALRotationIntentV1({_, _}, {_, _}, {0x1, {0x7ff7a830b359, 0x14}, {0x7ff7a82faeff, 0xe}, 0x1, ...})
+	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_rotation_intent_v1.go:191 +0x10c
+github.com/jilieryuyi/go-m/runtime.prepareInterruptedWALRotationV1(_, {_, _}, _)
+	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_rotation_recovery_v1_test.go:57 +0x9d0
+github.com/jilieryuyi/go-m/runtime.TestRecoverFileWALRotationV1RejectsCommittedIntentWithSourceManifest(0x38ae0c0b6200)
+	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_rotation_recovery_v1_test.go:708 +0x67
+testing.tRunner(0x38ae0c0b6200, 0x7ff7a85174b8)
+	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
 created by testing.(*T).Run in goroutine 1
 	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
-FAIL	github.com/jilieryuyi/go-m/runtime	300.286s
+FAIL	github.com/jilieryuyi/go-m/runtime	301.023s
 ok  	github.com/jilieryuyi/go-m/semantic	(cached)
 ?   	github.com/jilieryuyi/go-m/token	[no test files]
 ok  	github.com/jilieryuyi/go-m/tools/genunicode	(cached)
@@ -117,174 +101,36 @@ FAIL
 
 ===== exit 1 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestJoinOrderStatisticsPerturbationRegret$' -count=1 -v -timeout=60s =====
-=== RUN   TestJoinOrderStatisticsPerturbationRegret
-=== RUN   TestJoinOrderStatisticsPerturbationRegret/accurate
-    table_join_order_statistics_perturbation_test.go:115: profile=accurate capacity=0 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=accurate capacity=1 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=accurate capacity=2 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=accurate capacity=4 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=accurate capacity=8 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=accurate capacity=16 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=accurate capacity=32 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=accurate capacity=64 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=accurate capacity=128 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-=== RUN   TestJoinOrderStatisticsPerturbationRegret/ndv_underestimated_2x
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_2x capacity=0 oracle_orders=40320 oracle_work=79150473 work=79150473 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 0 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_2x capacity=1 oracle_orders=40320 oracle_work=79150473 work=79150473 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 0 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_2x capacity=2 oracle_orders=40320 oracle_work=79150473 work=79150473 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 0 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_2x capacity=4 oracle_orders=40320 oracle_work=79150473 work=79150473 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 0 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_2x capacity=8 oracle_orders=40320 oracle_work=79150473 work=79150473 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 0 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_2x capacity=16 oracle_orders=40320 oracle_work=79150473 work=79150473 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 0 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_2x capacity=32 oracle_orders=40320 oracle_work=79150473 work=79150473 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 0 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_2x capacity=64 oracle_orders=40320 oracle_work=79150473 work=79150473 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 0 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_2x capacity=128 oracle_orders=40320 oracle_work=79150473 work=79150473 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 0 3 5 6 7]
-=== RUN   TestJoinOrderStatisticsPerturbationRegret/ndv_underestimated_4x
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_4x capacity=0 oracle_orders=40320 oracle_work=586859815 work=586859815 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 0 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_4x capacity=1 oracle_orders=40320 oracle_work=586859815 work=586859815 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 0 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_4x capacity=2 oracle_orders=40320 oracle_work=586859815 work=586859815 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 0 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_4x capacity=4 oracle_orders=40320 oracle_work=586859815 work=586859815 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 0 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_4x capacity=8 oracle_orders=40320 oracle_work=586859815 work=586859815 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 0 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_4x capacity=16 oracle_orders=40320 oracle_work=586859815 work=586859815 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 0 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_4x capacity=32 oracle_orders=40320 oracle_work=586859815 work=586859815 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 0 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_4x capacity=64 oracle_orders=40320 oracle_work=586859815 work=586859815 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 0 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_4x capacity=128 oracle_orders=40320 oracle_work=586859815 work=586859815 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 0 3 5 6 7]
-=== RUN   TestJoinOrderStatisticsPerturbationRegret/ndv_overestimated_2x
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_2x capacity=0 oracle_orders=40320 oracle_work=10506464 work=10506464 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_2x capacity=1 oracle_orders=40320 oracle_work=10506464 work=10506464 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_2x capacity=2 oracle_orders=40320 oracle_work=10506464 work=10506464 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_2x capacity=4 oracle_orders=40320 oracle_work=10506464 work=10506464 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_2x capacity=8 oracle_orders=40320 oracle_work=10506464 work=10506464 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_2x capacity=16 oracle_orders=40320 oracle_work=10506464 work=10506464 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_2x capacity=32 oracle_orders=40320 oracle_work=10506464 work=10506464 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_2x capacity=64 oracle_orders=40320 oracle_work=10506464 work=10506464 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_2x capacity=128 oracle_orders=40320 oracle_work=10506464 work=10506464 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-=== RUN   TestJoinOrderStatisticsPerturbationRegret/ndv_overestimated_4x
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_4x capacity=0 oracle_orders=40320 oracle_work=5646820 work=5646820 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_4x capacity=1 oracle_orders=40320 oracle_work=5646820 work=5646820 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_4x capacity=2 oracle_orders=40320 oracle_work=5646820 work=5646820 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_4x capacity=4 oracle_orders=40320 oracle_work=5646820 work=5646820 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_4x capacity=8 oracle_orders=40320 oracle_work=5646820 work=5646820 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_4x capacity=16 oracle_orders=40320 oracle_work=5646820 work=5646820 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_4x capacity=32 oracle_orders=40320 oracle_work=5646820 work=5646820 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_4x capacity=64 oracle_orders=40320 oracle_work=5646820 work=5646820 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_4x capacity=128 oracle_orders=40320 oracle_work=5646820 work=5646820 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-=== RUN   TestJoinOrderStatisticsPerturbationRegret/ndv_underestimated_8x
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_8x capacity=0 oracle_orders=40320 oracle_work=15873231214 work=15873231214 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 5 0 3 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_8x capacity=1 oracle_orders=40320 oracle_work=15873231214 work=15873231214 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 5 0 3 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_8x capacity=2 oracle_orders=40320 oracle_work=15873231214 work=15873231214 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 5 0 3 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_8x capacity=4 oracle_orders=40320 oracle_work=15873231214 work=15873231214 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 5 0 3 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_8x capacity=8 oracle_orders=40320 oracle_work=15873231214 work=15873231214 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 5 0 3 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_8x capacity=16 oracle_orders=40320 oracle_work=15873231214 work=15873231214 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 5 0 3 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_8x capacity=32 oracle_orders=40320 oracle_work=15873231214 work=15873231214 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 5 0 3 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_8x capacity=64 oracle_orders=40320 oracle_work=15873231214 work=15873231214 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 5 0 3 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_underestimated_8x capacity=128 oracle_orders=40320 oracle_work=15873231214 work=15873231214 regret=0 heuristic=true peak=0 limited=0 order=[1 4 2 5 0 3 6 7]
-=== RUN   TestJoinOrderStatisticsPerturbationRegret/ndv_overestimated_8x
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_8x capacity=0 oracle_orders=40320 oracle_work=3529411 work=3529411 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_8x capacity=1 oracle_orders=40320 oracle_work=3529411 work=3529411 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_8x capacity=2 oracle_orders=40320 oracle_work=3529411 work=3529411 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_8x capacity=4 oracle_orders=40320 oracle_work=3529411 work=3529411 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_8x capacity=8 oracle_orders=40320 oracle_work=3529411 work=3529411 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_8x capacity=16 oracle_orders=40320 oracle_work=3529411 work=3529411 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_8x capacity=32 oracle_orders=40320 oracle_work=3529411 work=3529411 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_8x capacity=64 oracle_orders=40320 oracle_work=3529411 work=3529411 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=ndv_overestimated_8x capacity=128 oracle_orders=40320 oracle_work=3529411 work=3529411 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-=== RUN   TestJoinOrderStatisticsPerturbationRegret/skew_underestimated_2x
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_2x capacity=0 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_2x capacity=1 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_2x capacity=2 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_2x capacity=4 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_2x capacity=8 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_2x capacity=16 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_2x capacity=32 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_2x capacity=64 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_2x capacity=128 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-=== RUN   TestJoinOrderStatisticsPerturbationRegret/skew_underestimated_4x
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_4x capacity=0 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_4x capacity=1 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_4x capacity=2 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_4x capacity=4 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_4x capacity=8 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_4x capacity=16 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_4x capacity=32 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_4x capacity=64 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_4x capacity=128 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-=== RUN   TestJoinOrderStatisticsPerturbationRegret/skew_overestimated_2x
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_2x capacity=0 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_2x capacity=1 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_2x capacity=2 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_2x capacity=4 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_2x capacity=8 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_2x capacity=16 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_2x capacity=32 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_2x capacity=64 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_2x capacity=128 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-=== RUN   TestJoinOrderStatisticsPerturbationRegret/skew_overestimated_4x
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_4x capacity=0 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_4x capacity=1 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_4x capacity=2 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_4x capacity=4 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_4x capacity=8 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_4x capacity=16 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_4x capacity=32 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_4x capacity=64 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_4x capacity=128 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-=== RUN   TestJoinOrderStatisticsPerturbationRegret/skew_underestimated_8x
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_8x capacity=0 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_8x capacity=1 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_8x capacity=2 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_8x capacity=4 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_8x capacity=8 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_8x capacity=16 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_8x capacity=32 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_8x capacity=64 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_underestimated_8x capacity=128 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-=== RUN   TestJoinOrderStatisticsPerturbationRegret/skew_overestimated_8x
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_8x capacity=0 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_8x capacity=1 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_8x capacity=2 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_8x capacity=4 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_8x capacity=8 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_8x capacity=16 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_8x capacity=32 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_8x capacity=64 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=skew_overestimated_8x capacity=128 oracle_orders=40320 oracle_work=24732260 work=24732260 regret=0 heuristic=true peak=0 limited=0 order=[2 3 0 1 4 5 6 7]
-=== RUN   TestJoinOrderStatisticsPerturbationRegret/conflicting_errors
-    table_join_order_statistics_perturbation_test.go:115: profile=conflicting_errors capacity=0 oracle_orders=40320 oracle_work=5646820 work=5646820 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=conflicting_errors capacity=1 oracle_orders=40320 oracle_work=5646820 work=5646820 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=conflicting_errors capacity=2 oracle_orders=40320 oracle_work=5646820 work=5646820 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=conflicting_errors capacity=4 oracle_orders=40320 oracle_work=5646820 work=5646820 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=conflicting_errors capacity=8 oracle_orders=40320 oracle_work=5646820 work=5646820 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=conflicting_errors capacity=16 oracle_orders=40320 oracle_work=5646820 work=5646820 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=conflicting_errors capacity=32 oracle_orders=40320 oracle_work=5646820 work=5646820 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=conflicting_errors capacity=64 oracle_orders=40320 oracle_work=5646820 work=5646820 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
-    table_join_order_statistics_perturbation_test.go:115: profile=conflicting_errors capacity=128 oracle_orders=40320 oracle_work=5646820 work=5646820 regret=0 heuristic=true peak=0 limited=0 order=[1 4 0 2 3 5 6 7]
---- PASS: TestJoinOrderStatisticsPerturbationRegret (19.20s)
-    --- PASS: TestJoinOrderStatisticsPerturbationRegret/accurate (0.98s)
-    --- PASS: TestJoinOrderStatisticsPerturbationRegret/ndv_underestimated_2x (1.27s)
-    --- PASS: TestJoinOrderStatisticsPerturbationRegret/ndv_underestimated_4x (1.73s)
-    --- PASS: TestJoinOrderStatisticsPerturbationRegret/ndv_overestimated_2x (1.60s)
-    --- PASS: TestJoinOrderStatisticsPerturbationRegret/ndv_overestimated_4x (1.24s)
-    --- PASS: TestJoinOrderStatisticsPerturbationRegret/ndv_underestimated_8x (2.79s)
-    --- PASS: TestJoinOrderStatisticsPerturbationRegret/ndv_overestimated_8x (0.81s)
-    --- PASS: TestJoinOrderStatisticsPerturbationRegret/skew_underestimated_2x (0.87s)
-    --- PASS: TestJoinOrderStatisticsPerturbationRegret/skew_underestimated_4x (0.83s)
-    --- PASS: TestJoinOrderStatisticsPerturbationRegret/skew_overestimated_2x (1.11s)
-    --- PASS: TestJoinOrderStatisticsPerturbationRegret/skew_overestimated_4x (1.63s)
-    --- PASS: TestJoinOrderStatisticsPerturbationRegret/skew_underestimated_8x (2.22s)
-    --- PASS: TestJoinOrderStatisticsPerturbationRegret/skew_overestimated_8x (1.28s)
-    --- PASS: TestJoinOrderStatisticsPerturbationRegret/conflicting_errors (0.84s)
-PASS
-ok  	github.com/jilieryuyi/go-m/runtime	20.266s
-
-===== exit 0 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=30s =====
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots)$' -count=1 -v -timeout=60s =====
 === RUN   TestListBufferChargesOutputStorage
     stdlib_conversion_budget_test.go:32: bytes consumed = 0, want 24 (first backing allocation only)
 --- FAIL: TestListBufferChargesOutputStorage (0.01s)
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/exact_one_item
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/reject_logical_slot_after_backing_allocation
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/replacement_backing_array
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/reject_logical_slot_after_third_backing_allocation
+=== RUN   TestListBufferBudgetsBackingGrowthAndLogicalSlots/multiple_backing_growth_steps
+    stdlib_list_buffer_budget_test.go:83: buffered list capacity = 3, want geometric capacity 4
+--- FAIL: TestListBufferBudgetsBackingGrowthAndLogicalSlots (0.00s)
+    --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/exact_one_item (0.00s)
+    --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/reject_logical_slot_after_backing_allocation (0.00s)
+    --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/replacement_backing_array (0.00s)
+    --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/reject_logical_slot_after_third_backing_allocation (0.00s)
+    --- FAIL: TestListBufferBudgetsBackingGrowthAndLogicalSlots/multiple_backing_growth_steps (0.00s)
 FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	1.820s
+FAIL	github.com/jilieryuyi/go-m/runtime	0.959s
 FAIL
 
 ===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c git rev-parse HEAD =====
+b4ca3150bc9f6d1702defb84984d6da9c2fe792d
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c git status --short --branch =====
+## main...origin/main
+ M debug.log
+
+===== exit 0 =====
