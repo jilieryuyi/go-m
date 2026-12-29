@@ -2517,3 +2517,10 @@ The latest uploaded root `debug.log` (blob `96df42ae8265a5353b57c70c87108bfbc666
 No new test or static-check result is available from this upload. Earlier List.Buffer focused tests and `go vet ./...` passed in the previous recorded invocation, but they are not reruns against this latest pulled source. Current remote main is log-upload commit `c05ef4e9f5c238c28b36f427c933b025b57ba533`; its Go workflow run `52593894075` is pending and combined statuses are empty. No assistant-local Go command was executed. No code change was made because the log provides no reproducible source failure.
 
 Next focused command (planned, not executed): `go test ./runtime -run '^(TestStandardLibraryListBuffer|TestListBuffer)' -count=1 -v -timeout=60s`. Next static check (planned, not executed): `go vet ./...`. Capture each command header, complete output, and exit status separately.
+
+
+## 2026-12-30 — List.Buffer revalidated; Record.Combine queued
+
+Latest user-uploaded `debug.log` (blob `3e7263903703dd3d6773d84f94e44313908fa559`, 3,493 bytes) records a successful pull from `c05ef4e9f` to `bb4c9e189`. The user-run focused List.Buffer command `go test ./runtime -run '^(TestStandardLibraryListBuffer|TestListBuffer)' -count=1 -v -timeout=60s` passes (exit 0; package 0.202s), including all backing-growth/logical-slot cases, budget boundaries, retry, laziness, cancellation and nested-table laziness. The user-run `go vet ./...` passes (exit 0). A separate bare `go vet` fails with `no Go files in D:\\github\\go-m` because the module root is not a Go source package; it is not a module-wide vet finding.
+
+No full-suite, race, fuzz, coverage, gofmt, build, or benchmark result is present. No assistant-local Go command was run. Review of `runtime/stdlib_record.go` and `runtime/stdlib_record_combine_test.go` confirms the Record.Combine right-biased/lazy implementation and three focused tests exist but have not yet been validated in the latest user log. Next focused command (planned, not executed): `go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s`. Whole-project estimate remains 43–53% (central 48%, low confidence).
