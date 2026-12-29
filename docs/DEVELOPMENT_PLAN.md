@@ -1,3 +1,16 @@
+#### Continuation session — distinguish repository sync timeout from the focused test result (2026-12-29)
+
+- [x] Rechecked remote `main`: HEAD remains `179a4f3af15b524ba18d1fa744d1fa8acfad63fa`; the preceding development-plan entry is present.
+- [x] Reviewed the user's latest command output. It shows `git pull` fetched and fast-forwarded `origin/main` from `7276f9926` to `179a4f3af`, but the enclosing command exceeded its 50-second timeout. The supplied output does **not** contain the requested `go test` invocation or its result, so it cannot be treated as a new test failure or pass.
+- [x] Continued source trace through the interpreted `each` closure, eager native argument forcing, `NativeFunction.invokeWithPresenceAndCompletionCheck`, `Table.RowCount`, `Table.CountRows`, `invokeTableIteratorNextOwned`, `invokeTableIteratorNextObserved`, and Group's `prepareGroupResult`. In the inspected paths, a non-nil context is forwarded rather than replaced. `evaluateEach` constructs a closure without evaluating its body or allocating an EvaluationContext.
+- [ ] The identity/HostContext split between Gate and AfterGate remains unexplained. No production or test code was changed; avoid claiming a root cause based only on the current static trace. The next useful step requires a local instrumented run or narrowly scoped test observation at the nested eager-argument boundaries.
+- **Changes:** development plan only. No speculative production change.
+- **Validation:** no Go command was run in this environment (no local checkout and no Go 1.26 toolchain). User-reported `git pull` did fast-forward the local branch before the wrapper timed out; the focused test result was not included. No test pass/fail is inferred.
+- **Next action:** after synchronization, rerun the focused Group cancellation test and capture its complete output. If it still fails, add test-only observations for context identity at Table.RowCount, Gate, and AfterGate, then trace the first divergence.
+- **Next test command:** `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s`
+
+---
+
 #### Continuation session — locate EvaluationContext implementation and rule out context-cloning helpers (2026-12-29)
 
 - [x] Rechecked the sole remote branch (`main`), current HEAD (`7276f992685a20355b47747c3be43effdf66d94a`), recent commits, and the development plan before continuing.
