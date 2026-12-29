@@ -50,8 +50,11 @@ func TestLazyRecordConcurrentFieldAccessSharesEvaluation(t *testing.T) {
 			results <- result{value: value, found: found, err: err}
 		}(host)
 		go func(ctx *afterFuncObservedContext) {
-			<-ctx.registered
-			registered <- struct{}{}
+			select {
+			case <-ctx.registered:
+				registered <- struct{}{}
+			case <-release:
+			}
 		}(host)
 	}
 	ready.Wait()
@@ -156,8 +159,11 @@ func TestLazyListConcurrentItemAccessSharesEvaluation(t *testing.T) {
 			results <- result{value: value, err: err}
 		}(host)
 		go func(ctx *afterFuncObservedContext) {
-			<-ctx.registered
-			registered <- struct{}{}
+			select {
+			case <-ctx.registered:
+				registered <- struct{}{}
+			case <-release:
+			}
 		}(host)
 	}
 	ready.Wait()

@@ -21834,3 +21834,19 @@ P10-3888 one-shot reporting refinement:
   go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=30s
   ```
 - Keep focused-first mandatory. Distinguish user-log results, assistant-executed checks, and planned commands in every report; after every source/test edit, provide the exact next test command.
+
+
+## 2026-12-29 — clean up observer goroutines in lazy-container concurrency tests
+
+- Static inspection of the latest full-suite timeout dump found three goroutines blocked in test-only observer closures from `TestLazyRecordConcurrentFieldAccessSharesEvaluation`, `TestLazyListConcurrentItemAccessSharesEvaluation`, and `TestNestedRecordListConcurrentAccessSharesSingleEvaluation`. Each test launches one observer per caller but intentionally waits for only `callers-1` waiter registrations; the owner does not enter the condition-variable wait path, leaving its observer blocked forever on `ctx.registered`.
+- Updated the two lazy record/list test observers and the nested record/list observer to select between the registration notification and the shared release channel. Added idempotent release plus `t.Cleanup` to the nested test so early test failure also releases the observer. This is test-goroutine hygiene only; it does not change production synchronization and does not establish the cause of the 300-second aggregate timeout.
+- No Go command, gofmt, build, test, race, vet, coverage, or benchmark was executed in this GitHub-only session. The change is **unverified** until the focused command below passes.
+- **Next focused test command (planned, not executed):**
+  ```bash
+  go test ./runtime -run '^(TestLazyRecordConcurrentFieldAccessSharesEvaluation|TestLazyListConcurrentItemAccessSharesEvaluation|TestNestedRecordListConcurrentAccessSharesSingleEvaluation)$' -count=1 -v -timeout=30s
+  ```
+- If the focused command passes, next isolate the aggregate timeout subtest independently:
+  ```bash
+  go test ./runtime -run '^TestJoinOrderFrontierCapacityRandomGraphRegret$/^seed_02$' -count=1 -v -timeout=120s
+  ```
+- Preserve the user's `debug.log`; do not interpret this test cleanup as a fix for the independent List.Buffer, Record/Table, Distinct/Expand/Group, Join, or file-lock failures. Keep focused-first and report planned versus executed tests separately.

@@ -12,6 +12,9 @@ func TestNestedRecordListConcurrentAccessSharesSingleEvaluation(t *testing.T) {
 	const callers = 12
 	started := make(chan struct{})
 	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseNow := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(releaseNow)
 	var evaluations int32
 	item := NewThunk(func(*EvaluationContext) (Value, error) {
 		if atomic.AddInt32(&evaluations, 1) == 1 {
@@ -55,8 +58,11 @@ func TestNestedRecordListConcurrentAccessSharesSingleEvaluation(t *testing.T) {
 			results <- result{value: value, err: err}
 		}(host)
 		go func(ctx *afterFuncObservedContext) {
-			<-ctx.registered
-			registered <- struct{}{}
+			select {
+			case <-ctx.registered:
+				registered <- struct{}{}
+			case <-release:
+			}
 		}(host)
 	}
 	ready.Wait()
@@ -73,7 +79,7 @@ func TestNestedRecordListConcurrentAccessSharesSingleEvaluation(t *testing.T) {
 			t.Fatal("caller did not register its cancellation wake-up hook")
 		}
 	}
-	close(release)
+	releaseNow()
 	for i := 0; i < callers; i++ {
 		select {
 		case got := <-results:
