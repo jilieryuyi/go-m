@@ -62,7 +62,7 @@ func TestRecordFieldOrDefaultRejectsInvalidArguments(t *testing.T) {
 
 func TestRecordMergeOperatorMatchesCombineOverwriteSemantics(t *testing.T) {
 	got := evalWithStandardLibrary(t, `[a = 1, b = 2] & [a = 3, c = 4]`)
-	if want := `[a = 3, b = 2, c = 4]`; got.String() != want {
-		t.Fatalf("record merge = %s, want %s", got.String(), want)
+	if want, rendered := `[a = 3, b = 2, c = 4]`, materializedDiagnostic(t, got); rendered != want {
+		t.Fatalf("record merge = %s, want %s", rendered, want)
 	}
 }

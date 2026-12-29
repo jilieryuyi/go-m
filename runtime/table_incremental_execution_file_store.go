@@ -263,28 +263,30 @@ func (s *TableIncrementalExecutionFileStore) acquireRunLock(runID string) (func(
 		if err == nil {
 			_, writeErr := file.Write(data)
 			if writeErr == nil { writeErr = file.Sync() }
+			fileInfo, statErr := file.Stat()
 			closeErr := file.Close()
-			if writeErr != nil || closeErr != nil {
+			if writeErr != nil || statErr != nil || closeErr != nil {
 				_ = os.Remove(lockPath)
 				if writeErr != nil { return nil, fmt.Errorf("write execution checkpoint lock: %w", writeErr) }
+				if statErr != nil { return nil, fmt.Errorf("stat execution checkpoint lock: %w", statErr) }
 				return nil, fmt.Errorf("close execution checkpoint lock: %w", closeErr)
 			}
 			return func() {
 				// Rename atomically claims the pathname before inspecting ownership.
-				// If the pathname was replaced by another owner, restore the claimed
-				// file without overwriting a lock acquired in the meantime.
+				// Compare the moved file's identity with the descriptor created
+				// above. This avoids reopening/reading the lock during cleanup and
+				// still prevents deleting a replacement lock owned by another writer.
 				releasedPath := lockPath + ".release." + info.LockID
 				if err := os.Rename(lockPath, releasedPath); err != nil {
 					return
 				}
-				current, readErr := os.ReadFile(releasedPath)
-				var currentInfo TableIncrementalExecutionFileLockInfo
-				if readErr == nil && json.Unmarshal(current, &currentInfo) == nil && currentInfo.LockID == info.LockID {
+				releasedInfo, inspectErr := os.Stat(releasedPath)
+				if inspectErr == nil && os.SameFile(fileInfo, releasedInfo) {
 					_ = os.Remove(releasedPath)
 					return
 				}
-				// A different/corrupt lock was moved aside. Restore it only when
-				// the canonical path is still absent; never overwrite a new owner.
+				// A different/uninspectable lock was moved aside. Restore it only
+				// when the canonical path is still absent; never overwrite a new owner.
 				if err := os.Link(releasedPath, lockPath); err == nil {
 					_ = os.Remove(releasedPath)
 				}

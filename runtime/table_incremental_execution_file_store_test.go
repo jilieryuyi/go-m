@@ -710,3 +710,37 @@ func TestIncrementalExecutionFileStoreRejectsTrailingAndUnknownLockMetadata(t *t
 		})
 	}
 }
+
+func TestIncrementalExecutionFileStoreUnlockPreservesReplacementLock(t *testing.T) {
+	store, err := NewTableIncrementalExecutionFileStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const runID = "replacement-lock"
+	unlock, err := store.acquireRunLock(runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lockPath := store.snapshotPath(runID) + ".lock"
+	originalPath := lockPath + ".original"
+	if err := os.Rename(lockPath, originalPath); err != nil {
+		t.Fatal(err)
+	}
+	replacement := []byte("replacement lock owner")
+	if err := os.WriteFile(lockPath, replacement, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	unlock()
+
+	got, err := os.ReadFile(lockPath)
+	if err != nil {
+		t.Fatalf("replacement lock was removed during unlock: %v", err)
+	}
+	if string(got) != string(replacement) {
+		t.Fatalf("replacement lock contents = %q, want %q", got, replacement)
+	}
+	if _, err := os.Stat(originalPath); err != nil {
+		t.Fatalf("original lock file was modified or removed: %v", err)
+	}
+}

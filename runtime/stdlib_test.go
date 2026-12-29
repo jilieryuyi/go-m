@@ -265,7 +265,6 @@ func TestStandardLibraryRecordTransformationsRejectConflicts(t *testing.T) {
 		`Record.SelectFields([a = 1], "missing")`,
 		`Record.RenameFields([a = 1], {{"a", "x"}, {"a", "y"}})`,
 		`Record.RenameFields([a = 1, b = 2], {{"a", "b"}})`,
-		`Record.Combine({[a = 1], [a = 2]})`,
 	} {
 		program, diagnostics := parser.Parse(source)
 		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }

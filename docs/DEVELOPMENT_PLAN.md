@@ -21443,3 +21443,23 @@ P10-3888 one-shot reporting refinement:
   go vet ./...
   ```
 - **Per-response testing requirement:** keep user-run results, assistant-executed results, and planned commands separate. After every source/test modification, provide the exact next test command. A tester retrieval failure means unknown, never pass.
+
+
+## 2026-12-29 — current debug.log review and incremental file-lock cleanup repair
+
+- [x] Reviewed the latest root `debug.log` (blob `6a3131f0ffeea1c16397e254607022e9f46a3fb4`) from user commit `2455701d0f5c279d30d1c1688400420bebe51a37`. The log records user-run `go vet ./...` PASS; focused Record.Combine tests PASS (3 core tests), but `TestRecordMergeOperatorMatchesCombineOverwriteSemantics` FAILS because the test compares the `String()` form of a lazy record rather than materializing it; the Join file repository concurrency test PASSes in 32.72s; Group/Filter/Project/Distinct close test FAILS with source Close=2 vs 1; List.Buffer focused tests FAIL (0 vs 24 bytes and capacity 3 vs 4).
+- [x] The full `go test ./... -timeout=300s` run still fails many Runtime tests and times out at 305.371s in `TestIncrementalExecutionFileStoreRejectsGapsInCheckpointHistory/audit`. The goroutine stack points to the deferred unlock closure in `acquireRunLock`, specifically `os.ReadFile(releasedPath)` after atomically renaming the lock file. This is a concrete cleanup-path hang, distinct from the earlier Join repository mutex contention; the focused Join test now passes.
+- [x] Fixed the lock-release inspection path to capture `os.FileInfo` from the originally created lock descriptor and compare it with the atomically claimed release file using `os.SameFile`. This removes the unnecessary reopen/read/close from the defer path while preserving the critical property: a replacement lock is restored rather than deleted. Added a regression that replaces the canonical lock before invoking the old owner's unlock and verifies replacement bytes survive.
+- [x] Corrected two test-contract issues exposed by the log: the record merge operator test now materializes the lazy result before asserting field order/value; the legacy standard-library conflict test no longer expects duplicate Record.Combine fields to fail, because the established right-biased contract and dedicated regression require later values to win.
+- [ ] Exact-HEAD gofmt and focused tests remain pending because this session has no local checkout/Go execution environment. These source/test changes are not yet validated. Do not treat remote commit creation as a test pass.
+- **Planned next test commands (not executed in this session):**
+  ```bash
+  go test ./runtime -run '^(TestIncrementalExecutionFileStoreUnlockPreservesReplacementLock|TestIncrementalExecutionFileStoreRejectsGapsInCheckpointHistory)$' -count=1 -v -timeout=45s
+  go test ./runtime -run '^(TestRecordCombineLastRecordWinsAndPreservesFirstFieldPosition|TestRecordCombineDoesNotForceSupersededFields|TestRecordCombineRejectsNonRecordItemsBeforePublishing|TestRecordMergeOperatorMatchesCombineOverwriteSemantics|TestStandardLibraryRecordTransformationsRejectConflicts)$' -count=1 -v -timeout=60s
+  go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=60s
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots)$' -count=1 -v -timeout=60s
+  go test ./... -timeout=300s
+  go test -race ./...
+  go vet ./...
+  ```
+- **Per-response testing requirement:** distinguish user-log results, assistant-executed results, and planned commands. After every source/test change, give the exact next test command. The log's Join focused pass does not clear unrelated Runtime failures. Whole-project estimate remains 43–53% (central 48%, low confidence); no percentage increase is justified by this repair alone.
