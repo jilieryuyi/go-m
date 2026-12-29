@@ -1,3 +1,30 @@
+#### Continuation session — List.Buffer fixture correction did not resolve failures; WAL recovery test isolated next (2026-12-29)
+
+- [x] Re-read the only root-level diagnostic file, `debug.log` (7,280 bytes; blob `f6463a99327a39ab4f5788740f2e0578b1a292c8`). The log-upload commit is `ca714c050ecd7e7e4646d6b735de13d9b657457a`; its parent is `b4ca3150bc9f6d1702defb84984d6da9c2fe792d`.
+- [x] User local checkout: `git checkout .` exit 0; `git pull` fast-forwarded from `f848d4eb8` to `b4ca3150b`; local HEAD equals `b4ca3150bc9f6d1702defb84984d6da9c2fe792d`; branch status `main...origin/main`, only `M debug.log`. Preserve the user's diagnostic file.
+- [!] User-run `go vet ./...` exited 1 with no diagnostic text in the captured log. This is not a pass; capture stderr and the exact shell invocation separately before diagnosing.
+- [x] User-run `go test ./... -timeout=300s` failed (exit 1): Runtime timed out at 301.023s while `TestRecoverFileWALRotationV1RejectsCommittedIntentWithSourceManifest` was active. Stack was inside Windows `os.Rename` called by `saveFileResourceRecoveryTaskConsumerWALRotationIntentWithOpsV1` at `resource_scheduler_consumer_coordination_wal_rotation_intent_v1.go:316`, reached from `prepareInterruptedWALRotationV1`. Three lazy record/list concurrency helper goroutines were also waiting in the dump, but this stack does not prove they caused the active WAL test to stall. Isolate the named WAL test alone before modifying filesystem logic.
+- [x] User-run focused List.Buffer matrix failed (exit 1, 0.959s): `TestListBufferChargesOutputStorage` still reports `BytesConsumed() == 0`, expected 24; `TestListBufferBudgetsBackingGrowthAndLogicalSlots` passes four subtests and fails `multiple backing growth steps` because capacity is 3, expected 4.
+- [!] Correction to the previous session's diagnosis: raising the evaluation limit from 47 to 48 did **not** fix the 0-byte result. Also, `invokeBudgetedCallback` in `runtime/list_callback_budget.go` explicitly retains its argument-tuple charge; it does not automatically refund that reservation on callback return. Therefore the previous explanation that a temporary callback slot is refunded is unsupported and must not be repeated. The 48-byte fixture edit remains unverified and is now known not to satisfy its assertion.
+- [ ] Trace the actual evaluation accounting boundary for `TestListBufferChargesOutputStorage` (native argument admission, ListIterator row charge, `growBudgetedValueSlice`, and any outer evaluation rollback/refund) before changing the fixture or production implementation. Inspect the exact slice-growth helper and determine whether capacity 3 is a legitimate allocation policy or a production defect; do not change the expected capacity without establishing the contract.
+- [ ] Isolate the WAL recovery test:
+  ```bash
+  go test ./runtime -run '^TestRecoverFileWALRotationV1RejectsCommittedIntentWithSourceManifest$' -count=1 -v -timeout=60s
+  ```
+  Capture complete stdout/stderr and exact exit status. If it hangs only in isolation, inspect the injected rename/file operation path and Windows filesystem behavior before changing durability semantics.
+- [ ] Re-run the two List.Buffer tests separately to distinguish the accounting assertion from the capacity assertion:
+  ```bash
+  go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=30s
+  go test ./runtime -run '^TestListBufferBudgetsBackingGrowthAndLogicalSlots$' -count=1 -v -timeout=30s
+  ```
+- **Changes this round:** no source or test changes. The previous 47→48 fixture change is retained pending root-cause analysis; do not treat it as a successful fix. Documentation only.
+- **Validation provenance:** the test/vet outcomes above are user-run and read from `debug.log`. This assistant did not run Go tests, gofmt, build, vet, race, coverage, or benchmarks. CI ignored.
+- **Current remote main before this note:** `ca714c050ecd7e7e4646d6b735de13d9b657457a`.
+- **Planned next tests:** run the isolated WAL test and the two isolated List.Buffer tests above, each with full output and its own exit code; also capture `go vet ./...` stderr and exit code independently.
+- **Per-response testing requirement:** every Go development reply must distinguish planned commands from commands actually executed. After every source/test modification, provide the exact next test command and keep this requirement documented here.
+
+---
+
 #### Continuation session — List.Buffer peak-budget fixture corrected; Join statistics test isolated successfully (2026-12-29)
 
 - [x] Re-read the sole root-level diagnostic file, `debug.log` (35,602 bytes; blob `9da67de4578a953bc13e3eb4bc81bc2a2c681378`). Its log-only commit is `f848d4eb87edf99cdb72a214919f962e4c6c6505`, parent `d8d76abeeee4f79ccdd4ad37570bfad32cf0f908`.
