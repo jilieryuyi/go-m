@@ -2109,3 +2109,12 @@ The isolated Group → Filter → Project → Distinct retry test failed: after 
 - User-run `go test ./... -timeout=300s`: FAIL at 301.053s in `TestFileFencedEffectStoreIndependentInstancesDoNotLoseUpdates`; multiple goroutines wait on the fence lock directory. Root cause unconfirmed; isolate this test with `go test ./runtime -run '^TestFileFencedEffectStoreIndependentInstancesDoNotLoseUpdates$' -count=1 -v -timeout=30s`.
 - No production/test source changes this round. Assistant did not execute Go commands, gofmt, build, race, coverage, or benchmarks. CI ignored.
 - Detailed evidence, audit points, and separate next List.Buffer commands are recorded in `docs/DEVELOPMENT_PLAN.md`. Every response must distinguish planned from executed tests and provide the next test command after any source/test modification.
+
+
+## 2026-12-29 — latest user debug.log checkpoint
+
+- Root `debug.log` (2,862 bytes), log upload commit `697b2de8d74387f6f74025515b70c4278b709585`; local pull advanced to docs checkpoint `25a0a32bd`. Post-pull HEAD/status not captured; log preserved.
+- User-run `go vet ./...`: PASS. Isolated fenced-effect independent-instance test: PASS (1.65s), so the prior full-suite lock timeout is not reproduced in isolation.
+- List.Buffer focused tests still fail: evaluator-based output-storage test reports consumed bytes 0 vs 24; direct backing-growth test reports capacity 3 vs 4 (four other subtests pass).
+- Final `go test -timeout=60s` entry omitted package path and failed at repository root with `no Go files`; it is not a valid package test result.
+- No production/test changes and no assistant-executed Go validation this round. Details and next isolated List.Buffer commands are in `docs/DEVELOPMENT_PLAN.md`. Keep planned versus executed tests distinct and always provide the next test command after source/test modifications.
