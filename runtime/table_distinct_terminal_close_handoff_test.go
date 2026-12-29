@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -29,7 +30,7 @@ func (s *distinctCloseErrorSource) Close() error {
 // failing Close on every later Close call.
 func (s *distinctCloseErrorSource) tableIteratorCleanupPending() bool { return false }
 
-// P10-985 verifies that terminal comparer and source-close failures both
+// P10-985 verifies that a terminal comparer panic and source-close failure both
 // survive Distinct failure cleanup after retained budget ownership is handed off.
 func TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner(t *testing.T) {
 	comparerErr := errors.New("terminal distinct comparer failure")
@@ -97,7 +98,7 @@ func TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner(t *testi
 			})
 			comparer := retryTestComparer("terminal-comparer", func([]Value) (Value, error) {
 				comparerCalls++
-				return Value{}, comparerErr
+				panic(comparerErr)
 			})
 			iterator := builder.build(source, predicate, comparer)
 			distinct := builder.distinct(iterator)
@@ -113,8 +114,8 @@ func TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner(t *testi
 
 			secondContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 			if _, ok, err := iterator.Next(secondContext); ok ||
-				!errors.Is(err, comparerErr) || !errors.Is(err, closeErr) {
-				t.Fatalf("terminal Next: ok=%t err=%v, want comparer and close errors", ok, err)
+				!errors.Is(err, closeErr) || !strings.Contains(err.Error(), comparerErr.Error()) {
+				t.Fatalf("terminal Next: ok=%t err=%v, want comparer panic and close errors", ok, err)
 			}
 			if got, want := firstContext.BytesConsumed()+secondContext.BytesConsumed(), distinctCallbackBytes(predicateCalls, comparerCalls); got != want {
 				t.Fatalf("terminal cleanup leaked retained budget: first=%d second=%d want total callbacks=%d",
@@ -138,7 +139,7 @@ func TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner(t *testi
 				t.Fatalf("Close after terminal comparer failure replayed the already-reported operation error: %v", closeResult)
 			}
 			_, replayOK, replayErr := iterator.Next(NewEvaluationContext())
-			if replayOK || !errors.Is(replayErr, comparerErr) || !errors.Is(replayErr, closeErr) {
+			if replayOK || replayErr == nil || !strings.Contains(replayErr.Error(), comparerErr.Error()) || !errors.Is(replayErr, closeErr) {
 				t.Fatalf("closed Next replay=(ok=%t, err=%v), want original comparer and close diagnostics", replayOK, replayErr)
 			}
 			if source.closeCalls != 1 || firstContext.BytesConsumed()+secondContext.BytesConsumed() != distinctCallbackBytes(predicateCalls, comparerCalls) {
