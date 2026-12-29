@@ -20680,3 +20680,16 @@ P10-3888 one-shot reporting refinement:
 - **Next action:** run the focused test below, verify it compiles, and use the captured reservation lifecycle to isolate the previous-context 384-byte balance before changing production code.
 - **Next test command:** `go test ./runtime -run '^TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs$' -count=1 -v -timeout=120s`
 - **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
+
+#### Continuation session — expose atomic batch reservation handoffs to diagnostics (2026-12-29)
+
+- [x] Re-read every root-level `debug*.log` candidate. Only `debug.log` exists; its content is stale and records a pull only through `05cb78db3`, followed by the previous missing-declaration compile failure. It does not contain results from the observer-initialization fix at `aadc9c7d`.
+- [x] Audited `transferRetainedReservations`. Unlike single-token `Transfer` and `TransferAndReserve`, the batch path previously changed all token owners through `transferBytesFromMany` without notifying the installed reservation observer. This made the new diagnostic trace incomplete for Join's atomic multi-token handoff.
+- [x] Added per-token `batch-transfer-out` and `batch-transfer-in` observations after a successful atomic transfer. Each event includes token identity, old/new context, token byte balance, aggregate before/after balances, and the batch callsite. Notifications occur after releasing reservation mutexes; failed transfers emit no success events.
+- [x] Added `TestTransferRetainedReservationsReportsEveryToken`, covering duplicate token input, two tokens sharing one source context, per-token event identity/size, aggregate source/destination balances, and release after transfer.
+- [ ] Run the new focused observer regression and the Join three-context-handoff regression. If the handoff test now emits complete events, use the trace to identify any reservation that accounts for the previous-context residue; do not infer a production accounting leak from aggregate context bytes alone.
+- **Changes:** `runtime/table_reservation.go` now emits complete per-token observer events for atomic batch transfers; `runtime/byte_reservation_test.go` adds a regression for that diagnostic contract. No budget-transfer accounting semantics were intentionally changed.
+- **Validation:** root log results are user-reported and stale relative to the latest test fix. No local Go toolchain/checkout is available in this environment; gofmt, build, test, vet, race, coverage, and benchmark were not run here. Remote `main` was updated through GitHub API; local worktree status is unknown.
+- **Next action:** run both targeted tests on the user's local checkout and provide the updated root `debug.log`, retaining every `batch-transfer` event line.
+- **Next test command:** `go test ./runtime -run '^(TestTransferRetainedReservationsReportsEveryToken|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s`
+- **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
