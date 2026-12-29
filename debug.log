@@ -6,22 +6,13 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   c4675603a..7f403d660  main       -> origin/main
-Updating c4675603a..7f403d660
+   fdb0cd3f1..0e2775546  main       -> origin/main
+Updating fdb0cd3f1..0e2775546
 Fast-forward
  docs/DEVELOPMENT_PLAN.md   | 28 ++++++++++++++++++++++++++++
  docs/DEVELOPMENT_STATUS.md |  7 +++++++
  docs/PROJECT_PROGRESS.md   |  5 +++++
  3 files changed, 40 insertions(+)
-
-===== exit 0 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go vet =====
-no Go files in D:\github\go-m
-
-===== exit 1 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
 
 ===== exit 0 =====
 
@@ -33,6 +24,655 @@ no Go files in D:\github\go-m
 === RUN   TestRecordCombineRejectsNonRecordItemsBeforePublishing
 --- PASS: TestRecordCombineRejectsNonRecordItemsBeforePublishing (0.00s)
 PASS
-ok  	github.com/jilieryuyi/go-m/runtime	0.128s
+ok  	github.com/jilieryuyi/go-m/runtime	0.137s
 
 ===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go vet =====
+no Go files in D:\github\go-m
+
+===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestRecord|TestP10682Record)' -count=1 -v -timeout=120s =====
+=== RUN   TestRecordContextReadsCheckCancellationBeforeSnapshotOrLookup
+=== RUN   TestRecordContextReadsCheckCancellationBeforeSnapshotOrLookup/eager
+=== RUN   TestRecordContextReadsCheckCancellationBeforeSnapshotOrLookup/lazy
+--- PASS: TestRecordContextReadsCheckCancellationBeforeSnapshotOrLookup (0.00s)
+    --- PASS: TestRecordContextReadsCheckCancellationBeforeSnapshotOrLookup/eager (0.00s)
+    --- PASS: TestRecordContextReadsCheckCancellationBeforeSnapshotOrLookup/lazy (0.00s)
+=== RUN   TestRecordEqualityMatchesFieldsByNameForEagerValues
+--- PASS: TestRecordEqualityMatchesFieldsByNameForEagerValues (0.00s)
+=== RUN   TestRecordEqualityMatchesLazyFieldsByName
+--- PASS: TestRecordEqualityMatchesLazyFieldsByName (0.00s)
+=== RUN   TestRecordShapeTransformationsShareConcurrentLazyFieldEvaluation
+--- PASS: TestRecordShapeTransformationsShareConcurrentLazyFieldEvaluation (0.01s)
+=== RUN   TestRecordTransformFieldsLegacyCallbackSharesEvaluationDepthBudget
+--- PASS: TestRecordTransformFieldsLegacyCallbackSharesEvaluationDepthBudget (0.01s)
+=== RUN   TestRecordTransformFieldsLegacyCallbackReleasesDepthOnPanic
+--- PASS: TestRecordTransformFieldsLegacyCallbackReleasesDepthOnPanic (0.01s)
+=== RUN   TestRecordTransformFieldsUseNullLegacyCallbackSharesEvaluationDepthBudget
+--- PASS: TestRecordTransformFieldsUseNullLegacyCallbackSharesEvaluationDepthBudget (0.00s)
+=== RUN   TestRecordTransformFieldsClosureCallbackPromotesMErrorValue
+--- PASS: TestRecordTransformFieldsClosureCallbackPromotesMErrorValue (0.01s)
+=== RUN   TestRecordTransformFieldsClosureCallbackRejectsInvalidResult
+--- PASS: TestRecordTransformFieldsClosureCallbackRejectsInvalidResult (0.00s)
+=== RUN   TestRecordCombineLastRecordWinsAndPreservesFirstFieldPosition
+--- PASS: TestRecordCombineLastRecordWinsAndPreservesFirstFieldPosition (0.02s)
+=== RUN   TestRecordCombineDoesNotForceSupersededFields
+--- PASS: TestRecordCombineDoesNotForceSupersededFields (0.00s)
+=== RUN   TestRecordCombineRejectsNonRecordItemsBeforePublishing
+--- PASS: TestRecordCombineRejectsNonRecordItemsBeforePublishing (0.00s)
+=== RUN   TestRecordFieldOrDefaultMConformance
+--- PASS: TestRecordFieldOrDefaultMConformance (0.05s)
+=== RUN   TestRecordFieldOrDefaultPreservesFieldLaziness
+--- PASS: TestRecordFieldOrDefaultPreservesFieldLaziness (0.00s)
+=== RUN   TestRecordFieldOrDefaultRejectsInvalidArguments
+--- PASS: TestRecordFieldOrDefaultRejectsInvalidArguments (0.00s)
+=== RUN   TestRecordMergeOperatorMatchesCombineOverwriteSemantics
+--- PASS: TestRecordMergeOperatorMatchesCombineOverwriteSemantics (0.00s)
+=== RUN   TestP10682RecordHasFieldsConformance
+=== RUN   TestP10682RecordHasFieldsConformance/single_present
+=== RUN   TestP10682RecordHasFieldsConformance/single_missing
+=== RUN   TestP10682RecordHasFieldsConformance/all_present
+=== RUN   TestP10682RecordHasFieldsConformance/one_missing
+=== RUN   TestP10682RecordHasFieldsConformance/empty_request
+=== RUN   TestP10682RecordHasFieldsConformance/empty_record
+=== RUN   TestP10682RecordHasFieldsConformance/empty_record_missing
+--- PASS: TestP10682RecordHasFieldsConformance (0.08s)
+    --- PASS: TestP10682RecordHasFieldsConformance/single_present (0.01s)
+    --- PASS: TestP10682RecordHasFieldsConformance/single_missing (0.00s)
+    --- PASS: TestP10682RecordHasFieldsConformance/all_present (0.03s)
+    --- PASS: TestP10682RecordHasFieldsConformance/one_missing (0.01s)
+    --- PASS: TestP10682RecordHasFieldsConformance/empty_request (0.00s)
+    --- PASS: TestP10682RecordHasFieldsConformance/empty_record (0.01s)
+    --- PASS: TestP10682RecordHasFieldsConformance/empty_record_missing (0.00s)
+=== RUN   TestP10682RecordFieldNamesPreservesDeclarationOrder
+--- PASS: TestP10682RecordFieldNamesPreservesDeclarationOrder (0.03s)
+=== RUN   TestP10682RecordHasFieldsDoesNotForceFieldValues
+--- PASS: TestP10682RecordHasFieldsDoesNotForceFieldValues (0.00s)
+=== RUN   TestP10682RecordHasFieldsRejectsInvalidFieldNameTypes
+--- PASS: TestP10682RecordHasFieldsRejectsInvalidFieldNameTypes (0.00s)
+=== RUN   TestP10682RecordFieldNamesDoesNotForceFieldValues
+--- PASS: TestP10682RecordFieldNamesDoesNotForceFieldValues (0.00s)
+=== RUN   TestRecordFieldNamesReservesOutputBeforeAllocation
+--- PASS: TestRecordFieldNamesReservesOutputBeforeAllocation (0.00s)
+=== RUN   TestRecordReorderFieldsDeterministicDifferential
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_00/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_00/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_00/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_01/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_01/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_01/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_02/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_02/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_02/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_03/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_03/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_03/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_04/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_04/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_04/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_05/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_05/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_05/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_06/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_06/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_06/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_07/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_07/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_07/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_08/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_08/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_08/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_09/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_09/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_09/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_10/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_10/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_10/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_11/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_11/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_11/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_12/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_12/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_12/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_13/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_13/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_13/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_14/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_14/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_14/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_15/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_15/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_15/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_16/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_16/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_16/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_17/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_17/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_17/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_18/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_18/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_18/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_19/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_19/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_19/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_20/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_20/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_20/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_21/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_21/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_21/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_22/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_22/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_22/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_23/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_23/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_23/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_24/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_24/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_24/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_25/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_25/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_25/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_26/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_26/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_26/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_27/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_27/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_27/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_28/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_28/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_28/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_29/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_29/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_29/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_30/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_30/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_30/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_31/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_31/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_31/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_32/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_32/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_32/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_33/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_33/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_33/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_34/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_34/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_34/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_35/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_35/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_35/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_36/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_36/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_36/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_37/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_37/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_37/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_38/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_38/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_38/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_39/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_39/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_39/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_40/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_40/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_40/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_41/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_41/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_41/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_42/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_42/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_42/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_43/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_43/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_43/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_44/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_44/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_44/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_45/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_45/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_45/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_46/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_46/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_46/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_47/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_47/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_47/UseNull
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_48/Error
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_48/Ignore
+=== RUN   TestRecordReorderFieldsDeterministicDifferential/fields_48/UseNull
+--- PASS: TestRecordReorderFieldsDeterministicDifferential (0.02s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_00/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_00/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_00/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_01/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_01/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_01/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_02/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_02/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_02/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_03/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_03/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_03/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_04/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_04/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_04/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_05/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_05/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_05/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_06/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_06/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_06/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_07/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_07/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_07/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_08/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_08/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_08/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_09/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_09/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_09/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_10/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_10/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_10/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_11/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_11/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_11/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_12/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_12/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_12/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_13/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_13/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_13/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_14/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_14/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_14/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_15/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_15/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_15/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_16/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_16/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_16/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_17/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_17/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_17/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_18/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_18/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_18/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_19/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_19/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_19/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_20/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_20/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_20/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_21/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_21/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_21/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_22/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_22/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_22/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_23/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_23/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_23/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_24/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_24/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_24/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_25/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_25/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_25/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_26/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_26/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_26/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_27/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_27/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_27/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_28/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_28/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_28/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_29/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_29/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_29/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_30/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_30/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_30/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_31/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_31/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_31/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_32/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_32/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_32/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_33/Error (0.01s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_33/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_33/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_34/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_34/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_34/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_35/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_35/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_35/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_36/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_36/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_36/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_37/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_37/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_37/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_38/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_38/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_38/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_39/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_39/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_39/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_40/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_40/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_40/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_41/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_41/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_41/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_42/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_42/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_42/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_43/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_43/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_43/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_44/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_44/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_44/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_45/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_45/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_45/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_46/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_46/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_46/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_47/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_47/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_47/UseNull (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_48/Error (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_48/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsDeterministicDifferential/fields_48/UseNull (0.00s)
+=== RUN   TestRecordReorderFieldsRejectsMissingArgumentsWithoutPanic
+--- PASS: TestRecordReorderFieldsRejectsMissingArgumentsWithoutPanic (0.00s)
+=== RUN   TestRecordOperationsRejectMissingArgumentsWithoutPanic
+=== RUN   TestRecordOperationsRejectMissingArgumentsWithoutPanic/TransformFields
+=== RUN   TestRecordOperationsRejectMissingArgumentsWithoutPanic/FromList
+=== RUN   TestRecordOperationsRejectMissingArgumentsWithoutPanic/FieldCount
+=== RUN   TestRecordOperationsRejectMissingArgumentsWithoutPanic/FieldNames
+=== RUN   TestRecordOperationsRejectMissingArgumentsWithoutPanic/HasFields
+=== RUN   TestRecordOperationsRejectMissingArgumentsWithoutPanic/FieldValues
+--- PASS: TestRecordOperationsRejectMissingArgumentsWithoutPanic (0.00s)
+    --- PASS: TestRecordOperationsRejectMissingArgumentsWithoutPanic/TransformFields (0.00s)
+    --- PASS: TestRecordOperationsRejectMissingArgumentsWithoutPanic/FromList (0.00s)
+    --- PASS: TestRecordOperationsRejectMissingArgumentsWithoutPanic/FieldCount (0.00s)
+    --- PASS: TestRecordOperationsRejectMissingArgumentsWithoutPanic/FieldNames (0.00s)
+    --- PASS: TestRecordOperationsRejectMissingArgumentsWithoutPanic/HasFields (0.00s)
+    --- PASS: TestRecordOperationsRejectMissingArgumentsWithoutPanic/FieldValues (0.00s)
+=== RUN   TestRecordShapeOperationsPreserveRequestedOrderAndLazyValues
+--- PASS: TestRecordShapeOperationsPreserveRequestedOrderAndLazyValues (0.02s)
+=== RUN   TestRecordShapeOperationsValidateDuplicatesAndRenameCollisions
+--- PASS: TestRecordShapeOperationsValidateDuplicatesAndRenameCollisions (0.00s)
+=== RUN   TestRecordShapeNameSnapshotReservesBeforeMaterialization
+--- PASS: TestRecordShapeNameSnapshotReservesBeforeMaterialization (0.00s)
+=== RUN   TestRecordSelectFieldsReservesWorkspaceAndDoesNotForceFields
+--- PASS: TestRecordSelectFieldsReservesWorkspaceAndDoesNotForceFields (0.00s)
+=== RUN   TestRecordShapeFunctionsHonorMissingFieldPolicies
+=== RUN   TestRecordShapeFunctionsHonorMissingFieldPolicies/remove_default_error
+=== RUN   TestRecordShapeFunctionsHonorMissingFieldPolicies/remove_ignore
+=== RUN   TestRecordShapeFunctionsHonorMissingFieldPolicies/remove_use_null_behaves_as_ignore
+=== RUN   TestRecordShapeFunctionsHonorMissingFieldPolicies/select_default_error
+=== RUN   TestRecordShapeFunctionsHonorMissingFieldPolicies/select_ignore
+=== RUN   TestRecordShapeFunctionsHonorMissingFieldPolicies/select_use_null
+=== RUN   TestRecordShapeFunctionsHonorMissingFieldPolicies/rename_default_error
+=== RUN   TestRecordShapeFunctionsHonorMissingFieldPolicies/rename_ignore
+=== RUN   TestRecordShapeFunctionsHonorMissingFieldPolicies/rename_use_null
+--- PASS: TestRecordShapeFunctionsHonorMissingFieldPolicies (0.09s)
+    --- PASS: TestRecordShapeFunctionsHonorMissingFieldPolicies/remove_default_error (0.00s)
+    --- PASS: TestRecordShapeFunctionsHonorMissingFieldPolicies/remove_ignore (0.01s)
+    --- PASS: TestRecordShapeFunctionsHonorMissingFieldPolicies/remove_use_null_behaves_as_ignore (0.03s)
+    --- PASS: TestRecordShapeFunctionsHonorMissingFieldPolicies/select_default_error (0.00s)
+    --- PASS: TestRecordShapeFunctionsHonorMissingFieldPolicies/select_ignore (0.00s)
+    --- PASS: TestRecordShapeFunctionsHonorMissingFieldPolicies/select_use_null (0.01s)
+    --- PASS: TestRecordShapeFunctionsHonorMissingFieldPolicies/rename_default_error (0.00s)
+    --- PASS: TestRecordShapeFunctionsHonorMissingFieldPolicies/rename_ignore (0.01s)
+    --- PASS: TestRecordShapeFunctionsHonorMissingFieldPolicies/rename_use_null (0.02s)
+=== RUN   TestRecordSelectFieldsPreservesInputOrder
+--- PASS: TestRecordSelectFieldsPreservesInputOrder (0.00s)
+=== RUN   TestRecordRenameFieldsAcceptsSinglePairShorthand
+--- PASS: TestRecordRenameFieldsAcceptsSinglePairShorthand (0.00s)
+=== RUN   TestRecordRenameFieldsUseNullBudgetsAppendedField
+--- PASS: TestRecordRenameFieldsUseNullBudgetsAppendedField (0.00s)
+=== RUN   TestRecordSelectFieldsUseNullBudgetsAppendedField
+--- PASS: TestRecordSelectFieldsUseNullBudgetsAppendedField (0.00s)
+=== RUN   TestRecordSelectFieldsReservesMissingOutputBeforeConstructingSelectedOutput
+--- PASS: TestRecordSelectFieldsReservesMissingOutputBeforeConstructingSelectedOutput (0.00s)
+=== RUN   TestRecordSelectFieldsUseNullReservesAllMissingOutputsAtomically
+--- PASS: TestRecordSelectFieldsUseNullReservesAllMissingOutputsAtomically (0.00s)
+=== RUN   TestRecordRenameFieldsUseNullReservesAllMissingOutputsAtomically
+--- PASS: TestRecordRenameFieldsUseNullReservesAllMissingOutputsAtomically (0.00s)
+=== RUN   TestRecordShapeOperationsAcceptNilEvaluationContext
+=== RUN   TestRecordShapeOperationsAcceptNilEvaluationContext/RemoveFields
+=== RUN   TestRecordShapeOperationsAcceptNilEvaluationContext/SelectFields
+=== RUN   TestRecordShapeOperationsAcceptNilEvaluationContext/RenameFields
+--- PASS: TestRecordShapeOperationsAcceptNilEvaluationContext (0.00s)
+    --- PASS: TestRecordShapeOperationsAcceptNilEvaluationContext/RemoveFields (0.00s)
+    --- PASS: TestRecordShapeOperationsAcceptNilEvaluationContext/SelectFields (0.00s)
+    --- PASS: TestRecordShapeOperationsAcceptNilEvaluationContext/RenameFields (0.00s)
+=== RUN   TestRecordShapeOperationsPropagateCanceledEvaluationContext
+=== RUN   TestRecordShapeOperationsPropagateCanceledEvaluationContext/RemoveFields
+=== RUN   TestRecordShapeOperationsPropagateCanceledEvaluationContext/SelectFields
+=== RUN   TestRecordShapeOperationsPropagateCanceledEvaluationContext/RenameFields
+--- PASS: TestRecordShapeOperationsPropagateCanceledEvaluationContext (0.00s)
+    --- PASS: TestRecordShapeOperationsPropagateCanceledEvaluationContext/RemoveFields (0.00s)
+    --- PASS: TestRecordShapeOperationsPropagateCanceledEvaluationContext/SelectFields (0.00s)
+    --- PASS: TestRecordShapeOperationsPropagateCanceledEvaluationContext/RenameFields (0.00s)
+=== RUN   TestRecordRemoveFieldsReservesAllWorkspacesAtomically
+--- PASS: TestRecordRemoveFieldsReservesAllWorkspacesAtomically (0.00s)
+=== RUN   TestRecordSelectFieldsReservesAllWorkspacesAtomically
+--- PASS: TestRecordSelectFieldsReservesAllWorkspacesAtomically (0.00s)
+=== RUN   TestRecordRenameFieldsRandomizedPermutationDifferential
+--- PASS: TestRecordRenameFieldsRandomizedPermutationDifferential (0.01s)
+=== RUN   TestRecordRenameFieldsHighCardinalityPreservesOrderAndLaziness
+--- PASS: TestRecordRenameFieldsHighCardinalityPreservesOrderAndLaziness (0.00s)
+=== RUN   TestRecordRemoveAndSelectFieldsRandomizedDifferential
+--- PASS: TestRecordRemoveAndSelectFieldsRandomizedDifferential (0.02s)
+=== RUN   TestRecordShapeOperationsPropagateMidOperationCancellation
+=== RUN   TestRecordShapeOperationsPropagateMidOperationCancellation/RemoveFields
+=== RUN   TestRecordShapeOperationsPropagateMidOperationCancellation/SelectFields
+=== RUN   TestRecordShapeOperationsPropagateMidOperationCancellation/RenameFields
+--- PASS: TestRecordShapeOperationsPropagateMidOperationCancellation (0.00s)
+    --- PASS: TestRecordShapeOperationsPropagateMidOperationCancellation/RemoveFields (0.00s)
+    --- PASS: TestRecordShapeOperationsPropagateMidOperationCancellation/SelectFields (0.00s)
+    --- PASS: TestRecordShapeOperationsPropagateMidOperationCancellation/RenameFields (0.00s)
+=== RUN   TestRecordShapeMissingFieldPoliciesAcrossDuplicateAndCollisionCases
+=== RUN   TestRecordShapeMissingFieldPoliciesAcrossDuplicateAndCollisionCases/remove_duplicate_missing_ignored
+=== RUN   TestRecordShapeMissingFieldPoliciesAcrossDuplicateAndCollisionCases/remove_duplicate_existing_ignored
+=== RUN   TestRecordShapeMissingFieldPoliciesAcrossDuplicateAndCollisionCases/select_duplicate_rejected_even_Ignore
+=== RUN   TestRecordShapeMissingFieldPoliciesAcrossDuplicateAndCollisionCases/rename_duplicate_target_collision
+=== RUN   TestRecordShapeMissingFieldPoliciesAcrossDuplicateAndCollisionCases/rename_missing_UseNull_target_collision
+=== RUN   TestRecordShapeMissingFieldPoliciesAcrossDuplicateAndCollisionCases/rename_valid_cycle_with_ignored_missing_source
+--- PASS: TestRecordShapeMissingFieldPoliciesAcrossDuplicateAndCollisionCases (0.00s)
+    --- PASS: TestRecordShapeMissingFieldPoliciesAcrossDuplicateAndCollisionCases/remove_duplicate_missing_ignored (0.00s)
+    --- PASS: TestRecordShapeMissingFieldPoliciesAcrossDuplicateAndCollisionCases/remove_duplicate_existing_ignored (0.00s)
+    --- PASS: TestRecordShapeMissingFieldPoliciesAcrossDuplicateAndCollisionCases/select_duplicate_rejected_even_Ignore (0.00s)
+    --- PASS: TestRecordShapeMissingFieldPoliciesAcrossDuplicateAndCollisionCases/rename_duplicate_target_collision (0.00s)
+    --- PASS: TestRecordShapeMissingFieldPoliciesAcrossDuplicateAndCollisionCases/rename_missing_UseNull_target_collision (0.00s)
+    --- PASS: TestRecordShapeMissingFieldPoliciesAcrossDuplicateAndCollisionCases/rename_valid_cycle_with_ignored_missing_source (0.00s)
+=== RUN   TestRecordRenameFieldsReservesPairProcessingWorkspaceAtomically
+    stdlib_record_shape_test.go:771: rejected pair-processing workspace consumed 1088 bytes, want 2560 (no partial reservation)
+--- FAIL: TestRecordRenameFieldsReservesPairProcessingWorkspaceAtomically (0.00s)
+=== RUN   TestRecordRenameFieldsReservesMissingOutputWithReusedNameIndex
+--- PASS: TestRecordRenameFieldsReservesMissingOutputWithReusedNameIndex (0.00s)
+=== RUN   TestRecordRenameFieldsRandomizedMissingPolicyDifferential
+--- PASS: TestRecordRenameFieldsRandomizedMissingPolicyDifferential (0.03s)
+=== RUN   TestRecordRenameFieldsUsesExactCaseForLookupAndCollision
+--- PASS: TestRecordRenameFieldsUsesExactCaseForLookupAndCollision (0.00s)
+=== RUN   TestRecordRenameFieldsRandomizedFinalCollisionOracle
+--- PASS: TestRecordRenameFieldsRandomizedFinalCollisionOracle (0.00s)
+=== RUN   TestRecordTableRoundTripPreservesNestedCompositeValues
+    stdlib_record_table_nested_test.go:46: Record.FromTable: Record.FromTable row 4: table retained resource cleanup failed: child cleanup remains pending
+--- FAIL: TestRecordTableRoundTripPreservesNestedCompositeValues (0.00s)
+=== RUN   TestRecordToTableDoesNotEagerlyTraverseNestedListValues
+--- PASS: TestRecordToTableDoesNotEagerlyTraverseNestedListValues (0.00s)
+=== RUN   TestRecordTableRoundTripPreservesNestedLazyTableRetryAndReplay
+    stdlib_record_table_nested_test.go:170: Record.FromTable: Record.FromTable row 1: table retained resource cleanup failed: child cleanup remains pending
+--- FAIL: TestRecordTableRoundTripPreservesNestedLazyTableRetryAndReplay (0.00s)
+=== RUN   TestRecordFromTableFailureRollsBackAllOutputReservations
+    stdlib_record_table_ownership_test.go:68: Record.FromTable error = Record.FromTable duplicate field name "first", want duplicate-name and close errors
+--- FAIL: TestRecordFromTableFailureRollsBackAllOutputReservations (0.00s)
+=== RUN   TestRecordFromTableMissingValueRollsBackMaterializedReservation
+--- PASS: TestRecordFromTableMissingValueRollsBackMaterializedReservation (0.00s)
+=== RUN   TestRecordFromTableSuccessfulConversionRetainsOutputReservation
+    stdlib_record_table_ownership_test.go:130: Record.FromTable row 1: table retained resource cleanup failed: child cleanup remains pending
+--- FAIL: TestRecordFromTableSuccessfulConversionRetainsOutputReservation (0.00s)
+=== RUN   TestRecordTableIteratorReleasesSourceRecordOnCloseAndEOF
+--- PASS: TestRecordTableIteratorReleasesSourceRecordOnCloseAndEOF (0.00s)
+=== RUN   TestRecordTableRoundTripDeterministicUnicodeCorpus
+    stdlib_record_table_roundtrip_property_test.go:54: sample 0 Record.FromTable: Record.FromTable row 14: table retained resource cleanup failed: child cleanup remains pending
+--- FAIL: TestRecordTableRoundTripDeterministicUnicodeCorpus (0.00s)
+=== RUN   TestRecordToTableForcesFieldsOnlyWhenRowsAreRead
+--- PASS: TestRecordToTableForcesFieldsOnlyWhenRowsAreRead (0.00s)
+=== RUN   TestRecordTransformsPreserveLazyFieldEvaluation
+--- PASS: TestRecordTransformsPreserveLazyFieldEvaluation (0.00s)
+=== RUN   TestRecordFieldValuesPreservesLazyFieldEvaluation
+--- PASS: TestRecordFieldValuesPreservesLazyFieldEvaluation (0.00s)
+=== RUN   TestRecordFromListPreservesLazyListElements
+--- PASS: TestRecordFromListPreservesLazyListElements (0.00s)
+=== RUN   TestRecordFromTableStreamsAndClosesIterator
+--- PASS: TestRecordFromTableStreamsAndClosesIterator (0.00s)
+=== RUN   TestRecordFromTableChargesRetainedFieldBeforeAppend
+    stdlib_record_test.go:366: exact-budget conversion failed: Record.FromTable row 0: table row 0: table row 0 staging allocation: evaluation byte budget exceeded: limit 241, already consumed 240, requested 48
+--- FAIL: TestRecordFromTableChargesRetainedFieldBeforeAppend (0.00s)
+=== RUN   TestRecordFromTableStopsAtDuplicateAndClosesIterator
+--- PASS: TestRecordFromTableStopsAtDuplicateAndClosesIterator (0.00s)
+=== RUN   TestRecordTransformationsPreserveLazyFieldThunks
+--- PASS: TestRecordTransformationsPreserveLazyFieldThunks (0.00s)
+=== RUN   TestRecordRenameFieldsAllowsCyclesAndRejectsOutputCollisions
+--- PASS: TestRecordRenameFieldsAllowsCyclesAndRejectsOutputCollisions (0.01s)
+=== RUN   TestRecordFieldThunkSnapshotsChargeBeforeAllocation
+--- PASS: TestRecordFieldThunkSnapshotsChargeBeforeAllocation (0.00s)
+=== RUN   TestRecordFieldValuesChargesThunkAndOutputSlices
+--- PASS: TestRecordFieldValuesChargesThunkAndOutputSlices (0.00s)
+=== RUN   TestRecordReorderFieldsReservesWorkspaceBeforeAllocation
+    stdlib_record_test.go:618: rejected reorder consumed 416 bytes, want only the completed field snapshot reservation 32
+--- FAIL: TestRecordReorderFieldsReservesWorkspaceBeforeAllocation (0.00s)
+=== RUN   TestRecordTransformFieldsReservesCombinedWorkspaceAtomically
+--- PASS: TestRecordTransformFieldsReservesCombinedWorkspaceAtomically (0.00s)
+=== RUN   TestRecordFieldOrDefaultAcceptsNullAndKeepsArgumentsLazy
+--- PASS: TestRecordFieldOrDefaultAcceptsNullAndKeepsArgumentsLazy (0.05s)
+=== RUN   TestRecordFieldOrDefaultRejectsNonNullableNonRecord
+--- PASS: TestRecordFieldOrDefaultRejectsNonNullableNonRecord (0.01s)
+=== RUN   TestRecordHasFieldsChargesIndexAndRequestedNameBuffers
+--- PASS: TestRecordHasFieldsChargesIndexAndRequestedNameBuffers (0.00s)
+=== RUN   TestRecordFromListChargesRetainedFieldAndThunkStorage
+--- PASS: TestRecordFromListChargesRetainedFieldAndThunkStorage (0.00s)
+=== RUN   TestRecordToTableChargesRowRecordBeforeAllocation
+--- PASS: TestRecordToTableChargesRowRecordBeforeAllocation (0.00s)
+=== RUN   TestRecordFromMaterializedTableReservesExactFieldCapacity
+    stdlib_record_test.go:826: exact-budget conversion failed: Record.FromTable row 0: Table iterator schema lookup: evaluation byte budget exceeded: limit 113, already consumed 112, requested 128
+--- FAIL: TestRecordFromMaterializedTableReservesExactFieldCapacity (0.00s)
+=== RUN   TestRecordFromTableReservesFieldBeforeForcingLazyValue
+--- PASS: TestRecordFromTableReservesFieldBeforeForcingLazyValue (0.00s)
+=== RUN   TestRecordToTableReservesRowBeforeForcingLazyField
+    stdlib_record_test.go:934: exact-budget retry: more=false err=Record.ToTable row: evaluation byte budget exceeded: limit 176, already consumed 0, requested 352
+--- FAIL: TestRecordToTableReservesRowBeforeForcingLazyField (0.00s)
+=== RUN   TestRecordFromTableReleasesUnpublishedReservationsOnMalformedRow
+    stdlib_record_test.go:996: malformed row crossed iterator validation: more=true err=<nil> inner=<nil> columns=[]runtime.TableColumn{runtime.TableColumn{Name:"Name", TypeName:"text", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"Value", TypeName:"any", Type:(*semantic.Type)(nil), Optional:false}}
+--- FAIL: TestRecordFromTableReleasesUnpublishedReservationsOnMalformedRow (0.00s)
+=== RUN   TestRecordFromTableAcceptsExplicitNullValueInOptionalSchema
+--- PASS: TestRecordFromTableAcceptsExplicitNullValueInOptionalSchema (0.00s)
+=== RUN   TestRecordFromTableReleasesUnpublishedReservationsOnDuplicateName
+--- PASS: TestRecordFromTableReleasesUnpublishedReservationsOnDuplicateName (0.00s)
+=== RUN   TestRecordFromTableReleasesUnpublishedReservationsOnLazyValueFailure
+--- PASS: TestRecordFromTableReleasesUnpublishedReservationsOnLazyValueFailure (0.00s)
+=== RUN   TestRecordFromTableReleasesReservationsWhenIteratorCloseFails
+    stdlib_record_test.go:1124: conversion error = <nil>, want close error
+--- FAIL: TestRecordFromTableReleasesReservationsWhenIteratorCloseFails (0.00s)
+=== RUN   TestRecordTableRoundTripPreservesOrderNullAndCaseDistinctNames
+    stdlib_record_test.go:1154: Record.FromTable row 3: table retained resource cleanup failed: child cleanup remains pending
+--- FAIL: TestRecordTableRoundTripPreservesOrderNullAndCaseDistinctNames (0.00s)
+=== RUN   TestRecordTableRoundTripPreservesEmptyRecord
+    stdlib_record_test.go:1189: Record.FromTable row 0: table retained resource cleanup failed: child cleanup remains pending
+--- FAIL: TestRecordTableRoundTripPreservesEmptyRecord (0.00s)
+=== RUN   TestRecordTableRoundTripDeterministicGeneratedRecords
+    stdlib_record_test.go:1224: sample 0 Record.FromTable: Record.FromTable row 1: table retained resource cleanup failed: child cleanup remains pending
+--- FAIL: TestRecordTableRoundTripDeterministicGeneratedRecords (0.00s)
+=== RUN   TestRecordReorderFieldsCombinedIndexDetectsDuplicateMissingNames
+=== RUN   TestRecordReorderFieldsCombinedIndexDetectsDuplicateMissingNames/Ignore
+=== RUN   TestRecordReorderFieldsCombinedIndexDetectsDuplicateMissingNames/UseNull
+--- PASS: TestRecordReorderFieldsCombinedIndexDetectsDuplicateMissingNames (0.00s)
+    --- PASS: TestRecordReorderFieldsCombinedIndexDetectsDuplicateMissingNames/Ignore (0.00s)
+    --- PASS: TestRecordReorderFieldsCombinedIndexDetectsDuplicateMissingNames/UseNull (0.00s)
+=== RUN   TestRecordReorderFieldsPreservesRequestOrderWhenSortingSlots
+--- PASS: TestRecordReorderFieldsPreservesRequestOrderWhenSortingSlots (0.00s)
+=== RUN   TestRecordReorderFieldsUseNullKeepsRequestOrderAfterSlotSort
+--- PASS: TestRecordReorderFieldsUseNullKeepsRequestOrderAfterSlotSort (0.00s)
+=== RUN   TestRecordReorderFieldsLargeReverseOrder
+--- PASS: TestRecordReorderFieldsLargeReverseOrder (0.01s)
+=== RUN   TestRecordShapeOperationsHonorCanceledContext
+--- PASS: TestRecordShapeOperationsHonorCanceledContext (0.00s)
+=== RUN   TestRecordTransformFieldsCombinedIndexPreservesUseNullOrder
+--- PASS: TestRecordTransformFieldsCombinedIndexPreservesUseNullOrder (0.00s)
+=== RUN   TestRecordTransformFieldsCombinedIndexRejectsDuplicateNames
+--- PASS: TestRecordTransformFieldsCombinedIndexRejectsDuplicateNames (0.00s)
+=== RUN   TestRecordTransformFieldsReservesArgumentBeforeCallback
+--- PASS: TestRecordTransformFieldsReservesArgumentBeforeCallback (0.00s)
+=== RUN   TestRecordFieldsViewBorrowsOnlyMaterializedRecordStorage
+--- PASS: TestRecordFieldsViewBorrowsOnlyMaterializedRecordStorage (0.00s)
+=== RUN   TestRecordsTableIteratorCloseIsTerminalAndDoesNotPoisonNewTraversal
+--- PASS: TestRecordsTableIteratorCloseIsTerminalAndDoesNotPoisonNewTraversal (0.00s)
+=== RUN   TestRecordsTableIteratorRetainsTerminalFieldError
+--- PASS: TestRecordsTableIteratorRetainsTerminalFieldError (0.00s)
+=== RUN   TestRecordsTableIteratorRetriesTransientFieldErrorWithoutAdvancing
+--- PASS: TestRecordsTableIteratorRetriesTransientFieldErrorWithoutAdvancing (0.00s)
+=== RUN   TestRecordsTableIteratorReservesRowFieldsBeforeAllocation
+--- PASS: TestRecordsTableIteratorReservesRowFieldsBeforeAllocation (0.00s)
+=== RUN   TestRecordsTableIteratorUsesAtomicExactRowRecordBudget
+--- PASS: TestRecordsTableIteratorUsesAtomicExactRowRecordBudget (0.00s)
+=== RUN   TestRecordsTableIteratorReleasesUnpublishedRowBudgetOnTransientFieldFailure
+--- PASS: TestRecordsTableIteratorReleasesUnpublishedRowBudgetOnTransientFieldFailure (0.00s)
+=== RUN   TestRecordsTableIteratorReleasesUnpublishedRowBudgetOnPermanentFieldFailure
+--- PASS: TestRecordsTableIteratorReleasesUnpublishedRowBudgetOnPermanentFieldFailure (0.00s)
+=== RUN   TestRecordsTableIteratorPreCanceledReadDoesNotPoisonRetry
+--- PASS: TestRecordsTableIteratorPreCanceledReadDoesNotPoisonRetry (0.00s)
+=== RUN   TestRecordsTableIteratorSkipsDuplicateRowNormalization
+--- PASS: TestRecordsTableIteratorSkipsDuplicateRowNormalization (0.00s)
+=== RUN   TestRecordsTableIteratorValidatesExplicitSemanticTypes
+--- PASS: TestRecordsTableIteratorValidatesExplicitSemanticTypes (0.00s)
+=== RUN   TestRecordsTableIteratorWideSchemaChargesOnlyRetainedRows
+--- PASS: TestRecordsTableIteratorWideSchemaChargesOnlyRetainedRows (0.00s)
+=== RUN   TestRecordsTableIteratorRejectsExplicitNullForNonNullableField
+--- PASS: TestRecordsTableIteratorRejectsExplicitNullForNonNullableField (0.00s)
+=== RUN   TestRecordsTableIteratorRetriesTransientNestedTypeValidation
+--- PASS: TestRecordsTableIteratorRetriesTransientNestedTypeValidation (0.00s)
+=== RUN   TestRecordsTableIteratorRetriesCancellationDuringNestedTypeValidation
+--- PASS: TestRecordsTableIteratorRetriesCancellationDuringNestedTypeValidation (0.00s)
+=== RUN   TestRecordsTableIteratorRetriesWrappedFieldCancellation
+--- PASS: TestRecordsTableIteratorRetriesWrappedFieldCancellation (0.00s)
+=== RUN   TestRecordsTableIteratorReleasesSourceOnEOFAndClose
+=== RUN   TestRecordsTableIteratorReleasesSourceOnEOFAndClose/eof
+=== RUN   TestRecordsTableIteratorReleasesSourceOnEOFAndClose/explicit_close
+=== RUN   TestRecordsTableIteratorReleasesSourceOnEOFAndClose/terminal_row_error
+--- PASS: TestRecordsTableIteratorReleasesSourceOnEOFAndClose (0.00s)
+    --- PASS: TestRecordsTableIteratorReleasesSourceOnEOFAndClose/eof (0.00s)
+    --- PASS: TestRecordsTableIteratorReleasesSourceOnEOFAndClose/explicit_close (0.00s)
+    --- PASS: TestRecordsTableIteratorReleasesSourceOnEOFAndClose/terminal_row_error (0.00s)
+=== RUN   TestRecordsTableIteratorCloseStopsSourceAndPreservesPublishedRows
+--- PASS: TestRecordsTableIteratorCloseStopsSourceAndPreservesPublishedRows (0.00s)
+=== RUN   TestRecordsTableIteratorReportsSourceCleanupState
+--- PASS: TestRecordsTableIteratorReportsSourceCleanupState (0.00s)
+=== RUN   TestRecordFrontierCandidateDecisionEnforcesHardLimit
+--- PASS: TestRecordFrontierCandidateDecisionEnforcesHardLimit (0.00s)
+=== RUN   TestRecordRejectsDuplicateFields
+--- PASS: TestRecordRejectsDuplicateFields (0.00s)
+=== RUN   TestRecordFieldIndexesPreserveLookupSemantics
+--- PASS: TestRecordFieldIndexesPreserveLookupSemantics (0.00s)
+FAIL
+FAIL	github.com/jilieryuyi/go-m/runtime	0.639s
+FAIL
+
+===== exit 1 =====
