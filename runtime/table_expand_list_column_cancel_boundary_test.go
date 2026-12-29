@@ -138,7 +138,7 @@ func TestExpandListColumnRetainsRowWhenLazyListFieldEvaluationCancels(t *testing
 
 func TestExpandListColumnCloseAfterSourceCancellationReleasesPendingRow(t *testing.T) {
 	row, err := RecordValue(RecordField{
-		Name: "items",
+		Name:  "items",
 		Value: ListValue(NumberFromInt64(1), NumberFromInt64(2)),
 	})
 	if err != nil {
@@ -147,8 +147,8 @@ func TestExpandListColumnCloseAfterSourceCancellationReleasesPendingRow(t *testi
 	host, cancel := context.WithCancel(context.Background())
 	source := &expandListCancelBoundarySource{row: row, cancel: cancel}
 	iterator := &expandListColumnIterator{
-		inner: source,
-		column: "items",
+		inner:            source,
+		column:           "items",
 		outerColumnCount: 1,
 	}
 

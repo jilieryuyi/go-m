@@ -29,7 +29,7 @@ type expandListColumnIterator struct {
 	terminalErr           error
 	workingSet            *tableWorkingSet
 	workingSetReleaseErr  error
-	pendingRowReleaseErr error
+	pendingRowReleaseErr  error
 	pendingOutput         Value
 	hasPendingOutput      bool
 	workingSetRowPrepared bool
