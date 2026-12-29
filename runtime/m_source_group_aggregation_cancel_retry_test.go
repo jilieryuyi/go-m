@@ -37,6 +37,22 @@ func TestMSourceGroupAggregationRetriesCanceledNativeFunction(t *testing.T) {
 	gateCallsByRowCount := make(map[string]int)
 	postGateCallsByRowCount := make(map[string]int)
 	var gateEvaluationContext *EvaluationContext
+	var betweenGateAndAfterGateContext *EvaluationContext
+	betweenGateAndAfterGateCalls := 0
+	betweenGateAndAfterGate := FunctionValue(&NativeFunction{
+		Name:       "BetweenGateAndAfterGate",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, context *EvaluationContext) (Value, error) {
+			betweenGateAndAfterGateCalls++
+			if betweenGateAndAfterGateContext == nil {
+				betweenGateAndAfterGateContext = context
+			}
+			if len(args) != 1 {
+				t.Fatalf("BetweenGateAndAfterGate arguments=%d, want 1", len(args))
+			}
+			return args[0], nil
+		},
+	})
 	gate := FunctionValue(&NativeFunction{
 		Name:       "Gate",
 		Parameters: []NativeParameter{{Name: "value"}},
@@ -83,8 +99,16 @@ func TestMSourceGroupAggregationRetriesCanceledNativeFunction(t *testing.T) {
 			if evaluationContext == nil {
 				t.Errorf("AfterGate callback received a nil EvaluationContext")
 			} else if hostErr := evaluationContext.HostContext().Err(); !errors.Is(hostErr, context.Canceled) {
-				t.Errorf("AfterGate callback did not observe Gate cancellation: host context error=%v, host context matches original=%t, EvaluationContext matches Gate=%t",
-					hostErr, evaluationContext.HostContext() == host, evaluationContext == gateEvaluationContext)
+				var intermediateHostErr error
+				var intermediateHostMatchesOriginal, intermediateContextMatchesGate bool
+				if betweenGateAndAfterGateContext != nil {
+					intermediateHostErr = betweenGateAndAfterGateContext.HostContext().Err()
+					intermediateHostMatchesOriginal = betweenGateAndAfterGateContext.HostContext() == host
+					intermediateContextMatchesGate = betweenGateAndAfterGateContext == gateEvaluationContext
+				}
+				t.Errorf("AfterGate callback did not observe Gate cancellation: host context error=%v, host context matches original=%t, EvaluationContext matches Gate=%t; intermediate callback calls=%d, host context error=%v, host context matches original=%t, EvaluationContext matches Gate=%t",
+					hostErr, evaluationContext.HostContext() == host, evaluationContext == gateEvaluationContext,
+					betweenGateAndAfterGateCalls, intermediateHostErr, intermediateHostMatchesOriginal, intermediateContextMatchesGate)
 			}
 			if len(args) != 1 {
 				t.Fatalf("AfterGate arguments=%d, want 1", len(args))
@@ -105,11 +129,14 @@ func TestMSourceGroupAggregationRetriesCanceledNativeFunction(t *testing.T) {
 	if err := environment.Define("AfterGate", afterGate); err != nil {
 		t.Fatal(err)
 	}
+	if err := environment.Define("BetweenGateAndAfterGate", betweenGateAndAfterGate); err != nil {
+		t.Fatal(err)
+	}
 
 	program, diagnostics := parser.Parse(`Table.Group(
 		source,
 		{"region"},
-		{{"rowCount", each AfterGate(Gate(Table.RowCount(_)))}}
+		{{"rowCount", each AfterGate(BetweenGateAndAfterGate(Gate(Table.RowCount(_))))}}
 	)`)
 	if len(diagnostics) != 0 {
 		t.Fatalf("parse M source: %v", diagnostics)
@@ -137,6 +164,9 @@ func TestMSourceGroupAggregationRetriesCanceledNativeFunction(t *testing.T) {
 	}
 	if postGateCalls != 1 {
 		t.Fatalf("AfterGate calls after canceled aggregation=%d, want 1; Gate returned but the M expression may have aborted before its next call", postGateCalls)
+	}
+	if betweenGateAndAfterGateCalls != 1 {
+		t.Fatalf("intermediate callback calls after canceled aggregation=%d, want 1", betweenGateAndAfterGateCalls)
 	}
 
 	first, ok, err := iterator.Next(NewEvaluationContext())
