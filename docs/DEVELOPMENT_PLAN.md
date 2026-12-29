@@ -497,3 +497,26 @@ go vet ./...
   ```
 
 - **Next work:** after this focused probe passes, continue triaging one cohesive failure cluster from the uploaded full-suite log, starting with the independent Record/Table conversion and budget failures. Preserve focused-first validation; do not rerun the full suite mechanically.
+## Continuation checkpoint — 2026-12-30 (Record.FromTable materialized-table budget path)
+
+- [x] Rechecked remote `main` at `789518b2f0de25b8726ff51e43a31cce0b631a37`; the latest root `debug.log` is 41,692 bytes. The intervening upload commit changed only that log; the preceding development commit is `4659d1ce3a276832995c27f737af3b3d53b6e399`.
+- [x] Read the complete user log. User-run `go vet ./...` passed. User-run full `go test ./... -timeout=300s` failed in `runtime` with 115 top-level failures after 210.230s. The focused `TestRecordFromTableReleasesUnpublishedReservationsOnMalformedRow` passed (0.161s).
+- [x] Identified a distinct budget regression in `TestRecordFromMaterializedTableReservesExactFieldCapacity`: `recordFromTable` wrapped even an already materialized table in a new `NewLazyTable`, causing `Table.Iterate` to treat the materialized rows as a lazy source and reserve a second schema lookup index plus row-normalization workspace. The test's exact 113-byte budget (112-byte record field capacity plus one-byte field name) consequently failed on an unnecessary 128-byte schema lookup request.
+- [x] Updated `recordFromTable` to reuse the original table/iterator for plain materialized tables, whose constructor already validated and normalized the rows. Lazy tables continue to use the raw-row adapter before the validating iterator, preserving required-field presence checks and lazy schema validation.
+- [ ] Assistant did not execute Go tests, vet, gofmt, race, coverage, fuzz, or benchmarks. The available container Go is 1.23.2 while `go.mod` requires Go 1.26, and the repository cannot be cloned in this environment. Treat the production fix as unverified until the focused test below is run.
+- **Other failures:** 114 other top-level Runtime failures remain outside this targeted materialized-table path. Do not infer a shared cause. The separate lazy-table budget failure `TestRecordFromTableChargesRetainedFieldBeforeAppend` remains unresolved and should be triaged separately.
+- **Performance:** no benchmark run and no performance claim; the change removes redundant materialized-row validation work but no measured speedup is claimed.
+- **Source changes:** production change in `runtime/stdlib_record.go`; no test source changed because the existing exact-budget regression test covers the behavior.
+- **Next focused test (planned, not executed):**
+
+  ```bash
+  go test ./runtime -run '^(TestRecordFromMaterializedTableReservesExactFieldCapacity|TestRecordFromTableAcceptsExplicitNullValueInOptionalSchema|TestRecordFromTableReleasesUnpublishedReservationsOnDuplicateName|TestRecordFromTableReleasesUnpublishedReservationsOnMalformedRow)$' -count=1 -v -timeout=60s
+  ```
+
+- **Next static check (planned, not executed):**
+
+  ```bash
+  go vet ./...
+  ```
+
+- **Next work:** verify the materialized fast path, then isolate the remaining lazy Record.FromTable budget mismatch and broaden Record API tests. Keep focused-first testing.

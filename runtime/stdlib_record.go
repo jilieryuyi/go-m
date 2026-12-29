@@ -582,30 +582,38 @@ func recordFromTable(args []Value, context *EvaluationContext) (result Value, re
 	if context == nil {
 		context = NewEvaluationContext()
 	}
-	// Record.FromTable requires both columns to be physically present in
-	// every source row. Validate the raw row before the generic table iterator
-	// can normalize sparse optional columns into explicit null values.
-	conversionTable, err := NewLazyTable(cloneTableColumns(table.columns), func() (TableRowIterator, error) {
-		var source TableRowIterator
-		if table.iteratorFactory == nil {
-			source = &sliceTableIterator{rows: table.rows}
-		} else {
-			var openErr error
-			source, openErr = invokeTableIteratorFactory(table.iteratorFactory)
-			if openErr != nil {
-				if source != nil {
-					openErr = joinTableIteratorCloseErrors(openErr, invokeTableIteratorClose(source))
+	var conversionTable *Table
+	if materialized {
+		// A materialized Table has already validated and normalized every row
+		// at construction. Reuse its slice iterator instead of wrapping it in a
+		// lazy table, which would allocate a second schema index and normalize
+		// every row again during Record.FromTable.
+		conversionTable = table
+	} else {
+		// Lazy sources must expose raw field presence before the validating
+		// iterator can synthesize nulls for absent optional columns.
+		conversionTable, err = NewLazyTable(cloneTableColumns(table.columns), func() (TableRowIterator, error) {
+			var source TableRowIterator
+			if table.iteratorFactory == nil {
+				source = &sliceTableIterator{rows: table.rows}
+			} else {
+				var openErr error
+				source, openErr = invokeTableIteratorFactory(table.iteratorFactory)
+				if openErr != nil {
+					if source != nil {
+						openErr = joinTableIteratorCloseErrors(openErr, invokeTableIteratorClose(source))
+					}
+					return nil, openErr
 				}
-				return nil, openErr
+				if source == nil {
+					return nil, fmt.Errorf("Record.FromTable source iterator factory returned nil")
+				}
 			}
-			if source == nil {
-				return nil, fmt.Errorf("Record.FromTable source iterator factory returned nil")
-			}
+			return &recordFromTableRequiredFieldsIterator{inner: source}, nil
+		})
+		if err != nil {
+			return Value{}, fmt.Errorf("Record.FromTable table: %w", err)
 		}
-		return &recordFromTableRequiredFieldsIterator{inner: source}, nil
-	})
-	if err != nil {
-		return Value{}, fmt.Errorf("Record.FromTable table: %w", err)
 	}
 	iterator, err := conversionTable.Iterate()
 	if err != nil {
