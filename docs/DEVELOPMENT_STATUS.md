@@ -2388,3 +2388,15 @@ Focused-first remains mandatory; record user-log, assistant-executed and planned
 - No assistant-executed Go checks and no production/test source edits. No local checkout; user-log `git checkout .` output does not prove worktree cleanliness. Preserve log.
 - Next planned test, not executed: `go test ./runtime -run '^TestFileJoinOrderAccuracyStoreDoesNotReplaceBackupWithCorruptPrimary$' -count=1 -v -timeout=90s`. Then isolate List.Buffer retry: `go test ./runtime -run '^TestListBufferResumesAfterOutputBudgetFailure$' -count=1 -v -timeout=60s`.
 - Continue focused-first and report user evidence separately from assistant-executed validation.
+
+
+## 2026-12-29 — latest debug.log review
+
+- Latest `main`: `7686ab647c83a9eada7a5667bcfa6e640433c32a`; root `debug.log` is 45,472 bytes (blob `adafba9a526c3cf801d67ec34039c87c3bad39cf`), only root debug log; preserve.
+- User `go vet ./...`: PASS.
+- User full suite: FAIL, 124 top-level Runtime failures plus 38 nested failures; 300.620s timeout in `TestFileJoinAdaptiveDecisionRepositoryPropagatesGateReleaseErrors`, stack through `CompactWithPolicy` -> `os.SameFile` -> Windows `CloseHandle`. Three earlier lazy-container concurrency-test goroutines wait on channels; causality unknown.
+- User isolated previous timeout test `TestFileJoinOrderAccuracyStoreDoesNotReplaceBackupWithCorruptPrimary`: PASS (0.41s).
+- User isolated List.Buffer retry test: FAIL (generated 1, expected 2 including pending item). Full run still reports output/accounting mismatches 0 vs 24 and 0 vs 216 bytes; these were not separately isolated this batch.
+- User race invocation invalid (missing package). No assistant Go validation, no source/test edits, no local checkout. User's `git checkout .` output does not prove a clean worktree.
+- Next planned (not executed): `go test ./runtime -run '^TestFileJoinAdaptiveDecisionRepositoryPropagatesGateReleaseErrors$' -count=1 -v -timeout=90s`; then `go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s`.
+- Do not weaken the same-file guard based only on aggregate timeout. Focused-first.

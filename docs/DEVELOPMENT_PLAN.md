@@ -21783,3 +21783,25 @@ P10-3888 one-shot reporting refinement:
   go test ./runtime -run '^TestListBufferResumesAfterOutputBudgetFailure$' -count=1 -v -timeout=60s
   ```
 - Keep user-log results, assistant-executed validation, and planned commands distinct. After any source/test edit, provide the exact next focused test command.
+
+
+## 2026-12-29 — latest debug.log: Join gate-release test timeout; previous timeout test passes alone
+
+- Remote `main`: `7686ab647c83a9eada7a5667bcfa6e640433c32a`. Root has one diagnostic, `debug.log` (45,472 bytes; blob `adafba9a526c3cf801d67ec34039c87c3bad39cf`). Preserve it.
+- User `go vet ./...`: PASS (exit 0).
+- User `go test ./... -timeout=300s`: FAIL, 124 top-level Runtime failures plus 38 nested subtest failures; timeout at 300.620s in `TestFileJoinAdaptiveDecisionRepositoryPropagatesGateReleaseErrors`. Stack is `CompactWithPolicy` -> `os.SameFile` at repository line 931 -> Windows `fileStat.loadFileId` -> `syscall.CloseHandle`. Three goroutines from prior lazy-container concurrency tests are waiting on channels. This is aggregate-run evidence only; it does not prove a repository deadlock or establish the goroutines' causal relationship.
+- User isolated previous timeout test `TestFileJoinOrderAccuracyStoreDoesNotReplaceBackupWithCorruptPrimary`: PASS (0.41s); former timeout does not reproduce alone.
+- User isolated `TestListBufferResumesAfterOutputBudgetFailure`: FAIL; generator called once, expected twice including pending output. Full suite still shows List.Buffer accounting mismatches 0 vs 24 bytes and 0 vs 216 bytes; those two accounting tests were not independently rerun this batch.
+- User `go test -race -timeout=60s`: invalid (missing package argument; `no Go files`), not race evidence.
+- Static review: the active Join test reaches the before-rename file-identity guard after temp-file sync/close. The stack is inside Windows `os.SameFile` handle cleanup, not the injected gate-release callback. Isolate this test before modifying the identity guard or gate lifecycle. List.Buffer still uses ordinary `NextWithContext`; the callback-result/no-cache-charge iterator remains only a hypothesis, not a proven fix. No production edits without local focused validation.
+- User log shows checkout reset updated zero paths and pull fast-forwarded from `f01c94cff` to `07a04ec60`; this does not prove the whole worktree clean. No assistant-local checkout exists; assistant ran no Go tests, race, vet, build, gofmt, coverage or benchmarks. All results above are from user log.
+- No production/test source changes this review. Preserve the log and use focused-first; do not rerun full suite by default.
+- **Next test planned, not executed:**
+  ```bash
+  go test ./runtime -run '^TestFileJoinAdaptiveDecisionRepositoryPropagatesGateReleaseErrors$' -count=1 -v -timeout=90s
+  ```
+- **List.Buffer accounting follow-up planned, not executed:**
+  ```bash
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s
+  ```
+- Keep user-log results, assistant-run checks and planned commands distinct; after any source/test edit provide the exact next focused command.
