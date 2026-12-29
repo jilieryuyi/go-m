@@ -21956,3 +21956,22 @@ P10-3888 one-shot reporting refinement:
   Use this to capture all evaluator-facing list output budget failures together; then trace where the evaluation context's byte reservations are published or refunded when a native call returns an error. Avoid full-suite reruns until a focused fix exists.
 - No race result appears in the log. All Go/gofmt/vet outcomes above are user-run. Assistant executed no Go command, gofmt, build, test, race, vet, coverage, or benchmark; CI remains ignored. No production/test source changes this round.
 - Whole-project completion estimate remains 43–53% (central estimate 48%, low confidence). This round is diagnostic narrowing only; no milestone accepted. Focused-first remains mandatory, and after every source/test edit the report and development docs must include the exact next focused test command.
+
+
+## 2026-12-30 — latest debug.log: evaluator-facing list budget tests still fail
+
+- Remote `main` before this checkpoint: log-upload commit `4edb89a90fed2ec06ba5b8d30537aca718753f3e` (`debug test`), parent/tested source HEAD `edd782264b890c410644dc2035f754eac8e1cbd1`. Commit comparison confirms the upload changes only root `debug.log`; its blob is `9a1be3c28d029f7fe0394f85926f91918d33565c` (45,858 bytes). Root contains exactly one `debug*.log`. Preserve the log. `git checkout .` reports zero paths updated, which does not prove a clean worktree; this session has no local checkout.
+- User-run `go vet ./...`: PASS (exit 0). No `gofmt` command appears in this log. User-run `go test ./... -timeout=300s`: FAIL (exit 1), Runtime timed out at 300.599s in `TestJoinOrderParetoPlannerDiagnosticsDoNotChangePlan/large_dense`. The log contains 127 top-level and 41 nested `--- FAIL` records. Failures span several independent areas (List/TransformMany, Record/Table conversion and budgets, Distinct/Expand/Group lifecycle, Join metadata/optimizer, embedded document typing, and file-store lock ownership); do not collapse them into one cause.
+- User-run focused command from the previous plan:
+  ```bash
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferHonorsAllocationBudget|TestListBufferResumesAfterOutputBudgetFailure|TestListRangeAndSplitChargeOutputStorage)$' -count=1 -v -timeout=60s
+  ```
+  FAIL (Runtime package 0.459s): List.Buffer output storage 0 vs 24 bytes; allocation budget 0 vs 216 bytes; pending-item retry produced one item instead of two; List.Range/List.Split accounting subtests for insert/remove/replace did not return the expected byte-budget error, while the split subtest passed. This is new evidence beyond the previous Buffer-only diagnosis.
+- Static source trace at tested HEAD confirms `List.Buffer` is registered through `stdlibFunction` as a Contextual native and the evaluator's native dispatch calls `invokeWithPresence(..., context)` using the same evaluation context. The Buffer implementation calls `NextWithContextCommitCallbackResultWithoutCacheCharge`, then grows its output slice and calls `context.consumeBytes` before append. The visible dispatch path does not show an obvious context replacement. The exact cause of zero byte observations and dropped pending-item retry is still unproven; investigate the generator cache's traversal/no-cache-charge mode and the list native tests' context construction/observation boundary before changing production code. Do not modify budget expectations or slice growth speculatively.
+- No race command/result appears. All results above are user-run; assistant executed no Go/gofmt/build/test/race/vet/coverage/benchmark command because this session has no local checkout. GitHub CI is ignored. No production/test source changed. The log's checkout transcript does not establish local worktree cleanliness.
+- Next focused command (planned, not executed):
+  ```bash
+  go test ./runtime -run '^TestListBufferResumesAfterOutputBudgetFailure$' -count=1 -v -timeout=30s
+  ```
+  Then inspect the generator cache traversal mode and test setup before choosing the next code change. Keep List.Range insert/remove/replace accounting as a separate adjacent failure cluster.
+- Whole-project estimate remains 43–53% (central 48%, low confidence); no milestone accepted and no estimate change. Focused-first remains mandatory; after any source/test edit, include the exact next focused test command in both report and development docs.
