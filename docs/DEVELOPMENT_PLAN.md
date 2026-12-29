@@ -864,3 +864,25 @@ Static check (planned, not executed by the assistant):
 ```bash
 go vet ./...
 ```
+
+
+## 2026-12-30 — Correct List.Range / List.Split focused regression selection
+
+- Rechecked remote `main` at `822c01cd2bda910a7b465bfff3f45f4256b331f3` (user diagnostic upload, parent `4595f129a37f6b97edc86131185086e299ed320a`). The repository root contains exactly one matching log, `debug.log` (47,460 bytes); its complete contents were inspected.
+- User-run evidence in this log: `TestListRangeAndSplitChargeOutputStorage` passes all four subtests; `go vet ./...` passes. The adjacent selection `^(TestListRange|TestListSplit|TestList.*Range|TestList.*Split)$` exits successfully but reports `[no tests to run]`. The expression matched none of the actual top-level test names, so it provides no regression coverage and must not be counted as a pass.
+- The actual range/split tests use names such as `TestStandardLibraryListRangeOperations`, `TestListRangePreservesPendingItemAcrossOutputBudgetRetry`, `TestListRangeResumesAfterSourceCancellation`, and `TestListSplitReservesOnlyOwnedPageAndOuterBuffers`. The next command below selects exact top-level names present in the current source.
+- The same log's full `go test ./... -timeout=300s` run fails in Runtime with numerous existing budget/lifecycle/metadata assertions and times out after 300 seconds in `TestJoinOrderReservationLargeCandidateSourcesWithoutWorkspace/candidates_0256`. This is a broad failure signal, not evidence that the newly corrected List.Range/Split boundary test failed. The timeout stack is inside join-order frontier signature generation; it needs a separately isolated performance investigation rather than being conflated with this list regression.
+- No production code changed this round. This documentation correction prevents a zero-test command from being treated as meaningful validation and records the broad-suite timeout accurately.
+- Assistant validation: GitHub source, root, documentation, and user log inspection only. No local Go test, vet, build, gofmt, race, coverage, fuzz, or benchmark was executed. Container Go 1.23.2 is below the module's Go 1.26 requirement; local checkout/worktree state cannot be inspected. The `go vet ./...` result is user-reported from `debug.log`.
+- No new coverage or performance measurements. Project estimate remains 43–53% (central 48%, low confidence).
+
+**Next focused test command (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^(TestListRangeAndSplitChargeOutputStorage|TestStandardLibraryListRangeOperations|TestStandardLibraryListRangeOperationsRejectInvalidArguments|TestListRangeMutationFunctionsRejectNonListInputs|TestListRangeOperationsReserveOnlyTheirOwnedOutputBuffer|TestListSplitReservesOnlyOwnedPageAndOuterBuffers|TestListRangeLazyPositiveOffsetAndCount|TestListRangeZeroCountDoesNotDemandSource|TestListRangeNegativeOffsetUsesEndRelativePosition|TestListRangePreservesPendingItemAcrossOutputBudgetRetry|TestListRangeArgumentValidationDoesNotDemandSource|TestListRangeBoundaryAndOptionalCountSemantics|TestListRangeNegativeOffsetHonorsOutputBudgetBeforePublishing|TestListRangeResumesAfterSourceCancellation|TestListRangeReleasesSourceAtBoundedEOF|TestListRangeMemoizesPermanentSourceFailureAndReleasesIterator)$' -count=1 -v -timeout=120s
+```
+
+**Static check (planned, not executed):**
+```bash
+go vet ./...
+```

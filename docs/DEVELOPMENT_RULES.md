@@ -232,3 +232,10 @@ A workflow job exit code 143 accompanied by an explicit runner shutdown signal i
 ### List range and split output-budget boundaries
 - Budget regression tests must use limits derived from the implementation's documented accounting model, not stale historical constants. For the range mutation helpers, assert the 24-byte logical output-slot charge; for List.Split, include both outer page slots and page backing slots using `unsafe.Sizeof(Value{})`.
 - Prefer a one-byte-below rejection plus exact-budget success for each operation, and assert failed reservations roll back to zero while successful operations retain exactly the expected charge.
+
+
+### Focused test selection must execute at least one test
+- Before recording a focused test command as useful validation, verify its `-run` regular expression against the actual top-level `TestXxx` function names in the target package.
+- A `go test` exit code of zero accompanied by `[no tests to run]` is not test coverage and must be recorded as an ineffective selection, not a passing regression suite.
+- Prefer an explicit alternation of confirmed top-level test names for narrow regression clusters; avoid guessing test names from production API names (for example, a `List.Split` API does not imply a top-level test named `TestListSplit`).
+- When a focused selection is expanded, keep it limited to the related behavior and use a reasonable timeout; investigate unrelated full-suite timeouts separately.

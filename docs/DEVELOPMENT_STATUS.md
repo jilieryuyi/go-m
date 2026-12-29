@@ -2842,3 +2842,18 @@ Latest user log: CSV peak boundary PASS; full focused Table.ToList/ToColumns con
 Updated `TestListRangeAndSplitChargeOutputStorage`: previous insert/remove/replace limits (143/95/191) exceeded the implementation's actual 24-byte logical slot charges (72/48/96), so the tests did not reach the intended byte-limit path. The revised cases check one-byte-below rejection and exact-budget success, with rollback and retained-charge assertions. List.Split uses actual `unsafe.Sizeof(Value{})` for both page and outer-slice slots. Test-only change; pending user validation. Assistant did not run Go commands; no race/coverage/fuzz/benchmark evidence.
 
 Next test (planned, not executed): `go test ./runtime -run '^TestListRangeAndSplitChargeOutputStorage$' -count=1 -v -timeout=60s`.
+
+
+## 2026-12-30 — Validation selection correction and full-suite diagnostic
+
+The latest user log contains one root-level `debug.log` (47,460 bytes). `TestListRangeAndSplitChargeOutputStorage` passes all four subtests and `go vet ./...` passes. However, the previously suggested adjacent selection `^(TestListRange|TestListSplit|TestList.*Range|TestList.*Split)$` ran zero tests. This was a test-name selection error, not a successful regression run.
+
+The correct next focused command explicitly names the current top-level List.Range and List.Split test functions; see the latest entry in `DEVELOPMENT_PLAN.md`. The full repository test run in the same log fails with many Runtime assertions and times out after 300 seconds in `TestJoinOrderReservationLargeCandidateSourcesWithoutWorkspace/candidates_0256`. Do not attribute that timeout to List.Range/Split; isolate join-order planning separately.
+
+No production code changed. This round updates only the plan, rules, and status documents to ensure focused test expressions are verified against actual test names and zero-test runs are never recorded as passes. Assistant did not execute Go commands; local worktree state is unavailable. User-reported `go vet ./...` passed. No new coverage, race, fuzz, benchmark, or performance evidence; project estimate remains 43–53% (central 48%, low confidence).
+
+**Next test command (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^(TestListRangeAndSplitChargeOutputStorage|TestStandardLibraryListRangeOperations|TestStandardLibraryListRangeOperationsRejectInvalidArguments|TestListRangeMutationFunctionsRejectNonListInputs|TestListRangeOperationsReserveOnlyTheirOwnedOutputBuffer|TestListSplitReservesOnlyOwnedPageAndOuterBuffers|TestListRangeLazyPositiveOffsetAndCount|TestListRangeZeroCountDoesNotDemandSource|TestListRangeNegativeOffsetUsesEndRelativePosition|TestListRangePreservesPendingItemAcrossOutputBudgetRetry|TestListRangeArgumentValidationDoesNotDemandSource|TestListRangeBoundaryAndOptionalCountSemantics|TestListRangeNegativeOffsetHonorsOutputBudgetBeforePublishing|TestListRangeResumesAfterSourceCancellation|TestListRangeReleasesSourceAtBoundedEOF|TestListRangeMemoizesPermanentSourceFailureAndReleasesIterator)$' -count=1 -v -timeout=120s
+```
