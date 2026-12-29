@@ -86,11 +86,11 @@ func TestDistinctTerminalComparerPanicReleasesLatestBudgetOwner(t *testing.T) {
 			if retained == nil || retained.Bytes() <= tableHashIndexBaseBytes {
 				t.Fatalf("retained reservation=%v, want hash index and fallback entry", retained)
 			}
-			// Retained index bytes plus the Filter predicate tuple that ran for
-			// this row; the retained reservation itself never covers callbacks.
-			if got, want := firstContext.BytesConsumed(), retained.Bytes()+distinctCallbackBytes(predicateCalls, 0); got != want {
+			// The fused Filter predicate tuple is scoped to callback execution
+			// and is already refunded; only the retained Distinct index remains.
+			if got, want := firstContext.BytesConsumed(), retained.Bytes(); got != want {
 				t.Fatalf("first context bytes=%d, reservation=%d callbacks=%d, want %d",
-					got, retained.Bytes(), distinctCallbackBytes(predicateCalls, 0), want)
+					got, retained.Bytes(), 0, want)
 			}
 
 			secondContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
@@ -100,8 +100,8 @@ func TestDistinctTerminalComparerPanicReleasesLatestBudgetOwner(t *testing.T) {
 			if _, ok, err := iterator.Next(secondContext); ok || err == nil || !strings.Contains(err.Error(), terminalErr.Error()) {
 				t.Fatalf("terminal Next: ok=%t err=%v, want comparer panic", ok, err)
 			}
-			if got, want := firstContext.BytesConsumed()+secondContext.BytesConsumed(), distinctCallbackBytes(predicateCalls, comparerCalls); got != want {
-				t.Fatalf("terminal error leaked retained budget: first=%d second=%d want total callbacks=%d",
+			if got, want := firstContext.BytesConsumed()+secondContext.BytesConsumed(), distinctCallbackBytes(0, comparerCalls); got != want {
+				t.Fatalf("terminal error leaked retained budget: first=%d second=%d want permanent comparer charges=%d",
 					firstContext.BytesConsumed(), secondContext.BytesConsumed(), want)
 			}
 			if distinct.resourceReservation != nil || len(distinct.fallback) != 0 ||
@@ -110,7 +110,7 @@ func TestDistinctTerminalComparerPanicReleasesLatestBudgetOwner(t *testing.T) {
 					distinct.resourceReservation, len(distinct.fallback), distinct.hasPendingRow,
 					distinct.hasPendingCompositeKey, distinct.pendingEquality)
 			}
-			retainedBytes := distinctCallbackBytes(predicateCalls, comparerCalls)
+			retainedBytes := distinctCallbackBytes(0, comparerCalls)
 			if predicateCalls != wantPredicates || comparerCalls != 1 || source.nextCalls != 2 {
 				t.Fatalf("callback/source counts=%d/%d/%d, want %d/1/2",
 					predicateCalls, comparerCalls, source.nextCalls, wantPredicates)
@@ -120,8 +120,8 @@ func TestDistinctTerminalComparerPanicReleasesLatestBudgetOwner(t *testing.T) {
 			if err := iterator.Close(); err == nil || !strings.Contains(err.Error(), terminalErr.Error()) {
 				t.Fatalf("Close after terminal panic=%v, want cached terminal panic", err)
 			}
-			// Callback tuples are permanent charges, so cleanup must not refund
-			// them a second time.
+			// The comparer tuple is a permanent invocation charge; predicate
+			// tuples were scoped and already refunded.
 			if got := firstContext.BytesConsumed() + secondContext.BytesConsumed(); got != retainedBytes {
 				t.Fatalf("repeated cleanup changed budget: total=%d want %d (first=%d second=%d)",
 					got, retainedBytes, firstContext.BytesConsumed(), secondContext.BytesConsumed())
