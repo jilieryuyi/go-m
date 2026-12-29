@@ -202,3 +202,9 @@ A workflow job exit code 143 accompanied by an explicit runner shutdown signal i
 - The default `Table.ToList` combiner joins row cells as text; every cell must be a text value. It does not implicitly stringify numbers or other M values.
 - Tests targeting Table.ToList byte-budget accounting or successful default conversion must use text-only row fixtures, or provide an explicit combiner when testing another value type.
 - Keep a separate regression asserting that a non-text cell is rejected with `ErrTypeMismatch`; do not weaken production type validation merely to make a budget test reach its intended assertion.
+
+
+### Multi-row Table.ToList budget fixtures
+- Every cell passed to the default `Table.ToList` text combiner must be a text value, including all rows in multi-row budget tests.
+- When a budget test intends to reach a later result item, ensure each earlier and current row is valid for the default combiner; otherwise `ErrTypeMismatch` masks the intended budget boundary.
+- Keep non-text rejection covered separately; do not add implicit coercion to the production combiner.

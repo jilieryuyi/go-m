@@ -176,7 +176,7 @@ func TestTableToListChargesRetainedResultItems(t *testing.T) {
 }
 
 func TestTableToListChargesEachRetainedResultItem(t *testing.T) {
-	input := evalWithStandardLibrary(t, `Table.FromRows({{1, "a"}, {2, "b"}}, {"id", "name"})`)
+	input := evalWithStandardLibrary(t, `Table.FromRows({{"1", "a"}, {"2", "b"}}, {"id", "name"})`)
 	env := NewEnvironment(nil)
 	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
 	if err := env.Define("input", input); err != nil { t.Fatal(err) }

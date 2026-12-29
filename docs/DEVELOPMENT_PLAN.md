@@ -742,3 +742,17 @@ go vet ./...
   ```
 - Static check (user-run and passed in latest log): `go vet ./...`. Assistant did not run it.
 - No coverage, race, fuzz, benchmark, or performance comparison is available. Whole-project estimate remains 43–53% (central 48%, low confidence).
+
+
+## 2026-12-30 — Correct the remaining multi-row Table.ToList budget fixture
+
+- Latest remote `main` is `d0ee66a3037434fe02f4c060467a0f5bf7c7c512`; root contains exactly one matching diagnostic log, `debug.log` (55,328 bytes, blob `518c26ae82af0ad024cca1bc28e93e59ca8c8258`). The user's log pulled the previous fixture commit `244680ce1e737d81ab0bedc0577ef0533a1ee4c5`; `git checkout .` reported zero paths updated but does not prove a clean worktree.
+- User-run Combine regression group passed, including `TestCombineCleanupOnlyEOFAdvancesToNextInput` (runtime 3.521s). User-run `go vet ./...` passed. The full `go test ./... -timeout=300s` failed in Runtime after 300.239s. The log also shows the prior planned focused conversion command failed because `TestTableToListChargesEachRetainedResultItem` still passed numeric cells to the default text combiner; the single-row fixture correction and eager-conversion subtests passed.
+- The previous fixture edit only changed the single-row case; the two-row case used by `TestTableToListChargesEachRetainedResultItem` remained numeric. This test therefore still failed with `ErrTypeMismatch` before reaching its expected second-item byte-budget boundary. Corrected the two row IDs to text (`"1"`, `"2"`); no production code or budget expectations changed.
+- The adjacent conversion group still reports separate failures in exact ToColumns capacity, CSV peak scratch, and schema-snapshot budget tests. Those are intentionally not changed in this fixture-only correction; they require independent budget-accounting analysis.
+- Assistant validation: remote source/log inspection only; no Go tests, vet, build, gofmt, race, coverage, fuzz, or benchmarks executed. Local Go 1.23.2 is below `go.mod` Go 1.26.
+- **Next focused test (planned, not executed):**
+  ```bash
+  go test ./runtime -run '^(TestTableToListChargesRetainedResultItems|TestTableToListChargesEachRetainedResultItem|TestEagerTableConversionsDetachOutputBudgetOnSuccess)$' -count=1 -v -timeout=60s
+  ```
+- No new coverage/performance evidence; project estimate remains 43–53% (central 48%, low confidence).

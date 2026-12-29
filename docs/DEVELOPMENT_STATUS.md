@@ -2779,3 +2779,15 @@ go test ./runtime -run '^(TestTableToListChargesRetainedResultItems|TestTableToL
 ```
 
 Whole-project estimate remains 43–53% (central 48%, low confidence).
+
+
+## 2026-12-30 — Remaining Table.ToList multi-row fixture
+
+The newest root `debug.log` is 55,328 bytes and is the only `debug*.log`. User-run Combine regressions (including cleanup-only EOF advancement) passed in 3.521s; `go vet ./...` passed. The full suite failed after 300.239s. The previously requested focused conversion command also failed because the two-row `TestTableToListChargesEachRetainedResultItem` fixture still supplied numeric cells to the default text-only combiner. The earlier correction had changed the single-row fixture but missed this two-row fixture. Both IDs are now text; production behavior and budget assertions are unchanged. The other conversion failures (ToColumns capacity and Table.ToList scratch/schema snapshot) remain separate and unmodified.
+
+Assistant did not execute Go tests, vet, build, gofmt, race, coverage, fuzz, or benchmarks. Local Go 1.23.2 is below the module's Go 1.26 requirement.
+
+**Next planned test (not executed):**
+```bash
+go test ./runtime -run '^(TestTableToListChargesRetainedResultItems|TestTableToListChargesEachRetainedResultItem|TestEagerTableConversionsDetachOutputBudgetOnSuccess)$' -count=1 -v -timeout=60s
+```
