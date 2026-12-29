@@ -525,6 +525,20 @@ func TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	var reservationEventsMu sync.Mutex
+	var reservationEvents []string
+	restoreReservationObserver := setRetainedByteReservationReleaseObserver(func(observation retainedByteReservationReleaseObservation) {
+		reservationEventsMu.Lock()
+		defer reservationEventsMu.Unlock()
+		reservationEvents = append(reservationEvents, fmt.Sprintf(
+			"op=%s reservation=%p context=%p bytes=%d before=%d after=%d callsite=%q err=%v",
+			observation.operation, observation.reservation, observation.context,
+			observation.bytes, observation.before, observation.after,
+			observation.callsite, observation.err,
+		))
+	})
+	t.Cleanup(restoreReservationObserver)
+
 	contexts := make([]*EvaluationContext, 0, 3)
 	for attempt := 1; attempt <= 2; attempt++ {
 		host, cancel := context.WithCancel(context.Background())
