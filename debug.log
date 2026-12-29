@@ -6,13 +6,13 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   b14d60a7f..773b2a0a6  main       -> origin/main
-Updating b14d60a7f..773b2a0a6
+   dfa79137f..fa226d4b7  main       -> origin/main
+Updating dfa79137f..fa226d4b7
 Fast-forward
- docs/DEVELOPMENT_PLAN.md   | 27 +++++++++++++++++++++++++++
+ docs/DEVELOPMENT_PLAN.md   | 29 +++++++++++++++++++++++++++++
  docs/DEVELOPMENT_STATUS.md |  7 +++++++
  docs/PROJECT_PROGRESS.md   |  5 +++++
- 3 files changed, 39 insertions(+)
+ 3 files changed, 41 insertions(+)
 
 ===== exit 0 =====
 
@@ -49,12 +49,12 @@ Fast-forward
 === RUN   TestListBufferAndNonNullCountRespectCancellation/List.Buffer({1,_2,_3})
 === RUN   TestListBufferAndNonNullCountRespectCancellation/List.NonNullCount({1,_null,_3})
 --- PASS: TestListBufferAndNonNullCountRespectCancellation (0.03s)
-    --- PASS: TestListBufferAndNonNullCountRespectCancellation/List.Buffer({1,_2,_3}) (0.01s)
+    --- PASS: TestListBufferAndNonNullCountRespectCancellation/List.Buffer({1,_2,_3}) (0.02s)
     --- PASS: TestListBufferAndNonNullCountRespectCancellation/List.NonNullCount({1,_null,_3}) (0.01s)
 === RUN   TestListBufferKeepsNestedTableLazyUntilTableBuffer
 --- PASS: TestListBufferKeepsNestedTableLazyUntilTableBuffer (0.00s)
 PASS
-ok  	github.com/jilieryuyi/go-m/runtime	0.168s
+ok  	github.com/jilieryuyi/go-m/runtime	0.162s
 
 ===== exit 0 =====
 
