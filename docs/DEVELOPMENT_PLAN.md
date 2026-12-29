@@ -21871,3 +21871,31 @@ P10-3888 one-shot reporting refinement:
   go test ./runtime -run '^TestJoinOrderFrontierCapacityRandomGraphRegret$' -count=1 -v -timeout=120s
   ```
 - Preserve `debug.log`. Continue focused-first; distinguish user-run results from assistant-executed and planned commands.
+
+
+#### Continuation session — latest debug.log: List.Buffer retry still fails; Join frontier parent passes (2026-12-29)
+
+- [x] Rechecked remote `main`: current HEAD before this documentation update is `d9544f015cbce8fd7c1a429fa383d4f4822be7a6` (message: `debug test`), parent `eb4be3327766d5c93a784c4671cf674c574a0773`. The commit comparison confirms the upload commit changes only root `debug.log`; it does not contain source changes. Root listing contains exactly one matching log, `debug.log` (61,309 bytes). Preserve it. The log records the user's checkout/pull and tests against source HEAD `eb4be3327766d5c93a784c4671cf674c574a0773`; the later log-only upload HEAD is not itself a tested source commit.
+- [x] User-run `gofmt -w runtime/stdlib_list_extra.go`: PASS (exit 0). User-run `go vet ./...`: PASS (exit 0).
+- [x] User-run focused `TestListBufferBudgetsBackingGrowthAndLogicalSlots`: PASS, all five subtests. `TestListBufferConsumesGeneratedSourceExactlyOnce`: PASS. `TestListBufferResumesAfterOutputBudgetFailure`: FAIL; producer call count was 1, expected 2 (including the pending item). Therefore the previous change to `NextWithContextCommitCallbackResultWithoutCacheCharge` did not resolve the retry regression.
+- [x] User-run focused `TestListBufferChargesOutputStorage`: FAIL, consumed bytes 0 vs expected 24. `TestListBufferHonorsAllocationBudget`: FAIL, consumed bytes 0 vs expected 216. These are independent assertions; do not claim they were repaired by the passing backing-growth test.
+- [x] User-run unfiltered `TestJoinOrderFrontierCapacityRandomGraphRegret`: PASS, all four seeds; package 7.314s. This resolves the previous seed-filter command-selection issue for this test only.
+- [x] User-run `go test ./... -timeout=300s`: FAIL. Runtime produced many independent failures and timed out at 300.530s; the active test at the timeout was `TestJoinOrderParetoPlannerDiagnosticsDoNotChangePlan/large_dense`, with a stack in `cloneJoinOrderStatsCapped` / `optimizeInnerJoinOrderWithFrontierPolicyAndBudget`. This aggregate timeout does not prove the active subtest alone consumed five minutes or that Join frontier is incorrect; isolate it before changing optimizer code.
+- [x] Static review reconfirmed that List.Buffer calls the intended no-cache-charge, callback-commit iterator API, and that generator cache admission in this mode is unbudgeted. The observed one-call retry failure is therefore still unexplained by the earlier double-charge hypothesis. Do not make another production edit or weaken budget assertions until the exact failing boundary is instrumented/reproduced. The expression-level 0-byte failures also remain unexplained; no evidence justifies changing the callback charge or expected values.
+- [x] No valid race result appears in this log. All Go/gofmt/vet results above are user-run. This assistant has no local checkout and executed no Go, gofmt, build, test, race, vet, coverage, or benchmark command. The log's `git checkout .` output does not prove the entire worktree clean. CI ignored.
+- [ ] Next isolate the remaining pending-item regression before changing production code:
+  ```bash
+  go test ./runtime -run '^TestListBufferResumesAfterOutputBudgetFailure$' -count=1 -v -timeout=30s
+  ```
+  Capture the full output and exit status. Then inspect the exact generator/iterator call boundary and add temporary or permanent focused diagnostics only where they distinguish whether failure occurs before the second iterator request or during output growth.
+- [ ] Recheck the two accounting failures independently after the retry path is understood:
+  ```bash
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s
+  ```
+- [ ] Isolate the aggregate optimizer timeout separately; planned, not executed:
+  ```bash
+  go test ./runtime -run '^TestJoinOrderParetoPlannerDiagnosticsDoNotChangePlan$' -count=1 -v -timeout=120s
+  ```
+- **Changes this session:** documentation checkpoint only; no production/test source edits. The prior List.Buffer production change remains in main but is known not to satisfy its retry regression. Preserve the user's root `debug.log`.
+- **Progress:** retain whole-project estimate 43–53% (central 48%, low confidence); this batch supplies diagnostic evidence, not a completed capability milestone. Current List.Buffer accounting/retry workstream remains unresolved.
+- **Testing requirement:** every development reply distinguishes user-run, assistant-run, failed, and planned commands. After every source/test modification, provide the exact next focused test command; retain this rule in the plan.

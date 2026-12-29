@@ -2416,3 +2416,14 @@ Focused-first remains mandatory; record user-log, assistant-executed and planned
 - User race invocation invalid (missing package). No assistant Go validation, no source/test edits, no local checkout. User's `git checkout .` output does not prove a clean worktree.
 - Next planned (not executed): `go test ./runtime -run '^TestFileJoinAdaptiveDecisionRepositoryPropagatesGateReleaseErrors$' -count=1 -v -timeout=90s`; then `go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s`.
 - Do not weaken the same-file guard based only on aggregate timeout. Focused-first.
+
+
+## 2026-12-29 — latest debug.log: List.Buffer retry remains unresolved; Join frontier test passes
+
+The only root `debug*.log` is `debug.log` (61,309 bytes), uploaded in log-only commit `d9544f015cbce8fd7c1a429fa383d4f4822be7a6` (parent `eb4be3327766d5c93a784c4671cf674c574a0773`). The user's test run exercised source HEAD `eb4be3327766d5c93a784c4671cf674c574a0773`, not the later log-upload commit. Preserve the log; its checkout transcript does not establish a clean worktree.
+
+User-run results: `gofmt -w runtime/stdlib_list_extra.go` PASS; `go vet ./...` PASS. The List.Buffer backing-growth matrix (five subtests) and generated-source exactly-once test PASS, but `TestListBufferResumesAfterOutputBudgetFailure` still FAILS (generated 1 item, expected 2). `TestListBufferChargesOutputStorage` still observes 0 vs 24 bytes, and `TestListBufferHonorsAllocationBudget` observes 0 vs 216 bytes. The unfiltered Join frontier parent test now PASSes all four seeds in 7.314s. The full suite FAILS with many Runtime failures and times out at 300.530s in `TestJoinOrderParetoPlannerDiagnosticsDoNotChangePlan/large_dense`; isolate this workload before changing optimizer code.
+
+Static inspection confirms List.Buffer uses `NextWithContextCommitCallbackResultWithoutCacheCharge`, but that change did not fix the retry assertion. The earlier source-cache double-charge explanation is insufficient; the exact failure boundary remains unknown. No further production/test change is justified until the single retry test is isolated and instrumented. This assistant has no local checkout and ran no Go commands; all validation above is user-run. No race result is present; CI ignored. Whole-project estimate remains 43–53% (central 48%, low confidence).
+
+Next focused command (planned, not executed): `go test ./runtime -run '^TestListBufferResumesAfterOutputBudgetFailure$' -count=1 -v -timeout=30s`. Then rerun the two accounting tests separately and isolate `TestJoinOrderParetoPlannerDiagnosticsDoNotChangePlan`. After any source/test edit, provide the next exact focused test command.
