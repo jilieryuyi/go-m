@@ -399,3 +399,31 @@ go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s
 ```bash
 go vet ./...
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (Record.Combine focused validation passed)
+
+- [x] Root scan found only debug.log matching debug*.log. Read complete blob abc1925e63f0ca7eb43200839192f1acfe045a50 (1,223 bytes) and upload commit fdb0cd3f100b4259007d7dfd7047654ff09ef746; diff confirms the upload changes only the log.
+- [x] User pull succeeded from c4675603a to 7f403d660 (exit 0).
+- [x] The requested command go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s finally ran and passed (exit 0; runtime 0.128s). All three tests passed: last-record-wins with first-field position preserved; superseded field laziness; reject non-record inputs before publishing.
+- [x] go vet ./... passed (exit 0, no diagnostics).
+- [x] Bare go vet exited 1 with no Go files in D:\github\go-m; continue to use package-pattern invocation.
+- **Validation provenance:** test/vet results are from the user's complete uploaded log. Assistant performed remote inspection only; no local Go test, vet, build, gofmt, race, coverage, fuzz, or benchmark was run.
+- **Source changes:** none in this checkpoint. Record.Combine implementation/test workstream now has focused validation evidence; do not infer full Record/runtime conformance.
+- **Performance:** no benchmark run and no performance claim.
+- **Next cohesive work:** broaden the Record API regression boundary beyond Combine: run the focused TestRecord* and TestP10682Record* test selection, covering field lookup/defaults, field names/existence, shape/reordering/transforms, and table conversion tests that use the Record prefix. If that suite reveals a reproducible failure, inspect its exact implementation and test before changing code.
+- **Remote HEAD before this documentation checkpoint:** fdb0cd3f100b4259007d7dfd7047654ff09ef746.
+- **Workflow:** Go run 52598014625 pending; combined statuses empty. Not a pass.
+- **Whole-project estimate:** retain 43–53% (central 48%, low confidence); this narrow focused test does not justify a project-wide completion increase.
+
+**Next focused test (planned, not executed by the assistant):**
+
+~~~bash
+go test ./runtime -run '^(TestRecord|TestP10682Record)' -count=1 -v -timeout=120s
+~~~
+
+**Next static check (planned):**
+
+~~~bash
+go vet ./...
+~~~
