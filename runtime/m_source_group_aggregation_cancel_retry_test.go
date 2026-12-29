@@ -44,9 +44,7 @@ func TestMSourceGroupAggregationRetriesCanceledNativeFunction(t *testing.T) {
 		Parameters: []NativeParameter{{Name: "value"}},
 		Contextual: func(args []Value, context *EvaluationContext) (Value, error) {
 			betweenGateAndAfterGateCalls++
-			if betweenGateAndAfterGateContext == nil {
-				betweenGateAndAfterGateContext = context
-			}
+			betweenGateAndAfterGateContext = context
 			if len(args) != 1 {
 				t.Fatalf("BetweenGateAndAfterGate arguments=%d, want 1", len(args))
 			}
@@ -58,9 +56,7 @@ func TestMSourceGroupAggregationRetriesCanceledNativeFunction(t *testing.T) {
 		Parameters: []NativeParameter{{Name: "value"}},
 		Contextual: func(args []Value, context *EvaluationContext) (Value, error) {
 			gateCalls++
-			if gateEvaluationContext == nil {
-				gateEvaluationContext = context
-			}
+			gateEvaluationContext = context
 			if len(args) == 1 {
 				gateCallsByRowCount[args[0].String()]++
 			}
@@ -98,17 +94,21 @@ func TestMSourceGroupAggregationRetriesCanceledNativeFunction(t *testing.T) {
 			}
 			if evaluationContext == nil {
 				t.Errorf("AfterGate callback received a nil EvaluationContext")
-			} else if hostErr := evaluationContext.HostContext().Err(); !errors.Is(hostErr, context.Canceled) {
-				var intermediateHostErr error
-				var intermediateHostMatchesOriginal, intermediateContextMatchesGate bool
-				if betweenGateAndAfterGateContext != nil {
-					intermediateHostErr = betweenGateAndAfterGateContext.HostContext().Err()
-					intermediateHostMatchesOriginal = betweenGateAndAfterGateContext.HostContext() == host
-					intermediateContextMatchesGate = betweenGateAndAfterGateContext == gateEvaluationContext
+			} else {
+				if evaluationContext != gateEvaluationContext {
+					t.Errorf("AfterGate EvaluationContext differs from Gate: after=%p gate=%p", evaluationContext, gateEvaluationContext)
 				}
-				t.Errorf("AfterGate callback did not observe Gate cancellation: host context error=%v, host context matches original=%t, EvaluationContext matches Gate=%t; intermediate callback calls=%d, host context error=%v, host context matches original=%t, EvaluationContext matches Gate=%t",
-					hostErr, evaluationContext.HostContext() == host, evaluationContext == gateEvaluationContext,
-					betweenGateAndAfterGateCalls, intermediateHostErr, intermediateHostMatchesOriginal, intermediateContextMatchesGate)
+				if betweenGateAndAfterGateContext != evaluationContext {
+					t.Errorf("intermediate callback EvaluationContext differs from AfterGate: intermediate=%p after=%p", betweenGateAndAfterGateContext, evaluationContext)
+				}
+				hostErr := evaluationContext.HostContext().Err()
+				if gateCalls == 1 {
+					if !errors.Is(hostErr, context.Canceled) || evaluationContext.HostContext() != host {
+						t.Errorf("first AfterGate callback did not observe the original Gate cancellation: host context error=%v, host context matches original=%t", hostErr, evaluationContext.HostContext() == host)
+					}
+				} else if hostErr != nil {
+					t.Errorf("AfterGate callback for later group unexpectedly inherited cancellation: host context error=%v", hostErr)
+				}
 			}
 			if len(args) != 1 {
 				t.Fatalf("AfterGate arguments=%d, want 1", len(args))
