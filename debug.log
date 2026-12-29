@@ -6,25 +6,24 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   2599ed307..956b74e6c  main       -> origin/main
-Updating 2599ed307..956b74e6c
+   b79122a8c..b19197ca0  main       -> origin/main
+Updating b79122a8c..b19197ca0
 Fast-forward
- docs/DEVELOPMENT_PLAN.md                | 14 +++++++++
- docs/DEVELOPMENT_RULES.md               |  8 ++++++
- docs/DEVELOPMENT_STATUS.md              | 14 +++++++++
- runtime/table_combine.go                | 51 ++++++---------------------------
- runtime/table_combine_lifecycle_test.go | 20 ++++++++-----
- runtime/table_combine_test.go           | 13 +++++++--
- 6 files changed, 67 insertions(+), 53 deletions(-)
-
-===== exit 0 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
+ docs/DEVELOPMENT_PLAN.md                           | 14 ++++++++
+ docs/DEVELOPMENT_RULES.md                          |  7 ++++
+ docs/DEVELOPMENT_STATUS.md                         | 14 ++++++++
+ runtime/table_combine.go                           | 42 +++++++++++++++++-----
+ .../table_pipeline_resource_composition_test.go    | 11 +++++-
+ 5 files changed, 78 insertions(+), 10 deletions(-)
 
 ===== exit 0 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestTableCombine' -timeout=60s =====
-ok  	github.com/jilieryuyi/go-m/runtime	3.735s
+ok  	github.com/jilieryuyi/go-m/runtime	1.813s
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
 
 ===== exit 0 =====
 
@@ -34,8 +33,10 @@ ok  	github.com/jilieryuyi/go-m/automation	(cached)
 ?   	github.com/jilieryuyi/go-m/cmd/go-m-native-host	[no test files]
 ok  	github.com/jilieryuyi/go-m/lexer	(cached)
 ok  	github.com/jilieryuyi/go-m/parser	(cached)
+--- FAIL: TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover (2.00s)
+    list_generator_canceled_owner_takeover_test.go:127: all non-owner waiters did not rejoin the third in-flight producer
 --- FAIL: TestListRangeAndSplitChargeOutputStorage (0.02s)
-    --- FAIL: TestListRangeAndSplitChargeOutputStorage/insert (0.00s)
+    --- FAIL: TestListRangeAndSplitChargeOutputStorage/insert (0.01s)
         stdlib_conversion_budget_test.go:97: error = <nil>, want byte budget error
     --- FAIL: TestListRangeAndSplitChargeOutputStorage/remove (0.00s)
         stdlib_conversion_budget_test.go:97: error = <nil>, want byte budget error
@@ -111,17 +112,17 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
     stdlib_record_test.go:619: rejected reorder consumed 416 bytes, want only the completed field snapshot reservation 32
 --- FAIL: TestRecordToTableReservesRowBeforeForcingLazyField (0.00s)
     stdlib_record_test.go:947: exact-budget retry: more=false err=Record.ToTable row: evaluation byte budget exceeded: limit 176, already consumed 0, requested 352
---- FAIL: TestTableFromListDynamicSourceStopsAtRowBudgetWithoutPublishingTable (0.01s)
+--- FAIL: TestTableFromListDynamicSourceStopsAtRowBudgetWithoutPublishingTable (0.00s)
     stdlib_table_conversion_cancellation_test.go:17: bytes consumed = 1152, want 0 before table allocation
 --- FAIL: TestNestedJoinRightOuterExpandAllUnmatchedRowsAndNullableSchema (0.00s)
     stdlib_table_nested_join_metadata_test.go:527: right payload lineage = []runtime.ColumnLineage{runtime.ColumnLineage{OutputName:"rightPayload", SourceName:"matches", SourceOperation:"ExpandTableColumn", SourceInputIndex:0, SourcePath:[]string{"payload"}, SourceColumns:[]string(nil), Sources:[]runtime.ColumnLineageSource(nil), References:[]runtime.ColumnDependencyReference(nil)}, runtime.ColumnLineage{OutputName:"matches", SourceName:"matches", SourceOperation:"NestedJoin", SourceInputIndex:1, SourcePath:[]string(nil), SourceColumns:[]string{"other", "payload"}, Sources:[]runtime.ColumnLineageSource{runtime.ColumnLineageSource{InputIndex:1, ColumnName:"other", Operation:"NestedJoin", Path:[]string{"other"}}, runtime.ColumnLineageSource{InputIndex:1, ColumnName:"payload", Operation:"NestedJoin", Path:[]string{"payload"}}}, References:[]runtime.ColumnDependencyReference(nil)}}
 --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries (0.00s)
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/empty_left (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x2ee73858a620), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x3b5c499c8690), Optional:false}}; want required nullable number id and text key
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/empty_right (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x2ee73858aa10), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x3b5c499c8a80), Optional:false}}; want required nullable number id and text key
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/both_empty (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x2ee73858ae00), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x3b5c499c8fc0), Optional:false}}; want required nullable number id and text key
 --- FAIL: TestTablePivotReleasesTemporaryWorkingSetAfterTransientFailureAndRetry (0.00s)
     stdlib_table_pivot_test.go:313: bytes after transient failure=384, want 0
 --- FAIL: TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging (0.00s)
@@ -288,7 +289,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestLocalGroupCandidateKeyRefundFailureRetriesBeforeSourceAdvance (0.00s)
     table_group_candidate_key_refund_retry_test.go:62: failed candidate-key refund lost its reservation or retry checkpoint
 --- FAIL: TestLocalGroupCandidateKeyCloseRetriesAfterRefundFailure (0.00s)
-    table_group_candidate_key_refund_retry_test.go:132: failed key refund changed lifecycle: source Next/Close=0/1 token=0x2ee73847fda0 key bytes=0
+    table_group_candidate_key_refund_retry_test.go:132: failed key refund changed lifecycle: source Next/Close=0/1 token=0x3b5c491f47e0 key bytes=0
 --- FAIL: TestLocalGroupSourceRowRefundFailureRetriesBeforeCandidateAdvance (0.00s)
     table_group_candidate_key_refund_retry_test.go:204: child did not retain its published owned-row reservation
 --- FAIL: TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure (0.00s)
@@ -325,7 +326,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry (0.00s)
     table_iterator_test.go:5705: retry did not receive the pending normalized row's retained-byte charge
 --- FAIL: TestTableMaterializeBudgetsOwnedSchemaAndRowSlots (0.00s)
-    table_iterator_test.go:6670: Materialize with 239-byte peak budget = (&{[{id  <nil> false}] 0x2ee7396435e0 <nil> <nil> [{6 false <nil>  [] [] [] <nil> <nil> <nil> <nil> <nil> [{id {3 false 0x2ee7388a36c0  [] [] [] <nil> <nil> <nil> <nil> <nil> [] map[] map[] <nil> {0  <nil> [] false [] <nil> <nil>} <nil> <nil> <nil> {0 {0 0 <nil>}} {<nil>} <nil> <nil>}}] map[id:0] map[] <nil> {0  <nil> [] false [] <nil> <nil>} <nil> <nil> <nil> {0 {0 0 <nil>}} {<nil>} <nil> <nil>}] <nil> <nil> <nil> [] <nil> [] <nil> map[] <nil> 0 0 Materialize rows=1 [] [{n0 LazySource repeatable iterator factory [id] [] []}] <nil> []}, <nil>), want byte budget error
+    table_iterator_test.go:6670: Materialize with 239-byte peak budget = (&{[{id  <nil> false}] 0x3b5c4a438df0 <nil> <nil> [{6 false <nil>  [] [] [] <nil> <nil> <nil> <nil> <nil> [{id {3 false 0x3b5c497c4f00  [] [] [] <nil> <nil> <nil> <nil> <nil> [] map[] map[] <nil> {0  <nil> [] false [] <nil> <nil>} <nil> <nil> <nil> {0 {0 0 <nil>}} {<nil>} <nil> <nil>}}] map[id:0] map[] <nil> {0  <nil> [] false [] <nil> <nil>} <nil> <nil> <nil> {0 {0 0 <nil>}} {<nil>} <nil> <nil>}] <nil> <nil> <nil> [] <nil> [] <nil> map[] <nil> 0 0 Materialize rows=1 [] [{n0 LazySource repeatable iterator factory [id] [] []}] <nil> []}, <nil>), want byte budget error
 --- FAIL: TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback (0.00s)
     table_iterator_test.go:9145: retry bytes consumed = 448, want 536 (predicate tuple + schema index + normalized row; temporary staging refunded)
 --- FAIL: TestValidatingIteratorNormalizesBeforeChargingPublishedRow (0.00s)
@@ -341,83 +342,73 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestValidatingIteratorTransfersSchemaReservationAcrossContexts (0.00s)
     table_iterator_test.go:11428: first context bytes=64, want published row 88 + schema reservation 64; schema reservation=64 ownerIsFirst=true indexReady=true
 --- FAIL: TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently (0.02s)
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x2ee73839e1e0 context=0x2ee7383f9c80 bytes=128 before=1042 after=914 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x2ee7385cdec0 context=0x2ee7383f9c80 bytes=48 before=914 after=866 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x2ee73839e100 context=0x2ee7383f9c80 bytes=128 before=866 after=738 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x2ee7385cdda0 context=0x2ee7383f9c80 bytes=176 before=738 after=562 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x2ee7385cdde0 context=0x2ee7383f9c80 bytes=264 before=562 after=298 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x2ee7385cdd60 context=0x2ee7383f9c80 bytes=298 before=298 after=0 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:527: recovery summary: closeErr=<nil> observations=6 ownerBalance=0 releases=[0:0x2ee73839e1e0/0x2ee7383f9c80 bytes=128 balance=1042->914 err=<nil>; 1:0x2ee7385cdec0/0x2ee7383f9c80 bytes=48 balance=914->866 err=<nil>; 2:0x2ee73839e100/0x2ee7383f9c80 bytes=128 balance=866->738 err=<nil>; 3:0x2ee7385cdda0/0x2ee7383f9c80 bytes=176 balance=738->562 err=<nil>; 4:0x2ee7385cdde0/0x2ee7383f9c80 bytes=264 balance=562->298 err=<nil>; 5:0x2ee7385cdd60/0x2ee7383f9c80 bytes=298 balance=298->0 err=<nil>]
-    table_join_distinct_group_budget_transfer_test.go:538: recovery release observations=6, want 8 ([112 128 48 112 128 176 264 298]); ownerBalance=0 releases=[0:0x2ee73839e1e0/0x2ee7383f9c80 bytes=128 balance=1042->914 err=<nil>; 1:0x2ee7385cdec0/0x2ee7383f9c80 bytes=48 balance=914->866 err=<nil>; 2:0x2ee73839e100/0x2ee7383f9c80 bytes=128 balance=866->738 err=<nil>; 3:0x2ee7385cdda0/0x2ee7383f9c80 bytes=176 balance=738->562 err=<nil>; 4:0x2ee7385cdde0/0x2ee7383f9c80 bytes=264 balance=562->298 err=<nil>; 5:0x2ee7385cdd60/0x2ee7383f9c80 bytes=298 balance=298->0 err=<nil>]
+    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x3b5c49d15580 context=0x3b5c4987be80 bytes=128 before=1042 after=914 err=<nil>
+    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x3b5c49d15400 context=0x3b5c4987be80 bytes=48 before=914 after=866 err=<nil>
+    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x3b5c49d154a0 context=0x3b5c4987be80 bytes=128 before=866 after=738 err=<nil>
+    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x3b5c49d152e0 context=0x3b5c4987be80 bytes=176 before=738 after=562 err=<nil>
+    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x3b5c49d15320 context=0x3b5c4987be80 bytes=264 before=562 after=298 err=<nil>
+    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x3b5c49d152a0 context=0x3b5c4987be80 bytes=298 before=298 after=0 err=<nil>
+    table_join_distinct_group_budget_transfer_test.go:527: recovery summary: closeErr=<nil> observations=6 ownerBalance=0 releases=[0:0x3b5c49d15580/0x3b5c4987be80 bytes=128 balance=1042->914 err=<nil>; 1:0x3b5c49d15400/0x3b5c4987be80 bytes=48 balance=914->866 err=<nil>; 2:0x3b5c49d154a0/0x3b5c4987be80 bytes=128 balance=866->738 err=<nil>; 3:0x3b5c49d152e0/0x3b5c4987be80 bytes=176 balance=738->562 err=<nil>; 4:0x3b5c49d15320/0x3b5c4987be80 bytes=264 balance=562->298 err=<nil>; 5:0x3b5c49d152a0/0x3b5c4987be80 bytes=298 balance=298->0 err=<nil>]
+    table_join_distinct_group_budget_transfer_test.go:538: recovery release observations=6, want 8 ([112 128 48 112 128 176 264 298]); ownerBalance=0 releases=[0:0x3b5c49d15580/0x3b5c4987be80 bytes=128 balance=1042->914 err=<nil>; 1:0x3b5c49d15400/0x3b5c4987be80 bytes=48 balance=914->866 err=<nil>; 2:0x3b5c49d154a0/0x3b5c4987be80 bytes=128 balance=866->738 err=<nil>; 3:0x3b5c49d152e0/0x3b5c4987be80 bytes=176 balance=738->562 err=<nil>; 4:0x3b5c49d15320/0x3b5c4987be80 bytes=264 balance=562->298 err=<nil>; 5:0x3b5c49d152a0/0x3b5c4987be80 bytes=298 balance=298->0 err=<nil>]
 --- FAIL: TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts (0.00s)
     table_join_group_streaming_handoff_test.go:109: second context should retain the published final Group output allocation
---- FAIL: TestNestedJoinReleasesInvocationLocalIndexAfterSuccess (0.00s)
-    table_nested_join_initialization_retry_test.go:157: NestedJoin retained bytes = 763; want 675 (output only; input snapshots and invocation-local index must be released)
---- FAIL: TestNestedTableListReservationsFollowContextsAndReleaseOnClose (0.00s)
-    table_nested_list_reservation_transfer_test.go:98: ExpandTable stage schema=[{Name:id TypeName: Type:<nil> Optional:false} {Name:items TypeName:any Type:any Optional:false}] row=[id = 1, items = <lazy-list:dynamic>]
-    table_nested_list_reservation_transfer_test.go:109: ExpandList output schema=[{Name:id TypeName: Type:<nil> Optional:false} {Name:items TypeName:any Type:any Optional:false}]
-    table_nested_list_reservation_transfer_test.go:185: after Next #1 expanded-list reservations: index=128 pending-row=0 published-row=0
-    table_nested_list_reservation_transfer_test.go:185: after Next #1 expanded-table reservations: index=0 pending-row=0 published-row=0
-    table_nested_list_reservation_transfer_test.go:195: after Next #1 outer-source index reservation=0
-    table_nested_list_reservation_transfer_test.go:211: after Next #1 context bytes=128
-    table_nested_list_reservation_transfer_test.go:213: after FieldWithContext #1 context bytes=128
-    table_nested_list_reservation_transfer_test.go:185: after Next #2 expanded-list reservations: index=128 pending-row=0 published-row=0
-    table_nested_list_reservation_transfer_test.go:185: after Next #2 expanded-table reservations: index=0 pending-row=0 published-row=0
-    table_nested_list_reservation_transfer_test.go:195: after Next #2 outer-source index reservation=0
-    table_nested_list_reservation_transfer_test.go:211: after Next #2 context bytes=128
-    table_nested_list_reservation_transfer_test.go:213: after FieldWithContext #2 context bytes=128
-    table_nested_list_reservation_transfer_test.go:234: first context bytes before Close=0, want emitted row charge 112; reservations: expanded-list(index=0@none,pending=0,published=0) expanded-table(index=0@none,pending=0,published=0) outer-source(index=0@none,pending=0,published=0) ExpandListWorkingSet=0@none ExpandTableWorkingSet=0@none
---- FAIL: TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations (0.00s)
-    table_nested_list_reservation_transfer_test.go:300: ExpandTable stage schema=[{Name:id TypeName: Type:<nil> Optional:false} {Name:items TypeName:any Type:any Optional:false}] row=[id = 2, items = <lazy-list:dynamic>]
-    table_nested_list_reservation_transfer_test.go:308: ExpandList output schema=[{Name:id TypeName: Type:<nil> Optional:false} {Name:items TypeName:any Type:any Optional:false}]
-    table_nested_list_reservation_transfer_test.go:320: early Close test after Next context bytes=128
-    table_nested_list_reservation_transfer_test.go:322: early Close test after FieldWithContext context bytes=128
-    table_nested_list_reservation_transfer_test.go:400: bytes after early Close=0, want only caller-owned output charge 112; cursor owners: bytes=0 generatorCache=1/1 pendingCache=false list(items=false,pendingOwner=false,working=0) table(nested=false,outer=false,sourceOwner=false,outerOwner=false,nestedOwner=false,working=0) validators[list:{index=0 pending=0 published=0 child=<nil>},table:{index=0 pending=0 published=0 child=<nil>},nested:{index=0 pending=0 published=0 child=<nil>},source:{index=0 pending=0 published=0 child=<nil>}] (nested validator present=true source validator present=true)
---- FAIL: TestFusedDistinctCompositeKeyRetriesAfterBudgetFailure (0.00s)
-    --- FAIL: TestFusedDistinctCompositeKeyRetriesAfterBudgetFailure/project-filter-distinct (0.00s)
-        table_pipeline_fusion_cleanup_test.go:463: first Next = (ok=true, err=<nil>), want Distinct fallback budget failure
-    --- FAIL: TestFusedDistinctCompositeKeyRetriesAfterBudgetFailure/filter-project-distinct (0.00s)
-        table_pipeline_fusion_cleanup_test.go:463: first Next = (ok=true, err=<nil>), want Distinct fallback budget failure
---- FAIL: TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets (0.00s)
-    --- FAIL: TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets/project-filter-distinct/hashable (0.00s)
-        table_pipeline_fusion_cleanup_test.go:1064: second Next = (ok=true, err=<nil>), want Distinct reservation failure
-    --- FAIL: TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets/filter-project-distinct/hashable (0.00s)
-        table_pipeline_fusion_cleanup_test.go:1064: second Next = (ok=true, err=<nil>), want Distinct reservation failure
---- FAIL: TestFusedDistinctBudgetTransferFailureAndCleanupMatrix (0.00s)
-    --- FAIL: TestFusedDistinctBudgetTransferFailureAndCleanupMatrix/project-filter-distinct (0.00s)
-        table_pipeline_fusion_distinct_budget_matrix_test.go:77: first context callback tuple charge=0, want retained predicate tuple
-    --- FAIL: TestFusedDistinctBudgetTransferFailureAndCleanupMatrix/filter-project-distinct (0.00s)
-        table_pipeline_fusion_distinct_budget_matrix_test.go:77: first context callback tuple charge=0, want retained predicate tuple
---- FAIL: TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare (0.00s)
-    --- FAIL: TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare/project-filter-distinct (0.00s)
-        table_pipeline_fusion_distinct_fallback_growth_retry_test.go:99: budget before third row=2496, want retained index plus first two rows' callback tuples=3264 (index=1728 callback=1536 limit=6399 finalCallbacks=3456 growth=1216)
-    --- FAIL: TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare/filter-project-distinct (0.00s)
-        table_pipeline_fusion_distinct_fallback_growth_retry_test.go:99: budget before third row=2496, want retained index plus first two rows' callback tuples=3264 (index=1728 callback=1536 limit=6399 finalCallbacks=3456 growth=1216)
---- FAIL: TestFusedPipelinesRetryCompositeDistinctFallbackBudget (0.00s)
-    --- FAIL: TestFusedPipelinesRetryCompositeDistinctFallbackBudget/project-filter-distinct (0.00s)
-        table_pipeline_fusion_fallback_retry_test.go:72: first Next: ok=true err=<nil>, consumed=896 limit=1279 fallback=832, want fallback budget failure
-    --- FAIL: TestFusedPipelinesRetryCompositeDistinctFallbackBudget/filter-project-distinct (0.00s)
-        table_pipeline_fusion_fallback_retry_test.go:72: first Next: ok=true err=<nil>, consumed=896 limit=1279 fallback=832, want fallback budget failure
---- FAIL: TestFusedDistinctClosePreservesIndependentOperationAndChildCauses (0.00s)
-    --- FAIL: TestFusedDistinctClosePreservesIndependentOperationAndChildCauses/project-filter-distinct (0.00s)
-        table_pipeline_fusion_test.go:449: retry Close=P10-1989 fused operation failure, want nil after retryable child cleanup succeeds; operation error was already returned by fail
-    --- FAIL: TestFusedDistinctClosePreservesIndependentOperationAndChildCauses/filter-project-distinct (0.00s)
-        table_pipeline_fusion_test.go:449: retry Close=P10-1989 fused operation failure, want nil after retryable child cleanup succeeds; operation error was already returned by fail
---- FAIL: TestFusedDistinctFailurePreservesRetryableChildCleanupError (0.00s)
-    --- FAIL: TestFusedDistinctFailurePreservesRetryableChildCleanupError/project-filter-distinct (0.00s)
-        table_pipeline_fusion_test.go:519: successful retry Close=P10-2015 fused operation failure, want nil after child cleanup succeeds; operation error was already returned by fail
-    --- FAIL: TestFusedDistinctFailurePreservesRetryableChildCleanupError/filter-project-distinct (0.00s)
-        table_pipeline_fusion_test.go:519: successful retry Close=P10-2015 fused operation failure, want nil after child cleanup succeeds; operation error was already returned by fail
---- FAIL: TestCombineCleanupOnlyEOFAdvancesToNextInput (0.00s)
-    table_pipeline_resource_composition_test.go:607: Next = (ok=false, err=Table.Combine input 0: injected EOF cleanup boundary), want second input row
---- FAIL: TestLazyRenameColumnsRetriesPendingRowAfterByteBudgetFailure (0.00s)
-    table_select_columns_test.go:443: source retry checkpoint = (pending=false normalized=false), want retained raw pending row
---- FAIL: TestTableToListBudgetsSchemaSnapshotBeforeOpeningIterator (0.00s)
-    table_to_list_schema_snapshot_budget_test.go:23: Table.ToList error = <nil>, want byte limit
---- FAIL: TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches (0.00s)
-    table_transform_columns_multicontext_lifecycle_test.go:123: canceled context retained 0 bytes, want 112 for the normalized source row only (callback bytes at return=576, callback delta=464)
-FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	245.657s
+panic: test timed out after 5m0s
+	running tests:
+		TestOptimizeInnerJoinOrderGeneratedGraphRegretAgainstOracle (0s)
+		TestOptimizeInnerJoinOrderGeneratedGraphRegretAgainstOracle/seed_1551 (0s)
+
+goroutine 17840 [running]:
+testing.(*M).startAlarm.func1()
+	C:/Program Files/Go/src/testing/testing.go:2802 +0x354
+created by time.goFunc
+	C:/Program Files/Go/src/time/sleep.go:215 +0x2d
+
+goroutine 1 [chan receive]:
+testing.(*T).Run(0x3b5c49336000, {0x7ff6e139f2e3?, 0x32?}, 0x7ff6e146a0d0)
+	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
+testing.runTests.func1(0x3b5c49336000)
+	C:/Program Files/Go/src/testing/testing.go:2585 +0x3e
+testing.tRunner(0x3b5c49336000, 0x3b5c4923fc58)
+	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
+testing.runTests({0x7ff6e1274ce3, 0x1a}, {0x7ff6e12a3d79, 0x22}, 0x3b5c4932e000, {0x7ff6e2406600, 0x1a65, 0x1a65}, {0xc2c528d6f1db0bd8, 0x45da6c170d, ...})
+	C:/Program Files/Go/src/testing/testing.go:2583 +0x4f0
+testing.(*M).Run(0x3b5c49326000)
+	C:/Program Files/Go/src/testing/testing.go:2443 +0x6ac
+main.main()
+	_testmain.go:14272 +0x9b
+
+goroutine 17514 [runnable]:
+github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierPolicyAndBudget({_, _, _}, {_, _, _}, _, _, _, 0x0, ...)
+	D:/github/go-m/runtime/table_join_plan.go:4433 +0xb9f5
+github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierPolicy(...)
+	D:/github/go-m/runtime/table_join_plan.go:4297
+github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithStageFrontierLimits({_, _, _}, {_, _, _}, _, _, _, 0x0)
+	D:/github/go-m/runtime/table_join_plan.go:4270 +0xa8
+github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierDiagnostics(...)
+	D:/github/go-m/runtime/table_join_plan.go:4255
+github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierLimit({_, _, _}, {_, _, _}, _, _)
+	D:/github/go-m/runtime/table_join_plan.go:4245 +0x99
+github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrder(...)
+	D:/github/go-m/runtime/table_join_plan.go:4015
+github.com/jilieryuyi/go-m/runtime.OptimizeInnerJoinOrder({_, _, _}, {_, _, _})
+	D:/github/go-m/runtime/table_join_plan.go:3982 +0x94
+github.com/jilieryuyi/go-m/runtime.TestOptimizeInnerJoinOrderGeneratedGraphRegretAgainstOracle.func1(0x3b5c49faa000)
+	D:/github/go-m/runtime/table_join_order_generated_regret_test.go:76 +0x5db
+testing.tRunner(0x3b5c49faa000, 0x3b5c4950d810)
+	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
+created by testing.(*T).Run in goroutine 17866
+	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
+
+goroutine 17866 [chan receive]:
+testing.(*T).Run(0x3b5c49336400, {0x3b5c4950d800?, 0x3b5c49277f48?}, 0x3b5c4950d810)
+	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
+github.com/jilieryuyi/go-m/runtime.TestOptimizeInnerJoinOrderGeneratedGraphRegretAgainstOracle(0x3b5c49336400)
+	D:/github/go-m/runtime/table_join_order_generated_regret_test.go:20 +0xa8
+testing.tRunner(0x3b5c49336400, 0x7ff6e146a0d0)
+	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
+created by testing.(*T).Run in goroutine 1
+	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
+FAIL	github.com/jilieryuyi/go-m/runtime	301.376s
 ok  	github.com/jilieryuyi/go-m/semantic	(cached)
 ?   	github.com/jilieryuyi/go-m/token	[no test files]
 ok  	github.com/jilieryuyi/go-m/tools/genunicode	(cached)
@@ -425,12 +416,7 @@ FAIL
 
 ===== exit 1 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go vet =====
-no Go files in D:\github\go-m
-
-===== exit 1 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestTableCombineEOFLeavesRetryableChildCloseToExplicitClose|TestTableCombineEOFCleanupRetryDoesNotBecomeTerminalError|TestTableCombineIntermediateEOFCleanupRemainsRetryable|TestTableCombineClosedNextPreservesPendingChildCleanupDiagnostic)$' -count=1 -v -timeout=60s =====
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestCombineCleanupOnlyEOFAdvancesToNextInput|TestTableCombineEOFLeavesRetryableChildCloseToExplicitClose|TestTableCombineEOFCleanupRetryDoesNotBecomeTerminalError|TestTableCombineIntermediateEOFCleanupRemainsRetryable|TestTableCombineClosedNextPreservesPendingChildCleanupDiagnostic)$' -count=1 -v -timeout=60s =====
 === RUN   TestTableCombineEOFLeavesRetryableChildCloseToExplicitClose
 --- PASS: TestTableCombineEOFLeavesRetryableChildCloseToExplicitClose (0.00s)
 === RUN   TestTableCombineEOFCleanupRetryDoesNotBecomeTerminalError
@@ -439,12 +425,14 @@ no Go files in D:\github\go-m
 --- PASS: TestTableCombineClosedNextPreservesPendingChildCleanupDiagnostic (0.00s)
 === RUN   TestTableCombineIntermediateEOFCleanupRemainsRetryable
 --- PASS: TestTableCombineIntermediateEOFCleanupRemainsRetryable (0.00s)
+=== RUN   TestCombineCleanupOnlyEOFAdvancesToNextInput
+--- PASS: TestCombineCleanupOnlyEOFAdvancesToNextInput (0.00s)
 PASS
-ok  	github.com/jilieryuyi/go-m/runtime	0.274s
+ok  	github.com/jilieryuyi/go-m/runtime	0.926s
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestTableCombine' -count=1 -v -timeout=120s =====
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestTableCombine|TestCombineCleanupOnlyEOFAdvancesToNextInput)' -count=1 -v -timeout=120s =====
 === RUN   TestTableCombineReplaysInputCloseFailureAtEOF
 --- PASS: TestTableCombineReplaysInputCloseFailureAtEOF (0.00s)
 === RUN   TestTableCombineAggregatesReadAndInputCloseFailures
@@ -519,7 +507,9 @@ ok  	github.com/jilieryuyi/go-m/runtime	0.274s
 --- PASS: TestTableCombineReleasesEachConsumedInputTable (0.00s)
 === RUN   TestTableCombineRetainsRetryableChildCleanupAcrossClosedNext
 --- PASS: TestTableCombineRetainsRetryableChildCleanupAcrossClosedNext (0.00s)
+=== RUN   TestCombineCleanupOnlyEOFAdvancesToNextInput
+--- PASS: TestCombineCleanupOnlyEOFAdvancesToNextInput (0.00s)
 PASS
-ok  	github.com/jilieryuyi/go-m/runtime	0.327s
+ok  	github.com/jilieryuyi/go-m/runtime	0.522s
 
 ===== exit 0 =====
