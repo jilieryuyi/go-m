@@ -1,3 +1,19 @@
+#### Continuation session — verify M-source Group cancellation retry and close the false-positive investigation (2026-12-29)
+
+- [x] Rechecked remote `main` and the latest development-plan/test changes. Remote HEAD at session start: `564a41465b366b584a34098d550b95926430cbf3`; no newer commit was found.
+- [x] Recorded the user's successful synchronization: `git pull` fast-forwarded the local `main` branch to `564a414`; `git checkout .` reported `Updated 0 paths from the index`, so it did not discard tracked modifications.
+- [x] Recorded the user's Go 1.26 result for `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s`: **PASS** (`ok github.com/jilieryuyi/go-m/runtime 3.444s`). This is user-reported local verification, not a test run by this environment.
+- [x] Closed the prior suspected context-handoff defect as a test false positive: the first North-group callback must observe the original canceled HostContext, while the resumed initialization subsequently evaluates South with a fresh live context. The corrected regression preserves per-invocation EvaluationContext identity checks and verifies each aggregate executes once. No production context-propagation change is justified by this investigation.
+- [x] Reviewed the corrected M-source regression and adjacent existing Group coverage for source-row cancellation, lazy-key checkpoint transfer, multi-aggregation cancellation, retained Join lookahead, and Group source Close diagnostics. No new production defect was established from this remote review.
+- [ ] Run the adjacent Group cancellation/retry regression batch on the local Go 1.26 checkout. Treat its output as the next evidence before changing Group production code.
+- **Changes:** this entry only; no production or test source changed in this round.
+- **Validation:** one focused test pass is user-reported. No local Go command, gofmt, race, vet, coverage, or benchmark was run by this environment. GitHub CI is ignored; local worktree state is not independently observable.
+- **Next action:** run the focused Group cancellation/retry matrix below; investigate only a concrete failure or a demonstrable missing invariant.
+- **Next test command:** `go test ./runtime -run '^(TestMSourceGroupAggregationRetriesCanceledNativeFunction|TestLocalGroupRetainsSourceRowWhenSourceCancelsDuringNext|TestLocalGroupDoesNotCommitLazyCandidateKeyWhenEvaluationCancels|TestLocalGroupTransfersPartialLazyKeyCheckpointAcrossRetryContexts|TestJoinFilterGroupPreservesEarlierAggregationsWhenLaterAggregationCancels|TestJoinFilterGroupRetainsLookaheadAcrossAggregationCancellation)$' -count=1 -v -timeout=120s`
+- **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
+
+---
+
 #### Continuation session — add an intermediate callback context probe (2026-12-29)
 
 - [x] Recorded the user's latest Go 1.26 failure: `AfterGate` reports `HostContext().Err() == nil`, the host context is not the original canceled context, and the EvaluationContext pointer differs from the one captured by `Gate`.
