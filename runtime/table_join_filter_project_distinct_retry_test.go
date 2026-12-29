@@ -429,17 +429,18 @@ func TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure(t *test
 		t.Fatalf("first Close: %v; pre-Close owners=%s; pre-Close tokens=%s", err, closeOwnersBefore, closeTokensBefore)
 	}
 	t.Logf("reservation Release observations during Close: %s", strings.Join(releaseEvents, " | "))
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("context retained %d bytes after Close; want all iterator reservations refunded; releases=%s; pre-Close owners=%s; pre-Close tokens=%s; post-Close owners=%s; post-Close tokens=%s",
-			got, strings.Join(releaseEvents, " | "), closeOwnersBefore, closeTokensBefore,
+	wantCallbackBytes := distinctCallbackBytes(predicateCalls, comparerCalls)
+	if got := ctx.BytesConsumed(); got != wantCallbackBytes {
+		t.Fatalf("context retained %d bytes after Close; want only permanent callback charges %d after all iterator reservations are refunded; releases=%s; pre-Close owners=%s; pre-Close tokens=%s; post-Close owners=%s; post-Close tokens=%s",
+			got, wantCallbackBytes, strings.Join(releaseEvents, " | "), closeOwnersBefore, closeTokensBefore,
 			p10802JoinDistinctReservationOwners(iterator),
 			p10802JoinDistinctReservationSnapshotBalances(p10802JoinDistinctReservationSnapshots(iterator)))
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("second Close: %v", err)
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("context retained %d bytes after repeated Close; want 0", got)
+	if got := ctx.BytesConsumed(); got != wantCallbackBytes {
+		t.Fatalf("context retained %d bytes after repeated Close; want permanent callback charges %d", got, wantCallbackBytes)
 	}
 	if source.closeCalls != 1 {
 		t.Fatalf("source Close calls=%d, want exactly 1", source.closeCalls)
