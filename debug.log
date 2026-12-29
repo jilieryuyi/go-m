@@ -5,72 +5,131 @@ Updated 0 paths from the index
 ===== exit 0 =====
 
 ===== git pull =====
-From https://github.com/jilieryuyi/go-m
-   a30806f19..cfc07e992  main       -> origin/main
-Updating a30806f19..cfc07e992
-Fast-forward
- debug.log                | 66 ++++++++++++++++--------------------------------
- docs/DEVELOPMENT_PLAN.md | 18 +++++++++++++
- 2 files changed, 40 insertions(+), 44 deletions(-)
+Already up to date.
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c git status =====
-On branch main
-Your branch is up to date with 'origin/main'.
-
-Changes not staged for commit:
-  (use "git add <file>..." to update what will be committed)
-  (use "git restore <file>..." to discard changes in working directory)
-	modified:   debug.log
-
-no changes added to commit (use "git add" and/or "git commit -a")
+===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test -timeout=60s =====
-# .
-no Go files in D:\github\go-m
-FAIL	. [setup failed]
+===== C:\Program Files\Git\bin\bash.exe -c go test ./... -timeout=300s =====
+ok  	github.com/jilieryuyi/go-m/ast	(cached)
+ok  	github.com/jilieryuyi/go-m/automation	(cached)
+?   	github.com/jilieryuyi/go-m/cmd/go-m-native-host	[no test files]
+ok  	github.com/jilieryuyi/go-m/lexer	(cached)
+ok  	github.com/jilieryuyi/go-m/parser	(cached)
+--- FAIL: TestEmbeddedDocumentValuesParticipateInFieldProjectionAndEquality (0.00s)
+    section_test.go:1120: embedded field expression = <invalid>, err unknown binding: "Left.Answer"
+panic: test timed out after 5m0s
+	running tests:
+		TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession (0s)
 
-===== exit 1 =====
+goroutine 9704 [running]:
+testing.(*M).startAlarm.func1()
+	C:/Program Files/Go/src/testing/testing.go:2802 +0x354
+created by time.goFunc
+	C:/Program Files/Go/src/time/sleep.go:215 +0x2d
 
-===== C:\Program Files\Git\bin\bash.exe -c go vet =====
-no Go files in D:\github\go-m
+goroutine 1 [chan receive]:
+testing.(*T).Run(0x31eb581be000, {0x7ff6fc25b440?, 0x2b?}, 0x7ff6fc301518)
+	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
+testing.runTests.func1(0x31eb581be000)
+	C:/Program Files/Go/src/testing/testing.go:2585 +0x3e
+testing.tRunner(0x31eb581be000, 0x31eb58175c58)
+	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
+testing.runTests({0x7ff6fc1119a3, 0x1a}, {0x7ff6fc140a00, 0x22}, 0x31eb581b6000, {0x7ff6fd2a1600, 0x1a61, 0x1a61}, {0xc2c4f43f8699400c, 0x45de8c5f41, ...})
+	C:/Program Files/Go/src/testing/testing.go:2583 +0x4f0
+testing.(*M).Run(0x31eb581ae000)
+	C:/Program Files/Go/src/testing/testing.go:2443 +0x6ac
+main.main()
+	_testmain.go:14264 +0x9b
 
-===== exit 1 =====
+goroutine 3799 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation.func5(0x3?)
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:53 +0x25
+created by github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation in goroutine 3293
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:52 +0x3ba
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF|TestExpandGroupDistinctPropagatesAndRetriesLeafCleanup|TestExpandListGroupDistinctRetainsOwnershipAcrossRepeatedLeafFailures)$' -count=1 -v -timeout=120s =====
-=== RUN   TestExpandGroupDistinctPropagatesAndRetriesLeafCleanup
---- PASS: TestExpandGroupDistinctPropagatesAndRetriesLeafCleanup (0.00s)
-=== RUN   TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF
-    table_expand_group_distinct_cleanup_chain_test.go:455: EOF Next error=outer iterator close: nil table, want leaf cleanup failure
---- FAIL: TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF (0.00s)
-=== RUN   TestExpandListGroupDistinctRetainsOwnershipAcrossRepeatedLeafFailures
-    table_expand_group_distinct_cleanup_chain_test.go:650: Close attempt 2=<nil>, want retryable leaf failure
---- FAIL: TestExpandListGroupDistinctRetainsOwnershipAcrossRepeatedLeafFailures (0.00s)
-FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.219s
-FAIL
+goroutine 3828 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation.func5(0x0?)
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:159 +0x25
+created by github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation in goroutine 3786
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:158 +0x3de
 
-===== exit 1 =====
+goroutine 3718 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation.func4(0x7?)
+	D:/github/go-m/runtime/lazy_container_graph_test.go:58 +0x25
+created by github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation in goroutine 3716
+	D:/github/go-m/runtime/lazy_container_graph_test.go:57 +0x468
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable)$' -count=1 -v -timeout=120s =====
-=== RUN   TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError
-    table_expand_table_column_nested_eof_cleanup_test.go:60: first Next error=nested iterator close: nested EOF cleanup failure, want both child cleanup causes
---- FAIL: TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError (0.00s)
-=== RUN   TestExpandWrappersKeepNestedNextCleanupFailureRetryable
-=== RUN   TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-list-over-expand-table
-    table_expand_table_column_nested_eof_cleanup_test.go:230: first Next() = (ok=false, err=<nil>), want nested cleanup error
-=== RUN   TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-table-over-expand-list
---- FAIL: TestExpandWrappersKeepNestedNextCleanupFailureRetryable (0.00s)
-    --- FAIL: TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-list-over-expand-table (0.00s)
-    --- PASS: TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-table-over-expand-list (0.00s)
-=== RUN   TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable
-    table_expand_table_column_nested_eof_cleanup_test.go:297: first three-layer Next() = (ok=false, err=<nil>), want nested cleanup error
---- FAIL: TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable (0.00s)
-FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.439s
+goroutine 9835 [chan receive]:
+github.com/jilieryuyi/go-m/runtime.(*EvaluationSession).ExecuteIncrementalPlan(_, {_, _}, {0x0, 0x259, 0x0, 0x221, {{0x0, 0x0, 0x0}, ...}, ...}, ...)
+	D:/github/go-m/runtime/session_incremental_plan_executor.go:135 +0x9dc
+github.com/jilieryuyi/go-m/runtime.TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession.func2()
+	D:/github/go-m/runtime/session_incremental_plan_executor_test.go:328 +0x8d
+created by github.com/jilieryuyi/go-m/runtime.TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession in goroutine 9834
+	D:/github/go-m/runtime/session_incremental_plan_executor_test.go:327 +0xabb
+
+goroutine 9834 [select]:
+github.com/jilieryuyi/go-m/runtime.TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession(0x31eb58727400)
+	D:/github/go-m/runtime/session_incremental_plan_executor_test.go:346 +0xd0e
+testing.tRunner(0x31eb58727400, 0x7ff6fc301518)
+	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
+created by testing.(*T).Run in goroutine 1
+	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
+
+goroutine 9837 [select]:
+github.com/jilieryuyi/go-m/runtime.(*EvaluationSession).acquireExecution(0x31eb585a4508, {0x7ff6fc336b68?, 0x7ff6fd312980?})
+	D:/github/go-m/runtime/session.go:902 +0xd9
+github.com/jilieryuyi/go-m/runtime.(*EvaluationSession).ExecuteIncrementalPlan(_, {_, _}, {0x0, 0x259, 0x0, 0x221, {{0x0, 0x0, 0x0}, ...}, ...}, ...)
+	D:/github/go-m/runtime/session_incremental_plan_executor.go:66 +0x3b0
+github.com/jilieryuyi/go-m/runtime.TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession.func3()
+	D:/github/go-m/runtime/session_incremental_plan_executor_test.go:338 +0xb4
+created by github.com/jilieryuyi/go-m/runtime.TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession in goroutine 9834
+	D:/github/go-m/runtime/session_incremental_plan_executor_test.go:336 +0xbe5
+
+goroutine 9836 [select]:
+github.com/jilieryuyi/go-m/runtime.TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession.func1(_)
+	D:/github/go-m/runtime/session_incremental_plan_executor_test.go:275 +0xe9
+github.com/jilieryuyi/go-m/runtime.evaluateThunk(_, _)
+	D:/github/go-m/runtime/thunk.go:1132 +0xda
+github.com/jilieryuyi/go-m/runtime.(*Thunk).force(_, _, _)
+	D:/github/go-m/runtime/thunk.go:1079 +0x807
+github.com/jilieryuyi/go-m/runtime.(*Thunk).Force(...)
+	D:/github/go-m/runtime/thunk.go:921
+github.com/jilieryuyi/go-m/runtime.(*Environment).GetWithContext(_, {_, _}, _)
+	D:/github/go-m/runtime/environment.go:359 +0x305
+github.com/jilieryuyi/go-m/runtime.(*Evaluator).evaluateProgramWithMemberValuesAndCollector.func1(_)
+	D:/github/go-m/runtime/section.go:203 +0xbe
+github.com/jilieryuyi/go-m/runtime.evaluateThunk(_, _)
+	D:/github/go-m/runtime/thunk.go:1132 +0xda
+github.com/jilieryuyi/go-m/runtime.(*Thunk).force(_, _, _)
+	D:/github/go-m/runtime/thunk.go:1079 +0x807
+github.com/jilieryuyi/go-m/runtime.(*Thunk).Force(...)
+	D:/github/go-m/runtime/thunk.go:921
+github.com/jilieryuyi/go-m/runtime.(*Environment).GetWithContext(_, {_, _}, _)
+	D:/github/go-m/runtime/environment.go:359 +0x305
+github.com/jilieryuyi/go-m/runtime.(*Evaluator).EvaluateWithContext(_, {_, _}, _, _)
+	D:/github/go-m/runtime/evaluator.go:93 +0x1b76
+github.com/jilieryuyi/go-m/runtime.(*Evaluator).evaluateSectionSnapshotWithMemberValuesAndCollector.func1(_)
+	D:/github/go-m/runtime/section.go:344 +0xe5
+github.com/jilieryuyi/go-m/runtime.evaluateThunk(_, _)
+	D:/github/go-m/runtime/thunk.go:1132 +0xda
+github.com/jilieryuyi/go-m/runtime.(*Thunk).force(_, _, _)
+	D:/github/go-m/runtime/thunk.go:1079 +0x807
+github.com/jilieryuyi/go-m/runtime.(*Thunk).Force(...)
+	D:/github/go-m/runtime/thunk.go:921
+github.com/jilieryuyi/go-m/runtime.(*EvaluationSession).evaluateIncrementalStep(_, {0x0, 0x259, 0x0, 0x221, {{0x0, 0x0, 0x0}, {0x0, 0x0, ...}, ...}, ...}, ...)
+	D:/github/go-m/runtime/session_incremental_step_execution.go:94 +0x889
+github.com/jilieryuyi/go-m/runtime.(*EvaluationSession).ExecuteIncrementalPlan.func1.1()
+	D:/github/go-m/runtime/session_incremental_plan_executor.go:112 +0xe5
+created by github.com/jilieryuyi/go-m/runtime.(*EvaluationSession).ExecuteIncrementalPlan.func1 in goroutine 9835
+	D:/github/go-m/runtime/session_incremental_plan_executor.go:109 +0xd6
+FAIL	github.com/jilieryuyi/go-m/runtime	300.755s
+ok  	github.com/jilieryuyi/go-m/semantic	(cached)
+?   	github.com/jilieryuyi/go-m/token	[no test files]
+ok  	github.com/jilieryuyi/go-m/tools/genunicode	(cached)
 FAIL
 
 ===== exit 1 =====
