@@ -262,7 +262,11 @@ func listBufferValue(list Value, context *EvaluationContext) (Value, error) {
 	defer iterator.Close()
 	items := make([]Value, 0)
 	for index := int64(0); ; index++ {
-		item, ok, nextErr := iterator.NextWithContext(context)
+		// List.Buffer owns the retained output, so do not charge the source
+		// generator's memoization cache as a second owner. Commit a completed
+		// callback result so a later output-budget failure or cancellation can
+		// retry this item without rerunning its producer.
+		item, ok, nextErr := iterator.NextWithContextCommitCallbackResultWithoutCacheCharge(context)
 		if nextErr != nil {
 			return Value{}, fmt.Errorf("List.Buffer item %d: %w", index, nextErr)
 		}

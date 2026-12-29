@@ -21850,3 +21850,24 @@ P10-3888 one-shot reporting refinement:
   go test ./runtime -run '^TestJoinOrderFrontierCapacityRandomGraphRegret$/^seed_02$' -count=1 -v -timeout=120s
   ```
 - Preserve the user's `debug.log`; do not interpret this test cleanup as a fix for the independent List.Buffer, Record/Table, Distinct/Expand/Group, Join, or file-lock failures. Keep focused-first and report planned versus executed tests separately.
+
+
+## 2026-12-29 — List.Buffer must not double-charge adapter-owned source cache
+
+- Latest root `debug.log` (47,041 bytes; only root `debug*.log`) was uploaded after the prior observer-cleanup commit. User-run `go vet ./...` passed. User-run `go test ./... -timeout=300s` failed after 302.915s with broad Runtime regressions and timed out while `TestOptimizeInnerJoinOrderIsDeterministicAcrossRepeatedRuns` was active; its stack is in `joinOrderPredicateKeys` / `joinOrderTransitionEvidenceCoverage`. This is a distinct optimizer hot-path lead and needs a focused full-parent test, not a seed-filtered subtest.
+- User-run focused lazy concurrency trio: **PASS** (all three tests; 0.391s). User-run `gofmt` for those tests: exit 0. User-run Join command filtered to only `seed_02`: the seed subtest **PASS** (1.87s), but the parent test **FAIL** because its stage-policy comparison requires four seeds and the filter selected one. This is a test-selection mistake, not evidence of a Join correctness failure. The correct next Join check is the unfiltered parent test: `go test ./runtime -run '^TestJoinOrderFrontierCapacityRandomGraphRegret$' -count=1 -v -timeout=120s`.
+- The same log repeats `TestListBufferResumesAfterOutputBudgetFailure`: producer called once, expected twice (including the pending item). Source inspection found `listBufferValue` consuming through ordinary `NextWithContext`, which charges the dynamic source generator's memoization cache even though List.Buffer owns and charges a separate retained output buffer. The iterator already exposes `NextWithContextCommitCallbackResultWithoutCacheCharge` specifically for adapter-owned traversals: it commits completed callback output for retry safety without charging a second cache owner. Changed List.Buffer to use that method. This is a targeted ownership/accounting correction; the existing retry regression is the direct acceptance test. It does not claim to fix the separate expression-level 0-vs-24 accounting assertion or the 0-vs-216 allocation assertion.
+- No Go command, gofmt, build, test, race, vet, coverage, or benchmark was executed by the assistant in this GitHub-only session. The source change is **unverified**. No production behavior outside List.Buffer's iterator accounting path was changed.
+- **Next focused test command (planned, not executed):**
+  ```bash
+  go test ./runtime -run '^(TestListBufferResumesAfterOutputBudgetFailure|TestListBufferConsumesGeneratedSourceExactlyOnce|TestListBufferBudgetsBackingGrowthAndLogicalSlots)$' -count=1 -v -timeout=60s
+  ```
+- **Then verify the separate expression-level output accounting boundary (planned, not executed):**
+  ```bash
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s
+  ```
+- **Then run the full Join frontier parent test, without filtering its seeds (planned, not executed):**
+  ```bash
+  go test ./runtime -run '^TestJoinOrderFrontierCapacityRandomGraphRegret$' -count=1 -v -timeout=120s
+  ```
+- Preserve `debug.log`. Continue focused-first; distinguish user-run results from assistant-executed and planned commands.
