@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	stdRuntime "runtime"
 	"sync"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -63,6 +64,62 @@ type EvaluationContext struct {
 	postCancellationDeferrals int
 	postCancellationEpoch     uint64
 	temporalConversionContext TemporalConversionContext
+}
+
+// evaluationContextByteBudgetObservation describes one successful increase to
+// an EvaluationContext byte balance. It complements retained-reservation
+// tracing by exposing direct budget charges that do not have token owners.
+type evaluationContextByteBudgetObservation struct {
+	operation string
+	context   *EvaluationContext
+	bytes     int64
+	before    int64
+	after     int64
+	callsite  string
+}
+
+var evaluationContextByteBudgetObserver struct {
+	sync.RWMutex
+	fn func(evaluationContextByteBudgetObservation)
+}
+
+func setEvaluationContextByteBudgetObserver(observer func(evaluationContextByteBudgetObservation)) func() {
+	evaluationContextByteBudgetObserver.Lock()
+	previous := evaluationContextByteBudgetObserver.fn
+	evaluationContextByteBudgetObserver.fn = observer
+	evaluationContextByteBudgetObserver.Unlock()
+	return func() {
+		evaluationContextByteBudgetObserver.Lock()
+		evaluationContextByteBudgetObserver.fn = previous
+		evaluationContextByteBudgetObserver.Unlock()
+	}
+}
+
+func notifyEvaluationContextByteBudgetObserver(operation string, context *EvaluationContext, bytes, before, after int64) {
+	if bytes == 0 {
+		return
+	}
+	evaluationContextByteBudgetObserver.RLock()
+	observer := evaluationContextByteBudgetObserver.fn
+	evaluationContextByteBudgetObserver.RUnlock()
+	if observer == nil {
+		return
+	}
+	var pcs [8]uintptr
+	n := stdRuntime.Callers(3, pcs[:])
+	frames := stdRuntime.CallersFrames(pcs[:n])
+	var callers []string
+	for len(callers) < 5 {
+		frame, more := frames.Next()
+		callers = append(callers, fmt.Sprintf("%s:%d", frame.File, frame.Line))
+		if !more {
+			break
+		}
+	}
+	observer(evaluationContextByteBudgetObservation{
+		operation: operation, context: context, bytes: bytes,
+		before: before, after: after, callsite: fmt.Sprint(callers),
+	})
 }
 
 // NewEvaluationContext creates an empty evaluation-chain context.
@@ -241,21 +298,26 @@ func (c *EvaluationContext) consumeResources(rows, bytes int64) error {
 		return err
 	}
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	rowLimit := c.rowLimitLocked()
 	byteLimit := c.byteLimitLocked()
 	if rows > 0 && rows > rowLimit-c.rowsUsed {
+		c.mu.Unlock()
 		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationRowLimit, rowLimit, c.rowsUsed, rows)
 	}
 	if bytes > 0 && bytes > byteLimit-c.bytesUsed {
+		c.mu.Unlock()
 		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationByteLimit, byteLimit, c.bytesUsed, bytes)
 	}
+	before := c.bytesUsed
 	if rows > 0 {
 		c.rowsUsed += rows
 	}
 	if bytes > 0 {
 		c.bytesUsed += bytes
 	}
+	after := c.bytesUsed
+	c.mu.Unlock()
+	notifyEvaluationContextByteBudgetObserver("consume-resources", c, bytes, before, after)
 	return nil
 }
 
@@ -298,17 +360,22 @@ func (c *EvaluationContext) consumeWorkAndBytes(work, bytes int64) error {
 		return err
 	}
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	workLimit := c.workLimitLocked()
 	byteLimit := c.byteLimitLocked()
 	if work > workLimit-c.workUsed {
+		c.mu.Unlock()
 		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationWorkLimit, workLimit, c.workUsed, work)
 	}
 	if bytes > byteLimit-c.bytesUsed {
+		c.mu.Unlock()
 		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationByteLimit, byteLimit, c.bytesUsed, bytes)
 	}
+	before := c.bytesUsed
 	c.workUsed += work
 	c.bytesUsed += bytes
+	after := c.bytesUsed
+	c.mu.Unlock()
+	notifyEvaluationContextByteBudgetObserver("consume-work-and-bytes", c, bytes, before, after)
 	return nil
 }
 
@@ -348,12 +415,16 @@ func (c *EvaluationContext) consumeBytesWithoutCancellation(count int64) error {
 
 func (c *EvaluationContext) chargeBytes(count int64) error {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	limit := c.byteLimitLocked()
 	if count > limit-c.bytesUsed {
+		c.mu.Unlock()
 		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationByteLimit, limit, c.bytesUsed, count)
 	}
+	before := c.bytesUsed
 	c.bytesUsed += count
+	after := c.bytesUsed
+	c.mu.Unlock()
+	notifyEvaluationContextByteBudgetObserver("charge-bytes", c, count, before, after)
 	return nil
 }
 
