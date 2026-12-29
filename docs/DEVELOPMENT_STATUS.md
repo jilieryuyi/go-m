@@ -2791,3 +2791,20 @@ Assistant did not execute Go tests, vet, build, gofmt, race, coverage, fuzz, or 
 ```bash
 go test ./runtime -run '^(TestTableToListChargesRetainedResultItems|TestTableToListChargesEachRetainedResultItem|TestEagerTableConversionsDetachOutputBudgetOnSuccess)$' -count=1 -v -timeout=60s
 ```
+
+
+## 2026-12-30 — Table.ToColumns exact-capacity budget diagnosis
+
+The latest root `debug.log` (49,325 bytes; sole `debug*.log`) reports that the three Table.ToList fixture-focused tests passed and `go vet ./...` passed. The broader conversion group still fails in ToColumns exact materialized capacity, ToList CSV quote peak scratch, and ToList schema snapshot budget. The full repository suite timed out at 302.778s with many Runtime failures; this does not isolate those conversion cases.
+
+The ToColumns exact-capacity test used a 224-byte limit for the retained output alone. The implementation first needs 256 bytes for temporary schema lookup/snapshot staging and then reserves 224 bytes for the output, so the actual peak is 480 bytes. Schema staging is released before successful return, leaving 224 retained bytes. The test now asserts exact 480-byte peak success, 224-byte post-success retention, and rejection/rollback at 479 bytes. No production implementation changed.
+
+The ToList CSV scratch and schema-snapshot failures remain open and independent. User-run latest results: focused ToList fixture tests PASS; broad conversion group FAIL (three named tests); `go vet ./...` PASS; full `go test ./... -timeout=300s` FAIL by Runtime timeout. The later bare `go vet` invocation is invalid at the module root (“no Go files”) and is not a source vet finding.
+
+Assistant performed remote source/log inspection only. No Go test, vet, build, gofmt, race, coverage, fuzz, or benchmark was executed by the assistant. Local Go 1.23.2 does not meet the module's Go 1.26 requirement. Project estimate remains 43–53% (central 48%, low confidence).
+
+**Next test command (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^TestTableToColumnsReservesExactMaterializedCapacity$' -count=1 -v -timeout=60s
+```

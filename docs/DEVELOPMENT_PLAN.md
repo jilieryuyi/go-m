@@ -756,3 +756,30 @@ go vet ./...
   go test ./runtime -run '^(TestTableToListChargesRetainedResultItems|TestTableToListChargesEachRetainedResultItem|TestEagerTableConversionsDetachOutputBudgetOnSuccess)$' -count=1 -v -timeout=60s
   ```
 - No new coverage/performance evidence; project estimate remains 43–53% (central 48%, low confidence).
+
+
+## Continuation checkpoint — 2026-12-30 (Table.ToColumns exact-capacity budget)
+
+- Rechecked remote `main`: the user uploaded a new root `debug.log` (49,325 bytes); it is the only root-level `debug*.log`. Current starting commit: `799677d5730962d8720e6c3c96d27574ef7fcdc1`, preceded by the prior Table.ToList fixture correction `dc2bf723226e40210fdc57b1e28590e8a3fc1f49`. The latest log-upload commit changes only the diagnostic log.
+- Read the complete log. User-run `go vet ./...` passed. The three previously corrected Table.ToList budget/eager-conversion focused tests passed. The broader conversion selection `go test ./runtime -run '^(TestTableToList|TestEagerTableConversions|TestTableToColumns)' -count=1 -v -timeout=120s` still failed in exactly three independently reported cases: `TestTableToColumnsReservesExactMaterializedCapacity`, `TestTableToListCSVQuotePeakScratchBudgetBoundary`, and `TestTableToListBudgetsSchemaSnapshotBeforeOpeningIterator`. The full `go test ./... -timeout=300s` failed after 302.778s due to the Runtime test timeout, with many unrelated Runtime failures. A later bare `go vet` failed with “no Go files” because it was invoked without `./...`; this is not a source vet diagnostic.
+- Root cause of the ToColumns exact-capacity failure: the test's 224-byte limit represented only retained materialized output, but the implementation correctly reserves 256 bytes of temporary schema lookup/snapshot storage before reserving 224 bytes of output. The combined peak is 480 bytes. On successful completion, schema staging is released, leaving 224 retained output bytes. The original 224-byte limit failed before reaching the output reservation; this was a stale test budget, not evidence of duplicate production charging.
+- Updated `TestTableToColumnsReservesExactMaterializedCapacity` to admit the exact 480-byte peak, assert that only 224 output bytes remain after schema staging is released, and verify that a 479-byte limit fails with `ErrEvaluationByteLimit` and rolls all reservations back to zero. No production code or budget helper changed.
+- The CSV scratch and ToList schema-snapshot failures remain unmodified and need separate root-cause analysis; do not conflate them with the ToColumns test's stale peak-budget assumption.
+- User-run validation from the uploaded log: ToList fixture focused group PASS; broader conversion group FAIL as above; `go vet ./...` PASS; full suite FAIL by timeout. Assistant-run validation: remote source/log inspection only. No local Go tests, vet, build, gofmt, race, coverage, fuzz, or benchmark executed. The available container Go 1.23.2 is below the module's Go 1.26 requirement.
+- No coverage or performance measurement was produced. Whole-project estimate remains 43–53% (central 48%, low confidence).
+
+**Next test command (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^TestTableToColumnsReservesExactMaterializedCapacity$' -count=1 -v -timeout=60s
+```
+
+After that passes, rerun the focused conversion group to independently triage the remaining ToList failures:
+```bash
+go test ./runtime -run '^(TestTableToList|TestEagerTableConversions|TestTableToColumns)' -count=1 -v -timeout=120s
+```
+
+**Static check (planned, not executed by the assistant):**
+```bash
+go vet ./...
+```

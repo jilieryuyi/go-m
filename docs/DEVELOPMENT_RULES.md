@@ -208,3 +208,10 @@ A workflow job exit code 143 accompanied by an explicit runner shutdown signal i
 - Every cell passed to the default `Table.ToList` text combiner must be a text value, including all rows in multi-row budget tests.
 - When a budget test intends to reach a later result item, ensure each earlier and current row is valid for the default combiner; otherwise `ErrTypeMismatch` masks the intended budget boundary.
 - Keep non-text rejection covered separately; do not add implicit coercion to the production combiner.
+
+
+### Exact peak-budget assertions for table conversions
+- An exact-budget test must account for every simultaneously live allocation, including temporary schema lookup indexes and schema/type snapshots as well as retained output capacity.
+- Distinguish peak budget from post-success retained bytes. If temporary staging is released before return, assert that the context retains only the output reservation after success.
+- Include a one-byte-below-peak case where practical; assert `ErrEvaluationByteLimit` and complete rollback of unpublished output and temporary staging.
+- Do not weaken production accounting or change budget helpers merely to preserve a test limit that omits a documented temporary allocation.

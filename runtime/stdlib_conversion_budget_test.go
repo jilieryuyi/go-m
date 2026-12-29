@@ -323,14 +323,28 @@ func TestTableToColumnsReservesExactMaterializedCapacity(t *testing.T) {
 	program, diagnostics := parser.Parse("Table.ToColumns(input)")
 	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
 
-	ctx := NewEvaluationContextWithLimits(nil, 100, 224)
+	// The conversion's peak includes 256 bytes of temporary schema lookup
+	// and snapshot storage plus 224 bytes for the exact materialized output.
+	// The schema staging is released before return, leaving only 224 bytes.
+	ctx := NewEvaluationContextWithLimits(nil, 100, 480)
 	value, err := NewEvaluator().EvaluateWithContext(program.Expression, env, ctx)
 	if err != nil { t.Fatalf("exact-budget conversion: %v", err) }
 	if got := ctx.BytesConsumed(); got != 224 {
-		t.Fatalf("bytes consumed = %d, want 224", got)
+		t.Fatalf("retained bytes = %d, want 224 after schema staging release", got)
 	}
 	if got, want := value.String(), `{{1}, {"a"}}`; got != want {
 		t.Fatalf("Table.ToColumns = %s, want %s", got, want)
+	}
+
+	// One byte below the exact peak must reject the atomic output reservation
+	// and roll back both temporary schema storage and the unpublished result.
+	ctx = NewEvaluationContextWithLimits(nil, 100, 479)
+	_, err = NewEvaluator().EvaluateWithContext(program.Expression, env, ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("479-byte peak budget error = %v, want byte limit", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed after rejected exact-capacity conversion = %d, want 0", got)
 	}
 }
 
