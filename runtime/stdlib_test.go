@@ -12,11 +12,17 @@ import (
 func evalWithStandardLibrary(t *testing.T, source string) Value {
 	t.Helper()
 	program, diagnostics := parser.Parse(source)
-	if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse %q: %v", source, diagnostics)
+	}
 	environment := NewEnvironment(nil)
-	if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatal(err)
+	}
 	value, err := NewEvaluator().Evaluate(program.Expression, environment)
-	if err != nil { t.Fatalf("evaluate %q: %v", source, err) }
+	if err != nil {
+		t.Fatalf("evaluate %q: %v", source, err)
+	}
 	return value
 }
 
@@ -46,7 +52,9 @@ func renderMaterializedValue(value Value, context *EvaluationContext, depth int)
 	switch value.Kind() {
 	case KindList:
 		items, err := value.ListWithContext(context)
-		if err != nil { return "", err }
+		if err != nil {
+			return "", err
+		}
 		rendered := make([]string, len(items))
 		for index, item := range items {
 			if rendered[index], err = renderMaterializedValue(item, context, depth+1); err != nil {
@@ -56,11 +64,15 @@ func renderMaterializedValue(value Value, context *EvaluationContext, depth int)
 		return "{" + strings.Join(rendered, ", ") + "}", nil
 	case KindRecord:
 		fields, err := value.FieldsWithContext(context)
-		if err != nil { return "", err }
+		if err != nil {
+			return "", err
+		}
 		rendered := make([]string, len(fields))
 		for index, field := range fields {
 			item, err := renderMaterializedValue(field.Value, context, depth+1)
-			if err != nil { return "", err }
+			if err != nil {
+				return "", err
+			}
 			rendered[index] = field.Name + " = " + item
 		}
 		return "[" + strings.Join(rendered, ", ") + "]", nil
@@ -70,16 +82,28 @@ func renderMaterializedValue(value Value, context *EvaluationContext, depth int)
 }
 
 func TestStandardLibraryNumberLogicalAndText(t *testing.T) {
-	if got := evalToString(t, "Number.Abs(-12)"); got != "12" { t.Fatalf("Number.Abs = %s", got) }
-	if got := evalToString(t, "Number.Sign(-7)"); got != "-1" { t.Fatalf("Number.Sign = %s", got) }
-	if got := evalToString(t, "Number.FromText(\"0.125\")"); got != "1/8" { t.Fatalf("Number.FromText = %s", got) }
-	if got := evalToString(t, "Logical.Not(false)"); got != "true" { t.Fatalf("Logical.Not = %s", got) }
-	if got := evalToString(t, "Text.Upper(\"Go M\")"); got != "\"GO M\"" { t.Fatalf("Text.Upper = %s", got) }
-	if got := evalToString(t, "Text.Length(\"aé\")"); got != "2" { t.Fatalf("Text.Length = %s", got) }
-	if got := evalToString(t, "Text.Combine({\"a\", \"b\"}, \"-\")"); got != "\"a-b\"" { t.Fatalf("Text.Combine = %s", got) }
+	if got := evalToString(t, "Number.Abs(-12)"); got != "12" {
+		t.Fatalf("Number.Abs = %s", got)
+	}
+	if got := evalToString(t, "Number.Sign(-7)"); got != "-1" {
+		t.Fatalf("Number.Sign = %s", got)
+	}
+	if got := evalToString(t, "Number.FromText(\"0.125\")"); got != "1/8" {
+		t.Fatalf("Number.FromText = %s", got)
+	}
+	if got := evalToString(t, "Logical.Not(false)"); got != "true" {
+		t.Fatalf("Logical.Not = %s", got)
+	}
+	if got := evalToString(t, "Text.Upper(\"Go M\")"); got != "\"GO M\"" {
+		t.Fatalf("Text.Upper = %s", got)
+	}
+	if got := evalToString(t, "Text.Length(\"aé\")"); got != "2" {
+		t.Fatalf("Text.Length = %s", got)
+	}
+	if got := evalToString(t, "Text.Combine({\"a\", \"b\"}, \"-\")"); got != "\"a-b\"" {
+		t.Fatalf("Text.Combine = %s", got)
+	}
 }
-
-
 
 func TestStandardLibraryExactNumberRoundingAndModulo(t *testing.T) {
 	tests := []struct{ source, want string }{
@@ -117,9 +141,13 @@ func TestStandardLibraryNumberRoundingRejectsInvalidArguments(t *testing.T) {
 		`Number.Mod(1, 0)`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		env := NewEnvironment(nil)
-		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected error", source)
 		}
@@ -140,8 +168,8 @@ func TestStandardLibraryExactIntegerNumberFunctions(t *testing.T) {
 		{`Number.Factorial(0)`, `1`},
 		{`Number.Factorial(10)`, `3628800`},
 		{`Number.Combinations(5, 3)`, `10`},
-				{`Number.Permutations(5, 3)`, `60`},
-				{`Number.Permutations(5, 0)`, `1`},
+		{`Number.Permutations(5, 3)`, `60`},
+		{`Number.Permutations(5, 0)`, `1`},
 		{`Number.Combinations(5, null)`, `null`},
 		{`Number.Permutations(5, null)`, `null`},
 		{`Number.Factorial(null)`, `null`},
@@ -165,9 +193,13 @@ func TestStandardLibraryIntegerNumberFunctionsRejectInvalidArguments(t *testing.
 		`Number.Factorial(10001)`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		env := NewEnvironment(nil)
-		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected error", source)
 		}
@@ -214,9 +246,13 @@ func TestStandardLibraryTextDelimiterFunctionsRejectInvalidArguments(t *testing.
 		`Text.BetweenDelimiters("abc", "[", "]")`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		environment := NewEnvironment(nil)
-		if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(environment); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
 			t.Errorf("%s: expected error", source)
 		}
@@ -233,15 +269,18 @@ func TestStandardLibraryTextEditingRejectsInvalidRanges(t *testing.T) {
 		`Text.PadStart("x", 3, "ab")`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		env := NewEnvironment(nil)
-		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected error", source)
 		}
 	}
 }
-
 
 func TestStandardLibraryRecordTransformations(t *testing.T) {
 	tests := []struct{ source, want string }{
@@ -267,9 +306,13 @@ func TestStandardLibraryRecordTransformationsRejectConflicts(t *testing.T) {
 		`Record.RenameFields([a = 1, b = 2], {{"a", "b"}})`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		env := NewEnvironment(nil)
-		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected error", source)
 		}
@@ -277,23 +320,42 @@ func TestStandardLibraryRecordTransformationsRejectConflicts(t *testing.T) {
 }
 
 func TestStandardLibraryListHigherOrderFunctions(t *testing.T) {
-	if got := evalToString(t, "List.Transform({1, 2, 3}, each _ * 10)"); got != "{10, 20, 30}" { t.Fatalf("List.Transform = %s", got) }
-	if got := evalToString(t, "List.Select({1, 2, 3, 4}, each _ > 2)"); got != "{3, 4}" { t.Fatalf("List.Select = %s", got) }
-	if got := evalWithStandardLibrary(t, "List.Accumulate({1, 2, 3}, 0, (state, current) => state + current)").String(); got != "6" { t.Fatalf("List.Accumulate = %s", got) }
-	if got := evalToString(t, "List.Count({1, 2, 3})"); got != "3" { t.Fatalf("List.Count = %s", got) }
+	if got := evalToString(t, "List.Transform({1, 2, 3}, each _ * 10)"); got != "{10, 20, 30}" {
+		t.Fatalf("List.Transform = %s", got)
+	}
+	if got := evalToString(t, "List.Select({1, 2, 3, 4}, each _ > 2)"); got != "{3, 4}" {
+		t.Fatalf("List.Select = %s", got)
+	}
+	if got := evalWithStandardLibrary(t, "List.Accumulate({1, 2, 3}, 0, (state, current) => state + current)").String(); got != "6" {
+		t.Fatalf("List.Accumulate = %s", got)
+	}
+	if got := evalToString(t, "List.Count({1, 2, 3})"); got != "3" {
+		t.Fatalf("List.Count = %s", got)
+	}
 }
 
 func TestStandardLibraryRecordFunctionsAndTypeErrors(t *testing.T) {
-	if got := evalToString(t, "Record.Field([a = 7], \"a\")"); got != "7" { t.Fatalf("Record.Field = %s", got) }
-	if got := evalToString(t, "Record.HasFields([a = 7, b = 8], {\"a\", \"b\"})"); got != "true" { t.Fatalf("Record.HasFields = %s", got) }
-	if got := evalToString(t, "Record.FieldNames([a = 7, b = 8])"); got != "{\"a\", \"b\"}" { t.Fatalf("Record.FieldNames = %s", got) }
+	if got := evalToString(t, "Record.Field([a = 7], \"a\")"); got != "7" {
+		t.Fatalf("Record.Field = %s", got)
+	}
+	if got := evalToString(t, "Record.HasFields([a = 7, b = 8], {\"a\", \"b\"})"); got != "true" {
+		t.Fatalf("Record.HasFields = %s", got)
+	}
+	if got := evalToString(t, "Record.FieldNames([a = 7, b = 8])"); got != "{\"a\", \"b\"}" {
+		t.Fatalf("Record.FieldNames = %s", got)
+	}
 	program, diagnostics := parser.Parse("Number.Abs(\"wrong\")")
-	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
 	env := NewEnvironment(nil)
-	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
-	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Fatal("expected argument type error") }
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+		t.Fatal("expected argument type error")
+	}
 }
-
 
 func TestStandardLibraryRecordFieldOrDefaultIsLazy(t *testing.T) {
 	tests := []struct {
@@ -331,7 +393,6 @@ func TestStandardLibraryRecordFieldOrDefaultEvaluatesOnlyRequiredArguments(t *te
 		}
 	}
 }
-
 
 func TestStandardLibraryListFirstAndLastUseLazyDefaults(t *testing.T) {
 	tests := []struct {
@@ -377,7 +438,6 @@ func TestStandardLibraryListFirstAndLastPropagateDemandedErrors(t *testing.T) {
 	}
 }
 
-
 func TestStandardLibraryListSingleUsesLazyDefault(t *testing.T) {
 	tests := []struct {
 		source string
@@ -418,7 +478,6 @@ func TestStandardLibraryListSingleRejectsMultipleItemsAndPropagatesErrors(t *tes
 		}
 	}
 }
-
 
 func TestStandardLibraryListSingleChecksCardinalityWithoutForcingItems(t *testing.T) {
 	program, diagnostics := parser.Parse(`List.Single({error "must not force", 2})`)
@@ -498,9 +557,13 @@ func TestStandardLibraryListSlicesRejectInvalidArguments(t *testing.T) {
 		`List.Range({1, 2}, 0, -1)`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		env := NewEnvironment(nil)
-		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected error", source)
 		}
@@ -553,7 +616,9 @@ func TestStandardLibraryListTransformIsDemandDriven(t *testing.T) {
 		if test.source == `List.Combine({{1, 2}, {3}, {}, {4, 5}})` || test.source == `List.Zip({{1, 2, 3}, {4, 5}})` {
 			got = materializedListString(t, value)
 		}
-		if got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
+		if got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
 	}
 }
 
@@ -563,16 +628,32 @@ func TestListIteratorTraversesOnDemandAndStopsAtEnd(t *testing.T) {
 		NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(20), nil }),
 	})
 	iterator, err := NewListIterator(source, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
-	if iterator.Remaining() != 2 { t.Fatalf("remaining = %d, want 2", iterator.Remaining()) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if iterator.Remaining() != 2 {
+		t.Fatalf("remaining = %d, want 2", iterator.Remaining())
+	}
 	first, ok, err := iterator.Next()
-	if err != nil || !ok { t.Fatalf("first Next = %v, %v", ok, err) }
-	if got := first.String(); got != "10" { t.Fatalf("first = %s", got) }
-	if iterator.Remaining() != 1 { t.Fatalf("remaining = %d, want 1", iterator.Remaining()) }
+	if err != nil || !ok {
+		t.Fatalf("first Next = %v, %v", ok, err)
+	}
+	if got := first.String(); got != "10" {
+		t.Fatalf("first = %s", got)
+	}
+	if iterator.Remaining() != 1 {
+		t.Fatalf("remaining = %d, want 1", iterator.Remaining())
+	}
 	second, ok, err := iterator.Next()
-	if err != nil || !ok { t.Fatalf("second Next = %v, %v", ok, err) }
-	if got := second.String(); got != "20" { t.Fatalf("second = %s", got) }
-	if _, ok, err := iterator.Next(); err != nil || ok { t.Fatalf("terminal Next = %v, %v; want false, nil", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("second Next = %v, %v", ok, err)
+	}
+	if got := second.String(); got != "20" {
+		t.Fatalf("second = %s", got)
+	}
+	if _, ok, err := iterator.Next(); err != nil || ok {
+		t.Fatalf("terminal Next = %v, %v; want false, nil", ok, err)
+	}
 }
 
 func TestStandardLibraryListCombineAndZipAreLazy(t *testing.T) {
@@ -592,7 +673,9 @@ func TestStandardLibraryListCombineAndZipAreLazy(t *testing.T) {
 		if test.source == `List.Combine({{1, 2}, {3}, {}, {4, 5}})` || test.source == `List.Zip({{1, 2, 3}, {4, 5}})` {
 			got = materializedListString(t, value)
 		}
-		if got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
+		if got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
 	}
 }
 
@@ -602,17 +685,22 @@ func TestStandardLibraryListCombineAndZipRejectNonLists(t *testing.T) {
 		`List.Zip({{1}, "not a list"})`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		env := NewEnvironment(nil)
-		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
 		value, err := NewEvaluator().Evaluate(program.Expression, env)
 		if err == nil && value.Kind() == KindList {
 			_, err = value.ListWithContext(NewEvaluationContext())
 		}
-		if err == nil { t.Errorf("%s: expected type error", source) }
+		if err == nil {
+			t.Errorf("%s: expected type error", source)
+		}
 	}
 }
-
 
 func TestStandardLibraryGenerateIsDemandDriven(t *testing.T) {
 	tests := []struct{ source, want string }{
@@ -624,7 +712,9 @@ func TestStandardLibraryGenerateIsDemandDriven(t *testing.T) {
 	}
 	for _, test := range tests {
 		value := evalWithStandardLibrary(t, test.source)
-		if got := value.String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
+		if got := value.String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
 	}
 }
 
@@ -637,10 +727,11 @@ func TestStandardLibraryTransformManyIsDemandDriven(t *testing.T) {
 	}
 	for _, test := range tests {
 		value := evalWithStandardLibrary(t, test.source)
-		if got := value.String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
+		if got := value.String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
 	}
 }
-
 
 func TestDynamicListsComposeWithStreamingSlices(t *testing.T) {
 	tests := []struct{ source, want string }{
@@ -652,10 +743,11 @@ func TestDynamicListsComposeWithStreamingSlices(t *testing.T) {
 	}
 	for _, test := range tests {
 		value := evalWithStandardLibrary(t, test.source)
-		if got := value.String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
+		if got := value.String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
 	}
 }
-
 
 func TestDynamicListAccessorsPreserveDemandAndErrors(t *testing.T) {
 	if got := evalWithStandardLibrary(t, `List.First(List.Generate(()=>1, each false, each _ + 1), 42)`).String(); got != "42" {
@@ -665,17 +757,20 @@ func TestDynamicListAccessorsPreserveDemandAndErrors(t *testing.T) {
 		t.Fatalf("single generated item = %s, want 7", got)
 	}
 	program, diagnostics := parser.Parse(`List.Single(List.Generate(()=>1, each _ <= 2, each _ + 1))`)
-	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
 	env := NewEnvironment(nil)
-	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 		t.Fatal("List.Single over two generated items should fail")
 	}
 }
 
-
 func TestStandardLibraryTableFromList(t *testing.T) {
-	tests := []struct { source, want string }{
+	tests := []struct{ source, want string }{
 		{`Table.ToRecords(Table.FromList({1, 2, 3}))`, `{[Column1 = 1], [Column1 = 2], [Column1 = 3]}`},
 		{`Table.ToRecords(Table.FromList({1, null, 3}, null, {"value"}))`, `{[value = 1], [value = null], [value = 3]}`},
 		{`Table.ColumnNames(Table.FromList({1}, null, {"item"}))`, `{"item"}`},
@@ -694,21 +789,24 @@ func TestStandardLibraryTableFromListRejectsUnsupportedShapes(t *testing.T) {
 		`Table.FromList("not a list")`,
 		`Table.FromList({1}, null, "")`,
 		`Table.FromList({1}, null, 0)`,
-			`Table.FromList({1}, null, "value")`,
+		`Table.FromList({1}, null, "value")`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		environment := NewEnvironment(nil)
-		if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(environment); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
 			t.Errorf("%s: expected error", source)
 		}
 	}
 }
 
-
 func TestStandardLibrarySplitterAndTableFromList(t *testing.T) {
-	tests := []struct { source, want string }{
+	tests := []struct{ source, want string }{
 		{`Table.ToRecords(Table.FromList({1, 2, 3}, Splitter.SplitByNothing()))`, `{[Column1 = 1], [Column1 = 2], [Column1 = 3]}`},
 		{`Table.ToRecords(Table.FromList({1, 2}, each {_, _ * 10}, {"value", "ten"}))`, `{[value = 1, ten = 10], [value = 2, ten = 20]}`},
 		{`Table.ColumnNames(Table.FromList({1}, each {_, _ + 1}))`, `{"Column1", "Column2"}`},
@@ -730,15 +828,18 @@ func TestStandardLibraryTableFromListRejectsInvalidSplitters(t *testing.T) {
 		`Table.FromList({1}, each {_, _}, {"a"})`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		environment := NewEnvironment(nil)
-		if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(environment); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
 			t.Errorf("%s: expected error", source)
 		}
 	}
 }
-
 
 func TestStandardLibrarySplitterByDelimiter(t *testing.T) {
 	tests := []struct{ source, want string }{
@@ -751,7 +852,9 @@ func TestStandardLibrarySplitterByDelimiter(t *testing.T) {
 	}
 	for _, test := range tests {
 		value := evalWithStandardLibrary(t, test.source)
-		if got := value.String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
+		if got := value.String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
 	}
 }
 
@@ -763,19 +866,26 @@ func TestStandardLibrarySplitterByDelimiterErrors(t *testing.T) {
 		`Splitter.SplitByDelimiter(",")(42)`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		env := NewEnvironment(nil)
-		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
-		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected error", source) }
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected error", source)
+		}
 	}
 }
 
 func TestStandardLibrarySplitterIntegratesWithTableFromList(t *testing.T) {
 	got := evalWithStandardLibrary(t, `Table.ToRecords(Table.FromList({"a,b", "c,d"}, Splitter.SplitByDelimiter(","), {"left", "right"}))`).String()
 	want := `{[left = "a", right = "b"], [left = "c", right = "d"]}`
-	if got != want { t.Fatalf("Table.FromList with delimiter splitter = %s, want %s", got, want) }
+	if got != want {
+		t.Fatalf("Table.FromList with delimiter splitter = %s, want %s", got, want)
+	}
 }
-
 
 func TestStandardLibraryTableFromListDefaultsAndExtraValues(t *testing.T) {
 	tests := []struct{ source, want string }{
@@ -786,7 +896,9 @@ func TestStandardLibraryTableFromListDefaultsAndExtraValues(t *testing.T) {
 		{`Table.ToRecords(Table.FromList({"a,b"}, null, 2))`, `{[Column1 = "a", Column2 = "b"]}`},
 	}
 	for _, test := range tests {
-		if got := evalToString(t, test.source); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
+		if got := evalToString(t, test.source); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
 	}
 }
 
@@ -798,19 +910,26 @@ func TestStandardLibraryTableToListAndCombiner(t *testing.T) {
 		{`Table.ToList(Table.FromList({}))`, `{}`},
 	}
 	for _, test := range tests {
-		if got := evalToString(t, test.source); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
+		if got := evalToString(t, test.source); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
 	}
 }
 
 func TestStandardLibraryTableToListRejectsNonTextDefaultCombiner(t *testing.T) {
 	source := `Table.ToList(Table.FromList({1, 2}))`
 	program, diagnostics := parser.Parse(source)
-	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
 	env := NewEnvironment(nil)
-	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
-	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Fatal("expected default text combiner to reject numbers") }
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+		t.Fatal("expected default text combiner to reject numbers")
+	}
 }
-
 
 func TestStandardLibraryTextCleanAndSelect(t *testing.T) {
 	tests := []struct {
@@ -848,7 +967,6 @@ func TestStandardLibraryTextSelectRejectsInvalidCharacterLists(t *testing.T) {
 		}
 	}
 }
-
 
 func TestStandardLibraryTextRangeEditing(t *testing.T) {
 	tests := []struct {
@@ -894,8 +1012,6 @@ func TestStandardLibraryTextRangeEditingRejectsInvalidArguments(t *testing.T) {
 	}
 }
 
-
-
 func TestStandardLibraryTextSplitAny(t *testing.T) {
 	tests := []struct {
 		source string
@@ -920,18 +1036,21 @@ func TestStandardLibraryTextSplitAnyRejectsNonTextArguments(t *testing.T) {
 		`Text.SplitAny("abc", 1)`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		env := NewEnvironment(nil)
-		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected error", source)
 		}
 	}
 }
 
-
 func TestStandardLibraryTextPositionSearch(t *testing.T) {
-	tests := []struct { source, want string }{
+	tests := []struct{ source, want string }{
 		{`Text.PositionOf("bananas", "na")`, `2`},
 		{`Text.PositionOf("bananas", "na", 1)`, `4`},
 		{`Text.PositionOf("bananas", "na", 2)`, `{2, 4}`},
@@ -959,18 +1078,21 @@ func TestStandardLibraryTextPositionSearchRejectsInvalidArguments(t *testing.T) 
 		`Text.PositionOfAny("abc", "a", -1)`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		env := NewEnvironment(nil)
-		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected error", source)
 		}
 	}
 }
 
-
 func TestStandardLibraryNumberToTextExactAndGeneralFormatting(t *testing.T) {
-	tests := []struct { source, want string }{
+	tests := []struct{ source, want string }{
 		{`Number.ToText(0)`, `"0"`},
 		{`Number.ToText(123)`, `"123"`},
 		{`Number.ToText(1/8)`, `"0.125"`},
@@ -997,18 +1119,21 @@ func TestStandardLibraryNumberToTextRejectsUnsupportedFormatsAndCultures(t *test
 		`Number.ToText(1, null, 42)`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		env := NewEnvironment(nil)
-		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected validation error", source)
 		}
 	}
 }
 
-
 func TestStandardLibraryTextFromScalarValues(t *testing.T) {
-	tests := []struct { source, want string }{
+	tests := []struct{ source, want string }{
 		{`Text.From("already text")`, `"already text"`},
 		{`Text.From(true)`, `"true"`},
 		{`Text.From(false)`, `"false"`},
@@ -1033,18 +1158,21 @@ func TestStandardLibraryTextFromRejectsUnsupportedConversions(t *testing.T) {
 		`Text.From(1, "fr-FR")`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		env := NewEnvironment(nil)
-		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected conversion/argument error", source)
 		}
 	}
 }
 
-
 func TestStandardLibraryNumberFromTextWithCulture(t *testing.T) {
-	tests := []struct { source, want string }{
+	tests := []struct{ source, want string }{
 		{`Number.FromText("123")`, `123`},
 		{`Number.FromText(" 1.25 ")`, `5/4`},
 		{`Number.FromText("1.25", "en-US")`, `5/4`},
@@ -1053,11 +1181,18 @@ func TestStandardLibraryNumberFromTextWithCulture(t *testing.T) {
 	for _, test := range tests {
 		got := evalWithStandardLibrary(t, test.source)
 		number, ok := got.Number()
-		if !ok { t.Errorf("%s did not return a number: %s", test.source, got.String()); continue }
+		if !ok {
+			t.Errorf("%s did not return a number: %s", test.source, got.String())
+			continue
+		}
 		want, err := NumberFromString(test.want)
-		if err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
 		expected, _ := want.Number()
-		if number.Cmp(expected) != 0 { t.Errorf("%s = %s, want %s", test.source, number.RatString(), expected.RatString()) }
+		if number.Cmp(expected) != 0 {
+			t.Errorf("%s = %s, want %s", test.source, number.RatString(), expected.RatString())
+		}
 	}
 }
 
@@ -1069,18 +1204,21 @@ func TestStandardLibraryNumberFromTextRejectsInvalidCultureAndInput(t *testing.T
 		`Number.FromText("not a number")`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		env := NewEnvironment(nil)
-		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected parsing/argument error", source)
 		}
 	}
 }
 
-
 func TestStandardLibraryNumberFromScalarValues(t *testing.T) {
-	tests := []struct { source, want string }{
+	tests := []struct{ source, want string }{
 		{`Number.From(0)`, `0`},
 		{`Number.From(12/5)`, `12/5`},
 		{`Number.From(true)`, `1`},
@@ -1105,15 +1243,18 @@ func TestStandardLibraryNumberFromRejectsUnsupportedValuesAndCultures(t *testing
 		`Number.From(1, 42)`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		env := NewEnvironment(nil)
-		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected conversion/argument error", source)
 		}
 	}
 }
-
 
 // TestStandardLibraryTableTranspose covers the M transpose operation and its
 // optional output schema forms.
@@ -1190,11 +1331,10 @@ func TestStandardLibraryTableColumnCountAndIsEmpty(t *testing.T) {
 	}
 }
 
-
 type tableIsEmptyProbeIterator struct {
-	row       Value
-	hasRow    bool
-	nextCalls int
+	row        Value
+	hasRow     bool
+	nextCalls  int
 	closeCalls int
 }
 
@@ -1239,7 +1379,6 @@ func TestTableIsEmptyShortCircuitsAndClosesIterator(t *testing.T) {
 	}
 }
 
-
 func TestStandardLibraryRegistersTransformManyExactlyOnce(t *testing.T) {
 	modules, err := NewStandardLibrary()
 	if err != nil {
@@ -1267,17 +1406,23 @@ func TestStandardLibraryRegistersTransformManyExactlyOnce(t *testing.T) {
 	}
 }
 
-
 func TestStandardLibraryEnumModulesAreInstalledAndUsableFromM(t *testing.T) {
 	modules, err := NewStandardLibrary()
-	if err != nil { t.Fatalf("build standard library: %v", err) }
+	if err != nil {
+		t.Fatalf("build standard library: %v", err)
+	}
 	for _, name := range StandardLibraryModuleNames() {
 		module, ok := modules[name]
-		if !ok { t.Errorf("standard library module %q is missing", name); continue }
+		if !ok {
+			t.Errorf("standard library module %q is missing", name)
+			continue
+		}
 		fields, ok := module.Fields()
-		if !ok || len(fields) == 0 { t.Errorf("standard library module %q must be a non-empty record", name) }
+		if !ok || len(fields) == 0 {
+			t.Errorf("standard library module %q must be a non-empty record", name)
+		}
 	}
-	tests := []struct { source, want string }{
+	tests := []struct{ source, want string }{
 		{`JoinKind.Inner = 0 and JoinKind.LeftOuter = 1 and JoinKind.RightOuter = 2`, `true`},
 		{`JoinKind.FullOuter = 3 and JoinKind.LeftAnti = 4 and JoinKind.RightAnti = 5`, `true`},
 		{`GroupKind.Global = 0 and GroupKind.Local = 1`, `true`},
@@ -1291,7 +1436,6 @@ func TestStandardLibraryEnumModulesAreInstalledAndUsableFromM(t *testing.T) {
 		}
 	}
 }
-
 
 func TestStandardLibraryGroupKindControlsGroupingExecution(t *testing.T) {
 	source := `let
@@ -1368,15 +1512,15 @@ func TestTableMetadataDoesNotFlowIntoExtractedCells(t *testing.T) {
 		source string
 	}{
 		{
-			name: "ToRecords",
+			name:   "ToRecords",
 			source: `Value.Metadata(Table.ToRecords(Value.ReplaceMetadata(Table.FromRows({{1}}, {"A"}), [Origin = "table"])){0}.A)`,
 		},
 		{
-			name: "ToRows",
+			name:   "ToRows",
 			source: `Value.Metadata(Table.ToRows(Value.ReplaceMetadata(Table.FromRows({{1}}, {"A"}), [Origin = "table"])){0}{0})`,
 		},
 		{
-			name: "Column",
+			name:   "Column",
 			source: `Value.Metadata(Table.Column(Value.ReplaceMetadata(Table.FromRows({{1}}, {"A"}), [Origin = "table"]), "A"){0})`,
 		},
 	}
@@ -1397,19 +1541,19 @@ func TestMetadataScopeAcrossTableBufferAndLazyMaterialization(t *testing.T) {
 		want   string
 	}{
 		{
-			name: "Buffer preserves cell metadata",
+			name:   "Buffer preserves cell metadata",
 			source: `Value.Metadata(Table.ToRecords(Table.Buffer(Table.FromRows({{Value.ReplaceMetadata(1, [Origin = "cell"])}}, {"A"}))){0}.A)`,
-			want: `[Origin = "cell"]`,
+			want:   `[Origin = "cell"]`,
 		},
 		{
-			name: "lazy SelectRows materialization preserves cell metadata",
+			name:   "lazy SelectRows materialization preserves cell metadata",
 			source: `Value.Metadata(Table.ToRecords(Table.SelectRows(Table.FromRows({{Value.ReplaceMetadata(1, [Origin = "cell"])}, {2}}, {"A"}), each [A] = 1)){0}.A)`,
-			want: `[Origin = "cell"]`,
+			want:   `[Origin = "cell"]`,
 		},
 		{
-			name: "Buffer does not copy table metadata to cells",
+			name:   "Buffer does not copy table metadata to cells",
 			source: `Value.Metadata(Table.ToRecords(Table.Buffer(Value.ReplaceMetadata(Table.FromRows({{1}}, {"A"}), [Origin = "table"]))){0}.A)`,
-			want: `[]`,
+			want:   `[]`,
 		},
 	}
 	for _, test := range tests {
@@ -1429,19 +1573,19 @@ func TestMetadataScopeAcrossTableCellTransformations(t *testing.T) {
 		want   string
 	}{
 		{
-			name: "TransformColumns preserves metadata returned by transformer",
+			name:   "TransformColumns preserves metadata returned by transformer",
 			source: `Value.Metadata(Table.ToRecords(Table.TransformColumns(Table.FromRows({{1}}, {"A"}), {{"A", each Value.ReplaceMetadata(_, [Origin = "transformed"])}})){0}.A)`,
-			want: `[Origin = "transformed"]`,
+			want:   `[Origin = "transformed"]`,
 		},
 		{
-			name: "AddColumn preserves metadata returned by generator",
+			name:   "AddColumn preserves metadata returned by generator",
 			source: `Value.Metadata(Table.ToRecords(Table.AddColumn(Table.FromRows({{1}}, {"A"}), "B", each Value.ReplaceMetadata([A], [Origin = "generated"]))){0}.B)`,
-			want: `[Origin = "generated"]`,
+			want:   `[Origin = "generated"]`,
 		},
 		{
-			name: "AddColumn preserves metadata when generator explicitly returns the source cell",
+			name:   "AddColumn preserves metadata when generator explicitly returns the source cell",
 			source: `Value.Metadata(Table.ToRecords(Table.AddColumn(Table.FromRows({{Value.ReplaceMetadata(1, [Origin = "source"])}}, {"A"}), "B", each [A])){0}.B)`,
-			want: `[Origin = "source"]`,
+			want:   `[Origin = "source"]`,
 		},
 	}
 	for _, test := range tests {
@@ -1461,19 +1605,19 @@ func TestMetadataScopeAcrossTableCombineAndGroup(t *testing.T) {
 		want   string
 	}{
 		{
-			name: "Combine preserves metadata on cells from input tables",
+			name:   "Combine preserves metadata on cells from input tables",
 			source: `Value.Metadata(Table.ToRecords(Table.Combine({Table.FromRows({{Value.ReplaceMetadata(1, [Origin = "left-cell"])}}, {"A"}), Table.FromRows({{2}}, {"A"})})){0}.A)`,
-			want: `[Origin = "left-cell"]`,
+			want:   `[Origin = "left-cell"]`,
 		},
 		{
-			name: "Group aggregation preserves metadata of explicitly returned cell",
+			name:   "Group aggregation preserves metadata of explicitly returned cell",
 			source: `Value.Metadata(Table.ToRecords(Table.Group(Table.FromRows({{"k", Value.ReplaceMetadata(7, [Origin = "source-cell"])}}, {"K", "A"}), "K", {{"first", each List.First(Table.Column(_, "A")), type any}})){0}.first)`,
-			want: `[Origin = "source-cell"]`,
+			want:   `[Origin = "source-cell"]`,
 		},
 		{
-			name: "Group key output retains key cell metadata",
+			name:   "Group key output retains key cell metadata",
 			source: `Value.Metadata(Table.ToRecords(Table.Group(Table.FromRows({{Value.ReplaceMetadata("k", [Origin = "key-cell"]), 7}}, {"K", "A"}), "K", {{"count", each Table.RowCount(_), Int64.Type}})){0}.K)`,
-			want: `[Origin = "key-cell"]`,
+			want:   `[Origin = "key-cell"]`,
 		},
 	}
 	for _, test := range tests {
@@ -1493,19 +1637,19 @@ func TestMetadataScopeAcrossFlatAndNestedTableJoins(t *testing.T) {
 		want   string
 	}{
 		{
-			name: "flat Join preserves left-side cell metadata",
+			name:   "flat Join preserves left-side cell metadata",
 			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{1, Value.ReplaceMetadata("left", [Origin = "left-cell"])}}, {"K", "A"}), "K", Table.FromRows({{1, "right"}}, {"K2", "B"}), "K2", JoinKind.Inner)){0}.A)`,
-			want: `[Origin = "left-cell"]`,
+			want:   `[Origin = "left-cell"]`,
 		},
 		{
-			name: "flat Join preserves right-side cell metadata",
+			name:   "flat Join preserves right-side cell metadata",
 			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{1, "left"}}, {"K", "A"}), "K", Table.FromRows({{1, Value.ReplaceMetadata("right", [Origin = "right-cell"])}}, {"K2", "B"}), "K2", JoinKind.Inner)){0}.B)`,
-			want: `[Origin = "right-cell"]`,
+			want:   `[Origin = "right-cell"]`,
 		},
 		{
-			name: "NestedJoin preserves right-side cell metadata in nested table",
+			name:   "NestedJoin preserves right-side cell metadata in nested table",
 			source: `Value.Metadata(Table.ToRecords(Table.ToRecords(Table.NestedJoin(Table.FromRows({{1}}, {"K"}), "K", Table.FromRows({{1, Value.ReplaceMetadata("nested", [Origin = "nested-cell"])}}, {"K2", "B"}), "K2", "Matches")){0}.Matches){0}.B)`,
-			want: `[Origin = "nested-cell"]`,
+			want:   `[Origin = "nested-cell"]`,
 		},
 	}
 	for _, test := range tests {
@@ -1525,34 +1669,34 @@ func TestMetadataScopeAcrossJoinKindsAndUnmatchedRows(t *testing.T) {
 		want   string
 	}{
 		{
-			name: "LeftOuter preserves matched left cell metadata",
+			name:   "LeftOuter preserves matched left cell metadata",
 			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{1, Value.ReplaceMetadata("L", [Origin = "left"])}}, {"K", "A"}), "K", Table.FromRows({{1, "R"}}, {"K2", "B"}), "K2", JoinKind.LeftOuter)){0}.A)`,
-			want: `[Origin = "left"]`,
+			want:   `[Origin = "left"]`,
 		},
 		{
-			name: "RightOuter preserves matched right cell metadata",
+			name:   "RightOuter preserves matched right cell metadata",
 			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{1, "L"}}, {"K", "A"}), "K", Table.FromRows({{1, Value.ReplaceMetadata("R", [Origin = "right"])}}, {"K2", "B"}), "K2", JoinKind.RightOuter)){0}.B)`,
-			want: `[Origin = "right"]`,
+			want:   `[Origin = "right"]`,
 		},
 		{
-			name: "FullOuter preserves metadata on matched values",
+			name:   "FullOuter preserves metadata on matched values",
 			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{1, Value.ReplaceMetadata("L", [Origin = "left"])}}, {"K", "A"}), "K", Table.FromRows({{1, Value.ReplaceMetadata("R", [Origin = "right"])}}, {"K2", "B"}), "K2", JoinKind.FullOuter)){0}.B)`,
-			want: `[Origin = "right"]`,
+			want:   `[Origin = "right"]`,
 		},
 		{
-			name: "LeftAnti retains unmatched left rows",
+			name:   "LeftAnti retains unmatched left rows",
 			source: `Table.RowCount(Table.Join(Table.FromRows({{2, Value.ReplaceMetadata("L", [Origin = "left"])}}, {"K", "A"}), "K", Table.FromRows({{1, "R"}}, {"K2", "B"}), "K2", JoinKind.LeftAnti))`,
-			want: `1`,
+			want:   `1`,
 		},
 		{
-			name: "RightAnti retains unmatched right rows",
+			name:   "RightAnti retains unmatched right rows",
 			source: `Table.RowCount(Table.Join(Table.FromRows({{1, "L"}}, {"K", "A"}), "K", Table.FromRows({{2, Value.ReplaceMetadata("R", [Origin = "right"])}}, {"K2", "B"}), "K2", JoinKind.RightAnti))`,
-			want: `1`,
+			want:   `1`,
 		},
 		{
-			name: "Join output does not inherit left table container metadata",
+			name:   "Join output does not inherit left table container metadata",
 			source: `Value.Metadata(Table.Join(Value.ReplaceMetadata(Table.FromRows({{1}}, {"K"}), [Origin = "left-table"]), "K", Table.FromRows({{1}}, {"K2"}), "K2", JoinKind.Inner))`,
-			want: `[]`,
+			want:   `[]`,
 		},
 	}
 	for _, test := range tests {
@@ -1572,39 +1716,39 @@ func TestMetadataScopeAcrossUnmatchedAndDuplicateJoinRows(t *testing.T) {
 		want   string
 	}{
 		{
-			name: "LeftOuter unmatched left payload retains source metadata",
+			name:   "LeftOuter unmatched left payload retains source metadata",
 			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{2, Value.ReplaceMetadata("left-only", [Origin = "left-cell"])}}, {"K", "A"}), "K", Table.FromRows({{1, "right"}}, {"K2", "B"}), "K2", JoinKind.LeftOuter)){0}.A)`,
-			want: `[Origin = "left-cell"]`,
+			want:   `[Origin = "left-cell"]`,
 		},
 		{
-			name: "LeftOuter synthesized right null has no metadata",
+			name:   "LeftOuter synthesized right null has no metadata",
 			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{2, "left-only"}}, {"K", "A"}), "K", Table.FromRows({{1, Value.ReplaceMetadata("right", [Origin = "right-cell"])}}, {"K2", "B"}), "K2", JoinKind.LeftOuter)){0}.B)`,
-			want: `[]`,
+			want:   `[]`,
 		},
 		{
-			name: "RightOuter unmatched right payload retains source metadata",
+			name:   "RightOuter unmatched right payload retains source metadata",
 			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{1, "left"}}, {"K", "A"}), "K", Table.FromRows({{2, Value.ReplaceMetadata("right-only", [Origin = "right-cell"])}}, {"K2", "B"}), "K2", JoinKind.RightOuter)){0}.B)`,
-			want: `[Origin = "right-cell"]`,
+			want:   `[Origin = "right-cell"]`,
 		},
 		{
-			name: "RightOuter synthesized left null has no metadata",
+			name:   "RightOuter synthesized left null has no metadata",
 			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{1, Value.ReplaceMetadata("left", [Origin = "left-cell"])}}, {"K", "A"}), "K", Table.FromRows({{2, "right-only"}}, {"K2", "B"}), "K2", JoinKind.RightOuter)){0}.A)`,
-			want: `[]`,
+			want:   `[]`,
 		},
 		{
-			name: "FullOuter right-only row retains right payload metadata",
+			name:   "FullOuter right-only row retains right payload metadata",
 			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{1, "left-only"}}, {"K", "A"}), "K", Table.FromRows({{2, Value.ReplaceMetadata("right-only", [Origin = "right-cell"])}}, {"K2", "B"}), "K2", JoinKind.FullOuter)){1}.B)`,
-			want: `[Origin = "right-cell"]`,
+			want:   `[Origin = "right-cell"]`,
 		},
 		{
-			name: "FullOuter synthesized left null has no metadata",
+			name:   "FullOuter synthesized left null has no metadata",
 			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{1, "left-only"}}, {"K", "A"}), "K", Table.FromRows({{2, "right-only"}}, {"K2", "B"}), "K2", JoinKind.FullOuter)){1}.A)`,
-			want: `[]`,
+			want:   `[]`,
 		},
 		{
-			name: "duplicate matches retain metadata independently for each right payload",
+			name:   "duplicate matches retain metadata independently for each right payload",
 			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{1, "left"}}, {"K", "A"}), "K", Table.FromRows({{1, Value.ReplaceMetadata("first", [Origin = "first"])}, {1, Value.ReplaceMetadata("second", [Origin = "second"])}}, {"K2", "B"}), "K2", JoinKind.Inner)){1}.B)`,
-			want: `[Origin = "second"]`,
+			want:   `[Origin = "second"]`,
 		},
 	}
 	for _, test := range tests {
@@ -1616,7 +1760,6 @@ func TestMetadataScopeAcrossUnmatchedAndDuplicateJoinRows(t *testing.T) {
 		})
 	}
 }
-
 
 func TestListRemovalAndPredicateSkipConformance(t *testing.T) {
 	tests := []struct {
@@ -1666,11 +1809,12 @@ func TestListRemovalAndPredicateSkipRejectInvalidPredicateResults(t *testing.T) 
 	}
 }
 
-
 func TestStandardLibraryDateTimeZoneToLocalUsesDeterministicUTCDefault(t *testing.T) {
 	value := evalWithStandardLibrary(t, `DateTimeZone.ToLocal(DateTimeZone.FromText("2024-06-01T12:00:00+08:00"))`)
 	temporal, ok := value.Temporal()
-	if !ok { t.Fatalf("DateTimeZone.ToLocal returned %d, want temporal", value.Kind()) }
+	if !ok {
+		t.Fatalf("DateTimeZone.ToLocal returned %d, want temporal", value.Kind())
+	}
 	if got, want := temporal.String(), "2024-06-01T04:00:00Z"; got != want {
 		t.Fatalf("DateTimeZone.ToLocal = %s, want %s", got, want)
 	}
@@ -1685,22 +1829,29 @@ func TestStandardLibraryDateTimeZoneFromUsesDeterministicDefaultContext(t *testi
 	for _, test := range tests {
 		value := evalWithStandardLibrary(t, test.source)
 		temporal, ok := value.Temporal()
-		if !ok { t.Fatalf("%s returned %d, want temporal", test.source, value.Kind()) }
+		if !ok {
+			t.Fatalf("%s returned %d, want temporal", test.source, value.Kind())
+		}
 		if got := temporal.String(); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
 }
 
-
 func evalWithStandardLibraryContext(t *testing.T, source string, context *EvaluationContext) Value {
 	t.Helper()
 	program, diagnostics := parser.Parse(source)
-	if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse %q: %v", source, diagnostics)
+	}
 	environment := NewEnvironment(nil)
-	if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatal(err)
+	}
 	value, err := NewEvaluator().EvaluateWithContext(program.Expression, environment, context)
-	if err != nil { t.Fatalf("evaluate %q: %v", source, err) }
+	if err != nil {
+		t.Fatalf("evaluate %q: %v", source, err)
+	}
 	return value
 }
 
@@ -1710,7 +1861,9 @@ func TestTemporalIntrinsicsUseEvaluationConversionContext(t *testing.T) {
 	fromDateTime := evalWithStandardLibraryContext(t,
 		`DateTimeZone.From(DateTime.FromText("2024-06-01 12:34:56"))`, context)
 	zoned, ok := fromDateTime.Temporal()
-	if !ok { t.Fatalf("DateTimeZone.From returned %d", fromDateTime.Kind()) }
+	if !ok {
+		t.Fatalf("DateTimeZone.From returned %d", fromDateTime.Kind())
+	}
 	if got, want := zoned.String(), "2024-06-01T12:34:56+05:30"; got != want {
 		t.Fatalf("DateTimeZone.From with evaluation context = %s, want %s", got, want)
 	}
@@ -1720,7 +1873,9 @@ func TestTemporalIntrinsicsUseEvaluationConversionContext(t *testing.T) {
 	toLocal := evalWithStandardLibraryContext(t,
 		`DateTimeZone.ToLocal(DateTimeZone.FromText("2024-06-01T12:00:00Z"))`, context)
 	local, ok := toLocal.Temporal()
-	if !ok { t.Fatalf("DateTimeZone.ToLocal returned %d", toLocal.Kind()) }
+	if !ok {
+		t.Fatalf("DateTimeZone.ToLocal returned %d", toLocal.Kind())
+	}
 	if got, want := local.String(), "2024-06-01T09:00:00-03:00"; got != want {
 		t.Fatalf("DateTimeZone.ToLocal with evaluation context = %s, want %s", got, want)
 	}
@@ -1733,14 +1888,15 @@ func TestEvaluationContextDefaultsTemporalPolicyToUTC(t *testing.T) {
 	}
 }
 
-
 func TestDateTimeZoneFromSupportsNumericSerialAndCultureText(t *testing.T) {
 	location := time.FixedZone("UTC+05:30", 5*60*60+30*60)
 	context := NewEvaluationContextWithTemporalConversionContext(nil, NewTemporalConversionContext(location))
 
 	numeric := evalWithStandardLibraryContext(t, `DateTimeZone.From(1.5)`, context)
 	numericTemporal, ok := numeric.Temporal()
-	if !ok { t.Fatalf("DateTimeZone.From(number) returned %d", numeric.Kind()) }
+	if !ok {
+		t.Fatalf("DateTimeZone.From(number) returned %d", numeric.Kind())
+	}
 	if got, want := numericTemporal.String(), "1899-12-31T12:00:00+05:30"; got != want {
 		t.Fatalf("DateTimeZone.From(1.5) = %s, want %s", got, want)
 	}
@@ -1748,7 +1904,9 @@ func TestDateTimeZoneFromSupportsNumericSerialAndCultureText(t *testing.T) {
 	localized := evalWithStandardLibraryContext(t,
 		`DateTimeZone.From("29.02.2024 12:34:56", "de-DE")`, context)
 	localizedTemporal, ok := localized.Temporal()
-	if !ok { t.Fatalf("DateTimeZone.From(text, culture) returned %d", localized.Kind()) }
+	if !ok {
+		t.Fatalf("DateTimeZone.From(text, culture) returned %d", localized.Kind())
+	}
 	if got, want := localizedTemporal.String(), "2024-02-29T12:34:56+05:30"; got != want {
 		t.Fatalf("DateTimeZone.From localized text = %s, want %s", got, want)
 	}
@@ -1756,7 +1914,9 @@ func TestDateTimeZoneFromSupportsNumericSerialAndCultureText(t *testing.T) {
 	explicit := evalWithStandardLibraryContext(t,
 		`DateTimeZone.From("2024-02-29T12:34:56-04:00", "de-DE")`, context)
 	explicitTemporal, ok := explicit.Temporal()
-	if !ok { t.Fatalf("DateTimeZone.From(explicit offset) returned %d", explicit.Kind()) }
+	if !ok {
+		t.Fatalf("DateTimeZone.From(explicit offset) returned %d", explicit.Kind())
+	}
 	if got, want := explicitTemporal.String(), "2024-02-29T12:34:56-04:00"; got != want {
 		t.Fatalf("DateTimeZone.From explicit offset = %s, want %s", got, want)
 	}
@@ -1783,15 +1943,18 @@ func TestDateTimeZoneFromRejectsInvalidNumericSerialAndCulture(t *testing.T) {
 		`DateTimeZone.From("29.02.2024 12:34:56", 1)`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		environment := NewEnvironment(nil)
-		if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(environment); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
 			t.Errorf("%s unexpectedly succeeded", source)
 		}
 	}
 }
-
 
 // P10-2145: calendar arithmetic on DateTimeZone is wall-calendar arithmetic.
 // It preserves the stored fixed offset (unlike SwitchZone, which preserves
@@ -1801,29 +1964,29 @@ func TestDateAddCalendarArithmeticPreservesDateTimeZoneOffset(t *testing.T) {
 		name, source, want string
 	}{
 		{
-			name: "AddDays across DST boundary keeps frozen offset",
+			name:   "AddDays across DST boundary keeps frozen offset",
 			source: `Date.AddDays(DateTimeZone.FromText("2024-03-09T12:00:00-05:00"), 1)`,
-			want: `2024-03-10T12:00:00-05:00`,
+			want:   `2024-03-10T12:00:00-05:00`,
 		},
 		{
-			name: "AddMonths clamps leap-year month end",
+			name:   "AddMonths clamps leap-year month end",
 			source: `Date.AddMonths(DateTimeZone.FromText("2024-01-31T12:34:56.123456789+05:45"), 1)`,
-			want: `2024-02-29T12:34:56.123456789+05:45`,
+			want:   `2024-02-29T12:34:56.123456789+05:45`,
 		},
 		{
-			name: "AddMonths clamps non-leap February",
+			name:   "AddMonths clamps non-leap February",
 			source: `Date.AddMonths(DateTimeZone.FromText("2023-01-31T12:34:56-03:30"), 1)`,
-			want: `2023-02-28T12:34:56-03:30`,
+			want:   `2023-02-28T12:34:56-03:30`,
 		},
 		{
-			name: "AddYears clamps leap day",
+			name:   "AddYears clamps leap day",
 			source: `Date.AddYears(DateTimeZone.FromText("2024-02-29T08:09:10+05:30"), 1)`,
-			want: `2025-02-28T08:09:10+05:30`,
+			want:   `2025-02-28T08:09:10+05:30`,
 		},
 		{
-			name: "negative month addition clamps to previous month",
+			name:   "negative month addition clamps to previous month",
 			source: `Date.AddMonths(DateTimeZone.FromText("2024-03-31T00:00:00Z"), -1)`,
-			want: `2024-02-29T00:00:00Z`,
+			want:   `2024-02-29T00:00:00Z`,
 		},
 	}
 	for _, test := range tests {
@@ -1844,21 +2007,23 @@ func TestDateAddCalendarArithmeticPreservesDateTimeWallClockAndPrecision(t *test
 	tests := []struct{ source, want string }{
 		{
 			source: `Date.AddMonths(DateTime.FromText("2024-01-31 23:59:58.123456789"), 1)`,
-			want: `2024-02-29T23:59:58.123456789`,
+			want:   `2024-02-29T23:59:58.123456789`,
 		},
 		{
 			source: `Date.AddYears(DateTime.FromText("2024-02-29 23:59:58.000000001"), 1)`,
-			want: `2025-02-28T23:59:58.000000001`,
+			want:   `2025-02-28T23:59:58.000000001`,
 		},
 		{
 			source: `Date.AddDays(Date.FromText("2024-02-28"), 1)`,
-			want: `2024-02-29`,
+			want:   `2024-02-29`,
 		},
 	}
 	for _, test := range tests {
 		value := evalWithStandardLibrary(t, test.source)
 		temporal, ok := value.Temporal()
-		if !ok { t.Fatalf("%s returned %d, want temporal", test.source, value.Kind()) }
+		if !ok {
+			t.Fatalf("%s returned %d, want temporal", test.source, value.Kind())
+		}
 		if got := temporal.String(); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
@@ -1873,31 +2038,36 @@ func TestDateAddCalendarArithmeticRejectsOutOfRangeResults(t *testing.T) {
 		`Date.AddYears(Date.FromText("0001-02-28"), -1)`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		env := NewEnvironment(nil)
-		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s unexpectedly succeeded", source)
 		}
 	}
 }
 
-
 func TestDateTimeAddZoneAndRemoveZoneMSourceRoundTrip(t *testing.T) {
 	tests := []struct{ source, want string }{
 		{
 			source: `DateTime.AddZone(DateTime.FromText("2024-06-01 12:34:56.123456789"), 5, 45)`,
-			want: `2024-06-01T12:34:56.123456789+05:45`,
+			want:   `2024-06-01T12:34:56.123456789+05:45`,
 		},
 		{
 			source: `DateTimeZone.RemoveZone(DateTime.AddZone(DateTime.FromText("2024-06-01 12:34:56.123456789"), -3, -30))`,
-			want: `2024-06-01T12:34:56.123456789`,
+			want:   `2024-06-01T12:34:56.123456789`,
 		},
 	}
 	for _, test := range tests {
 		value := evalWithStandardLibrary(t, test.source)
 		temporal, ok := value.Temporal()
-		if !ok { t.Fatalf("%s returned %d, want temporal", test.source, value.Kind()) }
+		if !ok {
+			t.Fatalf("%s returned %d, want temporal", test.source, value.Kind())
+		}
 		if got := temporal.String(); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
@@ -1908,11 +2078,11 @@ func TestDateTimeZoneDurationArithmeticMSourcePreservesOffset(t *testing.T) {
 	tests := []struct{ source, want string }{
 		{
 			source: `DateTimeZone.FromText("2024-01-01T00:00:00.000000001-03:30") + Duration.From(1)`,
-			want: `2024-01-02T00:00:00.000000001-03:30`,
+			want:   `2024-01-02T00:00:00.000000001-03:30`,
 		},
 		{
 			source: `DateTimeZone.FromText("2024-01-01T00:00:00.000000002+05:45") - Duration.From(1)`,
-			want: `2023-12-31T00:00:00.000000002+05:45`,
+			want:   `2023-12-31T00:00:00.000000002+05:45`,
 		},
 	}
 	for _, test := range tests {
