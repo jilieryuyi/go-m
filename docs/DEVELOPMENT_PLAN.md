@@ -21637,3 +21637,24 @@ P10-3888 one-shot reporting refinement:
   ```
   If that passes, run the same focused test without `-race`, then the lock ownership test separately. Do not run `go test ./...` by default. The user-log non-race pass is already recorded; do not repeat it as a new result.
 - Whole-project estimate remains **43–53% (central 48%, low confidence)**. Delayed-buffer race diagnosis remains confirmed; implementation and race validation are still pending. Focused-first testing and explicit separation of user-log evidence, assistant-executed checks, and planned commands remain mandatory.
+
+## 2026-12-29 — latest root debug.log: broad Runtime failures and aggregate timeout
+
+- Rechecked remote `main`: diagnostic snapshot HEAD `03eda44e746df45f56a72e12b5aed304249ba080` (`debug test`), parent `8271250fb8c82d6739c2aa57389cc88db36e388e`. Commit comparison confirms this upload commit changes only root `debug.log` (80 additions, 244 deletions); no production or test source changed in this commit.
+- Root `debug*.log` inventory: exactly one file, `debug.log`, 44,345 bytes. Preserve it.
+- User-run `go vet ./...`: **PASS**, exit 0.
+- User-run `go test ./... -timeout=300s`: **FAIL**, exit 1. The log contains 124 top-level `--- FAIL:` records, with failures in `runtime`; `ast`, `automation`, `lexer`, `parser`, `semantic`, and other listed packages include passing results. Runtime ends with `panic: test timed out after 5m0s` at 300.533s. The active test at the alarm is `TestOptimizeInnerJoinOrderIsInvariantToPredicateInputOrder`; the stack is executing `OptimizeInnerJoinOrder` / `optimizeInnerJoinOrderWithFrontierPolicyAndBudget`. This is the suite's timeout location, not proof that the optimizer test independently hangs or that it caused the preceding failures.
+- Failure families visible in this run include List.Buffer and allocation-budget/capacity accounting, List retry/cancellation and set semantics, Record/Table conversion and retained-resource cleanup, Table Join metadata/lineage, Expand/Group cleanup, iterator terminal/Close error handling, and `TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard`. Keep these as separate regressions until focused evidence establishes shared causes.
+- **Race evidence qualification:** this log contains no `go test -race` invocation. Earlier uploaded logs did report a focused delayed-buffer Next/Close data race, but that is historical evidence and was not re-run in this batch. Current source inspection still shows mutable `validatingTableIterator` state accessed by `next` and `Close` without an iterator-local synchronization field; this is a static observation, not a new race-detector result.
+- The log does not print an explicit local `git rev-parse HEAD`; do not claim the exact local tested SHA. The upload commit's only change is `debug.log`, so its parent has the same source tree. No local checkout or worktree is available in this execution environment; no assistant-executed Go test, race test, vet, build, gofmt, coverage, or benchmark was run.
+- No production or test source changed in this review. No project-progress increase is justified; retain the existing whole-project estimate of 43–53% (central 48%, low confidence). Preserve the uploaded diagnostic file.
+- **Next action:** isolate the repeated List.Buffer accounting/capacity failures first, then run the Join optimizer permutation test alone to distinguish standalone runtime from cumulative suite timeout. Revisit the lock ownership and delayed-buffer race regressions with their focused tests; do not infer either was fixed from this log.
+- **Planned next test command (not executed):**
+  ```bash
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots)$' -count=1 -v -timeout=60s
+  ```
+- **Follow-up isolation command (planned, not executed):**
+  ```bash
+  go test ./runtime -run '^TestOptimizeInnerJoinOrderIsInvariantToPredicateInputOrder$' -count=1 -v -timeout=90s
+  ```
+- **Per-response requirement:** distinguish user-log results from assistant-executed checks and planned commands. After every source/test modification, provide the exact next focused test command. Keep focused-first testing mandatory.

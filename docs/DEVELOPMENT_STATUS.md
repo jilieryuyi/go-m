@@ -2273,3 +2273,16 @@ Planned (not executed) first test after source repair:
 go test ./runtime -run '^TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers$' -count=1 -race -v -timeout=45s
 ```
 Then repeat the single test without `-race` and separately run the lock ownership regression. No default full-suite test. Overall estimate unchanged at 43–53% (central 48%, low confidence).
+
+## 2026-12-29 — latest root debug.log reviewed
+
+- Remote diagnostic snapshot: `main` at `03eda44e746df45f56a72e12b5aed304249ba080`; parent `8271250fb8c82d6739c2aa57389cc88db36e388e`. The log-upload commit changes only `debug.log`; preserve the diagnostic file.
+- User-log `go vet ./...`: PASS (exit 0).
+- User-log `go test ./... -timeout=300s`: FAIL (exit 1), 124 top-level Runtime test failure records, then timeout at 300.533s. The active test at timeout is `TestOptimizeInnerJoinOrderIsInvariantToPredicateInputOrder`; this does not establish an isolated optimizer hang. Failures span List.Buffer/budget accounting, lazy retry/cancellation, Record/Table conversions and cleanup, Join metadata, Expand/Group lifecycle, lock ownership, and iterator error handoff.
+- This log has no `-race` invocation. The previously recorded delayed-buffer race remains an outstanding historical finding, not a new result from this batch. No assistant Go command was executed; no local checkout/worktree is available here.
+- No production/test source changed. Whole-project estimate remains 43–53% (central 48%, low confidence); no milestone accepted.
+- Next focused command (planned, not executed):
+  ```bash
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots)$' -count=1 -v -timeout=60s
+  ```
+  Then isolate `TestOptimizeInnerJoinOrderIsInvariantToPredicateInputOrder` alone with a 90-second timeout. Continue to separate user logs, assistant-executed validation, and planned commands.
