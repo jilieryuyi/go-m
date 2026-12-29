@@ -216,3 +216,28 @@ go test ./runtime -run '^(TestStandardLibraryListBuffer|TestListBuffer)' -count=
 ```bash
 go vet ./...
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (latest debug log contains no test execution)
+
+- [x] Rechecked remote `main`, root contents, recent commits, and this plan. The only root-level `debug*.log` is `debug.log`, blob `96df42ae8265a5353b57c70c87108bfbc66671ee` (433 bytes).
+- [x] Read the complete log and the complete upload-commit diff. Upload commit `c05ef4e9f5c238c28b36f427c933b025b57ba533` changes only `debug.log`. It records `git checkout .` with `Updated 0 paths from the index`, then a successful `git pull` fast-forward from `d5e4ae902` to `994414889`, then an unlabelled `exit 1`. There is no subsequent command header, Go test output, vet output, or diagnostic in the uploaded log. The unlabelled exit cannot be attributed to a Go command.
+- [x] Therefore this upload provides no new test or static-check result. The previous List.Buffer focused PASS and `go vet ./...` PASS remain historical results for their recorded invocation; they are not reruns on this uploaded log. Do not infer a clean worktree from the `git checkout .` output.
+- [x] Exact current remote `main` is the log-upload commit `c05ef4e9f5c238c28b36f427c933b025b57ba533`. Its GitHub Actions `Go` workflow run `52593894075` is pending; combined commit statuses are empty. Neither is a local validation result or a pass.
+- **Assistant-executed validation:** GitHub remote root, complete log, upload diff, plan, rules, commit and workflow metadata inspection only. No local Go tests, vet, build, gofmt, race, coverage, fuzz, or benchmark were run.
+- **Code changes:** none. No fresh test failure identifies a source-level defect, so no speculative production edit is justified. Preserve the uploaded log.
+- **Performance:** no benchmark or before/after measurement; no performance claim.
+- **Workstream status:** awaiting a complete, attributable test report after the successful pull. The last validated List.Buffer focused checkpoint remains intact, but the current upload does not establish that any tests were rerun on the latest pulled source.
+- **Next action:** rerun the focused List.Buffer regression command on the pulled `main`, then capture the actual command header, full output, and exit status. If the command runner exits before the test begins, capture that runner error separately rather than recording only an unlabelled exit code.
+
+**Next focused test command (planned, not executed in this turn):**
+
+```bash
+go test ./runtime -run '^(TestStandardLibraryListBuffer|TestListBuffer)' -count=1 -v -timeout=60s
+```
+
+**Next static-check command (planned, not executed in this turn):**
+
+```bash
+go vet ./...
+```
