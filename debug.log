@@ -6,31 +6,31 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   5c22f5e97..f0333f5e3  main       -> origin/main
-Updating 5c22f5e97..f0333f5e3
+   4d2fb0088..05cb78db3  main       -> origin/main
+Updating 4d2fb0088..05cb78db3
 Fast-forward
- docs/DEVELOPMENT_PLAN.md | 16 ++++++++++++++++
- 1 file changed, 16 insertions(+)
+ docs/DEVELOPMENT_PLAN.md                           | 16 +++++++++++++
+ ...able_join_filter_project_distinct_retry_test.go | 28 ++++++++++++++++++++++
+ 2 files changed, 44 insertions(+)
 
 ===== exit 0 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
+# github.com/jilieryuyi/go-m/runtime
+# [github.com/jilieryuyi/go-m/runtime]
+vet.exe: runtime\table_join_filter_project_distinct_retry_test.go:536:3: undefined: reservationEventsMu
 
-===== exit 0 =====
+===== exit 1 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs$' -count=1 -v -timeout=120s =====
-=== RUN   TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs
-    table_join_filter_project_distinct_retry_test.go:518: handoff 1 Next result: ok=false err=context canceled owners=[root{index=0 schemaColumns=2 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner{distinct=64 equality=0 equalityDepth=0 callbackArguments=0 comparerArguments=0 pendingSourceOwned=true} root.inner.inner.inner{index=0 schemaColumns=3 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner{materializedRight=88 fallbackKeys=0 output=0 publishedOutput=96 returnedOutput=0 index=166 matchTracking=0 equality=0 equalityDepth=0 leftRowOwned=true leftCloseComplete=false leftAttached=true} root.inner.inner.inner.inner.left{index=128 schemaColumns=2 pending=0 published=112 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x235eefc1e3e0 indexOwner=0x235eefc3a500 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner.left.inner{type=*runtime.p8200JoinDistinctSource}] tokens=[root.inner.distinct=64→64 owner=0x235eefc3a500→0x235eefc3a500 root.inner.inner.inner.inner.materializedRight=88→88 owner=0x235eefc3a500→0x235eefc3a500 root.inner.inner.inner.inner.publishedOutput=96→96 owner=0x235eefc3a500→0x235eefc3a500 root.inner.inner.inner.inner.index=166→166 owner=0x235eefc3a500→0x235eefc3a500 root.inner.inner.inner.inner.matchTracking=0→0 owner=0x235eefc3a500→0x235eefc3a500 root.inner.inner.inner.inner.left.index=128→128 owner=0x235eefc3a500→0x235eefc3a500 root.inner.inner.inner.inner.left.published=112→112 owner=0x235eefc3a500→0x235eefc3a500]
-    table_join_filter_project_distinct_retry_test.go:523: handoff 1 id thunk budget: context=0x235eefc3a500 before=558 after=558
-    table_join_filter_project_distinct_retry_test.go:523: handoff 1 payload thunk budget: context=0x235eefc3a500 before=1038 after=1038
-    table_join_filter_project_distinct_retry_test.go:526: handoff 1 Next budget: context=0x235eefc3a500 bytes=1038
-    table_join_filter_project_distinct_retry_test.go:518: handoff 2 Next result: ok=false err=context canceled owners=[root{index=0 schemaColumns=2 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner{distinct=64 equality=0 equalityDepth=0 callbackArguments=0 comparerArguments=0 pendingSourceOwned=true} root.inner.inner.inner{index=0 schemaColumns=3 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner{materializedRight=88 fallbackKeys=0 output=0 publishedOutput=96 returnedOutput=0 index=166 matchTracking=0 equality=0 equalityDepth=0 leftRowOwned=true leftCloseComplete=false leftAttached=true} root.inner.inner.inner.inner.left{index=128 schemaColumns=2 pending=0 published=112 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x235eefc1e3e0 indexOwner=0x235eefc3a680 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner.left.inner{type=*runtime.p8200JoinDistinctSource}] tokens=[root.inner.distinct=64→64 owner=0x235eefc3a680→0x235eefc3a680 root.inner.inner.inner.inner.materializedRight=88→88 owner=0x235eefc3a680→0x235eefc3a680 root.inner.inner.inner.inner.publishedOutput=96→96 owner=0x235eefc3a680→0x235eefc3a680 root.inner.inner.inner.inner.index=166→166 owner=0x235eefc3a680→0x235eefc3a680 root.inner.inner.inner.inner.matchTracking=0→0 owner=0x235eefc3a680→0x235eefc3a680 root.inner.inner.inner.inner.left.index=128→128 owner=0x235eefc3a680→0x235eefc3a680 root.inner.inner.inner.inner.left.published=112→112 owner=0x235eefc3a680→0x235eefc3a680]
-    table_join_filter_project_distinct_retry_test.go:523: handoff 2 payload thunk budget: context=0x235eefc3a680 before=654 after=654
-    table_join_filter_project_distinct_retry_test.go:526: handoff 2 Next budget: context=0x235eefc3a680 bytes=654
-    table_join_filter_project_distinct_retry_test.go:537: first context retained 384 bytes after second handoff, want 0; owners=[root{index=0 schemaColumns=2 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner{distinct=64 equality=0 equalityDepth=0 callbackArguments=0 comparerArguments=0 pendingSourceOwned=true} root.inner.inner.inner{index=0 schemaColumns=3 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner{materializedRight=88 fallbackKeys=0 output=0 publishedOutput=96 returnedOutput=0 index=166 matchTracking=0 equality=0 equalityDepth=0 leftRowOwned=true leftCloseComplete=false leftAttached=true} root.inner.inner.inner.inner.left{index=128 schemaColumns=2 pending=0 published=112 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x235eefc1e3e0 indexOwner=0x235eefc3a680 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner.left.inner{type=*runtime.p8200JoinDistinctSource}]; tokens=[root.inner.distinct=64→64 owner=0x235eefc3a680→0x235eefc3a680 root.inner.inner.inner.inner.materializedRight=88→88 owner=0x235eefc3a680→0x235eefc3a680 root.inner.inner.inner.inner.publishedOutput=96→96 owner=0x235eefc3a680→0x235eefc3a680 root.inner.inner.inner.inner.index=166→166 owner=0x235eefc3a680→0x235eefc3a680 root.inner.inner.inner.inner.matchTracking=0→0 owner=0x235eefc3a680→0x235eefc3a680 root.inner.inner.inner.inner.left.index=128→128 owner=0x235eefc3a680→0x235eefc3a680 root.inner.inner.inner.inner.left.published=112→112 owner=0x235eefc3a680→0x235eefc3a680]
---- FAIL: TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs (0.00s)
-FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.450s
+# github.com/jilieryuyi/go-m/runtime [github.com/jilieryuyi/go-m/runtime.test]
+runtime\table_join_filter_project_distinct_retry_test.go:536:3: undefined: reservationEventsMu
+runtime\table_join_filter_project_distinct_retry_test.go:537:31: undefined: reservationEvents
+runtime\table_join_filter_project_distinct_retry_test.go:538:3: undefined: reservationEventsMu
+runtime\table_join_filter_project_distinct_retry_test.go:549:3: undefined: reservationEventsMu
+runtime\table_join_filter_project_distinct_retry_test.go:550:53: undefined: reservationEvents
+runtime\table_join_filter_project_distinct_retry_test.go:551:3: undefined: reservationEventsMu
+FAIL	github.com/jilieryuyi/go-m/runtime [build failed]
 FAIL
 
 ===== exit 1 =====
