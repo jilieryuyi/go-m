@@ -227,3 +227,8 @@ A workflow job exit code 143 accompanied by an explicit runner shutdown signal i
 ### Table.ToList CSV field assertions
 - Test CSV field encoding by extracting the result list item and its raw text value; do not compare the container's `Value.String()` rendering when the intended assertion concerns CSV contents.
 - Distinguish CSV field quoting (surrounding quotes for delimiters and doubled embedded quotes) from the M-value display escaping used by `Value.String()`. Keep exact raw field assertions and independent peak-budget assertions.
+
+
+### List range and split output-budget boundaries
+- Budget regression tests must use limits derived from the implementation's documented accounting model, not stale historical constants. For the range mutation helpers, assert the 24-byte logical output-slot charge; for List.Split, include both outer page slots and page backing slots using `unsafe.Sizeof(Value{})`.
+- Prefer a one-byte-below rejection plus exact-budget success for each operation, and assert failed reservations roll back to zero while successful operations retain exactly the expected charge.

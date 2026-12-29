@@ -22,7 +22,7 @@
 
 ## 当前状态（2026-12-30）
 
-最新用户日志确认：Table.Combine cleanup-only EOF 修复的五项聚焦测试与完整 `^TestTableCombine` 回归组均通过，`go vet ./...` 通过；全量 `go test ./... -timeout=300s` 仍失败，Runtime 有 118 个顶层失败测试。当前新定位到两个 `Table.ToList` 预算测试和一个 eager-conversion 测试的输入夹带数值字段，但默认文本 combiner 明确只接受文本；这几项测试未触及其预期预算断言。当前正在修正测试夹具，不改变生产转换语义。
+最新用户日志（远程 main 上传提交 `810fc898cd12c1247537fd326995226991ffac19`）确认：`TestTableToListCSVQuotePeakScratchBudgetBoundary` 通过；`go test ./runtime -run '^(TestTableToList|TestEagerTableConversions|TestTableToColumns)' -count=1 -v -timeout=120s` 整组通过；`go vet ./...` 通过。裸 `go vet` 因仓库根目录没有 Go 文件而失败，不是源码诊断。最新日志没有全量 `go test ./...` 结果，历史全量 Runtime 失败仍需以新日志重新确认。下一项从历史失败中独立复核 List.InsertRange/RemoveRange/ReplaceRange/List.Split 输出预算边界，避免把旧的宽松预算阈值当作有效回归断言。
 
 ## Continuation checkpoint — 2026-12-30 (after diagnostic observer commit)
 
@@ -831,6 +831,33 @@ go test ./runtime -run '^TestTableToListCSVQuotePeakScratchBudgetBoundary$' -cou
 After that passes, rerun the conversion regression group:
 ```bash
 go test ./runtime -run '^(TestTableToList|TestEagerTableConversions|TestTableToColumns)' -count=1 -v -timeout=120s
+```
+
+Static check (planned, not executed by the assistant):
+```bash
+go vet ./...
+```
+
+
+## 2026-12-30 — List range and split output-budget boundaries
+
+- Rechecked remote `main` at user diagnostic upload commit `810fc898cd12c1247537fd326995226991ffac19`, parent `d0592c3a698ccf57c79e26c116cc347d432fc6b3`. The root contains exactly one `debug*.log`: `debug.log` (5,364 bytes, blob `2f07aa5f47738832df70aa2fe1e22c8c51c7ffc1`); its complete contents were read.
+- Latest user evidence: `TestTableToListCSVQuotePeakScratchBudgetBoundary` PASS; the complete `^(TestTableToList|TestEagerTableConversions|TestTableToColumns)` focused group PASS (runtime 0.513s); `go vet ./...` PASS. Bare `go vet` fails with `no Go files` at module root and is not a source finding. The latest log contains no full-suite run.
+- Historical full-suite diagnostics identified `TestListRangeAndSplitChargeOutputStorage` failures in the insert/remove/replace cases. Inspection shows the test used limits 143/95/191, which are above the current implementation's output charges (3/2/4 logical slots at 24 bytes each). Those thresholds therefore did not exercise the intended budget failure. `List.Split` is different: it charges both the outer page slice and page backing slices using `unsafe.Sizeof(Value{})`.
+- Reworked the test into a portable exact-boundary matrix: InsertRange 72 bytes, RemoveRange 48, ReplaceRange 96 (the helpers' 24-byte logical slot model); Split four actual Value slots (two page elements plus two outer page slots). Each case now asserts rejection one byte below, complete rollback to zero, exact-budget success, and exact retained charge. This preserves production semantics and strengthens rather than weakens the assertion.
+- No production code changed. This addresses a stale test-budget fixture; it does not claim a fix to the historical full-suite failure until the user reruns the focused test.
+- Assistant validation: remote source/log/doc inspection and GitHub commit preparation only. No local Go test, vet, build, gofmt, race, coverage, fuzz, or benchmark was executed. Container Go 1.23.2 is below module Go 1.26; local worktree state cannot be inspected.
+- Coverage/performance: no new coverage percentage or benchmark data; no performance claim. Project estimate remains 43–53% (central 48%, low confidence).
+
+**Next focused test (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^TestListRangeAndSplitChargeOutputStorage$' -count=1 -v -timeout=60s
+```
+
+After the focused boundary test passes, continue with adjacent list range/split conformance tests:
+```bash
+go test ./runtime -run '^(TestListRange|TestListSplit|TestList.*Range|TestList.*Split)$' -count=1 -v -timeout=120s
 ```
 
 Static check (planned, not executed by the assistant):

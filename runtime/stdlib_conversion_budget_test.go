@@ -83,18 +83,37 @@ func TestTableToConversionsChargeOutputStorage(t *testing.T) {
 }
 
 func TestListRangeAndSplitChargeOutputStorage(t *testing.T) {
-	tests := []struct { name, source string; limit int64 }{
-		{"insert", "List.InsertRange({1, 2}, 1, {3})", 143},
-		{"remove", "List.RemoveRange({1, 2, 3}, 1, 1)", 95},
-		{"replace", "List.ReplaceRange({1, 2, 3}, 1, 1, {4, 5})", 191},
-		{"split", "List.Split({1, 2}, 1)", 143},
+	// Range mutations use the runtime's 24-byte logical output-slot budget;
+	// List.Split owns both its outer page slice and each page's Value slice,
+	// and therefore charges their actual backing storage.
+	const logicalValueSlotBytes int64 = 24
+	actualValueSlotBytes := int64(unsafe.Sizeof(Value{}))
+	tests := []struct {
+		name, source string
+		outputBytes int64
+	}{
+		{name: "insert", source: "List.InsertRange({1, 2}, 1, {3})", outputBytes: 3 * logicalValueSlotBytes},
+		{name: "remove", source: "List.RemoveRange({1, 2, 3}, 1, 1)", outputBytes: 2 * logicalValueSlotBytes},
+		{name: "replace", source: "List.ReplaceRange({1, 2, 3}, 1, 1, {4, 5})", outputBytes: 4 * logicalValueSlotBytes},
+		{name: "split", source: "List.Split({1, 2}, 1)", outputBytes: 4 * actualValueSlotBytes},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			ctx := NewEvaluationContextWithLimits(nil, 100, test.limit)
+			ctx := NewEvaluationContextWithLimits(nil, 100, test.outputBytes-1)
 			_, err := evalBudgetedM(t, test.source, ctx)
 			if !errors.Is(err, ErrEvaluationByteLimit) {
-				t.Fatalf("error = %v, want byte budget error", err)
+				t.Fatalf("one-byte-below output budget error = %v, want byte budget error", err)
+			}
+			if got := ctx.BytesConsumed(); got != 0 {
+				t.Fatalf("bytes consumed after rejected output = %d, want 0", got)
+			}
+
+			ctx = NewEvaluationContextWithLimits(nil, 100, test.outputBytes)
+			if _, err := evalBudgetedM(t, test.source, ctx); err != nil {
+				t.Fatalf("exact output budget %d failed: %v", test.outputBytes, err)
+			}
+			if got := ctx.BytesConsumed(); got != test.outputBytes {
+				t.Fatalf("bytes consumed = %d, want exact output budget %d", got, test.outputBytes)
 			}
 		})
 	}

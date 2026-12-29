@@ -2832,3 +2832,13 @@ go test ./runtime -run '^(TestTableToColumnsReservesExactMaterializedCapacity|Te
 The latest user log (root `debug.log`, 6,362 bytes) reports that the focused conversion group fails only `TestTableToListCSVQuotePeakScratchBudgetBoundary`; ToColumns exact-capacity and the other ToList schema/cancellation tests pass. `go vet ./...` passes in the user log. The CSV encoder output is correct: comma-delimited content is surrounded by quotes and embedded quotes are doubled. The test's use of `Value.String()` compared M list display escaping rather than the raw text field. The test now extracts the sole list item and compares its raw `Text()` value. This is test-only; awaiting focused user validation. Assistant did not execute Go commands. No new coverage/performance evidence.
 
 Next test (planned, not executed): `go test ./runtime -run '^TestTableToListCSVQuotePeakScratchBudgetBoundary$' -count=1 -v -timeout=60s`.
+
+
+
+## 2026-12-30 — List range and split output-budget boundaries
+
+Latest user log: CSV peak boundary PASS; full focused Table.ToList/ToColumns conversion group PASS (runtime 0.513s); `go vet ./...` PASS. Bare `go vet` fails only because no Go files exist at module root. No full-suite result in the latest log.
+
+Updated `TestListRangeAndSplitChargeOutputStorage`: previous insert/remove/replace limits (143/95/191) exceeded the implementation's actual 24-byte logical slot charges (72/48/96), so the tests did not reach the intended byte-limit path. The revised cases check one-byte-below rejection and exact-budget success, with rollback and retained-charge assertions. List.Split uses actual `unsafe.Sizeof(Value{})` for both page and outer-slice slots. Test-only change; pending user validation. Assistant did not run Go commands; no race/coverage/fuzz/benchmark evidence.
+
+Next test (planned, not executed): `go test ./runtime -run '^TestListRangeAndSplitChargeOutputStorage$' -count=1 -v -timeout=60s`.
