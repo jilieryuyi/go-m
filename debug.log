@@ -6,19 +6,13 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   8f06b6779..729e42810  main       -> origin/main
-Updating 8f06b6779..729e42810
+   92904ee0e..d8f245fb6  main       -> origin/main
+Updating 92904ee0e..d8f245fb6
 Fast-forward
- docs/DEVELOPMENT_PLAN.md          | 30 ++++++++++++++++++++++++++++++
- runtime/stdlib_list_extra_test.go |  6 ++++--
- runtime/stdlib_list_test.go       | 14 ++++++++------
- 3 files changed, 42 insertions(+), 8 deletions(-)
+ docs/DEVELOPMENT_PLAN.md | 38 ++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 38 insertions(+)
 
 ===== exit 0 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
-
-===== exit 1 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestStandardLibraryListBuffer|TestListBuffer)' -count=1 -v -timeout=60s =====
 === RUN   TestListBufferChargesOutputStorage
@@ -58,6 +52,15 @@ Fast-forward
 === RUN   TestListBufferKeepsNestedTableLazyUntilTableBuffer
 --- PASS: TestListBufferKeepsNestedTableLazyUntilTableBuffer (0.00s)
 PASS
-ok  	github.com/jilieryuyi/go-m/runtime	10.337s
+ok  	github.com/jilieryuyi/go-m/runtime	0.199s
 
 ===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go vet =====
+no Go files in D:\github\go-m
+
+===== exit 1 =====
