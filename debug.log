@@ -6,20 +6,97 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   b79122a8c..b19197ca0  main       -> origin/main
-Updating b79122a8c..b19197ca0
+   a27914862..244680ce1  main       -> origin/main
+Updating a27914862..244680ce1
 Fast-forward
- docs/DEVELOPMENT_PLAN.md                           | 14 ++++++++
- docs/DEVELOPMENT_RULES.md                          |  7 ++++
- docs/DEVELOPMENT_STATUS.md                         | 14 ++++++++
- runtime/table_combine.go                           | 42 +++++++++++++++++-----
- .../table_pipeline_resource_composition_test.go    | 11 +++++-
- 5 files changed, 78 insertions(+), 10 deletions(-)
+ docs/DEVELOPMENT_PLAN.md                  | 22 +++++++++++++++++++++-
+ docs/DEVELOPMENT_RULES.md                 |  6 ++++++
+ docs/DEVELOPMENT_STATUS.md                | 16 ++++++++++++++++
+ runtime/stdlib_conversion_budget_test.go  |  4 ++--
+ runtime/stdlib_table_rows_columns_test.go |  2 +-
+ 5 files changed, 46 insertions(+), 4 deletions(-)
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestTableCombine' -timeout=60s =====
-ok  	github.com/jilieryuyi/go-m/runtime	1.813s
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestTableCombine|TestCombineCleanupOnlyEOFAdvancesToNextInput)' -count=1 -v -timeout=120s =====
+=== RUN   TestTableCombineReplaysInputCloseFailureAtEOF
+--- PASS: TestTableCombineReplaysInputCloseFailureAtEOF (0.00s)
+=== RUN   TestTableCombineAggregatesReadAndInputCloseFailures
+--- PASS: TestTableCombineAggregatesReadAndInputCloseFailures (0.00s)
+=== RUN   TestTableCombineExplicitCloseReleasesAndReplaysFailure
+--- PASS: TestTableCombineExplicitCloseReleasesAndReplaysFailure (0.00s)
+=== RUN   TestTableCombineStopsBeforeOpeningNextInputWhenClosePanics
+--- PASS: TestTableCombineStopsBeforeOpeningNextInputWhenClosePanics (0.00s)
+=== RUN   TestTableCombineExplicitCloseRetainsRetryableChildOwnership
+--- PASS: TestTableCombineExplicitCloseRetainsRetryableChildOwnership (0.00s)
+=== RUN   TestTableCombineEOFLeavesRetryableChildCloseToExplicitClose
+--- PASS: TestTableCombineEOFLeavesRetryableChildCloseToExplicitClose (0.00s)
+=== RUN   TestTableCombineEOFCleanupRetryDoesNotBecomeTerminalError
+--- PASS: TestTableCombineEOFCleanupRetryDoesNotBecomeTerminalError (0.00s)
+=== RUN   TestTableCombineClosedNextPreservesPendingChildCleanupDiagnostic
+--- PASS: TestTableCombineClosedNextPreservesPendingChildCleanupDiagnostic (0.00s)
+=== RUN   TestTableCombineReleasesConsumedInputBeforeOpeningNext
+--- PASS: TestTableCombineReleasesConsumedInputBeforeOpeningNext (0.00s)
+=== RUN   TestTableCombineLineageSourceSlicesHaveIndependentCapacity
+--- PASS: TestTableCombineLineageSourceSlicesHaveIndependentCapacity (0.00s)
+=== RUN   TestTableCombinePreservesPerInputCellMetadataAcrossHeterogeneousSchemas
+--- PASS: TestTableCombinePreservesPerInputCellMetadataAcrossHeterogeneousSchemas (0.01s)
+=== RUN   TestTableCombineDoesNotBorrowMetadataFromSameNamedColumns
+--- PASS: TestTableCombineDoesNotBorrowMetadataFromSameNamedColumns (0.00s)
+=== RUN   TestTableCombineComposesSameOutputColumnAcrossRenamedInputs
+--- PASS: TestTableCombineComposesSameOutputColumnAcrossRenamedInputs (0.00s)
+=== RUN   TestTableCombineRetainsImmutableInputPayloadsWithoutDeepClone
+--- PASS: TestTableCombineRetainsImmutableInputPayloadsWithoutDeepClone (0.00s)
+=== RUN   TestTableCombineRejectsMalformedTablePayload
+--- PASS: TestTableCombineRejectsMalformedTablePayload (0.00s)
+=== RUN   TestTableCombineSchemaTypeMergeAndWidening
+--- PASS: TestTableCombineSchemaTypeMergeAndWidening (0.00s)
+=== RUN   TestTableCombineRecursivelyMergesNestedRecordAndListTypes
+--- PASS: TestTableCombineRecursivelyMergesNestedRecordAndListTypes (0.00s)
+=== RUN   TestTableCombineMergesNullableAndOptionalColumnMetadata
+--- PASS: TestTableCombineMergesNullableAndOptionalColumnMetadata (0.00s)
+=== RUN   TestTableCombineExplicitSchemaPreservesRequiredColumns
+--- PASS: TestTableCombineExplicitSchemaPreservesRequiredColumns (0.00s)
+=== RUN   TestTableCombineMissingOptionalFieldIsNotTreatedAsExplicitNull
+--- PASS: TestTableCombineMissingOptionalFieldIsNotTreatedAsExplicitNull (0.00s)
+=== RUN   TestTableCombineIteratorCloseIsIdempotentAndRetainsError
+--- PASS: TestTableCombineIteratorCloseIsIdempotentAndRetainsError (0.00s)
+=== RUN   TestTableCombineIteratorNaturalExhaustionClosesUpstreamOnce
+--- PASS: TestTableCombineIteratorNaturalExhaustionClosesUpstreamOnce (0.00s)
+=== RUN   TestTableCombineSchemaIncludesEmptyInputsAndSurvivesMaterialization
+--- PASS: TestTableCombineSchemaIncludesEmptyInputsAndSurvivesMaterialization (0.00s)
+=== RUN   TestTableCombineRetainsLazyRowAfterTransientFieldFailure
+--- PASS: TestTableCombineRetainsLazyRowAfterTransientFieldFailure (0.00s)
+=== RUN   TestTableCombinePermanentReadErrorClosesAndRetainsTerminalError
+--- PASS: TestTableCombinePermanentReadErrorClosesAndRetainsTerminalError (0.00s)
+=== RUN   TestTableCombinePermanentLazyFieldErrorClosesCurrentInput
+--- PASS: TestTableCombinePermanentLazyFieldErrorClosesCurrentInput (0.00s)
+=== RUN   TestTableCombineReleasesRowWorkingSetAfterTransientFieldFailure
+--- PASS: TestTableCombineReleasesRowWorkingSetAfterTransientFieldFailure (0.00s)
+=== RUN   TestTableCombineLineageTracksEveryContributingInput
+--- PASS: TestTableCombineLineageTracksEveryContributingInput (0.00s)
+=== RUN   TestTableCombinePreservesExpandedNullableAndOptionalSchema
+--- PASS: TestTableCombinePreservesExpandedNullableAndOptionalSchema (0.00s)
+=== RUN   TestTableCombineNextPreservesExplicitCloseFailure
+--- PASS: TestTableCombineNextPreservesExplicitCloseFailure (0.00s)
+=== RUN   TestTableCombineTerminalAndCloseFailuresRemainDiscoverable
+--- PASS: TestTableCombineTerminalAndCloseFailuresRemainDiscoverable (0.00s)
+=== RUN   TestTableCombineLineageSnapshotsEachInputOperationInOrder
+--- PASS: TestTableCombineLineageSnapshotsEachInputOperationInOrder (0.00s)
+=== RUN   TestTableCombineIntermediateEOFCleanupRemainsRetryable
+--- PASS: TestTableCombineIntermediateEOFCleanupRemainsRetryable (0.00s)
+=== RUN   TestTableCombineContainsNextPanicAndClosesSource
+--- PASS: TestTableCombineContainsNextPanicAndClosesSource (0.00s)
+=== RUN   TestTableCombineClosesCurrentInputOnceAndReleasesReferences
+--- PASS: TestTableCombineClosesCurrentInputOnceAndReleasesReferences (0.00s)
+=== RUN   TestTableCombineReleasesEachConsumedInputTable
+--- PASS: TestTableCombineReleasesEachConsumedInputTable (0.00s)
+=== RUN   TestTableCombineRetainsRetryableChildCleanupAcrossClosedNext
+--- PASS: TestTableCombineRetainsRetryableChildCleanupAcrossClosedNext (0.00s)
+=== RUN   TestCombineCleanupOnlyEOFAdvancesToNextInput
+--- PASS: TestCombineCleanupOnlyEOFAdvancesToNextInput (0.00s)
+PASS
+ok  	github.com/jilieryuyi/go-m/runtime	3.521s
 
 ===== exit 0 =====
 
@@ -33,17 +110,13 @@ ok  	github.com/jilieryuyi/go-m/automation	(cached)
 ?   	github.com/jilieryuyi/go-m/cmd/go-m-native-host	[no test files]
 ok  	github.com/jilieryuyi/go-m/lexer	(cached)
 ok  	github.com/jilieryuyi/go-m/parser	(cached)
---- FAIL: TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover (2.00s)
-    list_generator_canceled_owner_takeover_test.go:127: all non-owner waiters did not rejoin the third in-flight producer
 --- FAIL: TestListRangeAndSplitChargeOutputStorage (0.02s)
-    --- FAIL: TestListRangeAndSplitChargeOutputStorage/insert (0.01s)
+    --- FAIL: TestListRangeAndSplitChargeOutputStorage/insert (0.00s)
         stdlib_conversion_budget_test.go:97: error = <nil>, want byte budget error
     --- FAIL: TestListRangeAndSplitChargeOutputStorage/remove (0.00s)
         stdlib_conversion_budget_test.go:97: error = <nil>, want byte budget error
     --- FAIL: TestListRangeAndSplitChargeOutputStorage/replace (0.00s)
         stdlib_conversion_budget_test.go:97: error = <nil>, want byte budget error
---- FAIL: TestTableToListChargesRetainedResultItems (0.01s)
-    stdlib_conversion_budget_test.go:165: error = Table.ToList default combiner row 0: cannot convert row value at index 0 to text: M value type mismatch, want byte limit for retained result-list item
 --- FAIL: TestTableToListChargesEachRetainedResultItem (0.01s)
     stdlib_conversion_budget_test.go:189: error = Table.ToList default combiner row 0: cannot convert row value at index 0 to text: M value type mismatch, want byte limit while processing second result-list item
 --- FAIL: TestTableToColumnsReservesExactMaterializedCapacity (0.01s)
@@ -118,11 +191,11 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
     stdlib_table_nested_join_metadata_test.go:527: right payload lineage = []runtime.ColumnLineage{runtime.ColumnLineage{OutputName:"rightPayload", SourceName:"matches", SourceOperation:"ExpandTableColumn", SourceInputIndex:0, SourcePath:[]string{"payload"}, SourceColumns:[]string(nil), Sources:[]runtime.ColumnLineageSource(nil), References:[]runtime.ColumnDependencyReference(nil)}, runtime.ColumnLineage{OutputName:"matches", SourceName:"matches", SourceOperation:"NestedJoin", SourceInputIndex:1, SourcePath:[]string(nil), SourceColumns:[]string{"other", "payload"}, Sources:[]runtime.ColumnLineageSource{runtime.ColumnLineageSource{InputIndex:1, ColumnName:"other", Operation:"NestedJoin", Path:[]string{"other"}}, runtime.ColumnLineageSource{InputIndex:1, ColumnName:"payload", Operation:"NestedJoin", Path:[]string{"payload"}}}, References:[]runtime.ColumnDependencyReference(nil)}}
 --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries (0.00s)
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/empty_left (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x3b5c499c8690), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x29d3a1609730), Optional:false}}; want required nullable number id and text key
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/empty_right (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x3b5c499c8a80), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x29d3a10be0e0), Optional:false}}; want required nullable number id and text key
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/both_empty (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x3b5c499c8fc0), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x29d3a10be4d0), Optional:false}}; want required nullable number id and text key
 --- FAIL: TestTablePivotReleasesTemporaryWorkingSetAfterTransientFailureAndRetry (0.00s)
     stdlib_table_pivot_test.go:313: bytes after transient failure=384, want 0
 --- FAIL: TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging (0.00s)
@@ -130,9 +203,6 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
         stdlib_table_rows_columns_test.go:170: retained bytes = 528, want 532 after schema staging release
     --- FAIL: TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging/FromColumns (0.00s)
         stdlib_table_rows_columns_test.go:170: retained bytes = 528, want 532 after schema staging release
---- FAIL: TestEagerTableConversionsDetachOutputBudgetOnSuccess (0.00s)
-    --- FAIL: TestEagerTableConversionsDetachOutputBudgetOnSuccess/ToList (0.00s)
-        stdlib_table_rows_columns_test.go:595: conversion failed: Table.ToList default combiner row 0: cannot convert row value at index 0 to text: M value type mismatch
 --- FAIL: TestTableConstructorsDoNotDoubleChargeNestedValues (0.00s)
     --- FAIL: TestTableConstructorsDoNotDoubleChargeNestedValues/FromRows (0.00s)
         stdlib_table_rows_columns_test.go:651: retained bytes = 392, want new table containers only (136)
@@ -289,7 +359,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestLocalGroupCandidateKeyRefundFailureRetriesBeforeSourceAdvance (0.00s)
     table_group_candidate_key_refund_retry_test.go:62: failed candidate-key refund lost its reservation or retry checkpoint
 --- FAIL: TestLocalGroupCandidateKeyCloseRetriesAfterRefundFailure (0.00s)
-    table_group_candidate_key_refund_retry_test.go:132: failed key refund changed lifecycle: source Next/Close=0/1 token=0x3b5c491f47e0 key bytes=0
+    table_group_candidate_key_refund_retry_test.go:132: failed key refund changed lifecycle: source Next/Close=0/1 token=0x29d3a199fc20 key bytes=0
 --- FAIL: TestLocalGroupSourceRowRefundFailureRetriesBeforeCandidateAdvance (0.00s)
     table_group_candidate_key_refund_retry_test.go:204: child did not retain its published owned-row reservation
 --- FAIL: TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure (0.00s)
@@ -326,7 +396,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry (0.00s)
     table_iterator_test.go:5705: retry did not receive the pending normalized row's retained-byte charge
 --- FAIL: TestTableMaterializeBudgetsOwnedSchemaAndRowSlots (0.00s)
-    table_iterator_test.go:6670: Materialize with 239-byte peak budget = (&{[{id  <nil> false}] 0x3b5c4a438df0 <nil> <nil> [{6 false <nil>  [] [] [] <nil> <nil> <nil> <nil> <nil> [{id {3 false 0x3b5c497c4f00  [] [] [] <nil> <nil> <nil> <nil> <nil> [] map[] map[] <nil> {0  <nil> [] false [] <nil> <nil>} <nil> <nil> <nil> {0 {0 0 <nil>}} {<nil>} <nil> <nil>}}] map[id:0] map[] <nil> {0  <nil> [] false [] <nil> <nil>} <nil> <nil> <nil> {0 {0 0 <nil>}} {<nil>} <nil> <nil>}] <nil> <nil> <nil> [] <nil> [] <nil> map[] <nil> 0 0 Materialize rows=1 [] [{n0 LazySource repeatable iterator factory [id] [] []}] <nil> []}, <nil>), want byte budget error
+    table_iterator_test.go:6670: Materialize with 239-byte peak budget = (&{[{id  <nil> false}] 0x29d3a201c190 <nil> <nil> [{6 false <nil>  [] [] [] <nil> <nil> <nil> <nil> <nil> [{id {3 false 0x29d3a1984480  [] [] [] <nil> <nil> <nil> <nil> <nil> [] map[] map[] <nil> {0  <nil> [] false [] <nil> <nil>} <nil> <nil> <nil> {0 {0 0 <nil>}} {<nil>} <nil> <nil>}}] map[id:0] map[] <nil> {0  <nil> [] false [] <nil> <nil>} <nil> <nil> <nil> {0 {0 0 <nil>}} {<nil>} <nil> <nil>}] <nil> <nil> <nil> [] <nil> [] <nil> map[] <nil> 0 0 Materialize rows=1 [] [{n0 LazySource repeatable iterator factory [id] [] []}] <nil> []}, <nil>), want byte budget error
 --- FAIL: TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback (0.00s)
     table_iterator_test.go:9145: retry bytes consumed = 448, want 536 (predicate tuple + schema index + normalized row; temporary staging refunded)
 --- FAIL: TestValidatingIteratorNormalizesBeforeChargingPublishedRow (0.00s)
@@ -342,73 +412,75 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestValidatingIteratorTransfersSchemaReservationAcrossContexts (0.00s)
     table_iterator_test.go:11428: first context bytes=64, want published row 88 + schema reservation 64; schema reservation=64 ownerIsFirst=true indexReady=true
 --- FAIL: TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently (0.02s)
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x3b5c49d15580 context=0x3b5c4987be80 bytes=128 before=1042 after=914 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x3b5c49d15400 context=0x3b5c4987be80 bytes=48 before=914 after=866 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x3b5c49d154a0 context=0x3b5c4987be80 bytes=128 before=866 after=738 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x3b5c49d152e0 context=0x3b5c4987be80 bytes=176 before=738 after=562 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x3b5c49d15320 context=0x3b5c4987be80 bytes=264 before=562 after=298 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x3b5c49d152a0 context=0x3b5c4987be80 bytes=298 before=298 after=0 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:527: recovery summary: closeErr=<nil> observations=6 ownerBalance=0 releases=[0:0x3b5c49d15580/0x3b5c4987be80 bytes=128 balance=1042->914 err=<nil>; 1:0x3b5c49d15400/0x3b5c4987be80 bytes=48 balance=914->866 err=<nil>; 2:0x3b5c49d154a0/0x3b5c4987be80 bytes=128 balance=866->738 err=<nil>; 3:0x3b5c49d152e0/0x3b5c4987be80 bytes=176 balance=738->562 err=<nil>; 4:0x3b5c49d15320/0x3b5c4987be80 bytes=264 balance=562->298 err=<nil>; 5:0x3b5c49d152a0/0x3b5c4987be80 bytes=298 balance=298->0 err=<nil>]
-    table_join_distinct_group_budget_transfer_test.go:538: recovery release observations=6, want 8 ([112 128 48 112 128 176 264 298]); ownerBalance=0 releases=[0:0x3b5c49d15580/0x3b5c4987be80 bytes=128 balance=1042->914 err=<nil>; 1:0x3b5c49d15400/0x3b5c4987be80 bytes=48 balance=914->866 err=<nil>; 2:0x3b5c49d154a0/0x3b5c4987be80 bytes=128 balance=866->738 err=<nil>; 3:0x3b5c49d152e0/0x3b5c4987be80 bytes=176 balance=738->562 err=<nil>; 4:0x3b5c49d15320/0x3b5c4987be80 bytes=264 balance=562->298 err=<nil>; 5:0x3b5c49d152a0/0x3b5c4987be80 bytes=298 balance=298->0 err=<nil>]
+    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x29d3a199e840 context=0x29d3a12c6200 bytes=128 before=1042 after=914 err=<nil>
+    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x29d3a199e6c0 context=0x29d3a12c6200 bytes=48 before=914 after=866 err=<nil>
+    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x29d3a199e760 context=0x29d3a12c6200 bytes=128 before=866 after=738 err=<nil>
+    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x29d3a199e5a0 context=0x29d3a12c6200 bytes=176 before=738 after=562 err=<nil>
+    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x29d3a199e5e0 context=0x29d3a12c6200 bytes=264 before=562 after=298 err=<nil>
+    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x29d3a199e560 context=0x29d3a12c6200 bytes=298 before=298 after=0 err=<nil>
+    table_join_distinct_group_budget_transfer_test.go:527: recovery summary: closeErr=<nil> observations=6 ownerBalance=0 releases=[0:0x29d3a199e840/0x29d3a12c6200 bytes=128 balance=1042->914 err=<nil>; 1:0x29d3a199e6c0/0x29d3a12c6200 bytes=48 balance=914->866 err=<nil>; 2:0x29d3a199e760/0x29d3a12c6200 bytes=128 balance=866->738 err=<nil>; 3:0x29d3a199e5a0/0x29d3a12c6200 bytes=176 balance=738->562 err=<nil>; 4:0x29d3a199e5e0/0x29d3a12c6200 bytes=264 balance=562->298 err=<nil>; 5:0x29d3a199e560/0x29d3a12c6200 bytes=298 balance=298->0 err=<nil>]
+    table_join_distinct_group_budget_transfer_test.go:538: recovery release observations=6, want 8 ([112 128 48 112 128 176 264 298]); ownerBalance=0 releases=[0:0x29d3a199e840/0x29d3a12c6200 bytes=128 balance=1042->914 err=<nil>; 1:0x29d3a199e6c0/0x29d3a12c6200 bytes=48 balance=914->866 err=<nil>; 2:0x29d3a199e760/0x29d3a12c6200 bytes=128 balance=866->738 err=<nil>; 3:0x29d3a199e5a0/0x29d3a12c6200 bytes=176 balance=738->562 err=<nil>; 4:0x29d3a199e5e0/0x29d3a12c6200 bytes=264 balance=562->298 err=<nil>; 5:0x29d3a199e560/0x29d3a12c6200 bytes=298 balance=298->0 err=<nil>]
 --- FAIL: TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts (0.00s)
     table_join_group_streaming_handoff_test.go:109: second context should retain the published final Group output allocation
 panic: test timed out after 5m0s
 	running tests:
-		TestOptimizeInnerJoinOrderGeneratedGraphRegretAgainstOracle (0s)
-		TestOptimizeInnerJoinOrderGeneratedGraphRegretAgainstOracle/seed_1551 (0s)
+		TestJoinOrderParetoPlannerDiagnosticsDoNotChangePlan (16s)
+		TestJoinOrderParetoPlannerDiagnosticsDoNotChangePlan/large_dense (16s)
 
-goroutine 17840 [running]:
+goroutine 18266 [running]:
 testing.(*M).startAlarm.func1()
 	C:/Program Files/Go/src/testing/testing.go:2802 +0x354
 created by time.goFunc
 	C:/Program Files/Go/src/time/sleep.go:215 +0x2d
 
 goroutine 1 [chan receive]:
-testing.(*T).Run(0x3b5c49336000, {0x7ff6e139f2e3?, 0x32?}, 0x7ff6e146a0d0)
+testing.(*T).Run(0x29d3a0b2a200, {0x7ff634d3aff3?, 0x46?}, 0x7ff634e57960)
 	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
-testing.runTests.func1(0x3b5c49336000)
+testing.runTests.func1(0x29d3a0b2a200)
 	C:/Program Files/Go/src/testing/testing.go:2585 +0x3e
-testing.tRunner(0x3b5c49336000, 0x3b5c4923fc58)
+testing.tRunner(0x29d3a0b2a200, 0x29d3a0d2dc58)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
-testing.runTests({0x7ff6e1274ce3, 0x1a}, {0x7ff6e12a3d79, 0x22}, 0x3b5c4932e000, {0x7ff6e2406600, 0x1a65, 0x1a65}, {0xc2c528d6f1db0bd8, 0x45da6c170d, ...})
+testing.runTests({0x7ff634c64ce3, 0x1a}, {0x7ff634c93d79, 0x22}, 0x29d3a0b32120, {0x7ff635df6600, 0x1a65, 0x1a65}, {0xc2c5299632ff16bc, 0x45da2f13e9, ...})
 	C:/Program Files/Go/src/testing/testing.go:2583 +0x4f0
-testing.(*M).Run(0x3b5c49326000)
+testing.(*M).Run(0x29d3a0c74320)
 	C:/Program Files/Go/src/testing/testing.go:2443 +0x6ac
 main.main()
 	_testmain.go:14272 +0x9b
 
-goroutine 17514 [runnable]:
+goroutine 18402 [runnable]:
+internal/stringslite.Index({0x7ff634c322ed, 0x6}, {0x7ff634e65988, 0x1})
+	C:/Program Files/Go/src/internal/stringslite/strings.go:28 +0x5f3
+strings.Index(...)
+	C:/Program Files/Go/src/strings/strings.go:1266
+strings.Contains(...)
+	C:/Program Files/Go/src/strings/strings.go:63
+github.com/jilieryuyi/go-m/runtime.joinOrderPredicateKeys({0x4, 0xb, {0x7ff634c322ed, 0x6}, {0x7ff634c322ed, 0x6}, {0x0, 0x0, 0x0}, {0x0, ...}, ...})
+	D:/github/go-m/runtime/table_join_plan.go:117 +0x225
 github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierPolicyAndBudget({_, _, _}, {_, _, _}, _, _, _, 0x0, ...)
-	D:/github/go-m/runtime/table_join_plan.go:4433 +0xb9f5
+	D:/github/go-m/runtime/table_join_plan.go:5102 +0x60b3
 github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierPolicy(...)
 	D:/github/go-m/runtime/table_join_plan.go:4297
-github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithStageFrontierLimits({_, _, _}, {_, _, _}, _, _, _, 0x0)
+github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithStageFrontierLimits({_, _, _}, {_, _, _}, _, _, _, 0x29d3a1130000)
 	D:/github/go-m/runtime/table_join_plan.go:4270 +0xa8
 github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierDiagnostics(...)
 	D:/github/go-m/runtime/table_join_plan.go:4255
-github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierLimit({_, _, _}, {_, _, _}, _, _)
-	D:/github/go-m/runtime/table_join_plan.go:4245 +0x99
-github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrder(...)
-	D:/github/go-m/runtime/table_join_plan.go:4015
-github.com/jilieryuyi/go-m/runtime.OptimizeInnerJoinOrder({_, _, _}, {_, _, _})
-	D:/github/go-m/runtime/table_join_plan.go:3982 +0x94
-github.com/jilieryuyi/go-m/runtime.TestOptimizeInnerJoinOrderGeneratedGraphRegretAgainstOracle.func1(0x3b5c49faa000)
-	D:/github/go-m/runtime/table_join_order_generated_regret_test.go:76 +0x5db
-testing.tRunner(0x3b5c49faa000, 0x3b5c4950d810)
+github.com/jilieryuyi/go-m/runtime.TestJoinOrderParetoPlannerDiagnosticsDoNotChangePlan.func1(0x29d3a0b2b000)
+	D:/github/go-m/runtime/table_join_order_pareto_planner_workload_test.go:132 +0x21b
+testing.tRunner(0x29d3a0b2b000, 0x29d3a1ee99b0)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
-created by testing.(*T).Run in goroutine 17866
+created by testing.(*T).Run in goroutine 18263
 	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
 
-goroutine 17866 [chan receive]:
-testing.(*T).Run(0x3b5c49336400, {0x3b5c4950d800?, 0x3b5c49277f48?}, 0x3b5c4950d810)
+goroutine 18263 [chan receive]:
+testing.(*T).Run(0x29d3a0b2a800, {0x7ff634c395f4?, 0x755?}, 0x29d3a1ee99b0)
 	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
-github.com/jilieryuyi/go-m/runtime.TestOptimizeInnerJoinOrderGeneratedGraphRegretAgainstOracle(0x3b5c49336400)
-	D:/github/go-m/runtime/table_join_order_generated_regret_test.go:20 +0xa8
-testing.tRunner(0x3b5c49336400, 0x7ff6e146a0d0)
+github.com/jilieryuyi/go-m/runtime.TestJoinOrderParetoPlannerDiagnosticsDoNotChangePlan(0x29d3a0b2a800)
+	D:/github/go-m/runtime/table_join_order_pareto_planner_workload_test.go:125 +0x109
+testing.tRunner(0x29d3a0b2a800, 0x7ff634e57960)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
 created by testing.(*T).Run in goroutine 1
 	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
-FAIL	github.com/jilieryuyi/go-m/runtime	301.376s
+FAIL	github.com/jilieryuyi/go-m/runtime	300.239s
 ok  	github.com/jilieryuyi/go-m/semantic	(cached)
 ?   	github.com/jilieryuyi/go-m/token	[no test files]
 ok  	github.com/jilieryuyi/go-m/tools/genunicode	(cached)
@@ -416,100 +488,94 @@ FAIL
 
 ===== exit 1 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestCombineCleanupOnlyEOFAdvancesToNextInput|TestTableCombineEOFLeavesRetryableChildCloseToExplicitClose|TestTableCombineEOFCleanupRetryDoesNotBecomeTerminalError|TestTableCombineIntermediateEOFCleanupRemainsRetryable|TestTableCombineClosedNextPreservesPendingChildCleanupDiagnostic)$' -count=1 -v -timeout=60s =====
-=== RUN   TestTableCombineEOFLeavesRetryableChildCloseToExplicitClose
---- PASS: TestTableCombineEOFLeavesRetryableChildCloseToExplicitClose (0.00s)
-=== RUN   TestTableCombineEOFCleanupRetryDoesNotBecomeTerminalError
---- PASS: TestTableCombineEOFCleanupRetryDoesNotBecomeTerminalError (0.00s)
-=== RUN   TestTableCombineClosedNextPreservesPendingChildCleanupDiagnostic
---- PASS: TestTableCombineClosedNextPreservesPendingChildCleanupDiagnostic (0.00s)
-=== RUN   TestTableCombineIntermediateEOFCleanupRemainsRetryable
---- PASS: TestTableCombineIntermediateEOFCleanupRemainsRetryable (0.00s)
-=== RUN   TestCombineCleanupOnlyEOFAdvancesToNextInput
---- PASS: TestCombineCleanupOnlyEOFAdvancesToNextInput (0.00s)
-PASS
-ok  	github.com/jilieryuyi/go-m/runtime	0.926s
+===== C:\Program Files\Git\bin\bash.exe -c go vet =====
+no Go files in D:\github\go-m
 
-===== exit 0 =====
+===== exit 1 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestTableCombine|TestCombineCleanupOnlyEOFAdvancesToNextInput)' -count=1 -v -timeout=120s =====
-=== RUN   TestTableCombineReplaysInputCloseFailureAtEOF
---- PASS: TestTableCombineReplaysInputCloseFailureAtEOF (0.00s)
-=== RUN   TestTableCombineAggregatesReadAndInputCloseFailures
---- PASS: TestTableCombineAggregatesReadAndInputCloseFailures (0.00s)
-=== RUN   TestTableCombineExplicitCloseReleasesAndReplaysFailure
---- PASS: TestTableCombineExplicitCloseReleasesAndReplaysFailure (0.00s)
-=== RUN   TestTableCombineStopsBeforeOpeningNextInputWhenClosePanics
---- PASS: TestTableCombineStopsBeforeOpeningNextInputWhenClosePanics (0.00s)
-=== RUN   TestTableCombineExplicitCloseRetainsRetryableChildOwnership
---- PASS: TestTableCombineExplicitCloseRetainsRetryableChildOwnership (0.00s)
-=== RUN   TestTableCombineEOFLeavesRetryableChildCloseToExplicitClose
---- PASS: TestTableCombineEOFLeavesRetryableChildCloseToExplicitClose (0.00s)
-=== RUN   TestTableCombineEOFCleanupRetryDoesNotBecomeTerminalError
---- PASS: TestTableCombineEOFCleanupRetryDoesNotBecomeTerminalError (0.00s)
-=== RUN   TestTableCombineClosedNextPreservesPendingChildCleanupDiagnostic
---- PASS: TestTableCombineClosedNextPreservesPendingChildCleanupDiagnostic (0.00s)
-=== RUN   TestTableCombineReleasesConsumedInputBeforeOpeningNext
---- PASS: TestTableCombineReleasesConsumedInputBeforeOpeningNext (0.00s)
-=== RUN   TestTableCombineLineageSourceSlicesHaveIndependentCapacity
---- PASS: TestTableCombineLineageSourceSlicesHaveIndependentCapacity (0.00s)
-=== RUN   TestTableCombinePreservesPerInputCellMetadataAcrossHeterogeneousSchemas
---- PASS: TestTableCombinePreservesPerInputCellMetadataAcrossHeterogeneousSchemas (0.01s)
-=== RUN   TestTableCombineDoesNotBorrowMetadataFromSameNamedColumns
---- PASS: TestTableCombineDoesNotBorrowMetadataFromSameNamedColumns (0.00s)
-=== RUN   TestTableCombineComposesSameOutputColumnAcrossRenamedInputs
---- PASS: TestTableCombineComposesSameOutputColumnAcrossRenamedInputs (0.01s)
-=== RUN   TestTableCombineRetainsImmutableInputPayloadsWithoutDeepClone
---- PASS: TestTableCombineRetainsImmutableInputPayloadsWithoutDeepClone (0.00s)
-=== RUN   TestTableCombineRejectsMalformedTablePayload
---- PASS: TestTableCombineRejectsMalformedTablePayload (0.00s)
-=== RUN   TestTableCombineSchemaTypeMergeAndWidening
---- PASS: TestTableCombineSchemaTypeMergeAndWidening (0.00s)
-=== RUN   TestTableCombineRecursivelyMergesNestedRecordAndListTypes
---- PASS: TestTableCombineRecursivelyMergesNestedRecordAndListTypes (0.00s)
-=== RUN   TestTableCombineMergesNullableAndOptionalColumnMetadata
---- PASS: TestTableCombineMergesNullableAndOptionalColumnMetadata (0.00s)
-=== RUN   TestTableCombineExplicitSchemaPreservesRequiredColumns
---- PASS: TestTableCombineExplicitSchemaPreservesRequiredColumns (0.01s)
-=== RUN   TestTableCombineMissingOptionalFieldIsNotTreatedAsExplicitNull
---- PASS: TestTableCombineMissingOptionalFieldIsNotTreatedAsExplicitNull (0.00s)
-=== RUN   TestTableCombineIteratorCloseIsIdempotentAndRetainsError
---- PASS: TestTableCombineIteratorCloseIsIdempotentAndRetainsError (0.00s)
-=== RUN   TestTableCombineIteratorNaturalExhaustionClosesUpstreamOnce
---- PASS: TestTableCombineIteratorNaturalExhaustionClosesUpstreamOnce (0.00s)
-=== RUN   TestTableCombineSchemaIncludesEmptyInputsAndSurvivesMaterialization
---- PASS: TestTableCombineSchemaIncludesEmptyInputsAndSurvivesMaterialization (0.00s)
-=== RUN   TestTableCombineRetainsLazyRowAfterTransientFieldFailure
---- PASS: TestTableCombineRetainsLazyRowAfterTransientFieldFailure (0.00s)
-=== RUN   TestTableCombinePermanentReadErrorClosesAndRetainsTerminalError
---- PASS: TestTableCombinePermanentReadErrorClosesAndRetainsTerminalError (0.00s)
-=== RUN   TestTableCombinePermanentLazyFieldErrorClosesCurrentInput
---- PASS: TestTableCombinePermanentLazyFieldErrorClosesCurrentInput (0.00s)
-=== RUN   TestTableCombineReleasesRowWorkingSetAfterTransientFieldFailure
---- PASS: TestTableCombineReleasesRowWorkingSetAfterTransientFieldFailure (0.00s)
-=== RUN   TestTableCombineLineageTracksEveryContributingInput
---- PASS: TestTableCombineLineageTracksEveryContributingInput (0.00s)
-=== RUN   TestTableCombinePreservesExpandedNullableAndOptionalSchema
---- PASS: TestTableCombinePreservesExpandedNullableAndOptionalSchema (0.00s)
-=== RUN   TestTableCombineNextPreservesExplicitCloseFailure
---- PASS: TestTableCombineNextPreservesExplicitCloseFailure (0.00s)
-=== RUN   TestTableCombineTerminalAndCloseFailuresRemainDiscoverable
---- PASS: TestTableCombineTerminalAndCloseFailuresRemainDiscoverable (0.00s)
-=== RUN   TestTableCombineLineageSnapshotsEachInputOperationInOrder
---- PASS: TestTableCombineLineageSnapshotsEachInputOperationInOrder (0.00s)
-=== RUN   TestTableCombineIntermediateEOFCleanupRemainsRetryable
---- PASS: TestTableCombineIntermediateEOFCleanupRemainsRetryable (0.00s)
-=== RUN   TestTableCombineContainsNextPanicAndClosesSource
---- PASS: TestTableCombineContainsNextPanicAndClosesSource (0.00s)
-=== RUN   TestTableCombineClosesCurrentInputOnceAndReleasesReferences
---- PASS: TestTableCombineClosesCurrentInputOnceAndReleasesReferences (0.00s)
-=== RUN   TestTableCombineReleasesEachConsumedInputTable
---- PASS: TestTableCombineReleasesEachConsumedInputTable (0.00s)
-=== RUN   TestTableCombineRetainsRetryableChildCleanupAcrossClosedNext
---- PASS: TestTableCombineRetainsRetryableChildCleanupAcrossClosedNext (0.00s)
-=== RUN   TestCombineCleanupOnlyEOFAdvancesToNextInput
---- PASS: TestCombineCleanupOnlyEOFAdvancesToNextInput (0.00s)
-PASS
-ok  	github.com/jilieryuyi/go-m/runtime	0.522s
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestTableToListChargesRetainedResultItems|TestTableToListChargesEachRetainedResultItem|TestEagerTableConversionsDetachOutputBudgetOnSuccess)$' -count=1 -v -timeout=60s =====
+=== RUN   TestTableToListChargesRetainedResultItems
+--- PASS: TestTableToListChargesRetainedResultItems (0.01s)
+=== RUN   TestTableToListChargesEachRetainedResultItem
+    stdlib_conversion_budget_test.go:189: error = Table.ToList default combiner row 0: cannot convert row value at index 0 to text: M value type mismatch, want byte limit while processing second result-list item
+--- FAIL: TestTableToListChargesEachRetainedResultItem (0.01s)
+=== RUN   TestEagerTableConversionsDetachOutputBudgetOnSuccess
+=== RUN   TestEagerTableConversionsDetachOutputBudgetOnSuccess/ToRows
+=== RUN   TestEagerTableConversionsDetachOutputBudgetOnSuccess/ToColumns
+=== RUN   TestEagerTableConversionsDetachOutputBudgetOnSuccess/ToList
+--- PASS: TestEagerTableConversionsDetachOutputBudgetOnSuccess (0.00s)
+    --- PASS: TestEagerTableConversionsDetachOutputBudgetOnSuccess/ToRows (0.00s)
+    --- PASS: TestEagerTableConversionsDetachOutputBudgetOnSuccess/ToColumns (0.00s)
+    --- PASS: TestEagerTableConversionsDetachOutputBudgetOnSuccess/ToList (0.00s)
+FAIL
+FAIL	github.com/jilieryuyi/go-m/runtime	0.588s
+FAIL
 
-===== exit 0 =====
+===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestTableToList|TestEagerTableConversions|TestTableToColumns)' -count=1 -v -timeout=120s =====
+=== RUN   TestTableToListChargesRetainedResultItems
+--- PASS: TestTableToListChargesRetainedResultItems (0.01s)
+=== RUN   TestTableToListChargesEachRetainedResultItem
+    stdlib_conversion_budget_test.go:189: error = Table.ToList default combiner row 0: cannot convert row value at index 0 to text: M value type mismatch, want byte limit while processing second result-list item
+--- FAIL: TestTableToListChargesEachRetainedResultItem (0.01s)
+=== RUN   TestTableToColumnsChargesOuterColumnStorage
+--- PASS: TestTableToColumnsChargesOuterColumnStorage (0.01s)
+=== RUN   TestTableToColumnsReservesOuterColumnsBeforeRows
+--- PASS: TestTableToColumnsReservesOuterColumnsBeforeRows (0.01s)
+=== RUN   TestTableToColumnsReservesExactMaterializedCapacity
+    stdlib_conversion_budget_test.go:328: exact-budget conversion: Table.ToColumns schema snapshot: evaluation byte budget exceeded: limit 224, already consumed 128, requested 128
+--- FAIL: TestTableToColumnsReservesExactMaterializedCapacity (0.02s)
+=== RUN   TestEagerTableConversionsReleaseOwnedOutputBudgetOnFailure
+=== RUN   TestEagerTableConversionsReleaseOwnedOutputBudgetOnFailure/ToRows
+=== RUN   TestEagerTableConversionsReleaseOwnedOutputBudgetOnFailure/ToColumns
+=== RUN   TestEagerTableConversionsReleaseOwnedOutputBudgetOnFailure/ToList
+--- PASS: TestEagerTableConversionsReleaseOwnedOutputBudgetOnFailure (0.00s)
+    --- PASS: TestEagerTableConversionsReleaseOwnedOutputBudgetOnFailure/ToRows (0.00s)
+    --- PASS: TestEagerTableConversionsReleaseOwnedOutputBudgetOnFailure/ToColumns (0.00s)
+    --- PASS: TestEagerTableConversionsReleaseOwnedOutputBudgetOnFailure/ToList (0.00s)
+=== RUN   TestEagerTableConversionsDetachOutputBudgetOnSuccess
+=== RUN   TestEagerTableConversionsDetachOutputBudgetOnSuccess/ToRows
+=== RUN   TestEagerTableConversionsDetachOutputBudgetOnSuccess/ToColumns
+=== RUN   TestEagerTableConversionsDetachOutputBudgetOnSuccess/ToList
+--- PASS: TestEagerTableConversionsDetachOutputBudgetOnSuccess (0.00s)
+    --- PASS: TestEagerTableConversionsDetachOutputBudgetOnSuccess/ToRows (0.00s)
+    --- PASS: TestEagerTableConversionsDetachOutputBudgetOnSuccess/ToColumns (0.00s)
+    --- PASS: TestEagerTableConversionsDetachOutputBudgetOnSuccess/ToList (0.00s)
+=== RUN   TestTableToListDefaultCombinerReleasesScratchBudget
+=== RUN   TestTableToListDefaultCombinerReleasesScratchBudget/success
+=== RUN   TestTableToListDefaultCombinerReleasesScratchBudget/close_failure_releases_retained_and_scratch_charges
+--- PASS: TestTableToListDefaultCombinerReleasesScratchBudget (0.00s)
+    --- PASS: TestTableToListDefaultCombinerReleasesScratchBudget/success (0.00s)
+    --- PASS: TestTableToListDefaultCombinerReleasesScratchBudget/close_failure_releases_retained_and_scratch_charges (0.00s)
+=== RUN   TestTableToListTextSizesAccountsForCSVQuoting
+--- PASS: TestTableToListTextSizesAccountsForCSVQuoting (0.00s)
+=== RUN   TestTableToColumnsLazyGrowthBudgetFailureRollsBackAndCloses
+--- PASS: TestTableToColumnsLazyGrowthBudgetFailureRollsBackAndCloses (0.00s)
+=== RUN   TestTableToColumnsLazySourceBudgetsActualRetainedCapacity
+--- PASS: TestTableToColumnsLazySourceBudgetsActualRetainedCapacity (0.00s)
+=== RUN   TestTableToListCSVQuotePeakScratchBudgetBoundary
+    stdlib_table_rows_columns_test.go:892: 129-byte peak budget failed: Table.ToList row 0 values scratch: Table.ToList values scratch output allocation: evaluation byte budget exceeded: limit 129, already consumed 64, requested 88
+--- FAIL: TestTableToListCSVQuotePeakScratchBudgetBoundary (0.00s)
+=== RUN   TestTableToListTextSizesDoesNotChargeNoOpQuoteReplacement
+--- PASS: TestTableToListTextSizesDoesNotChargeNoOpQuoteReplacement (0.00s)
+=== RUN   TestTableToColumnsMaterializedSourceUsesExactRetainedCapacity
+--- PASS: TestTableToColumnsMaterializedSourceUsesExactRetainedCapacity (0.00s)
+=== RUN   TestTableToColumnsMaterializedEmptySourceKeepsZeroCellCapacity
+--- PASS: TestTableToColumnsMaterializedEmptySourceKeepsZeroCellCapacity (0.00s)
+=== RUN   TestTableToListMaterializedSourceUsesExactRetainedCapacity
+--- PASS: TestTableToListMaterializedSourceUsesExactRetainedCapacity (0.00s)
+=== RUN   TestTableToListLazySourceBudgetsActualRetainedCapacity
+--- PASS: TestTableToListLazySourceBudgetsActualRetainedCapacity (0.00s)
+=== RUN   TestTableToListBudgetsSchemaSnapshotBeforeOpeningIterator
+    table_to_list_schema_snapshot_budget_test.go:23: Table.ToList error = <nil>, want byte limit
+--- FAIL: TestTableToListBudgetsSchemaSnapshotBeforeOpeningIterator (0.00s)
+=== RUN   TestTableToListReleasesTemporarySchemaSnapshot
+--- PASS: TestTableToListReleasesTemporarySchemaSnapshot (0.00s)
+=== RUN   TestTableToListObservesCancellationAfterSchemaSnapshot
+--- PASS: TestTableToListObservesCancellationAfterSchemaSnapshot (0.00s)
+FAIL
+FAIL	github.com/jilieryuyi/go-m/runtime	0.760s
+FAIL
+
+===== exit 1 =====
