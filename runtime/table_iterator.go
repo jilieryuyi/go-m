@@ -189,7 +189,7 @@ func transferTableIteratorCallbackReservations(reservations []*retainedByteReser
 // Next on retry; transferring only inside child.Next misses those owners.
 // Tokens are grouped by their current owner so each same-owner set is moved
 // atomically, including Join state and parent-held published child rows.
-func transferTableIteratorRetainedReservations(iterator TableRowIterator, context *EvaluationContext) error {
+func transferTableIteratorRetainedReservations(iterator TableRowIterator, context *EvaluationContext, additional ...*retainedByteReservation) error {
 	if iterator == nil || context == nil {
 		return nil
 	}
@@ -204,6 +204,10 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			add(token)
 		}
 	}
+	// Include the current operator's own retained token in the same atomic
+	// handoff as its child subtree; a later independent transfer could leave
+	// the parent and child charged to different EvaluationContexts.
+	addAll(additional)
 	var visit func(TableRowIterator)
 	var visitEquality func(*valueEqualityState)
 	visitEquality = func(state *valueEqualityState) {
@@ -7673,7 +7677,7 @@ func (it *projectDistinctTableIterator) next(context *EvaluationContext, ownSour
 	// A parent-held projected row can keep the upstream Join subtree alive
 	// without calling its Next on retry. Move every retained child reservation
 	// before cancellation checks or pending-row fast paths bypass that child.
-	if err := transferTableIteratorRetainedReservations(it.inner, context); err != nil {
+	if err := transferTableIteratorRetainedReservations(it.inner, context, it.distinct.resourceReservation); err != nil {
 		if isTransientEvaluationError(err) {
 			return Value{}, false, err
 		}
