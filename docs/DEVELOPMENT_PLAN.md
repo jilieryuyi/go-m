@@ -21207,3 +21207,22 @@ P10-3888 one-shot reporting refinement:
   4. `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=30s`
   5. After these focused results, rerun `go test ./... -timeout=300s` to determine whether the broad failure set changes.
 - **Per-response testing requirement:** clearly distinguish user-run results from assistant-executed validation and planned commands. After every source/test modification, provide the exact next test command and keep this requirement in this document.
+
+
+## 2026-12-29 — debug.log repeat: optimizer permutation test is the suite timeout site
+
+- Latest root log is `debug.log`, 46,363 bytes, blob `e9e0e25704ac73405e5fc6c5df68d940e959f8b5`, uploaded by commit `59839c0b6e5e7bdb8c82df4f570d2e737586e5d9` ("debug test"). That commit changes only `debug.log`; the recorded `git pull` fast-forwards from `400a96e41` to `600c6049c` and changes only the two development documents. The log does not record post-pull `git status` or full local HEAD. Preserve the log.
+- User-run `go vet ./...`: PASS (exit 0).
+- User-run List.Buffer focused tests: both FAIL again with unchanged observations: `TestListBufferChargesOutputStorage` reports 0 consumed vs 24; `TestListBufferBudgetsBackingGrowthAndLogicalSlots/multiple_backing_growth_steps` reports capacity 3 vs 4 (other four subtests pass).
+- User-run `go test ./... -timeout=300s`: FAIL with 128 `--- FAIL:` records, then timeout at 300.258s. The timeout is now `TestOptimizeInnerJoinOrderIsInvariantToPredicateInputOrder`; stack points to its initial `OptimizeInnerJoinOrder` call at test line 22, before the predicate-permutation loop. This follows the previous suite timeout in a different Join optimizer test, while both stacks run `optimizeInnerJoinOrderWithFrontierPolicyAndBudget` in `table_join_plan.go`. It raises confidence that the unbounded/default frontier path for the 9-relation benchmark fixture is a major suite bottleneck, but an isolated run is still absent and the exact complexity cause is not proven.
+- Source inspection: `TestOptimizeInnerJoinOrderIsInvariantToPredicateInputOrder` constructs `makeJoinOrderBenchmarkInput(9, true)` and calls the public `OptimizeInnerJoinOrder` with no explicit frontier cap. The optimizer uses subset DP keyed by state signatures; candidate states are only Pareto-pruned once a subset bucket exceeds 32 and reaches the population-doubling watermark, with later bounded-frontier retention. This is a plausible cost hotspot for the 9-relation fixture, not yet a proven defect. Do not introduce an arbitrary production cap or weaken the permutation invariant before isolated timing and frontier diagnostics.
+- The log did **not** run the previously planned isolated optimizer command, nor the Group/Distinct isolation. It ran only the malformed package-less `go test -timeout=60s`, `go vet ./...`, the two List.Buffer focused tests, and the full suite. The package-less command is invalid evidence (`no Go files in D:\\github\\go-m`).
+- No production/test source changed this round. Assistant did not run Go, gofmt, build, race, coverage, or benchmarks. Results are user-log evidence only; CI ignored.
+- **Next planned commands (run separately, preserving output and exit status):**
+  1. `go test ./runtime -run '^TestOptimizeInnerJoinOrderIsInvariantToPredicateInputOrder$' -count=1 -v -timeout=90s` — isolate whether the 9-relation default-frontier call itself exceeds the suite budget.
+  2. `go test ./runtime -run '^TestBuildJoinOrderExplainReportWithFrontierUnifiesActualOptimizerDecisions$' -count=1 -v -timeout=30s` — separately verify the earlier explain fixture.
+  3. `go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=30s`.
+  4. `go test ./runtime -run '^TestListBufferBudgetsBackingGrowthAndLogicalSlots$' -count=1 -v -timeout=30s`.
+  5. `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=30s`.
+  6. After focused outcomes, rerun `go test ./... -timeout=300s`.
+- **Per-response testing requirement:** report user-run tests separately from assistant-executed validation and planned commands. After every source/test edit, provide the exact next test command and retain this requirement in this plan.
