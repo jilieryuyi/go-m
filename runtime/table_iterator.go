@@ -7256,10 +7256,10 @@ func invokeTableDistinctComparer(comparer, left, right Value, context *Evaluatio
 	arguments := [2]Value{left, right}
 	result, err := invokeHostFunction(comparer, arguments[:], context)
 	if err != nil {
-		if isTransientTableIteratorError(err) {
-			return false, fmt.Errorf("%w: %w", errTableDistinctComparerRetry, err)
-		}
-		return false, err
+		// A returned comparer error is an interrupted decision, not a committed
+		// comparison result. Keep the candidate and replay the comparer on the
+		// next demand; panics remain terminal in the recovery above.
+		return false, fmt.Errorf("%w: %w", errTableDistinctComparerRetry, err)
 	}
 	value, ok := result.Logical()
 	if !ok {
@@ -7669,6 +7669,15 @@ func (it *projectDistinctTableIterator) next(context *EvaluationContext, ownSour
 	if it.closed {
 		err, _ := tableIteratorClosedNextResult(context, true, it.terminalErr, it.closeErr, it.pendingChildErr, it.distinct.resourceReleaseErr, &it.closedResultErr)
 		return Value{}, false, err
+	}
+	// A parent-held projected row can keep the upstream Join subtree alive
+	// without calling its Next on retry. Move every retained child reservation
+	// before cancellation checks or pending-row fast paths bypass that child.
+	if err := transferTableIteratorRetainedReservations(it.inner, context); err != nil {
+		if isTransientEvaluationError(err) {
+			return Value{}, false, err
+		}
+		return Value{}, false, it.fail(err)
 	}
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
