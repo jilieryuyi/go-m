@@ -21511,3 +21511,11 @@ P10-3888 one-shot reporting refinement:
   go vet ./...
   ```
 - **Per-response testing requirement:** explicitly separate unknown tester batches, user-supplied logs, assistant-executed tests, and planned commands. After every source/test modification, provide the exact next test command. Preserve diagnostic logs.
+
+
+## 2026-12-29 — focused-first testing rule
+
+- Run only the smallest test scope that adequately validates the current change or investigation. Prefer one named test, a tightly related test group, or the affected package with a precise `-run` filter; avoid running `go test ./...` by default on every iteration.
+- Expand to a package-wide or repository-wide suite only when the change crosses package boundaries, the focused tests reveal broader risk, a regression requires wider confirmation, or a release/readiness checkpoint specifically calls for it. Explain why the wider scope is necessary.
+- Do not sacrifice meaningful coverage: select tests that exercise the changed behavior and its critical adjacent invariants, but stop once that evidence is sufficient for the current round.
+- Every report must distinguish commands actually executed from commands merely planned. After each source/test change, give the exact next minimal test command. This focused-first rule is part of the ongoing development workflow.
