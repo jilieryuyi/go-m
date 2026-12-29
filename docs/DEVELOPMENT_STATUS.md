@@ -2449,3 +2449,14 @@ go test ./runtime -run '^(TestListBufferBudgetsBackingGrowthAndLogicalSlots|Test
 ```
 
 Project estimate: 43–53% (central 48%, low confidence). CI ignored.
+
+
+## 2026-12-30 — latest debug.log: evaluator-facing List.Buffer budget failures
+
+Remote `main` log upload `0e2bde10210b6957b55cdea381129d1d639f53b1` has parent/tested source HEAD `fdf1e57143366894bf10fe7f6f6a4341b27d3856`; upload modifies only root `debug.log` (46,989 bytes). User-run gofmt and `go vet ./...` pass. User-run full suite fails in 286.315s (not a timeout): 131 top-level and 52 nested Runtime failure records across multiple clusters. The focused List.Buffer command passes all five direct helper budget subtests, but evaluator-facing tests still fail: 0 vs 24 bytes, 1 generated vs 2, and 0 vs 216 bytes. Static review narrows the discrepancy to the evaluator/native invocation or EvaluationContext budget publication/refund boundary; exact root cause remains unconfirmed. Related evaluator-facing List range/split budget tests also fail in the full suite. No race evidence, no assistant-run Go validation, no source/test changes, CI ignored. Worktree cleanliness is not established. Next planned command:
+
+```bash
+go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferHonorsAllocationBudget|TestListBufferResumesAfterOutputBudgetFailure|TestListRangeAndSplitChargeOutputStorage)$' -count=1 -v -timeout=60s
+```
+
+Project estimate: 43–53% (central 48%, low confidence).
