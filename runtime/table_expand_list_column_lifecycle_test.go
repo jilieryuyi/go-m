@@ -416,7 +416,7 @@ func TestExpandListWorkingSetCleanupRetriesThroughNestedValidatingIterators(t *t
 		{Name: "id", Thunk: NewThunk(func(eval *EvaluationContext) (Value, error) {
 			// Inject the mismatch only after ExpandListColumn has reserved its
 			// output-row working set and validating wrappers have entered Next.
-			if fieldCalls == 0 && !eval.releaseBytes(144) {
+			if !eval.releaseBytes(144) {
 				return Value{}, errors.New("could not inject nested validating refund failure")
 			}
 			return NumberFromInt64(1), nil
