@@ -21190,3 +21190,20 @@ P10-3888 one-shot reporting refinement:
 - `go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=30s`
 - `go test ./runtime -run '^TestListBufferBudgetsBackingGrowthAndLogicalSlots$' -count=1 -v -timeout=30s`
 - **Per-response testing requirement:** distinguish planned commands from commands actually executed. After every source/test modification, provide the exact next test command and retain this requirement in repository documentation.
+
+
+## 2026-12-29 — latest debug.log: 128 Runtime failure records and Join optimizer timeout
+
+- Read the only root `debug*.log`: `debug.log`, 46,648 bytes, blob `b754e0c658b7dac79e40e22139d2ba4da28df3f7`, uploaded by log-only commit `400a96e414c8b7bd00abffc8262310c3c970f47c`. The upload commit's diff changes only this log. The log records `git checkout .` as a no-op and `git pull` fast-forward from `697b2de8d` to `759d27fac`, which changed only the two development documents. It does not record the post-pull `git status` or the full local HEAD; do not infer that the working tree was otherwise clean.
+- User-run `go vet ./...`: PASS (exit 0).
+- User-run `TestListBufferChargesOutputStorage`: FAIL; `BytesConsumed() == 0`, expected 24. User-run `TestListBufferBudgetsBackingGrowthAndLogicalSlots`: FAIL only at `multiple backing growth steps`, capacity 3 vs expected 4; four other subtests pass. These reproduce the previously observed List.Buffer symptoms.
+- User-run `go test ./... -timeout=300s`: FAIL. The log contains 128 `--- FAIL:` records across Runtime tests (including list budgeting/retry, record/table conversion, iterator cleanup, expand, distinct, and join/schema behavior) before Runtime times out at 300.527s in `TestBuildJoinOrderExplainReportWithFrontierUnifiesActualOptimizerDecisions`. The active stack is doing repeated `joinOrderPredicateKeys` / `optimizeInnerJoinOrderWithFrontierPolicyAndBudget` work from `table_join_plan.go`; several goroutines from earlier lazy-container concurrency tests are also still waiting on channels. This is evidence of a broad Runtime test failure plus a costly/nonterminating optimizer path under the suite, not proof of one shared root cause or of a deadlock. Isolate the named optimizer test before changing the optimizer. The broad failure records also include independent semantic and lifecycle assertions; do not mass-edit expectations or assume they all arise from List.Buffer.
+- The earlier malformed `go test -timeout=60s` (no package pattern) is still not valid test evidence. The valid broad command in this log is `go test ./... -timeout=300s`.
+- No production or test source was changed this round. Assistant did not execute Go commands, gofmt, build, race, coverage, or benchmarks. All results above are from the user-provided log; GitHub Actions ignored. Preserve `debug.log`.
+- **Next planned focused commands (run separately and capture full output/exit code):**
+  1. `go test ./runtime -run '^TestBuildJoinOrderExplainReportWithFrontierUnifiesActualOptimizerDecisions$' -count=1 -v -timeout=30s`
+  2. `go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=30s`
+  3. `go test ./runtime -run '^TestListBufferBudgetsBackingGrowthAndLogicalSlots$' -count=1 -v -timeout=30s`
+  4. `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=30s`
+  5. After these focused results, rerun `go test ./... -timeout=300s` to determine whether the broad failure set changes.
+- **Per-response testing requirement:** clearly distinguish user-run results from assistant-executed validation and planned commands. After every source/test modification, provide the exact next test command and keep this requirement in this document.
