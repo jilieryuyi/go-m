@@ -2071,3 +2071,9 @@ Next, run separately:
 - `go test ./runtime -run '^TestEmbeddedDocumentValuesParticipateInFieldProjectionAndEquality$' -count=1 -v -timeout=30s`
 
 Record each command's full output and exact exit code in a fresh root `debug-*.log`, together with `git rev-parse HEAD` and `git status --short --branch`. Do not combine the commands or infer a root cause from the existing timeout dump. Every response must distinguish planned from actually executed tests and provide the next test command after any source/test edit. CI ignored.
+
+## 2026-12-29 — focused incremental test passes; embedded field test syntax corrected
+
+The latest root `debug.log` (5,099 bytes) confirms `go vet ./...` passed and the isolated `TestExecuteIncrementalPlanSerializesConcurrentRunsOnOneSession` passed. The isolated embedded-document test failed because its source `Left.Answer` is lexed as one dotted identifier, not a field selector. Updated the test to use `(Left).Answer`, which unambiguously constructs a FieldAccessExpr; test-only commit `2b9ebe33717aad40ae6b50faf0db7a5d6d278391`. No post-edit Go validation has been run.
+
+The full suite still times out after 300 seconds in Runtime, with the alarm naming `TestFileResourceRecoveryTaskStorePersistsStateEventsAndRejectsInvalidTransition`. The dump excerpt also contains three helper goroutines waiting on registration channels in lazy record/list concurrency tests. The active store test stack is not present, so the timeout root cause remains unproven. Next: run the corrected embedded-document test, isolate the named file-store test, and separately isolate the three concurrency tests; preserve complete output and exit codes. Exact commands are in `docs/DEVELOPMENT_PLAN.md`. No production change, race, coverage, or benchmark is claimed. CI ignored.
