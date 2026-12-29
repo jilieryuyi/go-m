@@ -1,3 +1,18 @@
+#### Continuation session — locate EvaluationContext implementation and rule out context-cloning helpers (2026-12-29)
+
+- [x] Rechecked the sole remote branch (`main`), current HEAD (`7276f992685a20355b47747c3be43effdf66d94a`), recent commits, and the development plan before continuing.
+- [x] Recorded the user's latest Go 1.26 result: `TestMSourceGroupAggregationRetriesCanceledNativeFunction` still fails. Gate's cancellation is not visible in AfterGate; the callback reports a different `EvaluationContext` and a non-canceled HostContext.
+- [x] Located the concrete `EvaluationContext` implementation in `runtime/thunk.go`. Its constructors retain the supplied HostContext; `HostContext()` returns that stored context. The struct's cancellation-deferral methods mutate only deferral counters/epoch and do not create or substitute an EvaluationContext.
+- [x] Re-read the relevant context handoff code: `Thunk.force` passes its received context to the thunk evaluator and publication checks; `Closure.invokeWithThunksAndCompletionCheck` passes it to the contextual evaluator; `Evaluator.evaluateInvocationWithFunction` forces eager argument thunks and invokes native callbacks with the same context. These paths do not explain the observed identity split.
+- [x] Checked `invokeTableIteratorCallbackWithEntryBudget`: it establishes a completion scope on a non-nil context and only calls `NewEvaluationContext` for nil input. Group's local aggregation subtable is materialized with `NewTable`, and `Table.RowCount` delegates to `CountRows(ctx)`; neither inspected call site establishes a fresh context when given the non-nil caller context.
+- [ ] The first context-identity transition remains unidentified. Next, trace the runtime entry/return edges around `Table.RowCount` argument forcing, iterator Next, Gate native invocation, and AfterGate argument forcing. Prefer a narrow test-only observation or a minimal reproducer; do not add production logging or relax cancellation semantics without evidence.
+- **Changes:** development plan only. No production or test source changed; no speculative fix was made.
+- **Validation:** the focused Group test failure above is user-reported. No Go command was run in this environment: there is no local checkout, and the available Go toolchain is below the module's Go 1.26 requirement. No gofmt/build/test/race/vet/coverage/benchmark pass is claimed. GitHub CI is ignored; local worktree state is unknown.
+- **Next action:** isolate the first point where the callback's EvaluationContext pointer or HostContext changes in the nested `Table.RowCount -> Gate -> AfterGate` expression.
+- **Next test command:** `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s`
+
+---
+
 #### Continuation session — record fused Distinct handoff verification and narrow Group context trace (2026-12-29)
 
 - [x] Rechecked the sole remote branch (`main`), current HEAD (`27936c8a1f2dac6790177cbbba232a20ab3a55ef`), recent commits, and the development plan before continuing. The latest fused Distinct implementation is present in both Filter/Project iterator Close paths.
