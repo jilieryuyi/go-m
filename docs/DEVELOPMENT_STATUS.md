@@ -2438,3 +2438,14 @@ User-run `gofmt -w runtime/stdlib_list_extra.go` and `go vet ./...`: PASS. Full 
 List.Buffer remains unresolved: isolated pending-item retry fails (1 generated item vs 2 expected); output-storage and allocation-budget tests fail at 0 vs 24 and 0 vs 216 bytes. The no-cache-charge iterator change did not fix these failures. Static review found repeated `joinOrderPredicateKeys` validation in the optimizer transition loop despite an existing `prepareJoinOrderPredicateKeys` helper; this is a performance hypothesis only, not a confirmed cause. No source/test changes were made; no assistant Go checks were run; no race evidence; CI ignored. Worktree cleanliness is not established by the log's `git checkout .` output.
 
 Next focused command (planned, not executed): `go test ./runtime -run '^TestOptimizeInnerJoinOrderIsInvariantToPredicateInputOrder$' -count=1 -v -timeout=120s`. Then revisit the three List.Buffer retry/accounting assertions together. Whole-project estimate remains 43–53% (central 48%, low confidence).
+
+
+## 2026-12-30 — latest user debug.log reviewed
+
+Remote `main` log-upload HEAD: `105289f13fdc2bc5a57442b7c15e88f00bf4dbc4`; tested source/docs HEAD recorded by the log: `5033df93a532f41315728b86be27d0e9c4875182`. The upload commit changes only root `debug.log` (44,389 bytes); preserve it. Exactly one root `debug*.log` exists. User-run `gofmt -w runtime/stdlib_list_extra.go` and `go vet ./...` pass. User-run full suite fails after 300.406s with 126 top-level Runtime failure records; timeout stack is in Join diagnostics `large_dense` at 16s, while the diagnostics parent test previously passed alone in 15.71s. Predicate-permutation optimizer test passes alone in 17.05s. Focused List.Buffer retry/output-storage/allocation tests all fail (1 generated vs 2; 0 vs 24 bytes; 0 vs 216 bytes). No race result. No assistant-run Go validation; no source/test changes. The worktree cannot be declared clean from the transcript. Next planned command:
+
+```bash
+go test ./runtime -run '^(TestListBufferBudgetsBackingGrowthAndLogicalSlots|TestListBufferResumesAfterOutputBudgetFailure|TestListBufferChargesOutputStorage|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s
+```
+
+Project estimate: 43–53% (central 48%, low confidence). CI ignored.
