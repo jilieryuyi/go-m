@@ -6,16 +6,12 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   6c7650c03..bb1920b4b  main       -> origin/main
-Updating 6c7650c03..bb1920b4b
+   9ac11cf96..f1f55f71c  main       -> origin/main
+Updating 9ac11cf96..f1f55f71c
 Fast-forward
- docs/DEVELOPMENT_PLAN.md                           | 28 ++++++++++++++++++++++
- .../list_generator_canceled_owner_takeover_test.go |  8 +++----
- 2 files changed, 32 insertions(+), 4 deletions(-)
-
-===== exit 0 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
+ docs/DEVELOPMENT_PLAN.md                         | 29 ++++++++++++++++++
+ runtime/table_join_order_frontier_budget_test.go | 39 +++++++++++++-----------
+ 2 files changed, 50 insertions(+), 18 deletions(-)
 
 ===== exit 0 =====
 
@@ -26,15 +22,15 @@ ok  	github.com/jilieryuyi/go-m/automation	(cached)
 ok  	github.com/jilieryuyi/go-m/lexer	(cached)
 ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget (0.01s)
-    --- FAIL: TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget/FromRows (0.00s)
+    --- FAIL: TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget/FromRows (0.01s)
         stdlib_conversion_budget_test.go:409: bytes consumed = 528, want 532
     --- FAIL: TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget/FromColumns (0.01s)
         stdlib_conversion_budget_test.go:409: bytes consumed = 528, want 532
---- FAIL: TestTransformManyResumesInnerItemAfterResultBudgetFailure (0.01s)
+--- FAIL: TestTransformManyResumesInnerItemAfterResultBudgetFailure (0.00s)
     stdlib_higher_order_test.go:96: first TransformMany item = <invalid>, err=List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 1024, already consumed 384, requested 768; want 10
 --- FAIL: TestTransformManyResumesOuterItemAfterCollectionBudgetFailure (0.01s)
     stdlib_higher_order_test.go:151: second TransformMany item = <invalid>, err=List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 2048, already consumed 1536, requested 768; want 21
---- FAIL: TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure (0.02s)
+--- FAIL: TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure (0.01s)
     stdlib_higher_order_test.go:186: first nested item = <invalid>, err=List.Transform source item 0: list item 0: List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 1024, already consumed 384, requested 768; want 10
 --- FAIL: TestNestedTransformManyResumesAcrossBothAdapters (0.00s)
     stdlib_higher_order_test.go:278: first nested TransformMany item = <invalid>, err=List.TransformMany source item 0: list item 0: List.TransformMany result item 0: List.TransformMany result callback arguments: evaluation byte budget exceeded: limit 1024, already consumed 384, requested 768; want 10
@@ -79,7 +75,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
     stdlib_list_test.go:129: List.Intersect({{1}, 2}): expected argument error
 --- FAIL: TestListRangePreservesPendingItemAcrossOutputBudgetRetry (0.00s)
     stdlib_list_test.go:936: retried item = <invalid>, err=List generator cache slice allocation: evaluation byte budget exceeded: limit 24, already consumed 24, requested 384; want 42
---- FAIL: TestListTransformDynamicSourceIsLazyAndRetriesPendingItem (0.00s)
+--- FAIL: TestListTransformDynamicSourceIsLazyAndRetriesPendingItem (0.01s)
     stdlib_list_transform_retry_test.go:64: second item = <invalid>, err=List.Transform source item 1: list item 1: List.Generate next: List.Generate callback arguments: evaluation byte budget exceeded: limit 1024, already consumed 768, requested 384; want 2
 --- FAIL: TestRecordRenameFieldsReservesPairProcessingWorkspaceAtomically (0.00s)
     stdlib_record_shape_test.go:771: rejected pair-processing workspace consumed 1088 bytes, want 2560 (no partial reservation)
@@ -93,11 +89,11 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
     stdlib_table_nested_join_metadata_test.go:527: right payload lineage = []runtime.ColumnLineage{runtime.ColumnLineage{OutputName:"rightPayload", SourceName:"matches", SourceOperation:"ExpandTableColumn", SourceInputIndex:0, SourcePath:[]string{"payload"}, SourceColumns:[]string(nil), Sources:[]runtime.ColumnLineageSource(nil), References:[]runtime.ColumnDependencyReference(nil)}, runtime.ColumnLineage{OutputName:"matches", SourceName:"matches", SourceOperation:"NestedJoin", SourceInputIndex:1, SourcePath:[]string(nil), SourceColumns:[]string{"other", "payload"}, Sources:[]runtime.ColumnLineageSource{runtime.ColumnLineageSource{InputIndex:1, ColumnName:"other", Operation:"NestedJoin", Path:[]string{"other"}}, runtime.ColumnLineageSource{InputIndex:1, ColumnName:"payload", Operation:"NestedJoin", Path:[]string{"payload"}}}, References:[]runtime.ColumnDependencyReference(nil)}}
 --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries (0.00s)
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/empty_left (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x3a7a99aa0e0), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x1d00938f41c0), Optional:false}}; want required nullable number id and text key
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/empty_right (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x3a7a99aa4d0), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x1d00938f4620), Optional:false}}; want required nullable number id and text key
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/both_empty (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x3a7a99aa8c0), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x1d00938f53b0), Optional:false}}; want required nullable number id and text key
 --- FAIL: TestTablePivotReleasesTemporaryWorkingSetAfterTransientFailureAndRetry (0.00s)
     stdlib_table_pivot_test.go:313: bytes after transient failure=384, want 0
 --- FAIL: TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging (0.00s)
@@ -123,10 +119,10 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
     stdlib_table_view_test.go:607: GetRows calls after retry=2, want exactly 1
 --- FAIL: TestNativeArgumentValidationDoesNotConsumeTypedLazyTable (0.00s)
     stdlib_value_type_test.go:294: typed lazy iterator Close: table row 0: table row 0 column "id": value does not conform to number: M value type mismatch
---- FAIL: TestEmbeddedDocumentParticipatesInValueAndRecordStandardLibrary (0.01s)
+--- FAIL: TestEmbeddedDocumentParticipatesInValueAndRecordStandardLibrary (0.00s)
     stdlib_value_type_test.go:1659: Value.As(Source, type [Answer = number, ...]) = <embedded-document>, want true
     stdlib_value_type_test.go:1653: Type.ForValue(Source) type = record{Answer: number, Label: text}, true
---- FAIL: TestEmbeddedDocumentWorksAsTypeDescriptorAndErrorRecord (0.01s)
+--- FAIL: TestEmbeddedDocumentWorksAsTypeDescriptorAndErrorRecord (0.00s)
     stdlib_value_type_test.go:1817: evaluate "Type.ForRecord(Source)": Type.ForRecord field "Answer": expected a type value or [Type, Optional] descriptor
 --- FAIL: TestValueMatchesNestedRecordTypesShareScratchBudget (0.00s)
     stdlib_value_type_test.go:2445: nested record scratch consumed 0 bytes, want outer reservation 96
@@ -158,7 +154,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
         table_column_projection_budget_test.go:39: construct lazy projection: Table.DuplicateColumn schema allocation: evaluation byte budget exceeded: limit 144, already consumed 128, requested 144
 --- FAIL: TestCombineDistinctTransfersOnlyRetainedBudgetAcrossContexts (0.00s)
     table_combine_distinct_budget_transfer_test.go:35: first context bytes=292, want only retained Distinct bytes 164 (Combine working set must be released)
---- FAIL: TestStandardLibraryTableCombineAcceptsExplicitTableType (0.00s)
+--- FAIL: TestStandardLibraryTableCombineAcceptsExplicitTableType (0.01s)
     table_combine_test.go:85: rows = {[name = "a", id = 1], [name = "b", id = 2]}, want {{"a", 1}, {"b", 2}}
 --- FAIL: TestNewTableWithContextBudgetsOwnedCopies (0.00s)
     table_constructor_budget_test.go:15: newTableWithContext error = <nil>, want byte limit
@@ -259,7 +255,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestLocalGroupCandidateKeyRefundFailureRetriesBeforeSourceAdvance (0.00s)
     table_group_candidate_key_refund_retry_test.go:62: failed candidate-key refund lost its reservation or retry checkpoint
 --- FAIL: TestLocalGroupCandidateKeyCloseRetriesAfterRefundFailure (0.00s)
-    table_group_candidate_key_refund_retry_test.go:132: failed key refund changed lifecycle: source Next/Close=0/1 token=0x3a7a971eee0 key bytes=0
+    table_group_candidate_key_refund_retry_test.go:132: failed key refund changed lifecycle: source Next/Close=0/1 token=0x1d009381cac0 key bytes=0
 --- FAIL: TestLocalGroupSourceRowRefundFailureRetriesBeforeCandidateAdvance (0.00s)
     table_group_candidate_key_refund_retry_test.go:204: child did not retain its published owned-row reservation
 --- FAIL: TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure (0.00s)
@@ -296,7 +292,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry (0.00s)
     table_iterator_test.go:5705: retry did not receive the pending normalized row's retained-byte charge
 --- FAIL: TestTableMaterializeBudgetsOwnedSchemaAndRowSlots (0.00s)
-    table_iterator_test.go:6670: Materialize with 239-byte peak budget = (&{[{id  <nil> false}] 0x3a7a9261480 <nil> <nil> [{6 false <nil>  [] [] [] <nil> <nil> <nil> <nil> <nil> [{id {3 false 0x3a7a9a065c0  [] [] [] <nil> <nil> <nil> <nil> <nil> [] map[] map[] <nil> {0  <nil> [] false [] <nil> <nil>} <nil> <nil> <nil> {0 {0 0 <nil>}} {<nil>} <nil> <nil>}}] map[id:0] map[] <nil> {0  <nil> [] false [] <nil> <nil>} <nil> <nil> <nil> {0 {0 0 <nil>}} {<nil>} <nil> <nil>}] <nil> <nil> <nil> [] <nil> [] <nil> map[] <nil> 0 0 Materialize rows=1 [] [{n0 LazySource repeatable iterator factory [id] [] []}] <nil> []}, <nil>), want byte budget error
+    table_iterator_test.go:6670: Materialize with 239-byte peak budget = (&{[{id  <nil> false}] 0x1d00949c0290 <nil> <nil> [{6 false <nil>  [] [] [] <nil> <nil> <nil> <nil> <nil> [{id {3 false 0x1d0093811940  [] [] [] <nil> <nil> <nil> <nil> <nil> [] map[] map[] <nil> {0  <nil> [] false [] <nil> <nil>} <nil> <nil> <nil> {0 {0 0 <nil>}} {<nil>} <nil> <nil>}}] map[id:0] map[] <nil> {0  <nil> [] false [] <nil> <nil>} <nil> <nil> <nil> {0 {0 0 <nil>}} {<nil>} <nil> <nil>}] <nil> <nil> <nil> [] <nil> [] <nil> map[] <nil> 0 0 Materialize rows=1 [] [{n0 LazySource repeatable iterator factory [id] [] []}] <nil> []}, <nil>), want byte budget error
 --- FAIL: TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback (0.00s)
     table_iterator_test.go:9145: retry bytes consumed = 448, want 536 (predicate tuple + schema index + normalized row; temporary staging refunded)
 --- FAIL: TestValidatingIteratorNormalizesBeforeChargingPublishedRow (0.00s)
@@ -311,61 +307,58 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
     table_iterator_test.go:11063: bytes before Close=64, want schema index plus retained normalized row
 --- FAIL: TestValidatingIteratorTransfersSchemaReservationAcrossContexts (0.00s)
     table_iterator_test.go:11428: first context bytes=64, want published row 88 + schema reservation 64; schema reservation=64 ownerIsFirst=true indexReady=true
---- FAIL: TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently (0.02s)
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x3a7a988c160 context=0x3a7a91f6680 bytes=128 before=1042 after=914 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x3a7a9d0bee0 context=0x3a7a91f6680 bytes=48 before=914 after=866 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x3a7a988c080 context=0x3a7a91f6680 bytes=128 before=866 after=738 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x3a7a9d0bdc0 context=0x3a7a91f6680 bytes=176 before=738 after=562 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x3a7a9d0be00 context=0x3a7a91f6680 bytes=264 before=562 after=298 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x3a7a9d0bd80 context=0x3a7a91f6680 bytes=298 before=298 after=0 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:527: recovery summary: closeErr=<nil> observations=6 ownerBalance=0 releases=[0:0x3a7a988c160/0x3a7a91f6680 bytes=128 balance=1042->914 err=<nil>; 1:0x3a7a9d0bee0/0x3a7a91f6680 bytes=48 balance=914->866 err=<nil>; 2:0x3a7a988c080/0x3a7a91f6680 bytes=128 balance=866->738 err=<nil>; 3:0x3a7a9d0bdc0/0x3a7a91f6680 bytes=176 balance=738->562 err=<nil>; 4:0x3a7a9d0be00/0x3a7a91f6680 bytes=264 balance=562->298 err=<nil>; 5:0x3a7a9d0bd80/0x3a7a91f6680 bytes=298 balance=298->0 err=<nil>]
-    table_join_distinct_group_budget_transfer_test.go:538: recovery release observations=6, want 8 ([112 128 48 112 128 176 264 298]); ownerBalance=0 releases=[0:0x3a7a988c160/0x3a7a91f6680 bytes=128 balance=1042->914 err=<nil>; 1:0x3a7a9d0bee0/0x3a7a91f6680 bytes=48 balance=914->866 err=<nil>; 2:0x3a7a988c080/0x3a7a91f6680 bytes=128 balance=866->738 err=<nil>; 3:0x3a7a9d0bdc0/0x3a7a91f6680 bytes=176 balance=738->562 err=<nil>; 4:0x3a7a9d0be00/0x3a7a91f6680 bytes=264 balance=562->298 err=<nil>; 5:0x3a7a9d0bd80/0x3a7a91f6680 bytes=298 balance=298->0 err=<nil>]
---- FAIL: TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts (0.00s)
-    table_join_group_streaming_handoff_test.go:109: second context should retain the published final Group output allocation
 panic: test timed out after 5m0s
 	running tests:
-		TestRetainJoinOrderDPFrontierMatchesSortedReferenceRandomized (3s)
+		TestFileJoinAdaptiveDecisionRepositoryAppendRejectsJournalReplacedBySymlink (0s)
 
-goroutine 16447 [running]:
+goroutine 14500 [running]:
 testing.(*M).startAlarm.func1()
 	C:/Program Files/Go/src/testing/testing.go:2802 +0x354
 created by time.goFunc
 	C:/Program Files/Go/src/time/sleep.go:215 +0x2d
 
 goroutine 1 [chan receive]:
-testing.(*T).Run(0x3a7a92b6000, {0x7ff7c5d35746?, 0x7ff7c40ef48e?}, 0x7ff7c5deb828)
+testing.(*T).Run(0x1d00938b6000, {0x7ff664d3a82a?, 0x7ff66308f48e?}, 0x7ff664d858d0)
 	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
-testing.runTests.func1(0x3a7a92b6000)
+testing.runTests.func1(0x1d00938b6000)
 	C:/Program Files/Go/src/testing/testing.go:2585 +0x3e
-testing.tRunner(0x3a7a92b6000, 0x3a7a91c9c58)
+testing.tRunner(0x1d00938b6000, 0x1d009380fc58)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
-testing.runTests({0x7ff7c5bf4d00, 0x1a}, {0x7ff7c5c23db9, 0x22}, 0x3a7a92ae000, {0x7ff7c6d86600, 0x1a65, 0x1a65}, {0xc2c52e392e28f694, 0x45dc931941, ...})
+testing.runTests({0x7ff664b94e60, 0x1a}, {0x7ff664bc3f19, 0x22}, 0x1d00938ae000, {0x7ff665d26600, 0x1a65, 0x1a65}, {0xc2c52f07c2a2a1dc, 0x45deafcad5, ...})
 	C:/Program Files/Go/src/testing/testing.go:2583 +0x4f0
-testing.(*M).Run(0x3a7a92a6000)
+testing.(*M).Run(0x1d00938a6000)
 	C:/Program Files/Go/src/testing/testing.go:2443 +0x6ac
 main.main()
 	_testmain.go:14272 +0x9b
 
-goroutine 16446 [runnable]:
-internal/reflectlite.typedmemmove(0x7ff7c5ba6680?, 0x3a7a9ab48c0?, 0x3a7a9ab4488?)
-	C:/Program Files/Go/src/runtime/mbarrier.go:230 +0x2e
-internal/reflectlite.Swapper.func9(0x7ff7c4043d9f?, 0x0?)
-	C:/Program Files/Go/src/internal/reflectlite/swapper.go:75 +0x79
-sort.partition_func({0x3a7a9099d58?, 0x3a7a9e48f90?}, 0x0, 0x15, 0x1?)
-	C:/Program Files/Go/src/sort/zsortfunc.go:167 +0x1ae
-sort.pdqsort_func({0x3a7a9099d58?, 0x3a7a9e48f90?}, 0x0?, 0x37?, 0x3a7a90997b8?)
-	C:/Program Files/Go/src/sort/zsortfunc.go:114 +0x23d
-sort.pdqsort_func({0x3a7a9099d58?, 0x3a7a9e48f90?}, 0x18?, 0x7ff7c5a55c40?, 0x6?)
-	C:/Program Files/Go/src/sort/zsortfunc.go:121 +0x291
-sort.Slice({0x7ff7c5a34840?, 0x3a7a9810078?}, 0x3a7a9099d58)
-	C:/Program Files/Go/src/sort/slice.go:29 +0xc5
-github.com/jilieryuyi/go-m/runtime.TestRetainJoinOrderDPFrontierMatchesSortedReferenceRandomized(0x3a7a9236400)
-	D:/github/go-m/runtime/table_join_order_frontier_budget_test.go:573 +0x6bb
-testing.tRunner(0x3a7a9236400, 0x7ff7c5deb828)
-	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
+goroutine 14499 [syscall]:
+syscall.syscalln(0x0?, 0x0?, {0x1d009365fc60?, 0x1d009365fc78?, 0x0?})
+	C:/Program Files/Go/src/runtime/syscall_windows.go:431 +0x4e
+syscall.SyscallN(0x1d009381b680?, {0x1d009365fc60?, 0x22?, 0x517?})
+	C:/Program Files/Go/src/syscall/dll_windows.go:99 +0x1e
+syscall.DeleteFile(0x1d009396fec0?)
+	C:/Program Files/Go/src/syscall/zsyscall_windows.go:570 +0x65
+os.Remove({0x1d009396fec0, 0x5a})
+	C:/Program Files/Go/src/os/file_windows.go:230 +0xe5
+os.removeAll({0x1d009396fec0, 0x5a})
+	C:/Program Files/Go/src/os/removeall_at.go:29 +0x12d
+os.RemoveAll(...)
+	C:/Program Files/Go/src/os/path.go:74
+testing.removeAll({0x1d009396fec0, 0x5a})
+	C:/Program Files/Go/src/testing/testing.go:1503 +0x8b
+testing.(*common).makeTempDir.func1()
+	C:/Program Files/Go/src/testing/testing.go:1463 +0x2a
+testing.(*common).Cleanup.func1()
+	C:/Program Files/Go/src/testing/testing.go:1317 +0x109
+testing.(*common).runCleanup(0x1d009361a000, 0x1d0094506d80?)
+	C:/Program Files/Go/src/testing/testing.go:1667 +0xea
+testing.tRunner.func2()
+	C:/Program Files/Go/src/testing/testing.go:2030 +0x25
+testing.tRunner(0x1d009361a000, 0x7ff664d858d0)
+	C:/Program Files/Go/src/testing/testing.go:2042 +0xed
 created by testing.(*T).Run in goroutine 1
 	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
-FAIL	github.com/jilieryuyi/go-m/runtime	302.120s
+FAIL	github.com/jilieryuyi/go-m/runtime	300.518s
 ok  	github.com/jilieryuyi/go-m/semantic	(cached)
 ?   	github.com/jilieryuyi/go-m/token	[no test files]
 ok  	github.com/jilieryuyi/go-m/tools/genunicode	(cached)
@@ -373,15 +366,24 @@ FAIL
 
 ===== exit 1 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover$' -count=1 -v -timeout=60s =====
-=== RUN   TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover
---- PASS: TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover (0.00s)
-PASS
-ok  	github.com/jilieryuyi/go-m/runtime	0.907s
+===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestJoinOrderFrontierCapacityRandomGraphRegret$/^seed_01$' -count=1 -v -timeout=90s =====
+===== C:\Program Files\Git\bin\bash.exe -c go vet =====
+no Go files in D:\github\go-m
+
+===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestRetainJoinOrderDPFrontierMatchesSortedReferenceRandomized$' -count=1 -v -timeout=60s =====
+=== RUN   TestRetainJoinOrderDPFrontierMatchesSortedReferenceRandomized
+--- PASS: TestRetainJoinOrderDPFrontierMatchesSortedReferenceRandomized (0.86s)
+PASS
+ok  	github.com/jilieryuyi/go-m/runtime	1.903s
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestJoinOrderFrontierCapacityRandomGraphRegret$' -count=1 -v -timeout=120s =====
 === RUN   TestJoinOrderFrontierCapacityRandomGraphRegret
 === RUN   TestJoinOrderFrontierCapacityRandomGraphRegret/seed_01
     table_join_order_frontier_plan_regret_test.go:329: seed=1 edges=14 complete_orders=11872 prefixes=32370 transitions=32362 oracle_work=9113728
@@ -393,12 +395,65 @@ ok  	github.com/jilieryuyi/go-m/runtime	0.907s
     table_join_order_frontier_plan_regret_test.go:396: seed=1 capacity=128 work=9113728 oracle=9113728 regret=0 heuristic=true prune_events=36 capacity_limited=0 peak_candidates=77 before=1205 after=1205 order=[0 5 1 3 4 2 6 7]
     table_join_order_frontier_plan_regret_test.go:396: seed=1 capacity=256 work=9113728 oracle=9113728 regret=0 heuristic=true prune_events=36 capacity_limited=0 peak_candidates=77 before=1205 after=1205 order=[0 5 1 3 4 2 6 7]
     table_join_order_frontier_plan_regret_test.go:664: seed_policy_comparison seed=1 fixed_capacity=32 fixed_regret=0 fixed_candidates=1337 fixed_peak=61 stage_policy=map[2:8 3:16 4:24 5:32 6:48 7:64 8:64] stage_regret=0 stage_candidates=1205 stage_peak=77 adaptive_regret=0 adaptive_candidates=1205 adaptive_peak=77 adaptive_boundary_events=1 adaptive_expansion_events=0 adaptive_expansion_slots=0 adaptive_expansion_regret_improved=false
+=== RUN   TestJoinOrderFrontierCapacityRandomGraphRegret/seed_02
+    table_join_order_frontier_plan_regret_test.go:329: seed=2 edges=16 complete_orders=17964 prefixes=48856 transitions=48848 oracle_work=3252579
+    table_join_order_frontier_plan_regret_test.go:396: seed=2 capacity=1 work=3252579 oracle=3252579 regret=0 heuristic=true prune_events=12 capacity_limited=5 peak_candidates=31 before=331 after=12 order=[3 4 5 6 7 0 1 2]
+    table_join_order_frontier_plan_regret_test.go:396: seed=2 capacity=4 work=3252579 oracle=3252579 regret=0 heuristic=true prune_events=12 capacity_limited=5 peak_candidates=32 before=337 after=48 order=[3 4 5 6 7 0 1 2]
+    table_join_order_frontier_plan_regret_test.go:396: seed=2 capacity=16 work=3252579 oracle=3252579 regret=0 heuristic=true prune_events=18 capacity_limited=5 peak_candidates=33 before=530 after=288 order=[3 4 5 6 7 0 1 2]
+    table_join_order_frontier_plan_regret_test.go:396: seed=2 capacity=32 work=3252579 oracle=3252579 regret=0 heuristic=true prune_events=12 capacity_limited=5 peak_candidates=60 before=479 after=354 order=[3 4 5 6 7 0 1 2]
+    table_join_order_frontier_plan_regret_test.go:396: seed=2 capacity=64 work=3252579 oracle=3252579 regret=0 heuristic=true prune_events=10 capacity_limited=0 peak_candidates=58 before=367 after=367 order=[3 4 5 6 7 0 1 2]
+    table_join_order_frontier_plan_regret_test.go:396: seed=2 capacity=128 work=3252579 oracle=3252579 regret=0 heuristic=true prune_events=10 capacity_limited=0 peak_candidates=58 before=367 after=367 order=[3 4 5 6 7 0 1 2]
+    table_join_order_frontier_plan_regret_test.go:396: seed=2 capacity=256 work=3252579 oracle=3252579 regret=0 heuristic=true prune_events=10 capacity_limited=0 peak_candidates=58 before=367 after=367 order=[3 4 5 6 7 0 1 2]
+    table_join_order_frontier_plan_regret_test.go:664: seed_policy_comparison seed=2 fixed_capacity=32 fixed_regret=0 fixed_candidates=479 fixed_peak=60 stage_policy=map[2:8 3:16 4:24 5:32 6:48 7:64 8:64] stage_regret=0 stage_candidates=367 stage_peak=58 adaptive_regret=0 adaptive_candidates=367 adaptive_peak=58 adaptive_boundary_events=0 adaptive_expansion_events=0 adaptive_expansion_slots=0 adaptive_expansion_regret_improved=false
+=== RUN   TestJoinOrderFrontierCapacityRandomGraphRegret/seed_03
+    table_join_order_frontier_plan_regret_test.go:329: seed=3 edges=13 complete_orders=10004 prefixes=27298 transitions=27290 oracle_work=30819516
+    table_join_order_frontier_plan_regret_test.go:396: seed=3 capacity=1 work=30819516 oracle=30819516 regret=0 heuristic=true prune_events=35 capacity_limited=22 peak_candidates=33 before=1037 after=35 order=[5 6 7 2 0 1 3 4]
+    table_join_order_frontier_plan_regret_test.go:396: seed=3 capacity=4 work=30819516 oracle=30819516 regret=0 heuristic=true prune_events=40 capacity_limited=23 peak_candidates=33 before=1194 after=160 order=[5 6 7 2 0 1 3 4]
+    table_join_order_frontier_plan_regret_test.go:396: seed=3 capacity=16 work=30819516 oracle=30819516 regret=0 heuristic=true prune_events=63 capacity_limited=23 peak_candidates=33 before=1924 after=1008 order=[5 6 7 2 0 1 3 4]
+    table_join_order_frontier_plan_regret_test.go:396: seed=3 capacity=32 work=30819516 oracle=30819516 regret=0 heuristic=true prune_events=44 capacity_limited=15 peak_candidates=64 before=1879 after=1332 order=[5 6 7 2 0 1 3 4]
+    table_join_order_frontier_plan_regret_test.go:396: seed=3 capacity=64 work=30819516 oracle=30819516 regret=0 heuristic=true prune_events=40 capacity_limited=3 peak_candidates=128 before=1878 after=1664 order=[5 6 7 2 0 1 3 4]
+    table_join_order_frontier_plan_regret_test.go:396: seed=3 capacity=128 work=30819516 oracle=30819516 regret=0 heuristic=true prune_events=38 capacity_limited=0 peak_candidates=125 before=1635 after=1635 order=[5 6 7 2 0 1 3 4]
+    table_join_order_frontier_plan_regret_test.go:396: seed=3 capacity=256 work=30819516 oracle=30819516 regret=0 heuristic=true prune_events=38 capacity_limited=0 peak_candidates=125 before=1635 after=1635 order=[5 6 7 2 0 1 3 4]
+    table_join_order_frontier_plan_regret_test.go:664: seed_policy_comparison seed=3 fixed_capacity=32 fixed_regret=0 fixed_candidates=1879 fixed_peak=64 stage_policy=map[2:8 3:16 4:24 5:32 6:48 7:64 8:64] stage_regret=0 stage_candidates=1882 stage_peak=128 adaptive_regret=0 adaptive_candidates=1878 adaptive_peak=128 adaptive_boundary_events=6 adaptive_expansion_events=0 adaptive_expansion_slots=0 adaptive_expansion_regret_improved=false
+=== RUN   TestJoinOrderFrontierCapacityRandomGraphRegret/seed_04
+    table_join_order_frontier_plan_regret_test.go:329: seed=4 edges=12 complete_orders=8460 prefixes=23086 transitions=23078 oracle_work=4949374
+    table_join_order_frontier_plan_regret_test.go:396: seed=4 capacity=1 work=4949374 oracle=4949374 regret=0 heuristic=true prune_events=40 capacity_limited=25 peak_candidates=33 before=1038 after=40 order=[4 5 3 2 0 6 7 1]
+    table_join_order_frontier_plan_regret_test.go:396: seed=4 capacity=4 work=4949374 oracle=4949374 regret=0 heuristic=true prune_events=44 capacity_limited=26 peak_candidates=33 before=1150 after=176 order=[4 5 3 2 0 6 7 1]
+    table_join_order_frontier_plan_regret_test.go:396: seed=4 capacity=16 work=4949374 oracle=4949374 regret=0 heuristic=true prune_events=73 capacity_limited=29 peak_candidates=33 before=2017 after=1168 order=[4 5 3 2 0 6 7 1]
+    table_join_order_frontier_plan_regret_test.go:396: seed=4 capacity=32 work=4949374 oracle=4949374 regret=0 heuristic=true prune_events=58 capacity_limited=18 peak_candidates=64 before=2041 after=1656 order=[4 5 3 2 0 6 7 1]
+    table_join_order_frontier_plan_regret_test.go:396: seed=4 capacity=64 work=4949374 oracle=4949374 regret=0 heuristic=true prune_events=55 capacity_limited=3 peak_candidates=117 before=2072 after=1920 order=[4 5 3 2 0 6 7 1]
+    table_join_order_frontier_plan_regret_test.go:396: seed=4 capacity=128 work=4949374 oracle=4949374 regret=0 heuristic=true prune_events=53 capacity_limited=0 peak_candidates=99 before=1848 after=1848 order=[4 5 3 2 0 6 7 1]
+    table_join_order_frontier_plan_regret_test.go:396: seed=4 capacity=256 work=4949374 oracle=4949374 regret=0 heuristic=true prune_events=53 capacity_limited=0 peak_candidates=99 before=1848 after=1848 order=[4 5 3 2 0 6 7 1]
+    table_join_order_frontier_plan_regret_test.go:664: seed_policy_comparison seed=4 fixed_capacity=32 fixed_regret=0 fixed_candidates=2041 fixed_peak=64 stage_policy=map[2:8 3:16 4:24 5:32 6:48 7:64 8:64] stage_regret=0 stage_candidates=2073 stage_peak=117 adaptive_regret=0 adaptive_candidates=2072 adaptive_peak=117 adaptive_boundary_events=5 adaptive_expansion_events=0 adaptive_expansion_slots=0 adaptive_expansion_regret_improved=false
 === NAME  TestJoinOrderFrontierCapacityRandomGraphRegret
-    table_join_order_frontier_plan_regret_test.go:683: stage policy comparison covered 1 seeds, want 4
---- FAIL: TestJoinOrderFrontierCapacityRandomGraphRegret (2.24s)
-    --- PASS: TestJoinOrderFrontierCapacityRandomGraphRegret/seed_01 (2.24s)
-FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	2.874s
-FAIL
+    table_join_order_frontier_plan_regret_test.go:697: random_frontier_policy_summary runs=4 stage_wins=0 stage_ties=4 stage_losses=0 adaptive_wins=0 adaptive_ties=4 adaptive_losses=0 fixed_mean_regret=0 stage_mean_regret=0 adaptive_mean_regret=0 fixed_mean_candidates=1434 stage_mean_candidates=1381 adaptive_mean_candidates=1380 fixed_peak=64 stage_peak=128 adaptive_peak=128 adaptive_budget_events=12 adaptive_baseline_budget=768 adaptive_final_budget=768 adaptive_expansions=0 adaptive_contractions=0 adaptive_unchanged=12 adaptive_baseline_gap_total=14924369332 adaptive_final_gap_total=14924369332 adaptive_gap_narrowed=0 adaptive_gap_widened=0 adaptive_gap_unchanged=12 adaptive_gap_narrowing_total=0 adaptive_gap_widening_total=0 adaptive_expansion_slots=0 adaptive_expansion_gap_narrowed=0 adaptive_expansion_no_narrowing=0 adaptive_expansion_gap_benefit=0 adaptive_contraction_slots=0 adaptive_contraction_gap_widened=0 adaptive_expansion_runs=0 adaptive_expansion_regret_improved_runs=0 adaptive_expansion_no_regret_win_runs=0 adaptive_expansion_run_slots=0 adaptive_expansion_no_win_slots=0
+    table_join_order_frontier_plan_regret_test.go:729: adaptive_structural_profile_summary profile=no_leaves_cyclic runs=4 mean_leaves=0 mean_cycle_rank=6 expansion_runs=0 expansion_events=0 fixed_mean_regret=0 adaptive_mean_regret=0 adaptive_wins=0 adaptive_ties=4 adaptive_losses=0
+    table_join_order_frontier_plan_regret_test.go:813: random_capacity_summary capacity=1 runs=4 zero_regret=4/4 mean_regret=0 max_regret=0 capacity_limited_events=73
+    table_join_order_frontier_plan_regret_test.go:820: random_stage_summary capacity=1 relations=6 events=103 mean_boundary_gap=313635014 max_boundary_gap=19678314133 max_work_spread=432419931896 mean_candidates=26 mean_budget=1
+    table_join_order_frontier_plan_regret_test.go:820: random_stage_summary capacity=1 relations=7 events=14 mean_boundary_gap=42571494161 max_boundary_gap=594976488873 max_work_spread=1690408651069 mean_candidates=29 mean_budget=1
+    table_join_order_frontier_plan_regret_test.go:813: random_capacity_summary capacity=4 runs=4 zero_regret=4/4 mean_regret=0 max_regret=0 capacity_limited_events=75
+    table_join_order_frontier_plan_regret_test.go:820: random_stage_summary capacity=4 relations=6 events=114 mean_boundary_gap=709366157 max_boundary_gap=28725846836 max_work_spread=432419931896 mean_candidates=26 mean_budget=4
+    table_join_order_frontier_plan_regret_test.go:820: random_stage_summary capacity=4 relations=7 events=15 mean_boundary_gap=104157197 max_boundary_gap=1138707942 max_work_spread=1690285771237 mean_candidates=29 mean_budget=4
+    table_join_order_frontier_plan_regret_test.go:820: random_stage_summary capacity=4 relations=8 events=1 mean_boundary_gap=318344 max_boundary_gap=318344 max_work_spread=595658835210 mean_candidates=33 mean_budget=4
+    table_join_order_frontier_plan_regret_test.go:813: random_capacity_summary capacity=16 runs=4 zero_regret=4/4 mean_regret=0 max_regret=0 capacity_limited_events=77
+    table_join_order_frontier_plan_regret_test.go:820: random_stage_summary capacity=16 relations=6 events=159 mean_boundary_gap=235268346 max_boundary_gap=9296215555 max_work_spread=432419931896 mean_candidates=28 mean_budget=16
+    table_join_order_frontier_plan_regret_test.go:820: random_stage_summary capacity=16 relations=7 events=43 mean_boundary_gap=621491377 max_boundary_gap=10780377563 max_work_spread=1690381736356 mean_candidates=30 mean_budget=16
+    table_join_order_frontier_plan_regret_test.go:820: random_stage_summary capacity=16 relations=8 events=2 mean_boundary_gap=53738497 max_boundary_gap=107085711 max_work_spread=595652444988 mean_candidates=33 mean_budget=16
+    table_join_order_frontier_plan_regret_test.go:813: random_capacity_summary capacity=32 runs=4 zero_regret=4/4 mean_regret=0 max_regret=0 capacity_limited_events=50
+    table_join_order_frontier_plan_regret_test.go:820: random_stage_summary capacity=32 relations=6 events=53 mean_boundary_gap=745348850 max_boundary_gap=16987780191 max_work_spread=432419931896 mean_candidates=44 mean_budget=32
+    table_join_order_frontier_plan_regret_test.go:820: random_stage_summary capacity=32 relations=7 events=28 mean_boundary_gap=3943953447 max_boundary_gap=92319378668 max_work_spread=1690318370019 mean_candidates=54 mean_budget=32
+    table_join_order_frontier_plan_regret_test.go:820: random_stage_summary capacity=32 relations=8 events=1 mean_boundary_gap=569833600439 max_boundary_gap=569833600439 max_work_spread=595658835210 mean_candidates=33 mean_budget=32
+    table_join_order_frontier_plan_regret_test.go:813: random_capacity_summary capacity=64 runs=4 zero_regret=4/4 mean_regret=0 max_regret=0 capacity_limited_events=7
+    table_join_order_frontier_plan_regret_test.go:820: random_stage_summary capacity=64 relations=6 events=2 mean_boundary_gap=88054646 max_boundary_gap=174778072 max_work_spread=43695617677 mean_candidates=66 mean_budget=64
+    table_join_order_frontier_plan_regret_test.go:820: random_stage_summary capacity=64 relations=7 events=10 mean_boundary_gap=1474826004 max_boundary_gap=12329789392 max_work_spread=1690381736356 mean_candidates=101 mean_budget=64
+    table_join_order_frontier_plan_regret_test.go:813: random_capacity_summary capacity=128 runs=4 zero_regret=4/4 mean_regret=0 max_regret=0 capacity_limited_events=0
+    table_join_order_frontier_plan_regret_test.go:813: random_capacity_summary capacity=256 runs=4 zero_regret=4/4 mean_regret=0 max_regret=0 capacity_limited_events=0
+--- PASS: TestJoinOrderFrontierCapacityRandomGraphRegret (7.73s)
+    --- PASS: TestJoinOrderFrontierCapacityRandomGraphRegret/seed_01 (2.03s)
+    --- PASS: TestJoinOrderFrontierCapacityRandomGraphRegret/seed_02 (2.00s)
+    --- PASS: TestJoinOrderFrontierCapacityRandomGraphRegret/seed_03 (1.93s)
+    --- PASS: TestJoinOrderFrontierCapacityRandomGraphRegret/seed_04 (1.77s)
+PASS
+ok  	github.com/jilieryuyi/go-m/runtime	8.609s
 
-===== exit 1 =====
+===== exit 0 =====
