@@ -72,7 +72,7 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, 
 				found := it.pendingListFieldFound
 				if !it.hasPendingListValue {
 					var err error
-					value, found, err = it.pendingRow.FieldWithContext(it.column, ctx)
+					value, found, err = it.pendingRow.fieldWithContextCommitCallbackResult(it.column, ctx)
 					if err != nil {
 						return Value{}, false, it.fail(err)
 					}
