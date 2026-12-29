@@ -22094,3 +22094,20 @@ P10-3888 one-shot reporting refinement:
   ```
   If this passes promptly, the prior dense stack was only the aggregate package deadline's final active test; proceed to the earliest/highest-value independent failure cluster from the earlier complete log. If it independently times out, collect a focused CPU profile or optimizer diagnostics before changing Pareto-frontier policy. Do not weaken determinism or plan-validity assertions.
 - Every development reply must distinguish planned commands from commands actually executed; after any source/test edit, give the exact next focused command in both the reply and this plan. Whole-project completion estimate remains 43–53% (central 48%, low confidence); no milestone accepted and no estimate change.
+
+
+## 2026-12-30 — latest debug.log confirms mixed-evidence dense Join isolation passes
+
+- Re-read the latest remote root listing and `debug.log`: the root contains one `debug.log` (952 bytes, blob `5b3ed44c59056d064f7cf2abf78667f5778ccbfe`). Latest upload commit `f5376ace918e06d0ae6ee8d9aa0f561973776c68` (`debug test`) changes only this log. Its complete transcript records `git checkout .` (Updated 0 paths), then `git pull` fast-forward from `e44ee4c13` to `53fd7390d`, then:
+  - User-run `go vet ./...`: PASS, exit 0.
+  - User-run `go test ./runtime -run '^TestJoinOptimizerMixedEvidencePlanDeterministic$/relations_09/dense$' -count=1 -v -timeout=120s`: PASS, exit 0. Parent and `relations_09/dense` subtest pass in 3.07s; Runtime package reports 7.500s.
+- This focused pass shows the previously observed dense Join test can complete independently. The previous `go test ./... -timeout=300s` stack only identifies the final active test at the aggregate package deadline; it does not establish an isolated hang or a Join optimizer defect. Do not modify optimizer policy on that evidence.
+- The `git checkout .` output is not proof of a clean worktree. The log's pull target is known, but this session has no local checkout and cannot verify the user's post-test local HEAD, branch, or worktree. Preserve root `debug.log`.
+- Reopened the earlier full diagnostic log from historical commit `ac43037b64c13bbac35a8c898b69cc3d755540e0` to retain the independent failure evidence. The earliest listed failure is `TestListBufferChargesOutputStorage` in `runtime/stdlib_conversion_budget_test.go:32`: bytes consumed were 0, expected 24 for the first List.Buffer backing allocation. This is an independent failure, not part of the Join timeout. Source review found `listBufferValue` calls `growBudgetedValueSlice` and separately charges each logical slot before append; a newer dedicated test file `runtime/stdlib_list_buffer_budget_test.go` specifies backing-growth and logical-slot accounting. The mismatch needs an isolated reproduction and full test output before changing production code.
+- No production or test source changed in this round. Assistant did not execute Go tests, build, gofmt, vet, race, coverage, or benchmarks; user-run vet and focused test are the only fresh validations. No new performance data. GitHub Actions ignored.
+- Next focused test (planned, not executed):
+  ```bash
+  go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=60s
+  ```
+  Capture the complete output and terminal exit status. If it reproduces, trace the evaluator/list source accounting and compare it with `TestListBufferBudgetsBackingGrowthAndLogicalSlots`; preserve exact budget semantics and retry/ownership behavior. Do not weaken either assertion or infer a fix from source inspection alone.
+- Every development reply must distinguish planned commands from commands actually executed; after any source/test edit, give the exact next focused command in both the reply and this plan. Whole-project completion estimate remains 43–53% (central 48%, low confidence); no milestone accepted and no milestone newly accepted.
