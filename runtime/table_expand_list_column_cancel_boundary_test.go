@@ -106,8 +106,9 @@ func TestExpandListColumnRetainsRowWhenLazyListFieldEvaluationCancels(t *testing
 	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
 		t.Fatalf("first Next = (ok=%v, err=%v), want cancellation", ok, err)
 	}
-	if !iterator.hasPendingRow || iterator.listInitialized {
-		t.Fatalf("pending row=%v list initialized=%v; want retained row and deferred initialization", iterator.hasPendingRow, iterator.listInitialized)
+	if !iterator.hasPendingRow || iterator.listInitialized || !iterator.hasPendingListValue {
+		t.Fatalf("pending row=%v list initialized=%v pending field value=%v; want retained row, committed field result, and deferred list initialization",
+			iterator.hasPendingRow, iterator.listInitialized, iterator.hasPendingListValue)
 	}
 	if fieldCalls != 1 || source.nextCalls != 1 {
 		t.Fatalf("field calls=%d source Next calls=%d; want exactly 1 each", fieldCalls, source.nextCalls)

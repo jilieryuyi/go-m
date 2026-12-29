@@ -14,6 +14,9 @@ type expandListColumnIterator struct {
 	pendingRow            Value
 	pendingRowOwner       TableRowIterator
 	hasPendingRow         bool
+	pendingListValue      Value
+	pendingListFieldFound bool
+	hasPendingListValue   bool
 	listInitialized       bool
 	items                 *ListIterator
 	itemIndex             int64
@@ -60,9 +63,22 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, 
 	for {
 		if it.hasPendingRow {
 			if !it.listInitialized {
-				value, found, err := it.pendingRow.FieldWithContext(it.column, ctx)
-				if err != nil {
-					return Value{}, false, it.fail(err)
+				// Field evaluation may complete successfully while its consumer
+				// context is canceled (for example, a lazy field thunk cancels
+				// immediately before returning its value). Commit that completed
+				// result before observing cancellation so a later consumer can
+				// resume without invoking the thunk a second time.
+				value := it.pendingListValue
+				found := it.pendingListFieldFound
+				if !it.hasPendingListValue {
+					var err error
+					value, found, err = it.pendingRow.FieldWithContext(it.column, ctx)
+					if err != nil {
+						return Value{}, false, it.fail(err)
+					}
+					it.pendingListValue = value
+					it.pendingListFieldFound = found
+					it.hasPendingListValue = true
 				}
 				if err := ctx.HostContext().Err(); err != nil {
 					return Value{}, false, err
@@ -76,12 +92,16 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (result Value, 
 					if value.Kind() != KindList {
 						return Value{}, false, it.fail(fmt.Errorf("column %q must contain lists or null", it.column))
 					}
+					var err error
 					it.items, err = NewListIterator(value, ctx)
 					if err != nil {
 						return Value{}, false, it.fail(fmt.Errorf("column %q: %w", it.column, err))
 					}
 				}
 				it.listInitialized = true
+				it.pendingListValue = Value{}
+				it.pendingListFieldFound = false
+				it.hasPendingListValue = false
 				if err := ctx.HostContext().Err(); err != nil {
 					return Value{}, false, err
 				}
@@ -289,6 +309,9 @@ func (it *expandListColumnIterator) clearPending() error {
 	}
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
+	it.pendingListValue = Value{}
+	it.pendingListFieldFound = false
+	it.hasPendingListValue = false
 	it.workingSetRowPrepared = false
 	it.listInitialized = false
 	it.itemIndex = 0
