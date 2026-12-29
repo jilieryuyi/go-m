@@ -153,3 +153,41 @@ go test ./runtime -run '^(TestStandardLibraryListBuffer|TestListBuffer)' -count=
 ```bash
 go vet ./...
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (List.Buffer budget tests now pass)
+
+- [x] Rechecked remote root contents: the only root-level debug*.log is debug.log, blob 2fdaf88d066258e1036f8ba4d43054b61beaa57a (3,433 bytes). Latest user-uploaded log commit is 92904ee0ef012b8817d3fd7037bb1f6f89e7ead4 and changes only debug.log. Remote main immediately before this log upload was 729e42810de855339788a50ade78c1bf00a3175e.
+- [x] Read the complete log. User ran git pull successfully; local pull fast-forwarded from 8f06b6779 to 729e42810 and brought in the two budget-test corrections plus the plan checkpoint. The logged git checkout . output was Updated 0 paths from the index; it does not prove the user's final worktree is clean.
+- [x] User ran `go test ./runtime -run '^(TestStandardLibraryListBuffer|TestListBuffer)' -count=1 -v -timeout=60s`: PASS, exit 0, package runtime 10.337s. All selected tests passed, including:
+  - TestListBufferChargesOutputStorage;
+  - all five TestListBufferBudgetsBackingGrowthAndLogicalSlots subtests;
+  - TestStandardLibraryListBuffer;
+  - lazy outer item exactly-once and repeatable snapshot;
+  - generated source exactly-once;
+  - source error propagation with index;
+  - non-list rejection;
+  - retry after output-budget failure;
+  - allocation budget boundary;
+  - cancellation for List.Buffer and List.NonNullCount;
+  - nested-table laziness.
+- [x] This validates the two corrected size-dependent budget tests and the focused List.Buffer behavior set on the user's machine. It does not constitute full runtime or repository test coverage.
+- [!] User ran `go vet ./...`: exit 1, with no diagnostic output captured. The prior bare `go vet` failure was due to no Go files at repository root; this latest command correctly specifies ./..., but its blank captured output remains undiagnosed. Do not claim vet passed or attribute the exit code to a source defect without stderr/exit context. Next request is to rerun it with complete stdout and stderr captured and the exact exit code.
+- [x] The earlier two List.Buffer budget failures are resolved by deriving the budgets and expected byte charges from `unsafe.Sizeof(Value{})`; no production code change was needed.
+- **Assistant-executed validation:** GitHub remote root, complete log, source, and commit inspection only. No local Go tests, vet, build, gofmt, race, coverage, or benchmark were run by the assistant.
+- **Performance:** no benchmark run; no performance claim.
+- **Remaining risk / next task:** diagnose the silent `go vet ./...` exit 1. Preserve both stdout and stderr and report the exact exit status; if the environment still captures no diagnostic, run a targeted package vet only after the failure mode is understood. Avoid broad code changes based on an unexplained exit code.
+
+**Next focused test command (planned; the just-reported run passed):**
+
+```bash
+go test ./runtime -run '^(TestStandardLibraryListBuffer|TestListBuffer)' -count=1 -v -timeout=60s
+```
+
+**Next static-check command (planned, not yet successfully validated):**
+
+```bash
+go vet ./...
+```
+
+Capture complete stdout, stderr, and exit status for the vet command. Do not treat a blank-output exit 1 as success.
