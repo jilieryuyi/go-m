@@ -1,3 +1,17 @@
+#### Continuation session — confirm reproducible Group context identity regression (2026-12-29)
+
+- [x] Rechecked remote `main`, recent commits, and `docs/DEVELOPMENT_PLAN.md`. HEAD at session start: `a93d90359d5a71a0fbd214f5948391c76fb542ce`.
+- [x] User confirmed `git pull` completed with `Already up to date.` and reran the focused test. The test **still fails** with the same diagnostic: AfterGate receives a non-canceled HostContext, HostContext differs from the original host context, and its EvaluationContext pointer differs from the one observed by Gate.
+- [x] Re-read the complete reproducer. The failure occurs inside `each AfterGate(Gate(Table.RowCount(_)))` in a Group aggregation. Gate stores the first EvaluationContext pointer and cancels the host context; AfterGate checks that it receives the same context and sees the cancellation.
+- [x] Confirmed `Table.RowCount` calls `table.CountRows(ctx)`; `CountRows` passes the same non-nil context to `invokeTableIteratorNextOwned`; `Thunk.force` invokes its evaluator with the received context; `Evaluator.invocationArgumentThunks` captures expressions and evaluates them with the context supplied at force time; and the inspected `NativeFunction` invocation passes its non-nil context to contextual implementations. No context replacement has yet been found in these inspected edges.
+- [ ] Root cause remains unresolved. The first context identity transition must be observed dynamically at the nested argument boundaries. Do not change context propagation, callback completion semantics, or cancellation behavior speculatively.
+- **Changes:** development plan only; no production or test source changed.
+- **Validation:** the focused test failure is user-reported and reproducible after a successful pull. No Go command was executed in this environment: there is no local checkout and no Go 1.26 toolchain. No local test pass is claimed.
+- **Next action:** obtain a local instrumented execution that records the EvaluationContext pointer and HostContext identity at (1) Group aggregation entry, (2) closure body entry, (3) Table.RowCount native entry, (4) Gate native entry, (5) AfterGate argument-thunk evaluator entry, and (6) AfterGate native entry. The earliest adjacent mismatch identifies the handoff that needs a focused regression test and fix.
+- **Next test command:** `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s`
+
+---
+
 #### Continuation session — distinguish repository sync timeout from the focused test result (2026-12-29)
 
 - [x] Rechecked remote `main`: HEAD remains `179a4f3af15b524ba18d1fa744d1fa8acfad63fa`; the preceding development-plan entry is present.
