@@ -2013,3 +2013,13 @@ Commits: production fix `fe1eddf32e2c12495c28f2c413c00906e0f631d5`; regression a
 - Commits: `944711ceb468428d95157c66bf7e2217350763bb`, `4f6668de9e3b191d0ec4f21ba53c89d96966f15f`.
 - User-provided focused run still fails in multiple independent areas; no post-fix rerun has been performed. Other visible failures: distinct-index cancellation checkpoint, membership-builder byte-budget retry, Expand/Group/Distinct EOF cleanup propagation, FillUp/Join cleanup diagnostic replay, and P10-2327 fused cleanup handoff.
 - No local Go tests, gofmt, vet, race, coverage, or benchmarks were run. GitHub CI ignored.
+
+
+## 2026-12-29 — latest test evidence unavailable; join-frontier validation pending
+
+- The newest root `debug.log` is only 451 bytes and records `git checkout .`, a fast-forward pull transcript, and a trailing exit code 1. It contains no test or vet output and no final HEAD/worktree status.
+- The join-frontier test adjustment at `a39024f999a8b5dfea25829964f40098a0e719af` remains unverified; the latest source/documentation parent is `dd7d33d75696d385c75f9f1baf49e7a43831c162`.
+- The separate `semantic-test.out` artifact was last modified on 2026-12-21 and reports 11 semantic test failures. It is stale relative to the current main and is not counted as current validation.
+- No source change is justified from the current upload. Next: confirm local HEAD/status, run the focused join-order batch, and capture stdout/stderr plus exit status in a fresh `debug-*.log`.
+- No tests, gofmt, vet, race, coverage, benchmarks, or CI were run in this assistant environment. Overall project estimate remains 43–53% (central 48%, low confidence).
+
