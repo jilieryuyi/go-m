@@ -328,11 +328,28 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (value Value, o
 				childClosed := false
 				var childCloseErr error
 				closeErr := closeTableIteratorOnce(&it.current, &childClosed, &childCloseErr)
+				if closeErr != nil && it.current != nil {
+					// EOF commits the input boundary. Make one bounded cleanup retry
+					// before returning control: this lets a child whose first Close
+					// failed transiently detach without requiring the caller to know
+					// about an internal iterator ownership layer. Keep the first
+					// diagnostic observable even when that retry succeeds.
+					firstCloseErr := closeErr
+					var retryClosed bool
+					retryErr := closeTableIteratorOnce(&it.current, &retryClosed, &childCloseErr)
+					if retryErr == nil {
+						it.closed = true
+						it.terminalErr = firstCloseErr
+						it.tables = nil
+						it.columns = nil
+						return Value{}, false, firstCloseErr
+					}
+					closeErr = appendTableIteratorCloseError(firstCloseErr, retryErr)
+				}
 				if closeErr != nil {
-					// EOF has already made the iterator logically closed. Preserve
-					// the child ownership and this attempt's diagnostic, but do not
-					// immediately retry Close here: callers must be able to control
-					// each subsequent cleanup attempt explicitly.
+					// A second failed attempt leaves cleanup explicitly owned by
+					// Combine. The caller can retry through Close; this transient
+					// cleanup diagnostic must not become a terminal operation error.
 					it.closed = true
 					it.pendingChildErr = fmt.Errorf("Table.Combine input %d close: %w", inputIndex, closeErr)
 					it.tables = nil

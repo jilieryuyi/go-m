@@ -655,3 +655,22 @@ go vet ./...
   ```
 
 - **Next work:** if the focused test passes, run the adjacent Combine lifecycle group and isolate one additional independent failure cluster. Keep the remaining full-suite failures separately triaged; do not rerun the full suite mechanically. Whole-project estimate remains 43–53% (central 48%, low confidence).
+
+
+## 2026-12-30 — Table.Combine EOF cleanup retry boundary
+
+- Latest root `debug.log` (55,391 bytes; blob `9691fc4ba7b40c51ecccd620d093df165c6b34df`) is the only root `debug*.log`. The user pulled from `783ede696812d56c5e9f266c0a7acb05579c39e2` to `c7ba9cb5a39acbebaca45aa66109453a3f15f2ab`. The log-upload commit `deab2bc512b595c6290dfdf431e955fb8f6a326b` changes only the log. `git checkout .` reporting zero paths updated does not prove a clean worktree; local worktree status remains unavailable.
+- User-run `go vet ./...` passed. The previously failing `TestTableCombinePermanentReadErrorClosesAndRetainsTerminalError` now passes (0.383s). The full `go test ./... -timeout=300s` still fails in Runtime after 225.697s with 134 top-level failure records across independent List/Record/Table budget, conversion, iterator lifecycle, Distinct/Expand/Group/Join, and Combine areas. The focused `go test ./runtime -run '^TestTableCombine' -count=1 -v -timeout=120s` fails two cases: `TestTableCombineEOFRetriesRetryableChildCloseBeforeTerminalizing` and `TestTableCombineIntermediateEOFCleanupRemainsRetryable`; the other selected Combine tests pass.
+- Both failures share one narrow cause in the direct EOF path: Combine made exactly one child Close attempt and returned immediately, while the established EOF contract requires one bounded immediate retry when the child explicitly reports cleanup still pending. A successful retry must detach ownership but preserve the first attempt's diagnostic as a stable terminal result; a second failed attempt must retain ownership and remain retryable through explicit Close without promoting the transient cleanup error to `terminalErr`.
+- Updated `tableCombineIterator.Next` to make exactly one additional Close attempt only when the first attempt fails and the child remains attached. A successful retry stores the first failure in `terminalErr` and returns it for stable replay. If cleanup remains pending after the second attempt, Combine preserves the child and both attempt diagnostics for a later explicit Close. No unbounded retry loop, forced detach, or weakened assertion was introduced.
+- Assistant did not run Go tests, vet, gofmt, race, coverage, fuzz, or benchmarks. The available container Go 1.23.2 is below the repository's Go 1.26 requirement, and a local checkout is unavailable. User-reported validation above is not assistant-run validation.
+- **Next focused test (planned, not executed):**
+  ```bash
+  go test ./runtime -run '^(TestTableCombineEOFRetriesRetryableChildCloseBeforeTerminalizing|TestTableCombineIntermediateEOFCleanupRemainsRetryable|TestTableCombineEOFCleanupRetryDoesNotBecomeTerminalError|TestTableCombineClosedNextPreservesPendingChildCleanupDiagnostic)$' -count=1 -v -timeout=60s
+  ```
+- **Adjacent Combine regression group (planned, not executed):**
+  ```bash
+  go test ./runtime -run '^TestTableCombine' -count=1 -v -timeout=120s
+  ```
+- **Static check (planned, not executed):** `go vet ./...`.
+- Continue to triage the unrelated full-suite failure clusters independently. Whole-project estimate remains 43–53% (central 48%, low confidence); no milestone accepted.
