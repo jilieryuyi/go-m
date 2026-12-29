@@ -7851,11 +7851,13 @@ func (it *projectDistinctTableIterator) Close() error {
 			// Reuse the complete terminal Next snapshot after all nested
 			// cleanup owners settle, preserving error identity across Next and
 			// Close instead of returning only the cleanup diagnostic.
-			if it.closedResultErr != nil {
-				return it.closedResultErr
-			}
+			// Close reports cleanup diagnostics only. The complete terminal
+			// operation result belongs to subsequent Next calls, not Close.
 			if it.closeResultErr != nil {
 				return it.closeResultErr
+			}
+			if it.closedResultErr != nil {
+				return it.closedResultErr
 			}
 			return it.terminalErr
 		}
@@ -8089,11 +8091,13 @@ func (it *distinctTableIterator) Close() error {
 			// owners settle. Returning the cleanup-only result here changes the
 			// error identity and drops the operation cause already published by
 			// Next.
-			if it.closedResultErr != nil {
-				return it.closedResultErr
-			}
+			// Close reports cleanup diagnostics only. The complete terminal
+			// operation result belongs to subsequent Next calls, not Close.
 			if it.closeResultErr != nil {
 				return it.closeResultErr
+			}
+			if it.closedResultErr != nil {
+				return it.closedResultErr
 			}
 			return it.terminalErr
 		}
