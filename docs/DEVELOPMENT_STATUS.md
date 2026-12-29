@@ -2286,3 +2286,15 @@ Then repeat the single test without `-race` and separately run the lock ownershi
   go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots)$' -count=1 -v -timeout=60s
   ```
   Then isolate `TestOptimizeInnerJoinOrderIsInvariantToPredicateInputOrder` alone with a 90-second timeout. Continue to separate user logs, assistant-executed validation, and planned commands.
+
+## 2026-12-29 — focused List.Buffer failure decomposition
+
+- Rechecked main at `dbd3299bc78e16bcfaa304c1b60b38f97aff8506`; root debug.log remains 44,345 bytes.
+- User-log failures show three List.Buffer issues: evaluator-path output accounting reports 0 instead of 24 bytes; backing growth produces capacity 3 instead of expected 4; output-budget retry generates one source item instead of preserving the second pending item. The allocation-budget test also reports 0 instead of 216 bytes. These are distinct observations; shared helper root cause not yet established.
+- Confirmed the four focused test names exist. Current source routes List.Buffer growth through growBudgetedValueSlice, but the helper definition was not located in this review.
+- Local shallow clone failed because github.com DNS resolution is unavailable. No local checkout and no assistant-executed Go validation. No production/test code changed; no unverified remote-only patch.
+- Planned focused command (not executed):
+  ```bash
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots|TestListBufferResumesAfterOutputBudgetFailure|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s
+  ```
+- Continue focused-first; keep delayed-buffer Next/Close race and lock ownership regression outstanding pending fresh focused evidence.

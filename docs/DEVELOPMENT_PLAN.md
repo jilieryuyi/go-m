@@ -21658,3 +21658,20 @@ P10-3888 one-shot reporting refinement:
   go test ./runtime -run '^TestOptimizeInnerJoinOrderIsInvariantToPredicateInputOrder$' -count=1 -v -timeout=90s
   ```
 - **Per-response requirement:** distinguish user-log results from assistant-executed checks and planned commands. After every source/test modification, provide the exact next focused test command. Keep focused-first testing mandatory.
+
+## 2026-12-29 — focused List.Buffer failure decomposition
+
+- Rechecked remote main at `dbd3299bc78e16bcfaa304c1b60b38f97aff8506`; root diagnostics remain exactly `debug.log` (44,345 bytes). No newer user log or source commit is present.
+- Re-read the exact failure windows in `debug.log` and corresponding current tests/source. Three independently observable List.Buffer regressions are present:
+  1. `TestListBufferChargesOutputStorage` fails because `BytesConsumed()` is 0 instead of 24 after the expected first backing allocation in the evaluator call path.
+  2. `TestListBufferBudgetsBackingGrowthAndLogicalSlots/multiple_backing_growth_steps` returns a buffered slice with capacity 3 instead of the expected geometric capacity 4. The current `listBufferValue` delegates capacity growth to `growBudgetedValueSlice`, then appends; the implementation of that shared helper was not located in the source files accessible through this review, so do not claim its precise root cause yet.
+  3. `TestListBufferResumesAfterOutputBudgetFailure` observes one source item generated before budget failure, but expects two, including the second pending item. This is a retry/publication boundary issue and must be traced separately from capacity growth.
+- `TestListBufferHonorsAllocationBudget` also fails: consumed bytes are 0 instead of 216 before the rejected third logical slot. The direct budget-growth test's other subcases did not appear as failures in this log; preserve that distinction.
+- The previously planned focused command's test names are valid in the current source: `TestListBufferChargesOutputStorage` is in `stdlib_conversion_budget_test.go`; `TestListBufferBudgetsBackingGrowthAndLogicalSlots` is in `stdlib_list_buffer_budget_test.go`. Also confirmed `TestListBufferResumesAfterOutputBudgetFailure` and `TestListBufferHonorsAllocationBudget` exist.
+- A fresh local shallow clone attempt failed with `Could not resolve host: github.com`. No local worktree is available; assistant executed no Go test, race test, vet, build, gofmt, benchmark or coverage command. Do not describe any test as assistant-run.
+- No production or test source changed. No speculative remote-only source patch was made because the shared growth helper, compiler result, and runtime behavior cannot be validated in this environment. Keep the existing confirmed delayed-buffer race and file-lock ownership regression on the outstanding list; the latest debug.log does not re-run those focused tests.
+- **Next focused test command (planned, not executed):**
+  ```bash
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots|TestListBufferResumesAfterOutputBudgetFailure|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s
+  ```
+- After collecting this focused output, trace the shared capacity helper and the generator's pending-item handoff separately. Only then implement a minimal fix and rerun the same focused command. Keep focused-first; no default module-wide test.
