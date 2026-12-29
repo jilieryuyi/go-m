@@ -527,6 +527,7 @@ func TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs(t *testing.T) {
 
 	var reservationEventsMu sync.Mutex
 	var reservationEvents []string
+	var byteBudgetEvents []string
 	restoreReservationObserver := setRetainedByteReservationReleaseObserver(func(observation retainedByteReservationReleaseObservation) {
 		reservationEventsMu.Lock()
 		defer reservationEventsMu.Unlock()
@@ -537,7 +538,17 @@ func TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs(t *testing.T) {
 			observation.callsite, observation.err,
 		))
 	})
+	restoreByteBudgetObserver := setEvaluationContextByteBudgetObserver(func(observation evaluationContextByteBudgetObservation) {
+		reservationEventsMu.Lock()
+		defer reservationEventsMu.Unlock()
+		byteBudgetEvents = append(byteBudgetEvents, fmt.Sprintf(
+			"op=%s context=%p bytes=%d before=%d after=%d callsite=%s",
+			observation.operation, observation.context, observation.bytes,
+			observation.before, observation.after, observation.callsite,
+		))
+	})
 	t.Cleanup(restoreReservationObserver)
+	t.Cleanup(restoreByteBudgetObserver)
 
 	contexts := make([]*EvaluationContext, 0, 3)
 	for attempt := 1; attempt <= 2; attempt++ {
@@ -547,8 +558,10 @@ func TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs(t *testing.T) {
 		contexts = append(contexts, ctx)
 		observationStart := len(thunkBudgetObservations)
 		reservationEventStart := 0
+		byteBudgetEventStart := 0
 		reservationEventsMu.Lock()
 		reservationEventStart = len(reservationEvents)
+		byteBudgetEventStart = len(byteBudgetEvents)
 		reservationEventsMu.Unlock()
 		_, ok, nextErr := iterator.Next(ctx)
 		t.Logf("handoff %d Next result: ok=%t err=%v owners=%s tokens=%s",
@@ -565,6 +578,12 @@ func TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs(t *testing.T) {
 		reservationEventsMu.Unlock()
 		for _, event := range attemptReservationEvents {
 			t.Logf("handoff %d reservation event: %s", attempt, event)
+		}
+		reservationEventsMu.Lock()
+		attemptByteBudgetEvents := append([]string(nil), byteBudgetEvents[byteBudgetEventStart:]...)
+		reservationEventsMu.Unlock()
+		for _, event := range attemptByteBudgetEvents {
+			t.Logf("handoff %d byte budget event: %s", attempt, event)
 		}
 		cancelCurrent = nil
 		cancel()
