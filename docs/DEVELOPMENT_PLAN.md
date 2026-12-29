@@ -543,3 +543,27 @@ go vet ./...
   ```
 
 - **Next work:** if the focused group passes, isolate `TestRecordFromTableChargesRetainedFieldBeforeAppend` as a separate lazy-source budget case. Do not broaden to the full suite until the compile fix and focused conversion behavior are verified.
+
+
+## Continuation checkpoint — 2026-12-30 (Record.FromTable lazy-row staging budget)
+
+- [x] Rechecked remote `main`: starting HEAD `cfe3531b3972c422243e165976bbd3637d46cdc6`; newest user upload commit `cfe3531b3972c422243e165976bbd3637d46cdc6` changes only root `debug.log` (42,624 bytes; sole root `debug*.log`). Its parent is the prior development commit `a2cf8458a1b1c0c1dc0d85f1969d71147083cc81`.
+- [x] Read the complete latest log. User-run `go vet ./...` passed. User-run full `go test ./... -timeout=300s` failed in Runtime with 115 top-level failing tests after 219.753s. The four focused Record.FromTable tests all passed (0.161s). The separate `TestRecordFromTableChargesRetainedFieldBeforeAppend` failed: limit 241, already consumed 240, requested 48 bytes for row staging. No compilation failure remains.
+- [x] Root cause: `normalizeTableRowWithIndexes` always rebuilt a schema-ordered eager record even when its field slice already exactly matched the schema. That redundant normalization reserved a retained row plus a 24-byte-per-field staging slice (48 bytes for Name/Value), despite being able to reuse the immutable source record without allocating a replacement.
+- [x] Added an allocation-free fast path for eager records whose fields already match schema order. The path still validates every declared column type and rejects invalid values before returning the original immutable record. Rows requiring reordering, optional-column synthesis, lazy-field handling, or other normalization continue through the existing allocation-accounted path. No test budget was relaxed.
+- [ ] Assistant did not execute Go tests, vet, gofmt, race, coverage, fuzz, or benchmarks. Available container Go is 1.23.2 while `go.mod` requires Go 1.26; no compatible local checkout/toolchain is available. The fast path is unverified until the focused tests run.
+- **Other failures:** 114 other top-level Runtime failures remain in the user's full-suite log outside this targeted path. They span multiple List/Record/Table budget, retry, cleanup, Distinct/Expand/Group, metadata, parser, and platform-specific areas. No shared root cause is assumed.
+- **Performance/coverage:** no benchmark or coverage run; no measured performance claim. The fast path removes redundant row-copy/staging work by construction, but performance impact is not measured.
+- **Next focused tests (planned, not executed):**
+
+  ```bash
+  go test ./runtime -run '^(TestRecordFromTableChargesRetainedFieldBeforeAppend|TestRecordFromMaterializedTableReservesExactFieldCapacity|TestRecordFromTableAcceptsExplicitNullValueInOptionalSchema|TestRecordFromTableReleasesUnpublishedReservationsOnDuplicateName|TestRecordFromTableReleasesUnpublishedReservationsOnMalformedRow)$' -count=1 -v -timeout=60s
+  ```
+
+- **Next static check (planned, not executed):**
+
+  ```bash
+  go vet ./...
+  ```
+
+- **Next work:** if the focused group passes, broaden to the cohesive Record conversion tests only. Keep the remaining full-suite failures separately triaged and do not mechanically rerun the entire suite.

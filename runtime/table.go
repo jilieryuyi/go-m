@@ -730,6 +730,38 @@ func normalizeTableRowWithIndexes(columns []TableColumn, indexes map[string]int,
 		return Value{}, fmt.Errorf("table row %d: %w: expected record", rowIndex, ErrTypeMismatch)
 	}
 	fields, ok := row.recordFieldsView()
+	if ok && len(fields) == len(columns) {
+		// A schema-ordered eager record is already the immutable normalized
+		// representation required by the iterator. Validate its declared types
+		// in place and reuse it: rebuilding the same record would add retained
+		// and staging reservations for storage that this path does not allocate.
+		ordered := true
+		for index, column := range columns {
+			if fields[index].Name != column.Name {
+				ordered = false
+				break
+			}
+		}
+		if ordered {
+			for _, column := range columns {
+				fieldIndex := indexes[column.Name]
+				value := fields[fieldIndex].Value
+				if !value.IsValid() {
+					return Value{}, fmt.Errorf("table row %d column %q contains an invalid value", rowIndex, column.Name)
+				}
+				if column.Type != nil {
+					matches, err := valueMatchesType(value, *column.Type, context)
+					if err != nil {
+						return Value{}, fmt.Errorf("table row %d column %q: %w", rowIndex, column.Name, err)
+					}
+					if !matches {
+						return Value{}, fmt.Errorf("table row %d column %q: value does not conform to %s: %w", rowIndex, column.Name, column.Type.String(), ErrTypeMismatch)
+					}
+				}
+			}
+			return row, nil
+		}
+	}
 	if !ok {
 		if tableColumnsRequireMaterialization(columns) {
 			materialized, err := row.FieldsWithContext(context)
