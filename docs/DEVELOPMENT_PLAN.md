@@ -1,3 +1,20 @@
+#### Continuation session — verify fused Distinct cancellation matrix and audit Join composition (2026-12-29)
+
+- [x] Rechecked remote `main` and recent commits. The latest observed remote HEAD at session start is `ac6e6f132bedb67ed2c1591feca0206653ed9a85`; this is the commit the user reports pulling.
+- [x] Recorded the user's local synchronization result: `git checkout .` reported `Updated 0 paths from the index`; `git pull` fast-forwarded `main` from `46577aa6f` to `ac6e6f132`.
+- [x] Recorded the user's Go 1.26 result for the eight-test fused Distinct/cleanup matrix: **PASS**. All eight named tests passed; package result `ok github.com/jilieryuyi/go-m/runtime 0.624s`. This is user-reported local verification, not a test run by this environment.
+- [x] Re-read the Distinct iterator's retained-resource paths in `runtime/table_iterator.go`: zero-delta ownership transfer, atomic `TransferAndReserve` on transfer-plus-growth, permanent comparer callback argument charges, retryable retained-index refund, and preservation of pending equality cleanup state.
+- [x] Re-read the fused Project+Distinct close/transfer path and adjacent Join -> Filter/Project/Distinct regressions. Existing tests cover repeated cancellation, transient comparer retry, context handoffs, stable EOF/Close behavior, pre-Next close, explicit Close failure caching, and parent release of Join-owned output reservations.
+- [x] No concrete production defect or missing invariant was established by this static review. No production or test source was changed; avoid speculative iterator state-machine edits.
+- [ ] Run the adjacent Join -> Filter/Project/Distinct retry, budget-transfer, and stable-close matrix below on the local Go 1.26 checkout.
+- **Changes:** this entry only; no production or test source changed in this round.
+- **Validation:** the eight-test fused Distinct/cleanup matrix and Git synchronization are user-reported. No local Go command, gofmt, race, vet, coverage, or benchmark was run by this environment. GitHub CI is ignored; local worktree state is not independently observable.
+- **Next action:** validate cancellation recovery and cleanup/error stability when Join-owned rows feed fused Filter/Project/Distinct.
+- **Next test command:** `go test ./runtime -run '^(TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctRetriesTransientComparerFailure|TestJoinFilterProjectDistinctCloseRefundsBudgetAfterComparerFailure|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs|TestJoinFilterProjectDistinctRepeatedEOFAndCloseAreStable|TestJoinFilterProjectDistinctNextAfterExplicitCloseIsStableEOF|TestJoinFilterProjectDistinctCloseBeforeFirstNextDoesNotOpenSource|TestJoinFilterProjectDistinctCachesExplicitCloseFailureForNextAndClose|TestStreamJoinOwnedOutputReservationIsReleasedByParent|TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure|TestDistinctTerminalComparerAndCloseErrorsReleaseLatestBudgetOwner)$' -count=1 -v -timeout=120s`
+- **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
+
+---
+
 #### Continuation session — verify Group retry matrix and extend fused Distinct retry coverage (2026-12-29)
 
 - [x] Rechecked the latest remote `main`: HEAD is `46577aa6f6b07a07a8e69f571a7bbd97976a8f21`; this matches the user's reported fast-forward target. No newer commit was found.
