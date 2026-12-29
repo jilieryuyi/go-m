@@ -605,3 +605,24 @@ go vet ./...
 
 - If this passes, broaden to `go test ./runtime -run '^TestStandardLibraryDistinct' -count=1 -v -timeout=120s` to verify adjacent Distinct behavior. Keep the other full-suite failures separately triaged; do not infer a common cause.
 - Overall project estimate remains 43–53% (central 48%, low confidence).
+
+## 2026-12-30 — Preserve in-place replacement locks during unlock
+
+- Rechecked remote `main` at user log-upload commit `c7a8cf1695d99da0f1448c1e8879e5f3b6d9330a` (parent `a57f462d5cc1ef68c13feee16b0fcb3d9096d2f1`). The only root `debug*.log` is `debug.log` (51,524 bytes). The upload commit changes only that log; no intervening source edits were present. Local worktree state remains unavailable and must not be inferred from `git checkout .` reporting zero updated paths.
+- User-run `go vet ./...` passed. The corrected Distinct composite-record test passed, and all seven `TestStandardLibraryDistinct` tests passed (runtime 0.229s). User-run `go test ./... -timeout=300s` still failed in Runtime after 220.393s, with failures across independent List/Record/Table budget and retry paths, iterator cleanup, Distinct/Group/Join metadata, and file-store behavior. These are not treated as one defect.
+- Investigated `TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard`. Its replacement lock is written with `os.WriteFile`, which truncates and rewrites the existing lock file in place. The unlock implementation compared only filesystem identity with `os.SameFile`; an in-place rewrite retains the same file identity, so the old owner incorrectly deleted the replacement lock. This is a real lock-ownership/data-safety defect, distinct from the separate delete-and-recreate replacement case already covered by `TestIncrementalExecutionFileStoreUnlockPreservesReplacementLock`.
+- Updated lock cleanup to atomically rename the canonical path to its release path, strictly decode the moved metadata using the same validator as `InspectRunLock`, and remove it only when the persisted random `LockID` matches the releasing owner. A different or malformed replacement is restored only if the canonical path remains absent; if another owner wins that path, the release artifact is retained for inspection. Removed the now-unneeded inode-only ownership check. No lock stealing or forced cleanup was introduced.
+- The existing ownership-guard test exercises the in-place rewrite case; the existing replacement-lock test covers a different-file replacement. No test was run by the assistant. Container Go 1.23.2 is below module Go 1.26, and local repository checkout/network access is unavailable. No gofmt, race, coverage, fuzz, benchmark, or full-suite result is claimed.
+- **Next focused tests (planned, not executed):**
+
+  ```bash
+  go test ./runtime -run '^(TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard|TestIncrementalExecutionFileStoreUnlockPreservesReplacementLock|TestIncrementalExecutionFileStoreInspectRejectsCorruptLockMetadata|TestIncrementalExecutionFileStoreRejectsInvalidLockMetadataFields|TestIncrementalExecutionFileStoreRejectsTrailingAndUnknownLockMetadata)$' -count=1 -v -timeout=60s
+  ```
+
+- **Next static check (planned, not executed):**
+
+  ```bash
+  go vet ./...
+  ```
+
+- **Next work:** if the focused lock group passes, broaden only to the incremental execution file-store tests and then isolate another independent failure cluster. Do not rerun the full suite mechanically. Whole-project estimate remains 43–53% (central 48%, low confidence); this fix does not establish a milestone.

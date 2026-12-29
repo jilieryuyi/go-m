@@ -287,6 +287,13 @@ func (s *TableIncrementalExecutionFileStore) InspectRunLock(runID string) (Table
 	if err != nil {
 		return TableIncrementalExecutionFileLockInfo{}, err
 	}
+	return decodeExecutionFileLockInfo(data)
+}
+
+// decodeExecutionFileLockInfo validates one complete lock metadata document.
+// It is shared by inspection and unlock so ownership checks use the same strict
+// format validation as the public diagnostic API.
+func decodeExecutionFileLockInfo(data []byte) (TableIncrementalExecutionFileLockInfo, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	var info TableIncrementalExecutionFileLockInfo
@@ -339,39 +346,36 @@ func (s *TableIncrementalExecutionFileStore) acquireRunLock(runID string) (func(
 			if writeErr == nil {
 				writeErr = file.Sync()
 			}
-			fileInfo, statErr := file.Stat()
 			closeErr := file.Close()
-			if writeErr != nil || statErr != nil || closeErr != nil {
+			if writeErr != nil || closeErr != nil {
 				_ = os.Remove(lockPath)
 				if writeErr != nil {
 					return nil, fmt.Errorf("write execution checkpoint lock: %w", writeErr)
-				}
-				if statErr != nil {
-					return nil, fmt.Errorf("stat execution checkpoint lock: %w", statErr)
 				}
 				return nil, fmt.Errorf("close execution checkpoint lock: %w", closeErr)
 			}
 			return func() {
 				// Rename atomically claims the pathname before inspecting ownership.
-				// Compare the moved file's identity with the descriptor created
-				// above. This avoids reopening/reading the lock during cleanup and
-				// still prevents deleting a replacement lock owned by another writer.
+				// Compare the persisted random lock ID, not only the filesystem file
+				// identity: rewriting a lock in place (for example with O_TRUNC)
+				// preserves its inode but transfers ownership to the new metadata.
 				releasedPath := lockPath + ".release." + info.LockID
 				if err := os.Rename(lockPath, releasedPath); err != nil {
 					return
 				}
-				releasedInfo, inspectErr := os.Stat(releasedPath)
-				if inspectErr == nil && os.SameFile(fileInfo, releasedInfo) {
+				releasedData, readErr := os.ReadFile(releasedPath)
+				releasedInfo, decodeErr := decodeExecutionFileLockInfo(releasedData)
+				if readErr == nil && decodeErr == nil && releasedInfo.LockID == info.LockID {
 					_ = os.Remove(releasedPath)
 					return
 				}
-				// A different/uninspectable lock was moved aside. Restore it only
-				// when the canonical path is still absent; never overwrite a new owner.
+				// A different or uninspectable lock was moved aside. Restore it
+				// only when the canonical path is still absent; never overwrite a
+				// new owner. If restoration loses that race, preserve the release
+				// file for operator inspection rather than deleting another lock.
 				if err := os.Link(releasedPath, lockPath); err == nil {
 					_ = os.Remove(releasedPath)
 				}
-				// If another owner acquired the path, retain the release file for
-				// operator inspection rather than discarding someone else's lock.
 			}, nil
 		}
 		if !errors.Is(err, os.ErrExist) {
