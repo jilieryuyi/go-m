@@ -20344,3 +20344,20 @@ P10-3888 one-shot reporting refinement:
 - **Next action:** locate and inspect `invokeMFunction` and the M closure dispatch boundary; follow the exact EvaluationContext pointer from Group adapter entry through `Gate` return to `AfterGate`.
 - **Next test command:** `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s`
 - **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
+
+
+#### Continuation session — preserve context through thunk and callback dispatch (2026-12-29)
+
+- [x] Rechecked remote `main`: the only branch is `main`; latest HEAD before this entry is `efbf07bf00d4934651fd9b82f7bbff1089a36fac`. Re-read the current development plan and confirmed the prior Group investigation entry is present.
+- [x] Recorded the user's repeated result: `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s` still fails at the `AfterGate` identity/cancellation assertion.
+- [x] Re-read `Thunk.force` and `ForceWithCallbackCompletion` in `runtime/thunk.go`. The force path preserves the exact non-nil `EvaluationContext` pointer; it creates a new context only when the caller passes nil. Callback-completion mode changes publication/cancellation behavior, not the context passed to the thunk evaluator.
+- [x] Re-read `NativeFunction.invokeWithPresenceAndCompletionCheck` and `Closure.invokeWithThunksAndCompletionCheck`: both invoke user code with their supplied context. The evaluator's eager native argument path forces each thunk with that same context before invoking the outer native function.
+- [x] Inspected `invokeTableViewFunctionWithArgsCompletion` in `runtime/stdlib_table_view.go`: its native and closure dispatch also passes the same evaluation context, but this path is not the Group aggregation call path.
+- [ ] The concrete `invokeMFunction` implementation called by `runtime/list_callback_budget.go` was not located in the inspected source files or GitHub code-search index. Do not infer its behavior or edit it blindly. Next locate its declaration using a complete source-symbol search or inspect the remaining callback dispatch implementation files, then verify whether it calls `Closure.Invoke` (fresh context) instead of `Closure.InvokeWithContext` (preserved context), or otherwise creates a new evaluation context.
+- [ ] Once the dispatch boundary is found, add a regression that asserts the same EvaluationContext and original canceled HostContext are visible in both nested callbacks; then make a minimal context-preserving fix. Preserve the existing Group completion scope and ordinary pre-invocation cancellation semantics.
+- [ ] Race-suite timeouts remain a separate investigation.
+- **Changes:** documentation only. No production code or tests were modified because the exact `invokeMFunction` dispatch implementation remains unlocated.
+- **Validation:** the failing Group test is user-reported. Remote source inspection only; no local checkout or Go 1.26 toolchain is available, so no local gofmt/build/test/race/vet/coverage/benchmark was run. GitHub CI ignored; local worktree state cannot be verified.
+- **Next action:** locate the declaration of `invokeMFunction` with a complete source search; inspect its Closure dispatch semantics before changing code.
+- **Next test command:** `go test ./runtime -run '^TestMSourceGroupAggregationRetriesCanceledNativeFunction$' -count=1 -v -timeout=60s`
+- **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
