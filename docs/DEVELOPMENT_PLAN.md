@@ -21423,3 +21423,23 @@ P10-3888 one-shot reporting refinement:
   go test ./... -timeout=300s
   go vet ./...
 - Per-response testing requirement: report user-run outcomes separately from assistant-executed validation and planned commands. After every source/test modification, provide the exact next test command and keep this requirement in the development plan.
+
+
+## 2026-12-29 — tester batch unavailable; reconcile root debug.log against current main
+
+- [x] Rechecked remote `main`: current HEAD is `819c4fd357ad438a80b8894589c8f39ac4297e4d` (`docs: record project progress checkpoint for record merge`). The latest root diagnostic file visible in the repository is `debug.log` (54,307 bytes; blob `40d94d8882cca9c1180bb99c160ad8c1b5d15c67`). No local checkout or local worktree status is exposed in this execution environment; do not infer that the user's worktree is clean.
+- [x] User reports tester batch `56bf3d80-e1a9-43ec-a9ea-27b09e7492c3` could not be retrieved after five attempts because the local tester endpoint failed to fetch. Treat that batch's result as **unknown**; do not record it as pass or fail.
+- [x] Read the root `debug.log`. It contains a user-run `go test ./... -timeout=300s` failure with many Runtime regressions and a 300.747s timeout in `TestFileJoinAdaptiveDecisionRepositoryConcurrentAppendCompactAndSnapshot`; the captured stack has Snapshot and Append waiting on the repository mutex while Compact is in filesystem `os.Lstat`. It also contains the earlier focused failures for Record.Combine, Group/Distinct cleanup, and List.Buffer accounting. These are historical user-run results, not fresh execution in this session.
+- [x] Compared that log with current source history: its Record.Combine failures predate production fix `03478711e392e7a0fc6cea1eec22b27daeff6639`. Current `runtime/stdlib_record.go` now replaces duplicate fields with the later lazy thunk while preserving first-seen order. This is source inspection only; the fix remains unverified until focused tests run on the current HEAD.
+- [x] Confirmed module declares Go 1.26. The assistant container cannot resolve `github.com`, so cloning the repository failed before any local Go command could run. No assistant-executed gofmt, build, test, vet, race, coverage, fuzz, or benchmark is claimed. GitHub Actions is not used as a substitute.
+- [ ] On a synchronized local checkout of this exact `main` HEAD, first run the focused Record.Combine regressions below. Then isolate the file-backed Join concurrency timeout and the still-failing Group/Distinct and List.Buffer families. Do not infer a common cause across these independent clusters.
+- **Planned next test commands (not executed in this session):**
+  ```bash
+  go test ./runtime -run '^(TestRecordCombineLastRecordWinsAndPreservesFirstFieldPosition|TestRecordCombineDoesNotForceSupersededFields|TestRecordCombineRejectsNonRecordItemsBeforePublishing|TestRecordMergeOperatorMatchesCombineOverwriteSemantics)$' -count=1 -v -timeout=60s
+  go test ./runtime -run '^TestFileJoinAdaptiveDecisionRepositoryConcurrentAppendCompactAndSnapshot$' -count=1 -v -timeout=120s
+  go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=60s
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots)$' -count=1 -v -timeout=60s
+  go test ./... -timeout=300s
+  go vet ./...
+  ```
+- **Per-response testing requirement:** keep user-run results, assistant-executed results, and planned commands separate. After every source/test modification, provide the exact next test command. A tester retrieval failure means unknown, never pass.
