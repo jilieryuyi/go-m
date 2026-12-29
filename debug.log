@@ -6,11 +6,11 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   4626f49aa..08601dbeb  main       -> origin/main
-Updating 4626f49aa..08601dbeb
+   25f41f77b..b5006afc5  main       -> origin/main
+Updating 25f41f77b..b5006afc5
 Fast-forward
- docs/DEVELOPMENT_PLAN.md | 38 ++++++++++++++++++++++++++++++++++++++
- 1 file changed, 38 insertions(+)
+ docs/DEVELOPMENT_PLAN.md | 20 ++++++++++++++++++++
+ 1 file changed, 20 insertions(+)
 
 ===== exit 0 =====
 
@@ -32,7 +32,7 @@ Fast-forward
     --- PASS: TestListBufferBudgetsBackingGrowthAndLogicalSlots/reject_logical_slot_after_third_backing_allocation (0.00s)
     --- FAIL: TestListBufferBudgetsBackingGrowthAndLogicalSlots/multiple_backing_growth_steps (0.00s)
 FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.185s
+FAIL	github.com/jilieryuyi/go-m/runtime	0.213s
 FAIL
 
 ===== exit 1 =====
@@ -45,7 +45,7 @@ FAIL
     table_group_filter_project_distinct_explicit_close_error_test.go:671: source calls immediately after Next failure: Next=1 Close=2, want 1/1; Next must make exactly one cleanup attempt (iterator=*runtime.validatingTableIterator)
 --- FAIL: TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure (0.00s)
 FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.155s
+FAIL	github.com/jilieryuyi/go-m/runtime	0.249s
 FAIL
 
 ===== exit 1 =====
@@ -58,6 +58,6 @@ FAIL
 === RUN   TestLazyListConcurrentItemAccessSharesEvaluation
 --- PASS: TestLazyListConcurrentItemAccessSharesEvaluation (0.00s)
 PASS
-ok  	github.com/jilieryuyi/go-m/runtime	0.163s
+ok  	github.com/jilieryuyi/go-m/runtime	0.332s
 
 ===== exit 0 =====
