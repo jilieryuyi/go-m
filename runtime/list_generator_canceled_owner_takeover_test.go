@@ -86,7 +86,7 @@ func TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover(t *testing.T) {
 	}
 	started.Wait()
 
-	waitForRegistrations := func(minimum int32) bool {
+	waitForRegistrations := func(minimum int32, expected int) bool {
 		deadline := time.Now().Add(2 * time.Second)
 		for {
 			registered := 0
@@ -95,7 +95,7 @@ func TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover(t *testing.T) {
 					registered++
 				}
 			}
-			if registered == waiters {
+			if registered >= expected {
 				return true
 			}
 			if time.Now().After(deadline) {
@@ -105,7 +105,7 @@ func TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover(t *testing.T) {
 		}
 	}
 
-	if !waitForRegistrations(1) {
+	if !waitForRegistrations(1, waiters) {
 		cancelSecond()
 		close(releaseThird)
 		t.Fatal("waiters did not join the second in-flight producer")
@@ -122,7 +122,7 @@ func TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover(t *testing.T) {
 		close(releaseThird)
 		t.Fatal("no live waiter took over after the second owner was canceled")
 	}
-	if !waitForRegistrations(2) {
+	if !waitForRegistrations(2, waiters-1) {
 		close(releaseThird)
 		t.Fatal("all non-owner waiters did not rejoin the third in-flight producer")
 	}
