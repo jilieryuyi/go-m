@@ -2749,3 +2749,17 @@ Next focused command (planned, not executed): `go test ./runtime -run '^(TestRec
 - Adjacent Combine regression group (planned, not executed): go test ./runtime -run '^TestTableCombine' -count=1 -v -timeout=120s.
 - Static check (planned, not executed): go vet ./....
 - Do not broaden to the full suite until the focused Combine lifecycle tests pass. Whole-project estimate remains 43–53% (central 48%, low confidence).
+
+
+## 2026-12-30 — Combine cleanup-only EOF without prior Close attempt
+
+- Latest root contains one debug.log (56,162 bytes; blob 57d896b00501d5409cae3905c2f505aded32ba52). User validation: go vet ./... passed; the four focused Combine lifecycle cases passed; the full ^TestTableCombine group passed (3.735s), and a repeated verbose ^TestTableCombine group passed (0.327s). Full go test ./... -timeout=300s still failed after 245.657s with 131 top-level Runtime failure records. The adjacent TestCombineCleanupOnlyEOFAdvancesToNextInput failed outside the ^TestTableCombine name filter. A later bare go vet failed only because the module root has no Go files; it is not a vet finding.
+- Root cause: the cleanup-only error branch in Combine assumed every cleanup-only EOF marker meant a child Close had already been attempted during Next. That is not true for a child that directly publishes joinCleanupOnlyError while retaining cleanup state. Combine returned the marker without making the cleanup attempt required to settle the input boundary, so it never advanced to the next table.
+- Fix: distinguish actual descendant Next-close provenance with hasTableIteratorCloseAttempted. If true, retain the child and leave the next retry to explicit Close. If false, Combine makes exactly one Close attempt; it advances only after the child is detached and cleanup is confirmed complete. If Close fails or ownership remains pending, retain the child and return the cleanup diagnostic. The regression test now captures the source iterator and asserts exactly one successful Close before the second input row is returned.
+- This preserves the one-attempt-per-demand rule while restoring cleanup-only EOF progress for children that have not performed their own Close attempt.
+- Assistant did not execute Go tests, vet, gofmt, race, coverage, fuzz, or benchmarks. Available Go is 1.23.2; the module requires Go 1.26. User log results above are separate from assistant-run validation.
+- Next focused tests (planned, not executed):
+  go test ./runtime -run '^(TestCombineCleanupOnlyEOFAdvancesToNextInput|TestTableCombineEOFLeavesRetryableChildCloseToExplicitClose|TestTableCombineEOFCleanupRetryDoesNotBecomeTerminalError|TestTableCombineIntermediateEOFCleanupRemainsRetryable|TestTableCombineClosedNextPreservesPendingChildCleanupDiagnostic)$' -count=1 -v -timeout=60s
+- Adjacent Combine group (planned, not executed): go test ./runtime -run '^(TestTableCombine|TestCombineCleanupOnlyEOFAdvancesToNextInput)' -count=1 -v -timeout=120s.
+- Static check (planned, not executed): go vet ./....
+- Other full-suite failures remain separate triage items; prioritize the high-volume List/Record/Table budget and retry clusters only after this focused cleanup boundary passes. Whole-project estimate remains 43–53% (central 48%, low confidence).

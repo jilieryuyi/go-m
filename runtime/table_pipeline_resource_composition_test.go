@@ -590,8 +590,10 @@ func (it *p3710CleanupOnlyEOFIterator) tableIteratorCleanupPending() bool {
 }
 
 func TestCombineCleanupOnlyEOFAdvancesToNextInput(t *testing.T) {
+	var source *p3710CleanupOnlyEOFIterator
 	first, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
-		return &p3710CleanupOnlyEOFIterator{pending: true}, nil
+		source = &p3710CleanupOnlyEOFIterator{pending: true}
+		return source, nil
 	})
 	if err != nil { t.Fatal(err) }
 	second, err := TableFromRecords([]Value{mustRecord(t, RecordField{Name: "value", Value: TextValue("second")})})
@@ -605,6 +607,13 @@ func TestCombineCleanupOnlyEOFAdvancesToNextInput(t *testing.T) {
 	defer iterator.Close()
 	row, hasRow, nextErr := iterator.Next(NewEvaluationContext())
 	if nextErr != nil || !hasRow { t.Fatalf("Next = (ok=%t, err=%v), want second input row", hasRow, nextErr) }
+	if source == nil {
+		t.Fatal("first input iterator was not opened")
+	}
+	if source.closeCalls != 1 || source.pending {
+		t.Fatalf("first input cleanup calls=%d pending=%v, want one completed cleanup attempt",
+			source.closeCalls, source.pending)
+	}
 	value, found := row.Field("value")
 	textValue, isText := value.Text()
 	if !found || !isText || textValue != "second" {

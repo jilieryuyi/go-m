@@ -189,3 +189,10 @@ A workflow job exit code 143 accompanied by an explicit runner shutdown signal i
 - If the parent itself performs EOF cleanup, make at most one attempt. When cleanup remains pending, return the diagnostic without promoting it to a terminal operation error and retain the child handle.
 - A later explicit Close is a distinct retry boundary. Repeated explicit Close calls may each make one attempt; detach the child only after cleanup is confirmed complete.
 - Regression tests must cover both a single failed EOF cleanup followed by a successful explicit Close, and multiple failed explicit Close attempts before eventual success. Verify attempt counts and ensure a subsequent input is not opened while prior cleanup remains pending.
+
+
+### Combine cleanup-only EOF handoff distinction
+- A cleanup-only EOF marker does not by itself prove that a child Close attempt occurred during Next.
+- Inspect explicit Next-close provenance. If a descendant already attempted Close during the current Next demand, do not issue another attempt in that demand; retain ownership for a later explicit Close.
+- If no descendant Close attempt occurred, Combine owns one cleanup attempt before advancing to the next input. Advance only when the child is detached and cleanup is confirmed complete. Retain ownership on a failed or still-pending cleanup.
+- Cover both cases with attempt-count assertions: child-owned Next-close handoff and cleanup-only EOF marker without prior Close.

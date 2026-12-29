@@ -285,15 +285,39 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (value Value, o
 				if isTransientEvaluationError(err) { return Value{}, false, wrapped }
 				var cleanupOnlyErr joinCleanupOnlyError
 				if errors.As(err, &cleanupOnlyErr) {
-					// The validating child has already attempted EOF cleanup
-					// during this Next call. Do not spend another attempt while
-					// propagating the same result through Combine: retain the
-					// child so the caller's explicit Close owns the next retry.
-					it.closed = true
-					it.pendingChildErr = wrapped
-					it.tables = nil
-					it.columns = nil
-					return Value{}, false, wrapped
+					// Some children publish a cleanup-only EOF handoff without
+					// having attempted Close themselves. In that case Combine
+					// owns one cleanup attempt before advancing. If a descendant
+					// already attempted Close during this Next demand, preserve
+					// that ownership for the caller's next explicit Close.
+					if hasTableIteratorCloseAttempted(it.current) {
+						it.closed = true
+						it.pendingChildErr = wrapped
+						it.tables = nil
+						it.columns = nil
+						return Value{}, false, wrapped
+					}
+					inputIndex := it.index
+					if closeErr := closeTableIteratorOnceAttempt(&it.current, &it.closeErr); closeErr != nil {
+						it.closed = true
+						it.pendingChildErr = fmt.Errorf("Table.Combine input %d close: %w", inputIndex, closeErr)
+						wrapped = errors.Join(wrapped, it.pendingChildErr)
+						it.tables = nil
+						it.columns = nil
+						return Value{}, false, wrapped
+					}
+					if it.current != nil {
+						// A nil Close result is not sufficient when the child
+						// explicitly reports that cleanup ownership remains.
+						it.closed = true
+						it.pendingChildErr = wrapped
+						it.tables = nil
+						it.columns = nil
+						return Value{}, false, wrapped
+					}
+					it.tables[inputIndex] = nil
+					it.index++
+					continue
 				}
 				// A validating child closes itself when it observes EOF. If that
 				// close fails but retains ownership, Next returns the cleanup
