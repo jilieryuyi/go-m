@@ -286,3 +286,32 @@ go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s
 ```bash
 go vet ./...
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (same List.Buffer log repeated; Record.Combine still pending)
+
+- [x] Rechecked root-level `debug*.log`; only `debug.log` exists (blob `3889ed47457145bba2ad432a367843d1ef70f620`, 3,493 bytes).
+- [x] Read the complete log and upload commit `a04c349002257c2e47d19e43a3bbe140b7104bc8` diff. The upload changes only `debug.log`; the log shows a successful pull from `24f285561` to `2dd7fe3fe` (exit 0).
+- [x] The focused List.Buffer command `go test ./runtime -run '^(TestStandardLibraryListBuffer|TestListBuffer)' -count=1 -v -timeout=60s` passes again (exit 0; runtime package 0.151s).
+- [x] `go vet ./...` passes (exit 0, no diagnostics).
+- [x] Bare `go vet` exits 1 with `no Go files in D:\\github\\go-m`; this is the known module-root invocation error, not a package vet finding.
+- [ ] No `TestRecordCombine` command, output, or exit status appears. The requested Record.Combine validation was not performed in this log. The repeated List.Buffer run does not replace it.
+- **Code:** no production or test source changes; no source-level failure was demonstrated.
+- **Assistant validation:** remote root/log/diff/docs/workflow inspection only; no assistant-local Go command, gofmt, build, race, coverage, fuzz, or benchmark was run.
+- **Performance:** no benchmark and no performance claim.
+- **Remote HEAD before this documentation checkpoint:** `a04c349002257c2e47d19e43a3bbe140b7104bc8`.
+- **Workflow:** Go workflow run `52596389007` pending; combined statuses empty. Not a pass.
+- **Whole-project estimate:** 43–53% (central 48%, low confidence), unchanged.
+- **Next action:** pull current `main`, run Record.Combine focused test, and capture its exact command, complete output, and exit status in the next `debug.log`.
+
+**Next focused test (planned, not executed by the assistant):**
+
+```bash
+go test ./runtime -run '^TestRecordCombine' -count=1 -v -timeout=60s
+```
+
+**Next static check (planned):**
+
+```bash
+go vet ./...
+```
