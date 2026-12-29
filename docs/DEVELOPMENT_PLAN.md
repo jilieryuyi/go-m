@@ -21174,3 +21174,19 @@ P10-3888 one-shot reporting refinement:
 - **Changes this round:** documentation triage only; no production or test source was changed. No Go command, gofmt, build, test, race, coverage, or benchmark was executed by the assistant. All outcomes above are user-provided log evidence; GitHub Actions ignored.
 - **Current remote main before this documentation update:** log upload commit `0db2aab7c4e331c9a1a9dc36a4ca1d835c49e902`; tested source pull target recorded in the log: `56b04136c11cbc6d7e7034b09bab60391e9882b9`.
 - **Per-response testing requirement:** distinguish planned commands from commands actually executed. After every source/test modification, provide the exact next test command and retain this requirement in repository documentation.
+
+
+## 2026-12-29 — latest debug.log: fence-lock test passes alone; List.Buffer still fails; malformed broad test command
+
+- Read root `debug.log` (2,862 bytes; blob `d374e3bab340b71b11b82784df600d3b3894269c`), uploaded by log-only commit `697b2de8d74387f6f74025515b70c4278b709585`. The log records local `git pull` fast-forward from `0db2aab7c` to docs checkpoint `25a0a32bd`; it does not record post-pull HEAD/status. Preserve the user's debug.log.
+- User-run `go vet ./...`: PASS (exit 0).
+- User-run isolated `TestFileFencedEffectStoreIndependentInstancesDoNotLoseUpdates`: PASS in 1.65s (package 1.993s, exit 0). This does not reproduce the previous full-suite timeout in isolation. The prior timeout is not enough to claim a deterministic lock deadlock; keep it as an order-/load-dependent unresolved observation unless reproduced.
+- User-run isolated `TestListBufferChargesOutputStorage`: FAIL (exit 1), `BytesConsumed() == 0`, expected 24 (first backing allocation only).
+- User-run isolated `TestListBufferBudgetsBackingGrowthAndLogicalSlots`: FAIL (exit 1) only in `multiple backing growth steps`: returned capacity 3, expected 4. The other four subtests pass.
+- The final broad-test entry in the log is exactly `go test -timeout=60s` (no package pattern). It fails at module root with `no Go files in D:\\github\\go-m`; this is a malformed/incomplete test command and provides no package test evidence. Correct package-wide form is `go test ./... -timeout=60s`, but run only after focused diagnostics due the previous long full-suite runtime.
+- Source review confirmed `listBufferValue` invokes `growBudgetedValueSlice`, charges a logical slot, then appends. The helper definition and exact evaluator budget rollback boundary have not yet been verified. Do not infer that 0 consumed bytes proves the allocation was not charged: the test exercises evaluation via `EvaluateWithContext`, so inspect whether a failed top-level evaluation rolls back reservations before changing the expectation or accounting. Separately, Go append capacity is an implementation behavior; verify the helper's explicit growth strategy before asserting 4 or changing the implementation.
+- No source/test change this round. Assistant inspected remote GitHub source and log only; did not run Go commands, gofmt, build, race, coverage, or benchmarks. All test outcomes are user-run log evidence; CI ignored.
+- **Next planned tests:** rerun the two isolated List.Buffer commands below after adding sufficient diagnostics or inspecting the complete helper/evaluator transaction path. Then run `go test ./... -timeout=300s` only after the focused issue is understood. The file-store isolation command has already passed this round; do not repeat it unless the full-suite stall recurs.
+- `go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=30s`
+- `go test ./runtime -run '^TestListBufferBudgetsBackingGrowthAndLogicalSlots$' -count=1 -v -timeout=30s`
+- **Per-response testing requirement:** distinguish planned commands from commands actually executed. After every source/test modification, provide the exact next test command and retain this requirement in repository documentation.
