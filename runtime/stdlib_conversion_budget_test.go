@@ -4,6 +4,7 @@ import (
     "errors"
     "strings"
     "testing"
+    "unsafe"
 
     "github.com/jilieryuyi/go-m/parser"
 )
@@ -26,7 +27,8 @@ func TestListBufferChargesOutputStorage(t *testing.T) {
     if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
     if err := environment.Define("input", ListValue(NumberFromInt64(1), NumberFromInt64(2))); err != nil { t.Fatal(err) }
 
-    ctx := NewEvaluationContextWithLimits(nil, 10, 48)
+    valueSize := int64(unsafe.Sizeof(Value{}))
+	ctx := NewEvaluationContextWithLimits(nil, 10, valueSize)
     var byteCharges []evaluationContextByteBudgetObservation
     restoreObserver := setEvaluationContextByteBudgetObserver(func(observation evaluationContextByteBudgetObservation) {
         if observation.context == ctx {
@@ -37,8 +39,8 @@ func TestListBufferChargesOutputStorage(t *testing.T) {
 
     _, err := NewEvaluator().EvaluateWithContext(program.Expression, environment, ctx)
     if !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("error = %v, want byte budget error", err) }
-    if got := ctx.BytesConsumed(); got != 24 {
-        t.Fatalf("bytes consumed = %d, want 24 (first backing allocation only); error=%v; successful byte charges=%+v", got, err, byteCharges)
+    if got := ctx.BytesConsumed(); got != valueSize {
+        t.Fatalf("bytes consumed = %d, want %d (first backing allocation only); error=%v; successful byte charges=%+v", got, valueSize, err, byteCharges)
     }
 }
 
