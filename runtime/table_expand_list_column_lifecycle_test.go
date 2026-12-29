@@ -328,15 +328,16 @@ func TestExpandListColumnRetainsOutputWhenWorkingSetRefundFails(t *testing.T) {
 	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
 	fieldCalls := 0
 	row := lazyRecordValue([]LazyRecordField{
-		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
-			return NumberFromInt64(1), nil
-		})},
-		{Name: "items", Thunk: NewThunk(func(eval *EvaluationContext) (Value, error) {
-			fieldCalls++
-			// 48 fixed + two source fields + two output fields.
+		{Name: "id", Thunk: NewThunk(func(eval *EvaluationContext) (Value, error) {
+			// Run while withValue materializes the output row, after the
+			// 48-byte fixed and 96-byte schema working-set reservation exists.
 			if !eval.releaseBytes(144) {
 				return Value{}, errors.New("could not inject ExpandListColumn refund failure")
 			}
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "items", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			fieldCalls++
 			return ListValue(TextValue("first"), TextValue("second")), nil
 		})},
 	})
@@ -412,14 +413,16 @@ func TestExpandListWorkingSetCleanupRetriesThroughNestedValidatingIterators(t *t
 	ctx := NewEvaluationContextWithLimits(nil, 10, 4096)
 	fieldCalls := 0
 	row := lazyRecordValue([]LazyRecordField{
-		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
-			return NumberFromInt64(1), nil
-		})},
-		{Name: "items", Thunk: NewThunk(func(eval *EvaluationContext) (Value, error) {
-			fieldCalls++
-			if fieldCalls == 1 && !eval.releaseBytes(144) {
+		{Name: "id", Thunk: NewThunk(func(eval *EvaluationContext) (Value, error) {
+			// Inject the mismatch only after ExpandListColumn has reserved its
+			// output-row working set and validating wrappers have entered Next.
+			if fieldCalls == 0 && !eval.releaseBytes(144) {
 				return Value{}, errors.New("could not inject nested validating refund failure")
 			}
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "items", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			fieldCalls++
 			return ListValue(TextValue("first"), TextValue("second")), nil
 		})},
 	})
