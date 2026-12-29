@@ -2486,3 +2486,16 @@ Project estimate: 43–53% (central 48%, low confidence).
   go test ./runtime -run '^(TestDynamicListIteratorRetriesCachedItemAfterBudgetFailure|TestListBufferResumesAfterOutputBudgetFailure)$' -count=1 -v -timeout=30s
   ```
 - Whole-project estimate remains 43–53% (central 48%, low confidence). No milestone accepted.
+
+
+## 2026-12-30 — latest root debug.log review
+
+- Latest remote `main` log-upload commit: `4cdd8865296761fd800d0720456a9b3a2b9ebfdc`; its parent/tested source HEAD is `bd7799797bc7ee08d0d68504c0e47977e35b6596`. Upload changes only root `debug.log` (47,917 bytes; blob `e3ec04b3b6d5a60633e3abdc0bd63faf6b0cf98f`). Exactly one root `debug*.log` exists. Preserve it. `git checkout .` reporting zero paths updated does not establish a clean worktree; no local checkout is available to inspect.
+- User paired focused command: `TestDynamicListIteratorRetriesCachedItemAfterBudgetFailure` PASS; `TestListBufferResumesAfterOutputBudgetFailure` FAIL (source generated 1 item, expected 2 including pending item). The earlier isolated Buffer-only command fails identically. Generic iterator retry is therefore a useful passing control, while Buffer's byte-budget retry remains broken; exact failing boundary/root cause is not proven.
+- User `go test ./... -timeout=300s`: FAIL after 300.570s with 123 top-level failure records in multiple List/TransformMany, Record/Table budget and conversion, iterator lifecycle, Distinct/Expand/Group/Join, embedded-document typing and file-store concurrency clusters. The active timeout was `TestFileJoinAdaptiveDecisionRepositoryConcurrentAppendCompactAndSnapshot`; compaction's filesystem replace/stat path was active while Append and Snapshot goroutines waited for the same repository mutex. Treat this as a distinct file-store concurrency investigation, not a common explanation for all assertion failures.
+- User `go vet ./...`: PASS. User `go test -race -timeout=60s`: setup FAIL because module root has no Go files and command omitted `./...`; this is not a race result. No gofmt command appears. Assistant did not run Go validation; CI ignored. No production/test source changes this batch.
+- Next planned test (not executed):
+  ```bash
+  go test ./runtime -run '^(TestDynamicListIteratorRetriesCachedItemAfterBudgetFailure|TestListBufferResumesAfterOutputBudgetFailure|TestListBufferChargesOutputStorage|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=30s
+  ```
+- Whole-project estimate remains 43–53% (central 48%, low confidence), unchanged; no milestone accepted.
