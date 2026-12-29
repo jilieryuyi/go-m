@@ -21805,3 +21805,32 @@ P10-3888 one-shot reporting refinement:
   go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s
   ```
 - Keep user-log results, assistant-run checks and planned commands distinct; after any source/test edit provide the exact next focused command.
+
+
+## 2026-12-29 — latest root debug.log review: Runtime regressions remain broad; concurrency goroutines and optimizer seed require isolation
+
+- Inspected remote `main` at `768957da3bb6c2ba373a08477b80b5411c1955af` (commit message: `debug test`; parent: `4ff23654ad078142805fba74fd4a1a0cd59694e1`). The root contains exactly one matching diagnostic, `debug.log` (44,838 bytes; blob `4449c22b74c0fffff16b9ff8d0341429996e0062`). The log-only upload commit is newer than the tested source/documentation commit; the user's `git pull` transcript shows a fast-forward from `7686ab647` to `4ff23654a` before the test run. Preserve `debug.log`.
+- User-run `go vet ./...`: **PASS**, exit 0.
+- User-run `go test ./... -timeout=300s`: **FAIL**, exit 1. The AST, automation, lexer, parser, semantic, and Unicode generator packages passed or were cached; Runtime emitted 123 top-level failure records plus 38 nested subtest failure records and reached the 300-second Go test timeout (300.643s). The failures span independent List/byte-budget/retry semantics, Record/Table conversion and schema behavior, Distinct/Expand/Group iterator cleanup and reservation ownership, Join metadata, and file-lock ownership. Do not treat these as one shared root cause.
+- At the aggregate timeout the active test was `TestJoinOrderFrontierCapacityRandomGraphRegret/seed_02`, with a stack in `joinOrderSignatureWorkspace.signature` sorting signature keys. The subtest had only 3 seconds of displayed elapsed time when the global five-minute alarm fired; this is **not** evidence that it alone consumed the full five minutes. Isolate the subtest before optimizing or changing the oracle/test.
+- Three lazy concurrency test goroutines remained blocked on channel receives for about four minutes in the timeout dump: `TestLazyRecordConcurrentFieldAccessSharesEvaluation`, `TestLazyListConcurrentItemAccessSharesEvaluation`, and `TestNestedRecordListConcurrentAccessSharesSingleEvaluation`. This is a strong isolation lead, not yet a proven shared deadlock or root cause. Run these focused tests together first and capture complete output.
+- Other concrete failures to keep separate: `TestListBufferChargesOutputStorage` (0 vs 24 retained bytes), `TestListBufferResumesAfterOutputBudgetFailure` (one generated item vs two including pending output), `TestListBufferHonorsAllocationBudget` (0 vs 216 bytes), `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` (source Close observed twice during failed Next), and `TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard` (old owner removed replacement lock). The parser failure in `TestStandardLibraryDistinctCompositeEquationCriteriaIgnoresOtherColumns` and the wrong-type Table.ToList fixtures are separate correctness/test issues and should not be conflated with resource accounting.
+- The log contains no valid `-race` run and no isolated follow-up after the failing full-suite run. The successful `go vet ./...` and failed aggregate test are user-run evidence. This assistant has no local checkout in this session and did not execute Go, gofmt, build, test, race, vet, coverage, or benchmarks. GitHub Actions results are ignored.
+- No production or test source change is justified from this aggregate log alone. This checkpoint updates diagnostics and the next focused sequence only; do not claim a local worktree state or exact local tested HEAD beyond what the log records.
+- **Next focused command (planned, not executed):**
+  ```bash
+  go test ./runtime -run '^(TestLazyRecordConcurrentFieldAccessSharesEvaluation|TestLazyListConcurrentItemAccessSharesEvaluation|TestNestedRecordListConcurrentAccessSharesSingleEvaluation)$' -count=1 -v -timeout=90s
+  ```
+- **Then isolate the optimizer subtest (planned, not executed):**
+  ```bash
+  go test ./runtime -run '^TestJoinOrderFrontierCapacityRandomGraphRegret$/^seed_02$' -count=1 -v -timeout=120s
+  ```
+- **Then isolate the repeated List.Buffer regressions (planned, not executed):**
+  ```bash
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferResumesAfterOutputBudgetFailure|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s
+  ```
+- **Then isolate the Group→Filter→Project→Distinct close handoff (planned, not executed):**
+  ```bash
+  go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=30s
+  ```
+- Keep focused-first mandatory. Distinguish user-log results, assistant-executed checks, and planned commands in every report; after every source/test edit, provide the exact next test command.
