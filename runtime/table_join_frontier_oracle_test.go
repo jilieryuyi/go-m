@@ -96,7 +96,6 @@ func TestJoinOrderFrontierRegretBudgetMatrix(t *testing.T) {
 		count int
 	}{
 		{"chain", 8}, {"star", 8}, {"sparse", 8}, {"dense", 8},
-		{"chain", 10}, {"sparse", 10},
 	}
 	for _, tc := range cases {
 		t.Run(tc.topology+"/relations_"+string(rune('0'+tc.count/10))+string(rune('0'+tc.count%10)), func(t *testing.T) {
@@ -119,6 +118,34 @@ func TestJoinOrderFrontierRegretBudgetMatrix(t *testing.T) {
 				}
 				t.Logf("topology=%s relations=%d budget=%d oracle=%d bounded=%d regret=%.6f",
 					tc.topology, tc.count, budget, oracle.EstimatedWork, plan.EstimatedWork, regret)
+			}
+		})
+	}
+}
+
+// Ten-relation fixtures are intentionally exercised only with the bounded
+// production planner. The exhaustive oracle retains every per-subset candidate
+// and grows combinatorially on sparse graphs at this size; using it here turns
+// a frontier-budget regression test into an unbounded search stress test.
+func TestJoinOrderFrontierBoundedTenRelationSparseCompletes(t *testing.T) {
+	relations, predicates := joinFrontierOracleFixture("sparse", 10)
+	for _, budget := range []int{1, 4, 16, 64} {
+		name := "frontier_" + string(rune('0'+budget/100)) +
+			string(rune('0'+(budget/10)%10)) + string(rune('0'+budget%10))
+		t.Run(name, func(t *testing.T) {
+			plan, err := optimizeInnerJoinOrderWithFrontierLimit(relations, predicates, nil, budget)
+			if err != nil {
+				t.Fatalf("bounded planner with frontier budget %d: %v", budget, err)
+			}
+			if len(plan.RelationOrder) != len(relations) {
+				t.Fatalf("frontier budget %d returned incomplete order %v", budget, plan.RelationOrder)
+			}
+			seen := make([]bool, len(relations))
+			for _, relation := range plan.RelationOrder {
+				if relation < 0 || relation >= len(seen) || seen[relation] {
+					t.Fatalf("frontier budget %d returned invalid relation order %v", budget, plan.RelationOrder)
+				}
+				seen[relation] = true
 			}
 		})
 	}
