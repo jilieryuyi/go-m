@@ -2258,3 +2258,18 @@ Remote `main`: `2ccccdbde3b9628e3e1cbd6a68a8a8456337a8fb`. Root contains one dia
 Static source review: `validatingTableIterator` has no iterator-local mutex guarding its mutable cache/reservation/lifecycle state. A simple public-method mutex risks deadlock because terminal `next` paths can invoke `Close` internally; synchronization needs an explicit internal close path and a lock-order/reentrancy audit. No production/test source was changed. Shallow clone failed because this environment cannot resolve `github.com`; assistant ran no Go commands. Preserve the uploaded log. The lock metadata rewrite defect remains unresolved.
 
 Planned focused validation (not executed): first `go test ./runtime -run '^TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers$' -count=1 -race -v -timeout=45s` after the synchronization change; if it passes, repeat that one test without `-race`, then separately run `go test ./runtime -run '^TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard$' -count=1 -v -timeout=45s`. No default module-wide test. Whole-project estimate unchanged at 43–53% (central 48%, low confidence); current concurrency workstream is diagnosis complete, implementation and validation pending.
+
+
+## 2026-12-29 — latest debug.log reviewed: delayed-buffer race remains
+
+Remote `main`: `7aefadb0a93eae2f7d3f622774a32e5abe39b48b`; latest commit changes only the uploaded root diagnostic. The only `debug*.log` is `debug.log`, 55,637 bytes, blob `f49f272804c7b1026d687e6f7cc19fd88ab3db52`.
+
+User-log results: `go vet ./...` PASS; focused delayed-buffer test without race detector PASS (1.329s); same focused test with `-race` FAILS again with two explicit data races between `releaseTransientCaches` reads and concurrent Close/child-close writes; lock metadata in-place rewrite ownership test FAILS. Full race suite reports a HostRegistry draining-state assertion and times out after 60s in WAL manifest lock release on Windows. Ordinary full suite has 124 top-level failing Runtime tests and times out after 300s in the exhaustive Join-order oracle. These broad failures cover multiple independent workstreams and are not evidence that the isolated race is fixed.
+
+No source changes and no assistant-executed Go validation. Clone remains unavailable due to DNS failure for `github.com`. Static design constraint unchanged: public Next/Close locking alone can self-deadlock when terminal Next internally invokes Close; an internal close implementation and lock-order audit are required. Lock metadata ownership bug remains open. Preserve the log.
+
+Planned (not executed) first test after source repair:
+```bash
+go test ./runtime -run '^TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers$' -count=1 -race -v -timeout=45s
+```
+Then repeat the single test without `-race` and separately run the lock ownership regression. No default full-suite test. Overall estimate unchanged at 43–53% (central 48%, low confidence).
