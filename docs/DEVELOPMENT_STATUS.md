@@ -2473,3 +2473,16 @@ Project estimate: 43–53% (central 48%, low confidence).
   go test ./runtime -run '^TestListBufferResumesAfterOutputBudgetFailure$' -count=1 -v -timeout=30s
   ```
 - Whole-project estimate: 43–53% (central 48%, low confidence), unchanged. Workstream remains diagnostic; no milestone accepted.
+
+
+## 2026-12-30 — isolated List.Buffer retry result
+
+- Latest user log upload: `a656ed2f418698de0efcc679e1ab2691a7877ddc`; tested source HEAD is parent `40e780dcef90545ff98440698a280c75eda20031`. Upload changed only root `debug.log` (45,914 bytes; blob `a6f956f67c1172bbef43e9374a765ab0d1d7f272`). Preserve it; one root debug log exists. Local worktree cleanliness is unknown.
+- Focused Buffer/Range command failed (0.573s): output bytes 0 vs 24; allocation bytes 0 vs 216; generator produced 1 instead of 2 before retry; Range insert/remove/replace missed expected byte-budget errors; Split subtest passed. Isolated Buffer retry command also failed (0.203s): generator calls 1 vs 2. Exact root cause not proven.
+- Full user suite failed at 300.475s in `TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine` during file read in `FileJoinAdaptiveDecisionRepository.loadLocked`; 128 top-level / 41 nested failure records across several clusters. `go vet ./...` passed. `go test -race -timeout=60s` failed at setup with `no Go files in D:\\github\\go-m` because it omitted `./...`; this is not a race result. No gofmt run shown. No assistant-run Go validation; CI ignored.
+- Static inspection traced Buffer through commit-callback/no-cache-charge iterator to generator cache mode `(chargeCache=false, commitCallbackResult=true)`; cache growth is unbudgeted in this path and row charge happens after retrieval. This does not explain why the second callback is skipped; instrument the exact boundary before a production edit.
+- Next planned focused command (not executed):
+  ```bash
+  go test ./runtime -run '^(TestDynamicListIteratorRetriesCachedItemAfterBudgetFailure|TestListBufferResumesAfterOutputBudgetFailure)$' -count=1 -v -timeout=30s
+  ```
+- Whole-project estimate remains 43–53% (central 48%, low confidence). No milestone accepted.
