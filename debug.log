@@ -6,11 +6,12 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   f164ba59d..9b3ea7a93  main       -> origin/main
-Updating f164ba59d..9b3ea7a93
+   81f4c34d5..ca8440a59  main       -> origin/main
+Updating 81f4c34d5..ca8440a59
 Fast-forward
- docs/DEVELOPMENT_PLAN.md | 13 +++++++++++++
- 1 file changed, 13 insertions(+)
+ docs/DEVELOPMENT_PLAN.md            | 13 +++++++++++++
+ runtime/table_expand_list_column.go | 12 ++++++++++--
+ 2 files changed, 23 insertions(+), 2 deletions(-)
 
 ===== exit 0 =====
 
@@ -29,7 +30,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestListBufferChargesOutputStorage (0.00s)
     stdlib_conversion_budget_test.go:32: bytes consumed = 0, want 24 (first backing allocation only)
 --- FAIL: TestListRangeAndSplitChargeOutputStorage (0.02s)
-    --- FAIL: TestListRangeAndSplitChargeOutputStorage/insert (0.01s)
+    --- FAIL: TestListRangeAndSplitChargeOutputStorage/insert (0.00s)
         stdlib_conversion_budget_test.go:85: error = <nil>, want byte budget error
     --- FAIL: TestListRangeAndSplitChargeOutputStorage/remove (0.00s)
         stdlib_conversion_budget_test.go:85: error = <nil>, want byte budget error
@@ -156,11 +157,11 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
     stdlib_table_nested_join_metadata_test.go:527: right payload lineage = []runtime.ColumnLineage{runtime.ColumnLineage{OutputName:"rightPayload", SourceName:"matches", SourceOperation:"ExpandTableColumn", SourceInputIndex:0, SourcePath:[]string{"payload"}, SourceColumns:[]string(nil), Sources:[]runtime.ColumnLineageSource(nil), References:[]runtime.ColumnDependencyReference(nil)}, runtime.ColumnLineage{OutputName:"matches", SourceName:"matches", SourceOperation:"NestedJoin", SourceInputIndex:1, SourcePath:[]string(nil), SourceColumns:[]string{"other", "payload"}, Sources:[]runtime.ColumnLineageSource{runtime.ColumnLineageSource{InputIndex:1, ColumnName:"other", Operation:"NestedJoin", Path:[]string{"other"}}, runtime.ColumnLineageSource{InputIndex:1, ColumnName:"payload", Operation:"NestedJoin", Path:[]string{"payload"}}}, References:[]runtime.ColumnDependencyReference(nil)}}
 --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries (0.00s)
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/empty_left (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x2158fd07e30), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0xe2acafc55e0), Optional:false}}; want required nullable number id and text key
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/empty_right (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x2158f4b4af0), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0xe2acafc59d0), Optional:false}}; want required nullable number id and text key
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/both_empty (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x2158f4b5260), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0xe2acafc5e30), Optional:false}}; want required nullable number id and text key
 --- FAIL: TestTablePivotReleasesTemporaryWorkingSetAfterTransientFailureAndRetry (0.00s)
     stdlib_table_pivot_test.go:313: bytes after transient failure=384, want 0
 --- FAIL: TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging (0.00s)
@@ -280,8 +281,6 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
             table iterator cleanup-state query panicked: cleanup probe panic, want successful cleanup
 --- FAIL: TestExpandListGroupDistinctRetainsOwnershipAcrossRepeatedLeafFailures (0.00s)
     table_expand_group_distinct_cleanup_chain_test.go:650: Close attempt 2=<nil>, want retryable leaf failure
---- FAIL: TestExpandListColumnCloseRetriesCursorAfterSourceOwnerRefund (0.00s)
-    table_expand_list_column_lifecycle_test.go:653: first Close() = <nil>, want source owner refund failure
 --- FAIL: TestExpandListColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure (0.00s)
     table_expand_list_column_test.go:164: bytes after first emitted row=240, want 0 temporary bytes
 --- FAIL: TestExpandListColumnAccountsForDynamicOuterFieldWidth (0.00s)
@@ -314,8 +313,6 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
     table_expand_table_column_lifecycle_followup_test.go:681: resumed output field=("resumed-value", found=true, err=<nil>), want resumed-value
 --- FAIL: TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError (0.00s)
     table_expand_table_column_nested_eof_cleanup_test.go:60: first Next error=nested iterator close: nested EOF cleanup failure, want both child cleanup causes
---- FAIL: TestExpandTableColumnCloseRetriesNestedExpandListOwnerRefund (0.00s)
-    table_expand_table_column_nested_eof_cleanup_test.go:119: first parent Close() = <nil>, want nested source owner refund failure
 --- FAIL: TestExpandWrappersKeepNestedNextCleanupFailureRetryable (0.00s)
     --- FAIL: TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-list-over-expand-table (0.00s)
         table_expand_table_column_nested_eof_cleanup_test.go:230: first Next() = (ok=false, err=<nil>), want nested cleanup error
@@ -335,7 +332,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestLocalGroupCandidateKeyRefundFailureRetriesBeforeSourceAdvance (0.00s)
     table_group_candidate_key_refund_retry_test.go:62: failed candidate-key refund lost its reservation or retry checkpoint
 --- FAIL: TestLocalGroupCandidateKeyCloseRetriesAfterRefundFailure (0.00s)
-    table_group_candidate_key_refund_retry_test.go:132: failed key refund changed lifecycle: source Next/Close=0/1 token=0x2158f6267c0 key bytes=0
+    table_group_candidate_key_refund_retry_test.go:132: failed key refund changed lifecycle: source Next/Close=0/1 token=0xe2acaf134c0 key bytes=0
 --- FAIL: TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure (0.00s)
     table_group_filter_project_distinct_explicit_close_error_test.go:642: P10-2327 first Next: err=P10-2327 pipeline source read failure
         P10-2327 pipeline cleanup remains pending source Next=1 Close=2 root=*runtime.validatingTableIterator
@@ -359,45 +356,74 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
         table_iterator_test.go:1173: Close retry=terminal operation failure, want nil because fused Distinct Close reports cleanup only
     --- FAIL: TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies/filter-then-project-distinct (0.00s)
         table_iterator_test.go:1173: Close retry=terminal operation failure, want nil because fused Distinct Close reports cleanup only
---- FAIL: TestFusedDistinctCompositeKeyRetriesAfterBudgetFailure (0.00s)
-    --- FAIL: TestFusedDistinctCompositeKeyRetriesAfterBudgetFailure/project-filter-distinct (0.00s)
-        table_pipeline_fusion_cleanup_test.go:463: first Next = (ok=true, err=<nil>), want Distinct fallback budget failure
-    --- FAIL: TestFusedDistinctCompositeKeyRetriesAfterBudgetFailure/filter-project-distinct (0.00s)
-        table_pipeline_fusion_cleanup_test.go:463: first Next = (ok=true, err=<nil>), want Distinct fallback budget failure
---- FAIL: TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets (0.00s)
-    --- FAIL: TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets/project-filter-distinct/hashable (0.00s)
-        table_pipeline_fusion_cleanup_test.go:1064: second Next = (ok=true, err=<nil>), want Distinct reservation failure
-    --- FAIL: TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets/filter-project-distinct/hashable (0.00s)
-        table_pipeline_fusion_cleanup_test.go:1064: second Next = (ok=true, err=<nil>), want Distinct reservation failure
---- FAIL: TestFusedDistinctBudgetTransferFailureAndCleanupMatrix (0.00s)
-    --- FAIL: TestFusedDistinctBudgetTransferFailureAndCleanupMatrix/project-filter-distinct (0.00s)
-        table_pipeline_fusion_distinct_budget_matrix_test.go:77: first context callback tuple charge=0, want retained predicate tuple
-    --- FAIL: TestFusedDistinctBudgetTransferFailureAndCleanupMatrix/filter-project-distinct (0.00s)
-        table_pipeline_fusion_distinct_budget_matrix_test.go:77: first context callback tuple charge=0, want retained predicate tuple
---- FAIL: TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare (0.00s)
-    --- FAIL: TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare/project-filter-distinct (0.00s)
-        table_pipeline_fusion_distinct_fallback_growth_retry_test.go:99: budget before third row=2496, want retained index plus first two rows' callback tuples=3264 (index=1728 callback=1536 limit=6399 finalCallbacks=3456 growth=1216)
-    --- FAIL: TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare/filter-project-distinct (0.00s)
-        table_pipeline_fusion_distinct_fallback_growth_retry_test.go:99: budget before third row=2496, want retained index plus first two rows' callback tuples=3264 (index=1728 callback=1536 limit=6399 finalCallbacks=3456 growth=1216)
---- FAIL: TestFusedPipelinesRetryCompositeDistinctFallbackBudget (0.00s)
-    --- FAIL: TestFusedPipelinesRetryCompositeDistinctFallbackBudget/project-filter-distinct (0.00s)
-        table_pipeline_fusion_fallback_retry_test.go:72: first Next: ok=true err=<nil>, consumed=896 limit=1279 fallback=832, want fallback budget failure
-    --- FAIL: TestFusedPipelinesRetryCompositeDistinctFallbackBudget/filter-project-distinct (0.00s)
-        table_pipeline_fusion_fallback_retry_test.go:72: first Next: ok=true err=<nil>, consumed=896 limit=1279 fallback=832, want fallback budget failure
---- FAIL: TestFusedDistinctClosePreservesIndependentOperationAndChildCauses (0.00s)
-    --- FAIL: TestFusedDistinctClosePreservesIndependentOperationAndChildCauses/project-filter-distinct (0.00s)
-        table_pipeline_fusion_test.go:449: retry Close=P10-1989 fused operation failure, want nil after retryable child cleanup succeeds; operation error was already returned by fail
-    --- FAIL: TestFusedDistinctClosePreservesIndependentOperationAndChildCauses/filter-project-distinct (0.00s)
-        table_pipeline_fusion_test.go:449: retry Close=P10-1989 fused operation failure, want nil after retryable child cleanup succeeds; operation error was already returned by fail
---- FAIL: TestFusedDistinctFailurePreservesRetryableChildCleanupError (0.00s)
-    --- FAIL: TestFusedDistinctFailurePreservesRetryableChildCleanupError/project-filter-distinct (0.00s)
-        table_pipeline_fusion_test.go:519: successful retry Close=P10-2015 fused operation failure, want nil after child cleanup succeeds; operation error was already returned by fail
-    --- FAIL: TestFusedDistinctFailurePreservesRetryableChildCleanupError/filter-project-distinct (0.00s)
-        table_pipeline_fusion_test.go:519: successful retry Close=P10-2015 fused operation failure, want nil after child cleanup succeeds; operation error was already returned by fail
---- FAIL: TestTableToListBudgetsSchemaSnapshotBeforeOpeningIterator (0.00s)
-    table_to_list_schema_snapshot_budget_test.go:23: Table.ToList error = <nil>, want byte limit
-FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	291.724s
+panic: test timed out after 5m0s
+	running tests:
+		TestOptimizeInnerJoinOrderIsInvariantToPredicateInputOrder (12s)
+
+goroutine 18370 [running]:
+testing.(*M).startAlarm.func1()
+	C:/Program Files/Go/src/testing/testing.go:2802 +0x354
+created by time.goFunc
+	C:/Program Files/Go/src/time/sleep.go:215 +0x2d
+
+goroutine 1 [chan receive]:
+testing.(*T).Run(0xe2aca93e000, {0x7ff6460df653?, 0x32?}, 0x7ff6461b69b8)
+	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
+testing.runTests.func1(0xe2aca93e000)
+	C:/Program Files/Go/src/testing/testing.go:2585 +0x3e
+testing.tRunner(0xe2aca93e000, 0xe2aca8efc58)
+	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
+testing.runTests({0x7ff645fc19a3, 0x1a}, {0x7ff645ff0a00, 0x22}, 0xe2aca936000, {0x7ff647151600, 0x1a61, 0x1a61}, {0xc2c4f2173a9fae04, 0x45dae482c9, ...})
+	C:/Program Files/Go/src/testing/testing.go:2583 +0x4f0
+testing.(*M).Run(0xe2aca92e000)
+	C:/Program Files/Go/src/testing/testing.go:2443 +0x6ac
+main.main()
+	_testmain.go:14264 +0x9b
+
+goroutine 3803 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation.func5(0xe2aca9b23c0?)
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:53 +0x25
+created by github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation in goroutine 3795
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:52 +0x3ba
+
+goroutine 18354 [runnable]:
+github.com/jilieryuyi/go-m/runtime.writeJoinOrderSignatureUint(0xe2acab13c48?, 0x4?)
+	D:/github/go-m/runtime/table_join_plan.go:1028 +0x1ae
+github.com/jilieryuyi/go-m/runtime.(*joinOrderSignatureWorkspace).signature(0xe2acab15ee8, {0xd3b2ae, 0x9d179f4f, 0x1, 0xf, 0x492, {0xe2acaeea418, 0x8}, 0x0, 0x1, ...})
+	D:/github/go-m/runtime/table_join_plan.go:1126 +0xeaa
+github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierPolicyAndBudget({_, _, _}, {_, _, _}, _, _, _, 0x0, ...)
+	D:/github/go-m/runtime/table_join_plan.go:5195 +0x6df1
+github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierPolicy(...)
+	D:/github/go-m/runtime/table_join_plan.go:4297
+github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithStageFrontierLimits({_, _, _}, {_, _, _}, _, _, _, 0x0)
+	D:/github/go-m/runtime/table_join_plan.go:4270 +0xa8
+github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierDiagnostics(...)
+	D:/github/go-m/runtime/table_join_plan.go:4255
+github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierLimit({_, _, _}, {_, _, _}, _, _)
+	D:/github/go-m/runtime/table_join_plan.go:4245 +0x99
+github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrder(...)
+	D:/github/go-m/runtime/table_join_plan.go:4015
+github.com/jilieryuyi/go-m/runtime.OptimizeInnerJoinOrder({_, _, _}, {_, _, _})
+	D:/github/go-m/runtime/table_join_plan.go:3982 +0x94
+github.com/jilieryuyi/go-m/runtime.TestOptimizeInnerJoinOrderIsInvariantToPredicateInputOrder(0xe2acaadb400)
+	D:/github/go-m/runtime/table_join_order_predicate_permutation_test.go:22 +0x325
+testing.tRunner(0xe2acaadb400, 0x7ff6461b69b8)
+	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
+created by testing.(*T).Run in goroutine 1
+	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
+
+goroutine 3863 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation.func5(0x0?)
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:159 +0x25
+created by github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation in goroutine 3661
+	D:/github/go-m/runtime/lazy_record_concurrency_test.go:158 +0x3de
+
+goroutine 3759 [chan receive, 4 minutes]:
+github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation.func4(0x0?)
+	D:/github/go-m/runtime/lazy_container_graph_test.go:58 +0x25
+created by github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation in goroutine 3069
+	D:/github/go-m/runtime/lazy_container_graph_test.go:57 +0x468
+FAIL	github.com/jilieryuyi/go-m/runtime	303.352s
 ok  	github.com/jilieryuyi/go-m/semantic	(cached)
 ?   	github.com/jilieryuyi/go-m/token	[no test files]
 ok  	github.com/jilieryuyi/go-m/tools/genunicode	(cached)
@@ -409,15 +435,12 @@ FAIL
 === RUN   TestExpandListColumnCloseRetriesWorkingSetRefund
 --- PASS: TestExpandListColumnCloseRetriesWorkingSetRefund (0.00s)
 === RUN   TestExpandListColumnCloseRetriesCursorAfterSourceOwnerRefund
-    table_expand_list_column_lifecycle_test.go:653: first Close() = <nil>, want source owner refund failure
---- FAIL: TestExpandListColumnCloseRetriesCursorAfterSourceOwnerRefund (0.00s)
+--- PASS: TestExpandListColumnCloseRetriesCursorAfterSourceOwnerRefund (0.00s)
 === RUN   TestExpandListColumnCloseRetriesOwnedSourceRowReleaseOnLaterCall
 --- PASS: TestExpandListColumnCloseRetriesOwnedSourceRowReleaseOnLaterCall (0.00s)
 === RUN   TestExpandTableColumnCloseRetriesNestedExpandListOwnerRefund
-    table_expand_table_column_nested_eof_cleanup_test.go:119: first parent Close() = <nil>, want nested source owner refund failure
---- FAIL: TestExpandTableColumnCloseRetriesNestedExpandListOwnerRefund (0.00s)
-FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.376s
-FAIL
+--- PASS: TestExpandTableColumnCloseRetriesNestedExpandListOwnerRefund (0.00s)
+PASS
+ok  	github.com/jilieryuyi/go-m/runtime	0.299s
 
-===== exit 1 =====
+===== exit 0 =====
