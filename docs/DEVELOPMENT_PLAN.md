@@ -20651,3 +20651,19 @@ P10-3888 one-shot reporting refinement:
 - **Next action:** instrument retained-byte reservation admission and lifecycle events in the focused test, then use the exact token/callsite to fix the owner boundary rather than adding a guessed token.
 - **Next test command:** `go test ./runtime -run '^TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs$' -count=1 -v -timeout=120s`
 - **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
+
+
+#### Continuation session — retained reservation lifecycle trace (2026-12-29)
+
+- [x] Read the latest root-level `debug.log` (blob `8e3df6cec6e347e1bfc803f3e109994c1465434c`) and verified there are no other root `debug*.log` files. The log commit is `4d2fb008890efd1e63f509f176c26d704c066b1b`; its source pull advanced from `5c22f5e97` to `f0333f5e3`.
+- [x] The latest user run reports `go vet ./...` exit 0. The focused `TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs` still fails: the first context retains 384 bytes after the second handoff. Iterator snapshots still enumerate only 654 bytes, all charged to the second context.
+- [x] Inspected the reservation implementation. `retainedByteReservation` already has a test observer with reserve callsite capture, operation, token pointer, context, byte count, and before/after balances. The focused test was not using it, so its iterator snapshot could not explain unregistered/detached balances.
+- [x] Added test-only observer wiring to the focused regression. It records reservation lifecycle events during each canceled `Next`, including reserve callsites and transfer/release/detach operations, and logs each attempt's event slice. No production code changed.
+- [ ] Run the focused test and identify the exact event/token responsible for the 384-byte first-context remainder. In particular, compare the sum of reservation admissions/transfers with the owner snapshots and check for a 384-byte token whose owner is not reachable from the iterator visitor.
+- [ ] If the event trace shows an admission not owned by the iterator tree, trace its allocation and publication boundary before changing production code.
+- **Changes:** test-only reservation lifecycle diagnostics in `runtime/table_join_filter_project_distinct_retry_test.go`; no production code changed.
+- **Validation:** user log reports `go vet ./...` passing and the focused test failing. No local Go test, vet, build, gofmt, race, coverage, or benchmark was run by the assistant; container checkout/network remains unavailable. GitHub CI ignored.
+- **Source commits:** `4113fb8065c3dbfc7ac7328ba8a6c43c8710904d` (`test: trace Join Distinct reservation lifecycle`).
+- **Next action:** inspect the new event trace, then make a narrowly-scoped ownership fix only after the 384-byte token and allocation site are identified.
+- **Next test command:** `go test ./runtime -run '^TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs$' -count=1 -v -timeout=120s`
+- **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
