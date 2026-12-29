@@ -2240,3 +2240,12 @@ Only after that passes, run the adjacent replacement and concurrent-writer pair.
 - User full and race suites both timed out after broad Runtime failures; full-suite timeout occurred during Windows temp-directory cleanup in `TestWALRotationRecoveryV1RejectsCanceledContext`, race-suite timeout during cleanup while `TestFileTaskResultStoreConcurrentBeginHasOneOwner` was running. No race-detector report.
 - No source changes and no assistant-executed Go validation. Local clone still unavailable because DNS cannot resolve `github.com`.
 - Next priority: Windows-validated token-aware lock ownership fix; do not ship an untested descriptor/rename design. Focused-first testing remains mandatory.
+
+
+## 2026-12-29 — latest diagnostic review: confirmed delayed-buffer iterator data race
+
+- Latest `main`: `ae169bfb350e34db9e92e4272a7d3008dce5e575`; root `debug.log`: 99,843 bytes (`5c2fcf887d2671c155084d35162a795c605ddd93`).
+- User log: `go vet ./...` PASS; ordinary full suite FAILs and times out in `TestFileJoinOrderAccuracyStoreConcurrentSaveAndLoad`; focused lock metadata rewrite test FAILs; adjacent replacement/concurrent writer pair PASS.
+- Important new finding: race-enabled suite emits two actual `WARNING: DATA RACE` reports in `TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers`, reading `validatingTableIterator.releaseTransientCaches` at lines 4129/4136 against concurrent Close cleanup writes (Close line 4461 / helper line 1906). The race suite later times out in join-order frontier pruning; that is separate from the confirmed race.
+- No source changes or assistant-executed Go validation. Clone still unavailable due to DNS failure for `github.com`.
+- Next: fix Next/Close shared-state synchronization; planned first test (not executed): `go test ./runtime -run '^TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers$' -count=1 -race -v -timeout=45s`. Lock in-place rewrite regression remains unresolved. Focused-first testing is mandatory.
