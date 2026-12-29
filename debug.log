@@ -6,12 +6,12 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   2ccccdbde..abda57234  main       -> origin/main
-Updating 2ccccdbde..abda57234
+   7aefadb0a..4b0e9bce8  main       -> origin/main
+Updating 7aefadb0a..4b0e9bce8
 Fast-forward
- docs/DEVELOPMENT_PLAN.md   | 19 +++++++++++++++++++
- docs/DEVELOPMENT_STATUS.md |  9 +++++++++
- 2 files changed, 28 insertions(+)
+ docs/DEVELOPMENT_PLAN.md   | 22 ++++++++++++++++++++++
+ docs/DEVELOPMENT_STATUS.md | 15 +++++++++++++++
+ 2 files changed, 37 insertions(+)
 
 ===== exit 0 =====
 
@@ -25,181 +25,85 @@ ok  	github.com/jilieryuyi/go-m/automation	(cached)
 ?   	github.com/jilieryuyi/go-m/cmd/go-m-native-host	[no test files]
 ok  	github.com/jilieryuyi/go-m/lexer	(cached)
 ok  	github.com/jilieryuyi/go-m/parser	(cached)
---- FAIL: TestHostRegistryCloseContextCancelsCallsAndClosesAfterDrain (0.02s)
-    host_test.go:858: statuses after completed shutdown = []runtime.HostExecutorStatus{runtime.HostExecutorStatus{Name:"python", Generation:0x1, State:"draining", InFlight:0}}, want empty
 panic: test timed out after 1m0s
 	running tests:
-		TestWALManifestRetentionCASV1RejectsManifestDigestMismatch (0s)
+		TestWALRetentionFinalizeV1RecoversSegmentStrandedInQuarantine (1s)
 
-goroutine 7399 [running]:
+goroutine 7394 [running]:
 testing.(*M).startAlarm.func1()
 	C:/Program Files/Go/src/testing/testing.go:2802 +0x605
 created by time.goFunc
 	C:/Program Files/Go/src/time/sleep.go:215 +0x45
 
 goroutine 1 [chan receive]:
-testing.(*T).Run(0xc0002b6000, {0x142ab7bad, 0x3a}, 0x142b96820)
+testing.(*T).Run(0xc00023e000, {0x142adad1c, 0x3d}, 0x142b96c30)
 	C:/Program Files/Go/src/testing/testing.go:2109 +0xb56
-testing.runTests.func1(0xc0002b6000)
+testing.runTests.func1(0xc00023e000)
 	C:/Program Files/Go/src/testing/testing.go:2585 +0x85
-testing.tRunner(0xc0002b6000, 0xc000207ad0)
+testing.tRunner(0xc00023e000, 0xc000287ad0)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0x1cb
-testing.runTests({0x14299c049, 0x1a}, {0x1429cb100, 0x22}, 0xc0002ae000, {0x14274c660, 0x1a62, 0x1a62}, {0xc2c5089a09cbb82c, 0xdf9aeb095, ...})
+testing.runTests({0x14299c049, 0x1a}, {0x1429cb100, 0x22}, 0xc000236000, {0x14274c660, 0x1a62, 0x1a62}, {0xc2c50957d8a007a4, 0xdf97a388d, ...})
 	C:/Program Files/Go/src/testing/testing.go:2583 +0x9f8
-testing.(*M).Run(0xc0002a6000)
+testing.(*M).Run(0xc00022e000)
 	C:/Program Files/Go/src/testing/testing.go:2443 +0xf4c
 main.main()
 	_testmain.go:14266 +0x165
 
-goroutine 3742 [chan receive]:
-github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation.func4(0xc00017e410)
+goroutine 3384 [chan receive]:
+github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation.func4(0xc00017e0f0)
 	D:/github/go-m/runtime/lazy_container_graph_test.go:58 +0x46
-created by github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation in goroutine 3720
+created by github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation in goroutine 3382
 	D:/github/go-m/runtime/lazy_container_graph_test.go:57 +0x7b2
 
-goroutine 3825 [chan receive]:
-github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation.func5(0xc0002b05f0)
+goroutine 3826 [chan receive]:
+github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation.func5(0xc000238550)
 	D:/github/go-m/runtime/lazy_record_concurrency_test.go:53 +0x46
-created by github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation in goroutine 3617
+created by github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation in goroutine 3798
 	D:/github/go-m/runtime/lazy_record_concurrency_test.go:52 +0x718
 
-goroutine 3844 [chan receive]:
-github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation.func5(0xc0001dc550)
+goroutine 3859 [chan receive]:
+github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation.func5(0xc00029e460)
 	D:/github/go-m/runtime/lazy_record_concurrency_test.go:159 +0x46
-created by github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation in goroutine 3668
+created by github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation in goroutine 3305
 	D:/github/go-m/runtime/lazy_record_concurrency_test.go:158 +0x71a
 
-goroutine 7398 [syscall]:
-syscall.syscalln(0x0?, 0x0?, {0xc00102ecc0?, 0x6b?, 0x6b?})
+goroutine 7383 [syscall]:
+syscall.syscalln(0xc001577990?, 0x0?, {0xc0015779d0?, 0x6800000000?, 0x0?})
 	C:/Program Files/Go/src/runtime/syscall_windows.go:431 +0x4e
-syscall.SyscallN(0x7ffc8cd37470, {0xc00102ecc0, 0x1, 0x1})
+syscall.SyscallN(0x7ffc8cd37260, {0xc0015779d0, 0x3, 0x3})
 	C:/Program Files/Go/src/syscall/dll_windows.go:99 +0x45
-syscall.RemoveDirectory(0xc0010b0620)
-	C:/Program Files/Go/src/syscall/zsyscall_windows.go:1038 +0xcb
-os.Remove({0xc0004dfe30, 0x6b})
-	C:/Program Files/Go/src/os/file_windows.go:234 +0x188
-github.com/jilieryuyi/go-m/runtime.(*FileResourceRecoveryTaskConsumerWALManifestStoreV1).acquireLock.func1.1({0xc0004dfe30, 0x6b})
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_manifest_v1.go:344 +0x6b
-github.com/jilieryuyi/go-m/runtime.releaseWALManifestLockWithOpsV1({0xc0004dfe30, 0x6b}, {0x142bc6fa8, 0xc00088afc0}, 0x142b9b9b8, 0xc00102f088, 0xc00102f078)
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_manifest_v1.go:272 +0x55e
-github.com/jilieryuyi/go-m/runtime.releaseWALManifestLockV1(...)
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_manifest_v1.go:215
-github.com/jilieryuyi/go-m/runtime.(*FileResourceRecoveryTaskConsumerWALManifestStoreV1).acquireLock.func1()
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_manifest_v1.go:348 +0xff
-github.com/jilieryuyi/go-m/runtime.(*FileResourceRecoveryTaskConsumerWALManifestStoreV1).Load.func1()
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_manifest_v1.go:480 +0x4c
-github.com/jilieryuyi/go-m/runtime.(*FileResourceRecoveryTaskConsumerWALManifestStoreV1).Load(0xc00048c780, {0x142bc2068, 0x144213a40})
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_manifest_v1.go:482 +0x285
-github.com/jilieryuyi/go-m/runtime.TestWALManifestRetentionCASV1RejectsManifestDigestMismatch(0xc000f1d800)
-	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_retention_cas_v1_test.go:132 +0x11a5
-testing.tRunner(0xc000f1d800, 0x142b96820)
+syscall.GetFileAttributesEx(0xc0014cd200, 0x0, 0xc001577ca0)
+	C:/Program Files/Go/src/syscall/zsyscall_windows.go:750 +0x14b
+os.stat({0x14296850c, 0x5}, {0xc00147d440, 0x7b}, 0x0)
+	C:/Program Files/Go/src/os/stat_windows.go:37 +0x413
+os.lstatNolog({0xc00147d440, 0x7b})
+	C:/Program Files/Go/src/os/stat_windows.go:141 +0x66
+os.Lstat({0xc00147d440, 0x7b})
+	C:/Program Files/Go/src/os/stat.go:26 +0x45
+github.com/jilieryuyi/go-m/runtime.removeWALRetentionQuarantineDirectoryAtV1({0xc00147d440, 0x7b}, {0x142bc6fa8, 0xc00058b110}, 0x142b9b5f0)
+	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_retention_directory_remove_other_v1.go:19 +0x7e
+github.com/jilieryuyi/go-m/runtime.recoverQuarantinedWALRetentionSegmentWithExpectedInfoV1.func1(...)
+	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1.go:261
+github.com/jilieryuyi/go-m/runtime.recoverQuarantinedWALRetentionSegmentWithExpectedInfoV1({0xc0015bea20, 0x5b}, {{0xc001528788, 0x8}, {0xc001528794, 0xc}, 0x1, 0x1, 0x1, 0x2c, ...}, ...)
+	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1.go:384 +0x1068
+github.com/jilieryuyi/go-m/runtime.recoverQuarantinedWALRetentionSegmentV1(...)
+	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1.go:245
+github.com/jilieryuyi/go-m/runtime.finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsAndLstatV1({0x142bc2068, 0x144213a40}, {0xc0015be6c0, 0x5b}, 0xc001235280, 0x142b9b9c8, 0x142b9b9c0, 0x142b9b5f0, {0xc0015796a8, 0x1, ...}, ...)
+	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1.go:620 +0x33b1
+github.com/jilieryuyi/go-m/runtime.finalizeFileResourceRecoveryTaskConsumerWALRetentionWithOpsV1(...)
+	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1.go:418
+github.com/jilieryuyi/go-m/runtime.FinalizeFileResourceRecoveryTaskConsumerWALRetentionV1({0x142bc2068, 0x144213a40}, {0xc0015be6c0, 0x5b}, 0xc001235280)
+	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1.go:401 +0xed
+github.com/jilieryuyi/go-m/runtime.TestWALRetentionFinalizeV1RecoversSegmentStrandedInQuarantine(0xc0015c6400)
+	D:/github/go-m/runtime/resource_scheduler_consumer_coordination_wal_retention_finalize_v1_test.go:753 +0xc90
+testing.tRunner(0xc0015c6400, 0x142b96c30)
 	C:/Program Files/Go/src/testing/testing.go:2036 +0x1cb
 created by testing.(*T).Run in goroutine 1
 	C:/Program Files/Go/src/testing/testing.go:2101 +0xb2b
-FAIL	github.com/jilieryuyi/go-m/runtime	61.411s
+FAIL	github.com/jilieryuyi/go-m/runtime	60.413s
 ok  	github.com/jilieryuyi/go-m/semantic	(cached)
 ?   	github.com/jilieryuyi/go-m/token	[no test files]
 ok  	github.com/jilieryuyi/go-m/tools/genunicode	(cached)
-FAIL
-
-===== exit 1 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers$' -count=1 -race -v -timeout=45s =====
-=== RUN   TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers
-==================
-WARNING: DATA RACE
-Write at 0x00c0001c4538 by goroutine 11:
-  github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).Close()
-      D:/github/go-m/runtime/table_iterator.go:4461 +0x1266
-  github.com/jilieryuyi/go-m/runtime.TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers.func3()
-      D:/github/go-m/runtime/stdlib_table_buffer_delayed_test.go:1068 +0x55
-
-Previous read at 0x00c0001c4538 by goroutine 10:
-  github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).releaseTransientCaches()
-      D:/github/go-m/runtime/table_iterator.go:4129 +0x53
-  github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).next()
-      D:/github/go-m/runtime/table_iterator.go:3207 +0x4b25
-  github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).Next()
-      D:/github/go-m/runtime/table_iterator.go:2965 +0xa9
-  github.com/jilieryuyi/go-m/runtime.TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers.func2()
-      D:/github/go-m/runtime/stdlib_table_buffer_delayed_test.go:1055 +0x94
-
-Goroutine 11 (running) created at:
-  github.com/jilieryuyi/go-m/runtime.TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers()
-      D:/github/go-m/runtime/stdlib_table_buffer_delayed_test.go:1066 +0xcec
-  testing.tRunner()
-      C:/Program Files/Go/src/testing/testing.go:2036 +0x1ca
-  testing.(*T).Run.gowrap1()
-      C:/Program Files/Go/src/testing/testing.go:2101 +0x38
-
-Goroutine 10 (running) created at:
-  github.com/jilieryuyi/go-m/runtime.TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers()
-      D:/github/go-m/runtime/stdlib_table_buffer_delayed_test.go:1054 +0xb8a
-  testing.tRunner()
-      C:/Program Files/Go/src/testing/testing.go:2036 +0x1ca
-  testing.(*T).Run.gowrap1()
-      C:/Program Files/Go/src/testing/testing.go:2101 +0x38
-==================
-==================
-WARNING: DATA RACE
-Write at 0x00c0001c42c8 by goroutine 11:
-  github.com/jilieryuyi/go-m/runtime.closeTableIteratorOnceAttempt()
-      D:/github/go-m/runtime/table_iterator.go:1906 +0x204
-  github.com/jilieryuyi/go-m/runtime.closeTableIteratorOnceAttemptWithNestedStats()
-      D:/github/go-m/runtime/table_iterator.go:1994 +0x91
-  github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).Close()
-      D:/github/go-m/runtime/table_iterator.go:4609 +0x2073
-  github.com/jilieryuyi/go-m/runtime.TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers.func3()
-      D:/github/go-m/runtime/stdlib_table_buffer_delayed_test.go:1068 +0x55
-
-Previous read at 0x00c0001c42c8 by goroutine 10:
-  github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).releaseTransientCaches()
-      D:/github/go-m/runtime/table_iterator.go:4136 +0x145
-  github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).next()
-      D:/github/go-m/runtime/table_iterator.go:3207 +0x4b25
-  github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).Next()
-      D:/github/go-m/runtime/table_iterator.go:2965 +0xa9
-  github.com/jilieryuyi/go-m/runtime.TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers.func2()
-      D:/github/go-m/runtime/stdlib_table_buffer_delayed_test.go:1055 +0x94
-
-Goroutine 11 (running) created at:
-  github.com/jilieryuyi/go-m/runtime.TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers()
-      D:/github/go-m/runtime/stdlib_table_buffer_delayed_test.go:1066 +0xcec
-  testing.tRunner()
-      C:/Program Files/Go/src/testing/testing.go:2036 +0x1ca
-  testing.(*T).Run.gowrap1()
-      C:/Program Files/Go/src/testing/testing.go:2101 +0x38
-
-Goroutine 10 (finished) created at:
-  github.com/jilieryuyi/go-m/runtime.TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers()
-      D:/github/go-m/runtime/stdlib_table_buffer_delayed_test.go:1054 +0xb8a
-  testing.tRunner()
-      C:/Program Files/Go/src/testing/testing.go:2036 +0x1ca
-  testing.(*T).Run.gowrap1()
-      C:/Program Files/Go/src/testing/testing.go:2101 +0x38
-==================
-    testing.go:1712: race detected during execution of test
---- FAIL: TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers (0.00s)
-FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.536s
-FAIL
-
-===== exit 1 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers$' -count=1 -v -timeout=45s =====
-=== RUN   TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers
---- PASS: TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers (0.00s)
-PASS
-ok  	github.com/jilieryuyi/go-m/runtime	1.329s
-
-===== exit 0 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard$' -count=1 -v -timeout=45s =====
-=== RUN   TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard
-    table_incremental_execution_file_store_test.go:567: replacement lock was removed by old owner: open C:\cygwin64\tmp\TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard618287149\001\65024977644cccef8a683aef83dcab7c9624fe799e653ed1bb0e76b3d8726571.json.lock: The system cannot find the file specified.
---- FAIL: TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard (0.06s)
-FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.749s
 FAIL
 
 ===== exit 1 =====
@@ -226,7 +130,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestTableToColumnsReservesExactMaterializedCapacity (0.01s)
     stdlib_conversion_budget_test.go:316: exact-budget conversion: Table.ToColumns schema snapshot: evaluation byte budget exceeded: limit 224, already consumed 128, requested 128
 --- FAIL: TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget (0.01s)
-    --- FAIL: TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget/FromRows (0.01s)
+    --- FAIL: TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget/FromRows (0.00s)
         stdlib_conversion_budget_test.go:364: bytes consumed = 528, want 532
     --- FAIL: TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget/FromColumns (0.00s)
         stdlib_conversion_budget_test.go:364: bytes consumed = 528, want 532
@@ -334,11 +238,11 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
     stdlib_table_nested_join_metadata_test.go:527: right payload lineage = []runtime.ColumnLineage{runtime.ColumnLineage{OutputName:"rightPayload", SourceName:"matches", SourceOperation:"ExpandTableColumn", SourceInputIndex:0, SourcePath:[]string{"payload"}, SourceColumns:[]string(nil), Sources:[]runtime.ColumnLineageSource(nil), References:[]runtime.ColumnDependencyReference(nil)}, runtime.ColumnLineage{OutputName:"matches", SourceName:"matches", SourceOperation:"NestedJoin", SourceInputIndex:1, SourcePath:[]string(nil), SourceColumns:[]string{"other", "payload"}, Sources:[]runtime.ColumnLineageSource{runtime.ColumnLineageSource{InputIndex:1, ColumnName:"other", Operation:"NestedJoin", Path:[]string{"other"}}, runtime.ColumnLineageSource{InputIndex:1, ColumnName:"payload", Operation:"NestedJoin", Path:[]string{"payload"}}}, References:[]runtime.ColumnDependencyReference(nil)}}
 --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries (0.00s)
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/empty_left (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x6ac83334c40), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0xcf4765ad180), Optional:false}}; want required nullable number id and text key
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/empty_right (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x6ac83335030), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0xcf4765ad570), Optional:false}}; want required nullable number id and text key
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/both_empty (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x6ac83335420), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0xcf4765ad960), Optional:false}}; want required nullable number id and text key
 --- FAIL: TestTablePivotReleasesTemporaryWorkingSetAfterTransientFailureAndRetry (0.00s)
     stdlib_table_pivot_test.go:313: bytes after transient failure=384, want 0
 --- FAIL: TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging (0.00s)
@@ -369,7 +273,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
     stdlib_table_view_test.go:607: GetRows calls after retry=2, want exactly 1
 --- FAIL: TestNativeArgumentValidationDoesNotConsumeTypedLazyTable (0.00s)
     stdlib_value_type_test.go:294: typed lazy iterator Close: table row 0: table row 0 column "id": value does not conform to number: M value type mismatch
---- FAIL: TestEmbeddedDocumentParticipatesInValueAndRecordStandardLibrary (0.01s)
+--- FAIL: TestEmbeddedDocumentParticipatesInValueAndRecordStandardLibrary (0.00s)
     stdlib_value_type_test.go:1659: Value.As(Source, type [Answer = number, ...]) = <embedded-document>, want true
     stdlib_value_type_test.go:1653: Type.ForValue(Source) type = record{Answer: number, Label: text}, true
 --- FAIL: TestEmbeddedDocumentWorksAsTypeDescriptorAndErrorRecord (0.00s)
@@ -509,14 +413,14 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestLocalGroupCandidateKeyRefundFailureRetriesBeforeSourceAdvance (0.00s)
     table_group_candidate_key_refund_retry_test.go:62: failed candidate-key refund lost its reservation or retry checkpoint
 --- FAIL: TestLocalGroupCandidateKeyCloseRetriesAfterRefundFailure (0.00s)
-    table_group_candidate_key_refund_retry_test.go:132: failed key refund changed lifecycle: source Next/Close=0/1 token=0x6ac83592ca0 key bytes=0
+    table_group_candidate_key_refund_retry_test.go:132: failed key refund changed lifecycle: source Next/Close=0/1 token=0xcf476d1b2a0 key bytes=0
 --- FAIL: TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure (0.00s)
     table_group_filter_project_distinct_explicit_close_error_test.go:642: P10-2327 first Next: err=P10-2327 pipeline source read failure
         P10-2327 pipeline cleanup remains pending source Next=1 Close=2 root=*runtime.validatingTableIterator
     table_group_filter_project_distinct_explicit_close_error_test.go:644: P10-2327 root: terminal=P10-2327 pipeline source read failure close=<nil> pending=P10-2327 pipeline cleanup remains pending skip=true attemptedFromNext=true child=*runtime.filterThenProjectDistinctTableIterator
     table_group_filter_project_distinct_explicit_close_error_test.go:671: source calls immediately after Next failure: Next=1 Close=2, want 1/1; Next must make exactly one cleanup attempt (iterator=*runtime.validatingTableIterator)
---- FAIL: TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard (0.03s)
-    table_incremental_execution_file_store_test.go:567: replacement lock was removed by old owner: open C:\cygwin64\tmp\TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard3430084349\001\65024977644cccef8a683aef83dcab7c9624fe799e653ed1bb0e76b3d8726571.json.lock: The system cannot find the file specified.
+--- FAIL: TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard (0.02s)
+    table_incremental_execution_file_store_test.go:567: replacement lock was removed by old owner: open C:\cygwin64\tmp\TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard3894458091\001\65024977644cccef8a683aef83dcab7c9624fe799e653ed1bb0e76b3d8726571.json.lock: The system cannot find the file specified.
 --- FAIL: TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics (0.00s)
     --- FAIL: TestRetryableReservationErrorsDoNotPolluteHistoricalCloseDiagnostics/distinct (0.00s)
         table_iterator_test.go:1072: Next after cleanup retry = (ok=false, err=completed child close diagnostic
@@ -535,84 +439,148 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
         table_iterator_test.go:1173: Close retry=terminal operation failure, want nil because fused Distinct Close reports cleanup only
     --- FAIL: TestTerminalAndCleanupErrorsRemainIndependentAcrossIteratorFamilies/filter-then-project-distinct (0.00s)
         table_iterator_test.go:1173: Close retry=terminal operation failure, want nil because fused Distinct Close reports cleanup only
-panic: test timed out after 5m0s
-	running tests:
-		TestJoinOrderFrontierCapacityStatisticsProfileRegret (1s)
-		TestJoinOrderFrontierCapacityStatisticsProfileRegret/high_ndv_uniform (0s)
-
-goroutine 16301 [running]:
-testing.(*M).startAlarm.func1()
-	C:/Program Files/Go/src/testing/testing.go:2802 +0x354
-created by time.goFunc
-	C:/Program Files/Go/src/time/sleep.go:215 +0x2d
-
-goroutine 1 [chan receive]:
-testing.(*T).Run(0x6ac82d3e000, {0x7ff6259f78c4?, 0x54?}, 0x7ff625b13e98)
-	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
-testing.runTests.func1(0x6ac82d3e000)
-	C:/Program Files/Go/src/testing/testing.go:2585 +0x3e
-testing.tRunner(0x6ac82d3e000, 0x6ac82da5c58)
-	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
-testing.runTests({0x7ff6259219eb, 0x1a}, {0x7ff625950a48, 0x22}, 0x6ac82d36000, {0x7ff626ab1600, 0x1a62, 0x1a62}, {0xc2c5090e2235f0d0, 0x45dd79a7e9, ...})
-	C:/Program Files/Go/src/testing/testing.go:2583 +0x4f0
-testing.(*M).Run(0x6ac82d2e000)
-	C:/Program Files/Go/src/testing/testing.go:2443 +0x6ac
-main.main()
-	_testmain.go:14266 +0x9b
-
-goroutine 16300 [runnable]:
-github.com/jilieryuyi/go-m/runtime.exhaustiveJoinOrderOracle.func1(0xbe, 0x0, 0x6a5149, 0x6ac83cbaea0)
-	D:/github/go-m/runtime/table_join_order_oracle_test.go:178 +0x965
-github.com/jilieryuyi/go-m/runtime.exhaustiveJoinOrderOracle.func1(0xbc, 0x0, 0x6a5149, 0x6ac83cbac30)
-	D:/github/go-m/runtime/table_join_order_oracle_test.go:248 +0x13e5
-github.com/jilieryuyi/go-m/runtime.exhaustiveJoinOrderOracle.func1(0x9c, 0x0, 0x6a5149, 0x6ac83345e00)
-	D:/github/go-m/runtime/table_join_order_oracle_test.go:248 +0x13e5
-github.com/jilieryuyi/go-m/runtime.exhaustiveJoinOrderOracle.func1(0x8c, 0x9b, 0x67cf7d, 0x6ac83d745d0)
-	D:/github/go-m/runtime/table_join_order_oracle_test.go:248 +0x13e5
-github.com/jilieryuyi/go-m/runtime.exhaustiveJoinOrderOracle.func1(0xc, 0x1176, 0xd17d6, 0x6ac83d481b0)
-	D:/github/go-m/runtime/table_join_order_oracle_test.go:248 +0x13e5
-github.com/jilieryuyi/go-m/runtime.exhaustiveJoinOrderOracle.func1(0x4, 0x370, 0x0, 0x6ac837109c0)
-	D:/github/go-m/runtime/table_join_order_oracle_test.go:248 +0x13e5
-github.com/jilieryuyi/go-m/runtime.exhaustiveJoinOrderOracle({0x6ac82f67a20, 0x8, 0x8}, {0x6ac83538d00?, 0x1c, 0x31?})
-	D:/github/go-m/runtime/table_join_order_oracle_test.go:258 +0x357
-github.com/jilieryuyi/go-m/runtime.TestJoinOrderFrontierCapacityStatisticsProfileRegret.func1(0x6ac82d3e200)
-	D:/github/go-m/runtime/table_join_order_frontier_plan_regret_test.go:1056 +0xb25
-testing.tRunner(0x6ac82d3e200, 0x6ac82cea060)
-	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
-created by testing.(*T).Run in goroutine 16421
-	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
-
-goroutine 3789 [chan receive, 4 minutes]:
-github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation.func4(0x0?)
-	D:/github/go-m/runtime/lazy_container_graph_test.go:58 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestNestedRecordListConcurrentAccessSharesSingleEvaluation in goroutine 3289
-	D:/github/go-m/runtime/lazy_container_graph_test.go:57 +0x468
-
-goroutine 3861 [chan receive, 4 minutes]:
-github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation.func5(0x0?)
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:53 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestLazyRecordConcurrentFieldAccessSharesEvaluation in goroutine 1695
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:52 +0x3ba
-
-goroutine 3898 [chan receive, 4 minutes]:
-github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation.func5(0x0?)
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:159 +0x25
-created by github.com/jilieryuyi/go-m/runtime.TestLazyListConcurrentItemAccessSharesEvaluation in goroutine 3890
-	D:/github/go-m/runtime/lazy_record_concurrency_test.go:158 +0x3de
-
-goroutine 16421 [chan receive]:
-testing.(*T).Run(0x6ac835c6200, {0x7ff625900816?, 0x7ff625c0b770?}, 0x6ac82cea060)
-	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
-github.com/jilieryuyi/go-m/runtime.TestJoinOrderFrontierCapacityStatisticsProfileRegret(0x6ac835c6200)
-	D:/github/go-m/runtime/table_join_order_frontier_plan_regret_test.go:999 +0x128
-testing.tRunner(0x6ac835c6200, 0x7ff625b13e98)
-	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
-created by testing.(*T).Run in goroutine 1
-	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
-FAIL	github.com/jilieryuyi/go-m/runtime	300.734s
+--- FAIL: TestFusedDistinctCompositeKeyRetriesAfterBudgetFailure (0.00s)
+    --- FAIL: TestFusedDistinctCompositeKeyRetriesAfterBudgetFailure/project-filter-distinct (0.00s)
+        table_pipeline_fusion_cleanup_test.go:463: first Next = (ok=true, err=<nil>), want Distinct fallback budget failure
+    --- FAIL: TestFusedDistinctCompositeKeyRetriesAfterBudgetFailure/filter-project-distinct (0.00s)
+        table_pipeline_fusion_cleanup_test.go:463: first Next = (ok=true, err=<nil>), want Distinct fallback budget failure
+--- FAIL: TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets (0.00s)
+    --- FAIL: TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets/project-filter-distinct/hashable (0.00s)
+        table_pipeline_fusion_cleanup_test.go:1064: second Next = (ok=true, err=<nil>), want Distinct reservation failure
+    --- FAIL: TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets/filter-project-distinct/hashable (0.00s)
+        table_pipeline_fusion_cleanup_test.go:1064: second Next = (ok=true, err=<nil>), want Distinct reservation failure
+--- FAIL: TestFusedDistinctBudgetTransferFailureAndCleanupMatrix (0.00s)
+    --- FAIL: TestFusedDistinctBudgetTransferFailureAndCleanupMatrix/project-filter-distinct (0.00s)
+        table_pipeline_fusion_distinct_budget_matrix_test.go:77: first context callback tuple charge=0, want retained predicate tuple
+    --- FAIL: TestFusedDistinctBudgetTransferFailureAndCleanupMatrix/filter-project-distinct (0.00s)
+        table_pipeline_fusion_distinct_budget_matrix_test.go:77: first context callback tuple charge=0, want retained predicate tuple
+--- FAIL: TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare (0.00s)
+    --- FAIL: TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare/project-filter-distinct (0.00s)
+        table_pipeline_fusion_distinct_fallback_growth_retry_test.go:99: budget before third row=2496, want retained index plus first two rows' callback tuples=3264 (index=1728 callback=1536 limit=6399 finalCallbacks=3456 growth=1216)
+    --- FAIL: TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare/filter-project-distinct (0.00s)
+        table_pipeline_fusion_distinct_fallback_growth_retry_test.go:99: budget before third row=2496, want retained index plus first two rows' callback tuples=3264 (index=1728 callback=1536 limit=6399 finalCallbacks=3456 growth=1216)
+--- FAIL: TestFusedPipelinesRetryCompositeDistinctFallbackBudget (0.00s)
+    --- FAIL: TestFusedPipelinesRetryCompositeDistinctFallbackBudget/project-filter-distinct (0.00s)
+        table_pipeline_fusion_fallback_retry_test.go:72: first Next: ok=true err=<nil>, consumed=896 limit=1279 fallback=832, want fallback budget failure
+    --- FAIL: TestFusedPipelinesRetryCompositeDistinctFallbackBudget/filter-project-distinct (0.00s)
+        table_pipeline_fusion_fallback_retry_test.go:72: first Next: ok=true err=<nil>, consumed=896 limit=1279 fallback=832, want fallback budget failure
+--- FAIL: TestFusedDistinctClosePreservesIndependentOperationAndChildCauses (0.00s)
+    --- FAIL: TestFusedDistinctClosePreservesIndependentOperationAndChildCauses/project-filter-distinct (0.00s)
+        table_pipeline_fusion_test.go:449: retry Close=P10-1989 fused operation failure, want nil after retryable child cleanup succeeds; operation error was already returned by fail
+    --- FAIL: TestFusedDistinctClosePreservesIndependentOperationAndChildCauses/filter-project-distinct (0.00s)
+        table_pipeline_fusion_test.go:449: retry Close=P10-1989 fused operation failure, want nil after retryable child cleanup succeeds; operation error was already returned by fail
+--- FAIL: TestFusedDistinctFailurePreservesRetryableChildCleanupError (0.00s)
+    --- FAIL: TestFusedDistinctFailurePreservesRetryableChildCleanupError/project-filter-distinct (0.00s)
+        table_pipeline_fusion_test.go:519: successful retry Close=P10-2015 fused operation failure, want nil after child cleanup succeeds; operation error was already returned by fail
+    --- FAIL: TestFusedDistinctFailurePreservesRetryableChildCleanupError/filter-project-distinct (0.00s)
+        table_pipeline_fusion_test.go:519: successful retry Close=P10-2015 fused operation failure, want nil after child cleanup succeeds; operation error was already returned by fail
+--- FAIL: TestTableToListBudgetsSchemaSnapshotBeforeOpeningIterator (0.00s)
+    table_to_list_schema_snapshot_budget_test.go:23: Table.ToList error = <nil>, want byte limit
+FAIL
+FAIL	github.com/jilieryuyi/go-m/runtime	282.608s
 ok  	github.com/jilieryuyi/go-m/semantic	(cached)
 ?   	github.com/jilieryuyi/go-m/token	[no test files]
 ok  	github.com/jilieryuyi/go-m/tools/genunicode	(cached)
+FAIL
+
+===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers$' -count=1 -race -v -timeout=45s =====
+=== RUN   TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers
+==================
+WARNING: DATA RACE
+Write at 0x00c000244538 by goroutine 11:
+  github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).Close()
+      D:/github/go-m/runtime/table_iterator.go:4461 +0x1266
+  github.com/jilieryuyi/go-m/runtime.TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers.func3()
+      D:/github/go-m/runtime/stdlib_table_buffer_delayed_test.go:1068 +0x55
+
+Previous read at 0x00c000244538 by goroutine 10:
+  github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).releaseTransientCaches()
+      D:/github/go-m/runtime/table_iterator.go:4129 +0x53
+  github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).next()
+      D:/github/go-m/runtime/table_iterator.go:3207 +0x4b25
+  github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).Next()
+      D:/github/go-m/runtime/table_iterator.go:2965 +0xa9
+  github.com/jilieryuyi/go-m/runtime.TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers.func2()
+      D:/github/go-m/runtime/stdlib_table_buffer_delayed_test.go:1055 +0x94
+
+Goroutine 11 (running) created at:
+  github.com/jilieryuyi/go-m/runtime.TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers()
+      D:/github/go-m/runtime/stdlib_table_buffer_delayed_test.go:1066 +0xcec
+  testing.tRunner()
+      C:/Program Files/Go/src/testing/testing.go:2036 +0x1ca
+  testing.(*T).Run.gowrap1()
+      C:/Program Files/Go/src/testing/testing.go:2101 +0x38
+
+Goroutine 10 (finished) created at:
+  github.com/jilieryuyi/go-m/runtime.TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers()
+      D:/github/go-m/runtime/stdlib_table_buffer_delayed_test.go:1054 +0xb8a
+  testing.tRunner()
+      C:/Program Files/Go/src/testing/testing.go:2036 +0x1ca
+  testing.(*T).Run.gowrap1()
+      C:/Program Files/Go/src/testing/testing.go:2101 +0x38
+==================
+==================
+WARNING: DATA RACE
+Write at 0x00c0002442c8 by goroutine 11:
+  github.com/jilieryuyi/go-m/runtime.closeTableIteratorOnceAttempt()
+      D:/github/go-m/runtime/table_iterator.go:1906 +0x204
+  github.com/jilieryuyi/go-m/runtime.closeTableIteratorOnceAttemptWithNestedStats()
+      D:/github/go-m/runtime/table_iterator.go:1994 +0x91
+  github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).Close()
+      D:/github/go-m/runtime/table_iterator.go:4609 +0x2073
+  github.com/jilieryuyi/go-m/runtime.TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers.func3()
+      D:/github/go-m/runtime/stdlib_table_buffer_delayed_test.go:1068 +0x55
+
+Previous read at 0x00c0002442c8 by goroutine 10:
+  github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).releaseTransientCaches()
+      D:/github/go-m/runtime/table_iterator.go:4136 +0x145
+  github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).next()
+      D:/github/go-m/runtime/table_iterator.go:3207 +0x4b25
+  github.com/jilieryuyi/go-m/runtime.(*validatingTableIterator).Next()
+      D:/github/go-m/runtime/table_iterator.go:2965 +0xa9
+  github.com/jilieryuyi/go-m/runtime.TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers.func2()
+      D:/github/go-m/runtime/stdlib_table_buffer_delayed_test.go:1055 +0x94
+
+Goroutine 11 (running) created at:
+  github.com/jilieryuyi/go-m/runtime.TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers()
+      D:/github/go-m/runtime/stdlib_table_buffer_delayed_test.go:1066 +0xcec
+  testing.tRunner()
+      C:/Program Files/Go/src/testing/testing.go:2036 +0x1ca
+  testing.(*T).Run.gowrap1()
+      C:/Program Files/Go/src/testing/testing.go:2101 +0x38
+
+Goroutine 10 (finished) created at:
+  github.com/jilieryuyi/go-m/runtime.TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers()
+      D:/github/go-m/runtime/stdlib_table_buffer_delayed_test.go:1054 +0xb8a
+  testing.tRunner()
+      C:/Program Files/Go/src/testing/testing.go:2036 +0x1ca
+  testing.(*T).Run.gowrap1()
+      C:/Program Files/Go/src/testing/testing.go:2101 +0x38
+==================
+    testing.go:1712: race detected during execution of test
+--- FAIL: TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers (0.00s)
+FAIL
+FAIL	github.com/jilieryuyi/go-m/runtime	9.424s
+FAIL
+
+===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers$' -count=1 -v -timeout=45s =====
+=== RUN   TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers
+--- PASS: TestDelayedBufferCloseWaitsForCanceledGateWaitAndDoesNotPoisonPeers (0.00s)
+PASS
+ok  	github.com/jilieryuyi/go-m/runtime	0.821s
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard$' -count=1 -v -timeout=45s =====
+=== RUN   TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard
+    table_incremental_execution_file_store_test.go:567: replacement lock was removed by old owner: open C:\cygwin64\tmp\TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard3194235138\001\65024977644cccef8a683aef83dcab7c9624fe799e653ed1bb0e76b3d8726571.json.lock: The system cannot find the file specified.
+--- FAIL: TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard (0.08s)
+FAIL
+FAIL	github.com/jilieryuyi/go-m/runtime	0.818s
 FAIL
 
 ===== exit 1 =====
