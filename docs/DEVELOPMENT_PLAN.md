@@ -123,3 +123,33 @@ go test ./runtime -run '^(TestStandardLibraryListBuffer|TestListBuffer)' -count=
 ```bash
 go vet ./...
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (List.Buffer behavioral test follow-up)
+
+- [x] Rechecked remote root contents and recent commits. The only root-level debug*.log is debug.log, blob 6e20aca2ad7880082ad1c0ec138c23b815194d12 (3,620 bytes). Latest remote commit before this checkpoint was user-uploaded log commit 8f06b677957d6db55f3e23314a478a51f193393f; it changes only debug.log. The log's pull fast-forwarded the user's local branch from 74146d3ee to e8fdcb50b. git checkout . again printed Updated 0 paths from the index; this does not establish final worktree cleanliness or final local HEAD.
+- [x] Read the complete log. The user ran: go test ./runtime -run '^(TestStandardLibraryListBuffer|TestListBuffer)' -count=1 -v -timeout=60s — FAIL, exit 1, package 16.335s. Passing tests: TestListBufferChargesOutputStorage; all five TestListBufferBudgetsBackingGrowthAndLogicalSlots subtests; TestStandardLibraryListBuffer; lazy-item exactly-once/repeatable snapshot; generated-source exactly-once; source-error index propagation; non-list rejection; cancellation subtests; and nested-table laziness. Failing tests:
+  - TestListBufferResumesAfterOutputBudgetFailure: source generated 1 item, expected 2 including the pending item.
+  - TestListBufferHonorsAllocationBudget: observed 0 bytes before failure, expected 216.
+- [x] The same log records go vet ./...: exit 1 with no diagnostic text in the captured log. The earlier bare go vet also exited 1 with no Go files in D:\github\go-m. The package-pattern command's blank output is insufficient to diagnose its failure; do not claim vet passed or infer a source-level vet diagnostic. Request a rerun with complete stdout/stderr capture.
+- [x] Root cause of both List.Buffer test failures: remaining test fixtures still hard-coded a 24-byte Value slot (48-byte initial budget; 239/240-byte budget and 216/240-byte expectations), while production accounting correctly uses unsafe.Sizeof(Value{}). The prior focused log established a 384-byte Value in that user's environment. This is a test portability/assumption defect, not evidence of a production allocation regression.
+- [x] Updated runtime/stdlib_list_extra_test.go to derive valueSize from unsafe.Sizeof(Value{}), use a four-slot budget so the second generated item is retained before the pending logical-slot charge fails, and give retry the exact ten-slot budget. Commit: b4d197167de3adb012e0e95789970f7efc7634f5 (test: size List.Buffer budget cases by Value).
+- [x] Updated runtime/stdlib_list_test.go to use 10*valueSize-1, expect 9*valueSize retained before the third logical-slot charge is rejected, and use 10*valueSize for the exact-success case. Commit: 420f519563787df8166cb31a1b25b3bcd4a4d457 (test: size List.Buffer budget cases by Value).
+- [x] No production code changed. The geometric backing-array accounting and logical-slot accounting remain unchanged; only tests now derive byte budgets from the actual Go layout.
+- [ ] The two corrected test cases have not yet been executed. The user must pull the latest remote main before running them.
+- **Assistant-executed validation:** GitHub remote file and commit inspection only. No local Go tests, vet, build, gofmt, race, coverage, or benchmark were run by the assistant.
+- **Performance:** no benchmark run; no performance claim.
+- **Next step:** pull the two test-only commits, rerun the focused List.Buffer behavioral set, and separately rerun go vet ./... while preserving its full diagnostic output and exit status.
+
+**Next test command (planned, not executed):**
+
+```bash
+git pull
+go test ./runtime -run '^(TestStandardLibraryListBuffer|TestListBuffer)' -count=1 -v -timeout=60s
+```
+
+**Next static-check command (planned, not executed):**
+
+```bash
+go vet ./...
+```
