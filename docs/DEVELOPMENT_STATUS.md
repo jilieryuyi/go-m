@@ -2499,3 +2499,12 @@ Project estimate: 43–53% (central 48%, low confidence).
   go test ./runtime -run '^(TestDynamicListIteratorRetriesCachedItemAfterBudgetFailure|TestListBufferResumesAfterOutputBudgetFailure|TestListBufferChargesOutputStorage|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=30s
   ```
 - Whole-project estimate remains 43–53% (central 48%, low confidence), unchanged; no milestone accepted.
+
+
+## 2026-12-30 — List.Buffer focused validation closed
+
+The latest user-uploaded root `debug.log` (blob `8b5423db67e3556d70e580f78beaa5ccbb79c619`, 3,419 bytes) records a successful pull to source commit `d8f245fb67c15c655ed865de4925b0fd7b171e2b`. The focused command `go test ./runtime -run '^(TestStandardLibraryListBuffer|TestListBuffer)' -count=1 -v -timeout=60s` passes with exit 0 (runtime package 0.199s). All selected List.Buffer cases pass, including byte-budget charging, backing growth/logical slots, retry after budget failure, lazy snapshot behavior, source errors, cancellation, and nested-table laziness. The corrected tests derive budgets from `unsafe.Sizeof(Value{})`; no production code change was needed in this validation cycle.
+
+The same log records `go vet ./...` PASS, exit 0. A later bare `go vet` reports `no Go files in D:\\github\\go-m`, exit 1; this is expected at the module root, which contains no Go package, and is not a source vet diagnostic. Continue using `go vet ./...`.
+
+No assistant-local Go command was run; all validation above is user-reported via the complete uploaded log. No gofmt, race, coverage, full repository test, or benchmark result is available from this cycle. This focused workstream is validated, but it does not establish full Runtime or repository acceptance.
