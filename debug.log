@@ -6,11 +6,11 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   e44ee4c13..53fd7390d  main       -> origin/main
-Updating e44ee4c13..53fd7390d
+   f5376ace9..ef1f3301e  main       -> origin/main
+Updating f5376ace9..ef1f3301e
 Fast-forward
- docs/DEVELOPMENT_PLAN.md | 15 +++++++++++++++
- 1 file changed, 15 insertions(+)
+ docs/DEVELOPMENT_PLAN.md | 17 +++++++++++++++++
+ 1 file changed, 17 insertions(+)
 
 ===== exit 0 =====
 
@@ -21,9 +21,19 @@ Fast-forward
 ===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestJoinOptimizerMixedEvidencePlanDeterministic$/relations_09/dense$' -count=1 -v -timeout=120s =====
 === RUN   TestJoinOptimizerMixedEvidencePlanDeterministic
 === RUN   TestJoinOptimizerMixedEvidencePlanDeterministic/relations_09/dense
---- PASS: TestJoinOptimizerMixedEvidencePlanDeterministic (3.07s)
-    --- PASS: TestJoinOptimizerMixedEvidencePlanDeterministic/relations_09/dense (3.07s)
+--- PASS: TestJoinOptimizerMixedEvidencePlanDeterministic (3.88s)
+    --- PASS: TestJoinOptimizerMixedEvidencePlanDeterministic/relations_09/dense (3.88s)
 PASS
-ok  	github.com/jilieryuyi/go-m/runtime	7.500s
+ok  	github.com/jilieryuyi/go-m/runtime	4.229s
 
 ===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=60s =====
+=== RUN   TestListBufferChargesOutputStorage
+    stdlib_conversion_budget_test.go:32: bytes consumed = 0, want 24 (first backing allocation only)
+--- FAIL: TestListBufferChargesOutputStorage (2.81s)
+FAIL
+FAIL	github.com/jilieryuyi/go-m/runtime	16.168s
+FAIL
+
+===== exit 1 =====
