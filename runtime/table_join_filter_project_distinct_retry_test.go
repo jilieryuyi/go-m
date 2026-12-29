@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -106,6 +107,23 @@ func TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation(t *testing.T
 		t.Fatal(err)
 	}
 	defer iterator.Close()
+	// Trace the reservation lifecycle independently of iterator-owned token
+	// snapshots. A byte balance that is not represented by a reachable owner
+	// token must still have an admission event and callsite.
+	var reservationEventsMu sync.Mutex
+	var reservationEvents []string
+	restoreReservationObserver := setRetainedByteReservationReleaseObserver(func(observation retainedByteReservationReleaseObservation) {
+		reservationEventsMu.Lock()
+		reservationEvents = append(reservationEvents, fmt.Sprintf(
+			"op=%s reservation=%p context=%p bytes=%d before=%d after=%d callsite=%q err=%v",
+			observation.operation, observation.reservation, observation.context,
+			observation.bytes, observation.before, observation.after,
+			observation.callsite, observation.err,
+		))
+		reservationEventsMu.Unlock()
+	})
+	t.Cleanup(restoreReservationObserver)
+
 	contexts := make([]*EvaluationContext, 0, 3)
 	for attempt := 1; attempt <= 2; attempt++ {
 		host, cancel := context.WithCancel(context.Background())
@@ -514,6 +532,10 @@ func TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs(t *testing.T) {
 		ctx := NewEvaluationContextWithContext(host)
 		contexts = append(contexts, ctx)
 		observationStart := len(thunkBudgetObservations)
+		reservationEventStart := 0
+		reservationEventsMu.Lock()
+		reservationEventStart = len(reservationEvents)
+		reservationEventsMu.Unlock()
 		_, ok, nextErr := iterator.Next(ctx)
 		t.Logf("handoff %d Next result: ok=%t err=%v owners=%s tokens=%s",
 			attempt, ok, nextErr,
@@ -524,6 +546,12 @@ func TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs(t *testing.T) {
 				attempt, observation.name, observation.context, observation.before, observation.after)
 		}
 		t.Logf("handoff %d Next budget: context=%p bytes=%d", attempt, ctx, ctx.BytesConsumed())
+		reservationEventsMu.Lock()
+		attemptReservationEvents := append([]string(nil), reservationEvents[reservationEventStart:]...)
+		reservationEventsMu.Unlock()
+		for _, event := range attemptReservationEvents {
+			t.Logf("handoff %d reservation event: %s", attempt, event)
+		}
 		cancelCurrent = nil
 		cancel()
 		if ok || !errors.Is(nextErr, context.Canceled) {
