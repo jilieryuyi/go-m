@@ -21899,3 +21899,28 @@ P10-3888 one-shot reporting refinement:
 - **Changes this session:** documentation checkpoint only; no production/test source edits. The prior List.Buffer production change remains in main but is known not to satisfy its retry regression. Preserve the user's root `debug.log`.
 - **Progress:** retain whole-project estimate 43–53% (central 48%, low confidence); this batch supplies diagnostic evidence, not a completed capability milestone. Current List.Buffer accounting/retry workstream remains unresolved.
 - **Testing requirement:** every development reply distinguishes user-run, assistant-run, failed, and planned commands. After every source/test modification, provide the exact next focused test command; retain this rule in the plan.
+
+
+#### Continuation session — latest debug.log: List.Buffer failures persist; predicate-permutation optimizer test needs isolation (2026-12-29)
+
+- [x] Rechecked remote `main`: log-upload HEAD `a54e32dcc933ca6bd6cfac6c482d41f85d26ad8f` (message: `debug test`), parent `7173570096e437bf38858cb9c4a0087d826190a9`. Commit comparison confirms this upload changes only root `debug.log`. Root contains exactly one matching `debug*.log`: `debug.log` (45,438 bytes; blob `80861dcdcbc9dd97ae6e23be6ee1a165c0af20f9`). Preserve the user log. It records local pull to documentation/source HEAD `7173570096e437bf38858cb9c4a0087d826190a9` before running tests; the log-upload commit itself was not the tested source revision.
+- [x] User-run `gofmt -w runtime/stdlib_list_extra.go`: PASS (exit 0). User-run `go vet ./...`: PASS (exit 0).
+- [x] User-run `go test ./... -timeout=300s`: FAIL (exit 1) after 300.835s. The Runtime package recorded 126 top-level failure records plus 38 nested failure records across list budget/retry/argument validation, Record/Table conversion/schema/resource cleanup, Table/Expand/Distinct/Group iterator lifecycle and budget ownership, Join metadata, and file-store locking. Do not treat this broad set as one proven root cause.
+- [x] At aggregate timeout, the active test was `TestOptimizeInnerJoinOrderIsInvariantToPredicateInputOrder`; stack: `strings.Contains` → `joinOrderPredicateKeys` (`runtime/table_join_plan.go:117`) → `optimizeInnerJoinOrderWithFrontierPolicyAndBudget`. This is not yet an isolated test failure: the stack's displayed test elapsed time was 2s at the global 300s timeout. The log does not include an isolated rerun of this predicate-permutation test.
+- [x] User isolated `TestJoinOrderParetoPlannerDiagnosticsDoNotChangePlan`: PASS, all four workloads including `large_dense`; test 15.71s, package 16.007s. Therefore that diagnostics workload is not independently a five-minute hang. Do not conflate it with the distinct predicate-permutation test active at the full-suite timeout.
+- [x] User isolated `TestListBufferResumesAfterOutputBudgetFailure`: FAIL; source generated 1 item, expected 2 including the pending item. User isolated `TestListBufferChargesOutputStorage`: FAIL, 0 vs 24 bytes. User isolated `TestListBufferHonorsAllocationBudget`: FAIL, 0 vs 216 bytes. The previous no-cache-charge iterator change still does not satisfy these assertions. No further production change or weakened expectation is justified until the actual retry and reservation boundaries are instrumented.
+- [x] Static optimizer lead only: `prepareJoinOrderPredicateKeys` exists and precomputes key validation, while the hot transition loop shown by the stack calls `joinOrderPredicateKeys` again for each connecting predicate. This may repeat delimiter/empty-key validation (`strings.Contains`) across candidate transitions, but the timeout dump alone does not prove it is the dominant cost or a correctness defect. First run the permutation test alone; if it is slow, measure the hot path before using the prepared-key cache or changing algorithm behavior.
+- [x] No valid race run appears in the log. All gofmt/vet/test results above are user-run. This assistant has no local checkout and executed no Go commands, gofmt, build, race, vet, coverage, or benchmark. `git checkout .` reporting zero updated paths does not prove the whole worktree clean. CI ignored.
+- [ ] **Next focused command (planned, not executed):** isolate the exact permutation test active at aggregate timeout:
+  ```bash
+  go test ./runtime -run '^TestOptimizeInnerJoinOrderIsInvariantToPredicateInputOrder$' -count=1 -v -timeout=120s
+  ```
+  Record duration and complete output. If it passes quickly, treat the aggregate timeout as suite-order/contention evidence and inspect the preceding Runtime failures/goroutines before altering Join. If it is slow alone, profile/benchmark before optimizing.
+- [ ] List.Buffer remains a separate unresolved workstream. After the optimizer isolation, continue with:
+  ```bash
+  go test ./runtime -run '^(TestListBufferResumesAfterOutputBudgetFailure|TestListBufferChargesOutputStorage|TestListBufferHonorsAllocationBudget)$' -count=1 -v -timeout=60s
+  ```
+  Use the output to instrument the precise second-Next and output-reservation boundary; do not change expected byte values speculatively.
+- **Changes this session:** documentation checkpoint only; no production or test source edits. Preserve root `debug.log`.
+- **Progress:** whole-project estimate remains 43–53% (central 48%, low confidence). The isolated diagnostics test passing narrows one optimizer concern but does not close the broader runtime correctness/lifecycle workstream.
+- **Testing requirement:** keep user-run, assistant-run, failed, and planned checks separate. After every source/test modification, provide the exact next focused test command.
