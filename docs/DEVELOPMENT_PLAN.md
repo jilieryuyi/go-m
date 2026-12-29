@@ -20693,3 +20693,18 @@ P10-3888 one-shot reporting refinement:
 - **Next action:** run both targeted tests on the user's local checkout and provide the updated root `debug.log`, retaining every `batch-transfer` event line.
 - **Next test command:** `go test ./runtime -run '^(TestTransferRetainedReservationsReportsEveryToken|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s`
 - **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
+
+
+#### Continuation session — trace unowned EvaluationContext byte charges (2026-12-29)
+
+- [x] Read the user's updated root `debug.log`. The run pulled through `338f9bb35`; `TestTransferRetainedReservationsReportsEveryToken` passed, while `TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs` still failed because the first context retained 384 bytes after the second handoff.
+- [x] Reconciled the reservation trace: the six live retained tokens transferred to the second context total exactly 654 bytes. The first context held 1038 bytes before transfer, so the remaining 384 bytes are not owned by any of those six tokens. The batch observer is now confirmed operational by the passing dedicated test.
+- [x] Inspected the generic EvaluationContext byte-accounting paths in `runtime/thunk.go`. Direct charges can enter through `chargeBytes`, `consumeResources`, and `consumeWorkAndBytes` without a retainedByteReservation token; those increments were invisible to the reservation observer.
+- [x] Added a scoped EvaluationContext byte-budget observer that reports successful byte increments, context identity, before/after balances, operation, and caller stack. Notifications occur after releasing the context mutex. Extended the Join handoff regression to capture these generic charge events alongside reservation lifecycle events.
+- [ ] Run the focused trace again. Correlate generic charge events with retained-token Reserve events; identify the exact direct charge(s) summing to 384 bytes and their allocation callsites before changing ownership or refund behavior.
+- **Changes:** `runtime/thunk.go` adds diagnostic observation for direct evaluation byte-budget increments; `runtime/table_join_filter_project_distinct_retry_test.go` logs those events in the three-context-handoff regression. No budget accounting semantics were intentionally changed.
+- **Commits:** `315124723df8a92f157506b0acea37fef7f5191f` (generic byte-charge observer); `4b7d2445d7588c6aa2f3fc615584bf77f9a54135` (Join regression trace).
+- **Validation:** the prior user log confirms the retained-token observer test passed and the Join regression still failed with 384 bytes unowned by the six tracked tokens. The new generic observer has not yet been run. No local Go toolchain/checkout is available here; gofmt, build, test, vet, race, coverage, and benchmarks were not run by the assistant. Remote updates were made through the GitHub repository API; local worktree state cannot be independently verified.
+- **Next action:** pull the diagnostic observer and run the targeted trace; inspect all `byte budget event` callsites and reconcile the non-token byte increments with the 384-byte residue.
+- **Next test command:** `go test ./runtime -run '^TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs$' -count=1 -v -timeout=120s`
+- **Workflow requirement:** after every completed modification, explicitly provide the exact next test command in the response and keep this requirement documented here.
