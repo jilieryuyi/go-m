@@ -631,3 +631,62 @@ func TestRetainedByteReservationMixedLifecycleTransitionsConserveOwnership(t *te
 	}
 	assertState("terminal state", nil, 0)
 }
+
+func TestTransferRetainedReservationsReportsEveryToken(t *testing.T) {
+	source := NewEvaluationContextWithLimits(nil, 10, 256)
+	destination := NewEvaluationContextWithLimits(nil, 10, 256)
+	first := newRetainedByteReservation(source)
+	second := newRetainedByteReservation(source)
+	if err := first.Reserve(32); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Reserve(64); err != nil {
+		t.Fatal(err)
+	}
+
+	var events []retainedByteReservationReleaseObservation
+	restore := setRetainedByteReservationReleaseObserver(func(event retainedByteReservationReleaseObservation) {
+		events = append(events, event)
+	})
+	err := transferRetainedReservations([]*retainedByteReservation{first, second, first}, destination)
+	restore()
+	if err != nil {
+		t.Fatalf("batch transfer: %v", err)
+	}
+
+	if len(events) != 4 {
+		t.Fatalf("observer events = %d, want 4 (out/in for each unique token): %+v", len(events), events)
+	}
+	seen := make(map[*retainedByteReservation]map[string]retainedByteReservationReleaseObservation)
+	for _, event := range events {
+		if event.callsite != "transferRetainedReservations" {
+			t.Errorf("event callsite = %q, want transferRetainedReservations", event.callsite)
+		}
+		if seen[event.reservation] == nil {
+			seen[event.reservation] = make(map[string]retainedByteReservationReleaseObservation)
+		}
+		seen[event.reservation][event.operation] = event
+	}
+	for reservation, wantBytes := range map[*retainedByteReservation]int64{first: 32, second: 64} {
+		byOperation := seen[reservation]
+		if len(byOperation) != 2 {
+			t.Fatalf("reservation %p operations = %v, want transfer-out and transfer-in", reservation, byOperation)
+		}
+		out := byOperation["batch-transfer-out"]
+		if out.reservation != reservation || out.context != source || out.bytes != wantBytes || out.before != 96 || out.after != 0 {
+			t.Errorf("out event = %+v, want source transfer of %d bytes (96 -> 0)", out, wantBytes)
+		}
+		in := byOperation["batch-transfer-in"]
+		if in.reservation != reservation || in.context != destination || in.bytes != wantBytes || in.before != 0 || in.after != 96 {
+			t.Errorf("in event = %+v, want destination transfer of %d bytes (0 -> 96)", in, wantBytes)
+		}
+	}
+	if source.BytesConsumed() != 0 || destination.BytesConsumed() != 96 {
+		t.Fatalf("balances after transfer: source=%d destination=%d, want 0/96", source.BytesConsumed(), destination.BytesConsumed())
+	}
+	first.Release()
+	second.Release()
+	if destination.BytesConsumed() != 0 {
+		t.Fatalf("destination balance after release = %d, want 0", destination.BytesConsumed())
+	}
+}
