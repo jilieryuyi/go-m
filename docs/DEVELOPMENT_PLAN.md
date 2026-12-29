@@ -79,3 +79,22 @@ go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeo
   git pull
   go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=60s
   ```
+
+
+## Continuation checkpoint — 2026-12-30 (List.Buffer byte-size diagnosis)
+
+- [x] Read the latest root-level `debug.log` (blob `a694ce84b971036e26334cf124871d7cdc88fa05`, 1,018 bytes). The user pulled remote `main` from `182eb2375` to `3d6194c24`, then ran the observer-enabled focused test:
+  `go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=60s` — FAIL, exit 1. The exact failure reports `limit 48, already consumed 0, requested 384` and `successful byte charges=[]`.
+- [x] Traced `growBudgetedValueSlice` to `runtime/stdlib_list_set_index.go` and its growth calculation. The first allocation is one `Value` slot. `runtime/value.go` shows `Value` contains many fields; its actual size is 384 bytes in the user's test environment. Thus 384 is the expected first backing allocation size, not an accidental capacity-16 allocation.
+- [x] Root cause: `TestListBufferChargesOutputStorage` hard-coded a 48-byte budget and 24-byte expected charge, despite the real `Value` layout being 384 bytes. This is a test portability/assumption defect; current evidence does not justify changing production allocation logic.
+- [x] Updated the test to use `int64(unsafe.Sizeof(Value{}))` as the budget and expected first backing allocation. This permits that allocation and rejects the following logical-slot charge, preserving the intended ownership/accounting assertion. The observer remains in the failure message to aid future diagnosis.
+- [ ] Focused test has not been executed by the assistant: this session has no local checkout or Go runtime. Await the user's next `debug*.log` after pulling this commit.
+- **Assistant-executed validation:** GitHub source, tree, commit, and log inspection only. No local Go tests, vet, build, formatting, race, coverage, or benchmarks were run. The failing focused test result above was executed by the user.
+- **Performance:** no benchmark run; no performance claim.
+- **Next step:** validate the corrected focused test, then run the backing-growth/logical-slot matrix test to ensure capacity and charge semantics remain aligned.
+
+**Next test command (planned, not executed):**
+
+```bash
+go test ./runtime -run '^TestListBufferChargesOutputStorage$' -count=1 -v -timeout=60s
+```
