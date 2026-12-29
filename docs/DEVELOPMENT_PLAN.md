@@ -1007,3 +1007,38 @@ go test ./runtime -run '^(TestTableConstructorsSucceedAtExactPreallocatedRowCapa
 ```bash
 go vet ./...
 ```
+
+
+## 2026-12-30 — Diagnose the latest Windows full-suite timeout in task-lease serialization
+
+- Rechecked the repository root on remote `main`: the only matching root-level diagnostic is `debug.log` (72,461 bytes, 728 lines; blob `b33c9b62c1d806360a7fc71db8999164233ecc6e`). The diagnostic-upload commit is `499c204c46d8400c07091956507eca0e5f41b3d9`, whose parent is `612976e5ca29e8c6aba5eef3ad362452632dc6cc`; `main` points to the upload commit.
+- User-run `go vet ./...`: PASS (exit 0). A separate bare `go vet` invocation fails with `no Go files in D:\\github\\go-m` (exit 1), which is expected because the module root has no Go source package; it is not a vet finding. Use `go vet ./...`.
+- User-run focused `TestRetainJoinOrderDPFrontierMatchesSortedReferenceRandomized`: PASS (test 0.34s). User-run complete `TestJoinOrderFrontierCapacityRandomGraphRegret`: PASS (7.35s; all four seeds). These validate the Join reference-test runtime correction, not the unrelated Runtime failures.
+- User-run `go test ./... -timeout=300s`: FAIL; Runtime reaches the 300-second timeout while running `TestTaskLeaseCompletionLinearizesAgainstConcurrentAcquire/file`. The timeout stack shows the test subtest waiting on its WaitGroup; most contender goroutines are blocked acquiring `FileTableIncrementalTaskLeaseStore.mu` in `withLockedRecord`, while the one active contender is inside Windows `os.Rename`/ `MoveFileEx` from the release closure returned by `TableIncrementalExecutionFileStore.acquireRunLock` (`table_incremental_execution_file_store.go:363`). This narrows the investigation to the Windows lock-release rename path or its filesystem environment. It does not yet prove an application-level deadlock: the actual blocked goroutine is in a Windows filesystem syscall, and the exact test has not been run in isolation.
+- The same full-suite log reports numerous independent Runtime assertion failures across List retry/budget behavior, Record/Table allocation and conversion, retained-reservation transfer/refund, Expand/Group/Join lifecycle, schema/metadata, and standard-library argument semantics. The 142 prior-log count is superseded by this newer diagnostic; the new log does not provide a reliable count of independent root causes. Do not collapse these failures into one defect.
+- The exact Table constructor budget discrepancy remains unisolated: two tests report 528 retained bytes where their assertions expect 532. No evidence yet justifies changing production accounting or adjusting those assertions. The earlier symlink-cleanup isolation command and this Table probe are still not present in the latest log.
+- Source inspection confirms `FileTableIncrementalTaskLeaseStore.withLockedRecord` takes its process-local mutex, acquires the shared run lock, performs the record operation, and defers the shared-lock release before unlocking the process mutex. The shared release closure renames the canonical lock path to a unique `.release.<lockID>` path before verifying ownership. Do not change that ownership protocol based only on the full-suite timeout; first reproduce the file subtest alone and determine whether the syscall stall is repeatable.
+- No production or test code changed this round. This is a diagnostic/documentation batch to avoid making an unsupported concurrency change.
+- Assistant validation: remote GitHub root/log/source/plan inspection and documentation update only. No local checkout/worktree state could be inspected; no Go test, vet, build, gofmt, race, coverage, fuzz, or benchmark was executed by the assistant. The user log supplies the test/vet results above. The module requires Go 1.26; the available container Go 1.23.2 is insufficient.
+- No new coverage or performance measurements. Whole-project estimate remains 43–53% (central 48%, low confidence); the latest test evidence is insufficient to revise it.
+
+**Next focused test command (planned, not executed; isolate the exact timed-out file-store subtest):**
+```bash
+git pull
+go test ./runtime -run '^TestTaskLeaseCompletionLinearizesAgainstConcurrentAcquire$/^file$' -count=1 -v -timeout=45s
+```
+
+**Follow-up focused lock-serialization test (planned, not executed; run only if the isolated file subtest completes):**
+```bash
+go test ./runtime -run '^(TestFileTaskLeaseStoreSerializesCrossInstanceClaims|TestTaskLeaseCompletionLinearizesAgainstConcurrentAcquire)$' -count=1 -v -timeout=90s
+```
+
+**Queued Table budget probe (planned, not executed; do not modify accounting before this confirms the 4-byte discrepancy):**
+```bash
+go test ./runtime -run '^(TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget|TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging)$' -count=1 -v -timeout=60s
+```
+
+**Static check (planned; latest user log reports PASS):**
+```bash
+go vet ./...
+```
