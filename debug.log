@@ -6,18 +6,15 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   74146d3ee..e8fdcb50b  main       -> origin/main
-Updating 74146d3ee..e8fdcb50b
+   8f06b6779..729e42810  main       -> origin/main
+Updating 8f06b6779..729e42810
 Fast-forward
- docs/DEVELOPMENT_PLAN.md | 25 +++++++++++++++++++++++++
- 1 file changed, 25 insertions(+)
+ docs/DEVELOPMENT_PLAN.md          | 30 ++++++++++++++++++++++++++++++
+ runtime/stdlib_list_extra_test.go |  6 ++++--
+ runtime/stdlib_list_test.go       | 14 ++++++++------
+ 3 files changed, 42 insertions(+), 8 deletions(-)
 
 ===== exit 0 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go vet =====
-no Go files in D:\github\go-m
-
-===== exit 1 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
 
@@ -49,11 +46,9 @@ no Go files in D:\github\go-m
 === RUN   TestListBufferRejectsNonList
 --- PASS: TestListBufferRejectsNonList (0.00s)
 === RUN   TestListBufferResumesAfterOutputBudgetFailure
-    stdlib_list_extra_test.go:368: source generated 1 items before budget failure, want 2 (including pending item)
---- FAIL: TestListBufferResumesAfterOutputBudgetFailure (0.00s)
+--- PASS: TestListBufferResumesAfterOutputBudgetFailure (0.00s)
 === RUN   TestListBufferHonorsAllocationBudget
-    stdlib_list_test.go:617: bytes consumed before rejected third logical slot = 0, want 216
---- FAIL: TestListBufferHonorsAllocationBudget (0.00s)
+--- PASS: TestListBufferHonorsAllocationBudget (0.00s)
 === RUN   TestListBufferAndNonNullCountRespectCancellation
 === RUN   TestListBufferAndNonNullCountRespectCancellation/List.Buffer({1,_2,_3})
 === RUN   TestListBufferAndNonNullCountRespectCancellation/List.NonNullCount({1,_null,_3})
@@ -62,8 +57,7 @@ no Go files in D:\github\go-m
     --- PASS: TestListBufferAndNonNullCountRespectCancellation/List.NonNullCount({1,_null,_3}) (0.00s)
 === RUN   TestListBufferKeepsNestedTableLazyUntilTableBuffer
 --- PASS: TestListBufferKeepsNestedTableLazyUntilTableBuffer (0.00s)
-FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	16.335s
-FAIL
+PASS
+ok  	github.com/jilieryuyi/go-m/runtime	10.337s
 
-===== exit 1 =====
+===== exit 0 =====
