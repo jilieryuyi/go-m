@@ -1,3 +1,21 @@
+#### Continuation session — static trace of List.Buffer accounting boundary (2026-12-29)
+
+- [x] Rechecked remote `main`: HEAD remains `0cd6144b8010adaae8d550d67b4e37066d52cc15`; the only root diagnostic remains `debug.log` (46,410 bytes, blob `3dd214e5fef7b8194074c136474b024f0a82bce8`). No newer `debug*.log` or user-run test results are present on remote. No local checkout is exposed in this session.
+- [x] Static source trace: `List.Buffer` is registered as a contextual native function and delegates to `listBufferValue` in `runtime/stdlib_list_extra.go`. That implementation obtains each item with `ListIterator.NextWithContext`, calls `growBudgetedValueSlice` before append, then separately calls `context.consumeBytes(sizeof(Value))` for the logical slot. This confirms the intended two-part output accounting is present at the call site; it does not establish whether the growth helper's reservation or capacity policy is correct.
+- [x] Checked `Evaluator.EvaluateWithContext` and `NativeFunction.invokeWithPresenceAndCompletionCheck`: neither has a general resource-usage rollback on a native implementation error. Therefore the 0-byte result in the expression-level `TestListBufferChargesOutputStorage` cannot currently be attributed to a generic evaluator/native-call rollback. The unresolved boundary is lower-level reservation ownership/helper behavior or a distinct invocation path; inspect that before changing implementation or test expectations.
+- [x] The direct `TestListBufferBudgetsBackingGrowthAndLogicalSlots` test expects capacity progression 1→2→4 and retained charges of 1+2+4 backing slots plus logical slots. The uploaded log observed final capacity 3. The definition of `growBudgetedValueSlice` has not yet been located in the inspected production files, so no claim about its implementation or Go allocator behavior is made.
+- [ ] Next inspect the exact definition and tests of `growBudgetedValueSlice`, plus the context byte-reservation implementation and all release/rollback owners on its call path. Then add the smallest focused regression test for whichever invariant is violated; only after that change production code.
+- **Changes this session:** source-level diagnosis only; no production or test edits, no Go formatting/build/test/vet/race/coverage/benchmark executed. The existing 126-failure log remains user-run evidence, not a fresh reproduction.
+- **Planned next test commands (not executed):**
+  ```bash
+  go test ./runtime -run '^(TestListBufferChargesOutputStorage|TestListBufferBudgetsBackingGrowthAndLogicalSlots)$' -count=1 -v -timeout=60s
+  go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=30s
+  go test ./runtime -run '^(TestLazyRecordConcurrentFieldAccessSharesEvaluation|TestLazyListConcurrentItemAccessSharesEvaluation|TestNestedRecordListConcurrentAccessSharesSingleEvaluation)$' -count=1 -v -timeout=60s
+  ```
+- **Per-response testing requirement:** every Go development reply must distinguish planned commands from commands actually executed. After every source/test modification, provide the exact next test command and retain this requirement in this plan.
+
+---
+
 #### Continuation session — latest debug.log: broad Runtime failures and isolated optimizer pass (2026-12-29)
 
 - [x] Inspected the newest root `debug.log` (46,410 bytes; blob `3dd214e5fef7b8194074c136474b024f0a82bce8`) on remote `main`. Its run records `git pull` merging the documentation commit `8978295bd` into local `main`, then `go vet ./...` PASS (exit 0).
