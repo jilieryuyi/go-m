@@ -2216,3 +2216,18 @@ go test ./runtime -run '^TestIncrementalExecutionFileStoreLockMetadataAndOwnersh
 ```
 
 Only after that passes, run the adjacent replacement/concurrent-writer tests. Do not run `go test ./...` by default; follow focused-first. Overall project estimate unchanged; no milestone acceptance was demonstrated.
+
+
+## 2026-12-29 — latest tester log inspected
+
+Latest remote `main`: `838afe45ba4f451dc4937718316be460568f6b56`. Root contains one `debug*.log`: `debug.log` (14,849 bytes, blob `59523cd944f550ba8c8ff87e9ceec67cfcc6da9c`). The latest commit only updates this log.
+
+User-run focused lock metadata/ownership test FAIL: in-place `os.WriteFile` replacement metadata is deleted by old unlock. User-run replacement-inode test and concurrent run-index writer test PASS. User-run `go test ./...` FAIL with numerous Runtime regressions and a 5-minute timeout in `TestListBufferAndNonNullCountRespectCancellation`. User-run `go test -race ./... -timeout=300s` times out in `TestOutboxClaimsAreExclusiveAcrossIndependentFileStoreInstances` while reading the file-backed coordination store; no race-detector report is shown. User-run `go vet ./...` exit 0. The logged `gofmt /` is not accepted as formatting proof.
+
+No source/test modifications or assistant-executed Go commands this round. The lock implementation still closes its acquisition descriptor before unlock and later relies only on `os.SameFile`; the in-place rewrite regression is unresolved. Investigate a retained read/write descriptor and LockID verification after atomic rename, but first validate Windows sharing and close semantics. Planned next test after a source fix (not executed):
+
+```bash
+go test ./runtime -run '^TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard$' -count=1 -v -timeout=45s
+```
+
+Only after that passes, run the adjacent replacement and concurrent-writer pair. Focused-first remains mandatory; no default full-suite rerun. Overall project estimate unchanged at 43–53% (central 48%, low confidence).
