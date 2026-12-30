@@ -5186,3 +5186,21 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 cd D:\\github\\go-m
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 ```
+
+
+## Latest user log checkpoint — 2026-12-31 (main ee23ca24b3d65779afa514760f755201c035d597)
+
+- Latest root `debug.log` is blob `e607d9cd126b2bd1ae087b2c88d32dc8f4464b43`, 554 characters. Recursive tree is complete and contains exactly one root `debug*.log`.
+- This log contains only: `git checkout .` (exit 0, 0 paths updated); `git pull` (exit 0, fast-forward from `b70ada94b` to `9c03106c9`, updating only `docs/DEVELOPMENT_PLAN.md` and `docs/DEVELOPMENT_STATUS.md`); `go vet ./...` (exit 0); and `go build ./...` (exit 0). **It contains no `go test` command or test output.** Therefore this round's test status is unknown/not recorded; do not carry forward prior 79-failure/12-failure counts as if they were rerun this round.
+- Current log commit `ee23ca24b3d65779afa514760f755201c035d597` (`debug test`) has parent `9c03106c991a1b931d61669973958961ea67a178` and changes only `debug.log`. Production source blobs are unchanged: `runtime/table.go` `66cff137588655d5b5d906b66ab24dbd7ef5028f`, `runtime/table_iterator.go` `ca2b4603870e47309793e45d87da7aa7c5f5d543`, `runtime/table_join_stream.go` `9de20732783e365f88bbd39ab0e24012accbbfa2`.
+- The log records a successful pull to the previous documentation HEAD, not a final `git status`; local worktree cleanliness remains unknown. No assistant-local Go tests/build/vet/race/fuzz/benchmark were executed; only GitHub API inspection was available.
+- Earlier checkpoint failures remain historical evidence only: 79 distinct full-suite Runtime failures and 12 focused reservation tests failing were reported by the prior larger log, but this short current log does not rerun or confirm them.
+
+**Next action:** implement the existing Validator streaming retained-row accounting and Join parent-checkpoint provenance fix in production source; preserve Distinct origin-context cumulative charges. After source changes, run the focused 12-test command already recorded above. This current checkpoint did not execute that command.
+
+**Verification command (not executed this round):**
+
+```powershell
+cd D:\\github\\go-m
+go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
+```
