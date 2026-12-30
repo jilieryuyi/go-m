@@ -6,27 +6,12 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   3f46de890..03b07b883  main       -> origin/main
-Updating 3f46de890..03b07b883
+   206c9e23d..0572b5e9e  main       -> origin/main
+Updating 206c9e23d..0572b5e9e
 Fast-forward
- docs/DEVELOPMENT_PLAN.md | 24 ++++++++++++++++++++++++
- 1 file changed, 24 insertions(+)
-
-===== exit 0 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestListRangeResumesAfterSourceCancellation|TestListRangeClosesCursorAtBoundedEOFWithoutClosingSource|TestListRangeMemoizesPermanentSourceFailureAndReleasesIterator)$' -count=1 -v -timeout=60s =====
-=== RUN   TestListRangeResumesAfterSourceCancellation
---- PASS: TestListRangeResumesAfterSourceCancellation (0.00s)
-=== RUN   TestListRangeClosesCursorAtBoundedEOFWithoutClosingSource
---- PASS: TestListRangeClosesCursorAtBoundedEOFWithoutClosingSource (0.00s)
-=== RUN   TestListRangeMemoizesPermanentSourceFailureAndReleasesIterator
---- PASS: TestListRangeMemoizesPermanentSourceFailureAndReleasesIterator (0.00s)
-PASS
-ok  	github.com/jilieryuyi/go-m/runtime	0.075s
-
-===== exit 0 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/stdlib_list_range_lifecycle_test.go =====
+ docs/DEVELOPMENT_PLAN.md            | 26 ++++++++++++++++++++++++++
+ runtime/stdlib_list_combine_test.go |  7 ++++++-
+ 2 files changed, 32 insertions(+), 1 deletion(-)
 
 ===== exit 0 =====
 
@@ -35,16 +20,22 @@ no Go files in D:\github\go-m
 
 ===== exit 1 =====
 
+===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/stdlib_list_combine_test.go =====
+
+===== exit 0 =====
+
 ===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestListCombineResumesInnerIteratorAfterRowBudgetFailure|TestListCombineCanceledConsumerDoesNotAffectIndependentConsumer|TestListCombineKeepsStreamingPathForUnknownSegmentLength)$' -count=1 -v -timeout=60s =====
 === RUN   TestListCombineKeepsStreamingPathForUnknownSegmentLength
 --- PASS: TestListCombineKeepsStreamingPathForUnknownSegmentLength (0.01s)
 === RUN   TestListCombineResumesInnerIteratorAfterRowBudgetFailure
-    stdlib_list_combine_test.go:108: inner generator calls = 2; want 3 (two items and EOF)
---- FAIL: TestListCombineResumesInnerIteratorAfterRowBudgetFailure (0.00s)
+--- PASS: TestListCombineResumesInnerIteratorAfterRowBudgetFailure (0.00s)
 === RUN   TestListCombineCanceledConsumerDoesNotAffectIndependentConsumer
 --- PASS: TestListCombineCanceledConsumerDoesNotAffectIndependentConsumer (0.00s)
-FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.096s
-FAIL
+PASS
+ok  	github.com/jilieryuyi/go-m/runtime	4.088s
 
-===== exit 1 =====
+===== exit 0 =====

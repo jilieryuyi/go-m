@@ -78,18 +78,21 @@ func TestListCombineKeepsStreamingPathForUnknownSegmentLength(t *testing.T) {
 	}
 }
 
-
 func TestListCombineResumesInnerIteratorAfterRowBudgetFailure(t *testing.T) {
 	innerCalls := 0
 	inner := &listGeneratorData{}
 	inner.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		innerCalls++
-		if index >= 2 { return Value{}, false, nil }
+		if index >= 2 {
+			return Value{}, false, nil
+		}
 		return NumberFromInt64(index + 11), true, nil
 	}
 	combined := evaluateListExpressionWithSource(t, "List.Combine(source)", ListValue(Value{kind: KindList, listGenerator: inner}))
 	iterator, err := NewListIterator(combined, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	limited := NewEvaluationContextWithLimits(nil, 1, 1024)
 	if _, _, err := iterator.NextWithContext(limited); !errors.Is(err, ErrEvaluationRowLimit) {
@@ -114,7 +117,6 @@ func TestListCombineResumesInnerIteratorAfterRowBudgetFailure(t *testing.T) {
 	}
 }
 
-
 func TestListCombineCanceledConsumerDoesNotAffectIndependentConsumer(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	segment := &listGeneratorData{}
@@ -127,13 +129,17 @@ func TestListCombineCanceledConsumerDoesNotAffectIndependentConsumer(t *testing.
 	}
 	combined := evaluateListExpressionWithSource(t, "List.Combine(source)", ListValue(Value{kind: KindList, listGenerator: segment}))
 	canceledIterator, err := NewListIterator(combined, NewEvaluationContextWithContext(host))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, _, err := canceledIterator.Next(); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled Combine consumer read = %v; want context cancellation", err)
 	}
 
 	healthyIterator, err := NewListIterator(combined, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer healthyIterator.Close()
 	item, ok, err := healthyIterator.Next()
 	if err != nil || !ok || item.String() != "42" {
