@@ -6,13 +6,14 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   f066d5394..88b71eacb  main       -> origin/main
-Updating f066d5394..88b71eacb
+   72905fba2..859da6e4a  main       -> origin/main
+Updating 72905fba2..859da6e4a
 Fast-forward
- docs/DEVELOPMENT_PLAN.md                    | 24 ++++++++++++++++++++++++
- docs/DEVELOPMENT_STATUS.md                  | 24 ++++++++++++++++++++++++
- runtime/stdlib_list_set_concurrency_test.go | 15 +++++++++++++++
- 3 files changed, 63 insertions(+)
+ docs/DEVELOPMENT_PLAN.md                           | 25 ++++++++++++++++++++++
+ docs/DEVELOPMENT_STATUS.md                         | 25 ++++++++++++++++++++++
+ runtime/stdlib_list_set_lazy_source_test.go        |  5 +++++
+ runtime/stdlib_list_set_membership_builder_test.go | 25 ++++++++++++++++++++++
+ 4 files changed, 80 insertions(+)
 
 ===== exit 0 =====
 
@@ -20,56 +21,50 @@ Fast-forward
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/stdlib_list_set_concurrency_test.go =====
+===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/stdlib_list_set_membership_builder_test.go runtime/stdlib_list_set_lazy_source_test.go =====
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestListSetFilterClosingOneCursorDoesNotCloseSharedResult$' -count=1 -v -timeout=60s =====
-=== RUN   TestListSetFilterClosingOneCursorDoesNotCloseSharedResult
-=== RUN   TestListSetFilterClosingOneCursorDoesNotCloseSharedResult/intersect
-=== RUN   TestListSetFilterClosingOneCursorDoesNotCloseSharedResult/difference
---- PASS: TestListSetFilterClosingOneCursorDoesNotCloseSharedResult (0.00s)
-    --- PASS: TestListSetFilterClosingOneCursorDoesNotCloseSharedResult/intersect (0.00s)
-    --- PASS: TestListSetFilterClosingOneCursorDoesNotCloseSharedResult/difference (0.00s)
-PASS
-ok  	github.com/jilieryuyi/go-m/runtime	4.038s
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestListSetFilterListsValueRetriesMembershipPreparation|TestListSetFilterListsValueReservesMembershipStateBeforeAllocation|TestListSetOuterInputGrowthBudgetFailureRetainsConsumedItem|TestListSetFilterListsStopsAfterCompletion|TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs|TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness)$' -count=1 -v -timeout=120s =====
+=== RUN   TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness
+=== RUN   TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness/intersect
+=== RUN   TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness/difference
+--- PASS: TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness (0.01s)
+    --- PASS: TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness/intersect (0.01s)
+    --- PASS: TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness/difference (0.00s)
+=== RUN   TestListSetFilterListsValueRetriesMembershipPreparation
+    stdlib_list_set_membership_builder_test.go:163: retried first result = <invalid>, ok:false err:list item 0: evaluation byte budget exceeded: limit 1024, already consumed 384, requested 664; want 20
+--- FAIL: TestListSetFilterListsValueRetriesMembershipPreparation (0.00s)
+=== RUN   TestListSetFilterListsValueReservesMembershipStateBeforeAllocation
+--- PASS: TestListSetFilterListsValueReservesMembershipStateBeforeAllocation (0.00s)
+=== RUN   TestListSetOuterInputGrowthBudgetFailureRetainsConsumedItem
+--- PASS: TestListSetOuterInputGrowthBudgetFailureRetainsConsumedItem (0.00s)
+=== RUN   TestListSetFilterListsStopsAfterCompletion
+--- PASS: TestListSetFilterListsStopsAfterCompletion (0.00s)
+=== RUN   TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs
+--- PASS: TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs (0.00s)
+FAIL
+FAIL	github.com/jilieryuyi/go-m/runtime	4.160s
+FAIL
 
-===== exit 0 =====
+===== exit 1 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestListSetFilterCanceledConsumerDoesNotPoisonIndependentCursor|TestListSetFilterClosingOneCursorDoesNotCloseSharedResult|TestListSetFilterClosingFailedCursorDoesNotPoisonIndependentCursor|TestListSetFilterMembershipFailureIsSharedAcrossIndependentCursors|TestListSetOperationSupportsConcurrentIndependentIterators|TestListSetFilterConcurrentIndependentConsumersSharePublishedResults)$' -count=1 -v -timeout=180s =====
-=== RUN   TestListSetOperationSupportsConcurrentIndependentIterators
-=== RUN   TestListSetOperationSupportsConcurrentIndependentIterators/distinct
-=== RUN   TestListSetOperationSupportsConcurrentIndependentIterators/union
-=== RUN   TestListSetOperationSupportsConcurrentIndependentIterators/intersect
-=== RUN   TestListSetOperationSupportsConcurrentIndependentIterators/difference
---- PASS: TestListSetOperationSupportsConcurrentIndependentIterators (0.03s)
-    --- PASS: TestListSetOperationSupportsConcurrentIndependentIterators/distinct (0.01s)
-    --- PASS: TestListSetOperationSupportsConcurrentIndependentIterators/union (0.00s)
-    --- PASS: TestListSetOperationSupportsConcurrentIndependentIterators/intersect (0.00s)
-    --- PASS: TestListSetOperationSupportsConcurrentIndependentIterators/difference (0.01s)
-=== RUN   TestListSetFilterConcurrentIndependentConsumersSharePublishedResults
---- PASS: TestListSetFilterConcurrentIndependentConsumersSharePublishedResults (0.00s)
-=== RUN   TestListSetFilterCanceledConsumerDoesNotPoisonIndependentCursor
-=== RUN   TestListSetFilterCanceledConsumerDoesNotPoisonIndependentCursor/intersect
-=== RUN   TestListSetFilterCanceledConsumerDoesNotPoisonIndependentCursor/difference
---- PASS: TestListSetFilterCanceledConsumerDoesNotPoisonIndependentCursor (0.00s)
-    --- PASS: TestListSetFilterCanceledConsumerDoesNotPoisonIndependentCursor/intersect (0.00s)
-    --- PASS: TestListSetFilterCanceledConsumerDoesNotPoisonIndependentCursor/difference (0.00s)
-=== RUN   TestListSetFilterClosingOneCursorDoesNotCloseSharedResult
-=== RUN   TestListSetFilterClosingOneCursorDoesNotCloseSharedResult/intersect
-=== RUN   TestListSetFilterClosingOneCursorDoesNotCloseSharedResult/difference
---- PASS: TestListSetFilterClosingOneCursorDoesNotCloseSharedResult (0.00s)
-    --- PASS: TestListSetFilterClosingOneCursorDoesNotCloseSharedResult/intersect (0.00s)
-    --- PASS: TestListSetFilterClosingOneCursorDoesNotCloseSharedResult/difference (0.00s)
-=== RUN   TestListSetFilterClosingFailedCursorDoesNotPoisonIndependentCursor
-=== RUN   TestListSetFilterClosingFailedCursorDoesNotPoisonIndependentCursor/intersect
-=== RUN   TestListSetFilterClosingFailedCursorDoesNotPoisonIndependentCursor/difference
---- PASS: TestListSetFilterClosingFailedCursorDoesNotPoisonIndependentCursor (0.00s)
-    --- PASS: TestListSetFilterClosingFailedCursorDoesNotPoisonIndependentCursor/intersect (0.00s)
-    --- PASS: TestListSetFilterClosingFailedCursorDoesNotPoisonIndependentCursor/difference (0.00s)
-=== RUN   TestListSetFilterMembershipFailureIsSharedAcrossIndependentCursors
---- PASS: TestListSetFilterMembershipFailureIsSharedAcrossIndependentCursors (0.00s)
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetOuterInputGrowthBudgetFailureRetainsConsumedItem|TestListSetFilterListsStopsAfterCompletion|TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs|TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness|TestListSetKnownLiteralShapeValidationDoesNotForceInnerItems)$' -count=1 -v -timeout=180s =====
+=== RUN   TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness
+=== RUN   TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness/intersect
+=== RUN   TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness/difference
+--- PASS: TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness (0.01s)
+    --- PASS: TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness/intersect (0.01s)
+    --- PASS: TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness/difference (0.00s)
+=== RUN   TestListSetKnownLiteralShapeValidationDoesNotForceInnerItems
+--- PASS: TestListSetKnownLiteralShapeValidationDoesNotForceInnerItems (0.00s)
+=== RUN   TestListSetOuterInputGrowthBudgetFailureRetainsConsumedItem
+--- PASS: TestListSetOuterInputGrowthBudgetFailureRetainsConsumedItem (0.00s)
+=== RUN   TestListSetFilterListsStopsAfterCompletion
+--- PASS: TestListSetFilterListsStopsAfterCompletion (0.00s)
+=== RUN   TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs
+--- PASS: TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs (0.00s)
 PASS
-ok  	github.com/jilieryuyi/go-m/runtime	0.097s
+ok  	github.com/jilieryuyi/go-m/runtime	0.091s
 
 ===== exit 0 =====
