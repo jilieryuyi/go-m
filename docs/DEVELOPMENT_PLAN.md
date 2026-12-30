@@ -2026,3 +2026,21 @@ go test ./runtime -run '^(TestListSetMembershipBuilderCloseReleasesPartialIndexA
 
 
 - Post-commit source review caught and corrected the cleanup registration placement in `TestListSetMembershipBuilderResumesNestedRecordEquality`: the cleanup is now registered only after `builder` is constructed. This is a source-level correction, not a test result; the focused command remains required.
+
+
+## 2026-12-30 — Isolate List-set distinct-index cancellation context
+
+- Read the newest root `debug.log` (3,176 bytes, blob `8c0564c3fc4b0b70f67ad3b05f3f9c374f7946b0`). It was uploaded in commit `1683481f670291d41658d833ad36596a9842ccca`, whose parent is `c3e954470a8b950d7e82c7224dbab8a9eb955e62`; therefore it tests the preceding membership-builder cleanup commit.
+- User-run `gofmt -w runtime/stdlib_list_set_membership_builder_test.go`, `go vet ./...`, and the 10-test membership-builder focused selection all passed (exit 0). The package test took 3.970s. The log contains no Race, coverage, or Benchmark result.
+- Continued the pending distinct-index cancellation investigation. The previous checkpoint sweep mixed source-iterator, structural lookup, snapshot, fingerprint, index-allocation, and post-publication cancellation checks. A plain `context.Canceled` from an earlier or later phase cannot prove that the distinct-index wrapper was exercised. The existing production path already wraps insertion failures, but the broad sweep did not isolate that boundary.
+- Refactored the item-index wrapping into `addListSetDistinctIndex`, used by the stream callback. Replaced the mixed end-to-end checkpoint sweep with a focused cancellation sweep around the exact distinct-index insertion boundary, measuring its own baseline Err checkpoints and requiring the error chain to retain `List.intersect first input item 0 distinct index`. This does not weaken the assertion; it removes unrelated cancellation windows from the diagnostic.
+- Source changes: `runtime/stdlib_list_set_stream.go` and `runtime/stdlib_list_set_cancellation_retry_test.go`. No API change or change to set membership semantics; the helper preserves the existing error text and `%w` chain. No benchmark or production-performance claim.
+- **Assistant validation:** remote source inspection and patch review only. No local checkout, gofmt, Go test, vet, race, coverage, or benchmark was executed by the assistant. This new focused test remains unverified until the next user log.
+- **Next action:** run the focused cancellation-context test together with the membership-builder retry and transient seen-comparison tests. If it passes, run the broader focused List-set regression selection.
+- **Next test command (planned, not executed):**
+
+```bash
+git pull
+gofmt -w runtime/stdlib_list_set_stream.go runtime/stdlib_list_set_cancellation_retry_test.go
+go test ./runtime -run '^(TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetMembershipBuilderResumesStructuralDuplicateComparison|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=120s
+```

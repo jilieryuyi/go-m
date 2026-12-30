@@ -180,12 +180,11 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 				pendingSnapshot = snapshot
 				hasPendingSnapshot = true
 			}
-			if err := seen.addWithContextCursor(pendingSnapshot, callContext, fmt.Sprintf("List.%s first input item %d", operation, sourceIndex-1), &seenAddCursor); err != nil {
-				wrapped := fmt.Errorf("List.%s first input item %d distinct index: %w", operation, sourceIndex-1, err)
+			if err := addListSetDistinctIndex(seen, pendingSnapshot, callContext, operation, sourceIndex-1, &seenAddCursor); err != nil {
 				if isTransientEvaluationError(err) {
-					return Value{}, false, wrapped
+					return Value{}, false, err
 				}
-				terminalErr = finishListStreamIterator(&iterator, wrapped, "List."+operation)
+				terminalErr = finishListStreamIterator(&iterator, err, "List."+operation)
 				return Value{}, false, terminalErr
 			}
 			// The membership set is already mutated. Keep the output in a
@@ -207,6 +206,14 @@ func listSetFilterValueWithMembership(first Value, membership []listValueSet, co
 		}
 	}
 	return Value{kind: KindList, listGenerator: generator}, nil
+}
+
+func addListSetDistinctIndex(set *listValueSet, value Value, context *EvaluationContext, operation string, itemIndex int64, cursor *int) error {
+	if err := set.addWithContextCursor(value, context,
+		fmt.Sprintf("List.%s first input item %d", operation, itemIndex), cursor); err != nil {
+		return fmt.Errorf("List.%s first input item %d distinct index: %w", operation, itemIndex, err)
+	}
+	return nil
 }
 
 func closeListSetBuilders(builders []listSetMembershipBuilder, operation string) error {
