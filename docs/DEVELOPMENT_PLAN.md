@@ -3220,3 +3220,21 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 - No source/test changes or new validation results are available. The source blob remains `81fdbed68049c21d1b51efa11c0502c146a23bea`. Both Expand EOF production defects remain open.
 - `go.mod` requires Go 1.26. The assistant environment has Go 1.23.2, `GOMOD=/dev/null`, and no checkout; no assistant-side test, build, vet, formatting, race, coverage, fuzz, or benchmark was run. User worktree cleanliness remains unknown because the log has no final `git status`.
 - No source edit or commit was made. Continue with the focused Expand EOF test group only after obtaining a Go 1.26+ checkout; do not treat the unavailable tester batch as PASS or FAIL.
+
+
+## 2026-12-30 — Tester connection failure; no newer debug log
+
+- The current tester batch could not be fetched because the local tester endpoint `http://localhost:8667/test` was unreachable (fetch failed). This is an infrastructure/result-retrieval failure; the batch's test outcome is UNKNOWN, not PASS and not FAIL.
+- Rechecked remote repository `main` and the root debug log. No newer root `debug*.log` is available: `debug.log` remains blob `f217020bb3d2673e99c4e8ac8af55a655ed8ecb8` (41,586 bytes), from upload commit `1ee1461f052b786ae92771bb2054145835c483cf`. GitHub file search for debug logs returned no additional matches; direct fetch of the known root log succeeded. No project source archive or source attachment was found in the current conversation/library search.
+- The log is stale evidence from the prior run only: user-run `go vet ./...` PASS; `go test ./... -timeout=300s` FAIL (Runtime 184.722s); five-test Expand EOF focused command FAIL (0.066s). It still reports the same three Expand EOF regressions and two passing cleanup-protection tests. Do not attribute these outcomes to the inaccessible current tester batch.
+- Latest main before this note was `d5e241fea65229eb487f2afe062fb2e814f594d3`. No source or test files have changed since the previous inspection. `runtime/table_expand_table_column.go` remains blob `81fdbed68049c21d1b51efa11c0502c146a23bea`; the child-Next error classification conflation and 64-attempt nested EOF Close retry/provenance-clearing paths remain present.
+- `go.mod` requires Go 1.26. Assistant runtime remains Go 1.23.2 at `/`, `GOMOD=/dev/null`, with no project checkout. No assistant-side Go test/build/vet/gofmt/race/coverage/fuzz/benchmark was run. User local worktree status remains unknown.
+- No production changes or new validation evidence; no performance or coverage claim. Continue with the focused Expand EOF regression group after a Go 1.26+ checkout is available. The tester connection failure must not be interpreted as a test result.
+
+**Next focused test (planned, not executed):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Next static check (planned, not executed after focused tests):** `go vet ./...`.
