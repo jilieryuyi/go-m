@@ -20792,3 +20792,28 @@ gofmt -w runtime/table_group_lazy.go runtime/table_expand_table_column.go
 go test ./runtime -run '^(TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF|TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError|TestExpandWrappersRetainChildrenWhenCleanupProbePanics|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandListGroupDistinctRetainsOwnershipAcrossRepeatedLeafFailures)$' -count=1 -v -timeout=120s
 ```
 
+
+
+## Continuation checkpoint — 2026-12-30 (settled outer cleanup-only EOF handoff)
+
+- Latest tester upload: root `debug.log`, blob `0957a01b7cd08645e51951bb03ff9b6c092fcb69`, 78,315 bytes / 641 lines. Upload commit `e0d7a3ca7346e48839affa7f6052441fe16a965e` changes only this log. The tester's `git pull` advanced from `aac9f49b1` to `637f0942d`; the test results therefore cover the previous source/docs state and do not include the correction recorded below. No final `git status` is present, so the user's final worktree state is unknown.
+- User-local results: `go vet ./...` PASS; `go build ./...` PASS; `go test ./... -timeout=300s` FAIL (Runtime 173.022s); `go test ./runtime -count=1 -timeout=300s` FAIL; `gofmt -w runtime/table_group_lazy.go runtime/table_expand_table_column.go` exit 0. The focused eight-test EOF group remains 7 PASS / 1 FAIL. The sole failure is `TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF`, line 473: after the first EOF Next reports `P10-2022 EOF leaf cleanup pending` and verifies two Close calls settled all owners, a subsequent Next still returns `outer iterator: P10-2022 EOF leaf cleanup pending` instead of clean EOF. The other seven tests pass, including the Expand duplicate-cleanup diagnostic case.
+- Root cause correction after reviewing the actual call path: `expandTableColumnIterator.Next` only routed an outer iterator error through `finishCleanup` when the outer iterator still reported cleanup pending. A semantic Group can return a typed `joinCleanupOnlyError` after it has already completed its owner-level retry and detached all children. In that settled case, the pending-state predicate is false, so Expand incorrectly promoted the cleanup-only EOF marker through `finish` into `terminalErr`; every later closed Next then replayed it. The existing `finishCleanup` Group branch already handles both states: when Group is settled it closes/detaches Expand while preserving the marker only for the current Next boundary, with `terminalErr=nil`.
+- Source correction committed remotely through GitHub Contents API: `2c3718aae6f0655b4190ef1163422d4e4a59010e` (`runtime/table_expand_table_column.go`). The outer iterator error path now checks for `joinCleanupOnlyError` before the pending-state check and routes that typed EOF result through `finishCleanup` even when cleanup has already settled. This is a targeted branch correction; no test assertion was weakened and no Close retry count was added.
+- This is a remote API commit, not a local git commit. The assistant could inspect source and reason about the path but could not clone because the execution container could not resolve `github.com`; no assistant-side gofmt/build/test/vet/race/coverage/fuzz/benchmark was run. The new source commit is therefore unverified until the user runs the focused test. Do not report it as passing.
+- Latest Actions observed for the previous log upload commit `e0d7a3c`: Go workflow run 34333 was pending; combined status checks were empty. Recheck Actions for the new source HEAD before claiming CI status. Broad suite failures remain many separate workstreams; do not conflate them with this EOF fix. No performance claim; progress estimate remains 43–53% (central 48%, low confidence).
+
+**Next focused acceptance command (planned, not executed against the new source commit):**
+
+```bash
+git pull
+gofmt -w runtime/table_expand_table_column.go
+go test ./runtime -run '^(TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF|TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError|TestExpandWrappersRetainChildrenWhenCleanupProbePanics|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandListGroupDistinctRetainsOwnershipAcrossRepeatedLeafFailures)$' -count=1 -v -timeout=120s
+```
+
+**After the focused group passes (planned, not executed):**
+
+```bash
+go test ./runtime -count=1 -timeout=300s
+go vet ./...
+```
