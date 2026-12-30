@@ -1,5 +1,7 @@
 ## 2026-12-30 — Distinct → Group EOF cleanup ownership follow-up
 
+- Source-site correction: the initial marker insertion was subsequently corrected in `4d6950986f4bf5092df11e190005a680e3ab2e34`; final `table_iterator.go` restores the unrelated ProjectFilter EOF branch and places the marker in `distinctTableIterator.next`. The repeated-failure fixture's `fmt.Errorf` import is included in `e17992f72272e6af87eef449a7aecc7327a4e2cf`. All source and test changes remain unverified by Go execution.
+
 - Latest root `debug.log`: blob `db9631c07e7855c507d6e50c7c0f4d39d314cc3d`, 79,990 bytes / 653 lines, uploaded at `c6b9c3feb9a994968c7983732cde6a37b1b1341a`. It tested through `a5c07f184` and predates this follow-up. No final git status was captured.
 - User-run `go vet ./...`, `go build ./...`, and previous-file gofmt passed. Full suite and Runtime suite failed with 90 failure records each (including nested records); the failures span multiple independent subsystems. The seven-test focused EOF group had 5 passes / 2 failures; the separate repeated ExpandList → Group → Distinct test failed at its second Close.
 - Fixed the EOF handoff classification across Distinct, Group, and ExpandTableColumn. Distinct marks Close errors as cleanup-only only while cleanup is actually pending. Group owns one retry at its EOF boundary and emits clean EOF if cleanup settles; otherwise it propagates the pending cleanup marker. Expand does not consume an extra Group-owned retry during the same Next.
