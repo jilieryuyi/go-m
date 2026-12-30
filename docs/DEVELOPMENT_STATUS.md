@@ -3671,3 +3671,28 @@ go test ./runtime -run '^(TestExpandRecordColumn|TestExpandRecordColumnReleasesP
 ```
 
 - Static check (planned, not executed): `go vet ./...`.
+
+## Continuation checkpoint — 2026-12-30 (ExpandRecordColumn failure-log triage)
+
+- Rechecked remote main: latest commit 79fd005c37553a17bfd2086d89b0071ba7edc90e is a debug-log upload whose parent is exactly c7c8758d4d6b27bd60ee59679fa93ae7e902a6ed, the previous ExpandRecordColumn test-cleanup commit. The only root-level debug*.log is debug.log (2,530 bytes); its full contents were read.
+- User-run gofmt -w runtime/table_expand_record_column_test.go and go vet ./... exited 0. The focused two-test command failed: the reservation-failure test passed; the refund-retry test failed because it expected zero bytes after returning a row but observed 128. The four-test ExpandRecordColumn selection also failed the cancellation test because it expected sliceTableIterator.index == 1 after the only row was yielded, but sliceTableIterator.Next deliberately clears its exhausted slice and resets index to zero. The log records both failures (exit 1); neither is evidence of a production regression.
+- Source inspection confirms the 128 bytes are the normalized output row's retained charge transferred to the public caller. Temporary transform/ExpandRecordColumn working-set reservations are refunded separately; the returned row remains caller-owned and therefore remains charged. Corrected the assertion to require 128 retained output bytes instead of incorrectly requiring zero.
+- The cancellation test's fixture used sliceTableIterator, whose EOF optimization resets index to zero on the final row. Replaced it with a small counting one-row iterator that preserves its read count, and assert that retry does not read the source a second time. Added checked cleanup for the public iterator. This preserves the intended behavior assertion without changing production code or weakening cancellation/retry coverage.
+- These test corrections and documentation are pending user validation. Assistant performed remote GitHub source/log inspection only; no local gofmt, Go tests, vet, race, coverage, or benchmark was executed. No performance or coverage claim is made.
+- Next task after validation: continue the focused Table ExpandList/ExpandTable and Table.Group iterator ownership audit, changing only concrete failure-path gaps.
+
+**Next test command (planned, not executed):**
+
+```bash
+git pull
+gofmt -w runtime/table_expand_record_column_test.go runtime/table_expand_record_column_cancel_boundary_test.go
+go test ./runtime -run '^(TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure|TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure|TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion)$' -count=1 -v -timeout=120s
+```
+
+If these pass, run the focused ExpandRecordColumn regression selection:
+
+```bash
+go test ./runtime -run '^(TestExpandRecordColumn|TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure|TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure|TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion|TestExpandRecordColumnRetainsSourceRowWhenReadCancelsConsumer|TestExpandRecordColumnStopsFieldEvaluationWhenConsumerCancels)$' -count=1 -v -timeout=180s
+```
+
+Static check (planned, not executed): go vet ./....

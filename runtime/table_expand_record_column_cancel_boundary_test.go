@@ -6,6 +6,29 @@ import (
 	"testing"
 )
 
+type expandRecordCountingRowIterator struct {
+	row        Value
+	calls      int
+	closeCalls int
+	delivered  bool
+}
+
+func (it *expandRecordCountingRowIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.calls++
+	if it.delivered {
+		return Value{}, false, nil
+	}
+	it.delivered = true
+	return it.row, true, nil
+}
+
+func (it *expandRecordCountingRowIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func (it *expandRecordCountingRowIterator) tableIteratorCleanupPending() bool { return false }
+
 type expandRecordCancelOnYieldIterator struct {
 	row Value
 	cancel context.CancelFunc

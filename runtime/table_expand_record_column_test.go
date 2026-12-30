@@ -448,7 +448,7 @@ func TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion(t
 		RecordField{Name: "id", Value: NumberFromInt64(7)},
 		RecordField{Name: "data", Value: nested},
 	)
-	sourceIterator := &sliceTableIterator{rows: []Value{outer}}
+	sourceIterator := &expandRecordCountingRowIterator{row: outer}
 	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "data"}}, func() (TableRowIterator, error) {
 		return sourceIterator, nil
 	})
@@ -466,14 +466,18 @@ func TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion(t
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer iterator.Close()
+	t.Cleanup(func() {
+		if closeErr := iterator.Close(); closeErr != nil {
+			t.Errorf("close ExpandRecordColumn cancellation iterator: %v", closeErr)
+		}
+	})
 
 	firstContext := NewEvaluationContextWithLimits(host, 100, 4096)
 	if _, ok, err := iterator.Next(firstContext); ok || !errors.Is(err, context.Canceled) {
 		t.Fatalf("first Next = (ok=%v, err=%v), want cancellation before row publication", ok, err)
 	}
-	if sourceIterator.index != 1 {
-		t.Fatalf("source index after cancellation = %d, want 1 retained row", sourceIterator.index)
+	if sourceIterator.calls != 1 {
+		t.Fatalf("source reads after cancellation = %d, want 1 retained row", sourceIterator.calls)
 	}
 	if fieldCalls != 1 {
 		t.Fatalf("nested field evaluations after cancellation = %d, want 1", fieldCalls)
@@ -487,8 +491,8 @@ func TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion(t
 	if err != nil || !found || name.String() != "\"Ada\"" {
 		t.Fatalf("expanded name = %v found=%v err=%v, want Ada", name, found, err)
 	}
-	if sourceIterator.index != 1 {
-		t.Fatalf("source advanced during retry: index=%d, want 1", sourceIterator.index)
+	if sourceIterator.calls != 1 {
+		t.Fatalf("source reads during retry = %d, want 1 (no re-read)", sourceIterator.calls)
 	}
 	if fieldCalls != 1 {
 		t.Fatalf("nested field thunk reran during retry = %d, want 1", fieldCalls)
@@ -563,8 +567,10 @@ func TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure(t *testing
 	if fieldCalls != 1 || source.nextCalls != 1 {
 		t.Fatalf("after retry field evaluations=%d source reads=%d, want 1/1", fieldCalls, source.nextCalls)
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes after recovered row=%d, want 0", got)
+	// The returned normalized row remains charged to the caller context;
+	// the temporary transform and expansion working sets must be refunded.
+	if got := ctx.BytesConsumed(); got != 128 {
+		t.Fatalf("bytes after recovered row=%d, want 128 retained output bytes", got)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
