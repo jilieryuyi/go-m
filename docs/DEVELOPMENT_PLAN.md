@@ -21319,3 +21319,25 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 go vet ./...
 go build ./...
 ```
+
+
+## Test checkpoint — 2026-12-31 (focused reservation handoff tests executed; all fail)
+
+- Latest root `debug.log` at observed main HEAD `fff143593bc3d1a62866d398eae10af92ab3f45a`: blob SHA `65c49ffc1841cae7489985a6a5e87d012cd70aa6`, 24,533 characters / 115 lines. The log's pull fast-forward is from `d89a30378` to `35bc5abc4`, bringing documentation-only commits. `git checkout .` reports zero paths updated; no final `git status` is recorded, so working-tree cleanliness remains unknown.
+- The exact 12-test focused command was executed against `./runtime`. All 12 named tests failed; Runtime package elapsed `4.746s`, exit code 1. Failures cover: Distinct normalization charge incorrectly absent from old context (two tests); lazy validation retry charged 128 rather than 216; pending normalized-row charge not delivered; normalized pending-row reservation absent in its expected origin state; cached schema plus published-row accounting; schema retained on normalized-row retry; Close before publication missing normalized-row charge; schema/public-row transfer accounting; Join repeated-cancellation handoff leaving 192 bytes in the first context; and Join three-context handoff retaining 128 bytes in the first context.
+- The same log reports module-level `go vet ./...` and `go build ./...` both exit 0. It also contains an unrelated root-level `go test -timeout=60s` setup failure (`no Go files in D:\\github\\go-m`, exit 1); the valid focused command did run, so do not conflate these results.
+- Static source review: `runtime/table_iterator.go` remains blob `ca2b4603870e47309793e45d87da7aa7c5f5d543`; no production code changed in this test checkpoint. The transfer walker currently batches `pendingRowReservation`, `publishedRowReservation`, and legacy `returnedRowReservation` for every validating iterator it visits, while schema movement is separately gated by root/publication state and normalized-pending state. In `validatingTableIterator.next`, owned rows retain their token as `publishedRowReservation`; public rows detach it; normalized pending rows transfer their token before publication. These distinctions are not sufficient to explain the contradictory test expectations by themselves: Distinct expects per-turn normalization work to remain with its original context while the retained index moves, whereas Join parent-held checkpoints require the relevant child retained state to move. A safe fix must identify the semantic owner/lifetime of each row token, not globally include/exclude all published-row tokens or alter the schema predicate blindly.
+- `runtime/table_reservation.go` batch transfer locks tokens in stable pointer order, aggregates source balances, and delegates the accounting move to `transferBytesFromMany`; this preserves all-or-nothing token transfer. Do not weaken that atomicity or alter byte accounting to mask the failures.
+- No assistant-local checkout or Go execution was available in this round. Vet/build and focused-test results above are from the user's log. No production patch, race, coverage, fuzz, or benchmark was run.
+
+**Next implementation investigation:** trace each failing fixture's actual call path and determine whether its row reservation represents (a) cumulative normalization work, (b) a public output already detached to the caller, or (c) a live parent-owned child checkpoint. Add an explicit ownership/lifetime signal only at the point where the semantic parent adopts the row, propagate it through transparent wrappers, and have the batch walker transfer only live checkpoint-owned tokens. Preserve the existing atomic multi-token transfer and keep public detached charges at their original context. Add focused regressions for both Distinct and Join before changing the walker. Do not commit a broad predicate-only change without executing the focused suite.
+
+**Next verification (not executed in this round):**
+
+```powershell
+cd D:\\github\\go-m
+git pull
+go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
+go vet ./...
+go build ./...
+```
