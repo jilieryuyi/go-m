@@ -4940,3 +4940,24 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 go vet ./...
 go build ./...
 ```
+
+
+## Test checkpoint — 2026-12-31 (latest debug.log contains no Go test run)
+
+- Re-read the current root tree on `main`: HEAD/tree SHA `8be5eb323322afdc7f22a709c7aaaa3c5241bc35`; the only root `debug*.log` is `debug.log`, blob SHA `caa21c019f28e83c571eea7c339d8e81b344e286`, 796 characters / 35 lines. The log upload commit is `8be5eb323322afdc7f22a709c7aaaa3c5241bc35`, message `debug test`. Its `git pull` fast-forwarded from `eb8c84563` to `371c85c13`, the prior documentation-only update. `git checkout .` reports zero paths updated, but no final `git status` exists; worktree cleanliness is unknown.
+- This log does NOT contain any `go test` command, test names, test output, package duration, or test exit code. Therefore it supplies no new focused-test result; do not repeat prior failures as if rerun in this checkpoint. The previous 12 focused failures remain the last observed test evidence until a new test log is provided.
+- User-run `go vet ./...` and `go build ./...` both exited 0. Earlier invocations `go vet /` and bare `go build` exited 1 with `no Go files` because of invalid working directory/package arguments; these are command invocation errors, not code diagnostics. The log has no test evidence.
+- Production source `runtime/table_iterator.go` remains blob `ca2b4603870e47309793e45d87da7aa7c5f5d543`; no production code or test source was changed in this round. The transfer walker still gates descendant schema index migration on `it.index == 0` (or explicit public-root exception), while nested parent-owned published-row checkpoints can retain schema tokens after the index advances. The normalized-pending-row exclusion also remains. These are still the leading code paths to resolve, but this round did not validate a new fix.
+- No assistant-run Go command, local checkout, source patch, focused test, race, coverage, fuzz, or benchmark occurred. Vet/build success is user-run evidence only. No performance claim.
+
+**Next action:** restore the focused test command to the user's debug script/log sequence and ensure it is actually executed after `git pull`; capture its full command, per-test output, duration, and exit code. Then address the retained reservation ownership distinction already documented above: parent-owned child checkpoint vs public detached cumulative normalization work. Preserve all existing assertions and Expand EOF cleanup behavior. Do not mark the focused suite green based on vet/build alone.
+
+**Next planned verification commands (not executed in this round):**
+
+```powershell
+cd D:\\github\\go-m
+git pull
+go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
+go vet ./...
+go build ./...
+```
