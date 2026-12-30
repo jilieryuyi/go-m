@@ -4070,3 +4070,23 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```
 
 **Next static check (planned, not executed):** `go vet ./...`.
+
+
+## 2026-12-30 — Latest root debug.log retest (d343464f)
+
+- Latest upload commit `d343464f3cfe6d61369b55be63e11653e587b985` updates only root `debug.log`; blob `8c2da001d1e214c1d15d8ea7286c3770f6d98061`. User's log confirms module path `D:\\github\\go-m\\go.mod`.
+- Results: `go vet ./...` PASS (exit 0); `go test ./... -timeout=300s` FAIL (exit 1; Runtime 181.070s); focused five-test Expand EOF run FAIL (Runtime 0.075s). Three focused failures persist; two typed cleanup/de-duplication tests and reverse wrapper order pass.
+- Compared with previous root log blob `80989d4988fcbbf16258e45f33bb5856be4e8f46`: same 93 distinct top-level Runtime failures; zero added, zero resolved. Full-suite time decreased from 188.230s to 181.070s; this is not a benchmark and provides no performance claim.
+- No source/test code changed. Expand source remains blob `81fdbed68049c21d1b51efa11c0502c146a23bea` with both known EOF defects unchanged.
+- Transcript lacks final branch/HEAD and `git status`; local worktree cleanliness is unknown. Assistant environment remains Go 1.23.2, no checkout, module requires Go 1.26; no assistant-run Go validation or source changes.
+- Overall estimate remains 43–53% (central 48%, low confidence). No milestone completed.
+
+**Next focused test (planned, not executed):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Next static check (planned, not executed):** `go vet ./...`.
+
+**Next work:** obtain Go 1.26+ checkout and fix the two Expand EOF defects independently before broadening test scope.
