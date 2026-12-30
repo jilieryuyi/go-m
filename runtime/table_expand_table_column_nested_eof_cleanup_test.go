@@ -52,29 +52,45 @@ func TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError(t *testi
 	outer := &p1976ExpandRetryCloseIterator{closeFailure: outerFailure, failures: 1, pending: true}
 	iterator := &expandTableColumnIterator{nested: nested, outer: outer}
 
+	// A nested EOF is local to the current outer row. Its cleanup is retried
+	// here, while the outer cursor remains available for subsequent rows.
 	_, ok, firstErr := iterator.Next(NewEvaluationContext())
-	if ok || firstErr == nil {
-		t.Fatalf("first Next=(ok=%v, err=%v), want cleanup failure", ok, firstErr)
+	if ok || !errors.Is(firstErr, nestedFailure) {
+		t.Fatalf("first Next=(ok=%v, err=%v), want nested cleanup failure", ok, firstErr)
 	}
-	if !errors.Is(firstErr, nestedFailure) || !errors.Is(firstErr, outerFailure) {
-		t.Fatalf("first Next error=%v, want both child cleanup causes", firstErr)
+	if errors.Is(firstErr, outerFailure) {
+		t.Fatalf("nested EOF error unexpectedly includes outer cleanup: %v", firstErr)
 	}
-	if iterator.terminalErr != nil {
-		t.Fatalf("terminalErr=%v, want nil for cleanup-only EOF failure", iterator.terminalErr)
+	if iterator.terminalErr != nil || iterator.closed {
+		t.Fatalf("after nested EOF terminalErr=%v closed=%t, want nil/false", iterator.terminalErr, iterator.closed)
 	}
 	if got := strings.Count(firstErr.Error(), nestedFailure.Error()); got != 1 {
 		t.Fatalf("nested failure appears %d times in first error, want once: %v", got, firstErr)
 	}
-	if got := strings.Count(firstErr.Error(), outerFailure.Error()); got != 1 {
-		t.Fatalf("outer failure appears %d times in first error, want once: %v", got, firstErr)
+	if outer.closeCalls != 0 || iterator.outer != outer {
+		t.Fatalf("nested EOF closed outer cursor: close calls=%d retained=%t, want 0/true", outer.closeCalls, iterator.outer == outer)
+	}
+
+	// The next call reaches outer EOF and independently attempts its Close.
+	// That failure is a new boundary and must not replay the resolved nested
+	// cleanup attempt.
+	_, ok, outerEOFCloseErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(outerEOFCloseErr, outerFailure) {
+		t.Fatalf("outer EOF Next=(ok=%v, err=%v), want outer cleanup failure", ok, outerEOFCloseErr)
+	}
+	if errors.Is(outerEOFCloseErr, nestedFailure) {
+		t.Fatalf("outer EOF error replayed resolved nested cleanup: %v", outerEOFCloseErr)
+	}
+	if iterator.terminalErr != nil || !iterator.closed {
+		t.Fatalf("after outer EOF terminalErr=%v closed=%t, want nil/true", iterator.terminalErr, iterator.closed)
+	}
+	if got := strings.Count(outerEOFCloseErr.Error(), outerFailure.Error()); got != 1 {
+		t.Fatalf("outer failure appears %d times at EOF, want once: %v", got, outerEOFCloseErr)
 	}
 
 	_, _, closedErr := iterator.Next(NewEvaluationContext())
-	if !errors.Is(closedErr, nestedFailure) || !errors.Is(closedErr, outerFailure) {
-		t.Fatalf("closed Next error=%v, want both cleanup causes", closedErr)
-	}
-	if got := strings.Count(closedErr.Error(), nestedFailure.Error()); got != 1 {
-		t.Fatalf("nested failure appears %d times in closed Next, want once: %v", got, closedErr)
+	if !errors.Is(closedErr, outerFailure) || errors.Is(closedErr, nestedFailure) {
+		t.Fatalf("closed Next error=%v, want only outer cleanup cause", closedErr)
 	}
 	if got := strings.Count(closedErr.Error(), outerFailure.Error()); got != 1 {
 		t.Fatalf("outer failure appears %d times in closed Next, want once: %v", got, closedErr)

@@ -3767,3 +3767,16 @@ go vet ./...
   gofmt -w runtime/table_expand_table_column_lifecycle_followup_test.go
   go test ./runtime -run '^(TestExpandTableColumnRetriesNestedIteratorAfterTransientFailure|TestExpandTableColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure|TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails|TestExpandTableColumnResumesNestedRowAfterCancellation)$' -count=1 -v -timeout=120s
   ```
+
+
+## 2026-12-30 — ExpandTableColumn EOF cleanup test triage
+
+- User tester batch was unavailable earlier, but the new root debug.log is readable and is authoritative for this batch. Upload commit b6d96f1605f1dcb1cd859b6eaada2aff8b38bb48 has parent c73cb0775dbcef444aa5ca46c64920b35b726c6f.
+- User checks: go vet ./... PASS; go vet ./runtime PASS; five ExpandTableColumn cancellation/retry tests PASS (0.072s). EOF selection: two PASS, two FAIL. Group fixture failed from an uninitialized lazy Group with nil source; nested EOF assertion incorrectly expected outer Close to occur at nested EOF. No coverage/race/benchmark data.
+- Updated the Group fixture to initialized=true and separated nested-EOF and outer-EOF diagnostic assertions. Test-only; pending user validation.
+- Next test command:
+  ```bash
+  git pull
+  gofmt -w runtime/table_expand_table_column_eof_cleanup_test.go runtime/table_expand_table_column_nested_eof_cleanup_test.go
+  go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailures)$' -count=1 -v -timeout=120s
+  ```

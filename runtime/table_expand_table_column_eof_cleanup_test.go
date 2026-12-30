@@ -85,7 +85,8 @@ func TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError(t *testing.T) {
 	cause := errors.New("P10-2023 source EOF cleanup failure")
 	leaf := &p2023EOFCleanupLeaf{failures: 2, cause: cause}
 	distinct := &distinctTableIterator{inner: leaf, seen: make(map[string]struct{})}
-	group := &groupLazyIterator{inner: distinct}
+	// This fixture starts after Group materialization; source is intentionally absent.
+	group := &groupLazyIterator{inner: distinct, initialized: true}
 	expand := &expandTableColumnIterator{outer: group}
 
 	_, ok, firstErr := expand.Next(NewEvaluationContext())

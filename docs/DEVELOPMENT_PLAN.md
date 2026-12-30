@@ -2400,3 +2400,26 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```
 
 Static check (planned, not executed): `go vet ./runtime`.
+
+
+## Continuation checkpoint — 2026-12-30 (ExpandTableColumn EOF cleanup test triage)
+
+- Latest root debug.log (3,043 bytes) was read in full. Upload commit b6d96f1605f1dcb1cd859b6eaada2aff8b38bb48 has parent c73cb0775dbcef444aa5ca46c64920b35b726c6f, so it validates the previous assertion syntax correction.
+- User-run go vet ./... and go vet ./runtime passed. The five focused ExpandTableColumn cancellation/retry tests all passed (0.072s). The EOF cleanup selection ran four tests: DrainsTypedNestedEOFCleanupDeferrals and AggregatesNestedEOFAndOuterCloseFailures passed; KeepsOuterEOFCleanupOutOfTerminalError failed with outer iterator close: nil table; NestedEOFCleanupDoesNotDuplicateTerminalError failed because it expected the outer failure on the same Next boundary as nested EOF. No race, coverage, or benchmark results were present.
+- Corrected the Group EOF test fixture to mark its supplied inner iterator as already initialized; otherwise Group tried to materialize its intentionally absent source table and cached an unrelated nil-table terminal error.
+- Corrected the nested EOF assertions to preserve operator semantics: nested EOF closes only the nested cursor and leaves the outer cursor open; the first Next reports the nested cleanup attempt, a later outer EOF independently reports outer Close failure, and resolved nested cleanup is not replayed.
+- Test-only changes; production code unchanged. Assistant did not execute Go tooling. Changes pending user validation.
+- Next planned command:
+
+```bash
+git pull
+gofmt -w runtime/table_expand_table_column_eof_cleanup_test.go runtime/table_expand_table_column_nested_eof_cleanup_test.go
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailures)$' -count=1 -v -timeout=120s
+```
+
+Then:
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnMemoizesNestedFieldWhenEvaluationCancels|TestExpandTableColumnRetriesNestedIteratorAfterTransientFailure|TestExpandTableColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure|TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails|TestExpandTableColumnResumesNestedRowAfterCancellation)$' -count=1 -v -timeout=120s
+go vet ./runtime
+```
