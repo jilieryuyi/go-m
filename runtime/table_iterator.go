@@ -477,9 +477,10 @@ type tableIteratorCleanupState interface {
 }
 
 // containsEquivalentIteratorCloseError compares retry diagnostics without
-// treating a shared classification sentinel or matching error text as identity.
-// Contextual multi-errors remain opaque because their children can include
-// broad sentinels shared by independent cleanup steps.
+// treating a shared classification sentinel or matching leaf text as identity.
+// Opaque contextual multi-errors are deduplicated only when their concrete
+// wrapper type and complete rendered diagnostic match; distinct cleanup-step
+// contexts remain visible even when they share a classification sentinel.
 func sameTableIteratorCloseErrorIdentity(left, right error) bool {
 	if left == nil || right == nil {
 		return false
@@ -516,6 +517,17 @@ func containsEquivalentIteratorCloseError(current, candidate error) bool {
 			}
 		}
 		return false
+	}
+	// fmt.Errorf with multiple %w operands and custom contextual multi-errors
+	// expose Unwrap() []error but are intentionally not split like errors.Join:
+	// their outer message carries the cleanup operation identity. A retry
+	// recreates the wrapper and leaf errors, so pointer identity is insufficient.
+	// Require the same concrete wrapper type and the complete diagnostic text;
+	// different resource steps retain their distinct context and causes.
+	currentMany, currentHasMany := current.(interface{ Unwrap() []error })
+	candidateMany, candidateHasMany := candidate.(interface{ Unwrap() []error })
+	if currentHasMany && candidateHasMany {
+		return reflect.TypeOf(current) == reflect.TypeOf(candidate) && current.Error() == candidate.Error()
 	}
 	currentWrapped, currentHasWrapper := current.(interface{ Unwrap() error })
 	candidateWrapped, candidateHasWrapper := candidate.(interface{ Unwrap() error })
