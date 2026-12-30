@@ -5099,3 +5099,27 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 - Confirmed Join bug: `leftRowOwned=true` identifies a live parent-held Join probe checkpoint, but traversal does not propagate that state to the left subtree. Its child schema index remains in the old Context while the published row token moves. A parent-checkpoint-aware traversal must move both tokens atomically only for the live Join-owned subtree, while preserving Distinct origin charges.
 - No production patch or assistant-local Go test/build was performed in this round. The user log's vet/build results are recorded as user-side evidence. Race, coverage, fuzz, full-suite, and final worktree state remain unknown.
 - Status: **three failure mechanisms now have direct source/test evidence; implementation remains pending and unverified**.
+
+
+## Test checkpoint — 2026-12-31 (main 2deb6076f9d5ac074916f4021e5faa951c1f9da0)
+
+- Latest user-provided root log: `debug.log`, blob `d6ffa3f7d376fa3b22e307c0a6dc685e692d89f0` (50,244 characters / 300 lines). The recursive Git tree contains only this root `debug*.log` file.
+- The log records `git checkout .` exit 0 with 0 paths updated and `git pull` exit 0 (Already up to date). It does not contain a final `git status`; working-tree cleanliness remains unknown.
+- User-side `go vet ./...` and `go build ./...` both exit 0. Bare `go vet` exits 1 with “no Go files in D:\\github\\go-m”; this is a wrong-scope command, not a package vet failure.
+- User-side `go test ./... -timeout=300s` exits 1; Runtime ran 178.010s. The log contains 79 distinct failing test names. Failures span list laziness/budgets/retry, Record allocation accounting, table conversion/type validation, NestedJoin schema/lineage, Distinct budget ownership, Expand temporary reservations, Group checkpoint/refund/Close, Join handoff/cleanup, embedded-document type behavior, and TransformColumns. This is not one isolated regression.
+- This log does not include the previously recommended correctly anchored 12-test focused reservation-handoff command, so no fresh focused result is available in this checkpoint.
+- Latest HEAD is `2deb6076f9d5ac074916f4021e5faa951c1f9da0`, commit message `debug test`, parent `373a29c5ed131397a8d1ded8706c57653d3c5940`. Commit diff changes only `debug.log`; production source is unchanged. Current source blobs remain: `runtime/table.go` `66cff137588655d5b5d906b66ab24dbd7ef5028f`, `runtime/table_iterator.go` `ca2b4603870e47309793e45d87da7aa7c5f5d543`, `runtime/table_join_stream.go` `9de20732783e365f88bbd39ab0e24012accbbfa2`.
+- Source review reconfirms the schema-ordered fast path in `normalizeTableRowWithIndexesMode` returns the existing row after validation without a retained-row reservation at that function boundary. It must be fixed only with an explicit caller/ownership policy so eager paths are not double-charged. The reservation walker currently collects descendant validator `publishedRowReservation` unconditionally; Join's `leftRowOwned` is explicit parent ownership but is not propagated into the descendant traversal. Distinct's normalization charges must remain with their originating context. These remain evidence-backed root-cause directions, not verified fixes.
+- No production changes, local Go tests/build/vet, race, coverage, fuzz, or benchmark were performed by the assistant. GitHub API source access does not provide a local worktree; no claim is made about local git status or test success.
+
+**Next implementation/verification sequence (not executed):**
+1. Add a validator normalization mode/ownership parameter that charges the retained normalized row for streaming publication while preserving eager conversion accounting; cover ordered and reordered records, budget rejection/retry, publication, and Close.
+2. Propagate an explicit parent-owned checkpoint handoff signal from Join's `leftRowOwned` through wrappers; move the descendant schema and published-row reservations atomically only for that live Join checkpoint. Keep Distinct's completed normalization charges in the original context.
+3. Run the anchored 12-test focused reservation-handoff command first; expand to the failing test clusters only after focused ownership semantics pass.
+
+**Focused verification command (planned, not executed):**
+
+```powershell
+cd D:\\github\\go-m
+go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
+```
