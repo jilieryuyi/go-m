@@ -3145,3 +3145,19 @@ git pull
 gofmt -w runtime/closure.go
 go test ./runtime -run '^(TestTableViewTypedClosureGetRowsCommitsBeforeCancellation|TestTableViewTypedClosureGetRowsEmptyTableCommitsBeforeCancellation|TestTableViewTypedClosureOnAccessCommitsBeforeCancellation)$' -count=1 -v -timeout=60s
 ```
+
+
+## 2026-12-30 — Completion-boundary resource admission fix (validation pending)
+
+The latest root `debug.log` (57,028 bytes / 567 lines) reports `go vet ./...` PASS and `go test ./... -timeout=300s` FAIL (Runtime 214.194s; 116 top-level failing test records). The prior typed-closure deferral patch was insufficient: the two typed Table.View GetRows cancellation tests still replay the callback, while the typed OnAccess case passes.
+
+Root cause refined: typed Table return validation skips host-cancellation checks but still needs scratch/resource reservations. Four EvaluationContext budget admission methods were still rejecting reservations directly on canceled HostContext, preventing return validation from completing and causing Table.View to replay GetRows. Updated `runtime/thunk.go` so resource admission honors the active callback completion scope while preserving shared row/byte/work limits and ordinary cancellation outside that scope. Added `TestPostCancellationDeferralAllowsResourceAdmissionForCompletion` to cover all four admission paths and restoration behavior.
+
+Commits: `93e3b69f6e60bdc9443c80880279d73cd6dde911`, `3719234b01dc2132d40a72bc1fb6dd2133d2af85`, `0e01f30a6cdd5367f29ce6d7a5a08cff3bde91c4`, `b30e2253baa9095118cb47ab6582daac66caa4e3`. No assistant Go commands were executed; validation pending.
+
+Next command:
+```bash
+git pull
+gofmt -w runtime/thunk.go runtime/evaluation_context_callback_deferral_test.go
+go test ./runtime -run '^(TestPostCancellationDeferralAllowsResourceAdmissionForCompletion|TestTableViewTypedClosureGetRowsCommitsBeforeCancellation|TestTableViewTypedClosureGetRowsEmptyTableCommitsBeforeCancellation|TestTableViewTypedClosureOnAccessCommitsBeforeCancellation)$' -count=1 -v -timeout=60s
+```
