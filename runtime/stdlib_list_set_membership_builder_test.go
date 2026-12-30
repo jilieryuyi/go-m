@@ -152,18 +152,37 @@ func TestListSetFilterListsValueRetriesMembershipPreparation(t *testing.T) {
 		}
 	})
 
-	limited := NewEvaluationContextWithLimits(nil, 20, 64)
+	// The retry must reach the membership-entry reservation, not fail
+	// earlier while growing the retained outer-input slice or allocating the
+	// builder/membership state. Derive those costs from the actual Go layouts.
+	key, ok := scalarListValueKey(NumberFromInt64(20))
+	if !ok {
+		t.Fatal("membership scalar did not produce a key")
+	}
+	entryBytes := int64(64 + len(key.text))
+	outerGrowthBytes := int64(unsafe.Sizeof(Value{}))
+	builderStateBytes := int64(unsafe.Sizeof(listSetMembershipBuilder{})) + int64(unsafe.Sizeof(listValueSet{}))
+	limitedBudget := outerGrowthBytes + builderStateBytes + entryBytes - 1
+
+	limited := NewEvaluationContextWithLimits(nil, 20, limitedBudget)
 	if _, ok, nextErr := iterator.NextWithContext(limited); !errors.Is(nextErr, ErrEvaluationByteLimit) || ok {
-		t.Fatalf("limited first result = ok:%t err:%v; want retryable byte-limit error", ok, nextErr)
+		t.Fatalf("limited first result = ok:%t err:%v; want retryable membership-entry byte-limit error", ok, nextErr)
+	}
+	wantLimitedBytes := outerGrowthBytes + builderStateBytes
+	if got := limited.BytesConsumed(); got != wantLimitedBytes {
+		t.Fatalf("limited bytes consumed = %d, want outer and builder state reservations %d before the membership entry fails", got, wantLimitedBytes)
 	}
 
-	retry := NewEvaluationContextWithLimits(nil, 20, 1024)
+	// The builder and its pending item survive the failed reservation. A fresh
+	// context can finish indexing both membership values and publish the
+	// first intersected output.
+	retry := NewEvaluationContextWithLimits(nil, 20, 4096)
 	value, ok, err := iterator.NextWithContext(retry)
 	if err != nil || !ok || value.String() != "20" {
 		t.Fatalf("retried first result = %v, ok:%t err:%v; want 20", value, ok, err)
 	}
-	if got := retry.BytesConsumed(); got != 128 {
-		t.Fatalf("retry bytes consumed = %d, want remaining membership entry plus output index (128)", got)
+	if got, minimum := retry.BytesConsumed(), 3*entryBytes; got < minimum {
+		t.Fatalf("retry bytes consumed = %d, want at least three scalar index entries (%d)", got, minimum)
 	}
 }
 

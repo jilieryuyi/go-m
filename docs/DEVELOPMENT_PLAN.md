@@ -2156,3 +2156,29 @@ go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsVal
 ```
 
 Static check (planned, not executed): go vet ./...
+
+
+## 2026-12-30 — Isolate List-set membership-entry retry budget boundary
+
+- Read the complete root `debug.log` (4,526 bytes, blob `68c76b8ef4335813b78c0357e13e605cc88567ce`). It is the only root-level `debug*.log`. Upload commit `14c057beca1ff8a88ba0ddbfd5c553173eb64db5` has parent `859da6e4a8b895974cd4faff59c6775431e77785`, so the log validates the preceding six iterator-cleanup additions.
+- User-run `gofmt` and `go vet ./...` exited 0. The second focused List-set regression command passed. The first focused command failed only `TestListSetFilterListsValueRetriesMembershipPreparation`: the retry context had consumed 384 bytes and could not reserve 664 more under its 1,024-byte limit.
+- Root cause from source accounting: the test's retry budget was a stale fixed threshold. The lazy path now charges the retained outer-input backing array and the parallel builder/membership state before charging scalar membership entries. The 384+664 reservation alone is 1,048 bytes, so a 1,024-byte retry budget fails before testing the intended pending membership-entry retry. The original 64-byte first-attempt budget also failed too early at outer-input growth, not at membership preparation.
+- Corrected the test to derive outer-slice and builder-state costs from `unsafe.Sizeof`, and to set the first-attempt budget one byte below the next scalar-entry reservation. It now asserts that the outer and builder reservations succeeded, the membership-entry reservation failed, and a fresh 4,096-byte context resumes to output `20`. The retry assertion checks a lower bound for the three scalar-index entries rather than a stale exact total that omits current structural reservations.
+- No production code or runtime semantics changed. The revised test and this record are unverified pending the next user log. Assistant validation remains remote source/commit inspection only; no local Go test, gofmt, vet, race, coverage, or benchmark was executed. The prior log's successful checks apply to parent `859da6e`, not this correction.
+- Next inspect adjacent Runtime list iterator ownership paths after this focused retry test passes; keep the scope to real resource-lifecycle or correctness gaps.
+
+**Next test command (planned, not executed):**
+
+```bash
+git pull
+gofmt -w runtime/stdlib_list_set_membership_builder_test.go
+go test ./runtime -run '^TestListSetFilterListsValueRetriesMembershipPreparation$' -count=1 -v -timeout=60s
+```
+
+If that passes, run the focused List-set builder/lazy-source regression group:
+
+```bash
+go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetOuterInputGrowthBudgetFailureRetainsConsumedItem|TestListSetFilterListsStopsAfterCompletion|TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs|TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness|TestListSetKnownLiteralShapeValidationDoesNotForceInnerItems)$' -count=1 -v -timeout=180s
+```
+
+Static check (planned, not executed): `go vet ./...`.
