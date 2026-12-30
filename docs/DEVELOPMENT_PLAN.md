@@ -2780,3 +2780,23 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```bash
 go vet ./runtime
 ```
+
+
+## 2026-12-30 — Latest root debug.log retest (no change in failing cases)
+
+- Root contains `debug.log` (2,675 bytes), blob `d74e4e5fa96b32d36025e1c2fcb42167e5dcd9f6`; upload commit `9a7cdc09599871ac30679cd260503b572650c066` changes only this log. It pulled docs-only `d97d68524df776f0af00994f5fd8ee0b61bf8e8d`; no Go source or test file changed. `git checkout .` reports zero paths updated; there is no final `git status` in the log, so cleanliness is unknown.
+- User-run `go vet ./runtime` PASS. The five-test focused Expand EOF command FAILS in 0.066s with the same three failures: extra leaf Close plus detached ownership chain; nested cleanup error swallowed for expand-list-over-expand-table; nested cleanup error swallowed in three-layer Join/Expand. The two other tests pass, including reverse wrapper order. No full-suite result and no benchmark evidence.
+- Rechecked execution environment: Go 1.23.2 is installed, but no `go-m` checkout exists under `/workspace`, `/workspaces`, `/mnt/data`, `/tmp`, or `/root`; `git ls-remote` still fails because github.com cannot be resolved. No assistant-run Go commands, source/test edits, coverage, race, or benchmark.
+- Implementation remains blocked on an accessible working tree. Do not submit speculative remote source edits. Once available, reproduce the focused failures and fix Next-close provenance/owner retention and both cleanup-error propagation paths separately.
+
+**Next focused test (planned, not executed):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Planned static check (not executed):**
+
+```bash
+go vet ./runtime
+```
