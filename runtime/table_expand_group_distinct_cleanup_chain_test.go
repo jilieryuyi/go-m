@@ -479,10 +479,9 @@ func TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF(t *testing.T) {
 	}
 }
 
-
 type p1978PanickingCleanupProbe struct {
 	closeCalls int
-	pending bool
+	pending    bool
 }
 
 func (it *p1978PanickingCleanupProbe) Next(*EvaluationContext) (Value, bool, error) {
@@ -548,7 +547,6 @@ func TestExpandWrappersRetainChildrenWhenCleanupProbePanics(t *testing.T) {
 	})
 }
 
-
 // P10-2274 covers the ExpandList shape of the transitive
 // Expand -> Group -> Distinct -> source cleanup chain. A cancelled caller
 // must still observe the pending leaf diagnostic, and a later Close retries
@@ -609,7 +607,6 @@ func TestExpandListGroupDistinctPropagatesPendingCleanupAcrossCancellation(t *te
 		t.Fatalf("terminal Close replayed completed leaf callback: calls=%d", leaf.closeCalls)
 	}
 }
-
 
 // p2322MultiRetryCleanupLeaf requires multiple independent Close retries before
 // its cleanup obligation is complete.

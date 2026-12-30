@@ -129,13 +129,13 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 								if it.pendingOuterOwner != nil {
 									if releaseErr := releaseOwnedTableIteratorRow(it.pendingOuterOwner); releaseErr != nil {
 										return Value{}, false, releaseErr
-										}
+									}
 									it.pendingOuterOwner = nil
 								}
 								if it.pendingSourceOwner != nil {
 									if releaseErr := releaseOwnedTableIteratorRow(it.pendingSourceOwner); releaseErr != nil {
 										return Value{}, false, releaseErr
-										}
+									}
 									it.pendingSourceOwner = nil
 								}
 								it.pendingOuter = NullValue()
