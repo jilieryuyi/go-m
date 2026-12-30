@@ -2934,3 +2934,18 @@ No production or test source changed. Assistant performed remote inspection and 
 git pull
 go test ./runtime -run '^TestJoinOrderFrontierRegretAcrossStatisticsConfidence$/^star$' -count=1 -v -timeout=120s
 ```
+
+
+## 2026-12-30 — Latest user log: Join isolates pass; full Runtime suite still fails
+
+Latest root `debug.log` is 49,375 bytes / 434 lines (blob `6c4e3a8cdbbc1d4a34e9fd03fca34581744ea6d9`), uploaded at remote `main` commit `7feaaa08919b9d4ac0bfb699adb70821a7c3ddfe`. User-run `go test ./... -timeout=300s` fails after 192.859s (no timeout) with 122 top-level and 48 nested Runtime failure records across List/TransformMany retries, Table/Record budgeting and conversion, Distinct/fused pipelines, Expand/Group/Join lifecycle, and cleanup. The exact Table constructor test still reports 528 bytes consumed versus 532 expected for FromRows and FromColumns. These failure records do not establish a single root cause. User-run `go vet ./...` passes.
+
+The previously pending star statistics-confidence subtest passes in 2.95s; the whole statistics-confidence test passes in 3.494s; the randomized adaptive-decision repository state-machine test passes in 0.84s. The earlier timeout paths are not reproduced in these isolated runs. However, every exact-histogram case in the statistics-confidence test reports oracle and bounded cost as `MaxUint64`, due to saturating work arithmetic; moreover, the test oracle calls the same production optimizer with a larger frontier budget. These exact-statistics pass results are therefore not meaningful evidence of non-saturated optimality/regret. Scale the fixture to keep work below uint64 saturation and assert this property before relying on those comparisons.
+
+No production or test source changed. Assistant performed remote log/source/document inspection only; no local worktree or Go validation is available. No new coverage, race, fuzz, or benchmark result. Progress estimate remains 43–53% (central 48%, low confidence).
+
+**Next test (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget$' -count=1 -v -timeout=60s
+```
