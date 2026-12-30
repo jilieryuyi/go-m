@@ -8147,6 +8147,10 @@ func (it *distinctTableIterator) Close() error {
 			return it.terminalErr
 		}
 	}
+	// A prior closed Next may have cached an attempt-local cleanup failure.
+	// Reaching this point means some cleanup owner is still pending, so this
+	// Close is a new retry boundary; discard that snapshot before retrying.
+	it.closedResultErr = nil
 	if !it.closed {
 		it.closed = true
 		it.pendingRow = Value{}

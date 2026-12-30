@@ -20817,3 +20817,28 @@ go test ./runtime -run '^(TestExpandGroupDistinctPropagatesAndRetriesLeafCleanup
 go test ./runtime -count=1 -timeout=300s
 go vet ./...
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (Distinct Close retry cache invalidation)
+
+- Latest tester log: root `debug.log`, blob `49c3c73394e90fc7ef70fce9cb0289661cdb74cb`, 37,672 bytes / 309 lines. Log-upload commit: `5f7bf9fa610441f9e6edf3cca33b9d896b8b606c` (`debug test`, log-only). The tester ran `git checkout .` (reported zero paths updated), then `git pull` advanced source from `e0d7a3ca7` to `784b4f9f12d52d2e4cac9fc7d874d5db0aef7534`. No final `git status` was recorded; do not infer untracked-file or final worktree state.
+- User-local results for source `784b4f9f`: `go vet ./...` PASS; `go test ./... -timeout=300s` FAIL, Runtime package 180.793s, with 85 top-level `--- FAIL:` records. The log does not show a separate Runtime-only run, focused run, `go build`, or `gofmt`. No assistant-side Go command ran. The prior Expand/Group EOF failure `TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF` is not present in this run's failure list, so the broad run is positive evidence for that fix, but the dedicated eight-test acceptance command was not run in this log.
+- Failure domains remain distinct: M-source NestedJoin cancellation/resume; List lazy generator cancellation and byte budgets; Record/Table allocation admission; NestedJoin right-outer schema/lineage; Embedded Document typing; MatchingRows workspace admission; lazy column projection; Distinct and fused Distinct reservation/callback transfer and cleanup; Expand working-set release and nested ownership; Group refund/checkpoint; validating iterator normalized-row/schema transfer; TransformColumns retained working set.
+- Focused Distinct root cause from `TestDistinctCloseRetriesRetainedReservationRefund`: after a failed reservation refund, closed `Next` caches the attempt-local cleanup error in `closedResultErr`. A later explicit `Close` can successfully release the retained reservation, but the old closed-Next snapshot was not invalidated on the retry path, so subsequent `Next` can replay a stale refund error although the token and byte balance have been repaired. The early settled-owner branch must continue replaying its existing result for idempotent Close; only when an owner is still pending and a new Close retry is actually entered should the stale closed-Next snapshot be cleared.
+- Remote source correction prepared for this checkpoint: clear `closedResultErr` after the settled-owner early-return check and before retrying cleanup. Existing `TestDistinctCloseRetriesRetainedReservationRefund` exercises ordinary and Project+Distinct ownership, including the successful-refund-then-Next EOF assertion. This change does not alter reservation accounting or upstream Close count.
+- The previous Expand EOF fix is considered unfailed by the new broad log, not separately accepted by its dedicated focused command. No race, coverage, benchmark, or build evidence. No performance claim.
+
+**Next focused acceptance command (planned, not executed):**
+
+```bash
+git pull
+gofmt -w runtime/table_iterator.go
+go test ./runtime -run '^(TestDistinctCloseRetriesRetainedReservationRefund|TestFusedDistinctCloseRetriesReservationRefund|TestDistinctCleanupRetryPreservesIndependentSourceCloseFailure|TestDistinctCloseReleasesPendingRowAndAllIndexes)$' -count=1 -v -timeout=120s
+```
+
+**After the focused group passes (planned, not executed):**
+
+```bash
+go test ./runtime -run '^(TestDistinct|TestFusedDistinct)' -count=1 -timeout=180s
+go vet ./...
+```
