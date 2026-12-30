@@ -3213,3 +3213,17 @@ git pull
 gofmt -w runtime/stdlib_list_set_membership_builder_test.go
 go test ./runtime -run '^TestListSetMembershipBuilderResumesAfterByteBudgetFailure$' -count=1 -v -timeout=60s
 ```
+
+
+## 2026-12-30 — Correct structural membership retry checkpoint assertion
+
+- Latest root `debug.log` (57,286 bytes) confirms the scalar membership byte-budget retry focused test now PASSes after the prior exact-budget correction. The adjacent List set group still fails in membership preparation retry (`384 + 664 > 1024`), structural duplicate retry assertion, distinct-index cancellation checkpoint coverage, and Intersect seen-index row-budget targeting. `go vet ./...` PASS; full `go test ./... -timeout=300s` FAIL (Runtime 176.055s) with many independent suites failing.
+- Structural retry test root cause: it expected a lazy composite under comparison to already be present in the eager `composites` slice and expected cursor 1 after a transient row-limit error. In reality, the candidate remains pending until comparison succeeds; cursor stays 0 because the interrupted comparison is not complete. Lazy composites are stored separately in `lazyComposites`.
+- Updated the test to assert one existing eager entry, zero lazy entries, cursor 0, and retained pending item at the failure boundary. After retry it asserts one eager plus one lazy entry and confirms the third equal candidate was suppressed. Production implementation and limits unchanged.
+- Commit: `03e4ad417607c1e40de2e6e5946bc94c4392a2b9` (test-only). No assistant-executed Go validation; local worktree state unknown.
+- Next planned command (not executed):
+  ```bash
+git pull
+gofmt -w runtime/stdlib_list_set_membership_builder_test.go
+go test ./runtime -run '^TestListSetMembershipBuilderResumesStructuralDuplicateComparison$' -count=1 -v -timeout=60s
+```
