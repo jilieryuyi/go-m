@@ -5,7 +5,13 @@ Updated 0 paths from the index
 ===== exit 0 =====
 
 ===== git pull =====
-Already up to date.
+From https://github.com/jilieryuyi/go-m
+   3c707f272..7f18743ab  main       -> origin/main
+Updating 3c707f272..7f18743ab
+Fast-forward
+ docs/DEVELOPMENT_PLAN.md   | 19 +++++++++++++++++++
+ docs/DEVELOPMENT_STATUS.md | 19 +++++++++++++++++++
+ 2 files changed, 38 insertions(+)
 
 ===== exit 0 =====
 
@@ -48,7 +54,7 @@ no Go files in D:\github\go-m
     table_expand_table_column_nested_eof_cleanup_test.go:313: first three-layer Next() = (ok=false, err=<nil>), want nested cleanup error
 --- FAIL: TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable (0.00s)
 FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.151s
+FAIL	github.com/jilieryuyi/go-m/runtime	3.805s
 FAIL
 
 ===== exit 1 =====
