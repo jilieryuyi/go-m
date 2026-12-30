@@ -1,3 +1,12 @@
+## 2026-12-30 — Distinct → Group EOF cleanup ownership follow-up
+
+- Latest root `debug.log`: blob `db9631c07e7855c507d6e50c7c0f4d39d314cc3d`, 79,990 bytes / 653 lines, uploaded at `c6b9c3feb9a994968c7983732cde6a37b1b1341a`. It tested through `a5c07f184` and predates this follow-up. No final git status was captured.
+- User-run `go vet ./...`, `go build ./...`, and previous-file gofmt passed. Full suite and Runtime suite failed with 90 failure records each (including nested records); the failures span multiple independent subsystems. The seven-test focused EOF group had 5 passes / 2 failures; the separate repeated ExpandList → Group → Distinct test failed at its second Close.
+- Fixed the EOF handoff classification across Distinct, Group, and ExpandTableColumn. Distinct marks Close errors as cleanup-only only while cleanup is actually pending. Group owns one retry at its EOF boundary and emits clean EOF if cleanup settles; otherwise it propagates the pending cleanup marker. Expand does not consume an extra Group-owned retry during the same Next.
+- Corrected the repeated-failure leaf fixture so it reports pending after each failed Close, and only reports completion after a successful Close. Each failure includes its attempt number to ensure diagnostics from separate retries remain distinguishable.
+- Commits: `020f627dfd2f67c9dc6d6cb31f5b9a40dbb00673`, `db8a00b3987a500dd0b2882c681a85fe6c8258fe`, `f3d66d3fd3281dedc2bf3052527fe554f82f2b1f`, `f656981c66c4e004845e0b01824dbadbd2a14596`. All are GitHub Contents API remote commits. Assistant has not run Go commands; new changes remain unverified until the next user log.
+- Next focused command and static check are in `docs/DEVELOPMENT_PLAN.md`. No race, coverage, fuzz, benchmark, or performance evidence.
+
 ## 2026-12-30 — latest Expand EOF cleanup log and Group retry-boundary follow-up
 
 - Re-read remote `main` and the only root `debug*.log`: `debug.log` blob `3e604b6b2bb2adf853c87de5f5398b59633c1733` (81,879 bytes / 672 lines), uploaded by `7e1a892db680083f46989c348113fd43d55622cd`. The log pulled through `b7c6287c7`; it predates the two follow-up commits below. No final git status was captured.
