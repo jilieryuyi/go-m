@@ -3067,3 +3067,18 @@ go test ./runtime -run '^(TestTableConstructorsSucceedAtExactPreallocatedRowCapa
 ```
 
 Latest user log reports `go vet ./...` PASS; no immediate rerun is planned for the test-only changes.
+
+
+## 2026-12-30 — Latest debug.log: Table constructor focused rerun
+
+The latest root log is `debug.log` (46,357 bytes; blob `8ba81ac50011a34482e04900c5ce9500c6b9bbce`), uploaded at remote `main` HEAD `7f2e7714b5984a2074719bbd2f850a0ac0eb8487`. It is the only root `debug*.log` file. The user-run full suite `go test ./... -timeout=300s` failed (Runtime 182.282s; 116 top-level and 42 nested failure records across multiple independent subsystems). `go vet ./...` passed. Bare `go vet` failed because the repository root contains no Go files.
+
+The focused Table constructor command failed overall (Runtime 0.080s), but the exact-capacity FromRows/FromColumns tests, schema-staging release tests, nested-value no-double-charge tests, and normalized-row adoption test all passed. The only failure was `TestNewTableWithContextBudgetsOwnedCopies`: its one-field input record already matches its one-column schema, so `normalizeTableRowWithIndexes` reuses it at the schema-ordered fast path and never allocates the normalized owned Record or Value staging claimed by the test comments. The fixture therefore does not exercise the owned-copy path. This is a test-fixture validity issue; no production budget change is justified yet.
+
+No code/test changes this round. Assistant validation was remote source/log inspection only; no local Go commands, formatting, coverage, race, fuzz, or benchmarks. Local worktree state is unknown, and available container Go 1.23.2 is below module Go 1.26. No performance or coverage improvement is claimed.
+
+**Next planned focused test (not executed):**
+```bash
+git pull
+go test ./runtime -run '^(TestNewTableWithContextBudgetsOwnedCopies|TestNewTableWithContextRollsBackLateValidationFailure|TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots)$' -count=1 -v -timeout=60s
+```
