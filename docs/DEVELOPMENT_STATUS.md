@@ -3256,3 +3256,25 @@ On pass, run:
 go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFiltersResumeAfterTransientSeenComparisonFailure|TestListSetFilterDistinctIndexCancellationHasItemContext)$' -count=1 -v -timeout=120s
 ```
 Whole-project estimate remains 43–53% (central 48%, low confidence); no validation milestone or progress increase is claimed.
+
+
+## 2026-12-30 — List set retry test fixtures corrected; validation pending
+
+The latest root `debug.log` confirms the prior format-string build blocker is gone. The focused tests ran and exposed three test-scenario problems:
+1. The structural duplicate fixture supplied `[[9]]` as the third value, while the retried lazy item is `[9]`; they are not equal. The fixture now supplies `[9]`, and the expected set size is two composites total (one eager and one lazy).
+2. The distinct-index cancellation test used a scalar. Scalar insertion does not traverse the composite fingerprint path where an in-operation cancellation can be wrapped with the distinct-index item context. It now uses a nested composite while retaining the contextual-error requirement.
+3. The Intersect test placed its injected failing generator in the membership input, so it failed during membership preparation rather than first-input seen-index comparison. The membership fixture now contains only `[7]` and `[8]`; the failing generator remains the second first-input item. Difference's logged subtest passed.
+
+Only test fixtures, expected composite count, and explanatory comments were changed; production runtime code was not modified. These corrections are based on source/call-path analysis and await local Go 1.26 focused validation. No assistant-local gofmt or Go tests were run.
+
+Next required command (planned, not run):
+```bash
+git pull
+gofmt -w runtime/stdlib_list_set_membership_builder_test.go runtime/stdlib_list_set_cancellation_retry_test.go runtime/stdlib_list_stream_test.go
+go test ./runtime -run '^(TestListSetMembershipBuilderResumesStructuralDuplicateComparison|TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=120s
+```
+If all three pass, run:
+```bash
+go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFilterCancellationWindowsResumeWithoutLosingOutput|TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=180s
+```
+No test pass is claimed for these edits. Whole-project estimate remains 43–53% (central 48%, low confidence).
