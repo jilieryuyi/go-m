@@ -39,7 +39,8 @@ func TestListSetFilterCancellationWindowsResumeWithoutLosingOutput(t *testing.T)
 		test := test
 		t.Run(test.name, func(t *testing.T) {
 			for checkpoint := int32(1); checkpoint <= 64; checkpoint++ {
-				result, err := listSetFilterListsValue(test.inputs, NewEvaluationContext(), test.operation)
+				func() {
+					result, err := listSetFilterListsValue(test.inputs, NewEvaluationContext(), test.operation)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -47,11 +48,11 @@ func TestListSetFilterCancellationWindowsResumeWithoutLosingOutput(t *testing.T)
 				if err != nil {
 					t.Fatal(err)
 				}
-				t.Cleanup(func() {
-					if closeErr := iterator.Close(); closeErr != nil {
-						t.Errorf("close List-set cancellation iterator: %v", closeErr)
-					}
-				})
+					defer func() {
+						if closeErr := iterator.Close(); closeErr != nil {
+							t.Errorf("close List-set cancellation iterator: %v", closeErr)
+						}
+					}()
 
 				host := newCancelAfterErrContext(checkpoint)
 				value, ok, firstErr := iterator.NextWithContext(NewEvaluationContextWithContext(host))
@@ -83,6 +84,7 @@ func TestListSetFilterCancellationWindowsResumeWithoutLosingOutput(t *testing.T)
 						t.Fatalf("checkpoint %d results = %v; want %v", checkpoint, got, test.want)
 					}
 				}
+				}()
 			}
 		})
 	}

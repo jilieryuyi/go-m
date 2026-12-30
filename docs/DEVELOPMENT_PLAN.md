@@ -2061,3 +2061,26 @@ git pull
 gofmt -w runtime/stdlib_list_set_cancellation_retry_test.go
 go test ./runtime -run '^(TestListSetFilterCancellationWindowsResumeWithoutLosingOutput|TestListSetFilterDistinctIndexCancellationHasItemContext)$' -count=1 -v -timeout=120s
 ```
+
+
+## 2026-12-30 — Verify List-set cancellation recovery and bound iterator lifetime
+
+- The latest root debug.log (1,840 bytes, blob 56380265f428845c08b89493a5ba08927afaa5c8) is the only root-level debug*.log. Upload commit e16446d61f9d29e6db50fac896657af273acf72b changes only debug.log; its parent is source baseline b8f53c35e691ad5d88d47f6cea78f5f88062ff44, so this run validates the preceding iterator-cleanup change.
+- User log: git pull fast-forwarded to b8f53c35; both gofmt invocations and go vet ./... exited 0. Focused command go test ./runtime -run '^(TestListSetFilterCancellationWindowsResumeWithoutLosingOutput|TestListSetFilterDistinctIndexCancellationHasItemContext)$' -count=1 -v -timeout=120s exited 0. Intersect and Difference cancellation-resume subtests and the distinct-index item-context test all passed; Runtime took 4.052s. These are user-run results, not assistant execution.
+- Source review found a lifecycle issue in the preceding cleanup: t.Cleanup was registered inside a 64-checkpoint loop, but executes only when the enclosing subtest ends. That retained up to 64 iterators concurrently rather than closing each cursor after its checkpoint. Wrapped each checkpoint body in a local function and changed cleanup to a function-scoped defer. This runs even when Fatalf exits the test goroutine and closes the current iterator before the next checkpoint, avoiding accumulated cursors. Close errors remain reported with t.Errorf.
+- This round changes only runtime/stdlib_list_set_cancellation_retry_test.go and the development records; no production code, API, or behavioral assertion changed. The correction is unverified. No local checkout is available; assistant did not run gofmt, Go tests, vet, race, coverage, or benchmarks. No coverage or performance data is available.
+- Next: validate immediate per-checkpoint iterator release, then run the focused List-set builder/filter/cancellation/transient-seen regression group. Do not mechanically run the full suite.
+
+Next test command (planned, not executed):
+```bash
+git pull
+gofmt -w runtime/stdlib_list_set_cancellation_retry_test.go
+go test ./runtime -run '^(TestListSetFilterCancellationWindowsResumeWithoutLosingOutput|TestListSetFilterDistinctIndexCancellationHasItemContext)$' -count=1 -v -timeout=120s
+```
+
+Conditional focused regression group (planned, only after the above passes):
+```bash
+go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFilterCancellationWindowsResumeWithoutLosingOutput|TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=180s
+```
+
+Static check (planned, not executed): go vet ./...
