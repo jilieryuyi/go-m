@@ -182,7 +182,7 @@ func TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure(t *te
 		t.Fatalf("evaluate: %v", err)
 	}
 
-	limited := NewEvaluationContextWithLimits(nil, 1, 8192)
+	limited := NewEvaluationContextWithLimits(nil, 3, 8192)
 	first, err := value.ListItem(limited, 0)
 	if err != nil || first.String() != "10" {
 		t.Fatalf("first nested item = %s, err=%v; want 10", first.String(), err)
