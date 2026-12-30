@@ -3161,3 +3161,21 @@ git pull
 gofmt -w runtime/thunk.go runtime/evaluation_context_callback_deferral_test.go
 go test ./runtime -run '^(TestPostCancellationDeferralAllowsResourceAdmissionForCompletion|TestTableViewTypedClosureGetRowsCommitsBeforeCancellation|TestTableViewTypedClosureGetRowsEmptyTableCommitsBeforeCancellation|TestTableViewTypedClosureOnAccessCommitsBeforeCancellation)$' -count=1 -v -timeout=60s
 ```
+
+
+## 2026-12-30 — Eager List set-operation argument validation (pending focused validation)
+
+The newest root `debug.log` confirms the previous typed Table.View completion-boundary fix: the new resource-admission regression and all three typed Table.View cancellation tests pass; the full `^TestTableView` selection passes (runtime 0.985s). The earlier full suite still fails in Runtime after 212.578s across multiple unrelated List/Record/Table/Distinct/fused-iterator clusters. User `go vet ./...` passed. Bare root-level `go test` and `go vet` fail because the module root contains no Go files and are not valid project checks.
+
+Selected the focused List set-operation argument-validation failure. The eager materialized outer-list check existed in `listSetOperation`, but lazy execution paths entered `listUnionValue` and `listSetFilterListsValue` directly and did not apply that check before returning a lazy result. Added shared `validateEagerListSetInputs` and called it from the Union and filter streaming entry points. Already-materialized malformed outer lists now fail at call time; dynamic outer lists remain lazy and are checked item-by-item when consumed. Existing regression assertions were preserved.
+
+Commits: `57b25fb6f4986e7724c8f70d76ce93f36c56db7e`, `9fb3a55a3997c4cb0c2b9e4168a8c1772249bdde`, `f60ab58d3c40b02fcd092b6b48ecd511f8277000`. This is awaiting focused validation. No assistant-local Go commands, formatting, build, vet, race, coverage, fuzz, or benchmark were run. Local worktree state remains unavailable/unknown; do not infer it from remote commits.
+
+Next planned command:
+```bash
+git pull
+gofmt -w runtime/stdlib_list.go runtime/stdlib_list_stream.go runtime/stdlib_list_set_lazy.go
+go test ./runtime -run '^(TestStandardLibraryListSetAndSplitRejectInvalidArguments|TestStandardLibraryListSetOperations|TestListSetFilterListsValueRetriesMembershipPreparation|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=60s
+```
+
+If focused tests pass, run the neighboring List set-operation group and then `go vet ./...`; these commands are planned only. Whole-project estimate remains 43–53% (central 48%, low confidence).
