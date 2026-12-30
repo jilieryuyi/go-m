@@ -5708,3 +5708,8 @@ The latest log again records List.Buffer focused tests passing (exit 0, runtime 
 # 2026-12-30 — Record.Combine focused validation passed
 
 The latest user log confirms the focused Record.Combine selection passed (all three tests; runtime 0.128s) and go vet ./... passed. This validates right-biased replacement/order, superseded-field laziness, and invalid-input rejection only; it is not full Record or Runtime conformance. No source change, assistant-local Go execution, or benchmark. Overall project estimate remains 43–53% (central 48%, low confidence). Next focused validation: go test ./runtime -run '^(TestRecord|TestP10682Record)' -count=1 -v -timeout=120s.
+
+
+# 2026-12-30 — Unpivot ownership regression review
+
+The latest root log reports `go vet ./...` PASS and the full test suite FAIL (Runtime 179.171s). Focused evidence shows the prior eager Unpivot source-row release conflicts with the established next-advance ownership contract and with Expand → Unpivot → Combine cross-context reservation transfer. The implementation change is reverted; the lifecycle test now releases caller-owned output reservations explicitly and checks temporary cleanup after EOF. Sparse optional-field preservation remains unresolved. Whole-project progress remains 43–53% (central 48%, low confidence); this narrow ownership correction does not establish a new capability milestone. No assistant-local Go commands or coverage/benchmark measurements were run.
