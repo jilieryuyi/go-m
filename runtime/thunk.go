@@ -828,6 +828,8 @@ type Thunk struct {
 	value            Value
 	err              error
 	staticType       *semantic.Type
+	knownKind        Kind
+	hasKnownKind     bool
 	depthTransparent bool
 	propagatePanic   bool
 }
@@ -900,6 +902,28 @@ func (t *Thunk) StaticType() (semantic.Type, bool) {
 		return semantic.Type{}, false
 	}
 	return semantic.CloneType(*t.staticType), true
+}
+
+// setKnownKind records a kind proven directly by the source expression. It
+// never evaluates the thunk and is used only for safe eager argument checks.
+func (t *Thunk) setKnownKind(kind Kind) {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	t.knownKind = kind
+	t.hasKnownKind = true
+	t.mu.Unlock()
+}
+
+// KnownKind reports a source-proven value kind without forcing the thunk.
+func (t *Thunk) KnownKind() (Kind, bool) {
+	if t == nil {
+		return KindInvalid, false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.knownKind, t.hasKnownKind
 }
 
 // CompletedValue returns a snapshot only after successful evaluation. It never
