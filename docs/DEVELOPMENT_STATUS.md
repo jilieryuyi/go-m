@@ -3198,3 +3198,18 @@ gofmt -w runtime/thunk.go runtime/evaluator.go runtime/stdlib_list.go runtime/st
 go test ./runtime -run '^(TestStandardLibraryListSetAndSplitRejectInvalidArguments|TestListSetKnownLiteralShapeValidationDoesNotForceInnerItems|TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness)$' -count=1 -v -timeout=60s
 ```
 If focused tests pass, run the neighboring List set-operation group and then `go vet ./...`. Planned only; no current validation claim.
+
+
+## 2026-12-30 — Make List membership retry budget match canonical key storage
+
+- Latest user log: `^TestTableView` PASS (4.214s); previous List literal validation focused tests PASS (0.450s); full `go test ./... -timeout=300s` FAIL in Runtime (180.391s); `go vet ./...` PASS. Neighboring List set tests still expose separate structural comparison, Intersect row-budget retry, and cancellation-checkpoint issues.
+- The isolated membership builder retry test budgeted 64 bytes for numeric key `10`. Production accounting intentionally reserves 64 bytes of scalar entry overhead plus canonical key-text bytes, so the 66-byte insertion failed atomically and consumed 0. This is a test setup defect caused by a hard-coded budget, not a production defect.
+- Replaced the fixed budget with `64 + len(scalarListValueKey(first).text)`. Both the first and retry contexts now allow exactly one scalar entry, preserving the intended failure/retry boundary and exact accounting assertion.
+- Commit: `a6b1415ba348b476a2b9e06fe782b668dbcf50a4` (test-only).
+- Assistant-executed validation: none. No local checkout, compatible Go 1.26 toolchain, gofmt, tests, vet, race, coverage, fuzz or benchmark execution is available/claimed.
+- Next planned command (not executed):
+  ```bash
+git pull
+gofmt -w runtime/stdlib_list_set_membership_builder_test.go
+go test ./runtime -run '^TestListSetMembershipBuilderResumesAfterByteBudgetFailure$' -count=1 -v -timeout=60s
+```
