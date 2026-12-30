@@ -6,19 +6,15 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   206c9e23d..0572b5e9e  main       -> origin/main
-Updating 206c9e23d..0572b5e9e
+   6cc1ad8e9..0a8656bbb  main       -> origin/main
+Updating 6cc1ad8e9..0a8656bbb
 Fast-forward
- docs/DEVELOPMENT_PLAN.md            | 26 ++++++++++++++++++++++++++
- runtime/stdlib_list_combine_test.go |  7 ++++++-
- 2 files changed, 32 insertions(+), 1 deletion(-)
+ docs/DEVELOPMENT_PLAN.md            | 18 ++++++++++++++++++
+ docs/DEVELOPMENT_STATUS.md          | 17 +++++++++++++++++
+ runtime/stdlib_list_combine_test.go |  2 ++
+ 3 files changed, 37 insertions(+)
 
 ===== exit 0 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go vet =====
-no Go files in D:\github\go-m
-
-===== exit 1 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
 
@@ -36,6 +32,6 @@ no Go files in D:\github\go-m
 === RUN   TestListCombineCanceledConsumerDoesNotAffectIndependentConsumer
 --- PASS: TestListCombineCanceledConsumerDoesNotAffectIndependentConsumer (0.00s)
 PASS
-ok  	github.com/jilieryuyi/go-m/runtime	4.088s
+ok  	github.com/jilieryuyi/go-m/runtime	18.048s
 
 ===== exit 0 =====
