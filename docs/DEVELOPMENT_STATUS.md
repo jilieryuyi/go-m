@@ -3726,3 +3726,17 @@ Static check (planned, not executed):
 ```bash
 go vet ./...
 ```
+
+
+## 2026-12-30 — ExpandTableColumn cancellation memoization
+
+- Latest user debug.log upload `9446efb0ccedefa1b0b4707c3e3b27e409b86b04` has parent `9eae6f68348bd111652628938a0f8f75aaa1db2a`; the log validates that parent, not the log-upload commit.
+- User tests: `go vet ./...` PASS; gofmt PASS; the focused ExpandRecordColumn cancellation selection PASS (7.733s); the wider ExpandRecordColumn selection PASS (0.070s). A bare root-level `go test -timeout=60s` failed with “no Go files” because no package was specified. No race, coverage, or benchmark data.
+- Changed two resumable ExpandTableColumn lazy-field reads to commit successful callbacks before post-callback cancellation; added a nested-field exactly-once cancellation/retry regression and checked iterator cleanup for cancellation-boundary fixtures.
+- Pending validation; assistant has no local checkout and ran no Go tooling. No performance/coverage claim.
+- Next planned command:
+  ```bash
+  git pull
+  gofmt -w runtime/table_expand_table_column.go runtime/table_expand_table_column_cancel_boundary_test.go
+  go test ./runtime -run '^(TestExpandTableColumnMemoizesNestedFieldWhenEvaluationCancels|TestExpandTableColumnRetainsOuterRowWhenNestedFieldEvaluationCancels|TestExpandTableColumnRetainsOuterRowWhenReadCancelsConsumer|TestExpandTableColumnRetainsNestedRowWhenReadCancelsConsumer)$' -count=1 -v -timeout=120s
+  ```

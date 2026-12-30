@@ -2312,3 +2312,34 @@ Static check (planned, not executed):
 ```bash
 go vet ./...
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (ExpandTableColumn field cancellation memoization)
+
+- Read the complete latest root-level `debug.log` (3,189 bytes; blob `678c81ae6edbcabc80ed6ff6acf9cb2d9605b189`). It is the only root-level `debug*.log`. Log-upload commit `9446efb0ccedefa1b0b4707c3e3b27e409b86b04` has parent `9eae6f68348bd111652628938a0f8f75aaa1db2a`, so it validates the preceding ExpandRecordColumn cancellation fix.
+- User-run `go vet ./...` and gofmt exited 0. The initial bare `go test -timeout=60s` failed because the repository root has no Go package; this is a command-selection error. The three focused ExpandRecordColumn cancellation tests passed (7.733s), and the wider ExpandRecordColumn working-set/cancellation selection passed (0.070s). No coverage, race, or benchmark results were present.
+- Audited `Table.ExpandTableColumn` and found two lazy-field reads still using ordinary `FieldWithContext`: the selected nested-table field on the retained outer row, and each selected field on the retained nested row. If a field callback succeeds but cancels its host context, ordinary thunk forcing can leave that completed callback pending and execute it again after retry.
+- Changed both reads to `fieldWithContextCommitCallbackResult`, matching the resumable-iterator contract already used by ExpandRecordColumn. This memoizes a successful field result before cancellation is surfaced; the iterator retains its source/nested row and retries without replaying completed user callbacks.
+- Added a nested-field cancellation regression test asserting the field callback and nested cursor each advance exactly once across cancellation/retry. Added checked `t.Cleanup` registration for all ExpandTableColumn cancellation-boundary iterator fixtures while preserving explicit Close assertions.
+- This production/test change is not yet validated by a user log. Assistant performed remote GitHub source/log inspection only; no local gofmt, Go tests, vet, race, coverage, or benchmark was executed. No performance or coverage claim is made.
+- Next inspect the related ExpandTableColumn cancellation and nested-row retry cases; after this focused regression passes, continue the Table.Group cancellation state-machine audit.
+
+**Next test command (planned, not executed):**
+
+```bash
+git pull
+gofmt -w runtime/table_expand_table_column.go runtime/table_expand_table_column_cancel_boundary_test.go
+go test ./runtime -run '^(TestExpandTableColumnMemoizesNestedFieldWhenEvaluationCancels|TestExpandTableColumnRetainsOuterRowWhenNestedFieldEvaluationCancels|TestExpandTableColumnRetainsOuterRowWhenReadCancelsConsumer|TestExpandTableColumnRetainsNestedRowWhenReadCancelsConsumer)$' -count=1 -v -timeout=120s
+```
+
+If the focused cancellation tests pass, run the broader ExpandTableColumn regression selection:
+
+```bash
+go test ./runtime -run '^(TestStandardLibraryTableExpandTableColumn|TestTableExpandTableColumn|TestExpandTableColumn)' -count=1 -v -timeout=180s
+```
+
+Static check (planned, not executed):
+
+```bash
+go vet ./...
+```

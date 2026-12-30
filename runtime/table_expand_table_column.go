@@ -329,7 +329,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 			// non-nullable column is never asked to accept a supplied null.
 			expanded := make([]RecordField, 0, len(it.fields))
 			for i, name := range it.fields {
-				value, found, fieldErr := retainedNestedRow.FieldWithContext(name, ctx)
+				value, found, fieldErr := retainedNestedRow.fieldWithContextCommitCallbackResult(name, ctx)
 				if fieldErr != nil { return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn nested row field %q: %w", name, fieldErr)) }
 				if !found {
 					if !it.optionalFields[name] { return Value{}, false, it.finish(fmt.Errorf("nested row is missing field %q", name)) }
@@ -412,7 +412,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 			}
 		}
 		outerRow := it.pendingSourceRow
-		nestedValue, found, err := outerRow.FieldWithContext(it.column, ctx)
+		nestedValue, found, err := outerRow.fieldWithContextCommitCallbackResult(it.column, ctx)
 		if err != nil {
 			// The outer iterator has advanced. Retain the row on transient
 			// failure; permanent evaluation failures terminate and release both
