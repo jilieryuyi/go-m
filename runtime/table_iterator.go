@@ -353,17 +353,16 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			visitEquality(it.candidateEquality)
 			visit(it.inner)
 		case *filterThenProjectDistinctTableIterator:
-			// Filter predicate tuples are scoped to callback execution and are
-			// already refunded. Only Distinct comparer tuples and index state
-			// remain iterator-owned across a context handoff.
+			// Filter predicate tuples and Distinct comparer tuples are both retained
+			// by this fused owner. Transfer the full set atomically with index state.
 			addAll(it.callbackArgumentReservations)
 			add(it.distinct.resourceReservation)
 			addAll(it.distinct.callbackArgumentReservations)
 			visitEquality(it.distinct.pendingEquality)
 			visit(it.inner)
 		case *filterProjectDistinctTableIterator:
-			// Filter predicate tuples are scoped to callback execution and are
-			// already refunded. Keep only Distinct index/comparer state here.
+			// Filter predicate tuples and Distinct comparer tuples are retained by
+			// this fused owner and transfer with its index state.
 			addAll(it.callbackArgumentReservations)
 			add(it.distinct.resourceReservation)
 			addAll(it.distinct.callbackArgumentReservations)

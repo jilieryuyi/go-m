@@ -4600,3 +4600,30 @@ go test ./runtime -run '^(TestFusedDistinctClosePreservesIndependentOperationAnd
 go test ./runtime -run '^(TestFusedDistinct|TestFusedFilterProjectDistinct)' -count=1 -timeout=180s
 go vet ./...
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (Fused Distinct callback reservation ownership)
+
+- Latest root tester upload: `debug.log`, blob `99bd00ae621096a16cd0975ab8a154d65162c61c`, 38,153 bytes / 334 lines. Log-only upload commit `d2cb579fbe1478c26e92976f95678908592400f5` (`debug test`), whose parent is the prior source fix `f389e3e07215585e8b06f413d7b072ddbe6fcd35`. Root listing has exactly one `debug*.log` match: `debug.log`.
+- Tester pulled `f389e3e` successfully. `gofmt -w runtime/table_pipeline_fusion.go`, `go build ./...`, and `go vet ./...` all PASS. The two error-lifecycle tests from the previous checkpoint PASS in both fusion orders (0.069s). `go test ./... -timeout=300s` FAILS in Runtime after 175.982s. The focused Fused Distinct family FAILS on hash/fallback admission and callback reservation transfer; no broad suite pass.
+- Remaining focused failures include `TestFusedDistinctBudgetTransferFailureAndCleanupMatrix` (callback tuple charge is 0 instead of retained predicate tuple), fallback/hash budget failures admitted unexpectedly, and fallback-growth retry budget accounting. These symptoms are consistent with a callback reservation lifecycle mismatch.
+- Root cause: both fused Distinct Next paths invoke predicates using `invokeTableIteratorCallbackWithEntryScoped`, which unconditionally refunds the callback argument reservation when the callback returns. But these iterators are stateful lazy owners: each already has `callbackArgumentReservations`, includes those tokens in `transferTableIteratorRetainedReservations`, considers them in `tableIteratorCleanupPending`, and releases them on `Close`. The focused budget/transfer tests explicitly require the predicate tuple to remain charged to its invocation context, transfer atomically with the iterator's other retained state, and be refunded on Close. The scoped helper bypasses that ownership contract, causing the 384-byte callback slot to disappear and allowing later index/fallback reservations to exceed the intended budget.
+- Targeted source correction: switch both fused predicate call sites to `invokeTableIteratorCallbackWithEntryOwned(..., &it.callbackArgumentReservations)`. Keep the existing owner transfer and Close cleanup paths. Update the transfer visitor comments in `runtime/table_iterator.go` and the Next lifecycle comments in `runtime/table_pipeline_fusion.go` to describe retained predicate tuples accurately. No test files or assertions changed. This remote GitHub API source commit is unverified until the next focused command runs.
+- Other broad-suite failures remain separate: M-source NestedJoin cancellation/resume; List lazy/cancellation and byte budgets; Record/Table admission; NestedJoin RightOuter schema/lineage; Embedded Document typing; MatchingRows; lazy column projection; Expand working-set ownership; Group refund/checkpoints; validating iterator schema/row transfer; TransformColumns working-set retention. The previous focused operation/cleanup error-separation tests passed; this patch does not claim to resolve all these domains.
+- No assistant-local Go command ran. No race, coverage, fuzz, benchmark, or performance evidence. The tester log does not establish final worktree cleanliness.
+
+**Next focused acceptance command (planned, not executed against this correction):**
+
+```powershell
+cd D:/github/go-m
+git pull
+gofmt -w runtime/table_pipeline_fusion.go
+go test ./runtime -run '^(TestFusedDistinctBudgetTransferFailureAndCleanupMatrix|TestFusedDistinctCompositeKeyRetriesAfterBudgetFailure|TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets|TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare|TestFusedPipelinesRetryCompositeDistinctFallbackBudget)$' -count=1 -v -timeout=90s
+```
+
+**After the focused budget/transfer group passes (planned, not executed):**
+
+```powershell
+go test ./runtime -run '^(TestFusedDistinct|TestFusedFilterProjectDistinct|TestFusedPipelinesRetryCompositeDistinctFallbackBudget)$' -count=1 -timeout=180s
+go vet ./...
+```
