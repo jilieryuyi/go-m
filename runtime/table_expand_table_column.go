@@ -630,8 +630,21 @@ func (it *expandTableColumnIterator) finishCleanup(err error) error {
 		// by contrast, may expose multiple deferred cleanup boundaries.
 		if _, semanticOwner := it.outer.(*groupLazyIterator); semanticOwner {
 			// Group.Next already owns the EOF cleanup boundary and performs
-			// one explicit child retry before returning this marker. Preserve
-			// any still-pending chain for the caller's next explicit Close.
+			// one explicit child retry before returning this marker. If that
+			// retry completed ownership, finish the Expand wrapper now while
+			// preserving the diagnostic from this Next boundary. If cleanup
+			// remains pending, retain the complete chain for the caller's
+			// next explicit Close rather than consuming another retry here.
+			pending, stateErr := tableIteratorCleanupPendingSafely(it.outer)
+			if stateErr != nil {
+				it.terminalErr = nil
+				return errors.Join(err, fmt.Errorf("Table.ExpandTableColumn Group EOF cleanup state: %w", stateErr))
+			}
+			if !pending {
+				closeErr := it.Close()
+				it.terminalErr = nil
+				return appendTableIteratorCloseError(err, closeErr)
+			}
 			it.terminalErr = nil
 			return err
 		}
