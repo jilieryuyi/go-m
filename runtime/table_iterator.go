@@ -3336,7 +3336,13 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 		// thunk must remain retryable. The child iterator owns completion of
 		// any stateful transform callback; this wrapper only commits the fully
 		// normalized row and its reservation after normalization succeeds.
-		normalized, err := normalizeTableRowWithIndexes(it.columns, it.columnIndexes, row, it.index, context, rowReservation)
+		var normalized Value
+		var err error
+		if _, preserveSparse := it.inner.(interface{ tableRowsPreserveSparseOptionalFields() }); preserveSparse {
+			normalized, err = normalizeTableRowPreservingSparseOptionalWithIndexes(it.columns, it.columnIndexes, row, it.index, context, rowReservation)
+		} else {
+			normalized, err = normalizeTableRowWithIndexes(it.columns, it.columnIndexes, row, it.index, context, rowReservation)
+		}
 		if err != nil {
 			if releaseErr := rowReservation.Release(); releaseErr != nil {
 				it.pendingRowReservation = rowReservation
