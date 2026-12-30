@@ -34,8 +34,11 @@ func TestNewTableWithContextBudgetsOwnedCopies(t *testing.T) {
 	if len(table.columns) != 2 || len(table.rows) != 1 {
 		t.Fatalf("constructed table dimensions = %d columns, %d rows", len(table.columns), len(table.rows))
 	}
-	if got := allowed.BytesConsumed(); got != 264 {
-		t.Fatalf("successful constructor retained %d bytes, want 264 after staging release", got)
+	// The retained balance includes the detached schema (256 bytes), row
+	// slot (24 bytes), and owned normalized Record (112 bytes). Only the
+	// temporary 48-byte Value staging slice is refunded before publication.
+	if got := allowed.BytesConsumed(); got != 392 {
+		t.Fatalf("successful constructor retained %d bytes, want 392 after staging release", got)
 	}
 }
 
