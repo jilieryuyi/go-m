@@ -1230,3 +1230,30 @@ Before treating this as a production retry defect, give the tests enough byte he
 ```bash
 go vet ./...
 ```
+
+
+## 2026-12-30 — Latest root debug.log: Table constructor accounting and retry fixtures remain unresolved
+
+- Rechecked remote `main`: newest commit is `41b17c782eb025d5459ae924c50b17d1ccf7d388` (`debug test`), following documentation head `e6e6a26b2bca1575d712b2d3ae1528d0d17d39bb`. Root contains exactly one `debug*.log`, `debug.log` (50,722 bytes / 445 lines; blob `47f0b9012208ac05d8acc735366d8fc47c3272b5`). The log records pull to `e6e6a26b2` and `git checkout .` as `Updated 0 paths from the index`; neither proves the user's full local worktree state.
+- User-run `go vet ./...`: PASS (exit 0). User-run `go test ./... -timeout=300s`: FAIL (exit 1), Runtime package 185.890s; 128 top-level and 52 nested failure records. Failures remain distributed across List retry/budget and argument validation, Record/Table conversions and reservations, Distinct/fused pipeline cleanup, Expand/Group/Join lifecycle/schema/lineage, and Table working-set ownership. These counts are test failure records, not independent confirmed root causes.
+- User also ran bare `go vet`, which fails with `no Go files in D:\\github\\go-m`. This is expected for the module root, which has no Go package; it is not a valid substitute for `go vet ./...`. The latter passed in the same log.
+- The planned Table focused group ran. `TestTableFromRowsReservesExactResultSlots` and `TestTableFromColumnsReservesExactResultSlots` PASS. `TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging` FAILs for both constructors: retained bytes 528, expected 532. `TestTableConstructorsDoNotDoubleChargeNestedValues` FAILs for both constructors: retained bytes 392, expected 136.
+- Source inspection shows FromRows/FromColumns reserve result row slots and per-row record/cell storage, then call `newTableFromNormalizedRowsWithContext`. That constructor separately reserves a per-column schema lookup and a detached schema snapshot before detaching its successful reservation. The observed nested-value test delta is 256 bytes (392 - 136), matching the two-column schema reservation footprint (two per-column 64-byte reservation passes) rather than proving that the nested immutable Value graph was cloned or charged. This also needs to be compared with `TestNewTableWithContextBudgetsOwnedCopies`, whose documented 240-byte retained result includes both schema reservations plus row/record storage. The nested-value test's 136-byte expectation appears to omit schema ownership; do not label this a production nested-payload double-charge until the intended constructor accounting contract is reconciled. A test correction may be appropriate, but only after a focused validation run.
+- The separate 528-vs-532 discrepancy remains unexplained by the passing result-slot tests. The same 528 value appears after schema staging release in both FromRows and FromColumns. Do not change the 532 expectation or production reservation arithmetic without tracing the exact 4-byte delta. The successful result-slot tests narrow the issue to final retained accounting/schema staging rather than the result-slot reservation itself.
+- The four focused TransformMany retry tests were rerun and all four still FAIL before reaching their intended row-budget checkpoint. The logged errors again show callback tuple admission failing (384 already consumed + 768 requested under a 1,024-byte limit; another case 1,536 + 768 under a 2,048-byte limit). The fixtures were not changed to provide sufficient byte headroom. This remains a test-fixture/preemption issue to isolate, not proof of a production checkpoint defect.
+- No production or test source changed this round. Remote log/source inspection and documentation-only iteration. No local checkout/worktree inspection and no assistant-executed Go tests, vet, build, gofmt, race, coverage, fuzz, or benchmark. Module requires Go 1.26; available container Go is 1.23.2. No new coverage/performance data. The Join exact-histogram oracle saturation caveat remains unresolved. Whole-project estimate remains 43–53% (central 48%, low confidence); no increase justified.
+
+**Next focused Table test (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^(TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget|TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging|TestTableConstructorsDoNotDoubleChargeNestedValues|TestNewTableWithContextBudgetsOwnedCopies|TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots)$' -count=1 -v -timeout=90s
+```
+
+Use the comparison to reconcile retained schema ownership and isolate the remaining four-byte difference; do not simply change expected totals to observed values.
+
+**Next TransformMany test (planned, not executed):** first adjust only the byte limits in the four regression fixtures enough to admit all callback argument tuples while preserving the row limit and every retry/order assertion; then run:
+```bash
+go test ./runtime -run '^(TestTransformManyResumesInnerItemAfterResultBudgetFailure|TestTransformManyResumesOuterItemAfterCollectionBudgetFailure|TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure|TestNestedTransformManyResumesAcrossBothAdapters)$' -count=1 -v -timeout=90s
+```
+
+**Static check (planned; latest user log reports PASS):** `go vet ./...`.
