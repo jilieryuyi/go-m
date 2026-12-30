@@ -1394,3 +1394,23 @@ go test ./runtime -run '^(TestNewTableWithContextBudgetsOwnedCopies|TestNewTable
 ```
 
 If this passes, proceed to the next independent Runtime failure cluster; do not run the full suite mechanically. The latest `go vet ./...` is already PASS in the user log, so no static-check rerun is currently needed for this test-only change.
+
+
+## Continuation checkpoint — 2026-12-30 (owned Table constructor retained balance)
+
+- Rechecked remote `main` and the repository root. The only root-level `debug*.log` is `debug.log` (45,113 bytes, 393 lines, blob `ac5fe7ed238f95478d5a4f976c86fd0ba65c76e8`). Latest remote HEAD before this checkpoint was `48d55d5a97d78189fa50e67d056a32a89aa884d3`; its only change was uploading this test log.
+- User log: `go vet ./...` PASS (exit 0); `go test ./... -timeout=300s` FAIL (exit 1), Runtime 179.061s. The log contains 116 top-level and 42 nested failure records; nested records are not independent root causes. Bare `go vet` again fails with `no Go files in D:\\github\\go-m`; use `go vet ./...`.
+- The focused constructor command ran against the reversed two-field fixture. `TestNewTableWithContextBudgetsOwnedCopies` now passes its 439-byte rejection / 440-byte admission boundary but fails its post-publication retained-balance assertion: actual 392 bytes, old expected 264. The other three focused tests pass: owned normalized storage, late validation rollback, and normalized-row adoption.
+- Root cause is a test expectation/accounting omission, not evidence of a production defect. The successful constructor retains 256 bytes of schema snapshot/index reservations + 24 bytes for the row slot + 112 bytes for the owned normalized Record = 392 bytes. The 48-byte temporary Value staging slice is released before publication. The previous 264-byte expectation counted schema + row slot but omitted the retained owned Record.
+- Corrected only the test assertion and explanatory comment to expect 392 retained bytes while preserving the 440-byte peak and 439-byte rejection checks. Commit: `test: correct retained table constructor budget`. No production code changed. This correction is pending user rerun; no claim of passing tests is made.
+- Assistant used remote GitHub source inspection/update only. No local checkout/worktree state is available or verified, and no assistant-executed Go test, vet, build, gofmt, race, coverage, fuzz, or benchmark was performed. Container Go 1.23.2 is below the module's Go 1.26 requirement.
+- Coverage/performance: no new coverage or benchmark data; no performance claim. Project-wide failures remain distributed across List, Record, Table conversion/schema/lineage, Distinct, Expand, Group, Join, lazy validation, and cleanup/retry behavior. Keep the next change focused; do not treat the 116 failures as one defect.
+
+**Next test command (planned, not executed):**
+
+```bash
+git pull
+go test ./runtime -run '^(TestNewTableWithContextBudgetsOwnedCopies|TestNewTableWithContextUsesOwnedNormalizedRecordStorage|TestNewTableWithContextRollsBackLateValidationFailure|TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots)$' -count=1 -v -timeout=60s
+```
+
+**Static check:** the latest user log reports `go vet ./...` passed; no rerun is currently needed for this test-only expectation correction.
