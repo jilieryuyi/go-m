@@ -4228,3 +4228,29 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```
 
 **Next static check (planned, not executed by the assistant):** `go vet ./...`.
+
+
+## 2026-12-30 — Tester batch: full suite and focused Expand EOF regressions still fail
+
+- Read the newly updated repository-root `debug.log` at blob `17e029001a04942236dbbc0722b7140768baf381` (41,992 bytes). The new remote `main` commit is `021b49b79dc4bf532d27657ead469eee6aba3451` (`debug test`), whose parent is `c853aa0596c7da203cd4d9ace78ec4794829a127`. Comparing those commits shows only `debug.log` changed (+308/-14); no production source or test source changed.
+- The tester log records `git checkout .` as “Updated 0 paths from the index”, then a fast-forward pull of the two documentation commits. It does not include a final `git status`; user worktree cleanliness remains unknown.
+- `go test ./... -timeout=300s` **FAILED** (exit 1). The runtime package reported 93 failing top-level tests and ran for 186.030s. The other listed packages ast, automation, lexer, parser, semantic, and tools/genunicode passed or were cached; cmd/go-m-native-host has no test files. Failures span cancellation/retry, evaluation byte-budget accounting, resource ownership/cleanup, Expand, Group, Distinct, and iterator lifecycle behavior. This is broader than the previously isolated Expand EOF issue and should be treated as a wider runtime regression surface, not as 93 independently diagnosed root causes.
+- The five-test focused Expand EOF command **FAILED** (exit 1): `TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError`, `TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-list-over-expand-table`, and `TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable` still fail. `TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals` and `TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError` pass; reverse wrapper-order subtest `expand-table-over-expand-list` passes.
+- `go vet ./...` passed (exit 0). Bare `go vet` and bare `go build` each failed with `no Go files in D:\\github\\go-m` (exit 1), so they are invalid root-level invocations and do not establish package build status. No successful `go build ./...` is recorded.
+- The recursive Git tree is complete (`truncated=false`) and has exactly one matching debug log, root `debug.log`. The Expand implementation remains at blob `81fdbed68049c21d1b51efa11c0502c146a23bea`; its known child-Next error classification conflation and nested EOF cleanup retry/provenance handling are unchanged.
+- No Go project source archive or current-conversation source attachment was found in Files search; only unrelated prior Library text documents appeared. The assistant runtime still has Go 1.23.2, `pwd=/`, `GOMOD=/dev/null`, and no project checkout. Therefore no assistant-side Go test/build/vet/gofmt/race/coverage/fuzz/benchmark was run and no production code was changed. The tester's local results above are reported separately and are not assistant-side execution. No coverage or performance claim is made.
+- Next step remains to obtain a usable Go 1.26+ checkout/source archive so the runtime regression surface can be inspected and fixed at source level. Start with the focused Expand cleanup tests, but do not assume those three failures explain the additional 90 full-suite failures. Preserve the passing cleanup deferral and reverse-wrapper-order tests.
+
+**Next focused test (planned; not executed by the assistant):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Next broad runtime regression test (planned; not executed by the assistant):**
+
+```bash
+go test ./runtime -count=1 -timeout=300s
+```
+
+**Next static check (planned; not executed by the assistant):** `go vet ./...`.
