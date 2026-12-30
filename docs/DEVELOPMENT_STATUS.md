@@ -2878,3 +2878,18 @@ A bare `go vet` invocation fails because the module root has no Go files; the co
 git pull
 go test ./runtime -run '^TestTaskLeaseCompletionLinearizesAgainstConcurrentAcquire$/^file$' -count=1 -v -timeout=45s
 ```
+
+
+## 2026-12-30 — Latest Windows timeout is in stale Join accuracy I/O-lock recovery cleanup
+
+Latest root `debug.log` (56,811 bytes, 479 lines; upload commit `260872958366f9c772822678ee4a1e8805c8c375`) reports `go vet ./...` PASS, randomized Join frontier reference test PASS (0.40s), and complete Join regret test PASS (7.61s, all four seeds). The full repository test command fails with 110 top-level Runtime test failures and a 300-second timeout in `TestFileJoinOrderAccuracyStaleIOLockRequiresExplicitRecovery`. Failure families include List transform/retry/budget behavior, Record/Table allocation and conversion, Group/Join/Expand lifecycle and cleanup, normalized-row/schema retained-budget transfer, and Table/Join resource cleanup. These are not established as one root cause.
+
+The timed-out test starts a subprocess that intentionally exits while holding the snapshot I/O lock, then verifies explicit owner-token recovery and performs Save/Load. The timeout stack is Windows `NtSetInformationFile` through `os.RemoveAll` during `t.TempDir` cleanup. Source inspection shows both the parent and subprocess helper use temporary directories; it does not identify which entry/handle stalls. The immediate evidence points to cleanup after subprocess/recovery activity, not a demonstrated deadlock in recovery or snapshot persistence. Isolate this exact test before changing production or test cleanup. The previously suspected Task Lease timeout is not shown in this newer log, but its planned isolated test also was not run, so keep it unresolved.
+
+The Table constructor exact-capacity tests still report 528 consumed bytes versus 532 expected for both FromRows and FromColumns. Do not adjust production accounting or assertions until the focused probe isolates the discrepancy. No production/test code changed this round. Assistant inspected remote source/log and updated docs only; no local worktree state or Go tests/build/vet/gofmt/race/coverage/fuzz/benchmarks were available. User log reports `go vet ./...` PASS and the two focused Join tests PASS. No new coverage/performance evidence; estimate remains 43–53% (central 48%, low confidence).
+
+**Next test command (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^TestFileJoinOrderAccuracyStaleIOLockRequiresExplicitRecovery$' -count=1 -v -timeout=45s
+```
