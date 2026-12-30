@@ -2534,3 +2534,25 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```
 
 **Planned static check (not executed):** `go vet ./runtime`.
+
+
+## Continuation checkpoint — 2026-12-30 (Expand cleanup provenance source re-audit)
+
+- Re-read the current root `debug.log`: 41,857 bytes, blob `7e9de92cee532b5e8d7ac8f48530726002d28bbe`. The current log-upload commit is `cb3babc727ebb3f818c4d302042b8d26c6d9a2d9` (`debug test`), changing only `debug.log`. Its recorded `git pull` fast-forwarded local `main` from `5c8e1a50a84489977978309de3f1b47f4b0b6799` to `f4eae6aad7f93217d7a31a12034929778b050c54`; the logged tests therefore ran at `f4eae6a`, not at the later log-upload commit. The pull only brought in the two documentation checkpoints already recorded. `git checkout .` reported zero updated paths; the log still has no final `git status`, so cleanliness is unverified.
+- The test evidence is unchanged: user-run `go vet ./...` and `go vet ./runtime` PASS; `go test ./... -timeout=300s` FAIL with 93 Runtime failure records (188.090s); the five-test Expand EOF selection FAILS with the same three top-level failures and 0.076s package time. The same two focused tests plus reverse wrapper order pass. This re-upload does not demonstrate any test improvement.
+- **Correction to the prior source audit:** `runtime/table_expand_table_column.go` has **four** bounded 64-attempt cleanup loops, not two: three are inside `expandTableColumnIterator.Next` (nested child Next error with pending/cleanup-only state; nested EOF Close failure while processing a clean nested EOF; and nested EOF cleanup retry after the initial Close reports pending), and one is in `finishCleanup` for outer EOF cleanup-only markers. All four clear Next-close markers and can issue repeated Close calls within a single public Next demand. This is a broader violation than the previous checkpoint documented; do not edit only the two previously identified paths.
+- Provenance helper inspection in `runtime/table_iterator.go`: `hasTableIteratorCloseAttempted` walks known wrappers, including validating, LocalGroup, Join, Expand, Group, and Distinct owners; `clearTableIteratorCloseAttemptedFromNext` explicitly resets those markers and several one-shot skip flags. Group's `Close` distinguishes a Next-owned attempt from an explicit retry via `closeAttemptedFromNext` / `closeCallFromNext`. This confirms the required provenance machinery exists, but does **not** yet prove which of the four Expand paths should consume a child-owned attempt versus make one parent-owned attempt. Trace the exact caller chain and marker lifetime before changing behavior.
+- No production or test source changed in this checkpoint. The assistant still has no local checkout; no local git status/HEAD/worktree check, gofmt, Go test, vet, race, coverage, fuzz, or benchmark was executed. The logged tests remain user-run evidence only.
+- Next implementation slice: build a per-path Next/Close provenance table for the four loops, including whether the immediate child or a descendant already called Close in the current public Next; replace hidden retries with one attempt only where the parent owns that boundary; retain pending handles and the exact attempt diagnostic; add attempt-count coverage for all three nested-EOF paths plus outer EOF and both wrapper orders. Do not infer that one generic single-Close replacement is correct for all four branches.
+
+**Next focused test (planned, not executed):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Planned static check (not executed):**
+
+```bash
+go vet ./runtime
+```
