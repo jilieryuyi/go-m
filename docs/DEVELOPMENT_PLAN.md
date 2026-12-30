@@ -2700,3 +2700,23 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```bash
 go vet ./runtime
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (latest root debug.log)
+
+- Latest root `debug.log`: 2,674 bytes, blob SHA `ad482a194b0606d45dd3cb888559f1e08792d550`. Upload commit `b2b3418a4fc5929f7453673363541af1c94b5b96` (`debug test`) changes only `debug.log`. Log pulled `6b1916feea4d434c02fb6f6e33acc1103692b51a`, a docs-only update; no Go source change. `git checkout .` reports zero paths updated; no final `git status` was captured, so workspace cleanliness is unknown.
+- User-run `go vet ./runtime` PASS. The same focused five-test command FAILS in 0.070s with the same three failures: EOF cleanup detaches owner chain and calls leaf Close three times; list-over-table nested cleanup error is returned as clean EOF; three-layer Join/Expand also swallows nested cleanup error. The other two tests and reverse wrapper order pass. No full-suite result; elapsed time is not benchmark evidence.
+- Runtime recheck: Go 1.23.2 is installed, but `/workspace`, `/workspaces`, `/mnt/data`, and `/tmp` contain no `go-m` checkout; `/tmp/go-m` does not exist. Previous clone attempt failed on GitHub DNS. No source/test changes or assistant-run Go commands. GitHub connector only provides remote file operations here; no safe local compile/test path is available.
+- Implementation remains blocked on an accessible working tree. Do not submit speculative untested production edits. When checkout becomes available, inspect status, sync safely, reproduce the five focused tests, and fix provenance/ownership and each error-propagation path separately.
+
+**Next focused test (planned, not executed):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Planned static check (not executed):**
+
+```bash
+go vet ./runtime
+```
