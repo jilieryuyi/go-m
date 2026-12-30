@@ -89,3 +89,39 @@ func TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness(t *
 		})
 	}
 }
+
+func TestListSetKnownLiteralShapeValidationDoesNotForceInnerItems(t *testing.T) {
+	program, diagnostics := parser.Parse("List.Intersect({{First}, {Second}})")
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse source expression: %v", diagnostics)
+	}
+
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatal(err)
+	}
+	var firstCalls, secondCalls int
+	if err := environment.DefineThunk("First", NewThunk(func(*EvaluationContext) (Value, error) {
+		firstCalls++
+		return NumberFromInt64(1), nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+	if err := environment.DefineThunk("Second", NewThunk(func(*EvaluationContext) (Value, error) {
+		secondCalls++
+		return NumberFromInt64(2), nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := NewEvaluator().Evaluate(program.Expression, environment)
+	if err != nil {
+		t.Fatalf("evaluate literal set-operation arguments: %v", err)
+	}
+	if result.Kind() != KindList || result.listGenerator == nil {
+		t.Fatalf("result = %v; want generated list", result.Kind())
+	}
+	if firstCalls != 0 || secondCalls != 0 {
+		t.Fatalf("literal shape validation forced inner items: First=%d Second=%d", firstCalls, secondCalls)
+	}
+}
