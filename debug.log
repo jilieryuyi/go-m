@@ -6,14 +6,13 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   72905fba2..859da6e4a  main       -> origin/main
-Updating 72905fba2..859da6e4a
+   14c057bec..e5279afce  main       -> origin/main
+Updating 14c057bec..e5279afce
 Fast-forward
- docs/DEVELOPMENT_PLAN.md                           | 25 ++++++++++++++++++++++
- docs/DEVELOPMENT_STATUS.md                         | 25 ++++++++++++++++++++++
- runtime/stdlib_list_set_lazy_source_test.go        |  5 +++++
- runtime/stdlib_list_set_membership_builder_test.go | 25 ++++++++++++++++++++++
- 4 files changed, 80 insertions(+)
+ docs/DEVELOPMENT_PLAN.md                           | 26 +++++++++++++++++++
+ docs/DEVELOPMENT_STATUS.md                         | 26 +++++++++++++++++++
+ runtime/stdlib_list_set_membership_builder_test.go | 29 ++++++++++++++++++----
+ 3 files changed, 76 insertions(+), 5 deletions(-)
 
 ===== exit 0 =====
 
@@ -21,33 +20,17 @@ Fast-forward
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/stdlib_list_set_membership_builder_test.go runtime/stdlib_list_set_lazy_source_test.go =====
+===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/stdlib_list_set_membership_builder_test.go =====
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestListSetFilterListsValueRetriesMembershipPreparation|TestListSetFilterListsValueReservesMembershipStateBeforeAllocation|TestListSetOuterInputGrowthBudgetFailureRetainsConsumedItem|TestListSetFilterListsStopsAfterCompletion|TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs|TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness)$' -count=1 -v -timeout=120s =====
-=== RUN   TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness
-=== RUN   TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness/intersect
-=== RUN   TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness/difference
---- PASS: TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness (0.01s)
-    --- PASS: TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness/intersect (0.01s)
-    --- PASS: TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness/difference (0.00s)
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestListSetFilterListsValueRetriesMembershipPreparation$' -count=1 -v -timeout=60s =====
 === RUN   TestListSetFilterListsValueRetriesMembershipPreparation
-    stdlib_list_set_membership_builder_test.go:163: retried first result = <invalid>, ok:false err:list item 0: evaluation byte budget exceeded: limit 1024, already consumed 384, requested 664; want 20
---- FAIL: TestListSetFilterListsValueRetriesMembershipPreparation (0.00s)
-=== RUN   TestListSetFilterListsValueReservesMembershipStateBeforeAllocation
---- PASS: TestListSetFilterListsValueReservesMembershipStateBeforeAllocation (0.00s)
-=== RUN   TestListSetOuterInputGrowthBudgetFailureRetainsConsumedItem
---- PASS: TestListSetOuterInputGrowthBudgetFailureRetainsConsumedItem (0.00s)
-=== RUN   TestListSetFilterListsStopsAfterCompletion
---- PASS: TestListSetFilterListsStopsAfterCompletion (0.00s)
-=== RUN   TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs
---- PASS: TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs (0.00s)
-FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	4.160s
-FAIL
+--- PASS: TestListSetFilterListsValueRetriesMembershipPreparation (0.00s)
+PASS
+ok  	github.com/jilieryuyi/go-m/runtime	4.057s
 
-===== exit 1 =====
+===== exit 0 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetOuterInputGrowthBudgetFailureRetainsConsumedItem|TestListSetFilterListsStopsAfterCompletion|TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs|TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness|TestListSetKnownLiteralShapeValidationDoesNotForceInnerItems)$' -count=1 -v -timeout=180s =====
 === RUN   TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness
@@ -65,6 +48,6 @@ FAIL
 === RUN   TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs
 --- PASS: TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs (0.00s)
 PASS
-ok  	github.com/jilieryuyi/go-m/runtime	0.091s
+ok  	github.com/jilieryuyi/go-m/runtime	0.092s
 
 ===== exit 0 =====
