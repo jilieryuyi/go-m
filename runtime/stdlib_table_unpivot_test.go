@@ -145,7 +145,7 @@ func TestTableUnpivotTreatsMissingOptionalFieldsAsNull(t *testing.T) {
 func TestTableUnpivotPreservesMissingOptionalRetainedFields(t *testing.T) {
 	source, err := NewLazyTable(
 		[]TableColumn{
-			{Name: "key", TypeName: "text", Optional: true},
+			{Name: "key", TypeName: "text?", Type: &semantic.Type{Kind: semantic.TypeNullable, Item: &semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}}, Optional: true},
 			{Name: "a", TypeName: "number"},
 		},
 		func() (TableRowIterator, error) {
@@ -165,6 +165,26 @@ func TestTableUnpivotPreservesMissingOptionalRetainedFields(t *testing.T) {
 	}
 }
 
+
+func TestTableUnpivotValidatesPresentOptionalRetainedFields(t *testing.T) {
+	source, err := NewLazyTable(
+		[]TableColumn{
+			{Name: "key", TypeName: "text?", Type: &semantic.Type{Kind: semantic.TypeNullable, Item: &semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}}, Optional: true},
+			{Name: "a", TypeName: "number"},
+		},
+		func() (TableRowIterator, error) {
+			return &sliceTableIterator{rows: []Value{
+				mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(9)}, RecordField{Name: "a", Value: NumberFromInt64(7)}),
+			}}, nil
+		},
+	)
+	if err != nil { t.Fatal(err) }
+	result, err := source.UnpivotLazy([]string{"a"}, "attribute", "value", false)
+	if err != nil { t.Fatal(err) }
+	if _, err := result.Materialize(NewEvaluationContext(), 0); !errors.Is(err, ErrTypeMismatch) {
+		t.Fatalf("materializing invalid retained key error = %v, want ErrTypeMismatch", err)
+	}
+}
 
 func TestTableUnpivotDropsNullableFromValueSchema(t *testing.T) {
 	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
