@@ -3920,3 +3920,14 @@ Static check (planned, not executed): `go vet ./runtime`.
 **Next test (planned, not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
 
 **Static check (planned, not executed):** `go vet ./runtime`.
+
+
+## 2026-12-30 — Repeated debug.log retest
+
+- Root `debug.log`: 2,674 bytes, blob `e1238cc2fd31e3fcec916010f53a303235be9a44`; upload commit `8f46e3d21025548712cbe328eafd720bfd24f7f9` changes only log. Pulled `14d641d8326b84dc48b8b7d410759896665bcf3d` (docs only); Go source unchanged. No final `git status` in log.
+- User-run `go vet ./runtime` PASS. Focused five-test command FAILS (0.067s), same three failures: duplicate Close/lost owner; swallowed cleanup error in list-over-table; swallowed cleanup error in three-layer Join/Expand. Other two tests and reverse wrapper order pass. No full-suite result; elapsed time is not benchmark evidence.
+- No checkout exists in this runtime. Attempted shallow/no-checkout clone failed because DNS/network cannot resolve github.com. No source/test edits or assistant-run Go commands. Safe implementation awaits accessible local checkout and Go toolchain.
+
+**Next test (planned, not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
+
+**Static check (planned, not executed):** `go vet ./runtime`.
