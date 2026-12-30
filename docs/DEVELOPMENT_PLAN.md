@@ -1081,3 +1081,31 @@ go test ./runtime -run '^(TestTableConstructorsSucceedAtExactPreallocatedRowCapa
 ```bash
 go vet ./...
 ```
+
+
+## 2026-12-30 — Re-triage randomized Join adaptive-decision repository timeout
+
+- Rechecked remote `main`: current HEAD is `92b975f6d1e27a2c97b7c9591e1f6ca1c1d5f4e2`, a user diagnostic-log upload commit. The only root-level `debug*.log` is `debug.log` (53,930 bytes, 448 lines; blob `220274a84bf5027b4f22c5122b4a20d932dc3aa6`). Read the complete log and confirmed that the latest upload contains the full-suite run plus two focused Join-frontier runs; it does **not** contain an isolated run of the currently timed-out test.
+- User-run `go test ./... -timeout=300s`: FAIL (exit 1), Runtime timed out at 300.439s. The log contains 108 top-level Runtime `--- FAIL` records, spanning List retry/budget/iterator semantics, Record/Table allocation and conversion, Join metadata, and retained-resource/lifecycle behavior. These are observed failing test names, not 108 proven independent root causes.
+- The latest timeout moved again: `TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine`. The stack is in `TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine.func1` at its checkpoint Snapshot call (test line 42, caller line 96), then `FileJoinAdaptiveDecisionRepository.Snapshot` and `acquireFileGateAndRefreshLocked`, finally blocked/runnable in `acquireResourceRecoveryTaskConsumerWALWriterLifecycleGateV1` at `resource_scheduler_consumer_coordination_wal_writer_lifecycle_gate_other_v1.go:28`.
+- Static source inspection shows the non-Linux gate uses a process-global `sync.Map` keyed by cleaned absolute directory and a per-directory `sync.Mutex`; acquisition blocks at `gate.Lock()`. Repository Append, AppendBatch, CompactWithPolicy, RecoverInterruptedAppend, and Snapshot each hold that gate via a deferred release on their normal acquired path. The randomized state-machine test sequentially mixes append, exact retry, compact, recovery, torn-tail recovery, batch append, and Snapshot checkpoints, then reopens the repository. The stack is consistent with an unreleased/re-entrant in-process gate acquisition, but the exact preceding operation and ownership path are not yet established. Do not alter gate semantics or add timeout/try-lock behavior without an isolated reproduction.
+- User-run `go vet ./...`: PASS (exit 0). Bare `go vet`: FAIL with `no Go files in D:\\github\\go-m` (expected module-root invocation issue, not a source vet finding). The focused Join frontier reference test passes (0.40s), and `TestJoinOrderFrontierCapacityRandomGraphRegret` passes (7.05s; all four seeds). These do not validate the adaptive-decision repository lifecycle.
+- The 528-vs-532-byte exact Table constructor budget discrepancy remains in the full-suite output and is still unisolated. No new evidence connects it to the gate timeout.
+- No production or test code changed this round. This is a log/source diagnosis and documentation-only iteration. Assistant used remote GitHub inspection; no local checkout, branch/worktree, or local Go command is available. No assistant-executed test, vet, build, gofmt, race, coverage, fuzz, or benchmark. The module declares Go 1.26; the available local container toolchain is Go 1.23.2. No new coverage or performance measurements.
+- Progress estimate remains 43–53% (central 48%, low confidence); broad Runtime failures remain unresolved.
+
+**Next focused test (planned, not executed; isolate the exact current timeout):**
+```bash
+git pull
+go test ./runtime -run '^TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine$' -count=1 -v -timeout=90s
+```
+
+**If it passes, follow with the repository's focused lifecycle/recovery regression set (planned, not executed; first confirm exact test names in the current source):**
+```bash
+go test ./runtime -run '^(TestFileJoinAdaptiveDecisionRepository.*|TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine)$' -count=1 -v -timeout=180s
+```
+
+**Static check (planned; latest user log reports PASS):**
+```bash
+go vet ./...
+```
