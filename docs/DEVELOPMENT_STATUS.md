@@ -3833,3 +3833,16 @@ Static check (planned, not executed): `go vet ./runtime`.
 **Next planned test (not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
 
 **Planned static check (not executed):** `go vet ./runtime`.
+
+
+## 2026-12-30 — latest debug.log retest
+
+- Root `debug.log` read: 41,857 bytes, blob `bb630e7b10f3a09b01e1f41df3f7837423c5d99c`; uploaded by `5c8e1a50a84489977978309de3f1b47f4b0b6799` (`debug test`), which changes only the log. Recorded tests ran after pull to `30a787150dba8224c1c1e45f8e829e6a955ef8b8`.
+- User log: `go vet ./...` PASS; `go test ./... -timeout=300s` FAIL with 93 Runtime failure records (Runtime 188.090s); `go vet ./runtime` PASS; five-test Expand EOF selection FAIL (0.076s, three top-level failures).
+- The same 93 full-suite failure names and same three focused Expand failures remain as in the prior log. No demonstrated test-failure reduction. Do not treat the shorter Runtime duration as a performance improvement.
+- No final `git status` in the log; `git checkout .` reported 0 updated paths but does not establish a clean worktree. Assistant local checkout remains unavailable; no assistant-run Go commands or production changes.
+- Next: trace Next-close provenance for Expand EOF and implement only with local checkout/worktree safety established; preserve pending ownership, error identity, and one cleanup attempt per public boundary.
+
+**Next planned test (not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
+
+**Planned static check (not executed):** `go vet ./runtime`.
