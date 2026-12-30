@@ -420,3 +420,53 @@ func TestThunkStartedInsideCallbackDeferralDoesNotInheritPublicationPermit(t *te
 		t.Fatalf("nested lazy thunk status = %v, want pending", inner.Status())
 	}
 }
+
+
+func TestPostCancellationDeferralAllowsResourceAdmissionForCompletion(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	evaluation := NewEvaluationContextWithExecutionLimitsAndWork(host, 4, 128, 8, 4)
+	restore := evaluation.deferPostCancellationForCallback()
+	cancel()
+
+	// Typed callback return validation may need scratch bytes, rows, and work
+	// after the callback cancels the host context. Those charges must still use
+	// the original shared budgets, rather than failing as cancellation errors.
+	for name, reserve := range map[string]func() error{
+		"combined resources": func() error { return evaluation.consumeResources(1, 16) },
+		"work and bytes":     func() error { return evaluation.consumeWorkAndBytes(1, 16) },
+		"bytes":              func() error { return evaluation.consumeBytes(16) },
+		"rows":               func() error { return evaluation.consumeRows(1) },
+	} {
+		if err := reserve(); err != nil {
+			restore()
+			t.Fatalf("%s admission during completion = %v, want success", name, err)
+		}
+	}
+	if got := evaluation.RowsConsumed(); got != 2 {
+		restore()
+		t.Fatalf("rows consumed during completion = %d, want 2", got)
+	}
+	if got := evaluation.BytesConsumed(); got != 48 {
+		restore()
+		t.Fatalf("bytes consumed during completion = %d, want 48", got)
+	}
+	if got := evaluation.WorkConsumed(); got != 1 {
+		restore()
+		t.Fatalf("work consumed during completion = %d, want 1", got)
+	}
+
+	restore()
+	if err := evaluation.consumeResources(1, 1); !errors.Is(err, context.Canceled) {
+		t.Fatalf("resource admission after completion = %v, want context.Canceled", err)
+	}
+	if err := evaluation.consumeWorkAndBytes(1, 1); !errors.Is(err, context.Canceled) {
+		t.Fatalf("work admission after completion = %v, want context.Canceled", err)
+	}
+	if err := evaluation.consumeBytes(1); !errors.Is(err, context.Canceled) {
+		t.Fatalf("byte admission after completion = %v, want context.Canceled", err)
+	}
+	if err := evaluation.consumeRows(1); !errors.Is(err, context.Canceled) {
+		t.Fatalf("row admission after completion = %v, want context.Canceled", err)
+	}
+}
