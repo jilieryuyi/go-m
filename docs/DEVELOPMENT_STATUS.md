@@ -2906,3 +2906,18 @@ User-run `go vet ./...` passes; bare `go vet` fails only because the module root
 git pull
 go test ./runtime -run '^TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine$' -count=1 -v -timeout=90s
 ```
+
+
+## 2026-12-30 — Latest diagnostic: Join frontier statistics-confidence oracle timeout
+
+Latest root `debug.log` (56,691 bytes, 472 lines; blob `cd429ce3f03a5aad0ef33c1f6d80ce13e7167590`) was read from remote `main` at `f20cf725858cec5ded8eb5bf12ac050371ab4634`. User-run full tests time out at 300.581s in `TestJoinOrderFrontierRegretAcrossStatisticsConfidence/star`. The stack is compute-bound in the exhaustive oracle's DP frontier pruning and `joinOrderDPStateDominatesSorted`, not blocked on the previous adaptive-decision file gate. The eight-relation statistics-confidence test runs an exhaustive oracle with a `1<<12` per-subset budget on partial and exact histogram fixtures; source comments elsewhere warn of combinatorial exhaustive-oracle growth. This is a strong performance-test/oracle-cost hypothesis, not yet a proven production regression. Isolate the star subtest before changing test bounds or production pruning.
+
+The log has 109 top-level Runtime failure records. User-run `go vet ./...` passes; bare `go vet` fails because the module root has no Go files. Focused Join frontier reference and four-seed regret tests pass (0.37s and 7.29s). The previously planned adaptive-decision repository isolation is not present in this log and remains unresolved. Table constructor exact-budget mismatch (528 vs 532 bytes) also remains open.
+
+No production or test code changed this round; assistant performed remote source/log inspection and documentation updates only. No assistant-executed Go validation, coverage, race, fuzz, or benchmark. No new performance or coverage evidence; project estimate remains 43–53% (central 48%, low confidence).
+
+**Next planned test (not executed):**
+```bash
+git pull
+go test ./runtime -run '^TestJoinOrderFrontierRegretAcrossStatisticsConfidence$/^star$' -count=1 -v -timeout=120s
+```
