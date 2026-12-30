@@ -1435,3 +1435,23 @@ go test ./runtime -run '^(TestTableUnpivotPreservesMissingOptionalRetainedFields
 ```
 
 The first test is currently known to fail in the uploaded log; the neighboring tests establish existing missing-selected-value and schema-type behavior before any production change.
+
+
+## Continuation checkpoint — 2026-12-30 (Unpivot sparse-row focused reproduction)
+
+- Rechecked remote `main`: `135257e24977ddc382fa43a86787172338878810`. The only root-level `debug*.log` is `debug.log` (45,012 bytes, 389 lines; blob `cacfda73c8cb94120dda35275687d7853669a411`). The current HEAD commit only uploads this log. No local checkout/worktree is available through this session, so local branch, dirty state, and uncommitted changes remain unverified.
+- Latest user log: `go vet ./...` PASS (exit 0); `go test ./... -timeout=300s` FAIL (Runtime 194.108s). Runtime reports 115 top-level and 42 nested failure records; nested records are not independent root causes. The bare root-level `go vet` issue remains: the module root has no Go files; use `go vet ./...`.
+- The planned focused reproduction was executed by the user: `TestTableUnpivotTreatsMissingOptionalFieldsAsNull` PASS; `TestTableUnpivotDropsNullableFromValueSchema` PASS (all three subtests); `TestTableUnpivotPreservesMissingOptionalRetainedFields` FAIL because the materialized row contains `key` explicitly (found=true). Focused runtime was 0.061s. This confirms the regression independently of the full-suite failures.
+- Re-inspected the current implementation. `UnpivotLazy` always declares a typed `attribute` column and a typed/inferred `value` column. Consequently `tableColumnsRequireMaterialization(outputColumns)` is true, and the validator's normalization path materializes the emitted eager record before type validation. `normalizeTableRowWithIndexes` currently builds a schema-width values array and synthesizes `NullValue()` for every absent optional column. The Unpivot iterator already omits an optional retained key when its source value is absent/null; that omission is then erased by normalization.
+- The validator also owns the normalized row's retained-byte reservation, pending-row retry checkpoint, schema index, and type validation. A marker that skips validation would therefore be unsafe. A possible narrowly scoped design is a validator-recognized sparse-optional-row policy for Unpivot: retain only present fields in schema order, still reject missing required/unknown fields, validate every present typed field, and reserve both retained Record storage and temporary staging according to the actual retained field count. Before implementation, account for the schema-width temporary index/value workspace separately so the byte budget still covers real allocations; add tests for sparse absence, present typed values, missing required columns, transient retry, and exact reservation refund. No production/test change is made in this checkpoint because the complete accounting and ownership path has not yet been established.
+- Other Table failures remain separate (including Unpivot's 408-byte working-set retention failure, eager nested-value conversion mismatch, Pivot cleanup, and TableView retry counts). Do not merge them into the sparse-field diagnosis.
+- Assistant performed remote GitHub source/log inspection only. No assistant-local Go test, vet, build, formatting, race, coverage, fuzz, or benchmark was run. The available container Go 1.23.2 is below the module's Go 1.26 requirement. No new coverage/performance data or performance claim.
+
+**Next planned test (not executed):**
+
+```bash
+git pull
+go test ./runtime -run '^(TestTableUnpivotPreservesMissingOptionalRetainedFields|TestTableUnpivotTreatsMissingOptionalFieldsAsNull|TestTableUnpivotDropsNullableFromValueSchema|TestTableUnpivotReleasesWorkingSetAfterTransientFieldFailureAndCompletedRow)$' -count=1 -v -timeout=60s
+```
+
+The additional lifecycle test is included to prevent the sparse-row change from obscuring the known Unpivot working-set cleanup issue; its current failure must be treated as a separate ownership defect, not as an expected side effect.
