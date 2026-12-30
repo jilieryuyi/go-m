@@ -85,8 +85,19 @@ func TestListSetFilterCancellationWindowsResumeWithoutLosingOutput(t *testing.T)
 
 func TestListSetFilterDistinctIndexCancellationHasItemContext(t *testing.T) {
 	for checkpoint := int32(1); checkpoint <= 64; checkpoint++ {
+		// Keep the first-input item lazy during the initial seen-set lookup.
+		// That lookup must not eagerly fingerprint it; snapshotting then
+		// materializes the item, so cancellation can be targeted specifically
+		// inside the subsequent distinct-index fingerprint/insertion path.
+		firstItem := &listGeneratorData{}
+		firstItem.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+			if index == 0 {
+				return NumberFromInt64(7), true, nil
+			}
+			return Value{}, false, nil
+		}
 		result, err := listSetFilterValueWithMembership(
-			ListValue(ListValue(NumberFromInt64(7))),
+			ListValue(Value{kind: KindList, listGenerator: firstItem}),
 			nil,
 			NewEvaluationContext(),
 			"intersect",
