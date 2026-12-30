@@ -5078,3 +5078,14 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 - Development status: **investigation refined; implementation and verification pending**. Do not mark the reservation fixes complete. Protect the user's worktree; no reset or cleanup is authorized.
 
 **Next action:** add paired Distinct-origin-retention and Join-parent-owned-checkpoint regression coverage, implement explicit ownership provenance in the iterator transfer traversal, then resolve the normalized pending-row retry failures. Run the 12-test focused command first; expand only after it passes.
+
+
+## Current status — 2026-12-31 (main 4ca32b354afc925b3eb281434f2897c785293111)
+
+- Latest root `debug.log` reviewed at main `4ca32b354afc925b3eb281434f2897c785293111`: blob `77a06b699dcdd29ec12cf4e14103d2c639c01422` (104 lines). User log: `go vet ./...` passed; the anchored 12-test Runtime reservation-handoff command failed all 12 tests (exit 1). No `go build ./...` result or final `git status` is present.
+- No production changes have landed since the earlier investigation. The Join call path confirms its left probe row is explicitly retained by `leftRowOwned`, but its child validator is still reached through generic `nextOwned`; the reservation walker has no distinct “parent checkpoint is migratable” provenance. This causes Join's still-live child schema/published-row reservations to remain in the previous context, while moving every generic published row is incorrect for Distinct's cumulative normalization budget.
+- The pending normalized-row failures are still unresolved: the current code appears to attach and transfer a pending token, but tests show absent/zero origin token or missing destination charge. Record output reservation accounting and rollback/error classification must be traced before modification.
+- This round performed GitHub API source/test/log inspection only. A local `git clone` attempt failed because the container could not resolve github.com. No assistant-local Go compile/test, race, coverage, fuzz, benchmark, or production patch was performed. User-side results are distinguished above; worktree status remains unknown.
+- Status: **root-cause boundary refined; production fix not yet implemented or verified**. Do not mark any of the 12 regressions fixed.
+
+**Next action:** inspect the normalizer's retained-byte charging implementation and error path; then add an explicit Join parent-handoff marker separate from generic `nextOwned`, with paired Distinct/Join regression coverage. Preserve atomic transfer and resource release semantics.
