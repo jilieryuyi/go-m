@@ -2249,6 +2249,25 @@ func TestSameTableIteratorCloseCausesHandlesNonComparableErrors(t *testing.T) {
 	}
 }
 
+func TestAppendTableIteratorCloseErrorDeduplicatesSameOperationRetry(t *testing.T) {
+	firstCause := errors.New("evaluation context byte balance is smaller than retained reservation release (balance=0, release=64)")
+	secondCause := errors.New("evaluation context byte balance is smaller than retained reservation release (balance=0, release=64)")
+	first := fmt.Errorf("%w: Table.ExpandTableColumn working set close cleanup: %w", ErrTableWorkingSetCleanup, firstCause)
+	second := fmt.Errorf("%w: Table.ExpandTableColumn working set close cleanup: %w", ErrTableWorkingSetCleanup, secondCause)
+
+	got := appendTableIteratorCloseError(nil, first)
+	got = appendTableIteratorCloseError(got, second)
+	if !errors.Is(got, firstCause) {
+		t.Fatalf("aggregated error=%v, want the first cleanup cause", got)
+	}
+	if count := strings.Count(got.Error(), firstCause.Error()); count != 1 {
+		t.Fatalf("same-operation retry cause appears %d times, want once: %v", count, got)
+	}
+	if count := strings.Count(got.Error(), ErrTableWorkingSetCleanup.Error()); count != 1 {
+		t.Fatalf("same-operation cleanup classification appears %d times, want once: %v", count, got)
+	}
+}
+
 func TestAppendTableIteratorCloseErrorPreservesDistinctCausesWithSameMessage(t *testing.T) {
 	firstResourceErr := errors.New("resource release failed")
 	secondResourceErr := errors.New("resource release failed")

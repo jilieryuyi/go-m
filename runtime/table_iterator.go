@@ -527,14 +527,15 @@ func containsEquivalentIteratorCloseError(current, candidate error) bool {
 	if currentHasWrapper && candidateHasWrapper {
 		currentContext := tableIteratorCloseContextSignature(current)
 		candidateContext := tableIteratorCloseContextSignature(candidate)
-		// A shared context signature is not enough: two wrappers may carry
-		// unrelated causes. First require the same concrete leaf-cause identity,
-		// then retain both wrappers only when they identify different resource
-		// operations.
+		// A shared context signature identifies the same cleanup operation.
+		// Retries often allocate a fresh error value for the same refund failure,
+		// so compare the normalized cause sets (including stable error text)
+		// rather than requiring pointer identity. Different operation signatures
+		// remain independent and are preserved above.
 		if currentContext != candidateContext {
 			return false
 		}
-		return sameTableIteratorCloseCauseIdentities(current, candidate)
+		return sameTableIteratorCloseCauses(current, candidate)
 	}
 	if currentHasWrapper {
 		return containsEquivalentIteratorCloseError(currentWrapped.Unwrap(), candidate)

@@ -4706,3 +4706,30 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 go test ./runtime -run '^(TestDistinct|TestFusedDistinct|TestFusedFilterProjectDistinct)' -count=1 -timeout=180s
 go vet ./...
 ```
+
+
+## Continuation checkpoint — 2026-12-31 (same-operation cleanup retry diagnostic deduplication)
+
+- Latest root tester log: `debug.log`, Git blob `e47937c60b817e716fb010f406d929dcda13257d` (51,940 bytes in the repository tree; 306 lines after text retrieval). It is the only root-level `debug*.log`. The upload commit is `819b1a5230d01ef9c5169cd2d649ee05ee5a3800`; the log's successful pull tested source HEAD `1974e3c71a8c73a5a5e8cefa2f03ee258f5bba7d`. Current remote `main` is the log-upload commit. Commit `b5157718372baa4e0d04ae22f03d145af85f825b` is confirmed as its ancestor (80 commits ahead, 0 behind).
+- User-run `go vet ./...`: PASS, exit 0. User-run `go test ./... -timeout=300s`: FAIL, exit 1; Runtime failed after 176.253s. Failures remain across M-source NestedJoin cancellation, List retry/budgets, Record/Table reservations and conversions, NestedJoin schema/lineage, Embedded Document typing, MatchingRows, lazy column projection, Distinct/fused Distinct ownership, Expand/Group cleanup, validating iterators, Join handoffs, and TransformColumns. No full-suite pass.
+- The five prioritized Expand EOF tests (`TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError`, `TestExpandWrappersKeepNestedNextCleanupFailureRetryable`, `TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable`, `TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals`, `TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError`) do not appear in the full-run failure list. This indicates no recorded failure for them in that run, but there is no separate focused command in this log, so they are not recorded as independently focused validation.
+- Selected current failure: `TestNestedTransformExpandCleanupRecoversThreeOwnersOutOfOrder`. The failing path repeats an identical same-operation working-set refund diagnostic after retry. `appendTableIteratorCloseError` decomposes joined cleanup errors, but `containsEquivalentIteratorCloseError` required concrete leaf error identity for contextual wrappers with the same operation signature. Each failed reservation Release creates a fresh error value, so the same operation/cause text was appended again. Distinct cleanup operation signatures must still remain separate; existing tests require different resource steps and independent raw same-message causes to be preserved.
+- Targeted correction: when two contextual wrappers have the same cleanup-operation signature, compare their normalized cause sets using `sameTableIteratorCloseCauses` instead of pointer-only leaf identity. Different operation signatures still remain independent. Added `TestAppendTableIteratorCloseErrorDeduplicatesSameOperationRetry`; retained the existing tests that require distinct same-message resource causes and distinct contextual cleanup steps to remain visible. No resource ownership, refund ordering, terminal-error, or cleanup retry behavior was changed.
+- Assistant-side validation: GitHub source/log/tree/commit inspection and remote Git object construction only. No local checkout, Go command, gofmt, build, vet, race, coverage, fuzz, or benchmark was executed. A read-only `git ls-remote` attempt failed because this environment could not resolve github.com; the user's local worktree and final status remain unknown. No CI result is used.
+- No race, coverage, fuzz, benchmark, or performance evidence. Other full-suite failures remain independent and are not claimed fixed.
+
+**Next focused command (planned, not executed against this correction):**
+
+```powershell
+cd D:\\github\\go-m
+git pull
+gofmt -w runtime/table_iterator.go runtime/table_iterator_test.go
+go test ./runtime -run '^(TestNestedTransformExpandCleanupRecoversThreeOwnersOutOfOrder|TestAppendTableIteratorCloseErrorDeduplicatesSameOperationRetry|TestAppendTableIteratorCloseErrorPreservesDistinctCausesWithSameMessage|TestAppendTableIteratorCloseErrorPreservesDistinctContextualStepsSharingClassification)$' -count=1 -v -timeout=90s
+```
+
+**After the focused tests pass (planned, not executed):**
+
+```powershell
+go test ./runtime -run '^(TestNestedTransformExpandCleanup|TestTransformExpandGroupDistinct|TestExpandGroupDistinct)' -count=1 -v -timeout=180s
+go vet ./...
+```
