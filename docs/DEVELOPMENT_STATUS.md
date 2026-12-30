@@ -3527,3 +3527,27 @@ go test ./runtime -run '^TestListSet.*(Concurrent|Cursor|Failure|Close)' -count=
 ```
 
 Static check (planned, not executed): go vet ./...
+
+
+
+## 2026-12-30 — Ensure shared-result cursor test cleans up every cursor
+
+- Re-read the complete root-level debug.log (8,244 bytes, blob a3cf08da70d52e0a9e3ec2d90f76c3587e39d108). It is the only root debug*.log. The log was uploaded in commit f066d539435e9e3a8f70421e80895efd16d27567, whose parent is 737126bb9d79d0fefa2aae4e07b624aabe3dd746; it therefore validates the preceding List-set concurrency-test cleanup commit.
+- User-run go vet ./... and gofmt both exited 0. The four focused List-set cursor/concurrency tests passed (Runtime 3.856s), and the broader '^TestListSet.*(Concurrent|Cursor|Failure|Close)' selection passed (Runtime 0.115s). These are user-executed results, not assistant-executed checks.
+- Further source review found one remaining failure-path leak in TestListSetFilterClosingOneCursorDoesNotCloseSharedResult: it creates three cursors, closes them explicitly only along the successful path, and could skip closing an earlier cursor if a later iterator construction or assertion fails. Registered checked t.Cleanup handlers immediately after all three iterator constructions. Existing explicit Close assertions remain, preserving the test's behavioral checks; cleanup's repeated Close is consistent with the already asserted idempotent-close behavior.
+- Test-only resource-lifecycle hardening. No production behavior, API, or assertions changed. This edit is pending user validation. The assistant has no local checkout and did not run gofmt, tests, vet, race, coverage, or benchmarks. No coverage or performance claim is made.
+- Next: run the shared-result cursor test first; if it passes, run the focused List-set concurrency/lifecycle selection to check interactions.
+
+Next test command (planned, not executed):
+```bash
+git pull
+gofmt -w runtime/stdlib_list_set_concurrency_test.go
+go test ./runtime -run '^TestListSetFilterClosingOneCursorDoesNotCloseSharedResult$' -count=1 -v -timeout=60s
+```
+
+Conditional focused regression command (planned, not executed):
+```bash
+go test ./runtime -run '^(TestListSetFilterCanceledConsumerDoesNotPoisonIndependentCursor|TestListSetFilterClosingOneCursorDoesNotCloseSharedResult|TestListSetFilterClosingFailedCursorDoesNotPoisonIndependentCursor|TestListSetFilterMembershipFailureIsSharedAcrossIndependentCursors|TestListSetOperationSupportsConcurrentIndependentIterators|TestListSetFilterConcurrentIndependentConsumersSharePublishedResults)$' -count=1 -v -timeout=180s
+```
+
+Static check (planned, not executed): go vet ./...

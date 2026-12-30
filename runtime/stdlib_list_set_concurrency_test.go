@@ -242,10 +242,20 @@ func TestListSetFilterClosingOneCursorDoesNotCloseSharedResult(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			t.Cleanup(func() {
+				if closeErr := closedBeforeDemand.Close(); closeErr != nil {
+					t.Errorf("close pre-demand List-set cursor: %v", closeErr)
+				}
+			})
 			active, err := NewListIterator(result, NewEvaluationContext())
 			if err != nil {
 				t.Fatal(err)
 			}
+			t.Cleanup(func() {
+				if closeErr := active.Close(); closeErr != nil {
+					t.Errorf("close active List-set cursor: %v", closeErr)
+				}
+			})
 			if err := closedBeforeDemand.Close(); err != nil {
 				t.Fatalf("close before demand: %v", err)
 			}
@@ -265,6 +275,11 @@ func TestListSetFilterClosingOneCursorDoesNotCloseSharedResult(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			t.Cleanup(func() {
+				if closeErr := closedAfterDemand.Close(); closeErr != nil {
+					t.Errorf("close post-demand List-set cursor: %v", closeErr)
+				}
+			})
 			if _, ok, nextErr := closedAfterDemand.NextWithContext(NewEvaluationContext()); nextErr != nil || !ok {
 				t.Fatalf("secondary cursor first demand = ok:%t err:%v; want item", ok, nextErr)
 			}
