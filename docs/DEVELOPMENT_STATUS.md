@@ -4982,3 +4982,23 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 go vet ./...
 go build ./...
 ```
+
+
+## Test checkpoint — 2026-12-31 (latest debug.log omitted focused test execution)
+
+- Current main HEAD/tree at upload: `d89a30378fdb5daf4adb73c73832a013236e7748`. Root contains one matching file `debug.log`, blob SHA `c7b739b3881796d41e0673ea41587b01eea53f58`, 715 characters / 32 lines. Upload commit message: `debug test`. The log shows pull fast-forward from `5768226ca` to `33aa400b8`, which only brought the prior two documentation updates. `git checkout .` reports zero paths updated, but no final `git status` was recorded; working-tree cleanliness is unknown.
+- This log does not contain the 12-test focused `go test ./runtime -run ...` invocation, test names, test assertions, Runtime package result, or a focused-test exit code. It therefore gives no new evidence that those tests ran, passed, or failed. The previous recorded focused run remains the latest valid evidence: all 12 failed (Runtime 0.072s, exit 1).
+- The only Go test command in this log is `go test -timeout=60s` from the module root. It fails setup with `no Go files in D:\\github\\go-m` (exit 1) because no package was selected; this is not a source-level test failure and does not execute the runtime tests. `go vet ./...` and `go build ./...` both exit 0 in the user-provided log.
+- Production `runtime/table_iterator.go` remains blob `ca2b4603870e47309793e45d87da7aa7c5f5d543`; no production source change is present in this checkpoint. The known transfer policy and reservation ownership issues remain unresolved. No assistant-run Go command, code patch, race, coverage, fuzz, or benchmark occurred; vet/build are user-run evidence only.
+
+**Next action:** fix the test script so it actually invokes the focused runtime command (with `./runtime` and the recorded -run expression) and appends the complete output and exit code to root `debug.log`. Do not treat the root-level setup error as a test pass or as evidence about the 12 cases. Once a real focused run is captured, continue the explicit ownership distinction work for public-detached rows, parent-owned child checkpoints, and normalized pending rows; retain atomic transfer, Close cleanup, and Expand EOF cleanup invariants.
+
+**Next planned verification (not executed in this round):**
+
+```powershell
+cd D:\\github\\go-m
+git pull
+go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
+go vet ./...
+go build ./...
+```
