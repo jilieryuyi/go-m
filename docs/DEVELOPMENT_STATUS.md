@@ -5089,3 +5089,13 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 - Status: **root-cause boundary refined; production fix not yet implemented or verified**. Do not mark any of the 12 regressions fixed.
 
 **Next action:** inspect the normalizer's retained-byte charging implementation and error path; then add an explicit Join parent-handoff marker separate from generic `nextOwned`, with paired Distinct/Join regression coverage. Preserve atomic transfer and resource release semantics.
+
+
+## Latest status — 2026-12-31 (main 5565dda52f882e4f4d5e094eb17a6c35cd9ac8be)
+
+- Latest `debug.log` blob `15366fb23e69ce3a35f4211f86506edbf8d9a25a`: `go vet ./...` passed; `go build ./...` passed; all 12 anchored reservation handoff tests failed. This was not a full `go test ./...` run. The log fast-forwarded from `4ca32b354` to `7a1b03e52` before running checks, and contains no final `git status`.
+- Confirmed normalized-row bug: the already schema-ordered record fast path in `normalizeTableRowWithIndexesMode` validates and returns the same row without reserving its retained output. The tests expect the retained record charge (one field = 88 bytes); this accounts for missing pending-row tokens/charges and the 88-byte deficit in the nested lazy-list budget test.
+- Confirmed Distinct bug: transfer traversal unconditionally includes descendant `publishedRowReservation`, moving cumulative normalization bytes away from the original Context; tests require 128 bytes to remain there.
+- Confirmed Join bug: `leftRowOwned=true` identifies a live parent-held Join probe checkpoint, but traversal does not propagate that state to the left subtree. Its child schema index remains in the old Context while the published row token moves. A parent-checkpoint-aware traversal must move both tokens atomically only for the live Join-owned subtree, while preserving Distinct origin charges.
+- No production patch or assistant-local Go test/build was performed in this round. The user log's vet/build results are recorded as user-side evidence. Race, coverage, fuzz, full-suite, and final worktree state remain unknown.
+- Status: **three failure mechanisms now have direct source/test evidence; implementation remains pending and unverified**.
