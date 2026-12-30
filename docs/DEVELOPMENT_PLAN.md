@@ -2497,3 +2497,21 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```bash
 go vet ./runtime
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (debug.log re-audit)
+
+- Re-read the current root `debug.log` in full: 41,863 bytes, blob `74000581d83c6a8bab19abca71414f4ba58415d8`. The upload commit `bb697ba3ad2f5f06fab287ab635689b5ba3426ea` changed only this log. The latest log's `git pull` fast-forwarded `main` from `bb697ba3ad2f5f06fab287ab635689b5ba3426ea` to `9bbedb4bdf0695855c68f8383e145a0a84bcbc07`; therefore the recorded test commands ran against the latter commit. `git checkout .` reported zero paths updated but does not prove the worktree was clean.
+- Corrected failure accounting: the full `go test ./... -timeout=300s` section contains **93** `--- FAIL:` records (Runtime took 193.806s); the later focused command contributes **3 additional top-level FAIL records**, for 96 across the entire log. Do not report 96 as full-suite failures. The full suite reports ast, automation, lexer, parser, semantic and tools/genunicode passing/cached, Runtime failing; native-host and token have no test files.
+- User-run checks in the log: `go vet ./...` PASS (exit 0); `go test ./... -timeout=300s` FAIL (exit 1); focused five-test Expand selection FAIL (exit 1, 0.071s); `go vet ./runtime` PASS (exit 0). In that focused selection, `TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError`, `TestExpandWrappersKeepNestedNextCleanupFailureRetryable` (the expand-list-over-expand-table subtest), and `TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable` fail. `TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals`, `TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError`, and the expand-table-over-expand-list subtest pass.
+- Reconfirmed source: `runtime/table_expand_table_column.go` still contains a 64-attempt nested cleanup loop in `Next` and a 64-attempt cleanup-only loop in `finishCleanup`. The repository rule “Table iterator EOF cleanup retry ownership” limits each public EOF demand to at most one Close attempt and requires retaining ownership/diagnostics when cleanup remains pending. However, before changing either loop, inspect the explicit Next-close provenance helpers: a cleanup-only marker alone does not establish whether a descendant already attempted Close during this Next demand (the analogous Combine rule states this distinction explicitly). Do not replace both loops with a blind single Close or drop pending ownership.
+- Local checkout is still unavailable in this execution environment (`/workspace` does not exist); therefore no local path/branch/worktree/HEAD check, gofmt, test, vet, race, coverage or benchmark was performed by the assistant. All test results above are from the user's log. No production code changed. Existing project progress estimate remains unchanged and low-confidence.
+- Next implementation slice remains the narrow Expand EOF handoff: trace the attempt-provenance helper through ExpandTable, distinguish child-owned Next cleanup from parent-owned cleanup, make no more than one attempt per public boundary, preserve the child handle and error identity, and update the old drain-until-complete test only if its expectation conflicts with the proven contract. Do not address the other 93 full-suite failures speculatively.
+
+**Next focused test command (planned, not executed):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Static check (planned, not executed):** `go vet ./runtime`.
