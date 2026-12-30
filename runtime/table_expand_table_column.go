@@ -106,7 +106,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 						// the next owner boundary. Drain only this typed handoff;
 						// ordinary Next errors must not be reclassified as EOF merely
 						// because the child still owns resources.
-						const maxNestedEOFCleanupRetries = 64
+						const maxNestedEOFCleanupRetries = 1
 						for attempt := 0; attempt < maxNestedEOFCleanupRetries; attempt++ {
 							clearTableIteratorCloseAttemptedFromNext(it.nested)
 							closeErr := it.closeNested()
