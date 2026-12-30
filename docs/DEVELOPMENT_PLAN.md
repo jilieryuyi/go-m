@@ -20970,3 +20970,29 @@ go test ./runtime -run '^(TestDistinctReservationTransferRejectsCombinedByteOver
 go test ./runtime -run '^(TestDistinct|TestFusedDistinct|TestFusedFilterProjectDistinct)$' -count=1 -timeout=180s
 go vet ./...
 ```
+
+ 
+## Continuation checkpoint — 2026-12-31 (Lazy Record snapshot cancellation accounting)
+
+- Latest root upload: `debug.log`, blob `dddc68049f1ea5af17fe5f4d035ec96d6a7592ea`, 33,839 bytes. Log upload commit `f564dc197771fd628057a42fb58e48c2eab85a04` follows source/docs commit `96bf4296fca755573c7d3e89cd28a63ea364c2dd`; the tester pulled `96bf4296`. Root contains exactly one `debug*.log` file.
+- User-run checks on `96bf4296`: `go build ./...` PASS; `go vet ./...` PASS. `TestDistinctReservationTransferRejectsCombinedByteOverflow` PASS; `TestFusedDistinctBudgetTransferFailureAndCleanupMatrix` PASS. `TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries` and `TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff` FAIL: the first context retained 0 bytes instead of 128 normalization bytes after the retained Distinct reservation handoff. The full suite FAILS in Runtime after 176.891s with broad pre-existing failures. The follow-up regex `^(TestDistinct|TestFusedDistinct|TestFusedFilterProjectDistinct)$` ran zero tests due to its end anchor; do not count it as validation.
+- Another narrow failure: `TestDistinctSnapshotStateResumesLazyRecordAfterCancellation` expected 117 bytes to be charged to the canceled first context, but observed 0. `distinctSnapshotState.snapshotAt` reserved the record slot via `reserveListOutputBytesScaled` and `context.consumeBytes`; both are cancellation-aware and reject before recording the checkpoint's storage when the host is already canceled. The subsequent lazy field Force is the correct cancellation boundary: the snapshot must first retain and account for its record field slot and field storage so a retry can reuse that checkpoint without charging the second context.
+- Targeted change in `runtime/stdlib_list_snapshot.go`: for lazy Record field snapshot slots, charge the two Value slots (48 bytes) and record field storage (`64 + len(fieldName)`) using `consumeBytesWithoutCancellation` before forcing the thunk. The byte budget is still enforced; only host-cancellation preemption is deferred until the field Force. No tests or assertions changed.
+- The two Table Distinct handoff failures remain unresolved and must be investigated separately; do not conflate them with this Record snapshot fix. Other full-suite failures remain across M-source NestedJoin cancellation/resume, List streaming/budget behavior, Record/Table conversion budgets, NestedJoin schema/lineage, Embedded Document typing, MatchingRows admission, lazy column projection, Expand ownership, Group refunds/checkpoints, validating iterator transfer, and TransformColumns. No race, coverage, fuzz, benchmark, or performance evidence.
+- Assistant-side validation: source/log/document inspection and remote Git object construction only. No local Go test, build, vet, or gofmt was run. The change below is unverified until the next user log. No CI result is used.
+
+**Next focused command (planned, not executed against this change):**
+
+```powershell
+cd D:\github\go-m
+git pull
+gofmt -w runtime/stdlib_list_snapshot.go
+go test ./runtime -run '^(TestDistinctSnapshotStateResumesLazyRecordAfterCancellation|TestDistinctSnapshotStateResumesNestedListAfterBudgetFailure|TestDistinctSnapshotAbortReleasesNestedIteratorAndPartialState|TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestDistinctReservationTransferRejectsCombinedByteOverflow)$' -count=1 -v -timeout=90s
+```
+
+**After the focused group passes (planned, not executed):**
+
+```powershell
+go test ./runtime -run '^(TestDistinct|TestFusedDistinct|TestFusedFilterProjectDistinct)' -count=1 -timeout=180s
+go vet ./...
+```

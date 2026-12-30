@@ -179,10 +179,14 @@ func (state *distinctSnapshotState) snapshotAt(context *EvaluationContext) (Valu
 			state.hasRecordPending = true
 		}
 		if !state.recordSlotReserved {
-			if err := reserveListOutputBytesScaled(context, 1, 2, "Record snapshot"); err != nil {
+			// Snapshot storage is part of the resumable checkpoint. Account for
+			// it before forcing a lazy field even when the host has already
+			// canceled; the subsequent Force reports cancellation while the
+			// reserved prefix remains owned by this snapshot state.
+			if err := context.consumeBytesWithoutCancellation(2 * 24); err != nil {
 				return Value{}, fmt.Errorf("record field %q: %w", state.recordPending.Name, err)
 			}
-			if err := context.consumeBytes(int64(64 + len(state.recordPending.Name))); err != nil {
+			if err := context.consumeBytesWithoutCancellation(int64(64 + len(state.recordPending.Name))); err != nil {
 				return Value{}, fmt.Errorf("record field %q allocation: %w", state.recordPending.Name, err)
 			}
 			state.recordSlotReserved = true
