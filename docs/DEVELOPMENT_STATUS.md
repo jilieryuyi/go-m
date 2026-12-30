@@ -3227,3 +3227,8 @@ git pull
 gofmt -w runtime/stdlib_list_set_membership_builder_test.go
 go test ./runtime -run '^TestListSetMembershipBuilderResumesStructuralDuplicateComparison$' -count=1 -v -timeout=60s
 ```
+
+
+## 2026-12-30 — Latest debug.log is an incomplete run
+
+The only root `debug*.log` file is `debug.log` (587 bytes). It records a zero-path `git checkout .`, a successful pull to `d58dbeb27`, then an unlabelled exit 1. It contains no Go test command/output. The current remote main is one log-only commit later at `44e34a6195a4f8e62f689af1e2d2113277bac3a4`. Therefore this upload supplies no current test evidence; earlier failures in the replaced log are historical, not a result for the current source. The structural retry assertion was corrected in the pulled source but remains unverified. No assistant-local Go commands or gofmt were run; local worktree state remains unknown. Next planned test: `go test ./runtime -run '^TestListSetMembershipBuilderResumesStructuralDuplicateComparison$' -count=1 -v -timeout=60s`, followed on pass by the focused membership-builder/List-set/cancellation group documented in DEVELOPMENT_PLAN.md. No production/test source change this round. Project estimate remains 43–53% (central 48%, low confidence).
