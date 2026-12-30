@@ -3130,3 +3130,23 @@ go vet ./...
 ```
 
 **Next work:** obtain a Go 1.26+ checkout; repair ordinary nested child-Next error classification separately from cleanup-only EOF, then repair the nested EOF Close retry boundary while preserving descendant ownership. Keep the focused test group as the gate before widening the suite.
+
+
+## 2026-12-30 — Latest root debug.log retest (d6008fc4)
+
+- Latest upload commit `d6008fc4841e5ecaf0fc96ebc29fa1bf3fe516b1` changes only root `debug.log`; its blob is `da3756c44640df070b897c5c011c9549c3e19916` (41,783 bytes). The upload follows the prior documented main HEAD `306e10a1fad21049d46af9f4ea3210728889aa79`; the log shows a fast-forward pull of those docs-only commits before testing.
+- Compared with prior log blob `8c2da001d1e214c1d15d8ea7286c3770f6d98061` (41,887 bytes): all 93 distinct top-level Runtime failing test names are identical; zero newly failing and zero resolved. Runtime full-suite time is 180.303s versus 181.070s; this is not benchmark evidence.
+- User-run `go vet ./...`: PASS (exit 0). User-run `go test ./... -timeout=300s`: FAIL (exit 1; Runtime 180.303s). The same five-test Expand EOF focused command: FAIL (Runtime 0.072s). The same three regressions persist: outer EOF cleanup detaches the Expand/Group/Distinct/leaf owner chain and calls leaf Close three times; ExpandList-over-ExpandTable returns clean EOF instead of the nested cleanup error; three-layer Join/Expand also swallows the nested cleanup error. The two direct typed EOF cleanup / terminal-error de-duplication tests and reverse wrapper order still pass.
+- No Go source or test files changed in this upload. Current `runtime/table_expand_table_column.go` remains blob `81fdbed68049c21d1b51efa11c0502c146a23bea`; the child-Next branch still conflates generic pending-cleanup state with typed cleanup-only EOF, and nested EOF cleanup still uses the 64-attempt Close retry loops plus Next-close provenance clearing. Neither production root cause is fixed.
+- The log records `git checkout .` as updating zero paths and a fast-forward pull, but it contains no final `git status`, so the user's local worktree cleanliness remains unknown. The assistant runtime is still `/`, Go 1.23.2, `GOMOD=/dev/null`, and not a Git checkout; this project declares Go 1.26. No assistant-run Go tests, vet, build, formatting, race, coverage, fuzz, or benchmark were performed, and no source edit was made.
+- This retest adds no new failure or resolution and completes no milestone. Keep the project estimate at 43–53% (central 48%, low confidence).
+
+**Next focused test (planned, not executed; after both production fixes):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Next static check (planned, not executed; against the exact post-fix source):** `go vet ./...`.
+
+**Next work:** obtain a Go 1.26+ checkout; separate ordinary nested child-Next errors from typed cleanup-only EOF, then repair the outer EOF Close retry boundary without clearing descendant provenance recursively. Keep the focused test group as the gate before broadening scope.
