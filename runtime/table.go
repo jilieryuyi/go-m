@@ -847,10 +847,11 @@ func normalizeTableRowWithIndexesMode(columns []TableColumn, indexes map[string]
 		}
 		values[index] = field.Value
 	}
-	ordered := make([]RecordField, 0, len(columns))
+	orderedCapacity := len(columns)
 	if preserveSparseOptional {
-		ordered = make([]RecordField, 0, len(fields))
+		orderedCapacity = len(fields)
 	}
+	ordered := make([]RecordField, 0, orderedCapacity)
 	for index, column := range columns {
 		value := values[index]
 		if !value.IsValid() {
