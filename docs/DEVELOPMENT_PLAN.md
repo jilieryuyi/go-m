@@ -3302,3 +3302,34 @@ go test ./runtime -count=1 -timeout=300s
 ```
 
 **Next static check (planned; not executed by the assistant):** `go vet ./...`.
+
+
+## 2026-12-30 — Tester batch: build succeeds; runtime regression suite remains broadly failing
+
+- Read the new root `debug.log`: 80,738 bytes, blob `26f7727a1a89c6ca02de2501bb86ee54465c6df5`. The tester commit is `e3a030c1207859530148317a6148b7b108db62e6` (`debug test`), parent `2a8879e809519f70460bc300117a3e6f5d2d7930`. The complete recursive tree is not truncated and contains only this one `debug*.log`. Commit comparison confirms the tester commit changes only `debug.log` (+337/-37), not source or test code.
+- The log shows `go test ./... -timeout=300s` failed (exit 1), with 93 failing top-level tests in `runtime`; runtime duration 189.713s. Failures span cancellation/resume checkpoints, list generator cache and byte-budget accounting, record/table allocation reservations, embedded-document type integration, NestedJoin schema/lineage, Expand cleanup/ownership, Group, Distinct and fused pipeline budget/cleanup behavior. Other listed test packages passed or were cached; cmd/go-m-native-host and token have no test files.
+- The focused five-test Expand EOF command failed (exit 1): the same three failures persist (`TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError`, `TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-list-over-expand-table`, and `TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable`). The two cleanup-deferral/duplicate-terminal-error protection tests pass; reverse wrapper order `expand-table-over-expand-list` passes.
+- `go test ./runtime -count=1 -timeout=300s` independently failed with the same 93 top-level runtime failures (185.266s).
+- `go vet ./...` passed (exit 0). `go build ./...` passed (exit 0), which is positive package-wide build evidence. Bare `go vet` and bare `go build` failed because the module root has no Go files; those invocations are not valid substitutes for package-wide commands.
+- The Expand production source remains blob `81fdbed68049c21d1b51efa11c0502c146a23bea`; no implementation fix has landed. The tester log shows pull fast-forwarded the preceding documentation commits and `git checkout .` reported zero paths updated, but no final `git status` is present; user worktree cleanliness is unknown.
+- Files search still finds no project source archive/current source attachment. Assistant runtime remains Go 1.23.2 with `pwd=/`, `GOMOD=/dev/null`, and no project checkout; no assistant-side Go test/build/vet/gofmt/race/coverage/fuzz/benchmark was executed. Tester-side results are not assistant-side execution. No coverage or performance claim is made.
+- Next implementation priority remains to obtain a Go 1.26+ checkout/source archive and diagnose runtime regression causes by subsystem. Do not assume the Expand EOF bug explains the other failures; preserve the currently passing protection tests while fixing root causes.
+
+**Next focused test (planned; not executed by the assistant):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Next runtime regression test (planned; not executed by the assistant):**
+
+```bash
+go test ./runtime -count=1 -timeout=300s
+```
+
+**Next package-wide build and static check (planned; not executed by the assistant):**
+
+```bash
+go build ./...
+go vet ./...
+```
