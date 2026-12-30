@@ -4574,3 +4574,29 @@ go test ./runtime -run '^(TestFusedDistinctClosePreservesIndependentOperationAnd
 go test ./runtime -run '^(TestFusedDistinct|TestFusedFilterProjectDistinct)' -count=1 -timeout=180s
 go vet ./...
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (Fused Distinct operation/cleanup error separation)
+
+- Latest root tester upload: `debug.log`, blob `26e84f3737869909966b5fcecac4f25134fded3c`, 41,359 bytes / 354 lines. Log-only upload commit: `881d67d26926b6cab889a64c0b2684890dd2d3a4` (`debug test`). The tester checkout pulled source/docs HEAD `6f2d4dd1208bc0d83d72b951c9b19602e7122eda`; the newer `881d67d` commit adds the log only. The root listing contains only this one `debug*.log` file.
+- User-local results on source `6f2d4dd`: `go build ./...` PASS; `go vet ./...` PASS. `go test ./... -timeout=300s` FAIL (Runtime package 171.299s). The two-test focused command fails both tests in both fusion orders: `TestFusedDistinctClosePreservesIndependentOperationAndChildCauses` and `TestFusedDistinctFailurePreservesRetryableChildCleanupError`. The broader `TestFusedDistinct|TestFusedFilterProjectDistinct` run also fails on independent hash/fallback budget and callback reservation-transfer assertions. No assistant-local Go command ran.
+- Root cause confirmed in both `filterProjectDistinctTableIterator.Close` and `filterThenProjectDistinctTableIterator.Close`: after cleanup succeeds, each method builds a cleanup-only aggregate, but when that aggregate is nil it substitutes the permanent `terminalErr`. That contradicts the adjacent contract: `fail` already returns the operation error, and closed `Next` replays it; explicit `Close` must report cleanup diagnostics only. Consequently a successful retry Close repeats the operation error even though child cleanup has settled.
+- Targeted source correction: remove the terminal-error fallback from both fused Distinct Close methods. Keep `terminalErr` untouched so closed `Next` continues replaying the permanent operation failure; keep `closeErr`, `pendingChildErr`, and resource cleanup aggregation unchanged. No tests or assertions are weakened. The source correction is a remote GitHub API commit, not a local commit, and is unverified until the focused command runs.
+- The broad log still shows distinct unresolved failures across M-source NestedJoin cancellation/resume; List generator retry and byte budgets; Record/Table admission and conversions; NestedJoin RightOuter schema/lineage; Embedded Document typing; MatchingRows admission; lazy column projection; Distinct reservation transfer/fallback accounting; Expand ownership/refunds; Group refund checkpoints; and TransformColumns working-set retention. This patch does not claim to fix those separate domains.
+- No race, coverage, fuzz, benchmark, or performance evidence. The user's final local worktree status is not present in the log and remains unknown.
+
+**Next focused test command (planned, not executed against this correction):**
+
+```powershell
+cd D:/github/go-m
+git pull
+gofmt -w runtime/table_pipeline_fusion.go
+go test ./runtime -run '^(TestFusedDistinctClosePreservesIndependentOperationAndChildCauses|TestFusedDistinctFailurePreservesRetryableChildCleanupError)$' -count=1 -v -timeout=60s
+```
+
+**After the focused tests pass (planned, not executed):**
+
+```powershell
+go test ./runtime -run '^(TestFusedDistinct|TestFusedFilterProjectDistinct)' -count=1 -timeout=180s
+go vet ./...
+```

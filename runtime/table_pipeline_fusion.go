@@ -761,13 +761,10 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		it.distinct.resourceReservation == nil && len(it.distinct.callbackArgumentReservations) == 0 {
 		it.distinct.inner = nil
 	}
+	// The operation failure was already returned by fail and remains
+	// replayable from closed Next. Explicit Close reports cleanup diagnostics
+	// only, including after a successful retry settles the child ownership.
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
-	if aggregate == nil {
-		// Preserve the terminal-error handoff when all cleanup succeeded.
-		// A real cleanup diagnostic takes precedence so Close does not repeat
-		// the operation error already returned by Next.
-		aggregate = it.terminalErr
-	}
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
@@ -1385,13 +1382,10 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		it.distinct.resourceReservation == nil && len(it.distinct.callbackArgumentReservations) == 0 {
 		it.distinct.inner = nil
 	}
+	// The operation failure was already returned by fail and remains
+	// replayable from closed Next. Explicit Close reports cleanup diagnostics
+	// only, including after a successful retry settles the child ownership.
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
-	if aggregate == nil {
-		// Preserve the terminal-error handoff when all cleanup succeeded.
-		// A real cleanup diagnostic takes precedence so Close does not repeat
-		// the operation error already returned by Next.
-		aggregate = it.terminalErr
-	}
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
