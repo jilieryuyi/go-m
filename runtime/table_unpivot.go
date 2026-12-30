@@ -34,6 +34,10 @@ type unpivotTableIterator struct {
 	outputWorkingSetReleaseErr error
 	pendingOutput Value
 	hasPendingOutput bool
+	// pendingOutputCompletesSourceRow keeps the final output unpublished until
+	// the source row's working set and owned input row have both been released.
+	// A failed refund remains retryable without losing the already-built output.
+	pendingOutputCompletesSourceRow bool
 	sourceColumnCount int
 }
 
@@ -86,6 +90,7 @@ func (it *unpivotTableIterator) Close() error {
 	it.currentByName = nil
 	it.pendingOutput = Value{}
 	it.hasPendingOutput = false
+	it.pendingOutputCompletesSourceRow = false
 	_ = it.releaseOutputWorkingSet()
 	_ = it.releaseWorkingSet("close cleanup")
 	// Refund the published row before closing its child. The child may
@@ -127,6 +132,17 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 	}
 	if it.hasPendingOutput {
 		if err := it.releaseOutputWorkingSet(); err != nil { return Value{}, false, err }
+		if it.pendingOutputCompletesSourceRow {
+			if err := it.releaseWorkingSet("completed source row cleanup"); err != nil {
+				return Value{}, false, err
+			}
+			it.current = nil
+			it.currentByName = nil
+			if err := it.releaseSourceRow(); err != nil {
+				return Value{}, false, err
+			}
+			it.pendingOutputCompletesSourceRow = false
+		}
 		result := it.pendingOutput
 		it.pendingOutput = Value{}
 		it.hasPendingOutput = false
@@ -236,7 +252,19 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 			if err != nil { return Value{}, false, it.finish(err) }
 			it.pendingOutput = record
 			it.hasPendingOutput = true
+			it.pendingOutputCompletesSourceRow = it.columnIndex >= len(it.unpivotColumns)
 			if err := it.releaseOutputWorkingSet(); err != nil { return Value{}, false, err }
+			if it.pendingOutputCompletesSourceRow {
+				if err := it.releaseWorkingSet("completed source row cleanup"); err != nil {
+					return Value{}, false, err
+				}
+				it.current = nil
+				it.currentByName = nil
+				if err := it.releaseSourceRow(); err != nil {
+					return Value{}, false, err
+				}
+				it.pendingOutputCompletesSourceRow = false
+			}
 			it.pendingOutput = Value{}
 			it.hasPendingOutput = false
 			return record, true, nil
