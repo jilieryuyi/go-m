@@ -444,7 +444,7 @@ func TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF(t *testing.T) {
 	leafFailure := errors.New("P10-2022 EOF leaf cleanup pending")
 	leaf := &p1978CleanupChainLeaf{pending: true, firstErr: leafFailure}
 	distinct := &distinctTableIterator{inner: leaf, seen: make(map[string]struct{})}
-	group := &groupLazyIterator{inner: distinct}
+	group := &groupLazyIterator{inner: distinct, initialized: true}
 	expand := &expandTableColumnIterator{outer: group}
 
 	_, ok, nextErr := expand.Next(NewEvaluationContext())
