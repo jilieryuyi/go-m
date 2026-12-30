@@ -5882,3 +5882,31 @@ Project estimate remains 43–53% (central 48%, low confidence); this test-fixtu
  go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFilterCancellationWindowsResumeWithoutLosingOutput|TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=180s
   ```
   完整输出及退出码继续保存到根目录 `debug.log`。若修正输入形状后仍无法命中目标上下文，再收集每个 checkpoint 的实际错误和精确调用阶段，不再改动扫描上限。项目完成度仍估计 43–53%（中心 48%，低置信度），不因测试夹具修正提高。
+
+
+## 2026-12-30 — Recheck distinct-index cancellation path and improve fixture diagnostics
+
+- Rechecked remote `main`, recent commits, root contents, and all root-level `debug*.log`. The only matching log is `debug.log` (3,867 bytes; blob `447cf1cff2af7f812b8373dc894371f443b97daa`). Remote `main` before this round's code change was user-uploaded diagnostic commit `9dbd971b5567cfb86b66eef897efb67f046954bf`, parent `56ce96c881c2bd6db20a59b0d2ed970751de022d). The upload commit changes only `debug.log`.
+- The log confirms the user pulled through `56ce96c` and ran `gofmt` successfully (exit 0). The three-test focused command failed (exit 1): `TestListSetFilterDistinctIndexCancellationHasItemContext` still reports no target contextual cancellation among **52 measured checkpoints**; `TestListSetMembershipBuilderResumesStructuralDuplicateComparison` and `TestListSetFiltersResumeAfterTransientSeenComparisonFailure` pass, including Intersect and Difference subtests. The broader focused group also fails only at that cancellation-context test; both cancellation-window output-resume subtests pass. These are user-run results from the uploaded log, not assistant-executed tests.
+- Re-read `stdlib_list_set_stream.go`, `stdlib_list_set_index.go`, `stdlib_list_set_fingerprint.go`, and `stdlib_list_snapshot.go`. The target error context is added around `seen.addWithContextCursor`; its duplicate check wraps failures as `<operation> index duplicate check`. A lazy composite query intentionally bypasses eager fingerprinting, while the snapshot implementation recursively materializes it as an eager list. The prior fixture's outer lazy generator introduced an unnecessary extra generator layer, and the previous failure message discarded the actual cancellation errors, so the evidence still did not identify the exact phase where cancellation was observed.
+- Updated only `runtime/stdlib_list_set_cancellation_retry_test.go`: the outer first-input list is now eager and contains the lazy composite directly, preserving the intended lazy structural lookup followed by snapshot materialization while removing the outer generator layer. The sweep now records the first eight actual `context.Canceled` errors and the number of canceled checkpoints if the target context is still not reached. The strict target-context assertion remains unchanged; no production behavior or assertion was weakened.
+- Code commit: `e8afc17460355844f437c8bc44d1b09cc92c22e4` (`test: isolate composite distinct-index cancellation path`). No production code, resource lifecycle, concurrency, or public API changed. This test-only adjustment is unverified until the user runs it.
+- Assistant-executed validation: remote GitHub source/commit inspection only. No local checkout, local gofmt, Go test, vet, race, coverage, or benchmark was run. GitHub API state cannot establish the user's local HEAD or worktree cleanliness.
+- Overall project estimate remains 43–53% (central 48%, low confidence); no feature-completion progress is claimed.
+- Next step: run the focused test below and inspect the newly captured cancellation error strings. If the target context is still absent, use those concrete errors to identify whether cancellation is occurring during source iteration, structural lookup, snapshot, or fingerprint/index insertion before any production change.
+
+**Next test command (planned, not executed):**
+
+```bash
+git pull
+gofmt -w runtime/stdlib_list_set_cancellation_retry_test.go
+go test ./runtime -run '^(TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetMembershipBuilderResumesStructuralDuplicateComparison|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=120s
+```
+
+If that focused selection passes, run the focused List-set regression group:
+
+```bash
+go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFilterCancellationWindowsResumeWithoutLosingOutput|TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=180s
+```
+
+Save complete output and exit codes to the root `debug.log`. The broader command is conditional and planned only, not executed.
