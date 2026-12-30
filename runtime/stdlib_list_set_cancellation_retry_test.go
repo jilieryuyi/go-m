@@ -3,8 +3,8 @@ package runtime
 import (
 	"context"
 	"errors"
-	"testing"
 	"strings"
+	"testing"
 )
 
 func TestListSetFilterCancellationWindowsResumeWithoutLosingOutput(t *testing.T) {
@@ -15,7 +15,7 @@ func TestListSetFilterCancellationWindowsResumeWithoutLosingOutput(t *testing.T)
 		want      []string
 	}{
 		{
-			name: "intersect",
+			name:      "intersect",
 			operation: "intersect",
 			inputs: ListValue(
 				ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)),
@@ -24,7 +24,7 @@ func TestListSetFilterCancellationWindowsResumeWithoutLosingOutput(t *testing.T)
 			want: []string{"2", "3"},
 		},
 		{
-			name: "difference",
+			name:      "difference",
 			operation: "difference",
 			inputs: ListValue(
 				ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)),
@@ -82,7 +82,6 @@ func TestListSetFilterCancellationWindowsResumeWithoutLosingOutput(t *testing.T)
 		})
 	}
 }
-
 
 func TestListSetFilterDistinctIndexCancellationHasItemContext(t *testing.T) {
 	for checkpoint := int32(1); checkpoint <= 64; checkpoint++ {

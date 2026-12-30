@@ -129,7 +129,9 @@ func TestListStreamingFiltersResumeAfterTransientSourceFailure(t *testing.T) {
 func TestListSelectRejectsNonLogicalPredicateLazily(t *testing.T) {
 	generator := &listGeneratorData{}
 	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
-		if index >= 1 { return Value{}, false, nil }
+		if index >= 1 {
+			return Value{}, false, nil
+		}
 		return NumberFromInt64(1), true, nil
 	}
 	result := evaluateListExpressionWithSource(t, `List.Select(source, each "not logical")`, Value{kind: KindList, listGenerator: generator})
@@ -143,17 +145,23 @@ func TestListSelectRetainsInputWhenPredicateFailsTransiently(t *testing.T) {
 	sourceGenerator := &listGeneratorData{}
 	sourceGenerator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		sourceCalls++
-		if index > 0 { return Value{}, false, nil }
+		if index > 0 {
+			return Value{}, false, nil
+		}
 		return NumberFromInt64(7), true, nil
 	}
 	predicateCalls := 0
 	predicate := stdlibFunction("test.predicate", []string{"item"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
 		predicateCalls++
-		if predicateCalls == 1 { return Value{}, ErrEvaluationRowLimit }
+		if predicateCalls == 1 {
+			return Value{}, ErrEvaluationRowLimit
+		}
 		return LogicalValue(true), nil
 	})
 	selected, err := listSelectValue(Value{kind: KindList, listGenerator: sourceGenerator}, FunctionValue(predicate), NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := selected.ListItem(NewEvaluationContext(), 0); !errors.Is(err, ErrEvaluationRowLimit) {
 		t.Fatalf("first predicate attempt = %v, want transient row-budget error", err)
 	}
@@ -176,16 +184,21 @@ func TestListUnionStreamsGeneratedInputsInStableOrder(t *testing.T) {
 	inner := &listGeneratorData{}
 	inner.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		innerCalls++
-		if index >= int64(len(innerValues)) { return Value{}, false, nil }
+		if index >= int64(len(innerValues)) {
+			return Value{}, false, nil
+		}
 		return innerValues[index], true, nil
 	}
 	outer := &listGeneratorData{}
 	outer.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		outerCalls++
 		switch index {
-		case 0: return ListValue(NumberFromInt64(1), NumberFromInt64(2)), true, nil
-		case 1: return Value{kind: KindList, listGenerator: inner}, true, nil
-		default: return Value{}, false, nil
+		case 0:
+			return ListValue(NumberFromInt64(1), NumberFromInt64(2)), true, nil
+		case 1:
+			return Value{kind: KindList, listGenerator: inner}, true, nil
+		default:
+			return Value{}, false, nil
 		}
 	}
 	union := evaluateListExpressionWithSource(t, "List.Union(source)", Value{kind: KindList, listGenerator: outer})
@@ -218,13 +231,19 @@ func TestListUnionResumesAfterTransientInnerReadFailure(t *testing.T) {
 			failed = true
 			return Value{}, false, ErrEvaluationRowLimit
 		}
-		if index == 0 { return NumberFromInt64(4), true, nil }
-		if index == 1 { return NumberFromInt64(5), true, nil }
+		if index == 0 {
+			return NumberFromInt64(4), true, nil
+		}
+		if index == 1 {
+			return NumberFromInt64(5), true, nil
+		}
 		return Value{}, false, nil
 	}
 	union := evaluateListExpressionWithSource(t, "List.Union(source)", ListValue(Value{kind: KindList, listGenerator: inner}))
 	first, err := union.ListItem(NewEvaluationContext(), 0)
-	if err != nil || first.String() != "4" { t.Fatalf("first = %s, err=%v", first.String(), err) }
+	if err != nil || first.String() != "4" {
+		t.Fatalf("first = %s, err=%v", first.String(), err)
+	}
 	if _, err := union.ListItem(NewEvaluationContext(), 1); !errors.Is(err, ErrEvaluationRowLimit) {
 		t.Fatalf("second read error = %v, want row budget error", err)
 	}
@@ -234,12 +253,11 @@ func TestListUnionResumesAfterTransientInnerReadFailure(t *testing.T) {
 	}
 }
 
-
 func TestListIntersectAndDifferenceStreamGeneratedFirstInput(t *testing.T) {
 	for _, test := range []struct {
-		name string
+		name       string
 		expression string
-		want []string
+		want       []string
 	}{
 		{name: "intersect", expression: "List.Intersect(source)", want: []string{"2", "3"}},
 		{name: "difference", expression: "List.Difference(source)", want: []string{"1", "3"}},
@@ -250,7 +268,9 @@ func TestListIntersectAndDifferenceStreamGeneratedFirstInput(t *testing.T) {
 			first := &listGeneratorData{}
 			first.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
 				calls++
-				if index >= int64(len(values)) { return Value{}, false, nil }
+				if index >= int64(len(values)) {
+					return Value{}, false, nil
+				}
 				return values[index], true, nil
 			}
 			var source Value
@@ -260,14 +280,18 @@ func TestListIntersectAndDifferenceStreamGeneratedFirstInput(t *testing.T) {
 				source = ListValue(Value{kind: KindList, listGenerator: first}, ListValue(NumberFromInt64(2), NumberFromInt64(4)), ListValue(NumberFromInt64(4)))
 			}
 			result := evaluateListExpressionWithSource(t, test.expression, source)
-			if calls != 0 { t.Fatalf("consumed first input at construction: %d calls", calls) }
+			if calls != 0 {
+				t.Fatalf("consumed first input at construction: %d calls", calls)
+			}
 			for index, want := range test.want {
 				item, err := result.ListItem(NewEvaluationContext(), int64(index))
 				if err != nil || item.String() != want {
 					t.Fatalf("item %d = %s, err=%v; want %s", index, item.String(), err, want)
 				}
 			}
-			if calls != 4 { t.Fatalf("first input calls = %d, want 4 (only the prefix needed for two outputs)", calls) }
+			if calls != 4 {
+				t.Fatalf("first input calls = %d, want 4 (only the prefix needed for two outputs)", calls)
+			}
 		})
 	}
 }
@@ -282,8 +306,12 @@ func TestListIntersectAndDifferenceResumeAfterTransientFirstReadFailure(t *testi
 					failed = true
 					return Value{}, false, ErrEvaluationRowLimit
 				}
-				if index == 0 { return NumberFromInt64(7), true, nil }
-				if index == 1 { return NumberFromInt64(8), true, nil }
+				if index == 0 {
+					return NumberFromInt64(7), true, nil
+				}
+				if index == 1 {
+					return NumberFromInt64(8), true, nil
+				}
 				return Value{}, false, nil
 			}
 			var remaining Value
@@ -295,7 +323,9 @@ func TestListIntersectAndDifferenceResumeAfterTransientFirstReadFailure(t *testi
 			source := ListValue(Value{kind: KindList, listGenerator: first}, remaining)
 			result := evaluateListExpressionWithSource(t, expression, source)
 			firstItem, err := result.ListItem(NewEvaluationContext(), 0)
-			if err != nil || firstItem.String() != "7" { t.Fatalf("first = %s, err=%v", firstItem.String(), err) }
+			if err != nil || firstItem.String() != "7" {
+				t.Fatalf("first = %s, err=%v", firstItem.String(), err)
+			}
 			if _, err := result.ListItem(NewEvaluationContext(), 1); !errors.Is(err, ErrEvaluationRowLimit) {
 				t.Fatalf("transient error = %v, want row budget error", err)
 			}
@@ -307,28 +337,35 @@ func TestListIntersectAndDifferenceResumeAfterTransientFirstReadFailure(t *testi
 	}
 }
 
-
 func TestListSetFiltersResumeAfterTransientMembershipComparisonFailure(t *testing.T) {
 	for _, expression := range []string{"List.Intersect(source)", "List.Difference(source)"} {
 		t.Run(expression, func(t *testing.T) {
 			failed := false
 			membershipGenerator := &listGeneratorData{}
 			membershipValue := NumberFromInt64(7)
-			if expression == "List.Difference(source)" { membershipValue = NumberFromInt64(8) }
+			if expression == "List.Difference(source)" {
+				membershipValue = NumberFromInt64(8)
+			}
 			membershipGenerator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
 				if index == 0 && !failed {
 					failed = true
 					return Value{}, false, ErrEvaluationRowLimit
 				}
-				if index == 0 { return membershipValue, true, nil }
+				if index == 0 {
+					return membershipValue, true, nil
+				}
 				return Value{}, false, nil
 			}
 			candidate := ListValue(NumberFromInt64(7))
 			membership := ListValue(Value{kind: KindList, listGenerator: membershipGenerator})
 			first := &listGeneratorData{}
 			first.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
-				if index == 0 { return candidate, true, nil }
-				if index == 1 { return NumberFromInt64(9), true, nil }
+				if index == 0 {
+					return candidate, true, nil
+				}
+				if index == 1 {
+					return NumberFromInt64(9), true, nil
+				}
 				return Value{}, false, nil
 			}
 			source := ListValue(Value{kind: KindList, listGenerator: first}, membership)
@@ -355,16 +392,22 @@ func TestListSetFiltersResumeAfterTransientSeenComparisonFailure(t *testing.T) {
 					failed = true
 					return Value{}, false, ErrEvaluationRowLimit
 				}
-				if index == 0 { return NumberFromInt64(7), true, nil }
+				if index == 0 {
+					return NumberFromInt64(7), true, nil
+				}
 				return Value{}, false, nil
 			}
 			first := &listGeneratorData{}
 			first.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
 				switch index {
-				case 0: return ListValue(NumberFromInt64(7)), true, nil
-				case 1: return Value{kind: KindList, listGenerator: retryList}, true, nil
-				case 2: return ListValue(NumberFromInt64(8)), true, nil
-				default: return Value{}, false, nil
+				case 0:
+					return ListValue(NumberFromInt64(7)), true, nil
+				case 1:
+					return Value{kind: KindList, listGenerator: retryList}, true, nil
+				case 2:
+					return ListValue(NumberFromInt64(8)), true, nil
+				default:
+					return Value{}, false, nil
 				}
 			}
 			membership := ListValue()
@@ -376,7 +419,9 @@ func TestListSetFiltersResumeAfterTransientSeenComparisonFailure(t *testing.T) {
 			source := ListValue(Value{kind: KindList, listGenerator: first}, membership)
 			result := evaluateListExpressionWithSource(t, expression, source)
 			firstItem, err := result.ListItem(NewEvaluationContext(), 0)
-			if err != nil || firstItem.String() != "{7}" { t.Fatalf("first = %s, err=%v", firstItem.String(), err) }
+			if err != nil || firstItem.String() != "{7}" {
+				t.Fatalf("first = %s, err=%v", firstItem.String(), err)
+			}
 			if _, err := result.ListItem(NewEvaluationContext(), 1); !errors.Is(err, ErrEvaluationRowLimit) {
 				t.Fatalf("seen comparison error = %v, want row budget error", err)
 			}
@@ -387,7 +432,6 @@ func TestListSetFiltersResumeAfterTransientSeenComparisonFailure(t *testing.T) {
 		})
 	}
 }
-
 
 func TestListSelectRetainsGeneratedOutputWhenOuterIteratorBudgetRejectsIt(t *testing.T) {
 	sourceCalls := 0
@@ -487,14 +531,15 @@ func TestNestedListSelectBudgetAccountsForEachPipelineStage(t *testing.T) {
 	}
 }
 
-
 func TestListSelectRetainsSuccessfulPredicateWhenCallbackCancels(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	sourceCalls := 0
 	source := &listGeneratorData{}
 	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		sourceCalls++
-		if index == 0 { return NumberFromInt64(12), true, nil }
+		if index == 0 {
+			return NumberFromInt64(12), true, nil
+		}
 		return Value{}, false, nil
 	}
 	predicateCalls := 0
@@ -504,7 +549,9 @@ func TestListSelectRetainsSuccessfulPredicateWhenCallbackCancels(t *testing.T) {
 		return LogicalValue(true), nil
 	})
 	selected, err := listSelectValue(Value{kind: KindList, listGenerator: source}, FunctionValue(predicate), NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := selected.ListItem(NewEvaluationContextWithContext(host), 0); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled first attempt = %v, want context.Canceled", err)
 	}
@@ -525,8 +572,12 @@ func TestListSelectRetainsFalsePredicateWhenCallbackCancels(t *testing.T) {
 	predicateCalls := 0
 	source := &listGeneratorData{}
 	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
-		if index == 0 { return NumberFromInt64(1), true, nil }
-		if index == 1 { return NumberFromInt64(2), true, nil }
+		if index == 0 {
+			return NumberFromInt64(1), true, nil
+		}
+		if index == 1 {
+			return NumberFromInt64(2), true, nil
+		}
 		return Value{}, false, nil
 	}
 	predicate := stdlibFunction("test.cancelAfterFalsePredicate", []string{"item"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
@@ -538,7 +589,9 @@ func TestListSelectRetainsFalsePredicateWhenCallbackCancels(t *testing.T) {
 		return LogicalValue(true), nil
 	})
 	selected, err := listSelectValue(Value{kind: KindList, listGenerator: source}, FunctionValue(predicate), NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := selected.ListItem(NewEvaluationContextWithContext(host), 0); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled first attempt = %v, want context.Canceled", err)
 	}
@@ -551,12 +604,11 @@ func TestListSelectRetainsFalsePredicateWhenCallbackCancels(t *testing.T) {
 	}
 }
 
-
 func TestListDistinctAndUnionResumeAfterTransientSourceFailure(t *testing.T) {
 	for _, test := range []struct {
-		name string
+		name  string
 		build func() (Value, *int)
-		want string
+		want  string
 	}{
 		{
 			name: "distinct",
@@ -566,9 +618,16 @@ func TestListDistinctAndUnionResumeAfterTransientSourceFailure(t *testing.T) {
 				g := &listGeneratorData{}
 				g.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
 					calls++
-					if index == 1 && !failed { failed = true; return Value{}, false, ErrEvaluationRowLimit }
-					if index == 0 { return NumberFromInt64(31), true, nil }
-					if index == 1 { return NumberFromInt64(32), true, nil }
+					if index == 1 && !failed {
+						failed = true
+						return Value{}, false, ErrEvaluationRowLimit
+					}
+					if index == 0 {
+						return NumberFromInt64(31), true, nil
+					}
+					if index == 1 {
+						return NumberFromInt64(32), true, nil
+					}
 					return Value{}, false, nil
 				}
 				return Value{kind: KindList, listGenerator: g}, &calls
@@ -583,9 +642,16 @@ func TestListDistinctAndUnionResumeAfterTransientSourceFailure(t *testing.T) {
 				inner := &listGeneratorData{}
 				inner.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
 					calls++
-					if index == 1 && !failed { failed = true; return Value{}, false, ErrEvaluationRowLimit }
-					if index == 0 { return NumberFromInt64(41), true, nil }
-					if index == 1 { return NumberFromInt64(42), true, nil }
+					if index == 1 && !failed {
+						failed = true
+						return Value{}, false, ErrEvaluationRowLimit
+					}
+					if index == 0 {
+						return NumberFromInt64(41), true, nil
+					}
+					if index == 1 {
+						return NumberFromInt64(42), true, nil
+					}
 					return Value{}, false, nil
 				}
 				return ListValue(Value{kind: KindList, listGenerator: inner}), &calls
@@ -602,11 +668,17 @@ func TestListDistinctAndUnionResumeAfterTransientSourceFailure(t *testing.T) {
 			} else {
 				result, err = listUnionValue(source, NewEvaluationContext())
 			}
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			first, err := result.ListItem(NewEvaluationContext(), 0)
 			firstWant := "31"
-			if test.name == "union-inner" { firstWant = "41" }
-			if err != nil || first.String() != firstWant { t.Fatalf("first item = %s, err=%v; want %s", first.String(), err, firstWant) }
+			if test.name == "union-inner" {
+				firstWant = "41"
+			}
+			if err != nil || first.String() != firstWant {
+				t.Fatalf("first item = %s, err=%v; want %s", first.String(), err, firstWant)
+			}
 			if _, err := result.ListItem(NewEvaluationContext(), 1); !errors.Is(err, ErrEvaluationRowLimit) {
 				t.Fatalf("transient second read = %v, want row limit", err)
 			}
@@ -614,7 +686,9 @@ func TestListDistinctAndUnionResumeAfterTransientSourceFailure(t *testing.T) {
 			if err != nil || second.String() != test.want {
 				t.Fatalf("retried second = %s, err=%v; want %s", second.String(), err, test.want)
 			}
-			if *calls < 3 { t.Fatalf("source calls = %d, want at least 3", *calls) }
+			if *calls < 3 {
+				t.Fatalf("source calls = %d, want at least 3", *calls)
+			}
 		})
 	}
 }

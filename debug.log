@@ -6,44 +6,59 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   3f142aaf2..7c90f6942  main       -> origin/main
-Updating 3f142aaf2..7c90f6942
+   bb6ddb44d..7c767f901  main       -> origin/main
+Updating bb6ddb44d..7c767f901
 Fast-forward
- docs/DEVELOPMENT_PLAN.md                           | 19 +++++++++++++++++++
- docs/DEVELOPMENT_STATUS.md                         | 19 +++++++++++++++++++
- docs/PROJECT_PROGRESS.md                           |  7 +++++++
- runtime/stdlib_list_set_membership_builder_test.go |  2 +-
- 4 files changed, 46 insertions(+), 1 deletion(-)
+ docs/DEVELOPMENT_PLAN.md                           | 31 ++++++++++++++++++++++
+ docs/DEVELOPMENT_STATUS.md                         | 22 +++++++++++++++
+ docs/PROJECT_PROGRESS.md                           | 13 +++++++++
+ runtime/stdlib_list_set_cancellation_retry_test.go |  2 +-
+ runtime/stdlib_list_set_membership_builder_test.go |  6 ++---
+ runtime/stdlib_list_stream_test.go                 |  8 +++---
+ 6 files changed, 73 insertions(+), 9 deletions(-)
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/stdlib_list_set_membership_builder_test.go =====
+===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/stdlib_list_set_membership_builder_test.go runtime/stdlib_list_set_cancellation_retry_test.go runtime/stdlib_list_stream_test.go =====
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestListSetMembershipBuilderResumesStructuralDuplicateComparison$' -count=1 -v -timeout=60s =====
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestListSetMembershipBuilderResumesStructuralDuplicateComparison|TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=120s =====
+=== RUN   TestListSetFilterDistinctIndexCancellationHasItemContext
+    stdlib_list_set_cancellation_retry_test.go:110: no cancellation checkpoint exercised the distinct-index error path with item context
+--- FAIL: TestListSetFilterDistinctIndexCancellationHasItemContext (0.00s)
 === RUN   TestListSetMembershipBuilderResumesStructuralDuplicateComparison
-    stdlib_list_set_membership_builder_test.go:202: index entries after retry = eager:3 lazy:1; want one eager value and the successfully indexed lazy value (third item is its duplicate)
---- FAIL: TestListSetMembershipBuilderResumesStructuralDuplicateComparison (0.00s)
+--- PASS: TestListSetMembershipBuilderResumesStructuralDuplicateComparison (0.00s)
+=== RUN   TestListSetFiltersResumeAfterTransientSeenComparisonFailure
+=== RUN   TestListSetFiltersResumeAfterTransientSeenComparisonFailure/List.Intersect(source)
+=== RUN   TestListSetFiltersResumeAfterTransientSeenComparisonFailure/List.Difference(source)
+--- PASS: TestListSetFiltersResumeAfterTransientSeenComparisonFailure (0.01s)
+    --- PASS: TestListSetFiltersResumeAfterTransientSeenComparisonFailure/List.Intersect(source) (0.01s)
+    --- PASS: TestListSetFiltersResumeAfterTransientSeenComparisonFailure/List.Difference(source) (0.00s)
 FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.072s
+FAIL	github.com/jilieryuyi/go-m/runtime	4.167s
 FAIL
 
 ===== exit 1 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFiltersResumeAfterTransientSeenComparisonFailure|TestListSetFilterDistinctIndexCancellationHasItemContext)$' -count=1 -v -timeout=120s =====
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFilterCancellationWindowsResumeWithoutLosingOutput|TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=180s =====
+=== RUN   TestListSetFilterCancellationWindowsResumeWithoutLosingOutput
+=== RUN   TestListSetFilterCancellationWindowsResumeWithoutLosingOutput/intersect
+=== RUN   TestListSetFilterCancellationWindowsResumeWithoutLosingOutput/difference
+--- PASS: TestListSetFilterCancellationWindowsResumeWithoutLosingOutput (0.00s)
+    --- PASS: TestListSetFilterCancellationWindowsResumeWithoutLosingOutput/intersect (0.00s)
+    --- PASS: TestListSetFilterCancellationWindowsResumeWithoutLosingOutput/difference (0.00s)
 === RUN   TestListSetFilterDistinctIndexCancellationHasItemContext
-    stdlib_list_set_cancellation_retry_test.go:111: no cancellation checkpoint exercised the distinct-index error path with item context
+    stdlib_list_set_cancellation_retry_test.go:110: no cancellation checkpoint exercised the distinct-index error path with item context
 --- FAIL: TestListSetFilterDistinctIndexCancellationHasItemContext (0.00s)
 === RUN   TestListSetFiltersResumeAfterTransientSeenComparisonFailure
 === RUN   TestListSetFiltersResumeAfterTransientSeenComparisonFailure/List.Intersect(source)
-    stdlib_list_stream_test.go:381: first = <invalid>, err=List.intersect input 1 item 1: List.intersect input 1 item 1 index duplicate check: evaluation row budget exceeded
 === RUN   TestListSetFiltersResumeAfterTransientSeenComparisonFailure/List.Difference(source)
---- FAIL: TestListSetFiltersResumeAfterTransientSeenComparisonFailure (0.01s)
-    --- FAIL: TestListSetFiltersResumeAfterTransientSeenComparisonFailure/List.Intersect(source) (0.01s)
+--- PASS: TestListSetFiltersResumeAfterTransientSeenComparisonFailure (0.01s)
+    --- PASS: TestListSetFiltersResumeAfterTransientSeenComparisonFailure/List.Intersect(source) (0.01s)
     --- PASS: TestListSetFiltersResumeAfterTransientSeenComparisonFailure/List.Difference(source) (0.00s)
 FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.075s
+FAIL	github.com/jilieryuyi/go-m/runtime	0.088s
 FAIL
 
 ===== exit 1 =====
