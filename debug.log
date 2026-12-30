@@ -6,12 +6,34 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   44e34a619..8c1a735a7  main       -> origin/main
-Updating 44e34a619..8c1a735a7
+   22ab1a09b..fa1955540  main       -> origin/main
+Updating 22ab1a09b..fa1955540
 Fast-forward
  docs/DEVELOPMENT_PLAN.md   | 9 +++++++++
  docs/DEVELOPMENT_STATUS.md | 5 +++++
  docs/PROJECT_PROGRESS.md   | 5 +++++
  3 files changed, 19 insertions(+)
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/stdlib_list_set_membership_builder_test.go =====
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestListSetMembershipBuilderResumesStructuralDuplicateComparison$' -count=1 -v -timeout=60s =====
+# github.com/jilieryuyi/go-m/runtime
+# [github.com/jilieryuyi/go-m/runtime]
+runtime\stdlib_list_set_membership_builder_test.go:192:85: (*testing.common).Fatalf format %s has arg builder.pending.Kind() of wrong type github.com/jilieryuyi/go-m/runtime.Kind
+FAIL	github.com/jilieryuyi/go-m/runtime [build failed]
+FAIL
+
+===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFiltersResumeAfterTransientSeenComparisonFailure|TestListSetFilterDistinctIndexCancellationHasItemContext)$' -count=1 -v -timeout=120s =====
+# github.com/jilieryuyi/go-m/runtime
+# [github.com/jilieryuyi/go-m/runtime]
+runtime\stdlib_list_set_membership_builder_test.go:192:85: (*testing.common).Fatalf format %s has arg builder.pending.Kind() of wrong type github.com/jilieryuyi/go-m/runtime.Kind
+FAIL	github.com/jilieryuyi/go-m/runtime [build failed]
+FAIL
 
 ===== exit 1 =====
