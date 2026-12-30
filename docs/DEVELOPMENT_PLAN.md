@@ -3061,3 +3061,22 @@ go vet ./runtime
 
 - **Next static check (planned, not executed):** `go vet ./...` on the exact post-fix source commit.
 - **Next work:** obtain an accessible Go 1.26+ checkout; first distinguish ordinary nested child-Next errors from typed cleanup-only EOF, then restore the outer EOF caller-visible Close retry boundary while retaining descendant ownership. Only after the focused group passes should the wider Runtime failure clusters be triaged.
+
+
+## 2026-12-30 — Latest root debug.log retest (d2e5baba)
+
+- Latest remote `main` upload commit is `d2e5baba2fe2f5a4d7505f9f1c72829102334792`; it changes only root `debug.log`. New log blob `d37af6afe37c3490b3d7f71ad09497ad7a5b0762`, 41,773 bytes. It follows documentation-only commits `779680d6b1cab976d875ea3389f355f6f901ce13` and `b5905af6b0808d3147ffdf72bd07e658854f1a30`.
+- Compared with prior log blob `eb94caca4ec50f058e88e4f1aeb771bace46010f` (41,991 bytes): 93 distinct top-level Runtime failing test names remain exactly the same; zero newly failing and zero resolved. Latest log contains the same workflow commands: `git checkout .` (0 paths updated), `git pull` (fast-forward of the two docs commits), `go vet ./...` (PASS), `go test ./... -timeout=300s` (FAIL; Runtime package after 182.127s), and the five-test Expand EOF focused command (FAIL; Runtime package after 0.068s).
+- The focused run repeats the same three failures: outer EOF cleanup detaches the Expand/Group/Distinct/leaf ownership chain and invokes leaf Close three times; ExpandList-over-ExpandTable returns clean EOF rather than the nested cleanup error; three-layer Join/Expand also returns clean EOF. The two direct typed EOF cleanup / terminal-error de-duplication tests pass, and reverse ExpandTable-over-ExpandList remains passing.
+- The uploaded full-suite transcript still shows the broad existing failure clusters, including list cancellation/retry and budget accounting, record allocation/budget accounting, nested join schema/lineage, table conversion/materialization, fused Distinct fallback budgets/cleanup, nested table/list ownership reservations, lazy rename retry, and TransformColumns context-switch lifecycle. Do not treat these as 93 independent fixes; cluster by shared state/ownership/budget roots. No new distinct top-level failure has appeared.
+- Current `runtime/table_expand_table_column.go` remains blob `81fdbed68049c21d1b51efa11c0502c146a23bea`; child-Next branch still uses `pendingNestedCleanup || typed cleanup-only marker`, and `finishCleanup` still contains the 64-attempt typed EOF drain with recursive Next-close provenance clearing. The two previously diagnosed defects remain unmodified.
+- Local environment check: working directory is `/`, Go is `go1.23.2 linux/amd64`, `go env GOMOD=/dev/null`, and `git status` reports this is not a Git repository. Project `go.mod` requires Go 1.26. Thus no assistant-run Go test/vet/build/gofmt/race/coverage/fuzz/benchmark or local worktree status is available. User transcript's `git checkout .` reports no tracked paths updated, but no final local `git status` is included; do not claim the user's worktree is clean.
+- This retest is a repeat of the same regression baseline, not a source fix or milestone. Overall project estimate remains 43–53% (central 48%, low confidence).
+- **Next focused test (planned, not executed; after both production fixes):**
+
+  ```bash
+  go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+  ```
+
+- **Next static check (planned, not executed):** `go vet ./...` against the exact post-fix source.
+- **Next work:** acquire a Go 1.26+ checkout; separate ordinary nested child-Next failures from typed cleanup-only EOF, then repair the outer EOF Close retry boundary while preserving descendant ownership. Do not widen the suite until the focused Expand group passes.
