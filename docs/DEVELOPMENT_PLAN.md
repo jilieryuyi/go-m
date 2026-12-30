@@ -21128,3 +21128,24 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 go test ./runtime -run '^(TestDistinctComparer|TestDistinctSnapshot|TestValidatingIterator|TestLazyTableTypeValidation)' -count=1 -timeout=180s
 go vet ./...
 \`\`\`
+
+
+## Continuation checkpoint — 2026-12-31 (validator schema handoff: latest tester log review)
+
+- Latest root diagnostic: `debug.log`, blob `ae8d1cdfe79fbce546c7c89622f64757850d8572` (50,565 characters / 298 lines), uploaded by `e0770cc39de6f01dc5f01437fd1bf8b4ffcf0886`. This is the only root `debug*.log` found through the repository's root-file search. The upload commit is a diagnostic-log commit; its diff contains the test transcript.
+- The log's `git pull` advanced the user's checkout from `fce7867ef2006e31ac6dd420c2d558cb557671cf` to source commit `650a70b860dafbef5d93e14d51dc5b7122b8425f` (`fix(runtime): distinguish root schema cache handoff`). Thus the logged `go vet` and full-suite run exercised that source commit. The subsequent `e0770cc` commit only uploaded the log.
+- User-run `go vet ./...`: PASS (exit 0). User-run `go test ./... -timeout=300s`: FAIL (exit 1); Runtime failed after 180.812s. There are 79 unique top-level failing test names in this run. Failures remain across M-source cancellation/resume, List retries/budgets, Record/Table reservations and conversions, NestedJoin metadata, Embedded Document integration, MatchingRows, lazy column projection, Distinct, Expand working sets, Group cleanup/checkpoints, validating iterators, Join handoffs, and TransformColumns. This is not one root cause.
+- The root-schema handoff implementation in `650a70b` is therefore not validated as a fix: the full suite still fails, including `TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts`, `TestValidatingIteratorTransfersSchemaReservationAcrossContexts`, normalized-row publication/retry tests, and Distinct context-handoff tests. The focused 10-test validator/Distinct matrix listed in the preceding checkpoint does not appear in this log; it has not been run against `650a70b`. Do not claim the new policy passed.
+- The five prioritized Expand EOF cleanup regressions do not appear in this full-suite failure list, but were not run as a separate focused command in this log. Treat them as no recorded failure in this run, not independent focused validation.
+- The log begins with `git checkout .` reporting `Updated 0 paths from the index`; this is not a final `git status` and does not establish a clean worktree. No final status is recorded, so local uncommitted/untracked state remains unknown.
+- Assistant validation in this turn: remote GitHub source, commit, and diagnostic-log inspection only. No local checkout or Go command, formatting, build, race, coverage, fuzz, or benchmark was executed. No performance claim.
+- Next work: investigate the validator's public-root schema-cache transfer together with published-row reservation accounting as one ownership state machine. Preserve the contrast between standalone root validators (whose schema token is expected to transfer) and nested validators/Distinct cumulative work (whose schema charge must remain with its owner). Do not change transfer conditions until the focused matrix is run and the exact reservation owner/bytes are traced for each failed assertion.
+
+**Next focused command (planned, not executed against the latest source):**
+
+```powershell
+cd D:\github\go-m
+git pull
+gofmt -w runtime/table_iterator.go runtime/table_iterator_test.go
+go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestLazyTableTypeValidationUsesCallerResourceBudget)$' -count=1 -v -timeout=120s
+```
