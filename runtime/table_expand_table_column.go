@@ -100,13 +100,12 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 						return Value{}, false, errors.Join(fmt.Errorf("nested iterator: %w", err), nestedStateErr)
 					}
 					var nestedCleanupOnlyErr joinCleanupOnlyError
-					if pendingNestedCleanup || errors.As(err, &nestedCleanupOnlyErr) || errors.Is(err, ErrTableRetainedResourceCleanup) {
-						// Nested EOF is local to this outer row, not EOF of the
-						// expansion itself. The conservative cleanup probe also
-						// treats wrappers without an explicit state interface as
-						// pending, so their retryable EOF is not made terminal.
-						// Retry the nested child's deferred Close here, then release
-						// this outer row and continue with the next source row.
+					if errors.As(err, &nestedCleanupOnlyErr) {
+						// A typed cleanup-only EOF handoff is an explicit signal that
+						// this child has completed its read and deferred cleanup to
+						// the next owner boundary. Drain only this typed handoff;
+						// ordinary Next errors must not be reclassified as EOF merely
+						// because the child still owns resources.
 						const maxNestedEOFCleanupRetries = 64
 						for attempt := 0; attempt < maxNestedEOFCleanupRetries; attempt++ {
 							clearTableIteratorCloseAttemptedFromNext(it.nested)
@@ -116,19 +115,16 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 								return Value{}, false, errors.Join(fmt.Errorf("nested iterator: %w", err), closeErr, stateErr)
 							}
 							if !pending && it.nested == nil {
-								// A completed Close diagnostic is retained by
-								// nestedCloseErr for the caller's eventual Close, but
-								// it must not discard subsequent outer rows.
 								if it.pendingOuterOwner != nil {
 									if releaseErr := releaseOwnedTableIteratorRow(it.pendingOuterOwner); releaseErr != nil {
 										return Value{}, false, releaseErr
-									}
+										}
 									it.pendingOuterOwner = nil
 								}
 								if it.pendingSourceOwner != nil {
 									if releaseErr := releaseOwnedTableIteratorRow(it.pendingSourceOwner); releaseErr != nil {
 										return Value{}, false, releaseErr
-									}
+										}
 									it.pendingSourceOwner = nil
 								}
 								it.pendingOuter = NullValue()
@@ -148,6 +144,23 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 						}
 						continue
 					}
+					if pendingNestedCleanup {
+						// A non-marker Next error is not proof of EOF cleanup.
+						// Make at most this owner's single Close attempt and retain
+						// the child when cleanup remains pending; the caller's next
+						// explicit Close is the next retry boundary.
+						clearTableIteratorCloseAttemptedFromNext(it.nested)
+						closeErr := it.closeNested()
+						pending, stateErr := tableIteratorCleanupPendingSafely(it.nested)
+						if stateErr != nil {
+							return Value{}, false, errors.Join(fmt.Errorf("nested iterator: %w", err), closeErr, stateErr)
+						}
+						if pending || it.nested != nil {
+							return Value{}, false, errors.Join(fmt.Errorf("nested iterator: %w", err), closeErr)
+						}
+						return Value{}, false, it.finish(errors.Join(fmt.Errorf("nested iterator: %w", err), closeErr))
+					}
+
 					return Value{}, false, it.finish(fmt.Errorf("nested iterator: %w", err))
 				}
 				if ok {
@@ -598,7 +611,7 @@ func (it *expandTableColumnIterator) finishCleanup(err error) error {
 	// apply this drain to arbitrary Close failures: those remain caller-retryable
 	// and retain their original diagnostics.
 	var cleanupOnlyErr joinCleanupOnlyError
-	if errors.As(err, &cleanupOnlyErr) || errors.Is(err, ErrTableRetainedResourceCleanup) {
+	if errors.As(err, &cleanupOnlyErr) {
 		const maxNestedEOFCleanupRetries = 64
 		var retryErr error
 		for attempt := 0; attempt < maxNestedEOFCleanupRetries; attempt++ {
