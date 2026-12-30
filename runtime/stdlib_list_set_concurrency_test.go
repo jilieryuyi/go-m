@@ -101,16 +101,15 @@ func TestListSetFilterConcurrentIndependentConsumersSharePublishedResults(t *tes
 	}
 }
 
-
 func TestListSetFilterCanceledConsumerDoesNotPoisonIndependentCursor(t *testing.T) {
 	tests := []struct {
-		name string
+		name      string
 		operation string
-		inputs Value
-		want []string
+		inputs    Value
+		want      []string
 	}{
 		{
-			name: "intersect",
+			name:      "intersect",
 			operation: "intersect",
 			inputs: ListValue(
 				ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)),
@@ -119,7 +118,7 @@ func TestListSetFilterCanceledConsumerDoesNotPoisonIndependentCursor(t *testing.
 			want: []string{"2", "3"},
 		},
 		{
-			name: "difference",
+			name:      "difference",
 			operation: "difference",
 			inputs: ListValue(
 				ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)),
@@ -131,16 +130,22 @@ func TestListSetFilterCanceledConsumerDoesNotPoisonIndependentCursor(t *testing.
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			result, err := listSetFilterListsValue(test.inputs, NewEvaluationContext(), test.operation)
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			canceledCursor, err := NewListIterator(result, NewEvaluationContext())
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			t.Cleanup(func() {
 				if closeErr := canceledCursor.Close(); closeErr != nil {
 					t.Errorf("close canceled List-set cursor: %v", closeErr)
 				}
 			})
 			liveCursor, err := NewListIterator(result, NewEvaluationContext())
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			t.Cleanup(func() {
 				if closeErr := liveCursor.Close(); closeErr != nil {
 					t.Errorf("close live List-set cursor: %v", closeErr)
@@ -156,13 +161,21 @@ func TestListSetFilterCanceledConsumerDoesNotPoisonIndependentCursor(t *testing.
 			var live []string
 			for {
 				item, ok, nextErr := liveCursor.NextWithContext(NewEvaluationContext())
-				if nextErr != nil { t.Fatalf("live cursor: %v", nextErr) }
-				if !ok { break }
+				if nextErr != nil {
+					t.Fatalf("live cursor: %v", nextErr)
+				}
+				if !ok {
+					break
+				}
 				live = append(live, item.String())
 			}
-			if len(live) != len(test.want) { t.Fatalf("live results=%v, want %v", live, test.want) }
+			if len(live) != len(test.want) {
+				t.Fatalf("live results=%v, want %v", live, test.want)
+			}
 			for i := range live {
-				if live[i] != test.want[i] { t.Fatalf("live results=%v, want %v", live, test.want) }
+				if live[i] != test.want[i] {
+					t.Fatalf("live results=%v, want %v", live, test.want)
+				}
 			}
 
 			first, ok, retryErr := canceledCursor.NextWithContext(NewEvaluationContext())
@@ -172,28 +185,35 @@ func TestListSetFilterCanceledConsumerDoesNotPoisonIndependentCursor(t *testing.
 			remaining := []string{first.String()}
 			for {
 				item, more, nextErr := canceledCursor.NextWithContext(NewEvaluationContext())
-				if nextErr != nil { t.Fatalf("retried cursor: %v", nextErr) }
-				if !more { break }
+				if nextErr != nil {
+					t.Fatalf("retried cursor: %v", nextErr)
+				}
+				if !more {
+					break
+				}
 				remaining = append(remaining, item.String())
 			}
-			if len(remaining) != len(test.want) { t.Fatalf("retried results=%v, want %v", remaining, test.want) }
+			if len(remaining) != len(test.want) {
+				t.Fatalf("retried results=%v, want %v", remaining, test.want)
+			}
 			for i := range remaining {
-				if remaining[i] != test.want[i] { t.Fatalf("retried results=%v, want %v", remaining, test.want) }
+				if remaining[i] != test.want[i] {
+					t.Fatalf("retried results=%v, want %v", remaining, test.want)
+				}
 			}
 		})
 	}
 }
 
-
 func TestListSetFilterClosingOneCursorDoesNotCloseSharedResult(t *testing.T) {
 	tests := []struct {
-		name string
+		name      string
 		operation string
-		inputs Value
-		want []string
+		inputs    Value
+		want      []string
 	}{
 		{
-			name: "intersect",
+			name:      "intersect",
 			operation: "intersect",
 			inputs: ListValue(
 				ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)),
@@ -202,7 +222,7 @@ func TestListSetFilterClosingOneCursorDoesNotCloseSharedResult(t *testing.T) {
 			want: []string{"2", "3"},
 		},
 		{
-			name: "difference",
+			name:      "difference",
 			operation: "difference",
 			inputs: ListValue(
 				ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)),
@@ -214,14 +234,24 @@ func TestListSetFilterClosingOneCursorDoesNotCloseSharedResult(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			result, err := listSetFilterListsValue(test.inputs, NewEvaluationContext(), test.operation)
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 
 			closedBeforeDemand, err := NewListIterator(result, NewEvaluationContext())
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			active, err := NewListIterator(result, NewEvaluationContext())
-			if err != nil { t.Fatal(err) }
-			if err := closedBeforeDemand.Close(); err != nil { t.Fatalf("close before demand: %v", err) }
-			if err := closedBeforeDemand.Close(); err != nil { t.Fatalf("repeated close: %v", err) }
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := closedBeforeDemand.Close(); err != nil {
+				t.Fatalf("close before demand: %v", err)
+			}
+			if err := closedBeforeDemand.Close(); err != nil {
+				t.Fatalf("repeated close: %v", err)
+			}
 			if _, ok, nextErr := closedBeforeDemand.NextWithContext(NewEvaluationContext()); nextErr != nil || ok {
 				t.Fatalf("closed cursor next = ok:%t err:%v; want stable EOF", ok, nextErr)
 			}
@@ -232,24 +262,38 @@ func TestListSetFilterClosingOneCursorDoesNotCloseSharedResult(t *testing.T) {
 			}
 
 			closedAfterDemand, err := NewListIterator(result, NewEvaluationContext())
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			if _, ok, nextErr := closedAfterDemand.NextWithContext(NewEvaluationContext()); nextErr != nil || !ok {
 				t.Fatalf("secondary cursor first demand = ok:%t err:%v; want item", ok, nextErr)
 			}
-			if err := closedAfterDemand.Close(); err != nil { t.Fatalf("close after demand: %v", err) }
+			if err := closedAfterDemand.Close(); err != nil {
+				t.Fatalf("close after demand: %v", err)
+			}
 
 			got := []string{first.String()}
 			for {
 				item, more, err := active.NextWithContext(NewEvaluationContext())
-				if err != nil { t.Fatalf("active cursor after other close: %v", err) }
-				if !more { break }
+				if err != nil {
+					t.Fatalf("active cursor after other close: %v", err)
+				}
+				if !more {
+					break
+				}
 				got = append(got, item.String())
 			}
-			if len(got) != len(test.want) { t.Fatalf("active results=%v, want %v", got, test.want) }
-			for i := range got {
-				if got[i] != test.want[i] { t.Fatalf("active results=%v, want %v", got, test.want) }
+			if len(got) != len(test.want) {
+				t.Fatalf("active results=%v, want %v", got, test.want)
 			}
-			if err := active.Close(); err != nil { t.Fatalf("active close: %v", err) }
+			for i := range got {
+				if got[i] != test.want[i] {
+					t.Fatalf("active results=%v, want %v", got, test.want)
+				}
+			}
+			if err := active.Close(); err != nil {
+				t.Fatalf("active close: %v", err)
+			}
 		})
 	}
 }
@@ -401,7 +445,6 @@ func TestListSetFilterMembershipFailureIsSharedAcrossIndependentCursors(t *testi
 	}
 }
 
-
 func TestListSetMembershipIndexesRemainIndependentAfterBuilderTeardown(t *testing.T) {
 	context := NewEvaluationContext()
 	inputs := []Value{
@@ -522,4 +565,3 @@ func TestListSetMembershipIndexTransferClearsCompletedBuilder(t *testing.T) {
 		t.Fatalf("filtered values = %v, want [2 4]", got)
 	}
 }
-
