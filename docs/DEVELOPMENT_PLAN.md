@@ -20842,3 +20842,28 @@ go test ./runtime -run '^(TestDistinctCloseRetriesRetainedReservationRefund|Test
 go test ./runtime -run '^(TestDistinct|TestFusedDistinct)' -count=1 -timeout=180s
 go vet ./...
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (ProjectDistinct stale cleanup snapshot)
+
+- Latest tester log: repository-root `debug.log`, blob `467cc6abd2ddaf4e4545139f8e20706383be07b1`, 45,119 bytes / 394 lines. Upload commit: `39daa7b7056d3d2a32407029c526b997c3df5cd1` (`debug test`); it contains the tester log, not source changes. The tester pulled source HEAD `3fb2e285fb2880b41136f68c67a909df38971449`.
+- User-local results for `3fb2e285`: `go vet ./...` PASS; `go build ./...` PASS; `gofmt -w runtime/table_iterator.go` PASS. `go test ./... -timeout=300s` FAIL (Runtime package 187.995s). The focused four-test command FAILS only the `project-distinct` subtest of `TestDistinctCloseRetriesRetainedReservationRefund`; ordinary Distinct, fused Distinct refund retry, independent source-close diagnostics, and pending-row/index cleanup cases PASS. The broader `TestDistinct|TestFusedDistinct` run still has independent failures in budget transfer, fallback growth, callback accounting, and operation/cleanup error separation. No assistant-local Go command ran.
+- Exact remaining defect: `distinctTableIterator.Close` now invalidates its own `closedResultErr` on a real retry, but the failing ProjectDistinct case is wrapped by `projectDistinctTableIterator`. That outer wrapper has a separate cached `closedResultErr`; after the nested reservation refund succeeds, a later `Next` replays the stale wrapper snapshot. The assertion reports the old 128-byte refund error although the retained reservation has been released. This is a wrapper-level snapshot invalidation gap, not a second reservation refund or upstream Close failure.
+- Source correction committed remotely: `2753d55a8cac2c1b019a8d50de7cc9ecd41e62e1` (`runtime/table_iterator.go`). `projectDistinctTableIterator.Close` now preserves its fully-settled early-return/idempotency branch, then clears the wrapper's `closedResultErr` only when pending cleanup is about to be retried. No reservation accounting, child Close count, or test expectations changed. This is a remote GitHub Contents API commit, not a local git commit, and remains unverified until the focused test is run.
+- Broad failures remain in List/Record/Table budget admission, nested join schema/lineage, embedded document typing, Distinct/Fused Distinct transfer and fallback accounting, Expand working-set ownership, Group refund/checkpoint, validating iterator normalized-row/schema transfer, and TransformColumns. Do not treat this targeted correction as resolving those independent issues.
+
+**Next focused acceptance command (planned, not executed against this correction):**
+
+```powershell
+cd D:\\github\\go-m
+git pull
+gofmt -w runtime/table_iterator.go
+go test ./runtime -run '^(TestDistinctCloseRetriesRetainedReservationRefund|TestFusedDistinctCloseRetriesReservationRefund|TestDistinctCleanupRetryPreservesIndependentSourceCloseFailure|TestDistinctCloseReleasesPendingRowAndAllIndexes)$' -count=1 -v -timeout=120s
+```
+
+**After the focused group passes (planned, not executed):**
+
+```powershell
+go test ./runtime -run '^(TestDistinct|TestFusedDistinct)' -count=1 -timeout=180s
+go vet ./...
+```
