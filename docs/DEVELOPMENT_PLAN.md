@@ -1374,3 +1374,23 @@ go test ./runtime -run '^(TestNewTableWithContextBudgetsOwnedCopies|TestNewTable
 ```
 
 **Static check:** `go vet ./...` passed in the latest user log; no rerun is currently required for a test-only fixture change.
+
+
+## Continuation checkpoint — 2026-12-30 (owned-copy fixture corrected)
+
+- Rechecked remote `main` at the start of this round: `b612e08548a7422fa761263c217760bb5104c769`. Root contains exactly one `debug*.log`: `debug.log`, 47,043 bytes, blob `eea08e3b6e994ca9b2205a6dd709455ee2deba2d`. It was uploaded as a log-only commit. Read the complete log.
+- User log: `go vet ./...` PASS; bare `go vet` FAIL because the module root has no Go files; `go test ./... -timeout=300s` FAIL (Runtime 184.525s; 117 top-level and 42 nested failure records; these are not independent root-cause counts).
+- The five-case focused Table constructor group: four top-level tests PASS (including FromRows/FromColumns exact-capacity, staging release, nested-value no-double-charge, and normalized-row adoption), one FAIL (`TestNewTableWithContextBudgetsOwnedCopies`). The follow-up three-test command also fails only that owned-copy test; rollback and normalized-row adoption both PASS.
+- Confirmed fixture defect: the old one-field `id` row exactly matched its one-column schema, so `normalizeTableRowWithIndexes` reused the immutable Record via the ordered fast path and never reserved normalized-record storage or Value staging. Changed only `runtime/table_constructor_budget_test.go` to use two input fields in reverse order (`second`, then `first`) against schema order (`first`, `second`), forcing owned normalization. Derived admission budget: 2 schema reservations = 256 bytes; outer row slot = 24; normalized Record = 64 + 2*24 = 112; temporary Value staging = 2*24 = 48; peak = 440 bytes. The test now rejects 439 bytes with full rollback, accepts exact 440 bytes, and expects 264 retained bytes after the 48-byte staging refund. This is a test-fixture correction, not a production fix.
+- Test change commit: `b0f514b6a64b8bb30e00f9e86276e8f6929f24c1` (`test: exercise owned table row normalization budget`). It has not yet been rerun by the user or locally by the assistant.
+- No production code changed. Assistant only used remote GitHub source/log inspection and repository updates; no local checkout/worktree status. No assistant Go test, vet, build, gofmt, race, coverage, fuzz, or benchmark. Container Go 1.23.2 is below go.mod Go 1.26. No new coverage/performance data; no performance claim. Current progress estimate remains 43–53% (central 48%, low confidence).
+- The broad failure set remains across List iteration/retry/budgets, Record workspace accounting, Table conversions/schema/lineage/cleanup, Distinct/fused pipelines, Expand/Group/Join lifecycle and ownership, and embedded-document/type validation. Continue root-cause separation rather than treating the count as one defect.
+
+**Next focused validation (planned, not executed):**
+
+```bash
+git pull
+go test ./runtime -run '^(TestNewTableWithContextBudgetsOwnedCopies|TestNewTableWithContextUsesOwnedNormalizedRecordStorage|TestNewTableWithContextRollsBackLateValidationFailure|TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots)$' -count=1 -v -timeout=60s
+```
+
+If this passes, proceed to the next independent Runtime failure cluster; do not run the full suite mechanically. The latest `go vet ./...` is already PASS in the user log, so no static-check rerun is currently needed for this test-only change.
