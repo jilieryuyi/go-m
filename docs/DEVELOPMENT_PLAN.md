@@ -1655,3 +1655,22 @@ go test ./runtime -run '^TestListSetMembershipBuilderResumesStructuralDuplicateC
 - Re-inspected `runtime/stdlib_list_set_lazy.go`, `runtime/stdlib_list_set_stream.go`, `runtime/stdlib_list_set_membership_builder.go`, the membership builder tests, and cancellation retry tests. The lazy List path retains outer input state and reserves builder/membership backing storage before allocation; membership builders retain a pending item and duplicate cursor on transient failures. The historical `384 + 664 > 1024` message alone is insufficient to conclude a production accounting defect because this upload does not reproduce the test or identify the failing reservation site. Keep it open; do not raise limits or alter accounting without a reproducible current test and exact budget boundary.
 - No source/test change this round: no current failure evidence supports a safe targeted edit. No local Go 1.26 toolchain or checkout is available. No assistant-run formatting, test, build, vet, race, coverage, fuzz or benchmark is claimed; local branch/HEAD/worktree state remains unknown.
 - Next planned command (not executed): `go test ./runtime -run '^TestListSetMembershipBuilderResumesStructuralDuplicateComparison$' -count=1 -v -timeout=60s`. If it passes, run `go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFiltersResumeAfterTransientSeenComparisonFailure|TestListSetFilterDistinctIndexCancellationHasItemContext)$' -count=1 -v -timeout=120s`. Capture complete command lines, output and exit statuses in root `debug.log`; do not overwrite the only test transcript with shell-only checkout/pull output. Whole-project estimate remains 43–53% (central 48%, low confidence).
+
+
+## 2026-12-30 — 修复 List membership retry 测试的格式化构建错误
+
+- 最新用户 `debug.log` 记录：拉取到 `fa19555402c5a80589279c120a64702471aa9d7d` 成功；目标测试文件 gofmt 成功；随后单测和聚焦组均在测试运行前构建失败。
+- 根因是 `runtime/stdlib_list_set_membership_builder_test.go:192` 的 `Fatalf` 使用 `%s` 输出 `builder.pending.Kind()`，但 `Kind` 不是字符串类型，Go 的测试构建格式检查因此失败。
+- 已将该诊断占位符改为 `%v`，保留所有状态断言、预算和生产逻辑不变。代码提交：`507d90bc89114f8cdfa38fa66fab1847dcb97113`。
+- 本轮没有可归属的测试 PASS/FAIL 断言结果：两个测试命令均未进入测试用例。助手环境不能访问兼容的 Go 1.26 本地 checkout，因此没有声称已运行 gofmt 或 Go 测试；日志中的 gofmt 是用户机器执行的。
+- 下一次需要运行的测试指令：
+  ```bash
+git pull
+gofmt -w runtime/stdlib_list_set_membership_builder_test.go
+go test ./runtime -run '^TestListSetMembershipBuilderResumesStructuralDuplicateComparison$' -count=1 -v -timeout=60s
+  ```
+- 若单测通过，再运行相关聚焦组：
+  ```bash
+go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFiltersResumeAfterTransientSeenComparisonFailure|TestListSetFilterDistinctIndexCancellationHasItemContext)$' -count=1 -v -timeout=120s
+  ```
+- 两条命令均为计划执行，尚无结果。整体项目估计维持 43–53%（中心值 48%，低置信度）；测试格式修复不构成能力完成或进度提升。
