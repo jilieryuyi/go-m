@@ -562,7 +562,6 @@ func containsEquivalentIteratorCloseError(current, candidate error) bool {
 	return false
 }
 
-
 // sameTableIteratorCloseMultiErrorCauses compares the direct causes carried by
 // contextual multi-wrappers. The outer operation label is useful diagnostic
 // context, but two owners can independently report the same unresolved refund
