@@ -5575,3 +5575,28 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 ```powershell
 go test ./runtime -count=1 -timeout=300s
 ```
+
+
+## Latest user test-log review — 2026-12-31 (debug.log upload 034d1ed419a66cd074cbdca631cf0d61be93acf8)
+
+- Remote `main`: `034d1ed419a66cd074cbdca631cf0d61be93acf8`; recursive tree: 5,311 entries, `truncated=false`; root diagnostic file: `debug.log` only, blob `4ff40110d022367bcc6443c64399a5791e1bf242`, 172,657 characters / 956 lines. This latest commit modifies only `debug.log`; no source or test files changed. The user's test run pulled to `951ae6dbe36e3f5c8eed26046712356f4f3d37ee`, with production source still at `60920024d0c8a21c042acf60756c8e77b552757d`.
+- Latest log commands and results: `go vet ./...` PASS; `go build ./...` PASS; `go test ./... -timeout=300s` FAIL (79 unique Runtime test names; Runtime 173.402s); `go test ./runtime -timeout=60s` TIMEOUT at 60.078s in `TestJoinOptimizerMixedEvidencePlanDeterministic/relations_09/dense`; exact focused 12-test Distinct/Validator/Join gate FAIL (12/12, Runtime 0.067s); `go test ./runtime -count=1 -timeout=300s` FAIL (79 unique names, Runtime 171.669s). Bare `go vet` and `go build` failed only because they were run at the module root, which has no Go files. `git checkout .` says zero paths updated; no final `git status` is present, so worktree state is unknown.
+- Compared with the previous log at `11c51e474`, the failing-name set is identical: 79 unique names, 0 added, 0 recovered. The 243 failure records in the current log are repeated outputs from three test runs, not 243 unique failures.
+- Optimizer timeout repeats on a 9-relation dense graph with mixed evidence; stack at `runtime/table_join_plan.go:4755`. The deterministic test performs five optimizer calls per subtest. This is a performance/complexity lead, not proof of an infinite loop. The implementation has a 128-state default frontier budget, but work to generate, fingerprint, Pareto-prune, rank, and retain candidate states occurs before/around truncation. First isolate the subtest with a 180-second timeout and capture its actual runtime; do not change the planner based only on a global timeout stack.
+- Focused ownership gate still fails all 12: Distinct origin-context normalization charge is lost (128 bytes); Validator pending/published normalized-row charge and retry/Close ownership are missing (including 128 vs 216 retry bytes and Close at 64 bytes); Join parent reports `leftRowOwned=true` while descendant Validator index token (192/128 bytes) remains in the previous context, and three-context retry returns `context canceled`. Transfer traces show sibling/parent tokens transfer while this descendant token remains behind. Preserve cumulative normalization work versus detachable retained-row ownership as separate semantics.
+- Full-suite unresolved clusters: nested M-source Join/Expand; List; Record/Table conversion; NestedJoin metadata; Pivot/Aggregate; Embedded Document/type; MatchingRows; lazy column; Combine/Distinct; Expand working sets; FillUp/Group cleanup; nested table/list reservations; Lazy Rename; TransformColumns. Treat these as independent clusters pending their own root-cause evidence.
+- Assistant performed GitHub repository/log/source reads only. No assistant-side Go test, build, vet, formatting, race, coverage, fuzz, or benchmark was run; no production/test source changed; no claim is made that the user's local worktree is clean.
+
+Next diagnostic command (planned, not executed by assistant):
+
+```powershell
+cd D:\\github\\go-m
+git pull
+go test ./runtime -run '^TestJoinOptimizerMixedEvidencePlanDeterministic/relations_09/dense$' -count=1 -v -timeout=180s
+```
+
+After isolating the optimizer timeout, return to the focused ownership gate before any ownership-policy change:
+
+```powershell
+go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
+```
