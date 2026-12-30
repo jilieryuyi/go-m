@@ -717,17 +717,25 @@ func newTableWithContextAndFinalizeMode(columns []TableColumn, rows []Value, con
 // construction and streaming validation apply identical field ordering,
 // optionality, and structural type checks without constructing a one-row Table.
 func normalizeTableRowWithIndexes(columns []TableColumn, indexes map[string]int, row Value, rowIndex int, context *EvaluationContext, reservation *retainedByteReservation) (Value, error) {
-	return normalizeTableRowWithIndexesMode(columns, indexes, row, rowIndex, context, reservation, false)
+	return normalizeTableRowWithIndexesMode(columns, indexes, row, rowIndex, context, reservation, false, false)
+}
+
+// normalizeTableRowForIteratorWithIndexes accounts for the retained output
+// even when an already schema-ordered eager record can be reused without
+// rebuilding its field slice. Eager Table construction uses the ordinary
+// helper because its existing row-storage accounting already owns that data.
+func normalizeTableRowForIteratorWithIndexes(columns []TableColumn, indexes map[string]int, row Value, rowIndex int, context *EvaluationContext, reservation *retainedByteReservation) (Value, error) {
+	return normalizeTableRowWithIndexesMode(columns, indexes, row, rowIndex, context, reservation, false, true)
 }
 
 // normalizeTableRowPreservingSparseOptionalWithIndexes is used only by
 // streaming adapters whose output contract preserves omitted optional fields.
 // It still validates every present field and rejects missing required fields.
 func normalizeTableRowPreservingSparseOptionalWithIndexes(columns []TableColumn, indexes map[string]int, row Value, rowIndex int, context *EvaluationContext, reservation *retainedByteReservation) (Value, error) {
-	return normalizeTableRowWithIndexesMode(columns, indexes, row, rowIndex, context, reservation, true)
+	return normalizeTableRowWithIndexesMode(columns, indexes, row, rowIndex, context, reservation, true, true)
 }
 
-func normalizeTableRowWithIndexesMode(columns []TableColumn, indexes map[string]int, row Value, rowIndex int, context *EvaluationContext, reservation *retainedByteReservation, preserveSparseOptional bool) (normalized Value, resultErr error) {
+func normalizeTableRowWithIndexesMode(columns []TableColumn, indexes map[string]int, row Value, rowIndex int, context *EvaluationContext, reservation *retainedByteReservation, preserveSparseOptional, reserveReusedRecord bool) (normalized Value, resultErr error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
@@ -754,6 +762,17 @@ func normalizeTableRowWithIndexesMode(columns []TableColumn, indexes map[string]
 			}
 		}
 		if ordered {
+			// Streaming validators retain this row as their normalized output
+			// even though the immutable Record itself can be reused. Admit its
+			// retained storage before type validation can force nested lazy
+			// values, so a failed budget admission has no partial validation
+			// side effects. Eager Table construction deliberately omits this
+			// charge because its row storage is accounted by the constructor.
+			if reserveReusedRecord {
+				if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(fields)), "Table row normalization"); err != nil {
+					return Value{}, fmt.Errorf("table row %d allocation: %w", rowIndex, err)
+				}
+			}
 			for _, column := range columns {
 				fieldIndex := indexes[column.Name]
 				value := fields[fieldIndex].Value
