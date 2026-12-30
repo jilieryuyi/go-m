@@ -495,10 +495,10 @@ func containsEquivalentIteratorCloseError(current, candidate error) bool {
 	if current == nil || candidate == nil {
 		return false
 	}
-	// The exact same wrapper is a retry duplicate. Two independently-created
-	// contextual wrappers are not equivalent merely because they wrap the same
-	// broad classification sentinel: each wrapper identifies a distinct cleanup
-	// step and must remain visible in the aggregate.
+	// The exact same wrapper is a retry duplicate. Independently-created
+	// wrappers must not be collapsed merely because they share a broad
+	// classification sentinel: distinct cleanup steps need visible context.
+	// Opaque multi-error wrappers are compared by their full diagnostic below.
 	if sameTableIteratorCloseErrorIdentity(current, candidate) {
 		return true
 	}
