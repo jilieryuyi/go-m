@@ -294,7 +294,7 @@ func (c *EvaluationContext) consumeResources(rows, bytes int64) error {
 		}
 		return ErrEvaluationByteLimit
 	}
-	if err := c.HostContext().Err(); err != nil {
+	if err := checkInvocationCompletionContext(c); err != nil {
 		return err
 	}
 	c.mu.Lock()
@@ -358,7 +358,7 @@ func (c *EvaluationContext) consumeWorkAndBytes(work, bytes int64) error {
 		}
 		return ErrEvaluationByteLimit
 	}
-	if err := c.HostContext().Err(); err != nil {
+	if err := checkInvocationCompletionContext(c); err != nil {
 		return err
 	}
 	c.mu.Lock()
@@ -394,7 +394,7 @@ func (c *EvaluationContext) consumeBytes(count int64) error {
 	if c == nil {
 		return ErrEvaluationByteLimit
 	}
-	if err := c.HostContext().Err(); err != nil {
+	if err := checkInvocationCompletionContext(c); err != nil {
 		return err
 	}
 	return c.chargeBytes(count)
@@ -617,7 +617,7 @@ func (c *EvaluationContext) consumeRows(count int64) error {
 	if c == nil {
 		return ErrEvaluationRowLimit
 	}
-	if err := c.HostContext().Err(); err != nil {
+	if err := checkInvocationCompletionContext(c); err != nil {
 		return err
 	}
 	c.mu.Lock()
