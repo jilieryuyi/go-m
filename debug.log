@@ -41,7 +41,7 @@ no Go files in D:\github\go-m
     table_expand_table_column_nested_eof_cleanup_test.go:313: first three-layer Next() = (ok=false, err=<nil>), want nested cleanup error
 --- FAIL: TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable (0.00s)
 FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.063s
+FAIL	github.com/jilieryuyi/go-m/runtime	0.082s
 FAIL
 
 ===== exit 1 =====
