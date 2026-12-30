@@ -1474,3 +1474,23 @@ go test ./runtime -run '^(TestTableUnpivotReleasesWorkingSetAfterTransientFieldF
 ```
 
 Expected acceptance criteria: the working-set lifecycle test must now pass with zero bytes retained immediately after the final output; the sparse retained-field test remains a known failing regression until the validator policy is implemented; the two neighboring semantic tests must remain passing.
+
+
+
+## Continuation checkpoint — 2026-12-30 (Unpivot ownership regression review)
+
+- Rechecked remote `main`: `ad7b9c7b213a1d6124c9c24535516b9a31b3af9f`. Root-level `debug*.log` inventory contains only `debug.log` (46,009 bytes / 399 lines; blob `a7a6fae0b8a3600bef63fb2b7410c3838c72e78b`). The log's pull was to `1d3fc5c`; the current HEAD `ad7b9c7` is the log-upload commit. No local checkout/worktree is available in this session, so local branch and dirty state cannot be verified.
+- User log: `go vet ./...` PASS (exit 0). `go test ./... -timeout=300s` FAIL (Runtime 179.171s; failures span List, Record, Table, Distinct, Expand, Group, Join and iterator ownership). Nested failures are not independent root causes.
+- The four-test Unpivot focused command ran (Runtime 0.067s): missing-selected-value and nullable-value-schema tests PASS; sparse optional retained-field test FAIL (missing `key` becomes explicit null); working-set test FAIL with 192 bytes after the second output, down from 408 bytes in the prior log.
+- The 192-byte residual is consistent with the public validator's retained charge for the final row already returned to the caller; public `Next` transfers that row charge out of iterator ownership. More importantly, the prior commit's eager source-row release changed the established Unpivot boundary: `TestUnpivotRetriesSourceRowReleaseAtNextRowBoundary` expects the owned source row to remain attached through the final output and be released on the next advance. The eager release also caused `TestExpandUnpivotCombineTransfersRetainedWorkingSetsAcrossContexts` to lose Unpivot's retained working set before the composed parent could transfer it to the next EvaluationContext.
+- Reverted the premature final-output source-row/working-set release marker from `runtime/table_unpivot.go`. Updated the focused lifecycle regression to consume Unpivot output rows through the owned-row API, explicitly release each published output reservation, then advance to EOF before asserting that temporary source-row and working-set reservations are zero. This preserves the established next-advance ownership boundary while measuring only iterator-temporary state, not the caller-owned output row.
+- The sparse optional-field defect remains open. The validator must still preserve sparse optional absence while validating present typed fields and accounting for actual retained/staging allocations. Do not bypass validation or weaken required-field checks.
+- No assistant-local Go command was run. The container Go 1.23.2 is below the module's Go 1.26 requirement; no gofmt, unit test, vet, build, race, coverage, fuzz, or benchmark is claimed. No new coverage/performance data. Overall estimate remains 43–53% (central 48%, low confidence); this ownership correction is not a completed capability milestone.
+- Next planned focused command (not executed):
+
+```bash
+git pull
+go test ./runtime -run '^(TestTableUnpivotReleasesWorkingSetAfterTransientFieldFailureAndCompletedRow|TestTableUnpivotPreservesMissingOptionalRetainedFields|TestTableUnpivotTreatsMissingOptionalFieldsAsNull|TestTableUnpivotDropsNullableFromValueSchema|TestUnpivotRetriesSourceRowReleaseAtNextRowBoundary|TestExpandUnpivotCombineTransfersRetainedWorkingSetsAcrossContexts)$' -count=1 -v -timeout=60s
+```
+
+Expected result: all ownership-boundary tests and the two adjacent schema semantics pass; the sparse optional retained-field test remains the known failure until its validator normalization policy is fixed.
