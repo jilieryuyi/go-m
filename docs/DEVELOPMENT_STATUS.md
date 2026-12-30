@@ -2975,3 +2975,32 @@ go test ./runtime -run '^(TestTransformManyResumesInnerItemAfterResultBudgetFail
 ```
 
 Static check (planned; user log currently reports PASS): `go vet ./...`.
+
+
+## 2026-12-30 — Latest debug.log reviewed (remote commit 41b17c7)
+
+Root `debug.log` is the only `debug*.log` file (50,722 bytes / 445 lines; blob `47f0b9012208ac05d8acc735366d8fc47c3272b5`). Latest log upload commit: `41b17c782eb025d5459ae924c50b17d1ccf7d388`; it pulled the previous docs head `e6e6a26b2`.
+
+User-run validation:
+- `go test ./... -timeout=300s`: FAIL; Runtime 185.890s, 128 top-level and 52 nested failure records across multiple subsystems.
+- `go vet ./...`: PASS.
+- Bare `go vet`: FAIL with `no Go files in D:\\github\\go-m`; module root has no Go package, so use `./...`.
+- Table focused group: both exact result-slot tests PASS; schema-staging retained bytes test FAILs at 528 vs 532 for both constructors; nested-value ownership test FAILs at 392 vs 136 for both constructors.
+- TransformMany focused group: all four FAIL before row-budget retry because callback tuple reservation (768 bytes) cannot fit in the remaining byte budget. Fixture byte limits have not yet been raised.
+
+Source accounting analysis: FromRows/FromColumns call the normalized-row constructor, which reserves a schema lookup plus a detached schema snapshot. The 256-byte excess over the nested test's 136-byte expectation matches the two-column schema reservation footprint; this is not evidence that nested immutable payloads were cloned. Compare against the existing constructor budget tests before altering expectations or production code. The independent four-byte 528-vs-532 discrepancy remains unexplained; the exact result-slot tests pass, so do not change it blindly.
+
+No production/test code changed. Assistant performed remote inspection and documentation updates only; no local worktree or Go commands were verified. No coverage or benchmark evidence. Join exact-histogram saturation remains open. Whole-project estimate remains 43–53% (central 48%, low confidence).
+
+**Next planned Table test (not executed):**
+```bash
+git pull
+go test ./runtime -run '^(TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget|TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging|TestTableConstructorsDoNotDoubleChargeNestedValues|TestNewTableWithContextBudgetsOwnedCopies|TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots)$' -count=1 -v -timeout=90s
+```
+
+**Next planned TransformMany test (not executed):** after increasing only byte headroom in the four fixtures enough to admit callback tuples (preserving row-limit and retry assertions):
+```bash
+go test ./runtime -run '^(TestTransformManyResumesInnerItemAfterResultBudgetFailure|TestTransformManyResumesOuterItemAfterCollectionBudgetFailure|TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure|TestNestedTransformManyResumesAcrossBothAdapters)$' -count=1 -v -timeout=90s
+```
+
+Static check: `go vet ./...` (planned; latest user log reports PASS).
