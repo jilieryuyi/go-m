@@ -3179,3 +3179,22 @@ go test ./runtime -run '^(TestStandardLibraryListSetAndSplitRejectInvalidArgumen
 ```
 
 If focused tests pass, run the neighboring List set-operation group and then `go vet ./...`; these commands are planned only. Whole-project estimate remains 43–53% (central 48%, low confidence).
+
+
+## 2026-12-30 — List set-operation validation corrected to preserve laziness (pending focused validation)
+
+The latest root `debug.log` (59,481 bytes) reports the previous List set validation still failing: `TestStandardLibraryListSetAndSplitRejectInvalidArguments` says `List.Union({1, 2})` and `List.Intersect({{1}, 2})` are not rejected. Root cause refinement: source list literals are represented as `lazyListValue`, not `isEagerList()`; the prior eager-only check therefore skipped them. Forcing all outer thunks would violate the existing construction-laziness test for identifier/computed inputs.
+
+The implementation now attaches syntax-proven value-kind hints to list-item thunks in `runtime/evaluator.go`, stores/reports those hints in `runtime/thunk.go`, and validates only known kinds in `validateKnownListSetInputs`. It rejects literal scalar outer items without forcing unknown expressions or inner list contents. Union and Intersect/Difference streaming paths share this validation. Added `TestListSetKnownLiteralShapeValidationDoesNotForceInnerItems`; existing invalid-argument and ordinary-source-laziness tests provide complementary guards.
+
+The same log confirms `^TestTableView` PASS (4.171s), full `go test ./...` FAIL (Runtime 185.008s), and user `go vet ./...` PASS. Other List membership-builder budget/cursor and cancellation-checkpoint failures remain open. Bare root-level `go test`/`go vet` fail because there are no Go files in the module root.
+
+Commits for the current non-forcing implementation: `3e0cf866b1a51381c85a3c8f8da5c2dd5647d479`, `7818f8592357d18afcb3cc1345ca2bb2a42129da`, `83db596bb6da61c0fd692cc4fff6b5a0b61f0d5c`, `cb20739501fd9e3389be9f36f8cbdc556a35307c`, `14d284c1cabba08c8f9540e9af3b433bfac55583`, `2fc65265a2f4fd52cdcb11d42ea85a1826d89a29`, `3bd013e7daebd38b4d67cc54c2e58a5d492a7a52`. Earlier force-based commits in this round were superseded. No assistant-local Go command or validation was run; current changes still need formatting and focused tests. Local worktree state is unknown.
+
+Next planned commands:
+```bash
+git pull
+gofmt -w runtime/thunk.go runtime/evaluator.go runtime/stdlib_list.go runtime/stdlib_list_stream.go runtime/stdlib_list_set_lazy.go runtime/stdlib_list_set_lazy_source_test.go
+go test ./runtime -run '^(TestStandardLibraryListSetAndSplitRejectInvalidArguments|TestListSetKnownLiteralShapeValidationDoesNotForceInnerItems|TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness)$' -count=1 -v -timeout=60s
+```
+If focused tests pass, run the neighboring List set-operation group and then `go vet ./...`. Planned only; no current validation claim.
