@@ -21038,10 +21038,19 @@ go vet ./...
 **Next focused command (planned, not executed against this correction):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 git pull
 gofmt -w runtime/table_iterator.go runtime/table_iterator_test.go
-go test ./runtime -run '^(TestNestedTransformExpandCleanupRecoversThreeOwnersOutOfOrder|TestAppendTableIteratorCloseErrorDeduplicatesSameOperationRetry|TestAppendTableIteratorCloseErrorPreservesDistinctCausesWithSameMessage|TestAppendTableIteratorCloseErrorPreservesContextualStepsSharingClassification)$' -count=1 -v -timeout=90s
+go test ./runtime -run '^(TestNestedTransformExpandCleanupRecoversThreeOwnersOutOfOrder|TestAppendTableIteratorCloseErrorDeduplicatesSameOperationRetry|TestAppendTableIteratorCloseErrorPreservesDistinctCausesWithSameMessage|TestAppendTableIteratorCloseErrorPreservesContextualStepsSharingClassification|TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)
+```
+
+**After the focused tests pass (planned, not executed):**
+
+```powershell
+go test ./runtime -run '^(TestNestedTransformExpandCleanup|TestTransformExpandGroupDistinct|TestExpandGroupDistinct)' -count=1 -v -timeout=180s
+go vet ./...
+```
+ -count=1 -v -timeout=90s
 ```
 
 **After the focused tests pass (planned, not executed):**
