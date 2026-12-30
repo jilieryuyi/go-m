@@ -51,11 +51,11 @@ func TestExpandTableColumnRetainsOuterRowWhenReadCancelsConsumer(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	outer := &expandTableCancelOnYieldIterator{row: outerRow, cancel: cancel}
 	iterator := &expandTableColumnIterator{
-		outer:         outer,
-		column:        "nested",
-		fields:        []string{"value"},
-		outputNames:   []string{"value"},
-		optionalFields: map[string]bool{},
+		outer:            outer,
+		column:           "nested",
+		fields:           []string{"value"},
+		outputNames:      []string{"value"},
+		optionalFields:   map[string]bool{},
 		outerColumnCount: 1,
 	}
 	cleanupExpandTableColumnIterator(t, iterator)
@@ -100,13 +100,13 @@ func TestExpandTableColumnRetainsNestedRowWhenReadCancelsConsumer(t *testing.T) 
 	host, cancel := context.WithCancel(context.Background())
 	nested := &expandTableCancelOnYieldIterator{row: nestedRow, cancel: cancel}
 	iterator := &expandTableColumnIterator{
-		column:        "nested",
-		fields:        []string{"value"},
-		outputNames:   []string{"value"},
-		optionalFields: map[string]bool{},
+		column:           "nested",
+		fields:           []string{"value"},
+		outputNames:      []string{"value"},
+		optionalFields:   map[string]bool{},
 		outerColumnCount: 2,
-		pendingOuter:  outerRow,
-		nested:        nested,
+		pendingOuter:     outerRow,
+		nested:           nested,
 	}
 	cleanupExpandTableColumnIterator(t, iterator)
 
