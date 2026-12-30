@@ -628,10 +628,14 @@ func (it *expandTableColumnIterator) finishCleanup(err error) error {
 		// boundary here; draining every pending state in this same call would
 		// consume retries owned by deeper wrappers. Transparent validators,
 		// by contrast, may expose multiple deferred cleanup boundaries.
-		maxNestedEOFCleanupRetries := 64
 		if _, semanticOwner := it.outer.(*groupLazyIterator); semanticOwner {
-			maxNestedEOFCleanupRetries = 1
+			// Group.Next already owns the EOF cleanup boundary and performs
+			// one explicit child retry before returning this marker. Preserve
+			// any still-pending chain for the caller's next explicit Close.
+			it.terminalErr = nil
+			return err
 		}
+		maxNestedEOFCleanupRetries := 64
 		var retryErr error
 		for attempt := 0; attempt < maxNestedEOFCleanupRetries; attempt++ {
 			// Each Close is a distinct retry boundary. Clear Next-triggered
