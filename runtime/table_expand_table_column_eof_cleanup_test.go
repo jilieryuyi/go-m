@@ -8,8 +8,8 @@ import (
 )
 
 type p1975ExpandEOFIterator struct {
-	closeErr error
-	nextCalls int
+	closeErr   error
+	nextCalls  int
 	closeCalls int
 }
 
@@ -57,9 +57,9 @@ func TestExpandTableColumnEOFCloseFailureStaysOutOfTerminalState(t *testing.T) {
 }
 
 type p2023EOFCleanupLeaf struct {
-	calls int
+	calls    int
 	failures int
-	cause error
+	cause    error
 }
 
 func (it *p2023EOFCleanupLeaf) Next(*EvaluationContext) (Value, bool, error) {

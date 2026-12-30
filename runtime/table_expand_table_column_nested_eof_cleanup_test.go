@@ -8,7 +8,7 @@ import (
 )
 
 type p3699NestedEOFCleanupIterator struct {
-	closeCalls int
+	closeCalls    int
 	closeFailures int
 }
 
@@ -120,14 +120,14 @@ func TestExpandTableColumnCloseRetriesNestedExpandListOwnerRefund(t *testing.T) 
 	refundErr := errors.New("nested expand-list source owner refund failed")
 	source := &expandListOwnedRowRefundFailureIterator{row: row, releaseErr: refundErr}
 	nested := &expandListColumnIterator{
-		inner: source,
-		column: "items",
+		inner:            source,
+		column:           "items",
 		outerColumnCount: 1,
-		pendingRow: row,
-		pendingRowOwner: source,
-		hasPendingRow: true,
-		listInitialized: true,
-		items: cursor,
+		pendingRow:       row,
+		pendingRowOwner:  source,
+		hasPendingRow:    true,
+		listInitialized:  true,
+		items:            cursor,
 	}
 	iterator := &expandTableColumnIterator{nested: nested}
 
@@ -203,12 +203,12 @@ func TestExpandListColumnCloseRetriesNestedExpandTableChild(t *testing.T) {
 }
 
 type p3276CleanupNextRetryIterator struct {
-	nextErr error
-	closeErr error
+	nextErr       error
+	closeErr      error
 	closeFailures int
-	nextCalls int
-	closeCalls int
-	pending bool
+	nextCalls     int
+	closeCalls    int
+	pending       bool
 }
 
 func (it *p3276CleanupNextRetryIterator) Next(*EvaluationContext) (Value, bool, error) {
@@ -339,7 +339,6 @@ func TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable(t *testing.T) {
 	}
 }
 
-
 // P10-3699 composes the materialized slice leaf with the validating and
 // Expand owners. Closing the parent must observe the leaf's released state
 // and detach the entire chain on the first attempt.
@@ -369,10 +368,9 @@ func TestExpandTableColumnCloseDetachesMaterializedNestedTableIterator(t *testin
 	}
 }
 
-
 type p3706NilClosePendingIterator struct {
 	closeCalls int
-	pending bool
+	pending    bool
 }
 
 func (it *p3706NilClosePendingIterator) Next(*EvaluationContext) (Value, bool, error) {
