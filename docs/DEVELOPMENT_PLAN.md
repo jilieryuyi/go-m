@@ -20996,3 +20996,30 @@ go test ./runtime -run '^(TestDistinctSnapshotStateResumesLazyRecordAfterCancell
 go test ./runtime -run '^(TestDistinct|TestFusedDistinct|TestFusedFilterProjectDistinct)' -count=1 -timeout=180s
 go vet ./...
 ```
+
+
+## Continuation checkpoint — 2026-12-31 (Distinct handoff preserves completed schema-validation charges)
+
+- Latest root tester upload: `debug.log`, blob `8bd0b5df3af2df86dcebe35b1999b4a43c44d066`, 5,731 bytes. Upload commit `87dc6095da04ca9bf6c43db48aaf57542eebb71b` (`debug test`) follows source fix `bc31206e7b96bf1b9858fbdcd3346934d2ef0b19`; the log pulled and tested `bc31206e`. Root has exactly one `debug*.log` file.
+- User-run checks on `bc31206e`: `go build ./...` PASS; `go vet ./...` PASS; focused Lazy Record snapshot cancellation, nested snapshot abort, and Distinct overflow tests PASS. `TestDistinctSnapshotStateResumesLazyRecordAfterCancellation` now passes, confirming the prior 117-byte cancellation checkpoint fix.
+- Two focused Table Distinct tests still FAIL: `TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries` and `TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff`. Both report that the first EvaluationContext drops to 0 bytes after handoff instead of retaining 128 bytes of already-completed validation work. The broader Distinct/Fused Distinct family also exposes separate fallback-growth refund, terminal comparer panic, transient retry, and fused transfer accounting failures. The earlier zero-test regex issue is corrected in the current command by using prefix matching without a trailing end anchor.
+- Root cause for the 128-byte handoff defect: `transferTableIteratorRetainedReservations` unconditionally includes each `validatingTableIterator.indexReservation` on ordinary cross-context cursor advances. After a public row has already been published, that schema lookup is completed cumulative validation work, not a detachable pending-row checkpoint. Moving those reusable schema-cache charges with the Distinct hash/fallback reservation incorrectly refunds the original context. Preserve transfer of a schema index before the validator has published its first row (including first-row retry checkpoints), and preserve the existing normalized-pending-row and rejected-transfer exceptions; after `it.index > 0`, keep the schema cache charged to its original context.
+- Targeted correction in `runtime/table_iterator.go`: the transfer visitor now includes `indexReservation` only while `it.index == 0`, in addition to its existing exclusions. The schema-cache lifecycle comment now distinguishes pre-publication cursor checkpoint transfer from cumulative schema-validation work after publication. No test expectations or byte-budget checks were changed.
+- Assistant-side work used GitHub API source/log/document inspection and remote Git object construction only. No assistant-local Go command, gofmt, build, vet, race, coverage, fuzz, or benchmark was run. The correction is unverified until the next user log. GitHub Actions results are not used.
+- Remaining independent failures include Distinct fallback growth/refund and callback lifecycle accounting, fused Distinct transfer admission, plus the broader M-source NestedJoin, List, Record/Table, NestedJoin schema/lineage, Embedded Document, MatchingRows, lazy projection, Expand, Group, validating iterator, and TransformColumns areas. Do not infer that the narrow 128-byte ownership fix resolves these.
+
+**Next focused acceptance command (planned, not executed):**
+
+```powershell
+cd D:\github\go-m
+git pull
+gofmt -w runtime/table_iterator.go
+go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestDistinctSnapshotStateResumesLazyRecordAfterCancellation|TestDistinctReservationTransferRejectsCombinedByteOverflow|TestFusedDistinctBudgetTransferFailureAndCleanupMatrix)$' -count=1 -v -timeout=90s
+```
+
+**After the focused tests pass (planned, not executed):**
+
+```powershell
+go test ./runtime -run '^(TestDistinct|TestFusedDistinct|TestFusedFilterProjectDistinct)' -count=1 -timeout=180s
+go vet ./...
+```

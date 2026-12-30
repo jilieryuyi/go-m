@@ -239,11 +239,13 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			// only its retained checkpoint; moving this outer cache would
 			// incorrectly charge a later consumer for an earlier schema lookup.
 			_, isLocalGroupRoot := it.inner.(*localGroupStreamingIterator)
-			// Move the schema cache with an active checkpoint unless a
-			// previous destination rejected the atomic handoff. In that case
-			// keep the cache with its original owner while the row token retries
-			// independently. LocalGroup's public root remains a separate
-			// long-lived cache owner.
+			// Before the first row is published, move the schema cache with
+			// the active cursor checkpoint unless a previous destination rejected
+			// the atomic handoff. Once a row has been published, the reusable
+			// schema lookup is cumulative work: keep its charge with the context
+			// that built it while detachable operator reservations move. A
+			// normalized pending row likewise keeps its reusable cache at origin.
+			// LocalGroup's public root remains a separate long-lived cache owner.
 			// A normalized pending row already owns the schema lookup
 			// result it needs for publication. Keep the reusable schema cache
 			// charged to the context that built it; only the pending row's
@@ -251,7 +253,7 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			// Ordinary cursor handoffs (with no normalized pending row) still
 			// move the schema token, and a rejected atomic handoff keeps the
 			// existing retry behavior.
-			if !isLocalGroupRoot && !it.schemaReservationTransferRejected &&
+			if !isLocalGroupRoot && it.index == 0 && !it.schemaReservationTransferRejected &&
 				!(it.hasPendingRow && it.pendingRowNormalized) {
 				add(it.indexReservation)
 			}
