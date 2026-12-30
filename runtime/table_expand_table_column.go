@@ -101,12 +101,23 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 					}
 					var nestedCleanupOnlyErr joinCleanupOnlyError
 					if errors.As(err, &nestedCleanupOnlyErr) {
-						// A typed cleanup-only EOF handoff is an explicit signal that
-						// this child has completed its read and deferred cleanup to
-						// the next owner boundary. Drain only this typed handoff;
-						// ordinary Next errors must not be reclassified as EOF merely
-						// because the child still owns resources.
-						const maxNestedEOFCleanupRetries = 1
+						// Semantic owners such as Group already close their child
+						// while unwinding EOF from Next. Re-entering Close here would
+						// consume another owner's retry boundary in the same call
+						// (and can detach a still-retryable leaf). Preserve that
+						// chain for the caller's explicit Close instead.
+						if _, closesOnNext := it.nested.(*groupLazyIterator); closesOnNext {
+							return Value{}, false, fmt.Errorf("nested iterator: %w", err)
+						}
+						// A validating iterator is a transparent owner that can
+						// expose deferred EOF cleanup directly. Drain its explicit
+						// Close boundaries until the child releases ownership.
+						// Other wrappers get one parent-owned attempt; their own
+						// Next/Close state machines decide when the next retry is due.
+						maxNestedEOFCleanupRetries := 1
+						if _, transparent := it.nested.(*validatingTableIterator); transparent {
+							maxNestedEOFCleanupRetries = 64
+						}
 						for attempt := 0; attempt < maxNestedEOFCleanupRetries; attempt++ {
 							clearTableIteratorCloseAttemptedFromNext(it.nested)
 							closeErr := it.closeNested()
