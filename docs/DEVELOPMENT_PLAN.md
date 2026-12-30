@@ -1042,3 +1042,42 @@ go test ./runtime -run '^(TestTableConstructorsSucceedAtExactPreallocatedRowCapa
 ```bash
 go vet ./...
 ```
+
+
+## 2026-12-30 — Re-triage Windows timeout in stale Join accuracy I/O-lock recovery test
+
+- Rechecked remote `main`: latest user diagnostic upload is commit `260872958366f9c772822678ee4a1e8805c8c375` (parent `ffd0e7d3afad0a056ae1c8f6a6d87127f27840ba`). The repository root contains exactly one `debug*.log`, `debug.log` (56,811 bytes, 479 lines; blob `2aaa8f63e03c3a20f93a372793e0024a2d19c7ca`). Its complete contents were inspected.
+- User-run `go vet ./...`: PASS (exit 0). A bare `go vet` fails with `no Go files in D:\\github\\go-m` (exit 1), which is expected for a module root with no Go files; it is not a vet finding.
+- User-run `TestRetainJoinOrderDPFrontierMatchesSortedReferenceRandomized`: PASS (0.40s). User-run complete `TestJoinOrderFrontierCapacityRandomGraphRegret`: PASS (7.61s; all four seeds passed). These focused results validate the Join frontier test path only.
+- User-run `go test ./... -timeout=300s`: FAIL. The Runtime package emits 110 top-level `--- FAIL` records across independent families, including List transform/retry/budget semantics; Record/Table allocation and conversions; Join/Group/Expand lifecycle and cleanup; normalized-row/schema retained-reservation handoff; and Table/Join resource cleanup. The count is a count of top-level test failures, not proven independent root causes. The test process reaches its 300-second timeout in `TestFileJoinOrderAccuracyStaleIOLockRequiresExplicitRecovery`; other packages shown in the log pass or have no tests.
+- The new timeout supersedes the preceding Task Lease timeout as the latest observed blocking test. The latest log does not show the previously planned isolated `TestTaskLeaseCompletionLinearizesAgainstConcurrentAcquire/file` command being run, so that earlier lock issue is unresolved rather than disproven.
+- Source inspection found the timed-out test in `runtime/table_join_order_accuracy_lifecycle_subprocess_test.go`. It starts a helper subprocess in `crash` mode; the helper acquires the snapshot I/O lock and intentionally calls `os.Exit(0)` without releasing it. The parent reads the owner token, verifies that Save refuses to steal the stale lock, exercises negative recovery cases, explicitly recovers the owner-matched stale lock, then runs Save and Load. The test and helper both allocate temporary directories via `t.TempDir()`. The timeout stack is in Windows `NtSetInformationFile` -> `os.removefileat` -> `os.RemoveAll` from testing's TempDir cleanup, not in the recovery function or Save/Load call stack. This is consistent with a Windows temp-directory cleanup stall after subprocess/recovery activity, but the exact test has not been run alone and the responsible directory entry/handle is not identified. Do not yet change production lock recovery or weaken this crash-recovery test.
+- The latest log still shows the Table constructor exact-budget discrepancy: FromRows and FromColumns each consume 528 bytes while their tests expect 532. This is still not isolated. Other byte-budget and lifecycle failures are broader and should be triaged as separate clusters, not mass-adjusted.
+- No production code or test assertions changed this round. Assistant performed remote repository/log/source inspection and documentation updates only. No local worktree/branch status can be verified. No Go test, vet, build, gofmt, race, coverage, fuzz, or benchmark was executed by the assistant; the available container Go 1.23.2 is below the module Go 1.26 requirement. User log reports `go vet ./...` and the two focused Join tests as passing.
+- No new coverage or performance measurements. Project estimate remains 43–53% (central 48%, low confidence); broad Runtime regressions remain unresolved.
+
+**Next focused test (planned, not executed; isolate the exact current Windows timeout):**
+```bash
+git pull
+go test ./runtime -run '^TestFileJoinOrderAccuracyStaleIOLockRequiresExplicitRecovery$' -count=1 -v -timeout=45s
+```
+
+**If the isolated test passes, run the adjacent subprocess recovery cases (planned, not executed):**
+```bash
+go test ./runtime -run '^(TestFileJoinOrderAccuracyLifecycleLockCrashLeavesRecoverableEvidence|TestFileJoinOrderAccuracyStaleIOLockRequiresExplicitRecovery|TestFileJoinOrderAccuracyLifecycleLockSerializesAcrossProcesses)$' -count=1 -v -timeout=90s
+```
+
+**Queued previous Task Lease isolation (planned, not executed; not present in this log):**
+```bash
+go test ./runtime -run '^TestTaskLeaseCompletionLinearizesAgainstConcurrentAcquire$/^file$' -count=1 -v -timeout=45s
+```
+
+**Queued Table exact-budget probe (planned, not executed):**
+```bash
+go test ./runtime -run '^(TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget|TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging)$' -count=1 -v -timeout=60s
+```
+
+**Static check (planned; user log reports PASS):**
+```bash
+go vet ./...
+```
