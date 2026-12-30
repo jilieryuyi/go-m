@@ -6,8 +6,8 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   c5e76c0b0..c8939e23a  main       -> origin/main
-Updating c5e76c0b0..c8939e23a
+   e3196bacf..5f04c71ed  main       -> origin/main
+Updating e3196bacf..5f04c71ed
 Fast-forward
  docs/DEVELOPMENT_PLAN.md | 21 +++++++++++++++++++++
  1 file changed, 21 insertions(+)
@@ -37,7 +37,7 @@ Fast-forward
     table_expand_table_column_nested_eof_cleanup_test.go:313: first three-layer Next() = (ok=false, err=<nil>), want nested cleanup error
 --- FAIL: TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable (0.00s)
 FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.062s
+FAIL	github.com/jilieryuyi/go-m/runtime	0.075s
 FAIL
 
 ===== exit 1 =====
