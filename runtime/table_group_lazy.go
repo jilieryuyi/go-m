@@ -255,7 +255,7 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 			// failure as the Group's terminal read error.
 			closeErr := it.Close()
 			it.closeAttemptedFromNext = true
-			pending, stateErr := tableIteratorCleanupPendingSafely(it)
+			_, stateErr := tableIteratorCleanupPendingSafely(it)
 			// Keep the original EOF cleanup diagnostic observable even when
 			// this owner-level retry completes the child's cleanup. The retry
 			// resolves ownership, not the fact that this Next boundary observed
