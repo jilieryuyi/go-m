@@ -4190,3 +4190,22 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```
 
 **Next static check (planned, not executed after focused tests):** `go vet ./...`.
+
+
+## 2026-12-30 — New root debug.log: focused Expand EOF regressions still fail
+
+- Rechecked remote `main`; latest HEAD at inspection was `3c707f272261690fed4b9f6ca09718ce0c933e6b`. The two commits after `38f0aba66dc852deadef3fdb93fa53cb09b78e7d` (`45f44761db0df53c2dc56431ca9d4c98fe34b951`, `3c707f272261690fed4b9f6ca09718ce0c933e6b`) modify only root `debug.log`; no production or test source changed.
+- Read the newly updated root `debug.log` (blob `0499120b35fb36c5e46671b49d3179bf71b2525d`, 2,858 bytes). It records user-side Go `1.26.5 windows/amd64`, with `GOMOD=D:\\github\\go-m\\go.mod`.
+- The five-test focused command was executed in that environment and FAILED: `TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError`, `TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-list-over-expand-table`, and `TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable` failed. The two protection tests `TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals` and `TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError` passed; the reverse wrapper-order subtest `expand-table-over-expand-list` also passed.
+- Correct package-wide static check `go vet ./...` completed with exit 0. Bare `go vet` and bare `go build` from the repository root each returned `no Go files in D:\\github\\go-m` (exit 1); these are invalid root-level invocations for this module layout and are not evidence of package build failure. No successful `go build ./...` is recorded.
+- The latest log does not contain a new `go test ./...` result. The tester batch now has concrete focused-test evidence in the uploaded log; do not infer a full-suite outcome from it. User worktree cleanliness is not reported and remains unknown.
+- Rechecked `runtime/table_expand_table_column.go`: blob remains `81fdbed68049c21d1b51efa11c0502c146a23bea`; the child-Next error classification conflation and nested EOF cleanup retry/provenance issue remain unfixed. Assistant runtime still has no checkout and only Go 1.23.2, so no assistant-side Go tests/build/vet/gofmt/race/coverage/fuzz/benchmark were run. No performance or coverage claim.
+- Next action remains obtaining a usable Go 1.26+ source checkout in the assistant workspace (or uploaded source archive) to fix the production root causes, then rerun the focused command below. Keep the tester's focused failures distinct from assistant-side execution.
+
+**Next focused test (planned, not executed by the assistant):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Next static check (planned, not executed by the assistant):** `go vet ./...`.
