@@ -21103,3 +21103,28 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 go test ./runtime -run '^(TestDistinctComparer|TestDistinctSnapshot|TestValidatingIterator|TestLazyTableTypeValidation)' -count=1 -timeout=180s
 go vet ./...
 \`\`\`
+
+
+## Continuation checkpoint — 2026-12-31 (validator root-vs-descendant schema handoff)
+
+- Latest root tester upload: debug.log, blob 35819fcd562d7da3391cae3a63cce9859d1c8776 (56,320 characters; 365 lines), uploaded by commit fce7867ef2006e31ac6dd420c2d558cb557671cf. It is the only root-level debug*.log. That debug commit's parent is b11029bc0e4fca707bf06fb83efe764e734a6fcf; git pull fast-forwarded the user's checkout to b11029b, which contains documentation-only changes after source commit 923a0b4d65fa2044da11c5069c07277a9c9d70a2.
+- User-run against source 923a0b4: go test ./... -timeout=300s FAIL (exit 1), Runtime package 18.249s; go vet ./... PASS (exit 0); gofmt -w runtime/table_iterator.go runtime/table_iterator_test.go PASS (exit 0). The exact 79 unique top-level full-suite failures are unchanged from the preceding log: no failures disappeared and no new top-level failure appeared. The previously resolved TestNestedTransformExpandCleanupRecoversThreeOwnersOutOfOrder remains absent. The focused 10-test validator/Distinct ownership matrix still fails all listed checks; the broader Distinct/ValidatingIterator/LazyTableTypeValidation command also fails. These results do not validate the code change below because they predate it.
+- Root cause refinement: transferTableIteratorRetainedReservations currently applies the descendant policy to every validatingTableIterator, including the public iterator whose own schema index is still an iterator-owned retained cache after rows have been returned. At the same time, blindly moving all published descendant schema caches would incorrectly transfer cumulative validation work retained by Distinct and other parent operators. The policy therefore needs the call boundary and ownership mode, not just index position.
+- Source change prepared for this checkpoint: introduce transferTableIteratorRetainedReservationsWithRootSchema. Existing subtree callers retain the conservative default. The validating iterator's public, row-charging Next path opts in only for its own root validator; owned parent-row calls, deferred-EOF probes, and unbudgeted internal scans do not. Descendant validators retain the existing index-equals-zero handoff rule; normalized pending rows still keep their schema cache at origin; LocalGroup root caches and rejected schema transfers remain excluded. This is intended to make standalone schema tokens follow their public cursor without moving cumulative child validation work. It is a narrow policy change, not a claim that all validator/Distinct failures are fixed.
+- No test was run against this new source by the assistant. The latest user's focused failures include: TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries; TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff; TestLazyTableTypeValidationUsesCallerResourceBudget; TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry; TestValidatingIteratorNormalizesBeforeChargingPublishedRow; TestValidatingIteratorRetriesRejectedPendingRowTransfer; TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts; TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry; TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow; TestValidatingIteratorTransfersSchemaReservationAcrossContexts. No local checkout, Go test, gofmt, build, vet, race, coverage, fuzz, or benchmark was run by the assistant. User worktree state remains unknown; no CI evidence used.
+
+**Next focused command (planned, not executed against this source change):**
+
+\`\`\`powershell
+cd D:\github\go-m
+git pull
+gofmt -w runtime/table_iterator.go runtime/table_iterator_test.go
+go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestLazyTableTypeValidationUsesCallerResourceBudget)$' -count=1 -v -timeout=120s
+\`\`\`
+
+**After that matrix passes (planned, not executed):**
+
+\`\`\`powershell
+go test ./runtime -run '^(TestDistinctComparer|TestDistinctSnapshot|TestValidatingIterator|TestLazyTableTypeValidation)' -count=1 -timeout=180s
+go vet ./...
+\`\`\`

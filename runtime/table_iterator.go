@@ -189,6 +189,14 @@ func transferTableIteratorCallbackReservations(reservations []*retainedByteReser
 // Tokens are grouped by their current owner so each same-owner set is moved
 // atomically, including Join state and parent-held published child rows.
 func transferTableIteratorRetainedReservations(iterator TableRowIterator, context *EvaluationContext, additional ...*retainedByteReservation) error {
+	return transferTableIteratorRetainedReservationsWithRootSchema(iterator, context, false, additional...)
+}
+
+// transferTableIteratorRetainedReservationsWithRootSchema additionally permits
+// the public Next boundary to move its own reusable schema index after rows
+// have been published. Descendant validators keep the default cumulative-work
+// policy, and parent-owned/EOF/unbudgeted scans never opt into root transfer.
+func transferTableIteratorRetainedReservationsWithRootSchema(iterator TableRowIterator, context *EvaluationContext, allowRootSchemaTransfer bool, additional ...*retainedByteReservation) error {
 	if context == nil {
 		return nil
 	}
@@ -207,6 +215,7 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 	// handoff as its child subtree; a later independent transfer could leave
 	// the parent and child charged to different EvaluationContexts.
 	addAll(additional)
+	rootValidator, _ := iterator.(*validatingTableIterator)
 	var visit func(TableRowIterator)
 	var visitEquality func(*valueEqualityState)
 	visitEquality = func(state *valueEqualityState) {
@@ -249,10 +258,12 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			// LocalGroup's public root remains a separate long-lived cache owner.
 			// A normalized pending row already owns the schema lookup result it
 			// needs for publication, so only its retained allocation follows a
-			// cross-context publication retry. A validator that has published
-			// any row likewise keeps its reusable cache at the original owner;
-			// only a pre-publication cursor handoff moves the schema token.
-			if !isLocalGroupRoot && it.index == 0 && !it.schemaReservationTransferRejected &&
+			// cross-context publication retry. A descendant validator that has
+			// published any row keeps its reusable cache at the original owner;
+			// the public root's own cache is the explicit exception above.
+			isPublicRoot := rootValidator == it
+			moveSchema := it.index == 0 || (allowRootSchemaTransfer && isPublicRoot)
+			if !isLocalGroupRoot && moveSchema && !it.schemaReservationTransferRejected &&
 				!(it.hasPendingRow && it.pendingRowNormalized) {
 				add(it.indexReservation)
 			}
@@ -3110,7 +3121,7 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 	// child Join/validator is not entered again, so migrate this validator's
 	// schema/row tokens and the complete live child ownership chain together.
 	if err := context.HostContext().Err(); err == nil {
-		if err := transferTableIteratorRetainedReservations(it, context); err != nil {
+		if err := transferTableIteratorRetainedReservationsWithRootSchema(it, context, !owned && !deferEOF && chargeRow); err != nil {
 			if it.pendingRowNormalized && it.indexReservation != nil {
 				it.schemaReservationTransferRejected = true
 			}
