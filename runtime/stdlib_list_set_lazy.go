@@ -10,7 +10,7 @@ import (
 // consumer requests its first result. Later inputs are then indexed by
 // resumable builders; the first input remains streamed.
 func listSetFilterListsValue(lists Value, context *EvaluationContext, operation string) (Value, error) {
-	if err := validateKnownListSetInputs(lists, context, operation); err != nil {
+	if err := validateKnownListSetInputs(lists, operation); err != nil {
 		return Value{}, err
 	}
 	if lists.Kind() != KindList {
