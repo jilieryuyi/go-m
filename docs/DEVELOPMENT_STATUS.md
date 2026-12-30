@@ -4760,3 +4760,29 @@ go test ./runtime -run '^(TestNestedTransformExpandCleanupRecoversThreeOwnersOut
 go test ./runtime -run '^(TestNestedTransformExpandCleanup|TestTransformExpandGroupDistinct|TestExpandGroupDistinct)' -count=1 -v -timeout=180s
 go vet ./...
 ```
+
+
+## Continuation checkpoint — 2026-12-31 (post-cleanup retry validation; validator reservation handoff follow-up)
+
+- Latest root tester upload: debug.log, blob 2ea3184f087836547f6eebcadd3e06197bd5c7a6 (55343 characters; 360 lines), uploaded by commit 0d6e60cd7c36a1c6c40933c75b9855d059237dc2 ("debug test"). It is the only root-level debug*.log. The user's git pull advanced from ea42e7a01 to source HEAD 923a0b4d65fa2044da11c5069c07277a9c9d70a2; the current main HEAD is the later log-upload commit, not a source-code change.
+- User-run on 923a0b4: go vet ./... PASS (exit 0); gofmt -w runtime/table_iterator.go runtime/table_iterator_test.go PASS (exit 0). A bare go vet from the repository root failed with "no Go files" (exit 1), but the actual package-wide vet command passed. go test ./... -timeout=300s FAIL (exit 1); Runtime failed after 184.716s. The broad failure set remains 79 unique top-level test names; no full-suite pass, race, coverage, fuzz, or benchmark evidence.
+- Crucial regression confirmation: the prior cleanup diagnostic correction is now validated by the focused cleanup command: TestNestedTransformExpandCleanupRecoversThreeOwnersOutOfOrder, both cleanup-dedup regressions, distinct-cause/context preservation, and the five Expand EOF/nested cleanup tests all PASS. The broader cleanup-chain command also PASSes all seven selected tests, including the three-owner recovery case. This resolves the specific duplicate shared-refund diagnostic failure from the previous log.
+- Highest-value remaining focused cluster: validating-iterator reservation ownership across context handoffs. The log still fails TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries and TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff (old context retains 64 bytes but expects 128 normalization bytes); it also fails TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts and TestValidatingIteratorTransfersSchemaReservationAcrossContexts (schema reservation does not transfer), plus normalized-row/publication retry and caller-budget tests. This is not safe to fix by merely toggling the current it.index == 0 condition: preserving the index after publication helps the Distinct cumulative-charge expectation, while standalone validator tests explicitly require the same schema token to transfer after a row has been published. The next implementation must distinguish root/standalone schema-cache ownership from nested operator validation work and parent-owned row checkpoints, with focused tests for both sides. Do not weaken existing expectations or apply a blanket transfer/exclusion.
+- Other independent failures remain across M-source NestedJoin cancellation/resume; List laziness/budgets; Record/Table reservations and conversions; NestedJoin schema/lineage; Embedded Document typing; MatchingRows; lazy projection; Distinct fallback and comparer lifecycle; Expand working-set accounting; Group refunds/checkpoints; Join handoffs; and TransformColumns. The cleanup-focused pass does not imply these are fixed.
+- Assistant-side validation remains GitHub source/log/document inspection and remote Git object operations only. No local checkout, gofmt, Go test, build, vet, race, coverage, fuzz, or benchmark was run by the assistant. The vet/focused/full-suite results above are from the user's log. The user's local worktree state is unknown. No GitHub Actions/CI result is used.
+
+**Next focused command (planned, not executed against any new change):**
+
+\`\`\`powershell
+cd D:\github\go-m
+git pull
+gofmt -w runtime/table_iterator.go runtime/table_iterator_test.go
+go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestLazyTableTypeValidationUsesCallerResourceBudget)$' -count=1 -v -timeout=120s
+\`\`\`
+
+**After the focused ownership matrix passes (planned, not executed):**
+
+\`\`\`powershell
+go test ./runtime -run '^(TestDistinctComparer|TestDistinctSnapshot|TestValidatingIterator|TestLazyTableTypeValidation)' -count=1 -timeout=180s
+go vet ./...
+\`\`\`
