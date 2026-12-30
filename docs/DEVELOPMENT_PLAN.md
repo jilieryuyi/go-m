@@ -1962,3 +1962,29 @@ go test ./runtime -run '^(TestListCombineResumesInnerIteratorAfterRowBudgetFailu
 ```
 
 Save the complete output and exit code to the repository root `debug.log`. This command is planned for the next source-level List.Combine investigation; it has not been executed in this checkpoint.
+
+
+## Continuation checkpoint — 2026-12-30 (List.Combine retry test now requests EOF explicitly)
+
+- Remote state at inspection: `main` head `206c9e23df102a40882498ebe59e1b39387b5753` (uploaded diagnostic commit, parent `03b07b8836e7b89691a78288911677f4cbd88058`). The root contains one `debug*.log`: `debug.log` (2,220 bytes; blob `a83b541854b2a6fc13390f73f8ca605b83cf7737`). The upload commit changes only this log. The log's `git pull` fast-forwarded the user's checkout from `3f46de890` to `03b07b883`; the List.Combine focused command therefore exercised source at `03b07b883`.
+- User-run results in the latest log:
+  - `git checkout .`: exit 0, output `Updated 0 paths from the index`; this is not proof of a clean worktree.
+  - `git pull`: PASS, exit 0; updated to `03b07b883`.
+  - The three List.Range lifecycle tests from the previous checkpoint: PASS, exit 0.
+  - `gofmt -w runtime/stdlib_list_range_lifecycle_test.go`: exit 0.
+  - Bare `go vet`: FAIL, exit 1, `no Go files in D:\\github\\go-m`; this is an invocation error at the repository root, not a diagnostic from `go vet ./...`.
+  - Focused List.Combine command: `TestListCombineKeepsStreamingPathForUnknownSegmentLength` PASS; `TestListCombineCanceledConsumerDoesNotAffectIndependentConsumer` PASS; `TestListCombineResumesInnerIteratorAfterRowBudgetFailure` FAIL because it observed 2 inner generator calls instead of the expected 3.
+- Root cause: the test consumed exactly two values from the combined iterator but never requested a third item. Dynamic iterators discover exhaustion only when the consumer requests the next item; returning the last value does not implicitly issue an EOF probe. Thus the observed callback count of 2 is consistent with the two item requests. The test's expected count of 3 explicitly describes "two items and EOF", so the correct repair is to add an explicit third `NextWithContext` call and assert clean exhaustion, not weaken the expected count or change production code.
+- Change in `runtime/stdlib_list_combine_test.go`: after verifying values 11 and 12, explicitly request one more item, assert `ok == false` and `err == nil`, then retain the expected callback count of 3 with a message clarifying that the third call is the explicit EOF request. No production code changed.
+- Validation boundary: the latest failing focused run is user-run evidence against `03b07b883`; this checkpoint's test change has not yet been run. Assistant has no local checkout, so no assistant-executed gofmt, Go tests, vet, race, coverage, or benchmarks are claimed. The log contains no valid `go vet ./...` result, no coverage percentage, and no performance measurements.
+- Keep focused-first validation. Do not run `go test ./...` merely because this test changed.
+
+**Next test command (planned, not executed):**
+
+```bash
+git pull
+gofmt -w runtime/stdlib_list_combine_test.go
+go test ./runtime -run '^(TestListCombineResumesInnerIteratorAfterRowBudgetFailure|TestListCombineCanceledConsumerDoesNotAffectIndependentConsumer|TestListCombineKeepsStreamingPathForUnknownSegmentLength)$' -count=1 -v -timeout=60s
+```
+
+Save the complete output and exit code to root `debug.log`. The focused command must verify the explicit EOF request and the two adjacent streaming/cancellation contracts.

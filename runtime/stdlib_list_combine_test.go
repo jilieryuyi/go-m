@@ -104,8 +104,13 @@ func TestListCombineResumesInnerIteratorAfterRowBudgetFailure(t *testing.T) {
 	if err != nil || !ok || second.String() != "12" {
 		t.Fatalf("Combine second item = %v, ok:%t err:%v; want 12", second, ok, err)
 	}
+	// The callback count below includes the inner generator's EOF probe.
+	// Request it explicitly: reading the last value does not also request EOF.
+	if _, ok, err = iterator.NextWithContext(healthy); err != nil || ok {
+		t.Fatalf("Combine EOF read = ok:%t err:%v; want exhausted without error", ok, err)
+	}
 	if innerCalls != 3 {
-		t.Fatalf("inner generator calls = %d; want 3 (two items and EOF)", innerCalls)
+		t.Fatalf("inner generator calls = %d; want 3 (two items and explicit EOF)", innerCalls)
 	}
 }
 
