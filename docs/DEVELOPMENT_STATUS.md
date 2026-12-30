@@ -4019,3 +4019,19 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 **Next static check (planned, not executed):** `go vet ./...` on the exact post-fix commit.
 
 **Next work:** obtain a Go 1.26+ checkout; fix ordinary nested Next error propagation separately from typed cleanup-only EOF, then fix the outer EOF Close retry boundary while retaining descendant ownership and caller-visible retries. Do not broaden to the 93-failure full suite until the focused Expand group passes.
+
+
+## 2026-12-30 — Latest debug.log retest
+
+- Remote `main` log upload commit: `24b408f3610d4f7e7f49ce5f576d669dac17f6ce`; only root `debug.log` changed (+25/-19). Log blob `eb94caca4ec50f058e88e4f1aeb771bace46010f`, 41,991 bytes.
+- User-run `go vet ./...` PASS; `go test ./... -timeout=300s` FAIL (Runtime 184.579s). The same 93 distinct top-level Runtime failures remain; no failure was added or resolved. The focused five-test Expand EOF run repeats three failures in 0.070s (owner-chain detachment/extra Close, swallowed cleanup error in List-over-Table, swallowed cleanup error in Join/Expand); two direct EOF cleanup protections and reverse wrapper order pass.
+- No production or test source changed. Current source still contains both previously identified Expand EOF cleanup boundaries. Assistant cannot execute Go 1.26+ validation here (Go 1.23.2, no checkout, clone DNS failure); no speculative source changes. User log has no final `git status`.
+- Overall estimate remains 43–53% (central 48%, low confidence).
+
+**Next test (planned, not executed; after production fixes):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Next static check (planned, not executed):** `go vet ./...`.
