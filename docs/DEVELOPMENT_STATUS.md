@@ -4344,3 +4344,20 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```bash
 go test ./runtime -count=1 -timeout=300s
 ```
+
+
+## 2026-12-30 — Expand EOF cleanup retry boundary follow-up
+
+The latest tester root `debug.log` (blob `66df3210dca6a95c4b52b95ab9d48af9734aa27c`, 39,171 bytes) records user-run `go vet ./...` PASS and `go test ./... -timeout=300s` FAIL (Runtime 183.558s; 91 top-level failing test records). Failures span independent List, Record/Table, Embedded Document, NestedJoin, Expand, Group, Distinct/fused-pipeline, validating-iterator, and TransformColumns behavior. The log does not include a post-pull focused Expand run or a package-wide build result. It has no final `git status`; local worktree cleanliness remains unknown.
+
+The specific Expand failure showed that the typed cleanup-only child-EOF marker path could make 64 Close attempts in one parent `Next` call. The child had already made its EOF cleanup attempt, so this consumed the caller's retry boundary and detached Group -> Distinct -> leaf ownership before the caller could retry. Changed that marker path to make only one parent-owned Close attempt, preserving pending ownership and returning the cleanup diagnostic when the child remains pending. The distinct clean nested-EOF and outer finishCleanup drain paths were not changed.
+
+Remote source commit: `6f5c75b1bab4b9ca129aaaddc9248bb1516de697` (`fix(runtime): preserve nested EOF cleanup retry boundary`); source blob `b2990a041325ca10ce70b96aca54288987d61e43`. This was committed through the GitHub API, not a local checkout. Assistant could not resolve github.com and ran no Go tests/build/vet/gofmt/race/coverage/fuzz/benchmark. The uploaded tester results predate this source fix; validation is pending. No performance or coverage claim.
+
+**Next focused test (planned, not executed):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError|TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF|TestExpandWrappersRetainChildrenWhenCleanupProbePanics|TestExpandListGroupDistinctRetainsOwnershipAcrossRepeatedLeafFailures)$' -count=1 -v -timeout=120s
+```
+
+**Next static check (planned, not executed):** `go vet ./...`. If the focused group passes, next broaden to `go test ./runtime -count=1 -timeout=300s` to obtain a fresh Runtime failure set.
