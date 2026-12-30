@@ -3032,3 +3032,21 @@ Updated only `TestNestedTransformManyTransformResumesPendingInputAfterBudgetFail
 git pull
 go test ./runtime -run '^(TestTransformManyResumesInnerItemAfterResultBudgetFailure|TestTransformManyResumesOuterItemAfterCollectionBudgetFailure|TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure|TestNestedTransformManyResumesAcrossBothAdapters)$' -count=1 -v -timeout=90s
 ```
+
+
+## 2026-12-30 — Latest debug.log: TransformMany passes; Table accounting follow-up
+
+- Root log: only `debug.log` (49,184 bytes / 442 lines; blob `6d50488271996831d740d701d7ac9a9c22d342bd`).
+- User validation: `go vet ./...` PASS; `go test ./... -timeout=300s` FAIL (Runtime 174.070s; 122 top-level and 54 nested failure records across multiple subsystems). Bare `go vet` is not a valid module-wide check because the repository root has no Go files.
+- Focused TransformMany tests: 4/4 PASS (0.077s).
+- Focused Table group: four failures and one pass. Exact-capacity and schema-staging cases remain 528 vs 532 for both constructors. The nested-value cases report 392 vs 136 for both constructors. The owned-copy constructor accepts 263 bytes unexpectedly; normalized-row adoption passes.
+- Updated only `runtime/stdlib_table_rows_columns_test.go` to count the two-column lookup and detached schema reservations (256 bytes) in the nested-value accounting assertion. The nested immutable Value graph remains borrowed, not deep-cloned or double-charged. Test-only change; pending validation. Commit: `0f7fc076a7662139094395cd31800b2c60dc94d9`.
+- Unresolved: exact 4-byte retained discrepancy (528/532), 263-byte peak-budget behavior, broad Runtime failures, and Join exact-histogram oracle saturation. No production change, no assistant-local Go execution, and no new coverage/performance data. No local worktree status can be claimed; Go 1.23.2 available in the container is below go.mod's Go 1.26 requirement. Project estimate remains 43–53% (central 48%, low confidence).
+
+**Next planned test (not executed):**
+```bash
+git pull
+go test ./runtime -run '^(TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget|TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging|TestTableConstructorsDoNotDoubleChargeNestedValues|TestNewTableWithContextBudgetsOwnedCopies|TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots)$' -count=1 -v -timeout=90s
+```
+
+`go vet ./...` passed in the latest user log; no immediate rerun is planned for this test-only change.
