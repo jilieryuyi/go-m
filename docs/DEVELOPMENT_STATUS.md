@@ -4209,3 +4209,22 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```
 
 **Next static check (planned, not executed by the assistant):** `go vet ./...`.
+
+
+## 2026-12-30 — Repeated tester run confirms the same Expand EOF failures
+
+- Latest observed remote `main` before this documentation update was `fc44aaaaf6b9cd53bed652be9ab0ffd524300982`. Its only changed file is root `debug.log`; no production or test source changed in that commit.
+- Read the newly updated root `debug.log` (blob `408512db66ef960f9d5cd5bfd04bebafc4a20ef4`, 3,113 bytes). It records Go `1.26.5 windows/amd64`, module `D:\\github\\go-m\\go.mod`, and another execution of the five-test focused Expand EOF command.
+- The focused command again FAILED with the same three failures: `TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError`, `TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-list-over-expand-table`, and `TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable`. The two cleanup-protection tests passed, as did reverse wrapper-order subtest `expand-table-over-expand-list`. Runtime package duration in this run was 3.805s.
+- `go vet ./...` passed (exit 0). Bare root `go vet` and `go build` still fail with `no Go files in D:\\github\\go-m` (exit 1); these commands do not test packages. No `go test ./...` or `go build ./...` result appears in this log.
+- The recursive Git tree is complete (`truncated=false`) and contains only the root `debug.log` matching debug log paths. User worktree cleanliness is not reported. Do not infer it.
+- `runtime/table_expand_table_column.go` remains unchanged at blob `81fdbed68049c21d1b51efa11c0502c146a23bea`; both known production root causes remain. No Go 1.26+ checkout exists in the assistant runtime (Go 1.23.2, `GOMOD=/dev/null`), so no assistant-side tests/build/vet/gofmt/race/coverage/fuzz/benchmark were executed and no production source was changed. No performance or coverage claim.
+- Continue by obtaining a usable Go 1.26+ source checkout or uploaded project archive, then fix the root cause and rerun the focused regression group. This repeated tester evidence is not a new source fix.
+
+**Next focused test (planned, not executed by the assistant):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Next static check (planned, not executed by the assistant):** `go vet ./...`.
