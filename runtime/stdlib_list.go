@@ -6,7 +6,6 @@ import (
 	"unsafe"
 )
 
-
 // reserveListOutputBytes accounts for a newly allocated Value backing slice.
 // The estimate is intentionally conservative and checked before allocation.
 func reserveListOutputBytes(context *EvaluationContext, count int64, function string) error {
@@ -16,13 +15,17 @@ func reserveListOutputBytes(context *EvaluationContext, count int64, function st
 // reserveListOutputBytesScaled reserves a conservative number of Value slots
 // without allowing caller-side multipliers or byte conversion to overflow.
 func reserveListOutputBytesScaled(context *EvaluationContext, count, scale int64, function string) error {
-	if count <= 0 || scale <= 0 { return nil }
+	if count <= 0 || scale <= 0 {
+		return nil
+	}
 	const valueSize int64 = 24
 	maxInt64 := int64(^uint64(0) >> 1)
 	if count > maxInt64/scale || count*scale > maxInt64/valueSize {
 		return fmt.Errorf("%s output size overflow", function)
 	}
-	if context == nil { context = NewEvaluationContext() }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	if err := context.consumeBytes(count * scale * valueSize); err != nil {
 		return fmt.Errorf("%s output allocation: %w", function, err)
 	}
@@ -37,7 +40,9 @@ func checkedListOutputCount(base, count, scale int64, function string) (int64, e
 		return 0, fmt.Errorf("%s output size overflow", function)
 	}
 	extra := count * scale
-	if base > maxInt64-extra { return 0, fmt.Errorf("%s output size overflow", function) }
+	if base > maxInt64-extra {
+		return 0, fmt.Errorf("%s output size overflow", function)
+	}
 	return base + extra, nil
 }
 
@@ -70,15 +75,23 @@ func standardListFunctions() []*NativeFunction {
 		stdlibFunctionWithOptional("List.PositionOf", []string{"list", "value", "occurrence", "equationCriteria"}, []int{2, 3}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			occurrence := NullValue()
 			criteria := NullValue()
-			if len(a) > 2 { occurrence = a[2] }
-			if len(a) > 3 { criteria = a[3] }
+			if len(a) > 2 {
+				occurrence = a[2]
+			}
+			if len(a) > 3 {
+				criteria = a[3]
+			}
 			return listPositionOfValue(a[0], a[1], occurrence, criteria, ctx)
 		}),
 		stdlibFunctionWithOptional("List.PositionOfAny", []string{"list", "values", "occurrence", "equationCriteria"}, []int{2, 3}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			occurrence := NullValue()
 			criteria := NullValue()
-			if len(a) > 2 { occurrence = a[2] }
-			if len(a) > 3 { criteria = a[3] }
+			if len(a) > 2 {
+				occurrence = a[2]
+			}
+			if len(a) > 3 {
+				criteria = a[3]
+			}
 			return listPositionOfAnyValue(a[0], a[1], occurrence, criteria, ctx)
 		}),
 		stdlibFunction("List.Distinct", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
@@ -86,7 +99,9 @@ func standardListFunctions() []*NativeFunction {
 		}),
 		stdlibFunctionWithOptional("List.Sort", []string{"list", "comparisonCriteria"}, []int{1}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			criteria := NullValue()
-			if len(a) > 1 { criteria = a[1] }
+			if len(a) > 1 {
+				criteria = a[1]
+			}
 			return listSortValue(a[0], criteria, ctx)
 		}),
 		stdlibFunction("List.RemoveNulls", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
@@ -107,19 +122,37 @@ func standardListFunctions() []*NativeFunction {
 		}),
 
 		stdlibFunction("List.InsertRange", []string{"list", "index", "values"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("List.InsertRange list: %w", ErrTypeMismatch) }
-			if a[2].Kind() != KindList { return Value{}, fmt.Errorf("List.InsertRange values: %w", ErrTypeMismatch) }
+			if a[0].Kind() != KindList {
+				return Value{}, fmt.Errorf("List.InsertRange list: %w", ErrTypeMismatch)
+			}
+			if a[2].Kind() != KindList {
+				return Value{}, fmt.Errorf("List.InsertRange values: %w", ErrTypeMismatch)
+			}
 			index, err := listCountArgument(a[1], "List.InsertRange index")
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			items, err := listItemsForOwnedOutput(a[0], ctx)
-			if err != nil { return Value{}, err }
-			if index > int64(len(items)) { return Value{}, fmt.Errorf("List.InsertRange: index %d exceeds list length %d", index, len(items)) }
+			if err != nil {
+				return Value{}, err
+			}
+			if index > int64(len(items)) {
+				return Value{}, fmt.Errorf("List.InsertRange: index %d exceeds list length %d", index, len(items))
+			}
 			values, err := listItemsForOwnedOutput(a[2], ctx)
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			outputCount, err := checkedListOutputCount(int64(len(items)), int64(len(values)), 1, "List.InsertRange")
-			if err != nil { return Value{}, err }
-			if outputCount > int64(int(^uint(0)>>1)) { return Value{}, fmt.Errorf("List.InsertRange output size exceeds platform limit") }
-			if err := reserveListOutputBytesScaled(ctx, outputCount, 1, "List.InsertRange"); err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
+			if outputCount > int64(int(^uint(0)>>1)) {
+				return Value{}, fmt.Errorf("List.InsertRange output size exceeds platform limit")
+			}
+			if err := reserveListOutputBytesScaled(ctx, outputCount, 1, "List.InsertRange"); err != nil {
+				return Value{}, err
+			}
 			out := make([]Value, 0, int(outputCount))
 			out = append(out, items[:int(index)]...)
 			out = append(out, values...)
@@ -127,37 +160,69 @@ func standardListFunctions() []*NativeFunction {
 			return listValueOwned(out), nil
 		}),
 		stdlibFunction("List.RemoveRange", []string{"list", "index", "count"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("List.RemoveRange list: %w", ErrTypeMismatch) }
+			if a[0].Kind() != KindList {
+				return Value{}, fmt.Errorf("List.RemoveRange list: %w", ErrTypeMismatch)
+			}
 			index, err := listCountArgument(a[1], "List.RemoveRange index")
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			count, err := listCountArgument(a[2], "List.RemoveRange count")
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			items, err := listItemsForOwnedOutput(a[0], ctx)
-			if err != nil { return Value{}, err }
-			if index > int64(len(items)) || count > int64(len(items))-index { return Value{}, fmt.Errorf("List.RemoveRange: range [%d, %d) exceeds list length %d", index, index+count, len(items)) }
+			if err != nil {
+				return Value{}, err
+			}
+			if index > int64(len(items)) || count > int64(len(items))-index {
+				return Value{}, fmt.Errorf("List.RemoveRange: range [%d, %d) exceeds list length %d", index, index+count, len(items))
+			}
 			outputCount := int64(len(items)) - count
-			if err := reserveListOutputBytesScaled(ctx, outputCount, 1, "List.RemoveRange"); err != nil { return Value{}, err }
+			if err := reserveListOutputBytesScaled(ctx, outputCount, 1, "List.RemoveRange"); err != nil {
+				return Value{}, err
+			}
 			out := make([]Value, 0, len(items)-int(count))
 			out = append(out, items[:int(index)]...)
 			out = append(out, items[int(index+count):]...)
 			return listValueOwned(out), nil
 		}),
 		stdlibFunction("List.ReplaceRange", []string{"list", "index", "count", "replacement"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("List.ReplaceRange list: %w", ErrTypeMismatch) }
-			if a[3].Kind() != KindList { return Value{}, fmt.Errorf("List.ReplaceRange replacement: %w", ErrTypeMismatch) }
+			if a[0].Kind() != KindList {
+				return Value{}, fmt.Errorf("List.ReplaceRange list: %w", ErrTypeMismatch)
+			}
+			if a[3].Kind() != KindList {
+				return Value{}, fmt.Errorf("List.ReplaceRange replacement: %w", ErrTypeMismatch)
+			}
 			index, err := listCountArgument(a[1], "List.ReplaceRange index")
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			count, err := listCountArgument(a[2], "List.ReplaceRange count")
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			items, err := listItemsForOwnedOutput(a[0], ctx)
-			if err != nil { return Value{}, err }
-			if index > int64(len(items)) || count > int64(len(items))-index { return Value{}, fmt.Errorf("List.ReplaceRange: range [%d, %d) exceeds list length %d", index, index+count, len(items)) }
+			if err != nil {
+				return Value{}, err
+			}
+			if index > int64(len(items)) || count > int64(len(items))-index {
+				return Value{}, fmt.Errorf("List.ReplaceRange: range [%d, %d) exceeds list length %d", index, index+count, len(items))
+			}
 			replacement, err := listItemsForOwnedOutput(a[3], ctx)
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			outputCount, err := checkedListOutputCount(int64(len(items))-count, int64(len(replacement)), 1, "List.ReplaceRange")
-			if err != nil { return Value{}, err }
-			if outputCount > int64(int(^uint(0)>>1)) { return Value{}, fmt.Errorf("List.ReplaceRange output size exceeds platform limit") }
-			if err := reserveListOutputBytesScaled(ctx, outputCount, 1, "List.ReplaceRange"); err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
+			if outputCount > int64(int(^uint(0)>>1)) {
+				return Value{}, fmt.Errorf("List.ReplaceRange output size exceeds platform limit")
+			}
+			if err := reserveListOutputBytesScaled(ctx, outputCount, 1, "List.ReplaceRange"); err != nil {
+				return Value{}, err
+			}
 			out := make([]Value, 0, int(outputCount))
 			out = append(out, items[:int(index)]...)
 			out = append(out, replacement...)
@@ -175,30 +240,48 @@ func standardListFunctions() []*NativeFunction {
 			return listSetOperation(a[0], ctx, "difference")
 		}),
 		stdlibFunction("List.Split", []string{"list", "pageSize"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("List.Split list: %w", ErrTypeMismatch) }
+			if a[0].Kind() != KindList {
+				return Value{}, fmt.Errorf("List.Split list: %w", ErrTypeMismatch)
+			}
 			pageSize, err := listCountArgument(a[1], "List.Split pageSize")
-			if err != nil { return Value{}, err }
-			if pageSize == 0 { return Value{}, fmt.Errorf("List.Split pageSize must be greater than zero") }
+			if err != nil {
+				return Value{}, err
+			}
+			if pageSize == 0 {
+				return Value{}, fmt.Errorf("List.Split pageSize must be greater than zero")
+			}
 			items, err := listItemsForOwnedOutput(a[0], ctx)
-			if err != nil { return Value{}, err }
-			if len(items) == 0 { return ListValue(), nil }
-			if pageSize > int64(len(items)) { pageSize = int64(len(items)) }
+			if err != nil {
+				return Value{}, err
+			}
+			if len(items) == 0 {
+				return ListValue(), nil
+			}
+			if pageSize > int64(len(items)) {
+				pageSize = int64(len(items))
+			}
 			size := int(pageSize)
 			pageCount := 1 + (len(items)-1)/size
 			// Split owns each page buffer and the outer page buffer. Transfer those
 			// buffers directly instead of routing them through defensive-copy constructors.
 			reservationCount, err := checkedListOutputCount(int64(len(items)), int64(pageCount), 1, "List.Split")
-			if err != nil { return Value{}, err }
+			if err != nil {
+				return Value{}, err
+			}
 			const splitValueSize int64 = int64(unsafe.Sizeof(Value{}))
 			maxInt64 := int64(^uint64(0) >> 1)
-			if reservationCount > maxInt64/splitValueSize { return Value{}, fmt.Errorf("List.Split output size overflow") }
+			if reservationCount > maxInt64/splitValueSize {
+				return Value{}, fmt.Errorf("List.Split output size overflow")
+			}
 			if err := ctx.consumeBytes(reservationCount * splitValueSize); err != nil {
 				return Value{}, fmt.Errorf("List.Split output allocation: %w", err)
 			}
 			pages := make([]Value, 0, pageCount)
 			for start := 0; start < len(items); {
 				end := len(items)
-				if size < len(items)-start { end = start + size }
+				if size < len(items)-start {
+					end = start + size
+				}
 				page := make([]Value, end-start)
 				copy(page, items[start:end])
 				pages = append(pages, listValueOwned(page))
@@ -350,13 +433,21 @@ func listSetOperationEager(listsValue Value, context *EvaluationContext, operati
 func listItemsForOwnedOutput(list Value, context *EvaluationContext) ([]Value, error) {
 	if list.listGenerator == nil {
 		length, ok := list.ListLength()
-		if !ok { return nil, ErrTypeMismatch }
-		if length == 0 { return nil, nil }
-		if length > int64(int(^uint(0)>>1)) { return nil, ErrListTooLarge }
+		if !ok {
+			return nil, ErrTypeMismatch
+		}
+		if length == 0 {
+			return nil, nil
+		}
+		if length > int64(int(^uint(0)>>1)) {
+			return nil, ErrListTooLarge
+		}
 		items := make([]Value, 0, int(length))
 		for index := int64(0); index < length; index++ {
 			item, err := list.listItemWithContextMode(context, index, true)
-			if err != nil { return nil, err }
+			if err != nil {
+				return nil, err
+			}
 			items = append(items, item)
 		}
 		return items, nil
@@ -370,7 +461,9 @@ func listCountArgument(value Value, name string) (int64, error) {
 		return 0, fmt.Errorf("%w: %s requires an integer", ErrTypeMismatch, name)
 	}
 	count := number.Num().Int64()
-	if count < 0 { return 0, fmt.Errorf("%w: %s requires a non-negative integer", ErrTypeMismatch, name) }
+	if count < 0 {
+		return 0, fmt.Errorf("%w: %s requires a non-negative integer", ErrTypeMismatch, name)
+	}
 	return count, nil
 }
 
@@ -402,7 +495,6 @@ func listFindFirst(list, target Value, context *EvaluationContext, functionName 
 		index++
 	}
 }
-
 
 // listNumericAggregate folds a list incrementally so finite generated lists do
 // not need to be materialized before aggregation. Null values are ignored.

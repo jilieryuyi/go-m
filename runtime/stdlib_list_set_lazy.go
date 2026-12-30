@@ -68,9 +68,15 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 
 	generator := &listGeneratorData{}
 	generator.next = func(callContext *EvaluationContext, outputIndex int64) (Value, bool, error) {
-		if terminalErr != nil { return Value{}, false, terminalErr }
-		if completed { return Value{}, false, nil }
-		if callContext == nil { callContext = NewEvaluationContext() }
+		if terminalErr != nil {
+			return Value{}, false, terminalErr
+		}
+		if completed {
+			return Value{}, false, nil
+		}
+		if callContext == nil {
+			callContext = NewEvaluationContext()
+		}
 		// The delegate cursor may have advanced successfully before the outer
 		// generator observes cancellation at its publication boundary. Retain
 		// that completed item by output index so a retry cannot skip it.
@@ -92,12 +98,17 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 					candidate, ok, nextErr := outer.NextWithContext(callContext)
 					if nextErr != nil {
 						wrapped := fmt.Errorf("List.%s input %d: %w", operation, outerIndex, nextErr)
-						if isTransientEvaluationError(nextErr) { return Value{}, false, wrapped }
+						if isTransientEvaluationError(nextErr) {
+							return Value{}, false, wrapped
+						}
 						terminalErr = errors.Join(finishListStreamIterator(&outer, wrapped, "List."+operation), releaseState())
 						return Value{}, false, terminalErr
 					}
 					if !ok {
-						if closeErr := finishListStreamIterator(&outer, nil, "List."+operation); closeErr != nil { terminalErr = errors.Join(closeErr, releaseState()); return Value{}, false, terminalErr }
+						if closeErr := finishListStreamIterator(&outer, nil, "List."+operation); closeErr != nil {
+							terminalErr = errors.Join(closeErr, releaseState())
+							return Value{}, false, terminalErr
+						}
 						break
 					}
 					pendingOuter = candidate
@@ -157,7 +168,9 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 		for membershipIndex < len(builders) {
 			done, buildErr := builders[membershipIndex].advance(callContext, operation, membershipIndex+1)
 			if buildErr != nil {
-				if isTransientEvaluationError(buildErr) { return Value{}, false, buildErr }
+				if isTransientEvaluationError(buildErr) {
+					return Value{}, false, buildErr
+				}
 				terminalErr = errors.Join(buildErr, releaseState())
 				return Value{}, false, terminalErr
 			}
@@ -191,12 +204,17 @@ func listSetFilterListsValue(lists Value, context *EvaluationContext, operation 
 		}
 		item, ok, nextErr := delegate.NextWithContextCommitCallbackResultWithoutCacheCharge(callContext)
 		if nextErr != nil {
-			if isTransientEvaluationError(nextErr) { return Value{}, false, nextErr }
+			if isTransientEvaluationError(nextErr) {
+				return Value{}, false, nextErr
+			}
 			terminalErr = errors.Join(finishListStreamIterator(&delegate, nextErr, "List."+operation+" delegate"), releaseState())
 			return Value{}, false, terminalErr
 		}
 		if !ok {
-			if closeErr := releaseState(); closeErr != nil { terminalErr = closeErr; return Value{}, false, terminalErr }
+			if closeErr := releaseState(); closeErr != nil {
+				terminalErr = closeErr
+				return Value{}, false, terminalErr
+			}
 			completed = true
 			return Value{}, false, nil
 		}
@@ -212,8 +230,6 @@ func closeListSetBuildersWithError(builders []listSetMembershipBuilder, operatio
 	return errors.Join(terminalErr, closeListSetBuilders(builders, operation))
 }
 
-
-
 func newListSetMembershipBuilders(lists []Value, context *EvaluationContext, operation string) ([]listSetMembershipBuilder, error) {
 	builders := make([]listSetMembershipBuilder, len(lists))
 	for index, list := range lists {
@@ -226,7 +242,6 @@ func newListSetMembershipBuilders(lists []Value, context *EvaluationContext, ope
 	}
 	return builders, nil
 }
-
 
 // appendListSetOuterInput grows the retained outer-input slice explicitly so
 // its exact backing-array growth can be reserved before allocation. The caller
@@ -258,7 +273,6 @@ func appendListSetOuterInput(values *[]Value, value Value, context *EvaluationCo
 	*values = append(current, value)
 	return nil
 }
-
 
 // takeListSetMembershipIndex transfers a completed membership index out of
 // its builder. The builder no longer needs the map after EOF; clearing the
