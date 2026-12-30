@@ -1143,3 +1143,28 @@ go test ./runtime -run '^TestFileJoinAdaptiveDecisionRepositoryDeterministicRand
 ```bash
 go vet ./...
 ```
+
+
+## 2026-12-30 — Recheck: frontier oracle isolation still pending
+
+- Rechecked remote `main` and the complete current root `debug.log`. The repository still has only this one root-level `debug*.log`, blob `cd429ce3f03a5aad0ef33c1f6d80ce13e7167590` (56,691 bytes, 472 lines); it is unchanged from the prior diagnostic upload. No new user test run has been recorded.
+- The log's full-suite timeout remains 300.581s in `TestJoinOrderFrontierRegretAcrossStatisticsConfidence/star`. Its stack is runnable in CPU-heavy `joinOrderDPStateDominatesSorted` comparisons called from `pruneJoinOrderDominatedStatesFlatPartitioned` during `exhaustiveJoinOracle`. The test source confirms the star subtest runs the partial-statistics oracle before the exact-histogram oracle, but emits its scenario log only after both complete; the existing stack therefore does not identify which scenario dominates.
+- The focused randomized frontier reference test passes in the user log (0.37s), and the four-seed capacity/regret test passes (7.29s). These do not isolate the statistics-confidence oracle. User-run `go vet ./...` passes. The full-suite run still fails; the 109 top-level Runtime failure records are test names, not 109 established independent causes.
+- The planned isolated star command is absent from the log and remains **not executed**. The earlier adaptive-decision repository isolation is also absent and remains unresolved. The 528-vs-532-byte Table constructor budget discrepancy remains unisolated.
+- No source or test code changed. This is a remote log/source recheck and documentation-only iteration. No local checkout, branch/worktree, or local Go command could be verified; no assistant-executed tests, vet, build, gofmt, race, coverage, fuzz, or benchmarks. Module requires Go 1.26; available container Go is 1.23.2. No new coverage or performance measurement.
+
+**Next focused test (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^TestJoinOrderFrontierRegretAcrossStatisticsConfidence$/^star$' -count=1 -v -timeout=120s
+```
+
+If it completes, use its scenario logs and elapsed time to decide whether to isolate the partial or exact oracle further. Do not lower oracle budget, relax assertions, or change production pruning without measured evidence. Keep the prior adaptive-decision repository test queued separately:
+```bash
+go test ./runtime -run '^TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine$' -count=1 -v -timeout=90s
+```
+
+**Static check (planned; user log currently reports PASS):**
+```bash
+go vet ./...
+```
