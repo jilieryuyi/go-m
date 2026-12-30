@@ -21655,3 +21655,15 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 - Keep implementation gated on a complete checkout and executable focused regression tests. Continue the narrow ownership investigation for Distinct origin-context normalization accounting, Validator normalized-row reservation lifecycle, and Join parent-owned descendant schema/index transfer. Preserve ordinary public descendant, public-root, and LocalGroup behavior; do not conflate unrelated Runtime failure clusters.
 - Next focused command is recorded in `docs/DEVELOPMENT_STATUS.md` and is planned, not executed. Always state the next copyable Go test command and distinguish planned from executed.
 
+
+
+## Continuation checkpoint — latest user test log 11c51e4745f0d9e00f4822f89e4ef0333cc8c712
+
+- Latest root `debug.log` is 684 lines; complete recursive tree contains 5,311 entries and is not truncated. The only root `debug*.log` is `debug.log`.
+- Test source revision: user `git pull` fast-forwarded to `60920024d` before testing. Latest `main` is now `11c51e474`, a log-only upload.
+- User evidence: `go vet ./...` passed; full `go test ./... -timeout=300s` failed with 79 Runtime tests (169.941s); `go test ./runtime -timeout=60s` timed out at 60.078s while running Join optimizer deterministic test; the 12-test Distinct/Validator/Join gate failed all 12. Bare `go vet` and `go build` fail because they were run at module root where there are no Go files; no `go build ./...` evidence exists.
+- Distinct/Validator/Join retained-reservation defects remain reproducible. Preserve the origin-context normalization accounting and parent-owned-row provenance distinctions. Do not perform speculative source writes through GitHub Contents API without a complete checkout and executable Go validation.
+- The latest failure-name set remains exactly the same 79 unique names as the prior log. The 164 failure records are three test blocks (79 + 73 before Runtime timeout + 12 focused), not 164 independent failures.
+- No final user `git status`; worktree state unknown. Assistant did not run Go tools or modify production/test source.
+- Next user test command: run the exact 12-test focused gate first; after it passes, run `go test ./runtime -count=1 -timeout=300s`. Commands are planned, not executed by assistant. Always include the next copyable Go test command after any code change.
+
