@@ -2449,3 +2449,26 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```
 
 Static check (planned, not executed): `go vet ./runtime`.
+
+
+## Continuation checkpoint — 2026-12-30 (full-suite debug.log triage)
+
+- Rechecked remote `main` and root contents. Current remote HEAD is `7ca8435decd5440276f3ea477897271899cc3936` (`debug test`), whose only changed file is the root `debug.log`; its parent is `78206217505094efc4a9c693655420695186fc35`. The only root-level `debug*.log` is `debug.log` (39,672 bytes, blob `44a211be5174de861b6ce68b9af0f138bce8c3f9`).
+- Read the complete log. The user's pull fast-forwarded local `main` from `f04c2f681f5b5cad3597db68c1026c36d14770a8` to `78206217505094efc4a9c693655420695186fc35`. The logged `git checkout .` output (`Updated 0 paths from the index`) does not establish final local HEAD or worktree cleanliness.
+- User-run `go vet ./...`: PASS, exit 0. User-run `go test ./... -timeout=300s`: FAIL, exit 1; Runtime took 203.879s and the log contains 93 failing test records. Failures span lazy-list cancellation and byte budgets, Record/Table conversions, validating iterator ownership and reservation handoff, Distinct/Group/Join pipelines, Expand cleanup chains, and nested Join metadata. Treat these as a regression cluster, not 93 proven independent production defects. No race, coverage, benchmark, or gofmt result appears in this log.
+- The strengthened `TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError` now reports `leafCalls=3`, all nested owners detached, and no pending cleanup after `Next`; its contract expects exactly two failed Close attempts during `Next`, retained Group → Distinct → leaf ownership, then the third successful attempt only on explicit `Close`. This is direct evidence that the outer Expand EOF path advances cleanup farther than the test contract permits.
+- Source inspection identifies `expandTableColumnIterator.finishCleanup` as the first narrow candidate: after an outer child's Next returns a retryable cleanup error, it calls `it.Close()` and may loop up to 64 times while cleanup is pending. This may consume the caller's explicit Close retry. The exact fix is **not yet confirmed**; preserve the test assertions and inspect the distinction between typed cleanup-only handoffs and concrete retryable Close failures before changing behavior. Related failures `TestExpandWrappersKeepNestedNextCleanupFailureRetryable` and `TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable` also fail at their expected retained-cleanup boundary.
+- This environment has no local checkout (`/workspace/go-m` does not exist); therefore local path, branch, worktree, HEAD/origin comparison, and local Go execution cannot be verified here. All test outcomes above are from the user's uploaded log; the assistant performed remote GitHub source/log inspection only. No production code changed, and no Go tests, vet, formatting, race, coverage, or benchmarks were executed by the assistant.
+- Next step: reproduce the single outer EOF ownership failure on the user's local checkout, then make the narrowest production change only after confirming the cleanup-boundary semantics. Do not attempt broad fixes for the other 92 failing records without isolating their shared causes.
+
+**Next focused test command (planned, not executed):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable)$' -count=1 -v -timeout=120s
+```
+
+**Static check (planned, not executed):**
+
+```bash
+go vet ./...
+```
