@@ -6,13 +6,14 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   19f46c717..c7c8758d4  main       -> origin/main
-Updating 19f46c717..c7c8758d4
+   79fd005c3..120787526  main       -> origin/main
+Updating 79fd005c3..120787526
 Fast-forward
- docs/DEVELOPMENT_PLAN.md                   | 27 ++++++++++++++++++++++++++-
- docs/DEVELOPMENT_STATUS.md                 | 22 ++++++++++++++++++++++
- runtime/table_expand_record_column_test.go | 10 ++++++++++
- 3 files changed, 58 insertions(+), 1 deletion(-)
+ docs/DEVELOPMENT_PLAN.md                           | 31 +++++++++++++++++++---
+ docs/DEVELOPMENT_STATUS.md                         | 31 +++++++++++++++++++---
+ ...le_expand_record_column_cancel_boundary_test.go | 23 ++++++++++++++++
+ runtime/table_expand_record_column_test.go         | 28 +++++++++++++------
+ 4 files changed, 99 insertions(+), 14 deletions(-)
 
 ===== exit 0 =====
 
@@ -20,33 +21,46 @@ Fast-forward
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/table_expand_record_column_test.go =====
+===== C:\Program Files\Git\bin\bash.exe -c go test -timeout=60s =====
+# .
+no Go files in D:\github\go-m
+FAIL	. [setup failed]
+
+===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/table_expand_record_column_test.go runtime/table_expand_record_column_cancel_boundary_test.go =====
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure|TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure)$' -count=1 -v -timeout=90s =====
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure|TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure|TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion)$' -count=1 -v -timeout=120s =====
 === RUN   TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure
 --- PASS: TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure (0.00s)
+=== RUN   TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion
+    table_expand_record_column_test.go:498: nested field thunk reran during retry = 2, want 1
+--- FAIL: TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion (0.00s)
 === RUN   TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure
-    table_expand_record_column_test.go:567: bytes after recovered row=128, want 0
---- FAIL: TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure (0.00s)
+--- PASS: TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure (0.00s)
 FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	4.006s
+FAIL	github.com/jilieryuyi/go-m/runtime	3.647s
 FAIL
 
 ===== exit 1 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestExpandRecordColumn|TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure|TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure|TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion)$' -count=1 -v -timeout=120s =====
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestExpandRecordColumn|TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure|TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure|TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion|TestExpandRecordColumnRetainsSourceRowWhenReadCancelsConsumer|TestExpandRecordColumnStopsFieldEvaluationWhenConsumerCancels)$' -count=1 -v -timeout=180s =====
+=== RUN   TestExpandRecordColumnRetainsSourceRowWhenReadCancelsConsumer
+--- PASS: TestExpandRecordColumnRetainsSourceRowWhenReadCancelsConsumer (0.00s)
+=== RUN   TestExpandRecordColumnStopsFieldEvaluationWhenConsumerCancels
+    table_expand_record_column_cancel_boundary_test.go:181: field calls after resume first=2 second=1; want 1/1
+--- FAIL: TestExpandRecordColumnStopsFieldEvaluationWhenConsumerCancels (0.00s)
 === RUN   TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure
 --- PASS: TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure (0.00s)
 === RUN   TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion
-    table_expand_record_column_test.go:476: source index after cancellation = 0, want 1 retained row
+    table_expand_record_column_test.go:498: nested field thunk reran during retry = 2, want 1
 --- FAIL: TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion (0.00s)
 === RUN   TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure
-    table_expand_record_column_test.go:567: bytes after recovered row=128, want 0
---- FAIL: TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure (0.00s)
+--- PASS: TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure (0.00s)
 FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.070s
+FAIL	github.com/jilieryuyi/go-m/runtime	0.079s
 FAIL
 
 ===== exit 1 =====

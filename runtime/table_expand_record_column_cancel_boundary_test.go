@@ -30,10 +30,10 @@ func (it *expandRecordCountingRowIterator) Close() error {
 func (it *expandRecordCountingRowIterator) tableIteratorCleanupPending() bool { return false }
 
 type expandRecordCancelOnYieldIterator struct {
-	row Value
-	cancel context.CancelFunc
-	calls int
-	closed int
+	row       Value
+	cancel    context.CancelFunc
+	calls     int
+	closed    int
 	delivered bool
 }
 
