@@ -3975,3 +3975,15 @@ Static check (planned, not executed): `go vet ./runtime`.
 **Next test (planned, not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
 
 **Static check (planned, not executed):** `go vet ./runtime`.
+
+
+## 2026-12-30 — Latest root debug.log retest
+
+- Latest root log blob `d6caccd2a821fd0ae01777687952c0aa5d1693f6` (2,674 bytes), uploaded by `f3f0c1de2c675fd989ec149ff8db03adbdfc07cc`; that commit changes only `debug.log`. It pulled docs-only `bbf8ed9e77288b56bb1e2d9813fe0b0b919e909c`; Go source remained unchanged. No final user `git status` was captured.
+- User test result: `go vet ./runtime` PASS; focused five-test Expand EOF run FAILS (0.072s), same three failures (extra Close/owner detachment; list-over-table swallowed cleanup error; three-layer Join/Expand swallowed cleanup error). Two other tests and reverse wrapper order pass. No full suite or benchmark.
+- Assistant did not execute Go commands or modify production/test code. No checkout is available in the runtime paths; Go 1.23.2 is installed but GitHub DNS lookup fails. Implementation remains blocked until an accessible working tree is provided.
+- Next: fix Next-close provenance and owner retention, then independently fix nested cleanup error propagation. Do not make uncompiled remote source edits.
+
+**Next focused test (planned, not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
+
+**Planned static check (not executed):** `go vet ./runtime`.
