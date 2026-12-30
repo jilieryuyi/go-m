@@ -1863,7 +1863,7 @@ Save complete output and exit codes to root `debug.log`. The broader command is 
 
 ## Continuation checkpoint — 2026-12-30 (cancellation error-context loss in ListIterator)
 
-- Read the newest root debug.log (44,877 bytes, blob 90364dd8e4c3d85f089b5cb0c37cff2e004ac41d). The log was committed at 7b81478326f3d0dc7f65c783c9685960573914ea; its pull/test sequence ran against code head 0d6c138360ada376fe6a631c6a56be8dd0d214c9. User-run go vet ./... passed (exit 0). A separate bare go vet invocation failed with "no Go files in D:\github\go-m" because it omitted ./...; this is a command invocation issue, not a package vet finding. User-run go test ./... -timeout=300s failed in runtime (180.276s), with 107 top-level Runtime test failures. The focused TestListSetFilterDistinctIndexCancellationHasItemContext also failed (exit 1); all 35 measured cancellation checkpoints reported plain context canceled.
+- Read the newest root debug.log (44,877 bytes, blob 90364dd8e4c3d85f089b5cb0c37cff2e004ac41d). The log was committed at 7b81478326f3d0dc7f65c783c9685960573914ea; its pull/test sequence ran against code head 0d6c138360ada376fe6a631c6a56be8dd0d214c9. User-run go vet ./... passed (exit 0). A separate bare go vet invocation failed with "no Go files in D:\github\go-m" because it omitted ./...; this is a command invocation issue, not a package vet finding. User-run go test ./... -timeout=300s failed in runtime (180.276s), with 106 top-level Runtime test failures. The focused TestListSetFilterDistinctIndexCancellationHasItemContext also failed (exit 1); all 35 measured cancellation checkpoints reported plain context canceled.
 - Source diagnosis: ListIterator.nextWithContext calls listItemWithContextMode, then checks context.HostContext().Err() before examining the producer error. If the producer has already returned a contextualized cancellation error and the same context is now canceled, this post-production check discards the producer's richer error and returns only the bare context error. That exactly explains why the stream's "List.intersect first input item 0 distinct index" wrapper is not observable at the caller. The cursor still must not advance and cancellation must retain precedence over a non-cancellation producer result.
 - Production correction: when the post-production context is canceled, preserve the producer error only if errors.Is(err, contextErr); wrap it with the current list item index. Otherwise keep returning contextErr exactly as before. This retains cancellation precedence while preserving the operation/phase context for cancellation errors.
 - Added a focused ListIterator regression test whose generator cancels its host context and returns a wrapped context.Canceled error. It asserts errors.Is and the producer phase text survive the iterator boundary.
@@ -1882,3 +1882,31 @@ Save complete output and exit codes to root `debug.log`. The broader command is 
     go test ./runtime -run '^(TestListSetFilterCancellationWindowsResumeWithoutLosingOutput|TestListSetMembershipBuilderResumesStructuralDuplicateComparison|TestListSetFiltersResumeAfterTransientSeenComparisonFailure|TestListSetFilterDistinctIndexCancellationHasItemContext)$' -count=1 -v -timeout=120s
 
 Save complete output and exit codes to root debug.log. Do not run go test ./... mechanically; expand only if focused results or dependency scope justify it.
+
+
+## Continuation checkpoint — 2026-12-30 (latest debug.log: contextual cancellation fix verified)
+
+- Remote state: repository default branch is `main`; latest observed main head before this documentation update is `461bb37ec48319470b8ccb84e785410968c4ced5` (`debug test`). The root directory contains one matching log, `debug.log` (44,499 bytes; blob `3b46f3f6f2c7979bbb544fa67253e2f5f1462069`). The log-upload commit is newer than the tested code commit; its `git pull` advanced the user's local checkout from `7b8147832` to `d9a955f8c`. The full-suite and focused tests therefore exercised the source at `d9a955f8c`; subsequent `gofmt` was limited to the already-tested context test file's formatting.
+- Historical count correction: the previous checkpoint's phrase “107 top-level Runtime test failures” was inaccurate; that earlier full-suite run had 106 top-level Runtime failures. The current log's full-suite run has 105 top-level Runtime failures. These are separate runs and should not be conflated.
+- User-run commands/results from the current log:
+  - `git checkout .`: exit 0, output “Updated 0 paths from the index”; this does not establish a clean worktree.
+  - `git pull`: exit 0; fast-forwarded to `d9a955f8c`.
+  - `go vet ./...`: PASS, exit 0.
+  - `go test ./... -timeout=300s`: FAIL, exit 1; Runtime package took 178.381s and reported 105 top-level failing tests. The other packages shown (ast, automation, lexer, parser, semantic, tools/genunicode) passed or were cached; cmd and token have no test files.
+  - Bare `go vet`: FAIL, exit 1, “no Go files in D:\\github\\go-m”; this is an invocation from the repository root without a package pattern, not a `go vet ./...` finding.
+  - `gofmt -w runtime/list_iterator.go runtime/list_iterator_context_test.go`: exit 0.
+  - `go test ./runtime -run '^(TestListIteratorPreservesContextualGeneratorCancellation|TestListSetFilterDistinctIndexCancellationHasItemContext)$' -count=1 -v -timeout=60s`: PASS, exit 0; both tests passed.
+  - `go test ./runtime -run '^(TestListSetFilterCancellationWindowsResumeWithoutLosingOutput|TestListSetMembershipBuilderResumesStructuralDuplicateComparison|TestListSetFiltersResumeAfterTransientSeenComparisonFailure|TestListSetFilterDistinctIndexCancellationHasItemContext)$' -count=1 -v -timeout=120s`: PASS, exit 0; all four top-level tests and their subtests passed.
+- Interpretation: the user-run focused tests now verify the previous ListIterator cancellation-context fix and the related List-set cancellation/retry group. The full Runtime suite remains broadly red; do not infer a single common cause from its 105 failures, and do not claim the suite is passing.
+- Source triage for the next independent failure: `TestListRangeReleasesSourceAtBoundedEOF` fails because the bounded-count completion path in `listRangeValue` calls `finishListStreamIterator`, while `ListIterator.Close` releases only that cursor's reference. The source dynamic generator's producer remains retained. Before changing this, inspect generator sharing/ownership semantics: independent iterators over one dynamic list are explicitly supported, so unconditionally clearing the shared source producer could break another consumer. Do not “fix” this by weakening the lifecycle assertion or by releasing a producer without establishing exclusive ownership.
+- Assistant-executed validation: none. This session has no local checkout; GitHub remote files, commit metadata, and the uploaded log were inspected only. The gofmt/vet/test results above are user-executed evidence from `debug.log`. No assistant-run Go tests, vet, race, coverage, or benchmarks are claimed. No coverage percentage or performance result is available.
+- No production behavior changed in this checkpoint. The documentation count correction and test evidence are recorded; next work is to resolve the ownership contract for bounded List.Range cleanup, then add a safe regression fix if supported by the generator lifecycle model.
+
+**Next test command (planned, not executed):**
+
+```bash
+git pull
+go test ./runtime -run '^(TestListRangeReleasesSourceAtBoundedEOF|TestListRangeResumesAfterSourceCancellation|TestListRangeMemoizesPermanentSourceFailureAndReleasesIterator)$' -count=1 -v -timeout=60s
+```
+
+This is a focused reproduction of the List.Range lifecycle family, not a claim that the currently failing bounded-EOF test passes. Save complete output and exit codes to root `debug.log`. Keep the test scope focused; expand only after the ownership decision or a source change warrants it.
