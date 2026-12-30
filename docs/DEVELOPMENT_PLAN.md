@@ -21441,3 +21441,52 @@ The newest root `debug.log` is blob `15366fb23e69ce3a35f4211f86506edbf8d9a25a` (
 These fixes are related by reservation traversal policy but should be implemented and tested separately: first the ordered-record retained-output charge; then an ownership-aware walker that distinguishes Join's live left checkpoint from Distinct's cumulative normalization work. Existing 12 tests already cover these opposing expectations; add focused paired tests if the current cases do not assert the full transfer/refund lifecycle.
 
 No production code was changed in this round. GitHub API inspection confirms the above source paths, but the assistant environment still cannot perform a complete local checkout or execute Go. The user's latest log supplies the successful vet/build and failing focused tests; no race/coverage/fuzz/full-suite result or final worktree status is available. Do not claim the 12 failures fixed.
+
+
+## Continuation checkpoint — 2026-12-31 (Join-owned left schema reservation handoff)
+
+- Latest remote `main`: `dd0d57cf77ae141ba2b8808198dd110a8d8cb3cb`; latest reservation-fix branch before this change: `3966c4cd5b265d7ccb4f0be70752376fc7cff9c2`. Main's only root `debug*.log` is `debug.log` (295 lines); it records `go vet ./...` and `go build ./...` exit 0, but `go test ./... -timeout=300s` exit 1 with 79 Runtime failure records. Main log contains no focused reservation-handoff run or branch/HEAD identity markers.
+- Fix branch root `debug.log` (378 lines) contains an older full-suite failure (79 records) and the 12-test reservation-handoff run (all 12 fail, exit 1). It has no `VERIFIED BRANCH`, `git branch --show-current`, or `git rev-parse HEAD` identity markers; treat its execution identity as unverified. The key Join diagnostics show `leftRowOwned=true` while the left descendant Validator's schema-index token (128/192 bytes) remains with the first context. Distinct tests separately require 128 bytes of cumulative normalization work to remain with its original owner.
+- Production change committed remotely through GitHub Contents API: `0d49a6f738b169801267dd47a8d8e985d590ee19` (`fix: transfer join-owned left schema checkpoint`). The retained-reservation walker now carries an explicit parent-owned-row checkpoint flag through the live iterator subtree. A Validator's reusable schema-index reservation is eligible for handoff only when that flag is true and the Validator still owns a published child row; Join activates the flag only for its left subtree when `leftRowOwned` is true. Equality cursors do not inherit this flag. Distinct's own resource/callback reservations are not changed by this policy.
+- This is a targeted fix for the concrete Join diagnostic, not a claim that all 12 tests are fixed. The existing normalized-row reservation failures remain unresolved; their tests report missing retained row charges or retry budgets of 128 rather than 216. The source currently calls the iterator-specific normalization helper and attaches the row token to the pending normalized row, so the next investigation must trace reservation creation/ownership and publication on the exact failing fixtures rather than add another unconditional charge.
+- Assistant performed GitHub source/tree/log/commit inspection and remote file editing only. No local Go test, vet, build, gofmt, race, coverage, fuzz, or benchmark was executed. The change is unverified and must not be merged to main yet.
+
+**Next focused validation (planned, not executed):**
+
+```powershell
+cd D:\github\go-m
+git fetch origin
+git switch fix/iterator-normalized-row-reservation
+git pull --ff-only
+"===== VERIFIED BRANCH =====" | Tee-Object debug.log -Append
+git branch --show-current | Tee-Object debug.log -Append
+git rev-parse HEAD | Tee-Object debug.log -Append
+git status --short | Tee-Object debug.log -Append
+go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s 2>&1 | Tee-Object -FilePath debug.log -Append
+$code = $LASTEXITCODE
+"===== FOCUSED TEST EXIT CODE: $code =====" | Tee-Object debug.log -Append
+git add debug.log
+git commit -m "debug: record verified reservation handoff results"
+git push origin fix/iterator-normalized-row-reservation
+```
+
+
+## Continuation checkpoint — 2026-12-31 (published-row ownership gate)
+
+- Latest `main` HEAD inspected: `85f008c09c07107f4b54d750cb59ae1dbc6c755a`. Main root `debug.log` (21 lines) records `git checkout .`, `git pull`, `go vet ./...` exit 0, and `go build ./...` exit 0. It contains no `go test` command, branch/HEAD identity, or final worktree status. The fix branch's root `debug.log` remains the prior 378-line log with older full-suite failures and 12 focused failures; it was not updated for the latest source commits. Therefore no current patch test result is available.
+- Re-reviewed the previous Join fix in `runtime/table_iterator.go`. The walker propagated `transferOwnedRowSchema` from Join's live `leftRowOwned` checkpoint and gated the descendant schema-index token, but it still unconditionally added every descendant validator's `publishedRowReservation`. That contradicted the explicit Distinct requirement: ordinary child-row normalization is cumulative work and must remain charged to the context that performed it; only a row still retained as a parent-owned checkpoint should move.
+- Remote production patch `f081bc8ff6efe4c7e473020fb49d59bd166b6794` (`fix: preserve cumulative published row charges`) now adds a validator's `publishedRowReservation` to the atomic handoff only when `transferOwnedRowSchema` is true. Pending normalized-row reservations remain included so a pending publication retry can move its retained allocation. Join's `leftRowOwned` propagation remains the sole activation path in this walker; equality cursors explicitly start with false. This is intended to preserve Distinct origin charges while moving a live Join-owned row and its schema checkpoint together.
+- This is a source-level correction based on the prior Distinct and Join regression diagnostics. It has not been compiled or tested locally or by the user in the current log. Do not mark either regression fixed until the focused tests run on the exact branch HEAD. Normalized pending-row reservation failures remain separately unresolved.
+- Assistant actions this round: GitHub API inspection and remote Contents API edits only. No local git checkout/status, Go build/test/vet/gofmt, race, coverage, fuzz, or benchmark was performed. No merge to main.
+
+**Next focused verification (run on the user's machine):** update/switch to `fix/iterator-normalized-row-reservation`, record `git branch --show-current` and `git rev-parse HEAD`, then run the anchored 12-test reservation-handoff command from the prior checkpoint. Append its complete output and exit code to root `debug.log`; commit and push that log so the next review can verify both code identity and test outcome.
+
+
+## Verification attempt — 2026-12-31 (test command ran at repository root)
+
+- Latest observed `main` HEAD: `ef2e1e89e240800806d727441d13b458169bcd91`; latest fix-branch HEAD before this note: `1451813bb255c88c0c4b955f0c055a2224b079be`. Both recursive trees contain 5,311 entries and are not truncated. Each branch has one root `debug.log`; no additional root `debug*.log` files were present.
+- Main `debug.log` is 28 lines. It shows `go vet ./...` exit 0 and `go build ./...` exit 0, then `go test -timeout=60s` exit 1 with `no Go files in D:\\github\\go-m`. The test command omitted a package pattern, so Go attempted to test the repository root package. This is a command/setup error, not a Runtime test result. The log has no branch/HEAD verification markers.
+- Fix-branch `debug.log` remains the old 378-line log (blob `11531f77d3da9ab6782962be37671e2969f0bc0b`). It predates `f081bc8` and still records the prior 12-test run failing all 12, including the old Distinct and Join ownership diagnostics and the normalized-row charge failures. It cannot validate the current code.
+- Re-read the current fix-branch source: the ordered-record fast path does reserve `64 + 24*fieldCount` bytes when `reserveReusedRecord` is true; the iterator-specific normalizer passes true, and the sparse-preserving streaming adapter also passes true. The walker now adds descendant `publishedRowReservation` only under the explicit live Join-left checkpoint flag, while ordinary traversal begins with false. These source changes remain unverified because the available logs were not produced from this branch HEAD.
+- Correct test invocation is from repository root with an explicit package target: `go test ./runtime -run '<anchored 12-test expression>' -count=1 -v -timeout=120s` (the complete expression is in the preceding checkpoint). Do not use bare `go test -timeout=60s`. Before testing, record `git branch --show-current` and `git rev-parse HEAD`; expected branch is `fix/iterator-normalized-row-reservation` and expected source HEAD at this checkpoint is `1451813bb255c88c0c4b955f0c055a2224b079be`.
+- No production source changes were made in this checkpoint. No local checkout, Go test/build/vet/gofmt, race, coverage, fuzz, or benchmark was performed by the assistant. No merge to main.

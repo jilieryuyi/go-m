@@ -216,7 +216,7 @@ func transferTableIteratorRetainedReservationsWithRootSchema(iterator TableRowIt
 	// the parent and child charged to different EvaluationContexts.
 	addAll(additional)
 	rootValidator, _ := iterator.(*validatingTableIterator)
-	var visit func(TableRowIterator)
+	var visit func(TableRowIterator, bool)
 	var visitEquality func(*valueEqualityState)
 	visitEquality = func(state *valueEqualityState) {
 		if state == nil {
@@ -230,11 +230,11 @@ func transferTableIteratorRetainedReservationsWithRootSchema(iterator TableRowIt
 		// stack token; otherwise a partial migration can strand child charges.
 		for index := range state.pending {
 			pair := &state.pending[index]
-			visit(pair.leftTableIterator)
-			visit(pair.rightTableIterator)
+			visit(pair.leftTableIterator, false)
+			visit(pair.rightTableIterator, false)
 		}
 	}
-	visit = func(current TableRowIterator) {
+	visit = func(current TableRowIterator, transferOwnedRowSchema bool) {
 		switch it := current.(type) {
 		case *validatingTableIterator:
 			// A resumed cursor may be used with a different EvaluationContext.
@@ -262,45 +262,51 @@ func transferTableIteratorRetainedReservationsWithRootSchema(iterator TableRowIt
 			// published any row keeps its reusable cache at the original owner;
 			// the public root's own cache is the explicit exception above.
 			isPublicRoot := rootValidator == it
-			moveSchema := it.index == 0 || (allowRootSchemaTransfer && isPublicRoot)
+			moveSchema := it.index == 0 || (allowRootSchemaTransfer && isPublicRoot) || (transferOwnedRowSchema && it.publishedRowReservation != nil)
 			if !isLocalGroupRoot && moveSchema && !it.schemaReservationTransferRejected &&
 				!(it.hasPendingRow && it.pendingRowNormalized) {
 				add(it.indexReservation)
 			}
 			add(it.pendingRowReservation)
-			add(it.publishedRowReservation)
+			// A published row is cumulative normalization work unless a parent
+			// explicitly retains it as a live checkpoint. Join marks that case
+			// for its left subtree; ordinary Distinct/input consumption must keep
+			// the charge with the context that normalized the row.
+			if transferOwnedRowSchema {
+				add(it.publishedRowReservation)
+			}
 			add(it.returnedRowReservation)
-			visit(it.inner)
+			visit(it.inner, transferOwnedRowSchema)
 		case *deferredTableIterator:
 			// Iterate opens this wrapper lazily. Once opened, it may be the
 			// only path to a Join subtree whose reservations are still retained
 			// while an outer operator retries a parent-held row.
-			visit(it.inner)
+			visit(it.inner, transferOwnedRowSchema)
 		case *filterTableIterator:
 			add(it.pendingCallbackArgumentReservation)
 			addAll(it.callbackArgumentReservations)
-			visit(it.inner)
+			visit(it.inner, transferOwnedRowSchema)
 		case *fusedFilterTableIterator:
 			addAll(it.callbackArgumentReservations)
 			add(it.pendingCallbackArgumentReservation)
-			visit(it.inner)
+			visit(it.inner, transferOwnedRowSchema)
 		case *projectFilterTableIterator:
 			if it.workingSet != nil {
 				add(it.workingSet.reservation)
 			}
 			addAll(it.callbackArgumentReservations)
-			visit(it.inner)
+			visit(it.inner, transferOwnedRowSchema)
 		case *filterProjectTableIterator:
 			if it.workingSet != nil {
 				add(it.workingSet.reservation)
 			}
 			addAll(it.callbackArgumentReservations)
-			visit(it.inner)
+			visit(it.inner, transferOwnedRowSchema)
 		case *transformTableIterator:
 			if it.workingSet != nil {
 				add(it.workingSet.reservation)
 			}
-			visit(it.inner)
+			visit(it.inner, transferOwnedRowSchema)
 		case *transformColumnsTableIterator:
 			// TransformColumns may retain both a temporary row working set
 			// and a completed output record while a parent operator holds the
@@ -310,7 +316,7 @@ func transferTableIteratorRetainedReservationsWithRootSchema(iterator TableRowIt
 				add(it.workingSet.reservation)
 			}
 			add(it.pendingResultReservation)
-			visit(it.inner)
+			visit(it.inner, transferOwnedRowSchema)
 		case *expandListColumnIterator:
 			// ExpandList can retain its source row owner, list cursor, and
 			// per-row working set across cancellation. Its byte token and child
@@ -319,8 +325,8 @@ func transferTableIteratorRetainedReservationsWithRootSchema(iterator TableRowIt
 			if it.workingSet != nil {
 				add(it.workingSet.reservation)
 			}
-			visit(it.inner)
-			visit(it.pendingRowOwner)
+			visit(it.inner, transferOwnedRowSchema)
+			visit(it.pendingRowOwner, transferOwnedRowSchema)
 		case *unpivotTableIterator:
 			// Unpivot keeps a source-row working set alive between emitted
 			// attribute rows. Move both working-set owners and the explicit
@@ -331,31 +337,31 @@ func transferTableIteratorRetainedReservationsWithRootSchema(iterator TableRowIt
 			if it.outputWorkingSet != nil {
 				add(it.outputWorkingSet.reservation)
 			}
-			visit(it.inner)
-			visit(it.pendingRowOwner)
+			visit(it.inner, transferOwnedRowSchema)
+			visit(it.pendingRowOwner, transferOwnedRowSchema)
 		case *tableCombineIterator:
 			// Combine owns the currently opened input iterator until its EOF
 			// boundary. Traverse it so nested Unpivot/Expand reservations are
 			// transferred even though Combine itself has no retained byte token.
-			visit(it.current)
+			visit(it.current, transferOwnedRowSchema)
 		case *expandTableColumnIterator:
 			// ExpandTable owns two independent cursor branches and may retain
 			// rows from either branch while assembling an output record.
 			// Traverse both live children and their explicit row owners so
 			// nested validator indexes and row reservations move together.
-			visit(it.outer)
-			visit(it.nested)
-			visit(it.pendingSourceOwner)
-			visit(it.pendingOuterOwner)
-			visit(it.pendingNestedOwner)
+			visit(it.outer, transferOwnedRowSchema)
+			visit(it.nested, transferOwnedRowSchema)
+			visit(it.pendingSourceOwner, transferOwnedRowSchema)
+			visit(it.pendingOuterOwner, transferOwnedRowSchema)
+			visit(it.pendingNestedOwner, transferOwnedRowSchema)
 		case *groupLazyIterator:
 			// Lazy Group can be interrupted while it owns either the source
 			// schema/row snapshot or its materialized snapshot. Its source
 			// iterator may itself retain callback and row reservations.
 			add(it.sourceReservation)
 			add(it.materializedReservation)
-			visit(it.sourceIterator)
-			visit(it.inner)
+			visit(it.sourceIterator, transferOwnedRowSchema)
+			visit(it.inner, transferOwnedRowSchema)
 		case *localGroupStreamingIterator:
 			// Local Group keeps active rows and a lookahead candidate in one
 			// token. Transfer that checkpoint before the parent resumes so a
@@ -363,7 +369,7 @@ func transferTableIteratorRetainedReservationsWithRootSchema(iterator TableRowIt
 			// EvaluationContext.
 			add(it.retainedReservation)
 			visitEquality(it.candidateEquality)
-			visit(it.inner)
+			visit(it.inner, transferOwnedRowSchema)
 		case *filterThenProjectDistinctTableIterator:
 			// Filter predicate tuples and Distinct comparer tuples are both retained
 			// by this fused owner. Transfer the full set atomically with index state.
@@ -371,7 +377,7 @@ func transferTableIteratorRetainedReservationsWithRootSchema(iterator TableRowIt
 			add(it.distinct.resourceReservation)
 			addAll(it.distinct.callbackArgumentReservations)
 			visitEquality(it.distinct.pendingEquality)
-			visit(it.inner)
+			visit(it.inner, transferOwnedRowSchema)
 		case *filterProjectDistinctTableIterator:
 			// Filter predicate tuples and Distinct comparer tuples are retained by
 			// this fused owner and transfer with its index state.
@@ -379,24 +385,24 @@ func transferTableIteratorRetainedReservationsWithRootSchema(iterator TableRowIt
 			add(it.distinct.resourceReservation)
 			addAll(it.distinct.callbackArgumentReservations)
 			visitEquality(it.distinct.pendingEquality)
-			visit(it.inner)
+			visit(it.inner, transferOwnedRowSchema)
 		case *projectDistinctTableIterator:
 			add(it.distinct.resourceReservation)
 			visitEquality(it.distinct.pendingEquality)
 			addAll(it.distinct.callbackArgumentReservations)
-			visit(it.inner)
+			visit(it.inner, transferOwnedRowSchema)
 		case *distinctTableIterator:
 			add(it.resourceReservation)
 			visitEquality(it.pendingEquality)
 			addAll(it.callbackArgumentReservations)
-			visit(it.inner)
+			visit(it.inner, transferOwnedRowSchema)
 		case *fillUpTableIterator:
 			// FillUp retains its reverse-buffer reservation while it continues
 			// pulling the source and while a parent retries the same checkpoint
 			// under a new EvaluationContext. Move both the buffer token and the
 			// still-owned source subtree as one parent-driven handoff.
 			add(it.reservation)
-			visit(it.sourceIterator)
+			visit(it.sourceIterator, transferOwnedRowSchema)
 		case *streamJoinIterator:
 			// A parent-driven subtree handoff also transfers completed Join
 			// allocations that remain owned until Close. The Join's own Next
@@ -412,10 +418,10 @@ func transferTableIteratorRetainedReservationsWithRootSchema(iterator TableRowIt
 			add(it.publishedOutputReservation)
 			add(it.returnedOutputReservation)
 			visitEquality(it.pendingEquality)
-			visit(it.left)
+			visit(it.left, transferOwnedRowSchema || it.leftRowOwned)
 		}
 	}
-	visit(iterator)
+	visit(iterator, false)
 
 	if err := transferRetainedReservations(tokens, context); err != nil {
 		return err
@@ -3414,7 +3420,7 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 		if _, preserveSparse := it.inner.(interface{ tableRowsPreserveSparseOptionalFields() }); preserveSparse {
 			normalized, err = normalizeTableRowPreservingSparseOptionalWithIndexes(it.columns, it.columnIndexes, row, it.index, context, rowReservation)
 		} else {
-			normalized, err = normalizeTableRowWithIndexes(it.columns, it.columnIndexes, row, it.index, context, rowReservation)
+			normalized, err = normalizeTableRowForIteratorWithIndexes(it.columns, it.columnIndexes, row, it.index, context, rowReservation)
 		}
 		if err != nil {
 			if releaseErr := rowReservation.Release(); releaseErr != nil {
