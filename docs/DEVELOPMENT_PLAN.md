@@ -1353,3 +1353,24 @@ go test ./runtime -run '^(TestTableConstructorsSucceedAtExactPreallocatedRowCapa
 If the two 528-byte retained assertions and nested-value tests pass, isolate `TestNewTableWithContextBudgetsOwnedCopies` by tracing the exact row-normalization branch and reservation peak. Do not alter the 263-byte boundary until the test fixture's expected allocation path is proven.
 
 **Static check:** `go vet ./...` passed in the latest user log; no immediate rerun is planned for these test-only expectation changes.
+
+
+## Continuation checkpoint — 2026-12-30 (Table constructor rerun and budget-fixture diagnosis)
+
+- Rechecked remote `main`: HEAD is `7f2e7714b5984a2074719bbd2f850a0ac0eb8487` (`debug test`); the preceding HEAD was `0edcd884b17585713bade5bdbbedac56dd7f8949`. The root listing contains exactly one matching diagnostic file, `debug.log` (46,357 bytes; blob `8ba81ac50011a34482e04900c5ce9500c6b9bbce`). No other root `debug*.log` exists in the listing. The upload commit changes only this log. The log's `git checkout .` output says `Updated 0 paths`; this is not proof that the local worktree is clean.
+- Read the complete current log. User ran `go test ./... -timeout=300s`: FAIL, exit 1; Runtime took 182.282s. It contains 116 top-level failing test records and 42 nested failure records (nested records are not independent root causes). Other listed packages passed or were cached. Failures remain spread across List, Record, Table conversion/schema/lineage, Distinct, Expand, Group, Join, lazy validation, and cleanup/retry behavior; do not infer one shared cause from the count.
+- User ran `go vet ./...`: PASS, exit 0. Bare `go vet`: FAIL, exit 1 with `no Go files in D:\\github\\go-m`; the module root has no Go files, so this is an invocation issue rather than a source diagnostic.
+- The previously requested focused Table command ran: `go test ./runtime -run '^(TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget|TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging|TestTableConstructorsDoNotDoubleChargeNestedValues|TestNewTableWithContextBudgetsOwnedCopies|TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots)$' -count=1 -v -timeout=90s` — FAIL, exit 1, Runtime 0.080s. Four of five top-level tests passed: exact preallocated row capacity (FromRows/FromColumns), schema-staging release (both constructors), nested-value no-double-charge (both constructors), and normalized-row adoption. Only `TestNewTableWithContextBudgetsOwnedCopies` failed because the 263-byte context unexpectedly admitted construction.
+- Root cause of that remaining focused failure is in the test fixture, not yet evidence of a production budget defect: it creates one `id` field and one `id` schema column in the same order. `normalizeTableRowWithIndexes` detects a materialized record whose fields already match schema order and returns the original immutable record at its early-return path (lines 732–762), before the owned normalized-record and temporary Value-staging reservations. Therefore this fixture does not exercise the "owned copies" allocation path that its test name and 263/264-byte comments claim to test. Do not merely lower the expected limit or change production accounting. Next, redesign the fixture so field order genuinely differs from a multi-column schema, then derive its exact peak and retained budgets from the actual reservation helpers before editing assertions.
+- No production or test code changed this round. Assistant performed remote GitHub source/tree/log inspection only; there is no local checkout or verified local worktree state. No assistant-executed Go test, vet, build, gofmt, race, coverage, fuzz, or benchmark. Container Go 1.23.2 remains below module requirement Go 1.26.
+- Coverage/performance: no new coverage or benchmark data; no performance claim. Existing project progress estimate remains 43–53% (central 48%, low confidence), pending a more defensible project-wide assessment.
+- Next: fix the owned-copy test fixture based on the actual normalization path and verify only that focused constructor test plus its immediate rollback/adoption neighbors. Continue treating the 116 full-suite failure records as multiple independent clusters.
+
+**Next test command (planned, not executed):**
+
+```bash
+git pull
+go test ./runtime -run '^(TestNewTableWithContextBudgetsOwnedCopies|TestNewTableWithContextRollsBackLateValidationFailure|TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots)$' -count=1 -v -timeout=60s
+```
+
+**Static check:** `go vet ./...` passed in the latest user log; no rerun is currently required for a test-only fixture change.
