@@ -2981,3 +2981,26 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 **Next focused test (planned, not executed by assistant):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`.
 
 **Next static checks (planned, not executed by assistant):** `go vet ./runtime` and, when repository-wide validation is warranted, `go vet ./...`.
+
+## 2026-12-30 — Expand EOF retest and refined cleanup diagnosis
+
+- Latest remote `main` log-upload commit: `9d93ef7ef53704d0481b6953219cd55986c56276` (`debug test`), parent `d886decb10cd8fc7751ed6ba1bf293ca24d337dd`. Commit comparison confirms the only changed path is root `debug.log` (+6/-1); no production or test source changed. Latest log blob: `60179ebb476c8f8c09c239d0fe3be6afbc95d5e5`.
+- Read the complete `debug.log`. User-run `go vet ./runtime` and `go vet ./...` both PASS (exit 0). Bare `go vet` FAILS (exit 1) with `no Go files in D:\\github\\go-m`; this is only a root-package selection mistake. The focused five-test command remains FAIL (exit 1, runtime 0.070s): three failures are unchanged (outer EOF owner chain detached / leaf Close called 3 times; ExpandList-over-ExpandTable returns clean EOF instead of the nested cleanup error; three-layer Join/Expand does the same). The two direct typed-deferral / terminal-error-deduplication tests pass, as does the reverse ExpandTable-over-ExpandList subtest. No full-suite, race, coverage, or benchmark result is present.
+- Refined static diagnosis from current `runtime/table_expand_table_column.go` and `runtime/table_iterator.go`:
+  1. `expandTableColumnIterator.finishCleanup` (the outer-EOF path) loops up to 64 times, recursively clears Next-close provenance, and calls `it.Close()` again in the same `Next` unwind. In the Group -> Distinct -> leaf case this consumes the caller's next cleanup boundary, closes/detaches the owner chain, and accounts for the observed third leaf Close. The correction must preserve the initial Next-owned attempt and leave the failed retry boundary for caller-driven `Close`.
+  2. In `expandTableColumnIterator.Next`, the nested `Next` error branch treats `pendingNestedCleanup` alone as proof of a cleanup-only EOF. It then loops through Close retries and continues the outer iteration once the child detaches, discarding the original child Next error as clean EOF. A plain nested Next error with pending cleanup must remain an error and retain ownership; it must not be conflated with a typed cleanup-only EOF marker.
+  3. Keep the separate clean nested-EOF typed-deferral drain behavior and no-duplicate-terminal-error behavior covered by the two passing tests. The three cases need distinct handling; do not remove all retry logic or relax assertions.
+- No code or test changes made: this environment still has no repository checkout, only Go 1.23.2 while `go.mod` requires Go 1.26, and GitHub DNS resolution is unavailable. Remote GitHub source inspection is not a substitute for compilation or local execution. No assistant-run Go test, vet, build, gofmt, race, coverage, or benchmark is claimed. Local HEAD/worktree cleanliness cannot be inspected; the logged `git checkout .` output is not evidence of a clean worktree.
+- Next implementation is blocked on an accessible Go 1.26+ checkout. Do not push speculative, uncompiled production changes.
+
+**Next focused test command (planned, not executed by assistant):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Next static check (planned, not executed by assistant):**
+
+```bash
+go vet ./runtime
+```
