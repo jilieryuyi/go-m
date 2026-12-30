@@ -5785,3 +5785,10 @@ The latest root `debug.log` is only 587 bytes and contains no Go test command or
 ## 2026-12-30 — No test evidence in second consecutive log upload
 
 The current root `debug.log` (408 bytes) contains only `git checkout .` (zero paths updated), a pull of the previous three documentation commits, and an unlabelled `exit 1`. No Go test command, output, or diagnostic appears. Remote main is `22ab1a09b24f4615d3a695ca568697a2a53ffaf4`. Current source inspection confirms the membership builder retains pending retry state, but does not establish whether the old `384 + 664 > 1024` budget failure is a production defect. No code/test edits or local validation this round; wait for a complete focused test transcript before changing accounting or assertions. Planned next test is the isolated structural retry test, then the focused membership/List-set/cancellation group on pass. Project estimate remains 43–53% (central 48%, low confidence).
+
+
+## 2026-12-30 — List membership retry test build blocker corrected
+
+The latest user log exposed a test-only compile/vet formatting error: `Fatalf` used `%s` for a `runtime.Kind` value. The diagnostic format is now `%v` in `runtime/stdlib_list_set_membership_builder_test.go`; no production behavior or assertion was changed. Commit: `507d90bc89114f8cdfa38fa66fab1847dcb97113`.
+
+The two logged test commands exited during package build and did not execute the target test. The correction awaits the isolated structural retry test and then its related focused group. No assistant-local Go execution, coverage, race, fuzz, or benchmark result is available. This does not change the whole-project estimate of 43–53% (central 48%, low confidence), nor establish a completed List set-operation milestone.
