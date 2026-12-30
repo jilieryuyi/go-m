@@ -480,8 +480,9 @@ func TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF(t *testing.T) {
 }
 
 type p1978PanickingCleanupProbe struct {
-	closeCalls int
-	pending    bool
+	closeCalls    int
+	pending       bool
+	probePanicked bool
 }
 
 func (it *p1978PanickingCleanupProbe) Next(*EvaluationContext) (Value, bool, error) {
@@ -498,7 +499,13 @@ func (it *p1978PanickingCleanupProbe) Close() error {
 }
 
 func (it *p1978PanickingCleanupProbe) tableIteratorCleanupPending() bool {
-	panic("cleanup probe panic")
+	// The first post-Close ownership probe is deliberately unreliable. A
+	// later probe recovers so the next explicit Close can verify completion.
+	if it.closeCalls > 0 && !it.probePanicked {
+		it.probePanicked = true
+		panic("cleanup probe panic")
+	}
+	return it.pending
 }
 
 // P10-2273: Expand wrappers must conservatively retain children when their
