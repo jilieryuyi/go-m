@@ -3806,3 +3806,16 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```
 
 Static check (planned, not executed): `go vet ./runtime`.
+
+
+## 2026-12-30 — latest Expand EOF retry-boundary log
+
+- Read the complete root `debug.log` (41,251 bytes; only root `debug*.log`). It was uploaded in commit `bb697ba3ad2f5f06fab287ab635689b5ba3426ea`; the test run itself followed a pull to `681db4c625a5f848e23676d70f263d7261216b5b`.
+- User checks: `go vet ./...` PASS; `go test ./... -timeout=300s` FAIL (Runtime 192.044s, 96 failure records). The three-test focused Expand command FAILS: outer Group/Distinct EOF releases the leaf after three Close attempts; ExpandList-over-ExpandTable and three-layer composition unexpectedly return clean EOF; ExpandTable-over-ExpandList passes.
+- Source review confirms the defect violates the existing repository rule “Table iterator EOF cleanup retry ownership”: ExpandTable has two hidden retry loops (outer cleanup in `finishCleanup`, nested-child cleanup in `Next`) that can advance up to 64 Close attempts during one Next demand. The nested branch also drains on any pending child state, including ordinary Next errors, rather than preserving a retryable handoff. The older test `TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals` expects that drain and conflicts with the newer one-attempt contract.
+- No production changes or assistant-run Go commands this batch. Local checkout/worktree state remains unavailable. `semantic-test.out` contains separate semantic failures not represented by this debug.log run (which reports semantic cached/pass); provenance is unconfirmed.
+- Next: remove hidden multi-attempt cleanup from both ExpandTable paths, retain the nested owner and attempt diagnostic, reconcile the obsolete drain test, then run the focused command recorded in DEVELOPMENT_PLAN. Keep the 96 full-suite failures as open regression inventory; do not attempt broad speculative changes.
+
+**Next planned test (not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
+
+**Planned static check (not executed):** `go vet ./runtime`.
