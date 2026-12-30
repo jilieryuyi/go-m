@@ -3846,3 +3846,17 @@ Static check (planned, not executed): `go vet ./runtime`.
 **Next planned test (not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
 
 **Planned static check (not executed):** `go vet ./runtime`.
+
+
+## 2026-12-30 — Expand EOF cleanup provenance re-audit
+
+- Latest root `debug.log` re-read: 41,857 bytes; blob `7e9de92cee532b5e8d7ac8f48530726002d28bbe`; uploaded by `cb3babc727ebb3f818c4d302042b8d26c6d9a2d9` (log-only commit). Logged tests ran after pull to `f4eae6aad7f93217d7a31a12034929778b050c54`.
+- User-run `go vet ./...` and `go vet ./runtime` PASS; full suite FAILS with 93 Runtime failure records (188.090s); focused five-test Expand EOF selection FAILS with the same three top-level cases (0.076s). No reduction versus the previous log.
+- Source audit corrected the previous count: there are four 64-attempt loops in `runtime/table_expand_table_column.go` (three in `Next`, one in `finishCleanup`), not two. The three Next loops cover nested child Next cleanup errors, nested EOF Close failures, and retries after an initial pending nested Close. All reset Next-close provenance before another attempt.
+- `runtime/table_iterator.go` already exposes `hasTableIteratorCloseAttempted` and `clearTableIteratorCloseAttemptedFromNext`; Group also records Next-owned Close provenance. Need map exact marker ownership/lifetime for each Expand path before implementation; do not replace loops blindly.
+- No production/test source changes and no assistant-run Go commands. No local checkout, so local branch/worktree state and all Go validations remain unavailable. No coverage or benchmark evidence.
+- Next: trace each of the four paths against the one-attempt-per-public-boundary rule, then implement narrow handoff with retained child ownership and exact diagnostic identity.
+
+**Next test (planned, not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
+
+**Static check (planned, not executed):** `go vet ./runtime`.
