@@ -21469,3 +21469,14 @@ git add debug.log
 git commit -m "debug: record verified reservation handoff results"
 git push origin fix/iterator-normalized-row-reservation
 ```
+
+
+## Continuation checkpoint — 2026-12-31 (published-row ownership gate)
+
+- Latest `main` HEAD inspected: `85f008c09c07107f4b54d750cb59ae1dbc6c755a`. Main root `debug.log` (21 lines) records `git checkout .`, `git pull`, `go vet ./...` exit 0, and `go build ./...` exit 0. It contains no `go test` command, branch/HEAD identity, or final worktree status. The fix branch's root `debug.log` remains the prior 378-line log with older full-suite failures and 12 focused failures; it was not updated for the latest source commits. Therefore no current patch test result is available.
+- Re-reviewed the previous Join fix in `runtime/table_iterator.go`. The walker propagated `transferOwnedRowSchema` from Join's live `leftRowOwned` checkpoint and gated the descendant schema-index token, but it still unconditionally added every descendant validator's `publishedRowReservation`. That contradicted the explicit Distinct requirement: ordinary child-row normalization is cumulative work and must remain charged to the context that performed it; only a row still retained as a parent-owned checkpoint should move.
+- Remote production patch `f081bc8ff6efe4c7e473020fb49d59bd166b6794` (`fix: preserve cumulative published row charges`) now adds a validator's `publishedRowReservation` to the atomic handoff only when `transferOwnedRowSchema` is true. Pending normalized-row reservations remain included so a pending publication retry can move its retained allocation. Join's `leftRowOwned` propagation remains the sole activation path in this walker; equality cursors explicitly start with false. This is intended to preserve Distinct origin charges while moving a live Join-owned row and its schema checkpoint together.
+- This is a source-level correction based on the prior Distinct and Join regression diagnostics. It has not been compiled or tested locally or by the user in the current log. Do not mark either regression fixed until the focused tests run on the exact branch HEAD. Normalized pending-row reservation failures remain separately unresolved.
+- Assistant actions this round: GitHub API inspection and remote Contents API edits only. No local git checkout/status, Go build/test/vet/gofmt, race, coverage, fuzz, or benchmark was performed. No merge to main.
+
+**Next focused verification (run on the user's machine):** update/switch to `fix/iterator-normalized-row-reservation`, record `git branch --show-current` and `git rev-parse HEAD`, then run the anchored 12-test reservation-handoff command from the prior checkpoint. Append its complete output and exit code to root `debug.log`; commit and push that log so the next review can verify both code identity and test outcome.
