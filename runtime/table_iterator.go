@@ -8009,6 +8009,15 @@ func (it *distinctTableIterator) reserveResource(context *EvaluationContext, kin
 			return err
 		}
 	} else {
+		// Reject an unrepresentable combined balance here so callers receive
+		// the Distinct resource-domain error rather than the lower-level token
+		// overflow. TransferAndReserve still performs the atomic admission and
+		// ownership change after this domain-specific size check.
+		const maxInt64 = int64(^uint64(0) >> 1)
+		retainedBytes := it.resourceReservation.Bytes()
+		if retainedBytes > maxInt64-bytes {
+			return fmt.Errorf("Distinct retained resource size overflow: retained=%d additional=%d", retainedBytes, bytes)
+		}
 		// Preserve the reservation token when a context handoff also grows
 		// the retained index. Admission and ownership change are one atomic
 		// operation, so failure leaves the original token and owner untouched.

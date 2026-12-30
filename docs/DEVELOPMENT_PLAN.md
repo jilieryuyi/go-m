@@ -20944,3 +20944,29 @@ go test ./runtime -run '^(TestFusedDistinctBudgetTransferFailureAndCleanupMatrix
 go test ./runtime -run '^(TestFusedDistinct|TestFusedFilterProjectDistinct|TestFusedPipelinesRetryCompositeDistinctFallbackBudget)$' -count=1 -timeout=180s
 go vet ./...
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (Distinct combined reservation overflow diagnostics)
+
+- Latest user upload: root `debug.log`, blob `0038532dedb6ce5f7084fe71f526cb086acfa482`, 36,130 bytes. Upload commit `dc68cc31c8024917939ba0c2e3139a5e6ebb7f77` follows source commit `64cd20e5741b61eddedbf3585478e0b7548d472c`; the log's `git pull` advanced from `d2cb579fb` to `64cd20e57`. This confirms the log tested the previous fused Distinct callback-reservation fix. The only root `debug*.log` is `debug.log`.
+- User-run checks on `64cd20e`: `gofmt -w runtime/table_pipeline_fusion.go`, `go build ./...`, and `go vet ./...` PASS. The focused five-test fused Distinct budget/transfer/cleanup command PASS (Runtime 0.065s); the expanded `TestFusedDistinct|TestFusedFilterProjectDistinct|TestFusedPipelinesRetryCompositeDistinctFallbackBudget` family PASS (0.062s). `go test ./... -timeout=300s` FAILS in Runtime after 178.306s with many independent failures; no full-suite pass, race, coverage, fuzz, or benchmark evidence.
+- The log also exposes a narrow Distinct failure: `TestDistinctReservationTransferRejectsCombinedByteOverflow` expected the domain-level diagnostic `Distinct retained resource size overflow`, but `reserveResource` leaked the lower-level `retained byte reservation overflow` from `TransferAndReserve`. The existing test verifies the previous token pointer, byte balance, owner context, and destination balance remain unchanged on overflow.
+- Targeted correction: in the cross-context positive-growth branch of `distinctTableIterator.reserveResource`, check `retainedBytes > MaxInt64 - additionalBytes` before calling `TransferAndReserve`, and return the Distinct-specific overflow error. The lower-level transfer remains responsible for atomic admission and context ownership after the domain check. No test assertions changed.
+- Assistant-side validation: GitHub source/log/document inspection and remote Git object construction only. No local checkout, gofmt, Go test, build, vet, race, coverage, fuzz, or benchmark was run. The new source change remains unverified until the next user log. No CI result is used.
+- Remaining broad-suite failures include M-source NestedJoin cancellation/resume; List cancellation and byte budgets; Record/Table admission and conversions; NestedJoin RightOuter schema/lineage; Embedded Document typing; MatchingRows; lazy column projection; non-fused Distinct reservation/context accounting; Expand working-set ownership; Group refund/checkpoints; validating iterator row/schema transfer; and TransformColumns working-set retention. The focused fused Distinct family passing does not resolve these separate areas.
+
+**Next focused command (planned, not executed against this change):**
+
+```powershell
+cd D:\\github\\go-m
+git pull
+gofmt -w runtime/table_iterator.go
+go test ./runtime -run '^(TestDistinctReservationTransferRejectsCombinedByteOverflow|TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestFusedDistinctBudgetTransferFailureAndCleanupMatrix)$' -count=1 -v -timeout=90s
+```
+
+**After the focused group passes (planned, not executed):**
+
+```powershell
+go test ./runtime -run '^(TestDistinct|TestFusedDistinct|TestFusedFilterProjectDistinct)$' -count=1 -timeout=180s
+go vet ./...
+```
