@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -96,15 +97,11 @@ func TestListSetFilterDistinctIndexCancellationHasItemContext(t *testing.T) {
 			}
 			return Value{}, false, nil
 		}
-		firstItem := &listGeneratorData{}
-		firstItem.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
-			if index == 0 {
-				return Value{kind: KindList, listGenerator: lazyItem}, true, nil
-			}
-			return Value{}, false, nil
-		}
+		// Keep the outer input eager so the iterator yields the lazy composite
+		// directly; snapshotting must turn that item into an eager composite.
+		first := ListValue(Value{kind: KindList, listGenerator: lazyItem})
 		result, err := listSetFilterValueWithMembership(
-			ListValue(Value{kind: KindList, listGenerator: firstItem}),
+			first,
 			nil,
 			NewEvaluationContext(),
 			"intersect",
@@ -134,17 +131,24 @@ func TestListSetFilterDistinctIndexCancellationHasItemContext(t *testing.T) {
 		t.Fatal("first read did not exercise any cancellation checkpoints")
 	}
 
+	var cancellationErrors []string
+	canceledChecks := 0
 	for checkpoint := int32(1); checkpoint <= baseline.checks; checkpoint++ {
 		iterator := newResult()
 		host := newCancelAfterErrContext(checkpoint)
 		_, _, nextErr := iterator.NextWithContext(NewEvaluationContextWithContext(host))
 		host.cancel()
 		_ = iterator.Close()
-		if errors.Is(nextErr, context.Canceled) &&
-			strings.Contains(nextErr.Error(), "List.intersect first input item 0 distinct index") {
-			return
+		if errors.Is(nextErr, context.Canceled) {
+			canceledChecks++
+			if strings.Contains(nextErr.Error(), "List.intersect first input item 0 distinct index") {
+				return
+			}
+			if len(cancellationErrors) < 8 {
+				cancellationErrors = append(cancellationErrors, fmt.Sprintf("checkpoint %d: %v", checkpoint, nextErr))
+			}
 		}
 	}
-	t.Fatalf("no cancellation checkpoint among %d checks exercised the distinct-index error path with item context",
-		baseline.checks)
+	t.Fatalf("no cancellation checkpoint among %d checks exercised the distinct-index error path with item context; cancellation errors (%d): %v",
+		baseline.checks, canceledChecks, cancellationErrors)
 }
