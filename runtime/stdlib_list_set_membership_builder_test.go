@@ -88,29 +88,39 @@ func TestListSetMembershipBuildersCloseEarlierInputsWhenInitializationFails(t *t
 }
 
 func TestListSetMembershipBuilderResumesAfterByteBudgetFailure(t *testing.T) {
+	first := NumberFromInt64(10)
+	key, ok := scalarListValueKey(first)
+	if !ok {
+		t.Fatal("first scalar did not produce a membership key")
+	}
+	// Match the exact scalar-entry reservation. The key's canonical text is
+	// part of the accounted storage, so a fixed 64-byte budget is too small
+	// for multi-digit numbers and would fail before the first entry is added.
+	entryBytes := int64(64 + len(key.text))
+
 	builder, err := newListSetMembershipBuilder(
-		ListValue(NumberFromInt64(10), NumberFromInt64(20)),
+		ListValue(first, NumberFromInt64(20)),
 		NewEvaluationContext(),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	firstContext := NewEvaluationContextWithLimits(nil, 10, 64)
+	firstContext := NewEvaluationContextWithLimits(nil, 10, entryBytes)
 	if done, buildErr := builder.advance(firstContext, "intersect", 2); !errors.Is(buildErr, ErrEvaluationByteLimit) || done {
 		t.Fatalf("first advance = done:%t err:%v; want retryable byte-limit error", done, buildErr)
 	}
-	if got := firstContext.BytesConsumed(); got != 64 {
-		t.Fatalf("first context consumed %d bytes, want 64", got)
+	if got := firstContext.BytesConsumed(); got != entryBytes {
+		t.Fatalf("first context consumed %d bytes, want completed first entry reservation %d", got, entryBytes)
 	}
 
-	retryContext := NewEvaluationContextWithLimits(nil, 10, 64)
+	retryContext := NewEvaluationContextWithLimits(nil, 10, entryBytes)
 	done, err := builder.advance(retryContext, "intersect", 2)
 	if err != nil || !done {
 		t.Fatalf("retry advance = done:%t err:%v; want completed index", done, err)
 	}
-	if got := retryContext.BytesConsumed(); got != 64 {
-		t.Fatalf("retry context consumed %d bytes, want only the pending entry (64)", got)
+	if got := retryContext.BytesConsumed(); got != entryBytes {
+		t.Fatalf("retry context consumed %d bytes, want only the pending entry (%d)", got, entryBytes)
 	}
 
 	for _, candidate := range []int64{10, 20} {
