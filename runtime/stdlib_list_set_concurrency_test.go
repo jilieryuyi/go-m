@@ -134,8 +134,18 @@ func TestListSetFilterCanceledConsumerDoesNotPoisonIndependentCursor(t *testing.
 			if err != nil { t.Fatal(err) }
 			canceledCursor, err := NewListIterator(result, NewEvaluationContext())
 			if err != nil { t.Fatal(err) }
+			t.Cleanup(func() {
+				if closeErr := canceledCursor.Close(); closeErr != nil {
+					t.Errorf("close canceled List-set cursor: %v", closeErr)
+				}
+			})
 			liveCursor, err := NewListIterator(result, NewEvaluationContext())
 			if err != nil { t.Fatal(err) }
+			t.Cleanup(func() {
+				if closeErr := liveCursor.Close(); closeErr != nil {
+					t.Errorf("close live List-set cursor: %v", closeErr)
+				}
+			})
 
 			host, cancel := context.WithCancel(context.Background())
 			cancel()
@@ -170,8 +180,6 @@ func TestListSetFilterCanceledConsumerDoesNotPoisonIndependentCursor(t *testing.
 			for i := range remaining {
 				if remaining[i] != test.want[i] { t.Fatalf("retried results=%v, want %v", remaining, test.want) }
 			}
-			_ = canceledCursor.Close()
-			_ = liveCursor.Close()
 		})
 	}
 }
@@ -295,10 +303,20 @@ func TestListSetFilterClosingFailedCursorDoesNotPoisonIndependentCursor(t *testi
 			if err != nil {
 				t.Fatal(err)
 			}
+			t.Cleanup(func() {
+				if closeErr := failedCursor.Close(); closeErr != nil {
+					t.Errorf("close failed List-set cursor: %v", closeErr)
+				}
+			})
 			independentCursor, err := NewListIterator(result, NewEvaluationContext())
 			if err != nil {
 				t.Fatal(err)
 			}
+			t.Cleanup(func() {
+				if closeErr := independentCursor.Close(); closeErr != nil {
+					t.Errorf("close independent List-set cursor: %v", closeErr)
+				}
+			})
 
 			for _, want := range []string{"1", "2"} {
 				item, ok, nextErr := failedCursor.NextWithContext(NewEvaluationContext())
@@ -354,10 +372,20 @@ func TestListSetFilterMembershipFailureIsSharedAcrossIndependentCursors(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if closeErr := first.Close(); closeErr != nil {
+			t.Errorf("close first List-set cursor: %v", closeErr)
+		}
+	})
 	second, err := NewListIterator(result, NewEvaluationContext())
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if closeErr := second.Close(); closeErr != nil {
+			t.Errorf("close second List-set cursor: %v", closeErr)
+		}
+	})
 
 	if _, ok, nextErr := first.NextWithContext(NewEvaluationContext()); !errors.Is(nextErr, sentinel) || ok {
 		t.Fatalf("first cursor = ok:%t err:%v; want membership failure", ok, nextErr)

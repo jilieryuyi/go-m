@@ -3504,3 +3504,26 @@ go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsVal
 ```
 
 Static check (planned, not executed): go vet ./...
+
+
+## 2026-12-30 — Close List-set concurrency-test cursors on failure
+
+- The latest root debug.log (3,301 bytes, blob 3a0be34e3b0d760c80f7140de62c2f57d6380a5c) is the only root debug*.log. It was uploaded in commit a79514303a9a553896b40ddc3fd38c9a5726dea8, whose parent is 3e86016143f28f53009b56ea3b40ac16ec2c19b5. Thus it validates the preceding per-checkpoint iterator-defer change.
+- User-run git pull, go vet ./..., and gofmt all exited 0. Both focused test commands passed: cancellation recovery + distinct-index context (Runtime 4.161s), then the List-set builder/filter/cancellation/transient-seen selection (Runtime 0.079s). Intersect and Difference subtests passed. These are user-log results, not assistant-executed checks.
+- Reviewed adjacent List-set concurrency tests for cursor lifetime. Three tests created two independent iterators but closed them only at the successful end of the test, with some Close errors ignored. A Fatalf or a later iterator-construction failure could leave earlier cursors open. Registered t.Cleanup immediately after each successful iterator construction in the canceled-consumer, failed-cursor/independent-cursor, and shared-membership-failure tests. Cleanup reports Close errors and also covers partial setup and assertion failures. Removed the two ignored normal-path Close calls; explicit checked Close calls in the other tests remain intact.
+- This is test-only lifecycle hardening. No production behavior, concurrency semantics, assertions, or public API changed. The edits are unverified pending the next user log. No assistant-local gofmt, tests, vet, race, coverage, or benchmark was run; no coverage/performance claim is made.
+- Next: run the targeted List-set concurrency/lifecycle tests, then broaden only to the remaining List-set concurrency and cancellation tests if focused checks pass.
+
+Next test command (planned, not executed):
+```bash
+git pull
+gofmt -w runtime/stdlib_list_set_concurrency_test.go
+go test ./runtime -run '^(TestListSetFilterCanceledConsumerDoesNotPoisonIndependentCursor|TestListSetFilterClosingOneCursorDoesNotCloseSharedResult|TestListSetFilterClosingFailedCursorDoesNotPoisonIndependentCursor|TestListSetFilterMembershipFailureIsSharedAcrossIndependentCursors)$' -count=1 -v -timeout=120s
+```
+
+Conditional broader test (planned, only after the focused command passes):
+```bash
+go test ./runtime -run '^TestListSet.*(Concurrent|Cursor|Failure|Close)' -count=1 -v -timeout=180s
+```
+
+Static check (planned, not executed): go vet ./...
