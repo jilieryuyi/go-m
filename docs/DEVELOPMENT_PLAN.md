@@ -21441,3 +21441,16 @@ The newest root `debug.log` is blob `15366fb23e69ce3a35f4211f86506edbf8d9a25a` (
 These fixes are related by reservation traversal policy but should be implemented and tested separately: first the ordered-record retained-output charge; then an ownership-aware walker that distinguishes Join's live left checkpoint from Distinct's cumulative normalization work. Existing 12 tests already cover these opposing expectations; add focused paired tests if the current cases do not assert the full transfer/refund lifecycle.
 
 No production code was changed in this round. GitHub API inspection confirms the above source paths, but the assistant environment still cannot perform a complete local checkout or execute Go. The user's latest log supplies the successful vet/build and failing focused tests; no race/coverage/fuzz/full-suite result or final worktree status is available. Do not claim the 12 failures fixed.
+
+
+## 2026-12-31 follow-up — reservation ownership regression triage
+
+The latest root `debug.log` at main `2deb6076f9d5ac074916f4021e5faa951c1f9da0` reports a failing full suite: `go test ./... -timeout=300s` exits 1 after Runtime 178.010s with 79 distinct failing test names. Recursive `go vet ./...` and `go build ./...` pass in the user environment. The current log has no correctly anchored focused 12-test rerun and no final `git status`.
+
+Prioritize the following ownership fixes as separate, testable changes:
+
+1. **Validator normalized-row accounting:** the schema-ordered fast path of `normalizeTableRowWithIndexesMode` validates and returns the existing record without a retained-row reservation at that boundary. Introduce an explicit streaming/publication accounting mode rather than charging all callers globally; eager conversion paths must not be double charged. Test exact-budget rejection, retry, publish, Close, and already-normalized rows.
+2. **Join parent-owned checkpoint transfer:** Join tracks `leftRowOwned`, but the descendant validator reservation walker does not receive that semantic ownership signal. Carry an explicit parent-owned checkpoint policy through wrappers and atomically transfer the relevant child schema and published-row reservations while the Join still owns its probe row.
+3. **Distinct origin-context accounting:** do not move cumulative completed normalization charges merely because a descendant validator has a published-row token. Preserve the existing all-or-nothing batch transfer semantics and retry/cleanup behavior.
+
+The latest log also shows independent failing clusters in List, Record, Table conversion/type validation, NestedJoin metadata, Expand, Group, Join cleanup, embedded-document types, and TransformColumns. Do not collapse those into the validator/Join issue or claim them fixed. Implement one cluster at a time and use focused-first tests. The 12-test command recorded in `DEVELOPMENT_STATUS.md` is the first planned gate; it has not been rerun against this checkpoint.
