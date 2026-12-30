@@ -6,17 +6,13 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   63e906f94..b8f53c35e  main       -> origin/main
-Updating 63e906f94..b8f53c35e
+   e16446d61..3e8601614  main       -> origin/main
+Updating e16446d61..3e8601614
 Fast-forward
- docs/DEVELOPMENT_PLAN.md                           | 17 +++++++++++++++++
- docs/DEVELOPMENT_STATUS.md                         | 17 +++++++++++++++++
- runtime/stdlib_list_set_cancellation_retry_test.go |  6 +++++-
- 3 files changed, 39 insertions(+), 1 deletion(-)
-
-===== exit 0 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/stdlib_list_set_stream.go runtime/stdlib_list_set_cancellation_retry_test.go =====
+ docs/DEVELOPMENT_PLAN.md                           | 23 ++++++++++++++++++++++
+ docs/DEVELOPMENT_STATUS.md                         | 23 ++++++++++++++++++++++
+ runtime/stdlib_list_set_cancellation_retry_test.go | 14 +++++++------
+ 3 files changed, 54 insertions(+), 6 deletions(-)
 
 ===== exit 0 =====
 
@@ -38,6 +34,26 @@ Fast-forward
 === RUN   TestListSetFilterDistinctIndexCancellationHasItemContext
 --- PASS: TestListSetFilterDistinctIndexCancellationHasItemContext (0.00s)
 PASS
-ok  	github.com/jilieryuyi/go-m/runtime	4.052s
+ok  	github.com/jilieryuyi/go-m/runtime	4.161s
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFilterCancellationWindowsResumeWithoutLosingOutput|TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=180s =====
+=== RUN   TestListSetFilterCancellationWindowsResumeWithoutLosingOutput
+=== RUN   TestListSetFilterCancellationWindowsResumeWithoutLosingOutput/intersect
+=== RUN   TestListSetFilterCancellationWindowsResumeWithoutLosingOutput/difference
+--- PASS: TestListSetFilterCancellationWindowsResumeWithoutLosingOutput (0.00s)
+    --- PASS: TestListSetFilterCancellationWindowsResumeWithoutLosingOutput/intersect (0.00s)
+    --- PASS: TestListSetFilterCancellationWindowsResumeWithoutLosingOutput/difference (0.00s)
+=== RUN   TestListSetFilterDistinctIndexCancellationHasItemContext
+--- PASS: TestListSetFilterDistinctIndexCancellationHasItemContext (0.00s)
+=== RUN   TestListSetFiltersResumeAfterTransientSeenComparisonFailure
+=== RUN   TestListSetFiltersResumeAfterTransientSeenComparisonFailure/List.Intersect(source)
+=== RUN   TestListSetFiltersResumeAfterTransientSeenComparisonFailure/List.Difference(source)
+--- PASS: TestListSetFiltersResumeAfterTransientSeenComparisonFailure (0.01s)
+    --- PASS: TestListSetFiltersResumeAfterTransientSeenComparisonFailure/List.Intersect(source) (0.01s)
+    --- PASS: TestListSetFiltersResumeAfterTransientSeenComparisonFailure/List.Difference(source) (0.01s)
+PASS
+ok  	github.com/jilieryuyi/go-m/runtime	0.079s
 
 ===== exit 0 =====

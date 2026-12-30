@@ -41,49 +41,49 @@ func TestListSetFilterCancellationWindowsResumeWithoutLosingOutput(t *testing.T)
 			for checkpoint := int32(1); checkpoint <= 64; checkpoint++ {
 				func() {
 					result, err := listSetFilterListsValue(test.inputs, NewEvaluationContext(), test.operation)
-				if err != nil {
-					t.Fatal(err)
-				}
-				iterator, err := NewListIterator(result, NewEvaluationContext())
-				if err != nil {
-					t.Fatal(err)
-				}
+					if err != nil {
+						t.Fatal(err)
+					}
+					iterator, err := NewListIterator(result, NewEvaluationContext())
+					if err != nil {
+						t.Fatal(err)
+					}
 					defer func() {
 						if closeErr := iterator.Close(); closeErr != nil {
 							t.Errorf("close List-set cancellation iterator: %v", closeErr)
 						}
 					}()
 
-				host := newCancelAfterErrContext(checkpoint)
-				value, ok, firstErr := iterator.NextWithContext(NewEvaluationContextWithContext(host))
-				host.cancel()
-				if errors.Is(firstErr, context.Canceled) {
-					value, ok, firstErr = iterator.NextWithContext(NewEvaluationContext())
-				}
-				if firstErr != nil || !ok || value.String() != test.want[0] {
-					t.Fatalf("checkpoint %d first result = %v, ok:%t err:%v; want %s",
-						checkpoint, value, ok, firstErr, test.want[0])
-				}
+					host := newCancelAfterErrContext(checkpoint)
+					value, ok, firstErr := iterator.NextWithContext(NewEvaluationContextWithContext(host))
+					host.cancel()
+					if errors.Is(firstErr, context.Canceled) {
+						value, ok, firstErr = iterator.NextWithContext(NewEvaluationContext())
+					}
+					if firstErr != nil || !ok || value.String() != test.want[0] {
+						t.Fatalf("checkpoint %d first result = %v, ok:%t err:%v; want %s",
+							checkpoint, value, ok, firstErr, test.want[0])
+					}
 
-				got := []string{value.String()}
-				for {
-					next, nextOK, nextErr := iterator.NextWithContext(NewEvaluationContext())
-					if nextErr != nil {
-						t.Fatalf("checkpoint %d next result: %v", checkpoint, nextErr)
+					got := []string{value.String()}
+					for {
+						next, nextOK, nextErr := iterator.NextWithContext(NewEvaluationContext())
+						if nextErr != nil {
+							t.Fatalf("checkpoint %d next result: %v", checkpoint, nextErr)
+						}
+						if !nextOK {
+							break
+						}
+						got = append(got, next.String())
 					}
-					if !nextOK {
-						break
-					}
-					got = append(got, next.String())
-				}
-				if len(got) != len(test.want) {
-					t.Fatalf("checkpoint %d results = %v; want %v", checkpoint, got, test.want)
-				}
-				for index := range got {
-					if got[index] != test.want[index] {
+					if len(got) != len(test.want) {
 						t.Fatalf("checkpoint %d results = %v; want %v", checkpoint, got, test.want)
 					}
-				}
+					for index := range got {
+						if got[index] != test.want[index] {
+							t.Fatalf("checkpoint %d results = %v; want %v", checkpoint, got, test.want)
+						}
+					}
 				}()
 			}
 		})
