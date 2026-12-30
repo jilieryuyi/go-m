@@ -2740,3 +2740,23 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```bash
 go vet ./runtime
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (latest debug.log retest)
+
+- Latest root `debug.log`: 2,674 bytes, blob `e7ef5b88cf8d7e9401585093b84d96daa9ffd801`. Upload commit `a207d3d6a57d7e01eb32e418f243bf31d7473619` changes only this log. It pulls `00dc1941e55799500cf6adfa721ae3b828a0ef1f` (docs only); no Go source changes. Log reports `git checkout .` updated zero paths but omits final `git status`; workspace cleanliness cannot be established.
+- User-run `go vet ./runtime` PASS. Five focused EOF tests FAIL in 0.067s with the same three failures: leaf Close called three times and outer ownership chain detached; list-over-table returns clean EOF instead of nested cleanup error; three-layer Join/Expand swallows nested cleanup error. The other two tests and reverse wrapper order pass. No full-suite run and no benchmark evidence.
+- Rechecked local runtime: Go 1.23.2 is installed, but no repository checkout exists under `/workspace`, `/workspaces`, `/mnt/data`, `/tmp`, or `/root`. GitHub connector supports remote file/commit operations only, not command execution. No source/test edits and no assistant-run Go commands. Do not write uncompiled source changes remotely.
+- Work remains blocked pending an accessible working tree. Once available, reproduce the focused failures and address Next-close provenance/ownership and the two error propagation paths independently.
+
+**Next focused test (planned, not executed):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Planned static check (not executed):**
+
+```bash
+go vet ./runtime
+```
