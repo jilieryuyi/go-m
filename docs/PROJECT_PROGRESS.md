@@ -5713,3 +5713,8 @@ The latest user log confirms the focused Record.Combine selection passed (all th
 # 2026-12-30 — Unpivot ownership regression review
 
 The latest root log reports `go vet ./...` PASS and the full test suite FAIL (Runtime 179.171s). Focused evidence shows the prior eager Unpivot source-row release conflicts with the established next-advance ownership contract and with Expand → Unpivot → Combine cross-context reservation transfer. The implementation change is reverted; the lifecycle test now releases caller-owned output reservations explicitly and checks temporary cleanup after EOF. Sparse optional-field preservation remains unresolved. Whole-project progress remains 43–53% (central 48%, low confidence); this narrow ownership correction does not establish a new capability milestone. No assistant-local Go commands or coverage/benchmark measurements were run.
+
+
+# 2026-12-30 — Unpivot sparse optional validation implementation
+
+The new validator mode is opt-in only for Unpivot output. It preserves omitted optional fields, validates present typed fields, rejects missing required/unknown fields, and accounts for present retained fields plus schema-width staging. Added regressions for absent optional retained keys and invalid present typed keys. The prior log's six-test focused group was five pass / one fail; the new implementation is not yet tested. No assistant-local Go commands, coverage or benchmark data. Whole-project progress remains 43–53% (central 48%, low confidence).
