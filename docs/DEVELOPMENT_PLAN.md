@@ -1938,3 +1938,27 @@ go test ./runtime -run '^(TestListRangeResumesAfterSourceCancellation|TestListRa
 ```
 
 Save the complete output and exit code to root `debug.log`. Keep validation focused on the List.Range lifecycle contract; expand only if these tests reveal a real implementation regression.
+
+
+## Continuation checkpoint — 2026-12-30 (List.Range focused validation received)
+
+- Remote state at this checkpoint: `main` was `3f46de890236e6e181f4f6f3d76cf6109cd8717d` (uploaded diagnostic commit, parent `f09b953f4ac325ac74f808967cb89a310819f2e6`). The root contains one matching `debug*.log`: `debug.log` (1,336 bytes; blob `fc918052022038d3b0a8e1a4cc7f4343f0331740`). The log-upload commit modifies only this log.
+- The complete new log shows the user's `git pull` fast-forwarded local source from `bb24d6c73` to `f09b953f4`; therefore the test below ran against `f09b953f4`, not the later log-upload commit `3f46de890`.
+- User-run commands/results in this log:
+  - `git checkout .`: exit 0, output `Updated 0 paths from the index`; this does not establish a clean worktree.
+  - `git pull`: PASS, exit 0; fast-forwarded to `f09b953f4`.
+  - `gofmt -w runtime/stdlib_list_range_lifecycle_test.go`: exit 0.
+  - `go test ./runtime -run '^(TestListRangeResumesAfterSourceCancellation|TestListRangeClosesCursorAtBoundedEOFWithoutClosingSource|TestListRangeMemoizesPermanentSourceFailureAndReleasesIterator)$' -count=1 -v -timeout=60s`: PASS, exit 0; all three List.Range lifecycle tests passed.
+- Interpretation: the corrected List.Range test contracts are now verified by the user's focused run. The test confirms bounded completion releases its own adapter cursor without invalidating the shared source, and the cancellation retry path resumes correctly. This does not establish that the broader Runtime suite is green; the latest uploaded log contains no full-suite or vet run.
+- Assistant validation remains remote-source and log inspection only. This session has no local checkout, so no assistant-run gofmt, Go tests, vet, race, coverage, or benchmarks are claimed. The gofmt and test results above are user-run evidence. No coverage or performance numbers are available.
+- No production code changed in this checkpoint. The next independent investigation will isolate the historical `TestListCombineResumesInnerIteratorAfterRowBudgetFailure` failure (its callback count was 2 while the test expected 3) against the current implementation before deciding whether the defect is in the iterator, the Combine contract, or the test expectation. Do not change the expected count without establishing the EOF demand semantics.
+- Continue to use focused-first validation; do not rerun the full suite mechanically.
+
+**Next test command (planned, not executed):**
+
+```bash
+git pull
+go test ./runtime -run '^(TestListCombineResumesInnerIteratorAfterRowBudgetFailure|TestListCombineCanceledConsumerDoesNotAffectIndependentConsumer|TestListCombineKeepsStreamingPathForUnknownSegmentLength)$' -count=1 -v -timeout=60s
+```
+
+Save the complete output and exit code to the repository root `debug.log`. This command is planned for the next source-level List.Combine investigation; it has not been executed in this checkpoint.
