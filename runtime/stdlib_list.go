@@ -296,9 +296,6 @@ func standardListFunctions() []*NativeFunction {
 // lazy set-operation result. Dynamic outer lists remain demand-driven and are
 // validated as each input is consumed by the streaming implementation.
 func validateKnownListSetInputs(listsValue Value, context *EvaluationContext, operation string) error {
-	if context == nil {
-		context = NewEvaluationContext()
-	}
 	if listsValue.isEagerList() {
 		for index, list := range listsValue.list {
 			if list.Kind() != KindList {
@@ -307,23 +304,17 @@ func validateKnownListSetInputs(listsValue Value, context *EvaluationContext, op
 		}
 		return nil
 	}
-	// M list literals are represented as lazy thunks, even when their outer
-	// shape is statically finite. Force only those outer items so malformed
-	// set-operation arguments fail at invocation time. An inner list literal
-	// is returned as a lazyList value; its elements are not forced here.
+	// Source list literals retain their items as thunks. Validate only kinds
+	// proven by syntax; forcing identifiers or computed expressions here would
+	// violate the construction-laziness contract of set operations.
 	if listsValue.kind == KindList && listsValue.lazyList != nil {
 		for index, thunk := range listsValue.lazyList {
-			list, err := thunk.Force(context)
-			if err != nil {
-				return fmt.Errorf("List.%s input %d: %w", operation, index, err)
-			}
-			if list.Kind() != KindList {
+			if kind, known := thunk.KnownKind(); known && kind != KindList {
 				return fmt.Errorf("List.%s input %d: %w", operation, index, ErrTypeMismatch)
 			}
 		}
 	}
 	return nil
-}
 
 func listSetOperation(listsValue Value, context *EvaluationContext, operation string) (Value, error) {
 	if context == nil {
