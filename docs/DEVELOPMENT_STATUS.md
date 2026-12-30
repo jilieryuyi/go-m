@@ -3133,3 +3133,15 @@ Reverted the premature Unpivot final-output cleanup. Updated its lifecycle test 
 The latest user log confirms the prior Unpivot lifecycle/ownership correction: five of six focused tests pass, including temporary cleanup, next-advance source-row release and Expand → Unpivot → Combine context transfer. The only focused failure is missing optional retained-field absence, caused by the outer validator's eager normalizer synthesizing explicit nulls. Added a narrowly scoped Unpivot marker and sparse optional normalization mode; present typed values and required fields remain validated, and retained-row charging is based on physically present fields while schema-width staging remains budgeted. Added a typed-present-field rejection regression. No assistant-local Go commands were run; no formatting/test/vet/race/coverage/fuzz/benchmark result is claimed. Whole-project progress remains 43–53% (central 48%, low confidence). The seven-test focused command is planned, not executed.
 
 A follow-up source review ensured sparse output record capacity is selected before allocation (no discarded intermediate backing slice); schema-width temporary staging remains charged separately.
+
+
+## 2026-12-30 — Typed Table.View closure completion fix (validation pending)
+
+The latest root `debug.log` reports `go vet ./...` PASS and `go test ./... -timeout=300s` FAIL (Runtime 201.792s; 112 top-level and 42 nested failure records across multiple independent subsystems). Two typed Table.View GetRows cancellation tests fail because the completed callback is replayed on retry. The closure completion-boundary path did not defer cancellation while validating the typed return value. Updated `runtime/closure.go` to defer post-callback cancellation through closure return validation, preserving the existing pre-canceled entry check. Commit: `4d58d54184b88300b32633ba983d70074c83eca3`. No assistant Go tests, gofmt, vet, race, coverage, fuzz, or benchmarks were run; Go 1.23.2 is below the module's Go 1.26 requirement and clone access failed. Validation pending.
+
+Next command:
+```bash
+git pull
+gofmt -w runtime/closure.go
+go test ./runtime -run '^(TestTableViewTypedClosureGetRowsCommitsBeforeCancellation|TestTableViewTypedClosureGetRowsEmptyTableCommitsBeforeCancellation|TestTableViewTypedClosureOnAccessCommitsBeforeCancellation)$' -count=1 -v -timeout=60s
+```
