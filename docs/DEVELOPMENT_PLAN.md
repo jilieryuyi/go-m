@@ -2556,3 +2556,25 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```bash
 go vet ./runtime
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (latest debug.log retest and provenance follow-up)
+
+- Re-read root `debug.log`: 41,819 bytes, blob SHA `22d4e9ea59646ef69c5887bda4cb07e6b04d119c`. Latest log-upload commit is `dcda170c17c97eab89f93637c29952fefe013f1a` (`debug test`), changing only `debug.log`. The log records `git pull` fast-forward from `cb3babc` to `0bfb59890322c35d2af954e83d1338fc9e60d908`; tests therefore ran at `0bfb598`, before the log-only commit. The pull brought in only the prior documentation audit. `git checkout .` reported zero updated paths, but no final `git status` is recorded, so the user's worktree cleanliness is not established.
+- Latest user-run validations: `go vet ./...` PASS; `go vet ./runtime` PASS (newly present in this log); `go test ./... -timeout=300s` FAIL, Runtime package 212.947s and **93** `--- FAIL:` records within the full-suite section; five-test Expand EOF focused command FAIL, 0.064s, with the same three top-level failing cases: `TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError`, `TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-list-over-expand-table`, and `TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable`. The two other focused tests and reverse wrapper-order subtest pass. The raw log contains 96 failure markers if the three repeated focused failures are counted after the full-suite section; do not report 96 as full-suite failures. Compared with the previous log, full-suite failure count remains 93 and the same focused cases remain failing. Runtime duration increased from 188.090s to 212.947s; this is not a controlled benchmark and supports no performance claim.
+- Source re-audit at the current `main` confirms the same four 64-attempt loops in `runtime/table_expand_table_column.go`; no source changes were included in the latest log commit. The first failing fixture directly asserts the owner chain must remain attached after Next, with exactly two leaf Close attempts during Next and a third successful explicit Close. The observed log instead reports leafCalls=3, all owners detached, and no pending cleanup. The two wrapper failures observe clean EOF (`err=nil`) where the nested cleanup error should be returned; the reverse wrapper order passes.
+- More precise provenance finding: `hasTableIteratorCloseAttempted` explicitly recognizes `groupLazyIterator.closeAttemptedFromNext`, nested Expand owners, Distinct, stream Join, and validators. `groupLazyIterator.Next` sets its marker after invoking its own Close on EOF/error; `groupLazyIterator.Close` consumes that marker and clears descendant Next-close markers before invoking child Close. However, the first Expand nested-error loop currently does not consult `hasTableIteratorCloseAttempted(it.nested)` before entering its retry loop; it unconditionally clears provenance and invokes `closeNested()` on each of up to 64 iterations. This is a concrete source-level reason that the parent can spend attempts already represented by the child Next boundary. The nested-clean-EOF loop and outer `finishCleanup` still need separate provenance treatment; do not apply the first-path rule mechanically to them.
+- No production/test source changed in this checkpoint. No assistant-run Go tests, vet, gofmt, race, coverage, fuzz, or benchmarks. Current environment still has no local checkout; do not claim local branch/worktree state.
+- Next implementation slice: for the first nested-Next-error branch, preserve the child's Next-close attempt and avoid clearing it / invoking a second Close in the same public Next. Return the cleanup failure while retaining `it.nested` and outer/source row owners for a later explicit Close. Add exact assertions for the observed two attempts and subsequent third successful explicit Close. Then separately trace the clean nested-EOF path and outer EOF cleanup path, preserving their distinct boundaries and completed diagnostic semantics.
+
+**Next focused test (planned, not executed):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Planned static check (not executed):**
+
+```bash
+go vet ./runtime
+```
