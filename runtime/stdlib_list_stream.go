@@ -300,7 +300,7 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 // collection or one of its inner lists is generated. The first occurrence of
 // each structurally equal value wins.
 func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
-	if err := validateKnownListSetInputs(lists, context, "Union"); err != nil {
+	if err := validateKnownListSetInputs(lists, "Union"); err != nil {
 		return Value{}, err
 	}
 	if lists.Kind() != KindList {
