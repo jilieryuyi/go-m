@@ -142,7 +142,6 @@ func invokeTableIteratorCallbackWithEntryScoped(function, argument Value, contex
 	return invokeTableIteratorCallbackWithEntryPrecharged(function, argument, context, operation)
 }
 
- 
 // invokeTableIteratorCallbackWithEntryOwned retains the admitted argument
 // charge for the lifetime of a stateful lazy filter iterator. The owner refunds
 // it on Close while preserving callback-budget accounting across publication,
@@ -211,7 +210,9 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 	var visit func(TableRowIterator)
 	var visitEquality func(*valueEqualityState)
 	visitEquality = func(state *valueEqualityState) {
-		if state == nil { return }
+		if state == nil {
+			return
+		}
 		add(state.pendingReservation)
 		// A structural equality frame can own live nested table cursors.
 		// Those cursors may themselves retain validator, callback, and
@@ -272,22 +273,30 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			add(it.pendingCallbackArgumentReservation)
 			visit(it.inner)
 		case *projectFilterTableIterator:
-			if it.workingSet != nil { add(it.workingSet.reservation) }
+			if it.workingSet != nil {
+				add(it.workingSet.reservation)
+			}
 			addAll(it.callbackArgumentReservations)
 			visit(it.inner)
 		case *filterProjectTableIterator:
-			if it.workingSet != nil { add(it.workingSet.reservation) }
+			if it.workingSet != nil {
+				add(it.workingSet.reservation)
+			}
 			addAll(it.callbackArgumentReservations)
 			visit(it.inner)
 		case *transformTableIterator:
-			if it.workingSet != nil { add(it.workingSet.reservation) }
+			if it.workingSet != nil {
+				add(it.workingSet.reservation)
+			}
 			visit(it.inner)
 		case *transformColumnsTableIterator:
 			// TransformColumns may retain both a temporary row working set
 			// and a completed output record while a parent operator holds the
 			// child checkpoint across cancellation. Move both owners with the
 			// rest of the iterator subtree before the parent resumes.
-			if it.workingSet != nil { add(it.workingSet.reservation) }
+			if it.workingSet != nil {
+				add(it.workingSet.reservation)
+			}
 			add(it.pendingResultReservation)
 			visit(it.inner)
 		case *expandListColumnIterator:
@@ -2135,7 +2144,7 @@ func (it *validatingTableIterator) tableIteratorHasPendingOutput() bool {
 }
 
 type validatingTableIterator struct {
-	inner            TableRowIterator
+	inner TableRowIterator
 	// lastInnerNextType and lastInnerNextErr retain the immediate child failure
 	// before terminal cleanup detaches inner. They support precise diagnostics
 	// for composed lazy iterators without changing the public error contract.
@@ -2148,30 +2157,30 @@ type validatingTableIterator struct {
 	// child Next that terminalized and detached its own iterator chain. Parent
 	// transparent wrappers may need that owner after this validator finishes.
 	semanticLocalGroupAtTerminal *localGroupStreamingIterator
-	columns          []TableColumn
-	columnIndexes    map[string]int
-	indexReservation *retainedByteReservation
-	indexReleaseErr  error
-	normalizeRows    bool
-	index            int
-	closed           bool
-	closeAttemptedFromNext bool
-	closeErr         error
+	columns                      []TableColumn
+	columnIndexes                map[string]int
+	indexReservation             *retainedByteReservation
+	indexReleaseErr              error
+	normalizeRows                bool
+	index                        int
+	closed                       bool
+	closeAttemptedFromNext       bool
+	closeErr                     error
 	// completedCloseHandoffErr remembers a probe-panic handoff after the
 	// child has recovered. The descendant may retain the same aggregate in
 	// its completed cache, but that cache entry still belongs to the failed
 	// boundary and must not be promoted as durable history.
 	completedCloseHandoffErr error
-	terminalErr      error
+	terminalErr              error
 	// terminalErr remains available to closed Next and parent terminal-state
 	// inspection, but Close must not replay a terminal failure already returned
 	// by Next after it has published the separate cleanup handoff.
-	terminalErrReportedToClose bool
+	terminalErrReportedToClose        bool
 	completedCloseOnlyReportedToClose bool
-	pendingChildErr  error
-	closedResultErr  error
-	closedResultFromClose bool
-	closedResultIgnoresContext bool
+	pendingChildErr                   error
+	closedResultErr                   error
+	closedResultFromClose             bool
+	closedResultIgnoresContext        bool
 	// skipChildCloseOnce defers cleanup when the child already attempted
 	// Close while terminalizing its own Next error. The parent retains child
 	// ownership and retries it on a later demand.
@@ -2199,13 +2208,13 @@ type validatingTableIterator struct {
 	// A retry may use a different EvaluationContext, so its retained charge
 	// must move with the pending row rather than remain detached in the first
 	// caller's context.
-	pendingRowReservation *retainedByteReservation
+	pendingRowReservation   *retainedByteReservation
 	publishedRowReservation *retainedByteReservation
 	// returnedRowReservation tracks the most recently published public row.
 	// The row is borrowed until the next advance or Close, so its charge can
 	// move with a cross-context handoff and be refunded at that boundary.
 	returnedRowReservation *retainedByteReservation
-	pendingRowReleaseErr  error
+	pendingRowReleaseErr   error
 	// A rejected cross-context handoff leaves the reusable schema cache with
 	// its original owner. The normalized row can still move independently on
 	// a later successful retry.
@@ -2221,7 +2230,6 @@ type validatingTableIterator struct {
 func (it *validatingTableIterator) tableIteratorNextErrorIsRetryable() bool {
 	return it != nil && !it.closed && (it.hasPendingRow || it.pendingRowNormalized || it.pendingRowReservation != nil || it.publishedRowReservation != nil || it.returnedRowReservation != nil || tableIteratorHasRetryableNextError(it.inner))
 }
-
 
 func (it *validatingTableIterator) deferChildCloseAfterAttempt(err error) {
 	// Once this wrapper has retained a pending child-close diagnostic, a later
@@ -2695,9 +2703,9 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 						tableIteratorPendingCloseDiagnostic(group.inner),
 						tableIteratorCompletedCloseDiagnostic(group.inner),
 					)
-				groupOperationErr := removeTableIteratorCloseCause(group.terminalErr, groupCleanupErr)
-				semanticOperationErr = appendTableIteratorCloseError(semanticOperationErr, groupOperationErr)
-				semanticCloseErr = joinTableIteratorCloseErrors(semanticCloseErr, groupCleanupErr)
+					groupOperationErr := removeTableIteratorCloseCause(group.terminalErr, groupCleanupErr)
+					semanticOperationErr = appendTableIteratorCloseError(semanticOperationErr, groupOperationErr)
+					semanticCloseErr = joinTableIteratorCloseErrors(semanticCloseErr, groupCleanupErr)
 				}
 				if semanticOperationErr != nil && it.terminalErr == nil {
 					it.terminalErr = semanticOperationErr
@@ -2737,7 +2745,7 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		it.closeAttemptedFromNext = true
 		// A terminal Next failure still needs this validator's caller-visible
 		// handoff: the first explicit Close publishes the cleanup attempt made
-			// while Next unwound, and the following Close performs its retry.
+		// while Next unwound, and the following Close performs its retry.
 		// Cleanup-only EOF normally belongs to the fused owner; mirror its
 		// boundary when a nested validator is reachable through transparent
 		// deferred adapters, because that validator has its own Close boundary.
@@ -3777,7 +3785,9 @@ func consumeLocalGroupNextCloseHandoff(iterator TableRowIterator) bool {
 // is reached exactly once.
 
 func clearTableIteratorCloseAttemptedFromNext(iterator TableRowIterator) {
-	if iterator == nil { return }
+	if iterator == nil {
+		return
+	}
 	switch it := iterator.(type) {
 	case *validatingTableIterator:
 		it.closeAttemptedFromNext = false
@@ -4832,25 +4842,25 @@ func (it *validatingTableIterator) Close() error {
 }
 
 type filterTableIterator struct {
-	inner           TableRowIterator
-	predicate       Value
-	index           int
-	pendingCallbackArgumentCharged bool
-	pendingCallbackContext *EvaluationContext
+	inner                              TableRowIterator
+	predicate                          Value
+	index                              int
+	pendingCallbackArgumentCharged     bool
+	pendingCallbackContext             *EvaluationContext
 	pendingCallbackArgumentReservation *retainedByteReservation
-	callbackArgumentReservations []*retainedByteReservation
-	pendingRow      Value
-	hasPendingRow   bool
-	pendingKeep     bool
-	hasPendingKeep  bool
-	pendingSourceRowOwned bool
-	publishedRowOwned bool
-	retryableNextErr bool
-	closeErr        error
-	terminalErr     error
-	pendingChildErr error
-	closedResultErr error
-	closed          bool
+	callbackArgumentReservations       []*retainedByteReservation
+	pendingRow                         Value
+	hasPendingRow                      bool
+	pendingKeep                        bool
+	hasPendingKeep                     bool
+	pendingSourceRowOwned              bool
+	publishedRowOwned                  bool
+	retryableNextErr                   bool
+	closeErr                           error
+	terminalErr                        error
+	pendingChildErr                    error
+	closedResultErr                    error
+	closed                             bool
 }
 
 func (it *filterTableIterator) tableIteratorHasPendingOutput() bool {
@@ -5135,29 +5145,29 @@ func (it *filterTableIterator) Close() error {
 // indexes preserve the row numbers that nested filter iterators would report.
 
 type fusedFilterTableIterator struct {
-	inner      TableRowIterator
-	predicates []Value
-	indexes    []int
-	stats      *TableExecutionStats
-	nodeIDs    map[string]string
-	callbackArgumentReservations []*retainedByteReservation
+	inner                              TableRowIterator
+	predicates                         []Value
+	indexes                            []int
+	stats                              *TableExecutionStats
+	nodeIDs                            map[string]string
+	callbackArgumentReservations       []*retainedByteReservation
 	pendingCallbackArgumentReservation *retainedByteReservation
 
 	// A filter callback can fail transiently after the source iterator has
 	// advanced. Retain the row and the first predicate not yet committed.
-	pendingRow      Value
-	hasPendingRow   bool
+	pendingRow            Value
+	hasPendingRow         bool
 	pendingSourceRowOwned bool
-	publishedRowOwned bool
-	predicateCursor int
-	pendingKeep     bool
-	hasPendingKeep  bool
-	retryableNextErr bool
-	closeErr        error
-	terminalErr     error
-	pendingChildErr error
-	closedResultErr error
-	closed          bool
+	publishedRowOwned     bool
+	predicateCursor       int
+	pendingKeep           bool
+	hasPendingKeep        bool
+	retryableNextErr      bool
+	closeErr              error
+	terminalErr           error
+	pendingChildErr       error
+	closedResultErr       error
+	closed                bool
 }
 
 // tableRowsAlreadyNormalized marks Filter as a row-preserving adapter.
@@ -5471,12 +5481,12 @@ func (it *fusedFilterTableIterator) Close() error {
 // columns, preserving the observable semantics of the unfused pipeline.
 
 type projectFilterTableIterator struct {
-	inner      TableRowIterator
-	names      []string
-	predicates []Value
-	indexes    []int
-	stats      *TableExecutionStats
-	nodeIDs    map[string]string
+	inner                        TableRowIterator
+	names                        []string
+	predicates                   []Value
+	indexes                      []int
+	stats                        *TableExecutionStats
+	nodeIDs                      map[string]string
 	callbackArgumentReservations []*retainedByteReservation
 
 	pendingRow              Value
@@ -5779,19 +5789,19 @@ func (it *projectFilterTableIterator) Close() error {
 // Predicates see the complete input row; only surviving rows are projected.
 
 type filterProjectTableIterator struct {
-	inner       TableRowIterator
+	inner TableRowIterator
 	// semanticLocalGroup snapshots the source owner before finish closes and
 	// detaches the deferred child after a terminal source failure.
 	semanticLocalGroup *localGroupStreamingIterator
 	// semanticCompletedCloseErr snapshots the semantic owner's completed
 	// source-Close history before Close detaches its transparent child chain.
-	semanticCompletedCloseErr error
-	predicates  []Value
-	indexes     []int
-	names       []string
-	outputNames []string
-	stats       *TableExecutionStats
-	nodeIDs     map[string]string
+	semanticCompletedCloseErr    error
+	predicates                   []Value
+	indexes                      []int
+	names                        []string
+	outputNames                  []string
+	stats                        *TableExecutionStats
+	nodeIDs                      map[string]string
 	callbackArgumentReservations []*retainedByteReservation
 
 	// Retain the source row across transient predicate/projection failures.
@@ -6141,18 +6151,18 @@ type transformTableIterator struct {
 	// failures can be retried with a fresh EvaluationContext without dropping
 	// input. When the source supports owned-row publication, this iterator
 	// retains and refunds that row reservation around the transform attempt.
-	pendingRow           Value
-	hasPendingRow        bool
-	pendingResult        Value
-	hasPendingResult     bool
-	closeErr             error
-	terminalErr          error
-	pendingChildErr      error
-	closedResultErr      error
-	closed               bool
-	workingSet           *tableWorkingSet
-	workingSetReleaseErr error
-	pendingSourceRowOwned bool
+	pendingRow                 Value
+	hasPendingRow              bool
+	pendingResult              Value
+	hasPendingResult           bool
+	closeErr                   error
+	terminalErr                error
+	pendingChildErr            error
+	closedResultErr            error
+	closed                     bool
+	workingSet                 *tableWorkingSet
+	workingSetReleaseErr       error
+	pendingSourceRowOwned      bool
 	pendingSourceRowReleaseErr error
 }
 
@@ -8279,11 +8289,11 @@ type ownedTableIterator interface {
 
 type tableIteratorNextBudgetObservation struct {
 	iterator TableRowIterator
-	context *EvaluationContext
-	before int64
-	after int64
-	owned bool
-	err error
+	context  *EvaluationContext
+	before   int64
+	after    int64
+	owned    bool
+	err      error
 }
 
 var tableIteratorNextBudgetObserver struct {
