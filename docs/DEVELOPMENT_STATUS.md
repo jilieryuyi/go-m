@@ -3886,3 +3886,15 @@ Static check (planned, not executed): `go vet ./runtime`.
 **Next test (planned, not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
 
 **Static check (planned, not executed):** `go vet ./runtime`.
+
+
+## 2026-12-30 — Latest focused Expand EOF retest
+
+- Latest root `debug.log`: 2,676 bytes, blob `a6a9ec54751eb55451190f46c63c59b8251c6046`; log-only commit `33d8bf192c6713da7892823c8f83e0959240da22`. Tests ran after pull to `41350de6424e4027545f7836b88d6da17f173aa6` (docs only). No final `git status` recorded.
+- No full-suite run in this log. User-run `go vet ./runtime` PASS. Five-test focused command FAILS (0.075s), same three failures: extra Close and lost ownership in EOF cleanup test; nested cleanup error swallowed in expand-list-over-expand-table; nested cleanup error swallowed in three-layer Join/Expand. Other two tests and reverse wrapper order pass. Runtime difference from 0.104s is not benchmark evidence.
+- No production/test changes; no assistant-run Go commands and no local checkout. Source audit still finds unconditional provenance clearing and a 64-attempt retry in the nested-Next-error branch. Treat clean nested EOF and outer EOF paths independently.
+- Next: local checkout is required for safe production changes and focused validation; do not push unvalidated source edits via API.
+
+**Next test (planned, not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
+
+**Static check (planned, not executed):** `go vet ./runtime`.
