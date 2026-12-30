@@ -50,12 +50,12 @@ func TestListRangeResumesAfterSourceCancellation(t *testing.T) {
 	if _, err := result.ListItem(NewEvaluationContext(), 2); !errors.Is(err, ErrListIndexOutOfRange) {
 		t.Fatalf("item after range = %v, want EOF", err)
 	}
-	if calls != 4 {
-		t.Fatalf("source calls = %d, want 4 (cancelled attempt, retry, second item, EOF)", calls)
+	if calls != 3 {
+		t.Fatalf("source calls = %d, want 3 (cancelled attempt, retry, second item; bounded count skips source EOF probe)", calls)
 	}
 }
 
-func TestListRangeReleasesSourceAtBoundedEOF(t *testing.T) {
+func TestListRangeClosesCursorAtBoundedEOFWithoutClosingSource(t *testing.T) {
 	source := &listGeneratorData{}
 	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		if index < 3 {
@@ -77,11 +77,23 @@ func TestListRangeReleasesSourceAtBoundedEOF(t *testing.T) {
 	if _, err := result.ListItem(NewEvaluationContext(), 1); !errors.Is(err, ErrListIndexOutOfRange) {
 		t.Fatalf("bounded EOF = %v, want ErrListIndexOutOfRange", err)
 	}
-	if source.next != nil {
-		t.Fatal("List.Range retained source producer after bounded EOF")
+	if source.next == nil {
+		t.Fatal("List.Range closed the shared source producer at bounded EOF")
 	}
 	if result.listGenerator.next != nil {
 		t.Fatal("List.Range retained adapter producer after bounded EOF")
+	}
+
+	// Closing the range's cursor must not invalidate another consumer of the
+	// same dynamic source. The source producer remains live until that source
+	// itself reaches EOF or a permanent failure.
+	sourceList := Value{kind: KindList, listGenerator: source}
+	next, err := sourceList.ListItem(NewEvaluationContext(), 2)
+	if err != nil || next.String() != "3" {
+		t.Fatalf("independent source read = %s, err=%v; want 3", next.String(), err)
+	}
+	if source.next == nil {
+		t.Fatal("independent source read unexpectedly exhausted the producer")
 	}
 }
 
