@@ -144,9 +144,7 @@ func TestListSetFilterDistinctIndexCancellationHasItemContext(t *testing.T) {
 			if strings.Contains(nextErr.Error(), "List.intersect first input item 0 distinct index") {
 				return
 			}
-			if len(cancellationErrors) < 8 {
-				cancellationErrors = append(cancellationErrors, fmt.Sprintf("checkpoint %d: %v", checkpoint, nextErr))
-			}
+			cancellationErrors = append(cancellationErrors, fmt.Sprintf("checkpoint %d: %v", checkpoint, nextErr))
 		}
 	}
 	t.Fatalf("no cancellation checkpoint among %d checks exercised the distinct-index error path with item context; cancellation errors (%d): %v",
