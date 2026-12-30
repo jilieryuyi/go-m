@@ -21644,3 +21644,14 @@ cd D:\\github\\go-m
 git pull
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 ```
+
+
+## Continuation checkpoint — 2026-12-31 (latest full-suite log 08830c1d50929153b5be1f06ecc065319d89386f)
+
+- Latest remote user-log upload is `08830c1d50929153b5be1f06ecc065319d89386f`; it changes only root `debug.log`. Its log records a successful pull to `2fc609bd4fe70c1c7ff4635241fe0a48b58d9ea7` before testing, so test evidence applies to that source revision.
+- User-run `go vet ./...` passed. User-run `go test ./... -timeout=300s` failed (exit 1); Runtime took 172.595s and reported 79 top-level failing test names. Other listed packages passed/cached or had no test files. No separate Runtime-only or focused run, build, race, coverage, fuzz, or benchmark appears in this upload.
+- The current 79-name failure set is identical to the preceding log's 79 unique failing names. The preceding log had repeated records from three test commands; the current upload contains one full-suite run. Do not treat the record-count difference as progress.
+- No final `git status` is recorded; worktree state remains unknown. `git checkout .` reporting zero updated paths does not establish cleanliness. Assistant did not run Go commands or modify production/test code in this review.
+- Keep implementation gated on a complete checkout and executable focused regression tests. Continue the narrow ownership investigation for Distinct origin-context normalization accounting, Validator normalized-row reservation lifecycle, and Join parent-owned descendant schema/index transfer. Preserve ordinary public descendant, public-root, and LocalGroup behavior; do not conflate unrelated Runtime failure clusters.
+- Next focused command is recorded in `docs/DEVELOPMENT_STATUS.md` and is planned, not executed. Always state the next copyable Go test command and distinguish planned from executed.
+
