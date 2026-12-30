@@ -138,5 +138,5 @@ func TestListSetFilterDistinctIndexCancellationHasItemContext(t *testing.T) {
 		}
 	}
 	t.Fatalf("no cancellation checkpoint among %d checks exercised the distinct-index error path with item context",
-		atomic.LoadInt32(&baseline.checks))
+		baseline.checks)
 }
