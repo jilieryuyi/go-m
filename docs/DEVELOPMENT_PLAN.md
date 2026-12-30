@@ -1543,3 +1543,30 @@ go test ./runtime -run '^(TestTableUnpivotPreservesMissingOptionalRetainedFields
   go vet ./...
   ```
 - Keep the remaining full-suite failure clusters separately triaged. Do not rerun `go test ./...` mechanically; expand only when the focused Table.View result or a specific dependency requires it. Whole-project estimate remains 43–53% (central 48%, low confidence).
+
+
+## Continuation checkpoint — 2026-12-30 (repair completion-boundary resource admission)
+
+- Rechecked repository metadata and recent commits: default branch is `main`; latest diagnostic upload is `032d2962d9564bdc181b2f69e3237de59c73b413`. Root directory inventory contains exactly one `debug*.log`: `debug.log` (57,028 bytes / 567 lines; blob `c592f798050dc885f16baeca2e6b9391805722c2`). No local checkout/worktree is available in this environment, so local branch, HEAD-vs-origin, dirty state, and user uncommitted changes cannot be independently checked. Remote main was used; no local reset/checkout was performed.
+- Latest user log results: `gofmt -w runtime/closure.go` PASS; `go vet ./...` PASS; `go test ./... -timeout=300s` FAIL (Runtime 214.194s; 116 top-level failing test records across List, Record, Table, Table.View, Distinct, Expand, Group, Join, validators, and budget ownership). The two typed Table.View GetRows cancellation tests still fail. The focused three-test command has one pass (`TestTableViewTypedClosureOnAccessCommitsBeforeCancellation`) and two failures (`TestTableViewTypedClosureGetRowsCommitsBeforeCancellation`, `TestTableViewTypedClosureGetRowsEmptyTableCommitsBeforeCancellation`). The complete `^TestTableView` selection also fails only on those typed GetRows callback-replay cases among the reported tests.
+- The prior `4d58d54184b88300b32633ba983d70074c83eca3` closure-only change did not fix the issue; the user-run focused tests prove it is insufficient. Do not describe it as resolved.
+- Refined root cause: typed closure return validation for a Table invokes `valueMatchesTypeForCompletionBoundary`, which intentionally ignores cancellation checks while validating the completed value. However, the validation still has to reserve schema/type-check scratch memory and may charge row/work budgets. The four EvaluationContext admission methods (`consumeResources`, `consumeWorkAndBytes`, `consumeBytes`, `consumeRows`) independently checked `HostContext().Err()` and rejected those required reservations immediately after the callback canceled the host context. That made return validation fail, so `invokeTableViewFunctionWithArgsCompletion` never marked the callback result completed and `tableViewIterator.initialize` did not retain `it.rows`; retry replayed GetRows.
+- Fixed `runtime/thunk.go`: all four resource-admission paths now use `checkInvocationCompletionContext(c)`. This preserves ordinary cancellation behavior outside a completion scope, but allows resource accounting inside an active completion scope. The original row/byte/work limits, atomic accounting, and shared EvaluationContext remain in force; this is not a budget bypass. Invocation-entry checks still use the ordinary cancellation path, and the lifecycle owner observes cancellation after committing the callback result.
+- Added `TestPostCancellationDeferralAllowsResourceAdmissionForCompletion` to `runtime/evaluation_context_callback_deferral_test.go`. It cancels during an active completion scope, verifies combined row/byte, work+byte, byte-only, and row-only admission still charge the original budget, then verifies all four methods reject admission with `context.Canceled` after the scope is restored. Existing typed Table.View tests remain end-to-end regression guards.
+- Source/test commits: `93e3b69f6e60bdc9443c80880279d73cd6dde911` (resource admission fix), `3719234b01dc2132d40a72bc1fb6dd2133d2af85` (new regression test), `0e01f30a6cdd5367f29ce6d7a5a08cff3bde91c4` (deterministic test order), `b30e2253baa9095118cb47ab6582daac66caa4e3` (clarify completion-scope contract). Latest remote main after these commits: `b30e2253baa9095118cb47ab6582daac66caa4e3`.
+- Assistant-executed Go validation: none. Only remote GitHub source/log inspection and file commits were performed. The prior user-run gofmt/vet/test results predate this new fix. No local formatting, test, build, race, coverage, fuzz, or benchmark result is claimed. The previous environment's Go 1.23.2 was below module Go 1.26; local clone failed because GitHub DNS could not resolve. No coverage or performance claim.
+- Next focused validation (planned, not executed):
+  ```bash
+  git pull
+  gofmt -w runtime/thunk.go runtime/evaluation_context_callback_deferral_test.go
+  go test ./runtime -run '^(TestPostCancellationDeferralAllowsResourceAdmissionForCompletion|TestTableViewTypedClosureGetRowsCommitsBeforeCancellation|TestTableViewTypedClosureGetRowsEmptyTableCommitsBeforeCancellation|TestTableViewTypedClosureOnAccessCommitsBeforeCancellation)$' -count=1 -v -timeout=60s
+  ```
+- If focused tests pass, run adjacent Table.View coverage:
+  ```bash
+  go test ./runtime -run '^TestTableView' -count=1 -v -timeout=120s
+  ```
+- Then run the static check (planned, not executed after this fix):
+  ```bash
+  go vet ./...
+  ```
+- Do not rerun the full suite mechanically. Revisit remaining failure clusters one subsystem/root cause at a time. Overall project estimate remains 43–53% (central 48%, low confidence); this targeted correction is awaiting user-run validation and does not establish a new project completion milestone.
