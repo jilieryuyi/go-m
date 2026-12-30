@@ -369,11 +369,9 @@ func TestListSetFiltersResumeAfterTransientSeenComparisonFailure(t *testing.T) {
 			}
 			membership := ListValue()
 			if expression == "List.Intersect(source)" {
-				membership = ListValue(
-					ListValue(NumberFromInt64(7)),
-					Value{kind: KindList, listGenerator: retryList},
-					ListValue(NumberFromInt64(8)),
-				)
+				// Keep the injected transient failure in the first input so it
+				// exercises the seen-index comparison, not membership preparation.
+				membership = ListValue(ListValue(NumberFromInt64(7)), ListValue(NumberFromInt64(8)))
 			}
 			source := ListValue(Value{kind: KindList, listGenerator: first}, membership)
 			result := evaluateListExpressionWithSource(t, expression, source)
