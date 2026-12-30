@@ -20867,3 +20867,27 @@ go test ./runtime -run '^(TestDistinctCloseRetriesRetainedReservationRefund|Test
 go test ./runtime -run '^(TestDistinct|TestFusedDistinct)' -count=1 -timeout=180s
 go vet ./...
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (ProjectDistinct verification and next failure triage)
+
+- Latest root log: `debug.log`, blob `eba7a5345f83c13395469129b2c6ae3974354af0`, 43,102 bytes / 379 lines. Log upload commit `23e45bcfe06ff23ea2956a23b1239d6cccb294d4` (`debug test`). Tester pulled source/documentation HEAD `d32fe35e5313ef492b2e9c76c490fdf6b0d58a36`; source fix `2753d55a8cac2c1b019a8d50de7cc9ecd41e62e1` is included in that ancestry.
+- User-local checks on that checkout: `go build ./...` PASS; `go vet ./...` PASS; `gofmt -w runtime/table_iterator.go` PASS. Focused four-test command PASS (0.054s): `TestDistinctCloseReleasesPendingRowAndAllIndexes`, `TestDistinctCloseRetriesRetainedReservationRefund` (ordinary and project subtests), `TestFusedDistinctCloseRetriesReservationRefund` (both fusion orders), and `TestDistinctCleanupRetryPreservesIndependentSourceCloseFailure` (all four iterator forms). This confirms the ProjectDistinct stale outer `closedResultErr` correction.
+- `go test ./... -timeout=300s` still FAILS in Runtime after 176.726s. The `TestDistinct|TestFusedDistinct` focused family also FAILS. Remaining Distinct-specific symptoms include zero retained normalization/callback charges after context handoff, combined reservation overflow reporting the wrong error text, fused fallback/hash budget failures being accepted instead of rejected, and fused operation errors incorrectly replayed from a later successful cleanup-only Close. Other independent domains remain: M-source cancellation/resume, List lazy/cancellation and byte budgets, Record/Table admission, NestedJoin right-outer schema/lineage, Embedded Document typing, MatchingRows workspace, lazy column projection, Expand working-set ownership, Group refund/checkpoint, ValidatingIterator row/schema transfer, and TransformColumns working set.
+- Next code investigation priority: fused Distinct terminal/cleanup error separation. The failing tests `TestFusedDistinctClosePreservesIndependentOperationAndChildCauses` and `TestFusedDistinctFailurePreservesRetryableChildCleanupError` show `fail(operationErr)` correctly returns both operation and child cleanup causes once, but after the child cleanup succeeds, explicit retry `Close` still returns the already-reported permanent operation error. The desired contract in those tests is cleanup-only retry Close returns nil, while subsequent `Next` continues replaying the permanent operation error without the transient child error. Both fusion orders fail identically. Inspect shared fused iterator failure/Close implementation before changing state; avoid changing tests or broad error aggregation semantics speculatively.
+- No assistant-local Go command ran. No race, coverage, benchmark, or performance claim.
+
+**Next planned focused test command (not executed for a new correction):**
+
+```powershell
+cd D:/github/go-m
+git pull
+go test ./runtime -run '^(TestFusedDistinctClosePreservesIndependentOperationAndChildCauses|TestFusedDistinctFailurePreservesRetryableChildCleanupError)$' -count=1 -v -timeout=60s
+```
+
+**After the focused error-separation tests pass (planned):**
+
+```powershell
+go test ./runtime -run '^(TestFusedDistinct|TestFusedFilterProjectDistinct)' -count=1 -timeout=180s
+go vet ./...
+```
