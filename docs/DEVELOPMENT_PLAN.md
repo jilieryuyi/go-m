@@ -2800,3 +2800,24 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```bash
 go vet ./runtime
 ```
+
+
+## 2026-12-30 — Latest debug.log upload recheck (no new test execution)
+
+- Remote `main` is `c5e76c0b0beb317555c25a9ce66a51b7d6a53957` (`debug test`), parent `10277bcae2e2be0adffafdac038df3df26a1416b`. The commit changes only root `debug.log`; root listing contains exactly one matching file, blob `9de4365244b930beda39f52f3467debd4db01af2` (2,674 bytes).
+- Read the full latest log. It repeats the same five-test Expand EOF run already recorded in the preceding checkpoint: `go vet ./runtime` PASS; focused five-test selection FAIL (exit 1, 0.068s), with the same three failures (extra leaf Close/owner detachment; nested cleanup error swallowed in expand-list-over-expand-table; nested cleanup error swallowed in three-layer Join/Expand). The other two tests pass, including reverse wrapper order. The only log diff from the prior upload is the pull range moving from `f3f0c1de2..d97d68524` to `9a7cdc095..10277bcae`, the corresponding docs-only fast-forward summary, and runtime 0.066s to 0.068s. This is not a new test execution or a source retest.
+- Latest pull contains docs only; no Go source/test change is recorded. `git checkout .` says zero paths updated, but no final `git status` exists, so local worktree cleanliness and final local HEAD remain unknown.
+- Assistant rechecked runtime paths; no `go-m` checkout is mounted. GitHub connector supports remote source/file inspection and file commits but no shell/Go execution or workflow dispatch. No assistant-run Go commands, no production/test changes, no coverage/race/benchmark data. No unvalidated source edit was pushed.
+- **Blocker:** production repair remains unexecutable and unverifiable until a local checkout/worktree is made accessible to this session. Next code task remains narrowly scoped: preserve Next-close provenance and pending owner chain, then fix the two independent nested cleanup-error propagation boundaries.
+
+**Next focused test (planned, not executed):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Planned static check (not executed):**
+
+```bash
+go vet ./runtime
+```
