@@ -100,7 +100,15 @@ func TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError(t *testing.T) {
 		t.Fatalf("terminalErr=%v, want nil for cleanup-only EOF failure", expand.terminalErr)
 	}
 	if expand.outer != group || !expand.tableIteratorCleanupPending() {
-		t.Fatal("Expand detached the child while its EOF cleanup remained pending")
+		t.Fatalf("Expand ownership after EOF cleanup: outerSame=%t outerType=%T expandPending=%t groupInnerSame=%t groupInnerType=%T groupPending=%t distinctInnerSame=%t distinctInnerType=%T distinctPending=%t leafCalls=%d leafPending=%t",
+			expand.outer == group, expand.outer, expand.tableIteratorCleanupPending(),
+			group.inner == distinct, group.inner, group.tableIteratorCleanupPending(),
+			distinct.inner == leaf, distinct.inner, distinct.tableIteratorCleanupPending(),
+			leaf.calls, leaf.tableIteratorCleanupPending())
+	}
+	if group.inner != distinct || distinct.inner != leaf {
+		t.Fatalf("Group-Distinct ownership chain broken after EOF cleanup: groupInner=%T distinctInner=%T leafCalls=%d leafPending=%t",
+			group.inner, distinct.inner, leaf.calls, leaf.tableIteratorCleanupPending())
 	}
 	if leaf.calls != 2 {
 		t.Fatalf("leaf Close calls after Next=%d, want two bounded attempts", leaf.calls)

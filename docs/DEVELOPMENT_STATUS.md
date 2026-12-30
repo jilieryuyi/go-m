@@ -3780,3 +3780,29 @@ go vet ./...
   gofmt -w runtime/table_expand_table_column_eof_cleanup_test.go runtime/table_expand_table_column_nested_eof_cleanup_test.go
   go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailures)$' -count=1 -v -timeout=120s
   ```
+
+
+## Continuation checkpoint — 2026-12-30 (ExpandTableColumn EOF cleanup ownership diagnosis)
+
+- Rechecked remote `main`: user log upload commit `f04c2f681f5b5cad3597db68c1026c36d14770a8` has parent `e3091253511e2de315cc9a6afe8758434f9b03fe`; it changes only root `debug.log` (3,372 bytes). Root listing contains exactly one `debug*.log`, `debug.log`; its complete contents were read. `git checkout .` reported zero updated paths, which does not prove worktree cleanliness.
+- User-run `go vet ./...` and `go vet ./runtime` passed. The 4-test EOF cleanup selection failed only `TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError`; the other three EOF tests passed. The 5-test cancellation/retry selection passed (0.068s). gofmt passed. No race, coverage, or benchmark results were logged.
+- The EOF failure has moved from the prior `nil table` setup error to an ownership assertion: after Group → Distinct → leaf EOF cleanup, Expand no longer observes the expected pending ownership. The leaf reports two failed Close attempts, so the test is intended to observe the still-pending state before an explicit retry. Do not weaken this assertion or claim the lifecycle bug is fixed.
+- Source review confirms `groupLazyIterator.Close` delegates child ownership to `retainTableIteratorAfterCloseFailure`; `distinctTableIterator.Close` delegates to `closeTableIteratorOnceAttemptWithNestedStats`; and Expand's `closeExpandOwnedIterator` also probes ownership before detaching. The exact wrapper at which the pointer/state is lost is not yet proven from the current log. Strengthened the test failure diagnostic to print Expand/Group/Distinct pointers, pending-state values, and leaf Close count/state, and to assert the full ownership chain explicitly. This is a diagnostic test change only; no production code changed.
+- Assistant executed remote GitHub source/log inspection only. No local gofmt, Go tests, vet, race, coverage, or benchmark were executed. User log results remain the only test evidence. Coverage/performance remain unmeasured.
+- Next step: run the strengthened EOF test to identify the first ownership boundary that detaches a still-pending descendant. Then make the narrowest production fix and retain the retry/diagnostic assertions.
+
+**Next test command (planned, not executed):**
+
+```bash
+git pull
+gofmt -w runtime/table_expand_table_column_eof_cleanup_test.go
+go test ./runtime -run '^TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError$' -count=1 -v -timeout=120s
+```
+
+If it passes, rerun the EOF cleanup selection:
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailures)$' -count=1 -v -timeout=120s
+```
+
+Static check (planned, not executed): `go vet ./runtime`.
