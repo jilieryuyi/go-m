@@ -491,16 +491,16 @@ type valueEqualityPair struct {
 	leftValue          Value
 	rightValue         Value
 
-	leftTableIterator  TableRowIterator
-	rightTableIterator TableRowIterator
-	tableSchemaChecked bool
-	leftTableReady     bool
-	rightTableReady    bool
-	leftTableDone      bool
-	rightTableDone     bool
+	leftTableIterator   TableRowIterator
+	rightTableIterator  TableRowIterator
+	tableSchemaChecked  bool
+	leftTableReady      bool
+	rightTableReady     bool
+	leftTableDone       bool
+	rightTableDone      bool
 	tableLengthMismatch bool
-	leftTableRow       Value
-	rightTableRow      Value
+	leftTableRow        Value
+	rightTableRow       Value
 }
 
 // valueEqualityPairRetainedBytes conservatively accounts for two Value headers,
@@ -729,8 +729,8 @@ func (state *valueEqualityState) finish(equal bool) {
 }
 
 type valueEqualityState struct {
-	pending                  []valueEqualityPair
-	cleanupErr               error
+	pending    []valueEqualityPair
+	cleanupErr error
 	// pendingEOFCleanupErr retains a non-transient diagnostic from an EOF
 	// Close attempt until the same cursor ownership boundary completes.
 	pendingEOFCleanupErr     error
@@ -741,9 +741,9 @@ type valueEqualityState struct {
 	// returning EOF; defer a retryable EOF cleanup to the next candidate call
 	// instead of immediately retrying it during terminalization.
 	deferTableEOFCleanupRetry bool
-	done                     bool
-	equal                    bool
-	terminalErr              error
+	done                      bool
+	equal                     bool
+	terminalErr               error
 	// terminalErrSticky prevents a retryable cleanup error from being erased
 	// after the underlying cleanup succeeds when the comparison itself was
 	// already terminal (for example, a peer iterator factory failure).
@@ -1423,7 +1423,6 @@ func sameCallableIdentity(left, right Callable) bool {
 	}
 	return leftValue.Pointer() == rightValue.Pointer()
 }
-
 
 // knownKindForListItem reports only value kinds that follow directly from an
 // expression's syntax. Unknown expressions remain lazy and are never forced
