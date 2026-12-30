@@ -2182,3 +2182,28 @@ go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsVal
 ```
 
 Static check (planned, not executed): `go vet ./...`.
+
+
+## 2026-12-30 — Close List.Distinct source-demand test iterator on failure
+
+- Read the complete root `debug.log` (2,779 bytes, blob `ac7cee18706097aa6e0365f4074ef8f798ccbe78`). It is the only root-level `debug*.log`. Upload commit `157baad8726a71a6a0dda19130651909fa1a6b37` has parent `e5279afcea5856a41425bae6c8a12c74b4b15c94`, so this log validates the membership-entry retry-budget test correction.
+- User-run `go vet ./...` and `gofmt -w runtime/stdlib_list_set_membership_builder_test.go` exited 0. `TestListSetFilterListsValueRetriesMembershipPreparation` passed (Runtime 4.057s), and the focused List-set builder/lazy-source regression selection passed (Runtime 0.092s). These results are from the user's log, not assistant execution.
+- Continued the Runtime iterator-ownership audit beyond List-set. The public-expression test `TestListDistinctSourceExpressionPreservesDemand` created a result iterator and drove it through EOF, but did not explicitly close it or register failure-path cleanup. Although EOF normally releases the source, an assertion failure before EOF could leave the cursor open. Registered a checked `t.Cleanup` immediately after successful construction. This preserves all demand/laziness assertions and reports cleanup failures.
+- This round is test-only; no production code, API, or behavioral assertions changed. The new cleanup and documentation are unverified. No local checkout is available, and assistant did not execute gofmt, Go tests, vet, race, coverage, or benchmarks.
+- Next: run the focused List.Distinct source-demand test, then the related Distinct source/list tests if it passes. Continue looking for concrete iterator ownership gaps in adjacent List and Table operators.
+
+**Next test command (planned, not executed):**
+
+```bash
+git pull
+gofmt -w runtime/stdlib_list_distinct_source_test.go
+go test ./runtime -run '^TestListDistinctSourceExpressionPreservesDemand$' -count=1 -v -timeout=60s
+```
+
+If it passes, run the focused Distinct regression selection:
+
+```bash
+go test ./runtime -run '^(TestListDistinctSourceExpressionPreservesDemand|TestListDistinct|TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness)$' -count=1 -v -timeout=120s
+```
+
+Static check (planned, not executed): `go vet ./...`.

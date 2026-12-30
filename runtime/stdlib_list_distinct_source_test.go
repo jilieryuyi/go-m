@@ -51,6 +51,11 @@ func TestListDistinctSourceExpressionPreservesDemand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if closeErr := iterator.Close(); closeErr != nil {
+			t.Errorf("close List.Distinct result iterator: %v", closeErr)
+		}
+	})
 
 	first, ok, err := iterator.NextWithContext(context)
 	if err != nil || !ok || first.String() != "1" {
