@@ -1424,6 +1424,37 @@ func sameCallableIdentity(left, right Callable) bool {
 	return leftValue.Pointer() == rightValue.Pointer()
 }
 
+
+// knownKindForListItem reports only value kinds that follow directly from an
+// expression's syntax. Unknown expressions remain lazy and are never forced
+// merely to validate a list-set operation's outer argument shape.
+func knownKindForListItem(expression ast.Expr) (Kind, bool) {
+	switch node := expression.(type) {
+	case *ast.ParenthesizedExpr:
+		return knownKindForListItem(node.Expression)
+	case *ast.ListExpr, *ast.ListRangeExpr:
+		return KindList, true
+	case *ast.RecordExpr:
+		return KindRecord, true
+	case *ast.FunctionExpr:
+		return KindFunction, true
+	case *ast.TypeValueExpr:
+		return KindType, true
+	case *ast.Literal:
+		switch node.Kind {
+		case token.Number:
+			return KindNumber, true
+		case token.Text, token.Verbatim:
+			return KindText, true
+		case token.True, token.False:
+			return KindLogical, true
+		case token.Null:
+			return KindNull, true
+		}
+	}
+	return KindInvalid, false
+}
+
 func (e *Evaluator) evaluateList(expression *ast.ListExpr, environment *Environment, context *EvaluationContext) (Value, error) {
 	// A brace-delimited range is the list itself, not a one-element list
 	// containing another list. Keep its compact arithmetic representation.
@@ -1438,9 +1469,13 @@ func (e *Evaluator) evaluateList(expression *ast.ListExpr, environment *Environm
 			return Value{}, fmt.Errorf("invalid list item")
 		}
 		expr := item
-		items[i] = NewThunk(func(ctx *EvaluationContext) (Value, error) {
+		thunk := NewThunk(func(ctx *EvaluationContext) (Value, error) {
 			return e.EvaluateWithContext(expr, environment, ctx)
 		})
+		if kind, known := knownKindForListItem(expr); known {
+			thunk.setKnownKind(kind)
+		}
+		items[i] = thunk
 	}
 	return lazyListValue(items), nil
 }
