@@ -1606,3 +1606,19 @@ go test ./runtime -run '^(TestTableUnpivotPreservesMissingOptionalRetainedFields
   go test ./runtime -run '^(TestStandardLibraryListSetAndSplitRejectInvalidArguments|TestListSetKnownLiteralShapeValidationDoesNotForceInnerItems|TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness)$' -count=1 -v -timeout=60s
   ```
 - If the focused shape/laziness tests pass, run `go test ./runtime -run '^(TestStandardLibraryListSet|TestListSet|TestListUnion)' -count=1 -v -timeout=120s`, then `go vet ./...`. These are planned commands only. Do not run the full suite mechanically; review the remaining List budget failures independently. Whole-project estimate remains 43–53% (central 48%, low confidence).
+
+
+## Continuation checkpoint — 2026-12-30 (List membership retry budget portability)
+
+- Latest root log `debug.log` (58,989 bytes; blob `80fa531fa565789da7502117f8b540ee63eb8d31`) was read in full. It records `^TestTableView` PASS (4.214s), full `go test ./... -timeout=300s` FAIL (Runtime 180.391s), `go vet ./...` PASS, and the previous List literal-shape focused group PASS (0.450s). The neighboring List set group still fails in Membership Builder byte-budget assumptions, structural comparison retry, Intersect seen-index row-budget retry, and cancellation checkpoint coverage.
+- Isolated `TestListSetMembershipBuilderResumesAfterByteBudgetFailure`: the test used a fixed 64-byte limit for the scalar key `10`, but `addWithContextCursor` correctly charges the 64-byte scalar-entry overhead plus the canonical key text bytes. The first insertion therefore failed atomically before consuming anything; this was a stale test budget, not evidence of a partial reservation defect.
+- Updated the test to derive the exact reservation from `scalarListValueKey` and use that same exact budget for each attempt. The test still requires the first item to remain indexed, the second to remain pending, and retry to complete without re-reading or recharging the first item. No production budget/accounting behavior or assertions were relaxed.
+- Test-only commit: `a6b1415ba348b476a2b9e06fe782b668dbcf50a4`.
+- No Go command was executed by the assistant. Local checkout/branch/dirty state cannot be inspected in this environment; the log's `git checkout .` output does not prove a clean worktree. No gofmt, test, build, vet, race, coverage, fuzz, or benchmark result is claimed for this change.
+- Next planned focused command (not yet executed):
+  ```bash
+git pull
+gofmt -w runtime/stdlib_list_set_membership_builder_test.go
+go test ./runtime -run '^TestListSetMembershipBuilderResumesAfterByteBudgetFailure$' -count=1 -v -timeout=60s
+```
+- If that passes, run the remaining List set focused group to isolate the next independent failure. Overall project estimate remains 43–53% (central 48%, low confidence); no progress percentage increase is warranted.
