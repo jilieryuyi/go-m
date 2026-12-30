@@ -295,7 +295,7 @@ func standardListFunctions() []*NativeFunction {
 // validateKnownListSetInputs rejects malformed inner lists before returning a
 // lazy set-operation result. Dynamic outer lists remain demand-driven and are
 // validated as each input is consumed by the streaming implementation.
-func validateKnownListSetInputs(listsValue Value, context *EvaluationContext, operation string) error {
+func validateKnownListSetInputs(listsValue Value, operation string) error {
 	if listsValue.isEagerList() {
 		for index, list := range listsValue.list {
 			if list.Kind() != KindList {
@@ -315,6 +315,7 @@ func validateKnownListSetInputs(listsValue Value, context *EvaluationContext, op
 		}
 	}
 	return nil
+}
 
 func listSetOperation(listsValue Value, context *EvaluationContext, operation string) (Value, error) {
 	if context == nil {
@@ -323,7 +324,7 @@ func listSetOperation(listsValue Value, context *EvaluationContext, operation st
 	if operation != "union" && operation != "intersect" && operation != "difference" {
 		return Value{}, fmt.Errorf("List.%s: unsupported set operation", operation)
 	}
-	if err := validateKnownListSetInputs(listsValue, context, operation); err != nil {
+	if err := validateKnownListSetInputs(listsValue, operation); err != nil {
 		return Value{}, err
 	}
 	if listsValue.isEagerList() && listsValue.allItemsEagerLists() {
