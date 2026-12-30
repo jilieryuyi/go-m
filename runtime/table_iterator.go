@@ -524,8 +524,8 @@ func containsEquivalentIteratorCloseError(current, candidate error) bool {
 	// recreates the wrapper and leaf errors, so pointer identity is insufficient.
 	// Require the same concrete wrapper type and the complete diagnostic text;
 	// different resource steps retain their distinct context and causes.
-	currentMany, currentHasMany := current.(interface{ Unwrap() []error })
-	candidateMany, candidateHasMany := candidate.(interface{ Unwrap() []error })
+	_, currentHasMany := current.(interface{ Unwrap() []error })
+	_, candidateHasMany := candidate.(interface{ Unwrap() []error })
 	if currentHasMany && candidateHasMany {
 		return reflect.TypeOf(current) == reflect.TypeOf(candidate) && current.Error() == candidate.Error()
 	}
