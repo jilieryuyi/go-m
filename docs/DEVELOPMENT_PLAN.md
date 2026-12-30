@@ -1838,3 +1838,24 @@ go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsVal
 ```
 
 Save complete output and exit codes to root `debug.log`. The broader command is conditional and planned only, not executed.
+
+
+## Continuation checkpoint — 2026-12-30 (user debug.log: full-suite regression triage)
+
+- Rechecked remote repository metadata and main: default branch is main; current remote head is 4c585cce12ff245b2b37730c80da686d317d3df9 (debug test). The root listing contains exactly one debug*.log: debug.log (43,365 bytes, blob e2506df908a8d1af1331da29a991da0c8cbb9364). The latest uploaded log records a local pull from 6ab1b5d0c to 2f13ea1a1; the test commands in that log therefore ran at 2f13ea1a1, not at the later log-upload head 4c585cce.
+- Read the entire log. User-run commands/results:
+  - git checkout .: exit 0, output "Updated 0 paths from the index". This does not prove a clean worktree and is not evidence that user changes were absent.
+  - git pull: exit 0; fast-forward updated docs/DEVELOPMENT_PLAN.md, docs/DEVELOPMENT_STATUS.md, docs/PROJECT_PROGRESS.md, and runtime/stdlib_list_set_cancellation_retry_test.go.
+  - go vet ./...: PASS, exit 0.
+  - go test ./... -timeout=300s: FAIL, exit 1, runtime package duration 189.140s. The log contains 106 top-level failing Runtime tests spanning List streaming/cancellation, list-set indexing, snapshot/budget accounting, Record/Table conversion, nested join/expand, Distinct/Group/Pipeline ownership and cleanup. Other listed packages (ast, automation, lexer, parser, semantic, tools/genunicode) pass or are cached; cmd and token have no test files. This is user-executed evidence, not assistant-executed validation.
+- The still-failing TestListSetFilterDistinctIndexCancellationHasItemContext reports 35 measured cancellation checkpoints; every captured error is plain context canceled, and none contains the expected "List.intersect first input item 0 distinct index" context. The current fixture yields a lazy List composite containing scalar 7, snapshots it, and then attempts eager fingerprint/index insertion. This proves the diagnostic test still does not hit its asserted contextual error path; it does not yet prove a production defect. Do not weaken the assertion or change production code until the exact checkpoint phase is identified.
+- The full-suite output is broad and heterogeneous; do not infer one common production root cause from the number of failures. First isolate the List-set diagnostic path, then choose the next independent failure family based on reproducible focused results.
+- Environment limitation: this assistant session has no local repository checkout. A clone to /tmp/go-m was attempted but failed because the execution environment could not resolve github.com. GitHub remote source and commit metadata were inspected, but no local HEAD/worktree state, gofmt, Go test, vet, race, coverage, or benchmark can be independently verified here. No production/test source was changed in this checkpoint.
+- No coverage or benchmark data was produced. Do not report performance or coverage improvements.
+- Next action: continue source-level diagnosis of why the 35 cancellation checkpoints all return unwrapped context.Canceled; inspect the cancellation test helper and generator/iterator cancellation boundaries before editing. After a narrowly scoped correction, ask the user to run the focused test below and upload the complete log.
+
+**Next test command (planned, not executed):**
+
+    git pull
+    go test ./runtime -run '^TestListSetFilterDistinctIndexCancellationHasItemContext$' -count=1 -v -timeout=60s
+
