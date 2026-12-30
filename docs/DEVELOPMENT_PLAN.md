@@ -1810,3 +1810,31 @@ go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsVal
 ```
 
 Save complete output and exit codes to the root `debug.log`. The broader command is conditional and planned only, not executed.
+
+
+## 2026-12-30 — Preserve every distinct-index cancellation checkpoint error
+
+- Re-read remote `main`, recent commits, root listing, the only root-level `debug*.log` (`debug.log`, 4,434 bytes; blob `44a00abc2dd10d2098e109cc320c3c798f077f4d`), the cancellation test, and the List-set stream/index/snapshot implementation. Before this round's changes, remote `main` was user diagnostic commit `6ab1b5d0c0a59b0ebcce457261c6b6eb84908495`, parent `e66f329fc9f01b9ede0f2a45fc0b8dc9ead15bcf`; it only adds the updated test log.
+- The user log confirms `git pull` and `gofmt` both succeeded. The focused selection and the larger focused List-set selection both exit 1 only because `TestListSetFilterDistinctIndexCancellationHasItemContext` fails. Its measured baseline is **35 Err checkpoints**. Membership structural-duplicate retry, transient seen-comparison recovery (Intersect and Difference), and cancellation-window output-resume tests pass.
+- The test currently retains only the first eight cancellation error strings. Those eight are all plain `context canceled`; this does **not** reveal the errors at later checkpoints, so the current log cannot distinguish source iteration, initial seen comparison, snapshot, or distinct-index insertion. Source inspection confirms the stream has separate contextual wrappers at each of those phases and specifically wraps index insertion errors with `List.<operation> first input item <n> distinct index`.
+- Updated only `runtime/stdlib_list_set_cancellation_retry_test.go`: removed the arbitrary eight-error diagnostic cap so a failing run reports every cancellation checkpoint's full error. The target contextual assertion, measured sweep bounds, fixture shape, and production behavior are unchanged. This is diagnostic instrumentation, not a claim that the underlying target path has been fixed.
+- Code commit: `7124672d541c6cf94c19196e03fbaf815033fe63` (`test: retain all cancellation checkpoint errors`). No production code, resource lifecycle, concurrency, or API changes.
+- Assistant-executed validation: remote GitHub source and commit read-back only. No local checkout, gofmt, Go test, vet, race, coverage, or benchmark was executed. The PASS/FAIL results above are from the user's uploaded `debug.log`. Local worktree status is unknown.
+- Overall project estimate remains 43–53% (central 48%, low confidence); no feature-completion increase is claimed.
+- Next action: rerun the focused selection and inspect all 35 error strings. Use the actual phase-specific wrapping to determine where the cancellation checkpoint lands before making any production change.
+
+**Next test command (planned, not executed):**
+
+```bash
+git pull
+gofmt -w runtime/stdlib_list_set_cancellation_retry_test.go
+go test ./runtime -run '^(TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetMembershipBuilderResumesStructuralDuplicateComparison|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=120s
+```
+
+If that focused selection passes, run the focused List-set regression group:
+
+```bash
+go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFilterCancellationWindowsResumeWithoutLosingOutput|TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=180s
+```
+
+Save complete output and exit codes to root `debug.log`. The broader command is conditional and planned only, not executed.
