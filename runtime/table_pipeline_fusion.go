@@ -10,15 +10,15 @@ import (
 // Closing an iterator that has never been advanced therefore never invokes
 // the source factory. Owned-row publication is forwarded to the opened child.
 type deferredTableIterator struct {
-	table           *Table
-	inner           TableRowIterator
+	table *Table
+	inner TableRowIterator
 	// semanticLocalGroup retains the owner discovered immediately after lazy opening,
 	// before the first child Next can detach its fused iterator chain.
 	semanticLocalGroup *localGroupStreamingIterator
-	closed          bool
-	closeErr        error
-	pendingChildErr error
-	closedResultErr error
+	closed             bool
+	closeErr           error
+	pendingChildErr    error
+	closedResultErr    error
 }
 
 func (it *deferredTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -195,7 +195,6 @@ type filterProjectDistinctTableIterator struct {
 	hasPendingKeep               bool
 	callbackArgumentReservations []*retainedByteReservation
 }
-
 
 func (it *filterProjectDistinctTableIterator) addOperator(name string, delta TableOperatorStats) {
 	if it.stats != nil {
