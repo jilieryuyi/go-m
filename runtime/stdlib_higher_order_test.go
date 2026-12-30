@@ -182,6 +182,8 @@ func TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure(t *te
 		t.Fatalf("evaluate: %v", err)
 	}
 
+	// Each outer Transform output and Retry callback consumes one row; allow
+	// the first item to finish, then exhaust the budget inside the second callback.
 	limited := NewEvaluationContextWithLimits(nil, 3, 8192)
 	first, err := value.ListItem(limited, 0)
 	if err != nil || first.String() != "10" {
