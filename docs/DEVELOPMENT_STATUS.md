@@ -3464,3 +3464,20 @@ git pull
 gofmt -w runtime/stdlib_list_set_stream.go runtime/stdlib_list_set_cancellation_retry_test.go
 go test ./runtime -run '^(TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetMembershipBuilderResumesStructuralDuplicateComparison|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=120s
 ```
+
+
+## 2026-12-30 — List-set cancellation retry verification and iterator cleanup
+
+- Read root `debug.log` (2,236 bytes, blob `633c54d37e5ea68c08b89493a5ba08927afaa5c8`), uploaded in commit `63e906f94492750bf4b668b6e90d1668fba9a1b3`; its parent is `3eb9f2f64b53e8e4cc6d8b6827ab8eff5f846332`, so it validates the distinct-index cancellation-context change.
+- User-run `gofmt` on the two changed Go files and `go vet ./...` exited 0. The focused cancellation-context test, membership-builder structural retry test, and transient seen-comparison tests (Intersect and Difference subtests) all passed; Runtime package time 4.303s. No Race, coverage, or Benchmark output is present.
+- Reviewed the neighboring end-to-end `TestListSetFilterCancellationWindowsResumeWithoutLosingOutput`. It explicitly closed each iterator only at the normal end of the checkpoint loop; a `Fatalf` during cancellation recovery or output assertions bypassed that close. Registered a test cleanup immediately after iterator construction and removed the normal-path ignored Close, so each iterator is released on both pass and failure paths and cleanup errors are reported.
+- This is test-only resource hygiene; no production behavior or assertions changed.
+- **Assistant validation:** source review only; no local checkout, gofmt, Go test, vet, race, coverage, or benchmark was executed by the assistant. The iterator cleanup edit is unverified pending the next user log.
+- **Next action:** run the end-to-end cancellation-resume test and the isolated distinct-index context test, then continue with the focused List-set lifecycle/cancellation group if both pass.
+- **Next test command (planned, not executed):**
+
+```bash
+git pull
+gofmt -w runtime/stdlib_list_set_cancellation_retry_test.go
+go test ./runtime -run '^(TestListSetFilterCancellationWindowsResumeWithoutLosingOutput|TestListSetFilterDistinctIndexCancellationHasItemContext)$' -count=1 -v -timeout=120s
+```
