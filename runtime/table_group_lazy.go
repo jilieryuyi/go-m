@@ -226,6 +226,25 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 	row, ok, err := it.inner.Next(context)
 	if err != nil {
 		if isTransientEvaluationError(err) { return Value{}, false, err }
+		var cleanupOnlyErr joinCleanupOnlyError
+		if errors.As(err, &cleanupOnlyErr) {
+			// A child can reach durable EOF while its Close still owns a
+			// retryable cleanup obligation. Group is the semantic owner at
+			// this boundary: make one explicit child retry, then publish clean
+			// EOF if ownership settled. Never store an attempt-local cleanup
+			// failure as the Group's terminal read error.
+			closeErr := it.Close()
+			it.closeAttemptedFromNext = true
+			pending, stateErr := tableIteratorCleanupPendingSafely(it)
+			if !pending && stateErr == nil && closeErr == nil {
+				return Value{}, false, nil
+			}
+			cleanupErr := joinTableIteratorCloseErrors(err, closeErr, stateErr)
+			if cleanupErr == nil {
+				cleanupErr = tableIteratorDeferredCleanupError{}
+			}
+			return Value{}, false, joinCleanupOnlyError{err: cleanupErr}
+		}
 		it.terminalErr = err
 		closeErr := it.Close()
 		it.closeAttemptedFromNext = true
