@@ -5720,3 +5720,13 @@ The latest root log reports `go vet ./...` PASS and the full test suite FAIL (Ru
 The new validator mode is opt-in only for Unpivot output. It preserves omitted optional fields, validates present typed fields, rejects missing required/unknown fields, and accounts for present retained fields plus schema-width staging. Added regressions for absent optional retained keys and invalid present typed keys. The prior log's six-test focused group was five pass / one fail; the new implementation is not yet tested. No assistant-local Go commands, coverage or benchmark data. Whole-project progress remains 43–53% (central 48%, low confidence).
 
 A follow-up review removed an avoidable intermediate sparse output allocation; implementation still awaits the recorded focused tests.
+
+
+
+## 2026-12-30 — Full-suite triage: Table.View typed closure completion boundary
+
+The latest user log records `go vet ./...` PASS and full `go test ./... -timeout=300s` FAIL (Runtime 201.792s; 112 top-level and 42 nested failure records). Failures remain distributed across List, Record, Table, Distinct/fused pipelines, Expand, Group, Join, and iterator ownership/budget accounting; nested records are not independent root causes.
+
+The full-suite output specifically reproduces two typed Table.View GetRows cancellation regressions: both nonempty and empty table callbacks execute twice after cancellation. The typed closure's completion-boundary invocation skipped the ordinary post-callback cancellation check but did not defer cancellation during return-type validation. Updated `runtime/closure.go` to defer post-cancellation through closure completion validation, allowing the Table.View iterator to commit the completed handler result before surfacing cancellation. Commit: `4d58d54184b88300b32633ba983d70074c83eca3`. This is an implementation correction awaiting focused validation, not a completed/verified milestone.
+
+User-run `go vet ./...` passed before this source change. The assistant ran no Go commands; container Go 1.23.2 is below module Go 1.26, and GitHub clone failed due DNS resolution. No new coverage, race, fuzz, or benchmark data. Project estimate remains 43–53% (central 48%, low confidence).
