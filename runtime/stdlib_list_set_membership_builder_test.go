@@ -177,7 +177,7 @@ func TestListSetMembershipBuilderResumesStructuralDuplicateComparison(t *testing
 	source := ListValue(
 		ListValue(NumberFromInt64(7)),
 		Value{kind: KindList, listGenerator: nested},
-		ListValue(ListValue(NumberFromInt64(9))),
+		ListValue(NumberFromInt64(9)), 
 	)
 	builder, err := newListSetMembershipBuilder(source, NewEvaluationContext())
 	if err != nil {
@@ -198,8 +198,8 @@ func TestListSetMembershipBuilderResumesStructuralDuplicateComparison(t *testing
 	if err != nil || !done {
 		t.Fatalf("retry advance = done:%t err:%v; want completed index", done, err)
 	}
-	if len(builder.set.composites) != 1 || len(builder.set.lazyComposites) != 1 {
-		t.Fatalf("index entries after retry = eager:%d lazy:%d; want one eager value and the successfully indexed lazy value (third item is its duplicate)",
+	if len(builder.set.composites) != 2 || len(builder.set.lazyComposites) != 1 {
+		t.Fatalf("index entries after retry = eager:%d lazy:%d; want two unique composites: the first eager value and the lazy value (third item duplicates the lazy value)",
 			len(builder.set.composites), len(builder.set.lazyComposites))
 	}
 	if builder.itemIndex != 3 {
