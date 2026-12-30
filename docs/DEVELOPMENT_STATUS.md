@@ -8,7 +8,7 @@
 - No production or test source was changed in this round. Assistant did not execute Go tests, build, vet, gofmt, race, coverage, fuzz, or benchmarks; the above outcomes are from the user's uploaded log. GitHub clone/ls-remote remains unavailable in this session due DNS, so exact local worktree state and Go execution cannot be verified. No final `git status` from the user log; do not infer cleanliness. No performance or coverage claim.
 - **Next focused validation (planned, not executed):** after pulling the latest branch, rerun the focused ownership gate unchanged so any source follow-up is measured against the same assertions:
   ```powershell
-  cd D:\\github\\go-m
+  cd D:\github\go-m
   git pull
   go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
   ```
@@ -4885,7 +4885,7 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 **Next focused command (planned, not executed):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 git pull
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestLazyTableTypeValidationUsesCallerResourceBudget|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 ```
@@ -4907,7 +4907,7 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 **Next planned user-side command (not executed by the assistant):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 git pull
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 ```
@@ -4917,7 +4917,7 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 
 - Re-read the root tree on current `main`: HEAD/tree SHA `8739586cf02954089291103fd6f1c73f953ab36f`; the only root `debug*.log` file is `debug.log`, blob SHA `a481184e7b044fe444a8feb92fea02271df43877`, 24,438 characters / 110 lines. Its upload commit message is `debug test`, parent `e8104c0bd29d9a14ca2e507c5681755342281403`. The log's `git pull` advanced from `7b03f2880` to `e8104c0bd`, which contained the prior docs-only checkpoint; no production source change was pulled before these tests. `git checkout .` says zero paths updated, but the log has no final `git status`; worktree state cannot be inferred.
 - The 12-test focused command from the previous checkpoint was run again, all 12 failed, Runtime package time `0.104s`, exit 1. Failure names exactly match the previous focused run; there are no newly passing or newly failing tests in this focused set. The failure values are still: Distinct old context 0 vs 128 bytes; Lazy validator retry 128 vs 216; normalized-row retry/pending transfer failures; schema+published-row transfer failures; Close before bytes 64 vs expected schema+pending row; Validator transfer first context 64 vs expected published row 88 + schema 64; Join repeated-cancel leaves 192 bytes in first context; Join close-after-three-handoffs leaves 128 bytes in first context.
-- New command-quality observation: the log's bare `go vet` and bare `go build` both exited 1 with `no Go files in D:\\github\\go-m`. These invocations did not select packages; they are not valid substitutes for module-wide checks. Next run `go vet ./...` and `go build ./...` from the module root. Do not describe these as code-level vet/build diagnostics.
+- New command-quality observation: the log's bare `go vet` and bare `go build` both exited 1 with `no Go files in D:\github\go-m`. These invocations did not select packages; they are not valid substitutes for module-wide checks. Next run `go vet ./...` and `go build ./...` from the module root. Do not describe these as code-level vet/build diagnostics.
 - The Join event trace again shows a child left Validator with `index=128`, a 128-byte `indexToken` still owned by the original context, while its 112-byte published row token transfers. The later handoff moves six other tokens (64, 88, 166, 112, 96, 384 bytes = 910 total), leaving the 128-byte schema token behind. The repeated-cancellation test exposes 192 bytes retained in the first context, consistent with the same schema-index ownership leak plus another retained 64-byte reservation; do not guess the second token's identity without tracing its exact token pointer.
 - Current source blob for `runtime/table_iterator.go` remains `ca2b4603870e47309793e45d87da7aa7c5f5d543`; no source/test code changed in this round. The known walker distinction (`index == 0` for descendants, with a public-root exception) remains the leading cause for the child index token not participating in a retained checkpoint handoff. However, the independent Distinct contract still forbids moving already-published cumulative normalization charges, so a generic “move every descendant schema token” change remains unsafe.
 - No assistant-run Go command, local checkout, production patch, new regression test, race, coverage, fuzz, or benchmark occurred. User-run log evidence only. No performance claim.
@@ -4927,7 +4927,7 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 **Next planned verification commands (not executed by the assistant):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 git pull
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 go vet ./...
@@ -4939,7 +4939,7 @@ go build ./...
 
 - Current root tree/main HEAD at log upload: `eb8c84563db45241ecd9fb998f557a43f04a37b3`. Root has one matching log, `debug.log`, blob `2e247ecb5b721b7436ab7d59757caffa25f76799`, 24,606 characters / 118 lines. Upload commit message is `debug test`; log `git pull` fast-forwarded from `8739586cf` to `736a85c3b`, which was the previous documentation-only checkpoint. Production source `runtime/table_iterator.go` remains blob `ca2b4603870e47309793e45d87da7aa7c5f5d543`. `git checkout .` reports zero paths updated; no final `git status` is present, so worktree cleanliness is unknown.
 - The exact 12-test focused reservation-handoff command ran again against the pulled code. All 12 failed; Runtime package time `0.075s`, exit 1. No test in the focused set newly passed. Failures remain: Distinct origin context 0 vs 128 bytes; Lazy validation retry 128 vs 216; pending normalized-row transfer/ownership failures; cached schema + published-row transfer failures; Close precondition only 64 bytes; Validator schema transfer first context 64 vs expected 152; Join repeated cancellation leaves 192 bytes; Join close-after-three-handoffs leaves 128 bytes.
-- Corrected package-scoped checks are now successful: `go vet ./...` exit 0 and `go build ./...` exit 0. The earlier bare `go vet` and `go build` invocations still appear in the log and each exited 1 with `no Go files in D:\\github\\go-m`; these were command-shape errors, not source diagnostics. Report only the corrected commands as successful checks.
+- Corrected package-scoped checks are now successful: `go vet ./...` exit 0 and `go build ./...` exit 0. The earlier bare `go vet` and `go build` invocations still appear in the log and each exited 1 with `no Go files in D:\github\go-m`; these were command-shape errors, not source diagnostics. Report only the corrected commands as successful checks.
 - Reinspection of the exact transfer walker confirms the central policy: `moveSchema := it.index == 0 || (allowRootSchemaTransfer && isPublicRoot)`; a descendant Validator's `indexReservation` is omitted after its first published row, even when it still has `publishedRowReservation` and is part of a parent-held child checkpoint. The Join trace has child index 128 and published row 112; the 112-byte row token transfers while its schema index token remains on the old context. This is a concrete candidate defect: schema transfer eligibility should account for parent-owned published-row checkpoint ownership, not only `index == 0`. Public Next rows detach the published-row token, so that state can distinguish parent-owned rows from already-published public rows; validate this distinction before changing behavior.
 - The same walker explicitly excludes schema transfer when `hasPendingRow && pendingRowNormalized`. Yet focused pending-row/Lazy tests expect the normalized pending allocation and its required schema charge to arrive in the retry context. This needs a carefully scoped ownership rule: determine whether the pending normalized row is parent-owned or public-root-owned, and keep already detached public row normalization charges at their original context. Do not globally transfer every descendant schema token or remove the pending-row guard without regression proof.
 - Join repeated-cancellation trace reports 192 bytes retained in the first context and identifies a child Validator index token of 192 bytes (the current run's diagnostic), whereas the three-handoff case identifies a 128-byte child index token. Treat these as distinct observed token sizes; do not assume a second 64-byte token without tracing.
@@ -4950,7 +4950,7 @@ go build ./...
 **Next planned verification commands (not executed by the assistant):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 git pull
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 go vet ./...
@@ -4971,7 +4971,7 @@ go build ./...
 **Next planned verification commands (not executed in this round):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 git pull
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 go vet ./...
@@ -4983,7 +4983,7 @@ go build ./...
 
 - Current `main` HEAD/tree at this log upload: `5768226caa835bfc3b65a7299497c3c0dc285c92`. Root has one matching log, `debug.log`, blob `ac4ae2f5f2ed9bf6539b5f16976b230346372ccc`, 24,759 characters / 125 lines. Upload commit message is `debug test`; its pull fast-forwarded from `8be5eb323` to `6d0f3594b`, which contained only the two documentation checkpoints. Production `runtime/table_iterator.go` is still blob `ca2b4603870e47309793e45d87da7aa7c5f5d543`; no production patch was introduced. `git checkout .` reports zero paths updated, but no final `git status` is present, so worktree cleanliness remains unknown.
 - The exact 12-test focused reservation-handoff command was executed. All 12 tests failed again; Runtime package time `0.072s`, exit 1. The same failure classes remain: Distinct public normalization charge incorrectly migrated away from origin (0 vs 128); Lazy validator retry 128 vs 216; normalized pending-row transfer/ownership; cached schema + published-row transfer; Close before-state 64 vs expected schema plus normalized row; nested Validator schema handoff 64 vs expected 152; Join repeated cancellation retains 192 bytes; Join close-after-three-handoffs retains 128 bytes. No focused test newly passed.
-- The log also ran `go test -timeout=60s` at the module root without a package/pattern; it failed during setup with `no Go files in D:\\github\\go-m`. This is a command-shape error and is not a test result for the module. `go vet ./...` and `go build ./...` both exited 0. Invalid bare `go vet /` and `go build` invocations exited 1 because they selected directories without Go files; do not interpret those as source diagnostics.
+- The log also ran `go test -timeout=60s` at the module root without a package/pattern; it failed during setup with `no Go files in D:\github\go-m`. This is a command-shape error and is not a test result for the module. `go vet ./...` and `go build ./...` both exited 0. Invalid bare `go vet /` and `go build` invocations exited 1 because they selected directories without Go files; do not interpret those as source diagnostics.
 - The Join test source confirms the scenario is a parent-owned Join child row retained while payload thunk evaluation cancels the host context. The transfer walker still has `moveSchema := it.index == 0 || (allowRootSchemaTransfer && isPublicRoot)`; nested child validators after first row remain excluded even when their published row is still parent-owned. Conversely, the Distinct tests explicitly require already-consumed public row normalization bytes to remain charged to their original context while detachable Distinct/index reservations move. These opposing requirements rule out a global “move every descendant schema token” change. The normalized-pending-row guard remains another separate ownership case.
 - No assistant-run Go command, local checkout, code/test patch, race, coverage, fuzz, or benchmark occurred. Vet/build and focused test outcomes are user-run log evidence only. No performance claim.
 
@@ -4992,7 +4992,7 @@ go build ./...
 **Next planned verification commands (not executed in this round):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 git pull
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 go vet ./...
@@ -5004,7 +5004,7 @@ go build ./...
 
 - Current main HEAD/tree at upload: `d89a30378fdb5daf4adb73c73832a013236e7748`. Root contains one matching file `debug.log`, blob SHA `c7b739b3881796d41e0673ea41587b01eea53f58`, 715 characters / 32 lines. Upload commit message: `debug test`. The log shows pull fast-forward from `5768226ca` to `33aa400b8`, which only brought the prior two documentation updates. `git checkout .` reports zero paths updated, but no final `git status` was recorded; working-tree cleanliness is unknown.
 - This log does not contain the 12-test focused `go test ./runtime -run ...` invocation, test names, test assertions, Runtime package result, or a focused-test exit code. It therefore gives no new evidence that those tests ran, passed, or failed. The previous recorded focused run remains the latest valid evidence: all 12 failed (Runtime 0.072s, exit 1).
-- The only Go test command in this log is `go test -timeout=60s` from the module root. It fails setup with `no Go files in D:\\github\\go-m` (exit 1) because no package was selected; this is not a source-level test failure and does not execute the runtime tests. `go vet ./...` and `go build ./...` both exit 0 in the user-provided log.
+- The only Go test command in this log is `go test -timeout=60s` from the module root. It fails setup with `no Go files in D:\github\go-m` (exit 1) because no package was selected; this is not a source-level test failure and does not execute the runtime tests. `go vet ./...` and `go build ./...` both exit 0 in the user-provided log.
 - Production `runtime/table_iterator.go` remains blob `ca2b4603870e47309793e45d87da7aa7c5f5d543`; no production source change is present in this checkpoint. The known transfer policy and reservation ownership issues remain unresolved. No assistant-run Go command, code patch, race, coverage, fuzz, or benchmark occurred; vet/build are user-run evidence only.
 
 **Next action:** fix the test script so it actually invokes the focused runtime command (with `./runtime` and the recorded -run expression) and appends the complete output and exit code to root `debug.log`. Do not treat the root-level setup error as a test pass or as evidence about the 12 cases. Once a real focused run is captured, continue the explicit ownership distinction work for public-detached rows, parent-owned child checkpoints, and normalized pending rows; retain atomic transfer, Close cleanup, and Expand EOF cleanup invariants.
@@ -5012,7 +5012,7 @@ go build ./...
 **Next planned verification (not executed in this round):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 git pull
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 go vet ./...
@@ -5024,7 +5024,7 @@ go build ./...
 
 - Latest root `debug.log` at observed main HEAD `fff143593bc3d1a62866d398eae10af92ab3f45a`: blob SHA `65c49ffc1841cae7489985a6a5e87d012cd70aa6`, 24,533 characters / 115 lines. The log's pull fast-forward is from `d89a30378` to `35bc5abc4`, bringing documentation-only commits. `git checkout .` reports zero paths updated; no final `git status` is recorded, so working-tree cleanliness remains unknown.
 - The exact 12-test focused command was executed against `./runtime`. All 12 named tests failed; Runtime package elapsed `4.746s`, exit code 1. Failures cover: Distinct normalization charge incorrectly absent from old context (two tests); lazy validation retry charged 128 rather than 216; pending normalized-row charge not delivered; normalized pending-row reservation absent in its expected origin state; cached schema plus published-row accounting; schema retained on normalized-row retry; Close before publication missing normalized-row charge; schema/public-row transfer accounting; Join repeated-cancellation handoff leaving 192 bytes in the first context; and Join three-context handoff retaining 128 bytes in the first context.
-- The same log reports module-level `go vet ./...` and `go build ./...` both exit 0. It also contains an unrelated root-level `go test -timeout=60s` setup failure (`no Go files in D:\\github\\go-m`, exit 1); the valid focused command did run, so do not conflate these results.
+- The same log reports module-level `go vet ./...` and `go build ./...` both exit 0. It also contains an unrelated root-level `go test -timeout=60s` setup failure (`no Go files in D:\github\go-m`, exit 1); the valid focused command did run, so do not conflate these results.
 - Static source review: `runtime/table_iterator.go` remains blob `ca2b4603870e47309793e45d87da7aa7c5f5d543`; no production code changed in this test checkpoint. The transfer walker currently batches `pendingRowReservation`, `publishedRowReservation`, and legacy `returnedRowReservation` for every validating iterator it visits, while schema movement is separately gated by root/publication state and normalized-pending state. In `validatingTableIterator.next`, owned rows retain their token as `publishedRowReservation`; public rows detach it; normalized pending rows transfer their token before publication. These distinctions are not sufficient to explain the contradictory test expectations by themselves: Distinct expects per-turn normalization work to remain with its original context while the retained index moves, whereas Join parent-held checkpoints require the relevant child retained state to move. A safe fix must identify the semantic owner/lifetime of each row token, not globally include/exclude all published-row tokens or alter the schema predicate blindly.
 - `runtime/table_reservation.go` batch transfer locks tokens in stable pointer order, aggregates source balances, and delegates the accounting move to `transferBytesFromMany`; this preserves all-or-nothing token transfer. Do not weaken that atomicity or alter byte accounting to mask the failures.
 - No assistant-local checkout or Go execution was available in this round. Vet/build and focused-test results above are from the user's log. No production patch, race, coverage, fuzz, or benchmark was run.
@@ -5034,7 +5034,7 @@ go build ./...
 **Next verification (not executed in this round):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 git pull
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 go vet ./...
@@ -5045,7 +5045,7 @@ go build ./...
 ## Test checkpoint — 2026-12-31 (focused Runtime tests not invoked)
 
 - Latest observed main HEAD at log upload: `b151a173ed1663e4b18689f4fca91b831559fc1e`. Root `debug.log` blob SHA `7b35398bc1a5ef0707efbb074de40f33bd2763bb`, 717 bytes. The log records pull fast-forward from `fff143593` to `52e73e7fc`, containing only the two prior documentation updates. `git checkout .` reports zero paths updated; no final `git status` is recorded, so working-tree cleanliness is unknown.
-- This log contains no `go test ./runtime -run ...` invocation, no focused test names/output, and no Runtime package test exit status. The root-level `go test -timeout=60s` fails during package setup with `no Go files in D:\\github\\go-m` (exit 1), because it was invoked from the module root without selecting a package. It is not evidence about the focused regression cases.
+- This log contains no `go test ./runtime -run ...` invocation, no focused test names/output, and no Runtime package test exit status. The root-level `go test -timeout=60s` fails during package setup with `no Go files in D:\github\go-m` (exit 1), because it was invoked from the module root without selecting a package. It is not evidence about the focused regression cases.
 - User-provided log reports `go vet ./...` exit 0 and `go build ./...` exit 0. These are successful vet/build results, not tests.
 - Production `runtime/table_iterator.go` remains blob `ca2b4603870e47309793e45d87da7aa7c5f5d543`; no production change is present in this checkpoint. The latest valid focused result remains the preceding run: all 12 reservation-handoff tests failed (Runtime 4.746s, exit 1). No assistant-local Go execution, code change, race, coverage, fuzz, or benchmark was performed in this round.
 
@@ -5054,7 +5054,7 @@ go build ./...
 **Next verification (not executed in this round):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 git pull
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 go vet ./...
@@ -5066,7 +5066,7 @@ go build ./...
 
 - Latest observed main at log upload: `66ee34bc198ccc4150a539a2be2be17c1fc3a030`. Root `debug.log` blob SHA `4b53a167bb4b45ee0f7b6dbd8f56f364cc9afa5a`, 73,206 characters / 417 lines. The upload commit message is `debug test`; it changes only `debug.log`. `git checkout .` reports 0 paths updated, but the log contains no final `git status`, so working-tree cleanliness is unknown.
 - User log reports `go vet ./...` exit 0 and `go build ./...` exit 0.
-- A root-level `go test -timeout=60s` still fails setup with `no Go files in D:\\github\\go-m`; it is not a Runtime source test. A subsequent command `go test ./runtime -run ... -timeout=60s` used the bare regex `...`, which matches arbitrary three-character substrings rather than selecting the intended test list. It ran broad Runtime tests and timed out at 60.095s with many failures; treat this as an unintended broad-suite run, not a reliable focused result.
+- A root-level `go test -timeout=60s` still fails setup with `no Go files in D:\github\go-m`; it is not a Runtime source test. A subsequent command `go test ./runtime -run ... -timeout=60s` used the bare regex `...`, which matches arbitrary three-character substrings rather than selecting the intended test list. It ran broad Runtime tests and timed out at 60.095s with many failures; treat this as an unintended broad-suite run, not a reliable focused result.
 - The correctly anchored 12-test command was then executed with `-count=1 -v -timeout=120s`; Runtime exited 1 in 0.072s and all 12 selected tests failed:
   - Distinct normalization accounting: `TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries`, `TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff` — old context retained 0 bytes, expected 128 normalization bytes.
   - Validator row/schema accounting: `TestLazyTableTypeValidationUsesCallerResourceBudget` (128 vs 216), `TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry`, `TestValidatingIteratorNormalizesBeforeChargingPublishedRow`, `TestValidatingIteratorRetriesRejectedPendingRowTransfer`, `TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts`, `TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry`, `TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow`, `TestValidatingIteratorTransfersSchemaReservationAcrossContexts` — pending/published row and schema ownership/charge expectations fail.
@@ -5079,7 +5079,7 @@ go build ./...
 **Next focused verification (not executed in this round):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 git pull
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 ```
@@ -5121,7 +5121,7 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 
 - Latest user-provided root log: `debug.log`, blob `d6ffa3f7d376fa3b22e307c0a6dc685e692d89f0` (50,244 characters / 300 lines). The recursive Git tree contains only this root `debug*.log` file.
 - The log records `git checkout .` exit 0 with 0 paths updated and `git pull` exit 0 (Already up to date). It does not contain a final `git status`; working-tree cleanliness remains unknown.
-- User-side `go vet ./...` and `go build ./...` both exit 0. Bare `go vet` exits 1 with “no Go files in D:\\github\\go-m”; this is a wrong-scope command, not a package vet failure.
+- User-side `go vet ./...` and `go build ./...` both exit 0. Bare `go vet` exits 1 with “no Go files in D:\github\go-m”; this is a wrong-scope command, not a package vet failure.
 - User-side `go test ./... -timeout=300s` exits 1; Runtime ran 178.010s. The log contains 79 distinct failing test names. Failures span list laziness/budgets/retry, Record allocation accounting, table conversion/type validation, NestedJoin schema/lineage, Distinct budget ownership, Expand temporary reservations, Group checkpoint/refund/Close, Join handoff/cleanup, embedded-document type behavior, and TransformColumns. This is not one isolated regression.
 - This log does not include the previously recommended correctly anchored 12-test focused reservation-handoff command, so no fresh focused result is available in this checkpoint.
 - Latest HEAD is `2deb6076f9d5ac074916f4021e5faa951c1f9da0`, commit message `debug test`, parent `373a29c5ed131397a8d1ded8706c57653d3c5940`. Commit diff changes only `debug.log`; production source is unchanged. Current source blobs remain: `runtime/table.go` `66cff137588655d5b5d906b66ab24dbd7ef5028f`, `runtime/table_iterator.go` `ca2b4603870e47309793e45d87da7aa7c5f5d543`, `runtime/table_join_stream.go` `9de20732783e365f88bbd39ab0e24012accbbfa2`.
@@ -5136,7 +5136,7 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 **Focused verification command (planned, not executed):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 ```
 
@@ -5160,7 +5160,7 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 **Focused verification command (the latest user log shows it was executed and failed; after a fix, rerun this command):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 ```
 
@@ -5180,7 +5180,7 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 **Focused verification command (not executed by the assistant; rerun after the ownership fix):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 ```
 
@@ -5199,7 +5199,7 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 **Verification command (not executed by the assistant; run after an implementation change):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 ```
 
@@ -5217,7 +5217,7 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 **Verification command (not executed this round):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 ```
 
@@ -5237,7 +5237,7 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 
 - Root `debug.log` is blob `71116637ba7ad9f9b797a5460b798190aeecfd96`, 24,770 bytes in the Git tree (24,642 characters returned). Recursive tree is complete (`truncated=false`) and contains exactly one root `debug*.log`.
 - `git checkout .` exited 0 with 0 paths updated. `git pull` exited 0, fast-forwarding from `2056a64a2` to `b05ff0792`, updating only `docs/DEVELOPMENT_PLAN.md` and `docs/DEVELOPMENT_STATUS.md`. `go vet ./...` and `go build ./...` both exited 0.
-- The command `go test -timeout=60s` exited 1 with `no Go files in D:\\github\\go-m`; it was run at the module root without a package pattern and is a command-scope/setup error, not a Runtime test failure.
+- The command `go test -timeout=60s` exited 1 with `no Go files in D:\github\go-m`; it was run at the module root without a package pattern and is a command-scope/setup error, not a Runtime test failure.
 - The actual anchored `go test ./runtime -run '^(...12 named tests...)$' -count=1 -v -timeout=120s` executed and failed all 12 selected tests (Runtime package exit 1; test execution itself completed in about 0.066s). Failed tests: `TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries`, `TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff`, `TestLazyTableTypeValidationUsesCallerResourceBudget`, `TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry`, `TestValidatingIteratorNormalizesBeforeChargingPublishedRow`, `TestValidatingIteratorRetriesRejectedPendingRowTransfer`, `TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts`, `TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry`, `TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow`, `TestValidatingIteratorTransfersSchemaReservationAcrossContexts`, `TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation`, and `TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs`.
 - Distinct regression is now explicit: both guardrails report the old EvaluationContext retained 0 bytes after transfer, but its 128 normalization bytes must remain at origin. Validator cases show missing retained normalized-row charge, destination only receiving 128 bytes where schema + published row + nested list item total 216 are expected, and Close seeing only 64 bytes rather than schema + retained row. Join traces show `leftRowOwned=true` while the left child's index reservation remains charged to its prior EvaluationContext; repeated handoff leaves 128 bytes in the first context, and the three-handoff test fails at its first Next with `context canceled`.
 - Current `debug test` commit `f25ad63a25d8d821d8e4f51e1cb3478e2b0fb51f` has parent `b05ff07927d7702af7b3a313148ff75e06ca829c` and changes only `debug.log`. Production source blobs are unchanged: `runtime/table.go` `66cff137588655d5b5d906b66ab24dbd7ef5028f`; `runtime/table_iterator.go` `ca2b4603870e47309793e45d87da7aa7c5f5d543`; `runtime/table_join_stream.go` `9de20732783e365f88bbd39ab0e24012accbbfa2`.
@@ -5252,7 +5252,7 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 
 - Root `debug.log` blob `89f9bebfbdc8113894db7213e9be098d876f4f91`; Git tree size 24,890 bytes, fetched content 24,756 characters. Recursive tree complete (`truncated=false`), exactly one root `debug*.log`.
 - `git checkout .`: exit 0, 0 paths updated. `git pull`: exit 0, fast-forward from `f25ad63a2` to `ac039fb03`, updating only the two development docs. `go vet ./...` and `go build ./...`: exit 0.
-- Bare `go test -timeout=60s` at module root fails setup (`no Go files in D:\\github\\go-m`); not a Runtime test result. The first purported focused command contains literal placeholder `...12项测试...`, reports `no tests to run`, and is not valid evidence of a pass. The subsequent command with all 12 explicit test names actually runs and **fails all 12** (runtime package exit 1).
+- Bare `go test -timeout=60s` at module root fails setup (`no Go files in D:\github\go-m`); not a Runtime test result. The first purported focused command contains literal placeholder `...12项测试...`, reports `no tests to run`, and is not valid evidence of a pass. The subsequent command with all 12 explicit test names actually runs and **fails all 12** (runtime package exit 1).
 - Failed tests: Distinct `TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries`, `TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff`; Lazy/Validator `TestLazyTableTypeValidationUsesCallerResourceBudget`, `TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry`, `TestValidatingIteratorNormalizesBeforeChargingPublishedRow`, `TestValidatingIteratorRetriesRejectedPendingRowTransfer`, `TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts`, `TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry`, `TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow`, `TestValidatingIteratorTransfersSchemaReservationAcrossContexts`; Join `TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation`, `TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs`.
 - Distinct failures: origin context retains 0 bytes instead of 128 normalization bytes after handoff. Validator: nested list retry consumes 128 instead of 216 bytes; retained normalized-row reservation is absent; schema + row accounting and Close expectations fail. Join: `leftRowOwned=true` but child index token remains in the old context; first scenario leaves 192 bytes after retry, repeated handoff leaves 128 bytes in the first context; three-handoff test fails at first Next with `context canceled`. Token traces show left index reservation is not included in batch-transfer-out while Join-owned reservations are moved.
 - Current `debug test` commit `0e270989c92f4d3364d2ca4d9d181e9768b23fd6` has parent `ac039fb03353529a9e3b60e75767565cad1aca73` and modifies only `debug.log`. Production blobs unchanged: table.go `66cff137588655d5b5d906b66ab24dbd7ef5028f`, table_iterator.go `ca2b4603870e47309793e45d87da7aa7c5f5d543`, table_join_stream.go `9de20732783e365f88bbd39ab0e24012accbbfa2`.
@@ -5299,7 +5299,7 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 **Next focused test command (planned, not executed; run after the corresponding source fix):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 ```
 
@@ -5319,7 +5319,7 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 **Next focused test command (planned; last user-side run failed):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 ```
 
@@ -5369,7 +5369,7 @@ Next focused verification command (planned, not executed by assistant; latest us
 **Next focused verification command (planned, not executed by assistant; latest user-side run failed all 12):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 ```
 
@@ -5387,7 +5387,7 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 **Next focused verification command (planned, not executed by assistant; latest user-side run failed all 12):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 ```
 
@@ -5398,13 +5398,13 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 - User-side `go vet ./...` and `go build ./...` passed; `go test ./... -timeout=300s` failed after Runtime 172.395s. There are 79 distinct Runtime failures (91 failure records including the repeated 12-test gate). The focused 12-test gate failed all 12 in 0.069s.
 - New trace-level candidate: the reservation-tree visitor omits a descendant validator's reusable schema index token once `index > 0`, even when a parent Join still owns the published row. The Join diagnostics show the left validator's 128/192-byte index token remains in the previous context while Join and published-row tokens transfer. This is not yet a verified fix; preserve cumulative schema accounting semantics for public rows and add targeted tests before changing it.
 - Validator pending normalized-row ownership remains unresolved. Current code has `pendingRowReservation` and `publishedRowReservation` paths, but test diagnostics show missing origin-owned/published charges. Trace the exact owned/public call path before changing production code.
-- A later standalone `go vet`/`go build` in the same log failed with `no Go files in D:\\github\\go-m`; these are separate from the earlier repository-wide commands that passed. No final `git status` was recorded.
+- A later standalone `go vet`/`go build` in the same log failed with `no Go files in D:\github\go-m`; these are separate from the earlier repository-wide commands that passed. No final `git status` was recorded.
 - Assistant performed remote source/log inspection only. No local checkout or Go validation was available; no production code was modified. Local worktree status is unknown.
 
 **Next test command (planned, not executed):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 git pull
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 ```
@@ -5413,7 +5413,7 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 ## Latest refreshed user test log — 2026-12-31 (main 0ac12fb600a4923efcefd6a7405c283e408009eb)
 
 - Re-read the complete recursive Git Tree (5,311 entries, not truncated), recent commit history, all root `debug*.log` files, and the current development status. The only root log is `debug.log`, blob `c5165a1346bdb09c14bffc553c3c32018c2c7a74`, 74,643 bytes / 394 lines. Upload commit `0ac12fb600a4923efcefd6a7405c283e408009eb` (`debug test`) changes only this log; it does not change production or test sources. The new log's test output was compared with the previous log blob `71fc9b7934ad2de5b2bdc42f23a68c8ba7df1bdd`: the same 79 distinct Runtime test names fail, with 91 `--- FAIL:` records because the 12-test focused gate repeats 12 names. No new failing test name or newly passing test is demonstrated by this upload.
-- User-side `git checkout .`, `git pull`, `go vet ./...`, and `go build ./...` exit 0. `go test ./... -timeout=300s` exits 1; Runtime takes 168.871s. The focused Distinct/Validator/Join gate again exits 1 with all 12 selected tests failing. A later standalone `go vet` and `go build` each fail with `no Go files in D:\\github\\go-m`; these are separate wrong-working-directory invocations and do not negate the earlier repository-wide successes. The log has no final `git status`, so the user's final worktree state is unknown.
+- User-side `git checkout .`, `git pull`, `go vet ./...`, and `go build ./...` exit 0. `go test ./... -timeout=300s` exits 1; Runtime takes 168.871s. The focused Distinct/Validator/Join gate again exits 1 with all 12 selected tests failing. A later standalone `go vet` and `go build` each fail with `no Go files in D:\github\go-m`; these are separate wrong-working-directory invocations and do not negate the earlier repository-wide successes. The log has no final `git status`, so the user's final worktree state is unknown.
 - Exact source inspection confirms `transferTableIteratorRetainedReservationsWithRootSchema` only adds a validator's reusable `indexReservation` when `it.index == 0` or it is the permitted public root. The failing Join trace shows the child validator retained under `streamJoinIterator.left` with `leftRowOwned=true`, `index=2`, a 192-byte index token and a 136-byte published-row token; the published token moves with the subtree while the index token remains at its old context, matching the 192-byte residual. In the three-context trace the omitted index token is 128 bytes. This narrows the Join candidate: transfer policy needs parent-owned-row provenance, not a blanket relaxation of the descendant cumulative-schema rule. Public child rows, parent-owned rows, public-root schema transfer, and LocalGroup's special cache policy must remain distinct. No production change is made without executable focused validation.
 - Validator failures remain unchanged: normalized pending-row reservations are absent or not transferred at the expected streaming boundary; lazy type validation retry consumes 128 rather than 216 bytes; destination contexts lack published-row charges; Close starts with 64 bytes rather than schema plus normalized-row ownership. Trace the exact normalization/charge creation path and distinguish owned streaming rows from eager conversion and unbudgeted paths before editing.
 - Distinct still loses the expected 128 bytes of comparer normalization accounting from the original context on both argument-budget retry and host-cancel handoff. Keep this as a separate ownership question; do not conflate it with the Join validator index token.
@@ -5423,7 +5423,7 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 **Next focused verification command (planned; the latest user-side run failed all 12, not executed by assistant):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 ```
 
@@ -5431,7 +5431,7 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 ## Latest user test log refresh — 2026-12-31 (main 6c99f2c1504b49c65c53ea56d932dfe30d194ecf)
 
 - Re-read current `main`, the full recursive Git Tree (5,311 entries; `truncated=false`), recent commit history, root `debug*.log`, development plan/status, and relevant iterator/Join/fused-pipeline source. The only root debug log is `debug.log`, blob `cbe1809df6807c06878e993f19076214d848b2b3`, 74,937 bytes (GitHub blob size) / 393 lines. The new head commit `6c99f2c1504b49c65c53ea56d932dfe30d194ecf` (`debug test`) is a user log-upload commit; its diff changes only `debug.log`. No production or test source changed.
-- Compared the new log with the previous blob `c5165a1346bdb09c14bffc553c3c32018c2c7a74`: still 91 `--- FAIL:` records and the same 79 unique failing Runtime test names. The 12-test Distinct/Validator/Join focused gate again fails all 12. Full `go test ./... -timeout=300s` exits 1; Runtime reports 170.602s. User-side `git checkout .`, `git pull`, `go vet ./...`, and `go build ./...` exit 0. The separate bare `go vet` and `go build` commands again fail with `no Go files in D:\\github\\go-m` because they are run from the wrong directory. There is no final `git status`, so do not infer the user's worktree state.
+- Compared the new log with the previous blob `c5165a1346bdb09c14bffc553c3c32018c2c7a74`: still 91 `--- FAIL:` records and the same 79 unique failing Runtime test names. The 12-test Distinct/Validator/Join focused gate again fails all 12. Full `go test ./... -timeout=300s` exits 1; Runtime reports 170.602s. User-side `git checkout .`, `git pull`, `go vet ./...`, and `go build ./...` exit 0. The separate bare `go vet` and `go build` commands again fail with `no Go files in D:\github\go-m` because they are run from the wrong directory. There is no final `git status`, so do not infer the user's worktree state.
 - This log refresh contains no new failing test name or evidence that any previous failing test now passes. Some durations and process-specific pointer values differ, as expected; the failure set and core assertions are unchanged. In the repeated Join traces, the descendant left validator's schema-index reservation remains excluded from transfer when its `index > 0`, while its parent-owned published row reservation is included. The residual 192-byte and 128-byte balances still match the omitted schema-index token sizes. This reinforces the candidate mechanism but does not validate a safe policy change.
 - The source still distinguishes `nextOwned` from public `Next`, and the batch visitor does not currently receive parent-owned-row provenance when traversing Join descendants. A blanket inclusion of all descendant schema tokens would alter cumulative schema accounting and may violate public-root/LocalGroup behavior. Keep the fix scoped to explicit parent-owned descendant paths and add regression coverage for ordinary public descendants, parent-owned descendants, and LocalGroup before changing production logic.
 - The nine Validator/Distinct focused accounting failures remain unchanged in substance: normalized pending-row ownership is not retained/transferred at the tested boundary, schema+row byte accounting is short, and Distinct's comparer normalization accounting does not remain with the expected original context. Continue tracing token creation and transfer call sites rather than adjusting expected byte totals.
@@ -5441,7 +5441,7 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 **Next focused verification command (latest user run failed all 12; not run by assistant):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 ```
 
@@ -5450,7 +5450,7 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 
 - Re-read the latest root `debug.log` from commit `7a72eaca6915705cce90b0b989c3a5dbc9b7aca8`. Its blob is `b432c6f3f3128173b8cbdc5bc6e6246c4a78bff`; the file has 393 lines. The upload commit changes only `debug.log`; it contains no production or test-source changes.
 - Compared the complete failing-test-name sets against the preceding log blob `cbe1809df6807c06878e993f19076214d848b2b3`: both have 91 `--- FAIL:` records and exactly the same 79 distinct failing test names. There are no newly failing names and no previously failing names demonstrated as passing. The 91 records include the focused block repeating 12 tests; do not describe them as 91 distinct failures.
-- User-side commands in this log: `git checkout .` and `git pull` exited 0; `go vet ./...` and `go build ./...` exited 0; `go test ./... -timeout=300s` exited 1, with Runtime taking 171.295s. The focused 12-test Distinct/Validator/Join reservation-handoff command also exited 1 (Runtime 2.041s), and all 12 selected tests failed. Later standalone `go vet` and `go build` commands exited 1 because they were run without package arguments from a directory reported as `D:\\github\\go-m` with `no Go files`; these do not negate the earlier `./...` successes. The log contains no final `git status`, so the user's final worktree state is unknown.
+- User-side commands in this log: `git checkout .` and `git pull` exited 0; `go vet ./...` and `go build ./...` exited 0; `go test ./... -timeout=300s` exited 1, with Runtime taking 171.295s. The focused 12-test Distinct/Validator/Join reservation-handoff command also exited 1 (Runtime 2.041s), and all 12 selected tests failed. Later standalone `go vet` and `go build` commands exited 1 because they were run without package arguments from a directory reported as `D:\github\go-m` with `no Go files`; these do not negate the earlier `./...` successes. The log contains no final `git status`, so the user's final worktree state is unknown.
 - The same failure assertions remain: Distinct's 128-byte comparer-normalization charge is not retained by the expected origin context; Validator normalized-row ownership/publication accounting remains short or absent (including the 128-versus-216-byte lazy type-validation retry); Join repeated-context retry leaves 192 bytes on the prior context, and the three-context handoff still fails with `context canceled` / a 128-byte descendant validator index token left behind. The focused failures are the same 12 names as the prior log.
 - Current-source inspection reconfirmed the Join transfer policy in `runtime/table_iterator.go`: the validator visitor adds `indexReservation` only when `it.index == 0` or the validator is the explicitly permitted public root. The Join branch visits `streamJoinIterator.left`, but the visitor has no explicit parent-owned-row provenance parameter. The diagnostic still shows `leftRowOwned=true` while the descendant validator's cumulative index token is excluded from the batch transfer. This remains a candidate mechanism, not a verified safe fix: do not relax all descendant schema transfers or alter LocalGroup/public-root semantics without focused regression coverage.
 - Validator source inspection shows `nextOwned` enters the same normalization path with `owned=true`; at publication it attaches `pendingRowReservation` as `publishedRowReservation`, while public Next detaches the charge and unbudgeted scans release it. The transfer visitor separately considers pending, published, and returned row tokens. The current failing tests therefore still require tracing where the normalized-row reservation is created and retained on each exact call path; do not change expected byte totals or assume the publication branch alone is the root cause.
@@ -5460,7 +5460,7 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 **Next focused verification command (planned; the user's latest run failed all 12; not executed by assistant):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 ```
 
@@ -5482,7 +5482,7 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 **Next focused verification command (planned; latest user-side focused run failed all 12; not executed by assistant):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:\github\go-m
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 ```
 
