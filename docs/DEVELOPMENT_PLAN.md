@@ -1988,3 +1988,21 @@ go test ./runtime -run '^(TestListCombineResumesInnerIteratorAfterRowBudgetFailu
 ```
 
 Save the complete output and exit code to root `debug.log`. The focused command must verify the explicit EOF request and the two adjacent streaming/cancellation contracts.
+
+## Continuation checkpoint — 2026-12-30 (List.Combine consumer cursors close explicitly)
+
+- Remote `main` at the start of this round was `6cc1ad8e9cc3aa4994ebcb0a9c25ab78273ccd6e`, parent `0572b5e9eb671102e625c8529354eeda01c06a30`. The root contained exactly one `debug*.log`: `debug.log` (1,523 bytes; blob `a9318cdc477838c90230192a7e2deed8d68bb0c5`). Its upload commit changes the diagnostic log only.
+- Read the complete log. The user's pull advanced local source from `206c9e23d` to `0572b5e9`. The three focused List.Combine tests then all passed (exit 0): `TestListCombineKeepsStreamingPathForUnknownSegmentLength`, `TestListCombineResumesInnerIteratorAfterRowBudgetFailure`, and `TestListCombineCanceledConsumerDoesNotAffectIndependentConsumer`. The log also records `gofmt -w runtime/stdlib_list_combine_test.go` and `go vet ./...` as exit 0. The bare `go vet` command separately failed because it was invoked at the module root without a package pattern; it is not a source diagnostic.
+- Inspected the current Combine tests and `ListIterator.Close` contract. Close is idempotent and releases only that cursor's list/context references; it does not close the shared list generator or affect independent cursors.
+- Test hygiene improvement in `runtime/stdlib_list_combine_test.go`: explicitly defer Close for the iterator that retries after a row-budget failure and for the canceled consumer iterator. The healthy consumer already deferred Close. This ensures every cursor created by the two lifecycle tests releases its own references, including the cursor whose first read returns cancellation. No production code or behavioral assertions changed.
+- Validation boundary: this environment has no local checkout, so no assistant-run gofmt, Go tests, vet, race, coverage, or benchmark was executed. The passing focused tests, gofmt, and vet above are user-run evidence for source commit `0572b5e9`, before this cursor-cleanup-only change. The current change remains unverified until the next user run. No coverage percentage or performance measurement is available.
+- Overall project estimate remains 43–53% (central 48%, low confidence); a test cleanup does not complete a new language/runtime capability and does not justify increasing the estimate.
+- Next action: run the focused List.Combine trio after pulling this commit. Continue with the next independent runtime issue only after the cursor-cleanup change is verified.
+
+**Next test command (planned, not executed):**
+
+```bash
+git pull
+gofmt -w runtime/stdlib_list_combine_test.go
+go test ./runtime -run '^(TestListCombineResumesInnerIteratorAfterRowBudgetFailure|TestListCombineCanceledConsumerDoesNotAffectIndependentConsumer|TestListCombineKeepsStreamingPathForUnknownSegmentLength)$' -count=1 -v -timeout=60s
+```

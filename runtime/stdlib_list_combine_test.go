@@ -93,6 +93,7 @@ func TestListCombineResumesInnerIteratorAfterRowBudgetFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer iterator.Close()
 
 	limited := NewEvaluationContextWithLimits(nil, 1, 1024)
 	if _, _, err := iterator.NextWithContext(limited); !errors.Is(err, ErrEvaluationRowLimit) {
@@ -132,6 +133,7 @@ func TestListCombineCanceledConsumerDoesNotAffectIndependentConsumer(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer canceledIterator.Close()
 	if _, _, err := canceledIterator.Next(); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled Combine consumer read = %v; want context cancellation", err)
 	}

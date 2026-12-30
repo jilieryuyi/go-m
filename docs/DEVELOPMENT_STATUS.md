@@ -3411,3 +3411,20 @@ go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsVal
 ```
 
 Save complete output and exit codes to root `debug.log`. The broader command is conditional and planned only, not executed.
+
+## 2026-12-30 — List.Combine focused validation and cursor cleanup
+
+- 最新根目录 `debug.log`（1,523 bytes，blob `a9318cdc477838c90230192a7e2deed8d68bb0c5`）确认用户已拉取到 `0572b5e9`，并运行 List.Combine 三项 focused tests：全部 PASS，exit 0。日志同时记录 `gofmt -w runtime/stdlib_list_combine_test.go` 和 `go vet ./...` PASS；裸 `go vet` 因未指定包模式而失败，不属于源码 vet 诊断。
+- 审查 ListIterator.Close：关闭单个 cursor 是幂等的，只释放该 cursor 对 list/context 的引用，不会关闭共享 generator 或影响独立 iterator。
+- 在 `runtime/stdlib_list_combine_test.go` 为 row-budget retry iterator 和 canceled-consumer iterator 增加 `defer Close()`；healthy consumer 原本已有关闭。确保测试覆盖的每个 cursor 都释放自己的引用。未修改生产代码和行为断言。
+- 本轮助手只通过 GitHub 检查远程源文件、提交和用户日志；无本地 checkout，未执行 gofmt、Go test、vet、race、coverage 或 Benchmark。上述 PASS 均为用户日志中、针对 `0572b5e9` 的执行结果；本轮 cleanup 改动尚未验证。无覆盖率或性能数据。
+- 整体项目估计维持 43–53%（中心 48%，低置信度）；测试清理不构成新能力里程碑。
+- 下一步：用户拉取后运行 List.Combine 三项聚焦测试，验证 cursor cleanup 变更，再选择下一项独立 Runtime 任务。
+
+**下一次需要运行的测试指令（计划执行，尚未执行）：**
+
+```bash
+git pull
+gofmt -w runtime/stdlib_list_combine_test.go
+go test ./runtime -run '^(TestListCombineResumesInnerIteratorAfterRowBudgetFailure|TestListCombineCanceledConsumerDoesNotAffectIndependentConsumer|TestListCombineKeepsStreamingPathForUnknownSegmentLength)$' -count=1 -v -timeout=60s
+```
