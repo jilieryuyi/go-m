@@ -1198,3 +1198,35 @@ go test ./runtime -run '^(TestTransformManyResumesInnerItemAfterResultBudgetFail
 ```bash
 go vet ./...
 ```
+
+
+## 2026-12-30 — Latest root debug.log: Table budget mismatch and TransformMany byte-budget preemption reproduced
+
+- Rechecked remote `main`: the latest source/documentation head before this log upload is `367f3f2e2c6be11ae194d2971298d4cc4ebf0105`; the newest log upload is commit `3320a5f8848af650b7537337211b8912a5412065` (`debug test`). The repository root contains exactly one `debug*.log`: `debug.log` (49,605 bytes, 428 lines; blob `abbe1ff3b6f7bb6bde81bd2a45a7b3b2399722af`). The log's `git checkout .` reports `Updated 0 paths from the index`; this is not a general proof of the user's local worktree state. The logged pull fast-forwards from `7feaaa089` to `367f3f2e2`; the subsequent log-upload commit advances remote main to `3320a5f8848af650b7537337211b8912a5412065`.
+- User-run `go test ./... -timeout=300s`: FAIL (exit 1), Runtime package 174.232s. The log contains 127 top-level and 50 nested `--- FAIL` records. They span List/TransformMany, Record/Table conversion and byte accounting, Distinct/fused pipelines, Expand/Group/Join cleanup and ownership, schema/lineage, and argument validation. These are failure records, not 177 proven independent defects or evidence of one common cause.
+- User-run `go vet ./...`: PASS (exit 0).
+- The planned isolated `TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget` did run and FAIL (exit 1): both `FromRows` and `FromColumns` consume 528 bytes while the test expects 532. This exactly reproduces the four-byte discrepancy; it does not yet identify which reservation/staging component accounts for the difference. Do not change the expected value without tracing the accounting path.
+- The planned four-test TransformMany/List retry group did run and all four tests FAIL (exit 1). The observed errors show callback-argument byte reservations preempt the intended row-budget retry: e.g. a callback path has already consumed 384 bytes and requests a 768-byte two-argument tuple under a 1,024-byte limit; another failure has consumed 1,536 bytes and requests 768 more under a 2,048-byte limit. The test source itself documents a 384-byte one-argument tuple and 768-byte two-argument tuple. Thus these cases currently fail before reaching the row-limit/checkpoint behavior they intend to exercise. This is concrete evidence of insufficient byte headroom in the regression fixtures (or an unexpected retained-charge path to account for); it is not yet evidence that TransformMany's pending-item ownership implementation is wrong. Keep the row-limit assertions intact and isolate callback tuple charges before changing production behavior.
+- Re-read `runtime/list_transform_many.go`, `runtime/list_iterator.go`, and `runtime/stdlib_higher_order_test.go`. The TransformMany adapter explicitly retains a successful collection across cancellation and invokes the two-argument result callback through budgeted argument handling; the tests set a 1,024-byte limit in the first/nested cases while the logged callback tuple reservation alone exceeds the remaining budget. No source or test code was changed because this environment has no verified local checkout and cannot execute the repository's Go 1.26 toolchain.
+- The exact-histogram Join frontier saturation caveat from the previous entry remains unresolved; this latest log contains no new validation of that fixture. Do not cite its saturated `MaxUint64` PASS values as evidence of meaningful exact-statistics regret.
+- No production or test source changed this round. This is remote log/source analysis and documentation-only iteration. Assistant did not inspect or modify the user's local worktree and did not execute Go tests, vet, build, gofmt, race, coverage, fuzz, or benchmarks. The module requires Go 1.26; the available container Go is 1.23.2. No new coverage or performance data. Progress estimate remains 43–53% (central 48%, low confidence).
+
+**Next focused Table investigation (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^(TestTableFromRowsReservesExactResultSlots|TestTableFromColumnsReservesExactResultSlots|TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging|TestTableConstructorsDoNotDoubleChargeNestedValues)$' -count=1 -v -timeout=90s
+```
+
+Compare constructor result-slot reservations, schema-staging release, and nested-value accounting before touching the 532-byte expectation.
+
+**Next TransformMany regression check (planned, not executed):**
+```bash
+go test ./runtime -run '^(TestTransformManyResumesInnerItemAfterResultBudgetFailure|TestTransformManyResumesOuterItemAfterCollectionBudgetFailure|TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure|TestNestedTransformManyResumesAcrossBothAdapters)$' -count=1 -v -timeout=90s
+```
+
+Before treating this as a production retry defect, give the tests enough byte headroom to reach their intended row-limit path (while retaining the one-row limit and all retry assertions), then run this exact focused group. Determine the required headroom from actual callback argument reservations; do not simply suppress byte accounting or weaken the assertions.
+
+**Static check (planned; latest user log reports PASS):**
+```bash
+go vet ./...
+```
