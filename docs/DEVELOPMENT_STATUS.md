@@ -3627,3 +3627,25 @@ go test ./runtime -run '^(TestListDistinctSourceExpressionPreservesDemand|TestLi
 ```
 
 Static check (planned, not executed): `go vet ./...`.
+
+
+## 2026-12-30 — Close List.Union public source-demand test iterator on failure
+
+- Latest root `debug.log` validates parent `6776d5115ade5dfcc3629ee8b12d1254bb3573e9`: gofmt, `go vet ./...`, the focused Distinct demand test, and the Distinct/List-set lazy-source regression selection passed in the user's environment. Runtime timings were 4.182s and 0.086s. No coverage/race/benchmark results were logged.
+- Added checked `t.Cleanup` to `TestListUnionOrdinarySourceExpressionPreservesDemand` immediately after iterator creation. This covers assertion-failure paths before EOF; behavioral expectations and production code are unchanged.
+- New cleanup is pending user validation. Assistant did not execute Go tools.
+- Next command (planned, not executed):
+
+```bash
+git pull
+gofmt -w runtime/stdlib_list_union_source_test.go
+go test ./runtime -run '^TestListUnionOrdinarySourceExpressionPreservesDemand$' -count=1 -v -timeout=60s
+```
+
+- Conditional focused regression command (planned, not executed):
+
+```bash
+go test ./runtime -run '^(TestListUnionOrdinarySourceExpressionPreservesDemand|TestListUnion|TestListStreamingAdaptersReleaseSourceProducersAtEOF|TestListStreamingAdaptersReleaseSourcesAfterPermanentFailure)$' -count=1 -v -timeout=120s
+```
+
+- Static check (planned, not executed): `go vet ./...`.

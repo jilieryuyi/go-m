@@ -22,7 +22,7 @@
 
 ## 当前状态（2026-12-30）
 
-最新用户日志（远程 main 上传提交 `810fc898cd12c1247537fd326995226991ffac19`）确认：`TestTableToListCSVQuotePeakScratchBudgetBoundary` 通过；`go test ./runtime -run '^(TestTableToList|TestEagerTableConversions|TestTableToColumns)' -count=1 -v -timeout=120s` 整组通过；`go vet ./...` 通过。裸 `go vet` 因仓库根目录没有 Go 文件而失败，不是源码诊断。最新日志没有全量 `go test ./...` 结果，历史全量 Runtime 失败仍需以新日志重新确认。下一项从历史失败中独立复核 List.InsertRange/RemoveRange/ReplaceRange/List.Split 输出预算边界，避免把旧的宽松预算阈值当作有效回归断言。
+最新用户日志为根目录 `debug.log`（2,054 字节，blob `639e3e11230eb883e6d2c55047e1ee9790268548`）。上传日志的提交 `604697b4272ca98639fd5758818bbe1a82d4019f` 的父提交是 `6776d5115ade5dfcc3629ee8b12d1254bb3573e9`，因此日志验证的代码基线准确对应上一轮 List.Distinct iterator cleanup。用户日志记录 `gofmt`、`go vet ./...`、`TestListDistinctSourceExpressionPreservesDemand` 和 List.Distinct/List-set lazy-source 聚焦回归组全部退出码 0。未提供 coverage、race 或 benchmark 数据。下一项继续 Runtime List iterator ownership 审计；本轮发现 List.Union 公共表达式 demand 测试也创建了 iterator，却未注册关闭清理。
 
 ## Continuation checkpoint — 2026-12-30 (after diagnostic observer commit)
 
@@ -2204,6 +2204,31 @@ If it passes, run the focused Distinct regression selection:
 
 ```bash
 go test ./runtime -run '^(TestListDistinctSourceExpressionPreservesDemand|TestListDistinct|TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness)$' -count=1 -v -timeout=120s
+```
+
+Static check (planned, not executed): `go vet ./...`.
+
+
+## Continuation checkpoint — 2026-12-30 (List.Union source-demand iterator cleanup)
+
+- [x] Rechecked remote `main`: current code base before this round is `6776d5115ade5dfcc3629ee8b12d1254bb3573e9`; the newest commit `604697b4272ca98639fd5758818bbe1a82d4019f` only uploads `debug.log` and has the expected code commit as its parent.
+- [x] Read the complete sole root-level diagnostic log, `debug.log` (2,054 bytes). User-run `gofmt -w runtime/stdlib_list_distinct_source_test.go`, `go vet ./...`, the focused Distinct source-demand test, and the Distinct/List-set lazy-source regression selection all exited 0. The focused tests passed (Runtime 4.182s and 0.086s respectively). No coverage, race, or benchmark data was present.
+- [x] Audited adjacent List streaming lifecycle tests and public source-expression tests. `TestListUnionOrdinarySourceExpressionPreservesDemand` creates a `ListIterator`, advances it through the terminal read, but did not close it or register failure-path cleanup. An assertion failure before EOF could leave its cursor open. Registered checked `t.Cleanup` immediately after successful construction; the cleanup reports Close errors and leaves all demand assertions unchanged.
+- [ ] This test-only cleanup and documentation update are unverified. No local checkout or Go execution environment is available to the assistant; no assistant-run gofmt, test, vet, race, coverage, or benchmark was performed.
+- **Next task:** after the focused Union test passes, continue auditing nearby Table Expand/Group and multi-source iterator lifecycle tests for concrete ownership gaps.
+
+**Next test command (planned, not executed):**
+
+```bash
+git pull
+gofmt -w runtime/stdlib_list_union_source_test.go
+go test ./runtime -run '^TestListUnionOrdinarySourceExpressionPreservesDemand$' -count=1 -v -timeout=60s
+```
+
+If it passes, run the focused Union regression selection:
+
+```bash
+go test ./runtime -run '^(TestListUnionOrdinarySourceExpressionPreservesDemand|TestListUnion|TestListStreamingAdaptersReleaseSourceProducersAtEOF|TestListStreamingAdaptersReleaseSourcesAfterPermanentFailure)$' -count=1 -v -timeout=120s
 ```
 
 Static check (planned, not executed): `go vet ./...`.
