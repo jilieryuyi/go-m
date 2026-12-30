@@ -6,17 +6,13 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   604697b42..0b93a69eb  main       -> origin/main
-Updating 604697b42..0b93a69eb
+   19f46c717..c7c8758d4  main       -> origin/main
+Updating 19f46c717..c7c8758d4
 Fast-forward
- docs/DEVELOPMENT_PLAN.md                 | 27 ++++++++++++++++++++++++++-
- docs/DEVELOPMENT_STATUS.md               | 22 ++++++++++++++++++++++
- runtime/stdlib_list_union_source_test.go |  5 +++++
- 3 files changed, 53 insertions(+), 1 deletion(-)
-
-===== exit 0 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/stdlib_list_distinct_source_test.go =====
+ docs/DEVELOPMENT_PLAN.md                   | 27 ++++++++++++++++++++++++++-
+ docs/DEVELOPMENT_STATUS.md                 | 22 ++++++++++++++++++++++
+ runtime/table_expand_record_column_test.go | 10 ++++++++++
+ 3 files changed, 58 insertions(+), 1 deletion(-)
 
 ===== exit 0 =====
 
@@ -24,42 +20,33 @@ Fast-forward
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/stdlib_list_union_source_test.go =====
+===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/table_expand_record_column_test.go =====
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestListUnionOrdinarySourceExpressionPreservesDemand$' -count=1 -v -timeout=60s =====
-=== RUN   TestListUnionOrdinarySourceExpressionPreservesDemand
---- PASS: TestListUnionOrdinarySourceExpressionPreservesDemand (0.01s)
-PASS
-ok  	github.com/jilieryuyi/go-m/runtime	4.079s
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure|TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure)$' -count=1 -v -timeout=90s =====
+=== RUN   TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure
+--- PASS: TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure (0.00s)
+=== RUN   TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure
+    table_expand_record_column_test.go:567: bytes after recovered row=128, want 0
+--- FAIL: TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure (0.00s)
+FAIL
+FAIL	github.com/jilieryuyi/go-m/runtime	4.006s
+FAIL
 
-===== exit 0 =====
+===== exit 1 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestListUnionOrdinarySourceExpressionPreservesDemand|TestListUnion|TestListStreamingAdaptersReleaseSourceProducersAtEOF|TestListStreamingAdaptersReleaseSourcesAfterPermanentFailure)$' -count=1 -v -timeout=120s =====
-=== RUN   TestListStreamingAdaptersReleaseSourceProducersAtEOF
-=== RUN   TestListStreamingAdaptersReleaseSourceProducersAtEOF/RemoveNulls
-=== RUN   TestListStreamingAdaptersReleaseSourceProducersAtEOF/Select
-=== RUN   TestListStreamingAdaptersReleaseSourceProducersAtEOF/Distinct
-=== RUN   TestListStreamingAdaptersReleaseSourceProducersAtEOF/Union
---- PASS: TestListStreamingAdaptersReleaseSourceProducersAtEOF (0.00s)
-    --- PASS: TestListStreamingAdaptersReleaseSourceProducersAtEOF/RemoveNulls (0.00s)
-    --- PASS: TestListStreamingAdaptersReleaseSourceProducersAtEOF/Select (0.00s)
-    --- PASS: TestListStreamingAdaptersReleaseSourceProducersAtEOF/Distinct (0.00s)
-    --- PASS: TestListStreamingAdaptersReleaseSourceProducersAtEOF/Union (0.00s)
-=== RUN   TestListStreamingAdaptersReleaseSourcesAfterPermanentFailure
-=== RUN   TestListStreamingAdaptersReleaseSourcesAfterPermanentFailure/RemoveNulls
-=== RUN   TestListStreamingAdaptersReleaseSourcesAfterPermanentFailure/Select
-=== RUN   TestListStreamingAdaptersReleaseSourcesAfterPermanentFailure/Distinct
-=== RUN   TestListStreamingAdaptersReleaseSourcesAfterPermanentFailure/Union
---- PASS: TestListStreamingAdaptersReleaseSourcesAfterPermanentFailure (0.00s)
-    --- PASS: TestListStreamingAdaptersReleaseSourcesAfterPermanentFailure/RemoveNulls (0.00s)
-    --- PASS: TestListStreamingAdaptersReleaseSourcesAfterPermanentFailure/Select (0.00s)
-    --- PASS: TestListStreamingAdaptersReleaseSourcesAfterPermanentFailure/Distinct (0.00s)
-    --- PASS: TestListStreamingAdaptersReleaseSourcesAfterPermanentFailure/Union (0.00s)
-=== RUN   TestListUnionOrdinarySourceExpressionPreservesDemand
---- PASS: TestListUnionOrdinarySourceExpressionPreservesDemand (0.01s)
-PASS
-ok  	github.com/jilieryuyi/go-m/runtime	0.079s
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestExpandRecordColumn|TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure|TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure|TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion)$' -count=1 -v -timeout=120s =====
+=== RUN   TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure
+--- PASS: TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure (0.00s)
+=== RUN   TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion
+    table_expand_record_column_test.go:476: source index after cancellation = 0, want 1 retained row
+--- FAIL: TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion (0.00s)
+=== RUN   TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure
+    table_expand_record_column_test.go:567: bytes after recovered row=128, want 0
+--- FAIL: TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure (0.00s)
+FAIL
+FAIL	github.com/jilieryuyi/go-m/runtime	0.070s
+FAIL
 
-===== exit 0 =====
+===== exit 1 =====
