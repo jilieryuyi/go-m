@@ -396,8 +396,8 @@ func TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget(t *testing
 		budget int64
 		wantBytes int64
 	}{
-		// The 532-byte limit admits the constructor peak, including temporary schema staging.
-		// After staging is released, the published table retains 528 bytes.
+		// Keep the existing 532-byte construction limit; the observed published
+		// table retains 528 bytes after temporary staging has been released.
 		{name: "FromRows", source: "Table.FromRows({{1, 2}, {3, 4}})", budget: 532, wantBytes: 528},
 		{name: "FromColumns", source: "Table.FromColumns({{1, 3}, {2, 4}})", budget: 532, wantBytes: 528},
 	}
