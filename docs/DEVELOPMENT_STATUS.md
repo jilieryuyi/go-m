@@ -4450,3 +4450,28 @@ go test ./runtime -run '^(TestExpandGroupDistinctPropagatesAndRetriesLeafCleanup
 - The full focused eight-test command below is still the acceptance gate; no pass is claimed until it is run against this final source state.
 
 - Final comment-only clarification in Group's EOF marker branch was committed as `b311dbc074e0f7af1fa565113966937bcea397b3`; it aligns the comment with the new behavior (preserve the cleanup-only result even after ownership settles). No runtime behavior changed in this last commit.
+
+
+## 2026-12-30 — Latest Group EOF tester result
+
+The latest root `debug.log` is blob `fa1964cd7d46a79fbdf6d51ba0435043b6267000` (77,901 bytes / 633 lines), uploaded by log-only commit `aac9f49b1a6a9b25fe6cd9c6ce70e5d5828381e6`. Its `git pull` advanced the tester checkout from `622f28b63` to source commit `7c39f6e1b3911368a759b71e1cb99cfa66b6fd99`. No final `git status` was recorded; local worktree state is unknown.
+
+User-local: `go vet ./...` PASS; `go build ./...` PASS; gofmt on `runtime/table_group_lazy.go` and `runtime/table_expand_table_column.go` exit 0. Full `go test ./... -timeout=300s` FAIL (Runtime 176.099s); Runtime-only suite FAIL (177.442s). Each has 88 top-level failure records and 38 nested records. Focused eight-test EOF group: 7 PASS / 1 FAIL. The duplicate ExpandTableColumn cleanup diagnostic is now fixed by the log; the remaining failure is `TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF`: after the first Next reports the leaf cleanup failure and verifies cleanup settled after two Close calls, the next Next still replays `P10-2022 EOF leaf cleanup pending` instead of returning clean EOF.
+
+Source inspection points to the generic closed-Next branch in `groupLazyIterator.Next`: it replays/caches `closeErr` and `pendingChildErr` without distinguishing a cleanup-only EOF diagnostic already delivered by the preceding Next boundary. Next fix must retire only that attempt-local diagnostic after ownership is confirmed settled; preserve independent completed-close diagnostics and terminal-error/cancellation semantics. No production source change was made in this checkpoint because this state-machine correction needs local compilation and focused test execution.
+
+Actions: run 34329 on source commit `7c39f6e1` is cancelled; run 34330 on log-upload commit `aac9f49b` is pending; no combined status checks. Assistant did not execute Go commands: local clone was unavailable due container DNS failure for github.com. All test results above are user-local. No race/coverage/fuzz/benchmark evidence; no performance claim. Project progress remains 43–53% (central 48%, low confidence).
+
+**Next isolated reproduction (planned, not executed):**
+
+```bash
+git pull
+go test ./runtime -run '^TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF$' -count=1 -v -timeout=60s
+```
+
+**Next focused acceptance command after the fix (planned, not executed):**
+
+```bash
+gofmt -w runtime/table_group_lazy.go runtime/table_expand_table_column.go
+go test ./runtime -run '^(TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF|TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError|TestExpandWrappersRetainChildrenWhenCleanupProbePanics|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandListGroupDistinctRetainsOwnershipAcrossRepeatedLeafFailures)$' -count=1 -v -timeout=120s
+```
