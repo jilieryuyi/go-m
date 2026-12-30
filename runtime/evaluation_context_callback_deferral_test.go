@@ -155,7 +155,7 @@ func TestTypedNativeAndClosureResultsCanBeCommittedBeforeCancellation(t *testing
 		defer cancel()
 		evaluation := NewEvaluationContextWithContext(host)
 		function := &NativeFunction{
-			Name: "TypedCancelAndReturn",
+			Name:       "TypedCancelAndReturn",
 			ReturnType: &semantic.Type{Kind: semantic.TypePrimitive, Name: "number"},
 			Contextual: func(_ []Value, _ *EvaluationContext) (Value, error) {
 				cancel()
@@ -239,7 +239,7 @@ func TestScopedDeferralDoesNotMaskTypedCallbackValidationErrors(t *testing.T) {
 		defer cancel()
 		evaluation := NewEvaluationContextWithContext(host)
 		function := &NativeFunction{
-			Name: "WrongTypedCancelAndReturn",
+			Name:       "WrongTypedCancelAndReturn",
 			ReturnType: &semantic.Type{Kind: semantic.TypePrimitive, Name: "number"},
 			Contextual: func(_ []Value, _ *EvaluationContext) (Value, error) {
 				cancel()
@@ -371,7 +371,6 @@ func TestConcurrentPostCancellationDeferralRestoreIsSafe(t *testing.T) {
 	}
 }
 
-
 func TestEnclosingThunkPublishesCallbackCommitBeforeCancellation(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -420,7 +419,6 @@ func TestThunkStartedInsideCallbackDeferralDoesNotInheritPublicationPermit(t *te
 		t.Fatalf("nested lazy thunk status = %v, want pending", inner.Status())
 	}
 }
-
 
 func TestPostCancellationDeferralAllowsResourceAdmissionForCompletion(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())

@@ -817,10 +817,10 @@ func (t *Thunk) Status() ThunkStatus {
 // share one evaluation. Source errors are memoized; context-scoped cancellation
 // and resource-budget failures leave the thunk retryable.
 type Thunk struct {
-	mu               sync.Mutex
-	cond             *sync.Cond
-	state            thunkState
-	evaluator        ThunkEvaluator
+	mu        sync.Mutex
+	cond      *sync.Cond
+	state     thunkState
+	evaluator ThunkEvaluator
 	// replayEvaluator retains the original producer for explicit ForceFresh
 	// operations even after ordinary Force has memoized the value and cleared
 	// evaluator. It is never invoked by ordinary Force.

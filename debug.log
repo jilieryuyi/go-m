@@ -6,28 +6,21 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   002207d4a..b760837c1  main       -> origin/main
-Updating 002207d4a..b760837c1
+   032d2962d..3db896ed2  main       -> origin/main
+Updating 032d2962d..3db896ed2
 Fast-forward
- docs/DEVELOPMENT_PLAN.md   | 28 ++++++++++++++++++++++++++++
- docs/DEVELOPMENT_STATUS.md | 12 ++++++++++++
- docs/PROJECT_PROGRESS.md   | 10 ++++++++++
- runtime/closure.go         | 12 ++++++++++++
- 4 files changed, 62 insertions(+)
+ docs/DEVELOPMENT_PLAN.md                           | 27 +++++++++++
+ docs/DEVELOPMENT_STATUS.md                         | 16 +++++++
+ docs/PROJECT_PROGRESS.md                           | 10 ++++
+ .../evaluation_context_callback_deferral_test.go   | 53 ++++++++++++++++++++++
+ runtime/thunk.go                                   | 20 ++++----
+ 5 files changed, 117 insertions(+), 9 deletions(-)
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test -timeout=60s =====
-# .
-no Go files in D:\github\go-m
-FAIL	. [setup failed]
+===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/closure.go =====
 
-===== exit 1 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go vet =====
-no Go files in D:\github\go-m
-
-===== exit 1 =====
+===== exit 0 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
 
@@ -94,20 +87,16 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
     stdlib_table_nested_join_metadata_test.go:527: right payload lineage = []runtime.ColumnLineage{runtime.ColumnLineage{OutputName:"rightPayload", SourceName:"matches", SourceOperation:"ExpandTableColumn", SourceInputIndex:0, SourcePath:[]string{"payload"}, SourceColumns:[]string(nil), Sources:[]runtime.ColumnLineageSource(nil), References:[]runtime.ColumnDependencyReference(nil)}, runtime.ColumnLineage{OutputName:"matches", SourceName:"matches", SourceOperation:"NestedJoin", SourceInputIndex:1, SourcePath:[]string(nil), SourceColumns:[]string{"other", "payload"}, Sources:[]runtime.ColumnLineageSource{runtime.ColumnLineageSource{InputIndex:1, ColumnName:"other", Operation:"NestedJoin", Path:[]string{"other"}}, runtime.ColumnLineageSource{InputIndex:1, ColumnName:"payload", Operation:"NestedJoin", Path:[]string{"payload"}}}, References:[]runtime.ColumnDependencyReference(nil)}}
 --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries (0.00s)
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/empty_left (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x24690904380), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x74ba295cfc0), Optional:false}}; want required nullable number id and text key
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/empty_right (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x24690904770), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x74ba295d3b0), Optional:false}}; want required nullable number id and text key
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/both_empty (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x24690904b60), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x74ba295d810), Optional:false}}; want required nullable number id and text key
 --- FAIL: TestTablePivotReleasesTemporaryWorkingSetAfterTransientFailureAndRetry (0.00s)
     stdlib_table_pivot_test.go:313: bytes after transient failure=384, want 0
 --- FAIL: TestTableEagerConversionsDoNotDoubleChargeNestedValues (0.00s)
     --- FAIL: TestTableEagerConversionsDoNotDoubleChargeNestedValues/ToRows (0.00s)
         stdlib_table_rows_columns_test.go:697: nested row field: found=false err=M value type mismatch
---- FAIL: TestTableViewTypedClosureGetRowsCommitsBeforeCancellation (0.00s)
-    stdlib_table_view_test.go:560: GetRows calls after retry=2, want exactly 1
---- FAIL: TestTableViewTypedClosureGetRowsEmptyTableCommitsBeforeCancellation (0.00s)
-    stdlib_table_view_test.go:607: GetRows calls after retry=2, want exactly 1
 --- FAIL: TestNativeArgumentValidationDoesNotConsumeTypedLazyTable (0.00s)
     stdlib_value_type_test.go:294: typed lazy iterator Close: table row 0: table row 0 column "id": value does not conform to number: M value type mismatch
 --- FAIL: TestEmbeddedDocumentParticipatesInValueAndRecordStandardLibrary (0.00s)
@@ -244,7 +233,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestLocalGroupCandidateKeyRefundFailureRetriesBeforeSourceAdvance (0.00s)
     table_group_candidate_key_refund_retry_test.go:62: failed candidate-key refund lost its reservation or retry checkpoint
 --- FAIL: TestLocalGroupCandidateKeyCloseRetriesAfterRefundFailure (0.00s)
-    table_group_candidate_key_refund_retry_test.go:132: failed key refund changed lifecycle: source Next/Close=0/1 token=0x246907d4300 key bytes=0
+    table_group_candidate_key_refund_retry_test.go:132: failed key refund changed lifecycle: source Next/Close=0/1 token=0x74ba26272c0 key bytes=0
 --- FAIL: TestLocalGroupSourceRowRefundFailureRetriesBeforeCandidateAdvance (0.00s)
     table_group_candidate_key_refund_retry_test.go:204: child did not retain its published owned-row reservation
 --- FAIL: TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure (0.00s)
@@ -281,7 +270,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry (0.00s)
     table_iterator_test.go:5705: retry did not receive the pending normalized row's retained-byte charge
 --- FAIL: TestTableMaterializeBudgetsOwnedSchemaAndRowSlots (0.00s)
-    table_iterator_test.go:6670: Materialize with 239-byte peak budget = (&{[{id  <nil> false}] 0x246905de710 <nil> <nil> [{6 false <nil>  [] [] [] <nil> <nil> <nil> <nil> <nil> [{id {3 false 0x246911b6380  [] [] [] <nil> <nil> <nil> <nil> <nil> [] map[] map[] <nil> {0  <nil> [] false [] <nil> <nil>} <nil> <nil> <nil> {0 {0 0 <nil>}} {<nil>} <nil> <nil>}}] map[id:0] map[] <nil> {0  <nil> [] false [] <nil> <nil>} <nil> <nil> <nil> {0 {0 0 <nil>}} {<nil>} <nil> <nil>}] <nil> <nil> <nil> [] <nil> [] <nil> map[] <nil> 0 0 Materialize rows=1 [] [{n0 LazySource repeatable iterator factory [id] [] []}] <nil> []}, <nil>), want byte budget error
+    table_iterator_test.go:6670: Materialize with 239-byte peak budget = (&{[{id  <nil> false}] 0x74ba3a832d0 <nil> <nil> [{6 false <nil>  [] [] [] <nil> <nil> <nil> <nil> <nil> [{id {3 false 0x74ba35a33c0  [] [] [] <nil> <nil> <nil> <nil> <nil> [] map[] map[] <nil> {0  <nil> [] false [] <nil> <nil>} <nil> <nil> <nil> {0 {0 0 <nil>}} {<nil>} <nil> <nil>}}] map[id:0] map[] <nil> {0  <nil> [] false [] <nil> <nil>} <nil> <nil> <nil> {0 {0 0 <nil>}} {<nil>} <nil> <nil>}] <nil> <nil> <nil> [] <nil> [] <nil> map[] <nil> 0 0 Materialize rows=1 [] [{n0 LazySource repeatable iterator factory [id] [] []}] <nil> []}, <nil>), want byte budget error
 --- FAIL: TestTableSelectRowsBudgetsPredicateArgumentsBeforeCallback (0.00s)
     table_iterator_test.go:9145: retry bytes consumed = 448, want 536 (predicate tuple + schema index + normalized row; temporary staging refunded)
 --- FAIL: TestValidatingIteratorNormalizesBeforeChargingPublishedRow (0.00s)
@@ -297,14 +286,14 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestValidatingIteratorTransfersSchemaReservationAcrossContexts (0.00s)
     table_iterator_test.go:11428: first context bytes=64, want published row 88 + schema reservation 64; schema reservation=64 ownerIsFirst=true indexReady=true
 --- FAIL: TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently (0.02s)
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x2469015cca0 context=0x2469051c600 bytes=128 before=1042 after=914 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x2469015cb20 context=0x2469051c600 bytes=48 before=914 after=866 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x2469015cbc0 context=0x2469051c600 bytes=128 before=866 after=738 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x2469015ca00 context=0x2469051c600 bytes=176 before=738 after=562 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x2469015ca40 context=0x2469051c600 bytes=264 before=562 after=298 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x2469015c9c0 context=0x2469051c600 bytes=298 before=298 after=0 err=<nil>
-    table_join_distinct_group_budget_transfer_test.go:527: recovery summary: closeErr=<nil> observations=6 ownerBalance=0 releases=[0:0x2469015cca0/0x2469051c600 bytes=128 balance=1042->914 err=<nil>; 1:0x2469015cb20/0x2469051c600 bytes=48 balance=914->866 err=<nil>; 2:0x2469015cbc0/0x2469051c600 bytes=128 balance=866->738 err=<nil>; 3:0x2469015ca00/0x2469051c600 bytes=176 balance=738->562 err=<nil>; 4:0x2469015ca40/0x2469051c600 bytes=264 balance=562->298 err=<nil>; 5:0x2469015c9c0/0x2469051c600 bytes=298 balance=298->0 err=<nil>]
-    table_join_distinct_group_budget_transfer_test.go:538: recovery release observations=6, want 8 ([112 128 48 112 128 176 264 298]); ownerBalance=0 releases=[0:0x2469015cca0/0x2469051c600 bytes=128 balance=1042->914 err=<nil>; 1:0x2469015cb20/0x2469051c600 bytes=48 balance=914->866 err=<nil>; 2:0x2469015cbc0/0x2469051c600 bytes=128 balance=866->738 err=<nil>; 3:0x2469015ca00/0x2469051c600 bytes=176 balance=738->562 err=<nil>; 4:0x2469015ca40/0x2469051c600 bytes=264 balance=562->298 err=<nil>; 5:0x2469015c9c0/0x2469051c600 bytes=298 balance=298->0 err=<nil>]
+    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x74ba2c83260 context=0x74ba28bcd80 bytes=128 before=1042 after=914 err=<nil>
+    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x74ba2c830e0 context=0x74ba28bcd80 bytes=48 before=914 after=866 err=<nil>
+    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x74ba2c83180 context=0x74ba28bcd80 bytes=128 before=866 after=738 err=<nil>
+    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x74ba2c82fc0 context=0x74ba28bcd80 bytes=176 before=738 after=562 err=<nil>
+    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x74ba2c83000 context=0x74ba28bcd80 bytes=264 before=562 after=298 err=<nil>
+    table_join_distinct_group_budget_transfer_test.go:511: recovery token release: token=0x74ba2c82f80 context=0x74ba28bcd80 bytes=298 before=298 after=0 err=<nil>
+    table_join_distinct_group_budget_transfer_test.go:527: recovery summary: closeErr=<nil> observations=6 ownerBalance=0 releases=[0:0x74ba2c83260/0x74ba28bcd80 bytes=128 balance=1042->914 err=<nil>; 1:0x74ba2c830e0/0x74ba28bcd80 bytes=48 balance=914->866 err=<nil>; 2:0x74ba2c83180/0x74ba28bcd80 bytes=128 balance=866->738 err=<nil>; 3:0x74ba2c82fc0/0x74ba28bcd80 bytes=176 balance=738->562 err=<nil>; 4:0x74ba2c83000/0x74ba28bcd80 bytes=264 balance=562->298 err=<nil>; 5:0x74ba2c82f80/0x74ba28bcd80 bytes=298 balance=298->0 err=<nil>]
+    table_join_distinct_group_budget_transfer_test.go:538: recovery release observations=6, want 8 ([112 128 48 112 128 176 264 298]); ownerBalance=0 releases=[0:0x74ba2c83260/0x74ba28bcd80 bytes=128 balance=1042->914 err=<nil>; 1:0x74ba2c830e0/0x74ba28bcd80 bytes=48 balance=914->866 err=<nil>; 2:0x74ba2c83180/0x74ba28bcd80 bytes=128 balance=866->738 err=<nil>; 3:0x74ba2c82fc0/0x74ba28bcd80 bytes=176 balance=738->562 err=<nil>; 4:0x74ba2c83000/0x74ba28bcd80 bytes=264 balance=562->298 err=<nil>; 5:0x74ba2c82f80/0x74ba28bcd80 bytes=298 balance=298->0 err=<nil>]
 --- FAIL: TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts (0.00s)
     table_join_group_streaming_handoff_test.go:109: second context should retain the published final Group output allocation
 --- FAIL: TestNestedJoinReleasesInvocationLocalIndexAfterSuccess (0.00s)
@@ -369,7 +358,7 @@ ok  	github.com/jilieryuyi/go-m/parser	(cached)
 --- FAIL: TestTransformColumnsWorkingSetSurvivesBudgetFailureAndContextSwitches (0.00s)
     table_transform_columns_multicontext_lifecycle_test.go:123: canceled context retained 0 bytes, want 112 for the normalized source row only (callback bytes at return=576, callback delta=464)
 FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	214.194s
+FAIL	github.com/jilieryuyi/go-m/runtime	212.578s
 ok  	github.com/jilieryuyi/go-m/semantic	(cached)
 ?   	github.com/jilieryuyi/go-m/token	[no test files]
 ok  	github.com/jilieryuyi/go-m/tools/genunicode	(cached)
@@ -377,24 +366,35 @@ FAIL
 
 ===== exit 1 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/closure.go =====
+===== C:\Program Files\Git\bin\bash.exe -c go test -timeout=60s =====
+# .
+no Go files in D:\github\go-m
+FAIL	. [setup failed]
+
+===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go vet =====
+no Go files in D:\github\go-m
+
+===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/thunk.go runtime/evaluation_context_callback_deferral_test.go =====
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestTableViewTypedClosureGetRowsCommitsBeforeCancellation|TestTableViewTypedClosureGetRowsEmptyTableCommitsBeforeCancellation|TestTableViewTypedClosureOnAccessCommitsBeforeCancellation)$' -count=1 -v -timeout=60s =====
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestPostCancellationDeferralAllowsResourceAdmissionForCompletion|TestTableViewTypedClosureGetRowsCommitsBeforeCancellation|TestTableViewTypedClosureGetRowsEmptyTableCommitsBeforeCancellation|TestTableViewTypedClosureOnAccessCommitsBeforeCancellation)$' -count=1 -v -timeout=60s =====
+=== RUN   TestPostCancellationDeferralAllowsResourceAdmissionForCompletion
+--- PASS: TestPostCancellationDeferralAllowsResourceAdmissionForCompletion (0.00s)
 === RUN   TestTableViewTypedClosureOnAccessCommitsBeforeCancellation
 --- PASS: TestTableViewTypedClosureOnAccessCommitsBeforeCancellation (0.00s)
 === RUN   TestTableViewTypedClosureGetRowsCommitsBeforeCancellation
-    stdlib_table_view_test.go:560: GetRows calls after retry=2, want exactly 1
---- FAIL: TestTableViewTypedClosureGetRowsCommitsBeforeCancellation (0.00s)
+--- PASS: TestTableViewTypedClosureGetRowsCommitsBeforeCancellation (0.00s)
 === RUN   TestTableViewTypedClosureGetRowsEmptyTableCommitsBeforeCancellation
-    stdlib_table_view_test.go:607: GetRows calls after retry=2, want exactly 1
---- FAIL: TestTableViewTypedClosureGetRowsEmptyTableCommitsBeforeCancellation (0.00s)
-FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.066s
-FAIL
+--- PASS: TestTableViewTypedClosureGetRowsEmptyTableCommitsBeforeCancellation (0.00s)
+PASS
+ok  	github.com/jilieryuyi/go-m/runtime	0.071s
 
-===== exit 1 =====
+===== exit 0 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestTableView' -count=1 -v -timeout=120s =====
 === RUN   TestTableViewSourceIteratorFactoryRetriesTransientFailure
@@ -424,11 +424,9 @@ FAIL
 === RUN   TestTableViewTypedClosureOnAccessCommitsBeforeCancellation
 --- PASS: TestTableViewTypedClosureOnAccessCommitsBeforeCancellation (0.00s)
 === RUN   TestTableViewTypedClosureGetRowsCommitsBeforeCancellation
-    stdlib_table_view_test.go:560: GetRows calls after retry=2, want exactly 1
---- FAIL: TestTableViewTypedClosureGetRowsCommitsBeforeCancellation (0.00s)
+--- PASS: TestTableViewTypedClosureGetRowsCommitsBeforeCancellation (0.00s)
 === RUN   TestTableViewTypedClosureGetRowsEmptyTableCommitsBeforeCancellation
-    stdlib_table_view_test.go:607: GetRows calls after retry=2, want exactly 1
---- FAIL: TestTableViewTypedClosureGetRowsEmptyTableCommitsBeforeCancellation (0.00s)
+--- PASS: TestTableViewTypedClosureGetRowsEmptyTableCommitsBeforeCancellation (0.00s)
 === RUN   TestTableViewSchemaComparisonPreservesNullableColumnTypes
 --- PASS: TestTableViewSchemaComparisonPreservesNullableColumnTypes (0.00s)
 === RUN   TestTableViewSchemaComparisonPreservesNestedOptionalRecordFields
@@ -559,8 +557,7 @@ FAIL
 --- PASS: TestTableViewTransformRowsCompositionPublishesCompletedCallbackAfterCancellation (0.00s)
 === RUN   TestTableViewOverDelayedBufferRetriesAfterSnapshotPublicationCancellation
 --- PASS: TestTableViewOverDelayedBufferRetriesAfterSnapshotPublicationCancellation (0.00s)
-FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.086s
-FAIL
+PASS
+ok  	github.com/jilieryuyi/go-m/runtime	0.985s
 
-===== exit 1 =====
+===== exit 0 =====
