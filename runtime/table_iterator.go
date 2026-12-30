@@ -527,7 +527,11 @@ func containsEquivalentIteratorCloseError(current, candidate error) bool {
 	_, currentHasMany := current.(interface{ Unwrap() []error })
 	_, candidateHasMany := candidate.(interface{ Unwrap() []error })
 	if currentHasMany && candidateHasMany {
-		return reflect.TypeOf(current) == reflect.TypeOf(candidate) && current.Error() == candidate.Error()
+		if reflect.TypeOf(current) != reflect.TypeOf(candidate) {
+			return false
+		}
+		return current.Error() == candidate.Error() ||
+			sameTableIteratorCloseMultiErrorCauses(current, candidate)
 	}
 	currentWrapped, currentHasWrapper := current.(interface{ Unwrap() error })
 	candidateWrapped, candidateHasWrapper := candidate.(interface{ Unwrap() error })
@@ -556,6 +560,44 @@ func containsEquivalentIteratorCloseError(current, candidate error) bool {
 		return containsEquivalentIteratorCloseError(current, candidateWrapped.Unwrap())
 	}
 	return false
+}
+
+
+// sameTableIteratorCloseMultiErrorCauses compares the direct causes carried by
+// contextual multi-wrappers. The outer operation label is useful diagnostic
+// context, but two owners can independently report the same unresolved refund
+// cause while cleanup is retried through a nested ownership chain. Deduplicate
+// that shared cause set even when the outer operation labels differ; keep
+// wrappers whose underlying causes differ so independent failures remain visible.
+func sameTableIteratorCloseMultiErrorCauses(left, right error) bool {
+	leftMany, leftOK := left.(interface{ Unwrap() []error })
+	rightMany, rightOK := right.(interface{ Unwrap() []error })
+	if !leftOK || !rightOK {
+		return false
+	}
+	leftCauses, rightCauses := leftMany.Unwrap(), rightMany.Unwrap()
+	if len(leftCauses) != len(rightCauses) {
+		return false
+	}
+	matchedRight := make([]bool, len(rightCauses))
+	for _, leftCause := range leftCauses {
+		matched := false
+		for index, rightCause := range rightCauses {
+			if matchedRight[index] {
+				continue
+			}
+			if sameTableIteratorCloseErrorIdentity(leftCause, rightCause) ||
+				(leftCause != nil && rightCause != nil && leftCause.Error() == rightCause.Error()) {
+				matchedRight[index] = true
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return false
+		}
+	}
+	return true
 }
 
 // tableIteratorCloseContextSignature extracts resource/operation identity

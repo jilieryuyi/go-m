@@ -2281,6 +2281,28 @@ func TestAppendTableIteratorCloseErrorDeduplicatesSameOperationRetry(t *testing.
 	}
 }
 
+func TestAppendTableIteratorCloseErrorDeduplicatesSharedCauseAcrossContextualMultiWrappers(t *testing.T) {
+	classification := ErrTableWorkingSetCleanup
+	firstCause := errors.New("evaluation context byte balance is smaller than retained reservation release (balance=0, release=64)")
+	secondCause := errors.New("evaluation context byte balance is smaller than retained reservation release (balance=0, release=64)")
+	first := fmt.Errorf("%w: Table.ExpandTableColumn working set close cleanup: %w", classification, firstCause)
+	second := fmt.Errorf("%w: Table.TransformColumns working set close cleanup: %w", classification, secondCause)
+
+	got := appendTableIteratorCloseError(first, second)
+	if !errors.Is(got, classification) || !errors.Is(got, firstCause) {
+		t.Fatalf("aggregated error=%v, want the shared cleanup classification and refund cause", got)
+	}
+	if count := strings.Count(got.Error(), "working set close cleanup"); count != 1 {
+		t.Fatalf("shared refund cause has %d contextual cleanup diagnostics, want one: %v", count, got)
+	}
+	if !strings.Contains(got.Error(), "Table.ExpandTableColumn") {
+		t.Fatalf("deduplication discarded the first diagnostic context: %v", got)
+	}
+	if strings.Contains(got.Error(), "Table.TransformColumns") {
+		t.Fatalf("deduplication retained a duplicate operation context: %v", got)
+	}
+}
+
 func TestAppendTableIteratorCloseErrorPreservesDistinctCausesWithSameMessage(t *testing.T) {
 	firstResourceErr := errors.New("resource release failed")
 	secondResourceErr := errors.New("resource release failed")

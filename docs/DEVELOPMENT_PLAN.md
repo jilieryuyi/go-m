@@ -21051,3 +21051,29 @@ go test ./runtime -run '^(TestNestedTransformExpandCleanupRecoversThreeOwnersOut
 go test ./runtime -run '^(TestNestedTransformExpandCleanup|TestTransformExpandGroupDistinct|TestExpandGroupDistinct)' -count=1 -v -timeout=180s
 go vet ./...
 ```
+
+## Continuation checkpoint — 2026-12-31 (shared refund cause across contextual multi-wrappers)
+
+- Latest tester upload: root `debug.log`, blob `7663e7230fe6eaec69465a8328653042ad29da8e` (57,291 bytes; 370 lines). It was uploaded in commit `ea42e7a014fe9d5b3f7ca553e7579bab3eeeaad2` ("debug test"). The log's pull advanced the user's worktree from `819b1a523` to source HEAD `706b8c7b6457c99ff8c0f8b19a15a6358de18dd8`; user then ran gofmt on the two touched Go files.
+- User-run `go vet ./...`: PASS (exit 0). User-run `go test ./... -timeout=300s`: FAIL (exit 1); Runtime took 178.579s. The full-suite failure set contains the same 80 unique top-level test names as the prior uploaded log; no previously failing test disappeared. The selected focused run repeated the three-owner cleanup failure, so it appears twice in the log's failure records.
+- Focused validation from this log: the five Expand EOF/nested-cleanup tests PASS; same-operation retry and distinct-cause/context preservation tests PASS. `TestNestedTransformExpandCleanupRecoversThreeOwnersOutOfOrder` FAILS both in the focused run (4.756s) and in the subsequent cleanup-chain run (2.558s). The latter run's other selected cleanup-chain tests PASS.
+- Root cause refined: two still-pending owners (Expand and outer TransformColumns) each return a contextual multi-wrap with the same `ErrTableWorkingSetCleanup` classification and semantically identical reservation-refund leaf diagnostic, but different operation labels. The current multi-wrapper branch compares the complete outer error text, so it treats them as independent and emits two "working set close cleanup" messages. The test contract explicitly requires reporting the shared unresolved refund cause once while retaining both owners for subsequent retries. This is an error aggregation defect, not an ownership/detachment defect.
+- Correction: compare contextual multi-wrapper cause lists one-to-one. When wrapper types match, identical direct cause identities or exact direct-cause diagnostics count as the same cause set even if the outer operation label differs. Keep both diagnostics when any underlying cause differs. Single-cause contextual wrappers still use operation signatures, so distinct cleanup steps sharing only a broad classification remain separately visible. Added `TestAppendTableIteratorCloseErrorDeduplicatesSharedCauseAcrossContextualMultiWrappers`; the existing distinct-context/different-leaf regression remains in place. No resource ownership, refund order, retry boundary, or cleanup execution logic changes.
+- Assistant validation: remote source/test/doc construction and GitHub API inspection only. No local checkout, gofmt, Go tests, build, vet, race, coverage, fuzz, or benchmarks were run by the assistant. User log vet pass applies to the pre-correction source HEAD `706b8c7`, not this change. Local worktree final state is unknown; no CI evidence used.
+- Remaining full-suite failures span M Source cancellation/resume, List laziness/budgets, Record/Table reservations and conversions, NestedJoin metadata, Embedded Document typing, MatchingRows, lazy column projection, Distinct, Expand/Group resource cleanup, validating iterators, Join handoffs, and TransformColumns. No claim that these unrelated failures are fixed.
+
+**Next focused command (planned, not executed against this correction):**
+
+```powershell
+cd D:\github\go-m
+git pull
+gofmt -w runtime/table_iterator.go runtime/table_iterator_test.go
+go test ./runtime -run '^(TestNestedTransformExpandCleanupRecoversThreeOwnersOutOfOrder|TestAppendTableIteratorCloseErrorDeduplicatesSharedCauseAcrossContextualMultiWrappers|TestAppendTableIteratorCloseErrorDeduplicatesSameOperationRetry|TestAppendTableIteratorCloseErrorPreservesDistinctCausesWithSameMessage|TestAppendTableIteratorCloseErrorPreservesContextualStepsSharingClassification|TestAppendTableIteratorCloseErrorPreservesDistinctContextualStepsSharingCause|TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=90s
+```
+
+**After the focused tests pass (planned, not executed):**
+
+```powershell
+go test ./runtime -run '^(TestNestedTransformExpandCleanup|TestTransformExpandGroupDistinct|TestExpandGroupDistinct)' -count=1 -v -timeout=180s
+go vet ./...
+```
