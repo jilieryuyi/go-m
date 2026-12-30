@@ -187,17 +187,20 @@ func TestListSetMembershipBuilderResumesStructuralDuplicateComparison(t *testing
 	if done, err := builder.advance(NewEvaluationContext(), "intersect", 2); !errors.Is(err, ErrEvaluationRowLimit) || done {
 		t.Fatalf("first advance = done:%t err:%v; want retryable structural comparison error", done, err)
 	}
-	if len(builder.set.composites) != 2 || builder.duplicateCursor != 1 {
-		t.Fatalf("partial builder state = composites:%d cursor:%d; want two indexed values and comparison cursor 1",
-			len(builder.set.composites), builder.duplicateCursor)
+	if len(builder.set.composites) != 1 || len(builder.set.lazyComposites) != 0 ||
+		builder.duplicateCursor != 0 || !builder.hasPending || builder.pending.Kind() != KindList {
+		t.Fatalf("partial builder state = composites:%d lazy:%d cursor:%d pending:%t kind:%s; want the first composite indexed and the second item retained at comparison 0",
+			len(builder.set.composites), len(builder.set.lazyComposites), builder.duplicateCursor,
+			builder.hasPending, builder.pending.Kind())
 	}
 
 	done, err := builder.advance(NewEvaluationContext(), "intersect", 2)
 	if err != nil || !done {
 		t.Fatalf("retry advance = done:%t err:%v; want completed index", done, err)
 	}
-	if len(builder.set.composites) != 1 {
-		t.Fatalf("composite entries after retry = %d, want duplicate suppressed", len(builder.set.composites))
+	if len(builder.set.composites) != 1 || len(builder.set.lazyComposites) != 1 {
+		t.Fatalf("index entries after retry = eager:%d lazy:%d; want one eager value and the successfully indexed lazy value (third item is its duplicate)",
+			len(builder.set.composites), len(builder.set.lazyComposites))
 	}
 	if builder.itemIndex != 3 {
 		t.Fatalf("builder item index = %d, want 3", builder.itemIndex)
