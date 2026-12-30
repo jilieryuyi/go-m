@@ -2747,7 +2747,7 @@ Next focused command (planned, not executed): `go test ./runtime -run '^(TestRec
 - Next focused tests (planned, not executed):
   go test ./runtime -run '^(TestTableCombineEOFLeavesRetryableChildCloseToExplicitClose|TestTableCombineEOFCleanupRetryDoesNotBecomeTerminalError|TestTableCombineIntermediateEOFCleanupRemainsRetryable|TestTableCombineClosedNextPreservesPendingChildCleanupDiagnostic)$' -count=1 -v -timeout=60s
 - Adjacent Combine regression group (planned, not executed): go test ./runtime -run '^TestTableCombine' -count=1 -v -timeout=120s.
-- Static check (planned, not executed): go vet ./....
+- Static check (planned, not executed): `go vet ./...`.
 - Do not broaden to the full suite until the focused Combine lifecycle tests pass. Whole-project estimate remains 43–53% (central 48%, low confidence).
 
 

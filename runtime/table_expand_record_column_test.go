@@ -497,6 +497,12 @@ func TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion(t
 	if fieldCalls != 1 {
 		t.Fatalf("nested field thunk reran during retry = %d, want 1", fieldCalls)
 	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if sourceIterator.closeCalls != 1 {
+		t.Fatalf("source Close calls = %d, want 1", sourceIterator.closeCalls)
+	}
 }
 
 func TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure(t *testing.T) {
