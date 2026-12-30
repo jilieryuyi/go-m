@@ -84,11 +84,10 @@ func TestListSetFilterCancellationWindowsResumeWithoutLosingOutput(t *testing.T)
 }
 
 func TestListSetFilterDistinctIndexCancellationHasItemContext(t *testing.T) {
-	for checkpoint := int32(1); checkpoint <= 64; checkpoint++ {
+	newResult := func() *ListIterator {
+		t.Helper()
 		// Keep the first-input item lazy during the initial seen-set lookup.
-		// That lookup must not eagerly fingerprint it; snapshotting then
-		// materializes the item, so cancellation can be targeted specifically
-		// inside the subsequent distinct-index fingerprint/insertion path.
+		// Snapshotting materializes it before distinct-index insertion.
 		firstItem := &listGeneratorData{}
 		firstItem.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
 			if index == 0 {
@@ -109,6 +108,26 @@ func TestListSetFilterDistinctIndexCancellationHasItemContext(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		return iterator
+	}
+
+	// Measure the actual number of cancellation checkpoints on this path
+	// instead of assuming a fixed upper bound. The sweep below then covers
+	// every checkpoint, including those added by future iterator changes.
+	baseline := newCancelAfterErrContext(int32(^uint32(0) >> 1))
+	baselineIterator := newResult()
+	_, baselineOK, baselineErr := baselineIterator.NextWithContext(NewEvaluationContextWithContext(baseline))
+	baseline.cancel()
+	_ = baselineIterator.Close()
+	if baselineErr != nil || !baselineOK {
+		t.Fatalf("uncancelled first read = ok:%t err:%v; want one result", baselineOK, baselineErr)
+	}
+	if baseline.checks == 0 {
+		t.Fatal("first read did not exercise any cancellation checkpoints")
+	}
+
+	for checkpoint := int32(1); checkpoint <= atomic.LoadInt32(&baseline.checks); checkpoint++ {
+		iterator := newResult()
 		host := newCancelAfterErrContext(checkpoint)
 		_, _, nextErr := iterator.NextWithContext(NewEvaluationContextWithContext(host))
 		host.cancel()
@@ -118,5 +137,6 @@ func TestListSetFilterDistinctIndexCancellationHasItemContext(t *testing.T) {
 			return
 		}
 	}
-	t.Fatal("no cancellation checkpoint exercised the distinct-index error path with item context")
+	t.Fatalf("no cancellation checkpoint among %d checks exercised the distinct-index error path with item context",
+		atomic.LoadInt32(&baseline.checks))
 }
