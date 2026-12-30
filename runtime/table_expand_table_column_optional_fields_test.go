@@ -96,7 +96,6 @@ func TestExpandTableColumnRejectsMissingRequiredNestedField(t *testing.T) {
 	}
 }
 
-
 func TestExpandTableColumnKeepsNullableAndOptionalFieldMetadataIndependent(t *testing.T) {
 	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
 	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
@@ -116,25 +115,33 @@ func TestExpandTableColumnKeepsNullableAndOptionalFieldMetadataIndependent(t *te
 			RecordField{Name: "nullableRequired", Value: NullValue()},
 			RecordField{Name: "optionalNullable", Value: TextValue("present")}),
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	source, err := NewTable([]TableColumn{
 		{Name: "nested", Type: &nestedType},
 	}, []Value{
 		mustRecord(t, RecordField{Name: "nested", Value: TableValue(nested)}),
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	value, err := tableExpandTableColumn([]Value{
 		TableValue(source),
 		TextValue("nested"),
 		ListValue(TextValue("nullableRequired"), TextValue("optionalRequiredType"), TextValue("optionalNullable")),
 	}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	expanded, _ := value.Table()
 	columns := expanded.Columns()
-	if len(columns) != 3 { t.Fatalf("expanded columns = %#v", columns) }
+	if len(columns) != 3 {
+		t.Fatalf("expanded columns = %#v", columns)
+	}
 	want := []struct {
-		name string
+		name     string
 		typeName string
 		optional bool
 	}{
@@ -153,7 +160,9 @@ func TestExpandTableColumnKeepsNullableAndOptionalFieldMetadataIndependent(t *te
 	}
 
 	materialized, err := expanded.Materialize(NewEvaluationContext(), 0)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	row := materialized.Rows()[0]
 	nullable, found, err := row.FieldWithContext("nullableRequired", NewEvaluationContext())
 	if err != nil || !found || nullable.Kind() != KindNull {
@@ -165,34 +174,43 @@ func TestExpandTableColumnKeepsNullableAndOptionalFieldMetadataIndependent(t *te
 	}
 }
 
-
 func TestExpandTableColumnSkipsRowsMissingOptionalNestedColumn(t *testing.T) {
 	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
 	rowType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
 		{Name: "value", Type: textType},
 	}}
 	nestedType := semantic.Type{Kind: semantic.TypeTable, Row: &rowType}
-	nested, err := NewTable([]TableColumn{{Name:"value", Type:&textType}}, []Value{
-		mustRecord(t, RecordField{Name:"value", Value:TextValue("present")}),
+	nested, err := NewTable([]TableColumn{{Name: "value", Type: &textType}}, []Value{
+		mustRecord(t, RecordField{Name: "value", Value: TextValue("present")}),
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	source, err := NewTable([]TableColumn{
-		{Name:"id", TypeName:"number"},
-		{Name:"nested", Type:&nestedType, Optional:true},
+		{Name: "id", TypeName: "number"},
+		{Name: "nested", Type: &nestedType, Optional: true},
 	}, []Value{
-		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}, RecordField{Name:"nested", Value:TableValue(nested)}),
-		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(2)}),
-		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(3)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "nested", Value: TableValue(nested)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}),
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	value, err := tableExpandTableColumn([]Value{
 		TableValue(source), TextValue("nested"), ListValue(TextValue("value")),
 	}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	result, _ := value.Table()
 	materialized, err := result.Materialize(NewEvaluationContext(), 0)
-	if err != nil { t.Fatal(err) }
-	if materialized.RowCount() != 1 { t.Fatalf("rows=%d, want 1", materialized.RowCount()) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if materialized.RowCount() != 1 {
+		t.Fatalf("rows=%d, want 1", materialized.RowCount())
+	}
 	if got := materialized.Rows()[0].String(); got != `[id = 1, value = "present"]` {
 		t.Fatalf("expanded row = %s", got)
 	}
@@ -200,19 +218,23 @@ func TestExpandTableColumnSkipsRowsMissingOptionalNestedColumn(t *testing.T) {
 
 func TestExpandTableColumnStillRejectsMissingRequiredNestedColumn(t *testing.T) {
 	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
-	rowType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name:"value", Type:textType}}}
-	nestedType := semantic.Type{Kind: semantic.TypeTable, Row:&rowType}
+	rowType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "value", Type: textType}}}
+	nestedType := semantic.Type{Kind: semantic.TypeTable, Row: &rowType}
 	// The strict constructor rejects a row that omits the required column, so
 	// the source is lazy: materialization is what observes the omission.
 	sourceIterator := &expandTableSingleRowIterator{row: mustRecord(t)}
-	source, err := NewLazyTable([]TableColumn{{Name:"nested", Type:&nestedType}}, func() (TableRowIterator, error) {
+	source, err := NewLazyTable([]TableColumn{{Name: "nested", Type: &nestedType}}, func() (TableRowIterator, error) {
 		return sourceIterator, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	value, err := tableExpandTableColumn([]Value{
 		TableValue(source), TextValue("nested"), ListValue(TextValue("value")),
 	}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	result, _ := value.Table()
 	if _, err := result.Materialize(NewEvaluationContext(), 0); err == nil {
 		t.Fatal("expected missing required nested column error")

@@ -6,239 +6,58 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   9446efb0c..826f3c1e8  main       -> origin/main
-Updating 9446efb0c..826f3c1e8
+   b8b140d2d..c373a6fb7  main       -> origin/main
+Updating b8b140d2d..c373a6fb7
 Fast-forward
- docs/DEVELOPMENT_PLAN.md                           | 31 ++++++++++++
- docs/DEVELOPMENT_STATUS.md                         | 14 ++++++
- runtime/table_expand_table_column.go               |  4 +-
- ...ble_expand_table_column_cancel_boundary_test.go | 58 ++++++++++++++++++++++
- 4 files changed, 105 insertions(+), 2 deletions(-)
+ docs/DEVELOPMENT_PLAN.md                           | 31 ++++++++++++++++++++++
+ docs/DEVELOPMENT_STATUS.md                         | 13 +++++++++
+ ...ble_expand_table_column_cancel_boundary_test.go |  7 +++--
+ ..._expand_table_column_lifecycle_followup_test.go | 14 +++++-----
+ ...ble_expand_table_column_optional_fields_test.go |  4 +--
+ 5 files changed, 58 insertions(+), 11 deletions(-)
 
 ===== exit 0 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
-
-===== exit 0 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go test -timeout=60s =====
-# .
-no Go files in D:\github\go-m
-FAIL	. [setup failed]
+# github.com/jilieryuyi/go-m/runtime
+# [github.com/jilieryuyi/go-m/runtime]
+vet.exe: runtime\table_expand_table_column_lifecycle_followup_test.go:636:29: undefined: got
 
 ===== exit 1 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/table_expand_table_column.go runtime/table_expand_table_column_cancel_boundary_test.go =====
+===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/table_expand_table_column_cancel_boundary_test.go runtime/table_expand_table_column_lifecycle_followup_test.go runtime/table_expand_table_column_optional_fields_test.go =====
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestExpandTableColumnMemoizesNestedFieldWhenEvaluationCancels|TestExpandTableColumnRetainsOuterRowWhenNestedFieldEvaluationCancels|TestExpandTableColumnRetainsOuterRowWhenReadCancelsConsumer|TestExpandTableColumnRetainsNestedRowWhenReadCancelsConsumer)$' -count=1 -v -timeout=120s =====
-=== RUN   TestExpandTableColumnRetainsOuterRowWhenReadCancelsConsumer
---- PASS: TestExpandTableColumnRetainsOuterRowWhenReadCancelsConsumer (0.00s)
-=== RUN   TestExpandTableColumnRetainsNestedRowWhenReadCancelsConsumer
---- PASS: TestExpandTableColumnRetainsNestedRowWhenReadCancelsConsumer (0.00s)
-=== RUN   TestExpandTableColumnRetainsOuterRowWhenNestedFieldEvaluationCancels
---- PASS: TestExpandTableColumnRetainsOuterRowWhenNestedFieldEvaluationCancels (0.00s)
-=== RUN   TestExpandTableColumnMemoizesNestedFieldWhenEvaluationCancels
-    table_expand_table_column_cancel_boundary_test.go:292: expanded field found=false err=<nil>
---- FAIL: TestExpandTableColumnMemoizesNestedFieldWhenEvaluationCancels (0.00s)
-FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	4.481s
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestExpandTableColumnMemoizesNestedFieldWhenEvaluationCancels|TestExpandTableColumnRetriesNestedIteratorAfterTransientFailure|TestExpandTableColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure|TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails|TestExpandTableColumnResumesNestedRowAfterCancellation|TestExpandTableColumnMissingRequiredNestedFieldClosesBothIterators)$' -count=1 -v -timeout=120s =====
+# github.com/jilieryuyi/go-m/runtime [github.com/jilieryuyi/go-m/runtime.test]
+runtime\table_expand_table_column_lifecycle_followup_test.go:699:5: non-name err != nil || !found || got on left side of :=
+runtime\table_expand_table_column_lifecycle_followup_test.go:699:29: undefined: got
+runtime\table_expand_table_column_lifecycle_followup_test.go:699:56: undefined: got
+runtime\table_expand_table_column_lifecycle_followup_test.go:742:5: non-name err != nil || !found || got on left side of :=
+runtime\table_expand_table_column_lifecycle_followup_test.go:742:29: undefined: got
+runtime\table_expand_table_column_lifecycle_followup_test.go:742:56: undefined: got
+FAIL	github.com/jilieryuyi/go-m/runtime [build failed]
 FAIL
 
 ===== exit 1 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestStandardLibraryTableExpandTableColumn|TestTableExpandTableColumn|TestExpandTableColumn)' -count=1 -v -timeout=180s =====
-=== RUN   TestExpandTableColumnCloseReleasesNestedAndOuterExactlyOnce
---- PASS: TestExpandTableColumnCloseReleasesNestedAndOuterExactlyOnce (0.00s)
-=== RUN   TestExpandTableColumnNestedEOFCloseFailureStillClosesOuter
---- PASS: TestExpandTableColumnNestedEOFCloseFailureStillClosesOuter (0.00s)
-=== RUN   TestExpandTableColumnNestedClosePanicStillClosesOuter
---- PASS: TestExpandTableColumnNestedClosePanicStillClosesOuter (0.00s)
-=== RUN   TestExpandTableColumnClosePreservesMixedNestedAndOuterFailures
-=== RUN   TestExpandTableColumnClosePreservesMixedNestedAndOuterFailures/nested_panic_plus_outer_error
-=== RUN   TestExpandTableColumnClosePreservesMixedNestedAndOuterFailures/nested_error_plus_outer_panic
-=== RUN   TestExpandTableColumnClosePreservesMixedNestedAndOuterFailures/both_panic
-=== RUN   TestExpandTableColumnClosePreservesMixedNestedAndOuterFailures/both_errors
---- PASS: TestExpandTableColumnClosePreservesMixedNestedAndOuterFailures (0.00s)
-    --- PASS: TestExpandTableColumnClosePreservesMixedNestedAndOuterFailures/nested_panic_plus_outer_error (0.00s)
-    --- PASS: TestExpandTableColumnClosePreservesMixedNestedAndOuterFailures/nested_error_plus_outer_panic (0.00s)
-    --- PASS: TestExpandTableColumnClosePreservesMixedNestedAndOuterFailures/both_panic (0.00s)
-    --- PASS: TestExpandTableColumnClosePreservesMixedNestedAndOuterFailures/both_errors (0.00s)
-=== RUN   TestExpandTableColumnSeededTerminalLifecycleSequence
---- PASS: TestExpandTableColumnSeededTerminalLifecycleSequence (0.00s)
-=== RUN   TestExpandTableColumnOuterEOFCloseFailureIsStable
---- PASS: TestExpandTableColumnOuterEOFCloseFailureIsStable (0.00s)
-=== RUN   TestExpandTableColumnTransientNestedFailurePreservesOwnership
---- PASS: TestExpandTableColumnTransientNestedFailurePreservesOwnership (0.00s)
-=== RUN   TestExpandTableColumnRetainsOuterRowWhenReadCancelsConsumer
---- PASS: TestExpandTableColumnRetainsOuterRowWhenReadCancelsConsumer (0.00s)
-=== RUN   TestExpandTableColumnRetainsNestedRowWhenReadCancelsConsumer
---- PASS: TestExpandTableColumnRetainsNestedRowWhenReadCancelsConsumer (0.00s)
-=== RUN   TestExpandTableColumnRetainsOuterRowWhenNestedFieldEvaluationCancels
---- PASS: TestExpandTableColumnRetainsOuterRowWhenNestedFieldEvaluationCancels (0.00s)
-=== RUN   TestExpandTableColumnRetainsOpenedNestedIteratorWhenOpenCancelsConsumer
---- PASS: TestExpandTableColumnRetainsOpenedNestedIteratorWhenOpenCancelsConsumer (0.00s)
-=== RUN   TestExpandTableColumnMemoizesNestedFieldWhenEvaluationCancels
-    table_expand_table_column_cancel_boundary_test.go:292: expanded field found=false err=<nil>
---- FAIL: TestExpandTableColumnMemoizesNestedFieldWhenEvaluationCancels (0.00s)
-=== RUN   TestExpandTableColumnRetainsBothChildOwnersForCloseRetry
---- PASS: TestExpandTableColumnRetainsBothChildOwnersForCloseRetry (0.00s)
-=== RUN   TestExpandTableColumnDropsAlreadyCleanChildButPreservesDiagnostic
---- PASS: TestExpandTableColumnDropsAlreadyCleanChildButPreservesDiagnostic (0.00s)
-=== RUN   TestExpandTableColumnDeduplicatesWrappedCloseErrorsAcrossRetries
---- PASS: TestExpandTableColumnDeduplicatesWrappedCloseErrorsAcrossRetries (0.00s)
-=== RUN   TestExpandTableColumnDiscardsEarlierPendingCloseDiagnostics
---- PASS: TestExpandTableColumnDiscardsEarlierPendingCloseDiagnostics (0.00s)
-=== RUN   TestExpandTableColumnEOFCloseFailureStaysOutOfTerminalState
---- PASS: TestExpandTableColumnEOFCloseFailureStaysOutOfTerminalState (0.00s)
-=== RUN   TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError
-    table_expand_table_column_eof_cleanup_test.go:109: Close retry after EOF cleanup failure: outer iterator close: nil table
---- FAIL: TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError (0.00s)
-=== RUN   TestTableExpandTableColumnPreservesNestedReadAndCloseErrors
---- PASS: TestTableExpandTableColumnPreservesNestedReadAndCloseErrors (0.00s)
-=== RUN   TestExpandTableColumnClosePreservesBothCloseErrorsAndIsIdempotent
---- PASS: TestExpandTableColumnClosePreservesBothCloseErrorsAndIsIdempotent (0.00s)
-=== RUN   TestExpandTableColumnRetriesNestedIteratorAfterTransientFailure
-    table_expand_table_column_lifecycle_followup_test.go:136: retry Next = (ok=false, err=context canceled), want one row
---- FAIL: TestExpandTableColumnRetriesNestedIteratorAfterTransientFailure (0.00s)
-=== RUN   TestExpandTableColumnRetainsOuterRowWhenNestedFieldEvaluationIsTransient
---- PASS: TestExpandTableColumnRetainsOuterRowWhenNestedFieldEvaluationIsTransient (0.00s)
-=== RUN   TestExpandTableColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure
-    table_expand_table_column_lifecycle_followup_test.go:262: bytes after successful expansion row = 128; want zero temporary bytes
---- FAIL: TestExpandTableColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure (0.00s)
-=== RUN   TestExpandTableColumnReplaysSingleNestedCloseError
---- PASS: TestExpandTableColumnReplaysSingleNestedCloseError (0.00s)
-=== RUN   TestExpandTableColumnNextPreservesExplicitCloseFailures
---- PASS: TestExpandTableColumnNextPreservesExplicitCloseFailures (0.00s)
-=== RUN   TestExpandTableColumnReturnsOuterCloseFailureAtEOF
---- PASS: TestExpandTableColumnReturnsOuterCloseFailureAtEOF (0.00s)
-=== RUN   TestExpandTableColumnAggregatesOuterReadAndCloseFailures
---- PASS: TestExpandTableColumnAggregatesOuterReadAndCloseFailures (0.00s)
-=== RUN   TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailures
---- PASS: TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailures (0.00s)
-=== RUN   TestExpandTableColumnCloseClearsSchemaAndCursorReferences
---- PASS: TestExpandTableColumnCloseClearsSchemaAndCursorReferences (0.00s)
-=== RUN   TestExpandTableColumnIndependentCursorsDoNotInterfere
---- PASS: TestExpandTableColumnIndependentCursorsDoNotInterfere (0.00s)
-=== RUN   TestExpandTableColumnClosedNextPrioritizesCloseFailuresOverCancellation
---- PASS: TestExpandTableColumnClosedNextPrioritizesCloseFailuresOverCancellation (0.00s)
-=== RUN   TestExpandTableColumnCleanClosedNextObservesCancellation
---- PASS: TestExpandTableColumnCleanClosedNextObservesCancellation (0.00s)
-=== RUN   TestExpandTableColumnRetriesSourceRowReleaseBeforeAdvancing
-=== RUN   TestExpandTableColumnRetriesSourceRowReleaseBeforeAdvancing/null_nested_value
-=== RUN   TestExpandTableColumnRetriesSourceRowReleaseBeforeAdvancing/missing_optional_nested_value
---- PASS: TestExpandTableColumnRetriesSourceRowReleaseBeforeAdvancing (0.00s)
-    --- PASS: TestExpandTableColumnRetriesSourceRowReleaseBeforeAdvancing/null_nested_value (0.00s)
-    --- PASS: TestExpandTableColumnRetriesSourceRowReleaseBeforeAdvancing/missing_optional_nested_value (0.00s)
-=== RUN   TestExpandTableColumnRetriesOuterOwnerAfterNestedEOFBeforeAdvancing
---- PASS: TestExpandTableColumnRetriesOuterOwnerAfterNestedEOFBeforeAdvancing (0.00s)
-=== RUN   TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails
-    table_expand_table_column_lifecycle_followup_test.go:637: retry output field=("nested-value", found=true, err=<nil>), want nested-value
---- FAIL: TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails (0.00s)
-=== RUN   TestExpandTableColumnResumesNestedRowAfterCancellation
-    table_expand_table_column_lifecycle_followup_test.go:681: resumed output field=("resumed-value", found=true, err=<nil>), want resumed-value
---- FAIL: TestExpandTableColumnResumesNestedRowAfterCancellation (0.00s)
-=== RUN   TestExpandTableColumnCloseRetriesAllRowOwnerRefunds
---- PASS: TestExpandTableColumnCloseRetriesAllRowOwnerRefunds (0.00s)
-=== RUN   TestExpandTableColumnRetainsOuterRowAcrossMultipleNestedOpenRetries
---- PASS: TestExpandTableColumnRetainsOuterRowAcrossMultipleNestedOpenRetries (0.00s)
-=== RUN   TestExpandTableColumnCloseAfterNestedOpenFailureDoesNotReopenOrLeakOuter
---- PASS: TestExpandTableColumnCloseAfterNestedOpenFailureDoesNotReopenOrLeakOuter (0.00s)
-=== RUN   TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals
---- PASS: TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals (0.00s)
-=== RUN   TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError
-    table_expand_table_column_nested_eof_cleanup_test.go:60: first Next error=nested iterator close: nested EOF cleanup failure, want both child cleanup causes
---- FAIL: TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError (0.00s)
-=== RUN   TestExpandTableColumnCloseRetriesNestedExpandListOwnerRefund
---- PASS: TestExpandTableColumnCloseRetriesNestedExpandListOwnerRefund (0.00s)
-=== RUN   TestExpandTableColumnCloseDetachesMaterializedNestedTableIterator
---- PASS: TestExpandTableColumnCloseDetachesMaterializedNestedTableIterator (0.00s)
-=== RUN   TestExpandTableColumnRetainsChildWhenNilCloseStillReportsPending
---- PASS: TestExpandTableColumnRetainsChildWhenNilCloseStillReportsPending (0.00s)
-=== RUN   TestExpandTableColumnRetainsNestedCursorAfterTransientNextError
---- PASS: TestExpandTableColumnRetainsNestedCursorAfterTransientNextError (0.00s)
-=== RUN   TestExpandTableColumnRetriesTransientNestedIteratorOpenWithoutAdvancingOuter
---- PASS: TestExpandTableColumnRetriesTransientNestedIteratorOpenWithoutAdvancingOuter (0.00s)
-=== RUN   TestExpandTableColumnUsesNestedRowOptionalityAtRuntime
---- PASS: TestExpandTableColumnUsesNestedRowOptionalityAtRuntime (0.00s)
-=== RUN   TestExpandTableColumnRejectsMissingRequiredNestedField
---- PASS: TestExpandTableColumnRejectsMissingRequiredNestedField (0.00s)
-=== RUN   TestExpandTableColumnKeepsNullableAndOptionalFieldMetadataIndependent
---- PASS: TestExpandTableColumnKeepsNullableAndOptionalFieldMetadataIndependent (0.00s)
-=== RUN   TestExpandTableColumnSkipsRowsMissingOptionalNestedColumn
---- PASS: TestExpandTableColumnSkipsRowsMissingOptionalNestedColumn (0.00s)
-=== RUN   TestExpandTableColumnStillRejectsMissingRequiredNestedColumn
---- PASS: TestExpandTableColumnStillRejectsMissingRequiredNestedColumn (0.00s)
-=== RUN   TestExpandTableColumnMissingRequiredNestedFieldClosesBothIterators
-    table_expand_table_column_optional_fields_test.go:268: nested row is missing field "required"
---- FAIL: TestExpandTableColumnMissingRequiredNestedFieldClosesBothIterators (0.00s)
-=== RUN   TestExpandTableColumnResumesOuterCursorAfterTransientNextError
---- PASS: TestExpandTableColumnResumesOuterCursorAfterTransientNextError (0.00s)
-=== RUN   TestExpandTableColumnCloseReleasesPendingRowsAfterTransientFailure
---- PASS: TestExpandTableColumnCloseReleasesPendingRowsAfterTransientFailure (0.00s)
-=== RUN   TestExpandTableColumnRetriesNestedAndOuterCleanupIndependently
---- PASS: TestExpandTableColumnRetriesNestedAndOuterCleanupIndependently (0.00s)
-=== RUN   TestExpandTableColumnReopensOuterAndNestedSourcesForEachTraversal
---- PASS: TestExpandTableColumnReopensOuterAndNestedSourcesForEachTraversal (0.00s)
-=== RUN   TestStandardLibraryTableExpandTableColumn
---- PASS: TestStandardLibraryTableExpandTableColumn (0.01s)
-=== RUN   TestTableExpandTableColumnSkipsNullAndEmptyNestedTables
---- PASS: TestTableExpandTableColumnSkipsNullAndEmptyNestedTables (0.00s)
-=== RUN   TestTableExpandTableColumnSkipsMissingOptionalNestedColumnAndContinues
---- PASS: TestTableExpandTableColumnSkipsMissingOptionalNestedColumnAndContinues (0.00s)
-=== RUN   TestTableExpandTableColumnPreservesSchemaAndOrdering
---- PASS: TestTableExpandTableColumnPreservesSchemaAndOrdering (0.00s)
-=== RUN   TestTableExpandTableColumnIsLazyAndRepeatable
---- PASS: TestTableExpandTableColumnIsLazyAndRepeatable (0.00s)
-=== RUN   TestTableExpandTableColumnRejectsInvalidArguments
---- PASS: TestTableExpandTableColumnRejectsInvalidArguments (0.00s)
-=== RUN   TestTableExpandTableColumnEagerMatchesLazyNullAndEmptySemantics
---- PASS: TestTableExpandTableColumnEagerMatchesLazyNullAndEmptySemantics (0.00s)
-=== RUN   TestTableExpandTableColumnEagerUsesDeclaredSchemaForEmptyOuterTable
---- PASS: TestTableExpandTableColumnEagerUsesDeclaredSchemaForEmptyOuterTable (0.00s)
-=== RUN   TestTableExpandTableColumnRejectsUndeclaredNestedFieldForZeroRows
---- PASS: TestTableExpandTableColumnRejectsUndeclaredNestedFieldForZeroRows (0.00s)
-=== RUN   TestExpandTableColumnLineageRetainsNestedFieldPath
---- PASS: TestExpandTableColumnLineageRetainsNestedFieldPath (0.00s)
-=== RUN   TestExpandTableColumnReservesCompleteOutputFieldVector
---- PASS: TestExpandTableColumnReservesCompleteOutputFieldVector (0.00s)
-=== RUN   TestExpandTableColumnRetriesTransientNestedReadWithoutLosingOuterRow
---- PASS: TestExpandTableColumnRetriesTransientNestedReadWithoutLosingOuterRow (0.00s)
-=== RUN   TestExpandTableColumnExplicitCloseClosesNestedAndOuterOnce
---- PASS: TestExpandTableColumnExplicitCloseClosesNestedAndOuterOnce (0.00s)
-=== RUN   TestExpandTableColumnAcceptsNilContextAndPreservesRowOnCancellation
---- PASS: TestExpandTableColumnAcceptsNilContextAndPreservesRowOnCancellation (0.00s)
-=== RUN   TestExpandTableColumnReleasesPartialWorkingSetOnReservationFailure
---- PASS: TestExpandTableColumnReleasesPartialWorkingSetOnReservationFailure (0.00s)
-=== RUN   TestExpandTableColumnJoinsNestedAndOuterCloseFailures
---- PASS: TestExpandTableColumnJoinsNestedAndOuterCloseFailures (0.00s)
-=== RUN   TestExpandTableColumnPreservesNestedCloseFailureWhenNestedReachesEOF
---- PASS: TestExpandTableColumnPreservesNestedCloseFailureWhenNestedReachesEOF (0.00s)
-=== RUN   TestExpandTableColumnRetriesNestedAndOuterCloseIndependently
---- PASS: TestExpandTableColumnRetriesNestedAndOuterCloseIndependently (0.00s)
-=== RUN   TestExpandTableColumnRetryDoesNotReplayCompletedSiblingClose
---- PASS: TestExpandTableColumnRetryDoesNotReplayCompletedSiblingClose (0.00s)
-=== RUN   TestExpandTableColumnRetriesNestedCloseAtEOF
---- PASS: TestExpandTableColumnRetriesNestedCloseAtEOF (0.00s)
-=== RUN   TestTableExpandTableColumnRejectsNestedTableWithoutPayload
---- PASS: TestTableExpandTableColumnRejectsNestedTableWithoutPayload (0.00s)
-=== RUN   TestExpandTableColumnPreservesAcceptedNestedRowWhenEOFBecomesStale
---- PASS: TestExpandTableColumnPreservesAcceptedNestedRowWhenEOFBecomesStale (0.00s)
-=== RUN   TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailuresWithReplay
---- PASS: TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailuresWithReplay (0.00s)
-=== RUN   TestExpandTableColumnClosesNestedAndOuterExactlyOnce
---- PASS: TestExpandTableColumnClosesNestedAndOuterExactlyOnce (0.00s)
-=== RUN   TestExpandTableColumnAggregatesNestedReadAndBothCloseFailures
---- PASS: TestExpandTableColumnAggregatesNestedReadAndBothCloseFailures (0.00s)
-=== RUN   TestExpandTableColumnDoesNotDuplicateNestedCloseFailure
---- PASS: TestExpandTableColumnDoesNotDuplicateNestedCloseFailure (0.00s)
-=== RUN   TestExpandTableColumnSkipsNullableNullNestedTablesAndPreservesSchema
---- PASS: TestExpandTableColumnSkipsNullableNullNestedTablesAndPreservesSchema (0.00s)
-=== RUN   TestExpandTableColumnTracksNestedFieldLineage
---- PASS: TestExpandTableColumnTracksNestedFieldLineage (0.00s)
+# github.com/jilieryuyi/go-m/runtime [github.com/jilieryuyi/go-m/runtime.test]
+runtime\table_expand_table_column_lifecycle_followup_test.go:699:5: non-name err != nil || !found || got on left side of :=
+runtime\table_expand_table_column_lifecycle_followup_test.go:699:29: undefined: got
+runtime\table_expand_table_column_lifecycle_followup_test.go:699:56: undefined: got
+runtime\table_expand_table_column_lifecycle_followup_test.go:742:5: non-name err != nil || !found || got on left side of :=
+runtime\table_expand_table_column_lifecycle_followup_test.go:742:29: undefined: got
+runtime\table_expand_table_column_lifecycle_followup_test.go:742:56: undefined: got
+FAIL	github.com/jilieryuyi/go-m/runtime [build failed]
 FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.100s
-FAIL
+
+===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go vet ./runtime =====
+# github.com/jilieryuyi/go-m/runtime
+# [github.com/jilieryuyi/go-m/runtime]
+vet.exe: runtime\table_expand_table_column_lifecycle_followup_test.go:699:29: undefined: got
 
 ===== exit 1 =====

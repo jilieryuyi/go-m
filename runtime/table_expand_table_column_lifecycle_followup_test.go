@@ -30,22 +30,36 @@ func TestTableExpandTableColumnPreservesNestedReadAndCloseErrors(t *testing.T) {
 	nested, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
 		return iterator, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	outer, err := NewTable(
 		[]TableColumn{{Name: "nested"}},
 		[]Value{mustRecord(t, RecordField{Name: "nested", Value: TableValue(nested)})},
 	)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	expandedValue, err := tableExpandTableColumn([]Value{
 		TableValue(outer), TextValue("nested"), ListValue(TextValue("value")),
 	}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	expanded, ok := expandedValue.Table()
-	if !ok { t.Fatal("expanded value is not a table") }
+	if !ok {
+		t.Fatal("expanded value is not a table")
+	}
 	_, err = expanded.Materialize(NewEvaluationContext(), 0)
-	if !errors.Is(err, readErr) { t.Fatalf("materialization error %v does not preserve nested read error", err) }
-	if !errors.Is(err, closeErr) { t.Fatalf("materialization error %v does not preserve nested close error", err) }
-	if iterator.closed != 1 { t.Fatalf("nested iterator closed %d times, want exactly once", iterator.closed) }
+	if !errors.Is(err, readErr) {
+		t.Fatalf("materialization error %v does not preserve nested read error", err)
+	}
+	if !errors.Is(err, closeErr) {
+		t.Fatalf("materialization error %v does not preserve nested close error", err)
+	}
+	if iterator.closed != 1 {
+		t.Fatalf("nested iterator closed %d times, want exactly once", iterator.closed)
+	}
 }
 
 func TestExpandTableColumnClosePreservesBothCloseErrorsAndIsIdempotent(t *testing.T) {
@@ -74,10 +88,9 @@ func TestExpandTableColumnClosePreservesBothCloseErrorsAndIsIdempotent(t *testin
 	}
 }
 
-
 type expandTableTransientIterator struct {
-	row Value
-	calls int
+	row    Value
+	calls  int
 	closed int
 }
 
@@ -108,18 +121,26 @@ func TestExpandTableColumnRetriesNestedIteratorAfterTransientFailure(t *testing.
 	nested, err := NewLazyTable([]TableColumn{{Name: "value", TypeName: "text"}}, func() (TableRowIterator, error) {
 		return nestedIterator, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	outer, err := NewTable([]TableColumn{{Name: "nested"}}, []Value{
 		mustRecord(t, RecordField{Name: "nested", Value: TableValue(nested)}),
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	expandedValue, err := tableExpandTableColumn([]Value{
 		TableValue(outer), TextValue("nested"), ListValue(TextValue("value")),
 	}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	expanded, _ := expandedValue.Table()
 	iterator, err := expanded.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	_, ok, err := iterator.Next(NewEvaluationContext())
 	if ok || !errors.Is(err, context.Canceled) {
@@ -151,16 +172,17 @@ func TestExpandTableColumnRetriesNestedIteratorAfterTransientFailure(t *testing.
 	}
 }
 
-
 type expandTableSingleRowIterator struct {
-	row Value
-	calls int
+	row    Value
+	calls  int
 	closed int
 }
 
 func (it *expandTableSingleRowIterator) Next(*EvaluationContext) (Value, bool, error) {
 	it.calls++
-	if it.calls == 1 { return it.row, true, nil }
+	if it.calls == 1 {
+		return it.row, true, nil
+	}
 	return Value{}, false, nil
 }
 func (it *expandTableSingleRowIterator) Close() error { it.closed++; return nil }
@@ -171,21 +193,25 @@ func TestExpandTableColumnRetainsOuterRowWhenNestedFieldEvaluationIsTransient(t 
 	nested, err := NewTable([]TableColumn{{Name: "value"}}, []Value{
 		mustRecord(t, RecordField{Name: "value", Value: TextValue("retained")}),
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	fieldCalls := 0
 	nestedThunk := NewThunk(func(*EvaluationContext) (Value, error) {
 		fieldCalls++
-		if fieldCalls == 1 { return Value{}, context.Canceled }
+		if fieldCalls == 1 {
+			return Value{}, context.Canceled
+		}
 		return TableValue(nested), nil
 	})
 	outerRow := lazyRecordValue([]LazyRecordField{{Name: "nested", Thunk: nestedThunk}})
 	outer := &expandTableSingleRowIterator{row: outerRow}
 	iterator := &expandTableColumnIterator{
-		outer: outer,
-		column: "nested",
-		fields: []string{"value"},
-		outputNames: []string{"value"},
+		outer:          outer,
+		column:         "nested",
+		fields:         []string{"value"},
+		outputNames:    []string{"value"},
 		optionalFields: map[string]bool{},
 	}
 
@@ -214,35 +240,46 @@ func TestExpandTableColumnRetainsOuterRowWhenNestedFieldEvaluationIsTransient(t 
 	if fieldCalls != 2 {
 		t.Fatalf("nested field evaluations=%d, want 2", fieldCalls)
 	}
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if outer.closed != 1 {
 		t.Fatalf("outer close count=%d, want 1", outer.closed)
 	}
 }
-
 
 func TestExpandTableColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure(t *testing.T) {
 	fieldCalls := 0
 	nestedRow := lazyRecordValue([]LazyRecordField{
 		{Name: "value", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			fieldCalls++
-			if fieldCalls == 1 { return Value{}, ErrEvaluationByteLimit }
+			if fieldCalls == 1 {
+				return Value{}, ErrEvaluationByteLimit
+			}
 			return TextValue("ready"), nil
 		})},
 	})
 	nested, err := NewTable([]TableColumn{{Name: "value"}}, []Value{nestedRow})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	outer, err := NewTable([]TableColumn{{Name: "id"}, {Name: "nested"}}, []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "nested", Value: TableValue(nested)}),
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	expandedValue, err := tableExpandTableColumn([]Value{
 		TableValue(outer), TextValue("nested"), ListValue(TextValue("value")),
 	}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	expanded, _ := expandedValue.Table()
 	iterator, err := expanded.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
 
 	if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, ErrEvaluationByteLimit) {
@@ -252,19 +289,28 @@ func TestExpandTableColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure(t 
 		t.Fatalf("bytes after failed expansion row = %d; want zero temporary bytes", got)
 	}
 	row, ok, err := iterator.Next(ctx)
-	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v); want row", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%v, err=%v); want row", ok, err)
+	}
 	value, found, err := row.FieldWithContext("value", NewEvaluationContext())
-	if err != nil || !found { t.Fatalf("expanded value found=%v err=%v", found, err) }
-	if got, _ := value.Text(); got != "ready" { t.Fatalf("expanded value=%q; want ready", got) }
+	if err != nil || !found {
+		t.Fatalf("expanded value found=%v err=%v", found, err)
+	}
+	if got, _ := value.Text(); got != "ready" {
+		t.Fatalf("expanded value=%q; want ready", got)
+	}
 	// The returned row remains caller-owned and retains its normalized
 	// reservation after the iterator releases its temporary working set.
 	if got := ctx.BytesConsumed(); got != 128 {
 		t.Fatalf("bytes after successful expansion row = %d; want 128 retained output bytes", got)
 	}
-	if fieldCalls != 2 { t.Fatalf("nested field evaluations = %d; want 2", fieldCalls) }
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if fieldCalls != 2 {
+		t.Fatalf("nested field evaluations = %d; want 2", fieldCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
-
 
 func TestExpandTableColumnReplaysSingleNestedCloseError(t *testing.T) {
 	nestedCloseErr := errors.New("nested cleanup failed")
@@ -280,7 +326,6 @@ func TestExpandTableColumnReplaysSingleNestedCloseError(t *testing.T) {
 		t.Fatalf("close counts nested=%d outer=%d; want 1 each", nested.closed, outer.closed)
 	}
 }
-
 
 func TestExpandTableColumnNextPreservesExplicitCloseFailures(t *testing.T) {
 	nestedCloseErr := errors.New("nested explicit close failed")
@@ -315,7 +360,6 @@ func TestExpandTableColumnNextPreservesExplicitCloseFailures(t *testing.T) {
 	}
 }
 
-
 func TestExpandTableColumnReturnsOuterCloseFailureAtEOF(t *testing.T) {
 	closeErr := errors.New("outer EOF close failed")
 	outer := &expandTableErrorIterator{closeErr: closeErr}
@@ -347,7 +391,6 @@ func TestExpandTableColumnAggregatesOuterReadAndCloseFailures(t *testing.T) {
 	}
 }
 
-
 func TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailures(t *testing.T) {
 	nestedCloseErr := errors.New("nested EOF close failed")
 	outerCloseErr := errors.New("outer cleanup after nested EOF failed")
@@ -368,15 +411,17 @@ func TestExpandTableColumnCloseClearsSchemaAndCursorReferences(t *testing.T) {
 	outer := &expandCountingIterator{}
 	iterator := &expandTableColumnIterator{
 		outer: outer, nested: nested,
-		column: "a deliberately long nested table column name",
+		column:         "a deliberately long nested table column name",
 		columnOptional: true, fields: []string{"value"},
-		outputNames: []string{"expanded"}, optionalFields: map[string]bool{"value":true},
+		outputNames: []string{"expanded"}, optionalFields: map[string]bool{"value": true},
 		outerColumnCount: 7,
-		pendingOuter: TextValue("outer"), pendingSourceRow: TextValue("source"),
+		pendingOuter:     TextValue("outer"), pendingSourceRow: TextValue("source"),
 		hasPendingSourceRow: true, pendingNestedRow: TextValue("nested"),
 		hasPendingNestedRow: true,
 	}
-	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if iterator.outer != nil || iterator.nested != nil || iterator.column != "" ||
 		iterator.columnOptional || iterator.outerColumnCount != 0 ||
 		iterator.fields != nil || iterator.outputNames != nil || iterator.optionalFields != nil {
@@ -395,24 +440,34 @@ func TestExpandTableColumnCloseClearsSchemaAndCursorReferences(t *testing.T) {
 
 func TestExpandTableColumnIndependentCursorsDoNotInterfere(t *testing.T) {
 	nestedRows := []Value{
-		mustRecord(t, RecordField{Name:"value", Value:TextValue("a")}),
-		mustRecord(t, RecordField{Name:"value", Value:TextValue("b")}),
+		mustRecord(t, RecordField{Name: "value", Value: TextValue("a")}),
+		mustRecord(t, RecordField{Name: "value", Value: TextValue("b")}),
 	}
-	nested, err := NewTable([]TableColumn{{Name:"value"}}, nestedRows)
-	if err != nil { t.Fatal(err) }
-	outer, err := NewTable([]TableColumn{{Name:"id"}, {Name:"nested"}}, []Value{
-		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(9)}, RecordField{Name:"nested", Value:TableValue(nested)}),
+	nested, err := NewTable([]TableColumn{{Name: "value"}}, nestedRows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outer, err := NewTable([]TableColumn{{Name: "id"}, {Name: "nested"}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(9)}, RecordField{Name: "nested", Value: TableValue(nested)}),
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	expandedValue, err := tableExpandTableColumn([]Value{
 		TableValue(outer), TextValue("nested"), ListValue(TextValue("value")),
 	}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	expanded, _ := expandedValue.Table()
 	first, err := expanded.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	second, err := expanded.Iterate()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	for _, cursor := range []TableRowIterator{first, second} {
 		row, ok, err := cursor.Next(NewEvaluationContext())
@@ -420,7 +475,9 @@ func TestExpandTableColumnIndependentCursorsDoNotInterfere(t *testing.T) {
 			t.Fatalf("independent cursor first row = (%v,%v,%v)", row, ok, err)
 		}
 	}
-	if err := first.Close(); err != nil { t.Fatal(err) }
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
 	row, ok, err := second.Next(NewEvaluationContext())
 	if err != nil || !ok || row.String() != `[id = 9, value = "b"]` {
 		t.Fatalf("second cursor after closing first = (%v,%v,%v)", row, ok, err)
@@ -430,13 +487,14 @@ func TestExpandTableColumnIndependentCursorsDoNotInterfere(t *testing.T) {
 	}
 }
 
-
 func TestExpandTableColumnClosedNextPrioritizesCloseFailuresOverCancellation(t *testing.T) {
 	closeErr := errors.New("expand-table explicit close failure")
 	nested := &expandTableErrorIterator{closeErr: closeErr}
 	outer := &expandTableErrorIterator{}
 	it := &expandTableColumnIterator{nested: nested, outer: outer}
-	if err := it.Close(); !errors.Is(err, closeErr) { t.Fatalf("Close() = %v, want close failure", err) }
+	if err := it.Close(); !errors.Is(err, closeErr) {
+		t.Fatalf("Close() = %v, want close failure", err)
+	}
 
 	host, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -454,7 +512,9 @@ func TestExpandTableColumnClosedNextPrioritizesCloseFailuresOverCancellation(t *
 
 func TestExpandTableColumnCleanClosedNextObservesCancellation(t *testing.T) {
 	it := &expandTableColumnIterator{}
-	if err := it.Close(); err != nil { t.Fatalf("Close() = %v, want clean close", err) }
+	if err := it.Close(); err != nil {
+		t.Fatalf("Close() = %v, want clean close", err)
+	}
 	host, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, ok, err := it.Next(NewEvaluationContextWithContext(host))
@@ -463,22 +523,25 @@ func TestExpandTableColumnCleanClosedNextObservesCancellation(t *testing.T) {
 	}
 }
 
-
 type expandTableReleaseRetryIterator struct {
-	row Value
-	empty bool
-	nextCalls int
+	row          Value
+	empty        bool
+	nextCalls    int
 	releaseCalls int
-	closeCalls int
-	releaseErr error
-	cancel context.CancelFunc
+	closeCalls   int
+	releaseErr   error
+	cancel       context.CancelFunc
 }
 
 func (it *expandTableReleaseRetryIterator) Next(*EvaluationContext) (Value, bool, error) {
 	it.nextCalls++
-	if it.empty { return Value{}, false, nil }
+	if it.empty {
+		return Value{}, false, nil
+	}
 	if it.nextCalls == 1 {
-		if it.cancel != nil { it.cancel() }
+		if it.cancel != nil {
+			it.cancel()
+		}
 		return it.row, true, nil
 	}
 	return Value{}, false, nil
@@ -493,24 +556,26 @@ func (it *expandTableReleaseRetryIterator) tableIteratorCleanupPending() bool { 
 
 func (it *expandTableReleaseRetryIterator) releasePublishedRowReservation() error {
 	it.releaseCalls++
-	if it.releaseCalls == 1 { return it.releaseErr }
+	if it.releaseCalls == 1 {
+		return it.releaseErr
+	}
 	return nil
 }
 
 func TestExpandTableColumnRetriesSourceRowReleaseBeforeAdvancing(t *testing.T) {
 	releaseErr := errors.New("source row reservation refund failed")
 	tests := []struct {
-		name string
-		row Value
+		name     string
+		row      Value
 		optional bool
 	}{
 		{
 			name: "null nested value",
-			row: mustRecord(t, RecordField{Name: "nested", Value: NullValue()}),
+			row:  mustRecord(t, RecordField{Name: "nested", Value: NullValue()}),
 		},
 		{
-			name: "missing optional nested value",
-			row: mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+			name:     "missing optional nested value",
+			row:      mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
 			optional: true,
 		},
 	}
@@ -518,8 +583,8 @@ func TestExpandTableColumnRetriesSourceRowReleaseBeforeAdvancing(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			source := &expandTableReleaseRetryIterator{row: testCase.row, releaseErr: releaseErr}
 			iterator := &expandTableColumnIterator{
-				outer: source,
-				column: "nested",
+				outer:          source,
+				column:         "nested",
 				columnOptional: testCase.optional,
 			}
 
@@ -551,16 +616,15 @@ func TestExpandTableColumnRetriesSourceRowReleaseBeforeAdvancing(t *testing.T) {
 	}
 }
 
-
 func TestExpandTableColumnRetriesOuterOwnerAfterNestedEOFBeforeAdvancing(t *testing.T) {
 	releaseErr := errors.New("outer row reservation refund failed")
 	nested := &expandTableReleaseRetryIterator{empty: true}
 	owner := &expandTableReleaseRetryIterator{empty: true, releaseErr: releaseErr}
 	outer := &expandTableReleaseRetryIterator{empty: true}
 	iterator := &expandTableColumnIterator{
-		outer: outer,
-		nested: nested,
-		pendingOuter: TextValue("retained outer row"),
+		outer:             outer,
+		nested:            nested,
+		pendingOuter:      TextValue("retained outer row"),
 		pendingOuterOwner: owner,
 	}
 
@@ -593,24 +657,23 @@ func TestExpandTableColumnRetriesOuterOwnerAfterNestedEOFBeforeAdvancing(t *test
 	}
 }
 
-
 func TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails(t *testing.T) {
 	releaseErr := errors.New("nested row reservation refund failed")
 	owner := &expandTableReleaseRetryIterator{
-		row: mustRecord(t, RecordField{Name: "value", Value: TextValue("nested-value")}),
+		row:        mustRecord(t, RecordField{Name: "value", Value: TextValue("nested-value")}),
 		releaseErr: releaseErr,
 	}
 	iterator := &expandTableColumnIterator{
-		column: "nested",
-		fields: []string{"value"},
-		outputNames: []string{"expanded"},
+		column:           "nested",
+		fields:           []string{"value"},
+		outputNames:      []string{"expanded"},
 		outerColumnCount: 2,
 		pendingOuter: mustRecord(t,
 			RecordField{Name: "id", Value: NumberFromInt64(7)},
 			RecordField{Name: "nested", Value: NullValue()},
 		),
-		pendingNestedRow: owner.row,
-		pendingNestedOwner: owner,
+		pendingNestedRow:    owner.row,
+		pendingNestedOwner:  owner,
 		hasPendingNestedRow: true,
 	}
 
@@ -644,17 +707,16 @@ func TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails(t *testing.
 	}
 }
 
-
 func TestExpandTableColumnResumesNestedRowAfterCancellation(t *testing.T) {
 	nestedRow := mustRecord(t, RecordField{Name: "value", Value: TextValue("resumed-value")})
 	nested := &expandTableReleaseRetryIterator{row: nestedRow}
 	host, cancel := context.WithCancel(context.Background())
 	nested.cancel = cancel
 	iterator := &expandTableColumnIterator{
-		nested: nested,
-		column: "nested",
-		fields: []string{"value"},
-		outputNames: []string{"expanded"},
+		nested:           nested,
+		column:           "nested",
+		fields:           []string{"value"},
+		outputNames:      []string{"expanded"},
 		outerColumnCount: 2,
 		pendingOuter: mustRecord(t,
 			RecordField{Name: "id", Value: NumberFromInt64(11)},
@@ -688,7 +750,6 @@ func TestExpandTableColumnResumesNestedRowAfterCancellation(t *testing.T) {
 	}
 }
 
-
 func TestExpandTableColumnCloseRetriesAllRowOwnerRefunds(t *testing.T) {
 	releaseErr := errors.New("row reservation refund failed")
 	nestedOwner := &expandTableReleaseRetryIterator{releaseErr: releaseErr}
@@ -697,16 +758,16 @@ func TestExpandTableColumnCloseRetriesAllRowOwnerRefunds(t *testing.T) {
 	nested := &expandTableReleaseRetryIterator{}
 	outer := &expandTableReleaseRetryIterator{}
 	iterator := &expandTableColumnIterator{
-		nested: nested,
-		outer: outer,
-		pendingNestedOwner: nestedOwner,
-		pendingSourceOwner: sourceOwner,
-		pendingOuterOwner: outerOwner,
+		nested:              nested,
+		outer:               outer,
+		pendingNestedOwner:  nestedOwner,
+		pendingSourceOwner:  sourceOwner,
+		pendingOuterOwner:   outerOwner,
 		hasPendingNestedRow: true,
-		pendingNestedRow: TextValue("pending nested row"),
+		pendingNestedRow:    TextValue("pending nested row"),
 		hasPendingSourceRow: true,
-		pendingSourceRow: TextValue("pending source row"),
-		pendingOuter: TextValue("pending outer row"),
+		pendingSourceRow:    TextValue("pending source row"),
+		pendingOuter:        TextValue("pending outer row"),
 	}
 
 	firstErr := iterator.Close()
