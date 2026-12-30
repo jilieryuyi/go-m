@@ -37,6 +37,11 @@ type unpivotTableIterator struct {
 	sourceColumnCount int
 }
 
+// Unpivot intentionally emits sparse retained rows: omitted optional source
+// fields must remain absent after the public validating iterator boundary.
+func (*unpivotTableIterator) tableRowsPreserveSparseOptionalFields() {}
+
+
 func (it *unpivotTableIterator) releaseWorkingSet(operation string) error {
 	if it.workingSet == nil { return nil }
 	if err := it.workingSet.Release(); err != nil {
