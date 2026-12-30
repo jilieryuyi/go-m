@@ -3042,3 +3042,22 @@ go vet ./runtime
 
 - **Next static check (planned, not executed by the assistant):** `go vet ./...`. The current uploaded log's `go vet ./...` passed, but rerun on the exact post-fix source commit.
 - **Next work:** obtain an accessible Go 1.26+ checkout; first split ordinary nested child-Next failures from typed cleanup-only EOF recovery, then restore the caller-visible Close retry boundary on outer EOF without clearing descendant provenance recursively. Add/retain regressions for ordinary Next error propagation, exact owner retention and Close counts, typed EOF deferral, and no duplicate terminal errors. Only after the focused group passes should the wider Runtime failure clusters be triaged; the exact 93-name baseline remains unchanged.
+
+
+## 2026-12-30 — Re-read latest root debug.log (same failure baseline)
+
+- Latest remote `main` is `24b408f3610d4f7e7f49ce5f576d669dac17f6ce`; it is one commit ahead of `9e78ccb08d599f1157ac8bf01d817eb76ef2c673`. The compare confirms the upload commit modifies only root `debug.log` (+25/-19); no Go source or test file changed. Current log is 41,991 bytes, blob `eb94caca4ec50f058e88e4f1aeb771bace46010f`.
+- Re-read and compared the new log against the preceding log (41,826 bytes, blob `702e1d43fb5e1328822801ac3b6608c4afd144f7`). The full-suite failure set remains the same 93 distinct top-level Runtime test names; the current log contains 96 failure markers because the three Expand failures are repeated in the subsequent focused run. No top-level failure is newly introduced or resolved.
+- User-run `go vet ./...`: PASS. User-run `go test ./... -timeout=300s`: FAIL; Runtime package fails after 184.579s, while the other reported packages pass or have no tests. The later bare `go vet` invocation fails with “no Go files” because it does not select packages; use `go vet ./...`.
+- The fresh five-test Expand EOF run again FAILS in 0.070s with the same three failures: outer EOF cleanup detaches the Expand/Group/Distinct/leaf ownership chain and calls leaf Close three times; ExpandList-over-ExpandTable and three-layer Join/Expand return clean EOF instead of the nested cleanup error. The two typed-deferral / terminal-error de-duplication tests pass, as does the reverse ExpandTable-over-ExpandList subtest.
+- Current remote source is unchanged at `runtime/table_expand_table_column.go` blob `81fdbed68049c21d1b51efa11c0502c146a23bea`. The child-Next branch still uses `pendingNestedCleanup || typed cleanup-only marker`, conflating an ordinary child Next error with cleanup-only EOF. Separately, `finishCleanup` still drains typed EOF deferrals in a 64-attempt loop and recursively clears Next-close provenance. These remain two distinct repair boundaries; do not collapse them or weaken the passing typed-deferral and de-duplication tests.
+- Assistant runtime still has Go 1.23.2, `go env GOMOD=/dev/null`, and no checkout; the module requires Go 1.26. The previous clone attempt failed DNS resolution. Therefore no assistant-run Go test/vet/build/gofmt/race/coverage/fuzz/benchmark is available, and no uncompiled source edit was made. The uploaded transcript does not contain a final local `git status`; user worktree cleanliness remains unknown.
+- This upload is a fresh retest but confirms the same failure baseline, not progress on the Expand fix. Keep the overall project estimate at 43–53% (central 48%, low confidence); no milestone is completed.
+- **Next focused test (planned, not executed; after production fixes):**
+
+  ```bash
+  go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+  ```
+
+- **Next static check (planned, not executed):** `go vet ./...` on the exact post-fix source commit.
+- **Next work:** obtain an accessible Go 1.26+ checkout; first distinguish ordinary nested child-Next errors from typed cleanup-only EOF, then restore the outer EOF caller-visible Close retry boundary while retaining descendant ownership. Only after the focused group passes should the wider Runtime failure clusters be triaged.
