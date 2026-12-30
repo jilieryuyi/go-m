@@ -4162,3 +4162,13 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```
 
 **Next static check (planned, not executed):** `go vet ./...`.
+
+
+## 2026-12-30 — Tester batch unavailable; latest repository log rechecked
+
+- The requested tester batch could not be retrieved (task result unavailable/consumed). No result is inferred from that failure.
+- Rechecked remote `main`: latest commit remains `1ee1461f052b786ae92771bb2054145835c483cf` (`debug test`), whose only changed path is root `debug.log`. The current log blob is `f217020bb3d2673e99c4e8ac8af55a655ed8ecb8` (41,586 bytes). No newer root debug log or project source archive is attached in this conversation.
+- The available log is the last recoverable test evidence, not evidence for the unavailable tester batch: user-run `go vet ./...` PASS; `go test ./... -timeout=300s` FAIL (Runtime 184.722s); focused five-test Expand EOF group FAIL (0.066s). The same 93 distinct top-level Runtime failure names as the preceding log remain (zero added/resolved); the same three Expand EOF regressions fail and the two typed-cleanup protections plus reverse wrapper order pass. Timing variation is not performance evidence.
+- No source/test changes or new validation results are available. The source blob remains `81fdbed68049c21d1b51efa11c0502c146a23bea`. Both Expand EOF production defects remain open.
+- `go.mod` requires Go 1.26. The assistant environment has Go 1.23.2, `GOMOD=/dev/null`, and no checkout; no assistant-side test, build, vet, formatting, race, coverage, fuzz, or benchmark was run. User worktree cleanliness remains unknown because the log has no final `git status`.
+- No source edit or commit was made. Continue with the focused Expand EOF test group only after obtaining a Go 1.26+ checkout; do not treat the unavailable tester batch as PASS or FAIL.
