@@ -1310,3 +1310,24 @@ go test ./runtime -run '^(TestTableConstructorsSucceedAtExactPreallocatedRowCapa
 ```
 
 **Static check:** `go vet ./...` passed in the latest user log; no immediate rerun is needed for this test-fixture-only change.
+
+
+## 2026-12-30 — TransformMany verified; reconcile retained schema in nested-value budget test
+
+- Rechecked remote `main`, root contents, recent commits, and all root-level `debug*.log` files. The only matching file is `debug.log` (49,184 bytes / 442 lines; blob `6d50488271996831d740d701d7ac9a9c22d342bd`). The log's own `git pull` fast-forwarded only to `0b051430b`; the current remote branch later received this log upload. The log's `git checkout .` output (`Updated 0 paths from the index`) does not prove the complete local worktree is clean.
+- User-run `go vet ./...`: PASS (exit 0). User-run `go test ./... -timeout=300s`: FAIL (exit 1), Runtime package 174.070s; 122 top-level and 54 nested failure records. Failures remain distributed across List retry/budget/argument validation, Record workspace and conversion, Table schema/row ownership and conversions, Distinct/fused pipelines, Expand/Group/Join lifecycle, lineage, and cleanup. Failure-record counts are not independent root-cause counts. Bare `go vet` fails with `no Go files in D:\\github\\go-m`; the module root has no Go package, so `go vet ./...` is the valid invocation.
+- The four focused TransformMany retry tests now all PASS (runtime 0.077s): inner result-budget retry, outer collection-budget retry, nested adapters, and nested Transform callback retry. This validates that focused regression group after the row-budget fixture correction; it does not establish full Runtime conformance.
+- The focused Table comparison group still reports four failing tests and one passing test. Both FromRows/FromColumns exact-capacity and schema-staging tests observe 528 retained bytes versus 532 expected. Both FromRows/FromColumns nested-value tests observe 392 versus 136 expected. `TestNewTableWithContextBudgetsOwnedCopies` accepts a 263-byte limit unexpectedly; `TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots` passes.
+- Source accounting explains the nested-value test discrepancy: its 136-byte base is one 24-byte row slot plus a 64-byte record header plus two 24-byte field slots. The constructor also retains a two-column schema lookup and detached schema snapshot, each 64 bytes per column, adding 256 bytes. Therefore 392 bytes is consistent with owned row/record containers plus retained schema, without charging the pre-existing nested immutable Value graph again. Updated only this test's expected accounting and comment to include those schema reservations. Commit: `0f7fc076a7662139094395cd31800b2c60dc94d9`. This test-only correction is pending rerun.
+- The separate 528-vs-532 (4-byte) discrepancy and the 263-byte peak-budget acceptance remain unexplained. Do not alter production reservation arithmetic or expected values for these cases until their exact allocation/reservation contract is traced. No production code changed.
+- No assistant-local Go test, vet, build, gofmt, race, coverage, fuzz, or benchmark was executed. The environment still lacks a local checkout; available container Go 1.23.2 is below module Go 1.26. User-log results above are the only test evidence. No new coverage/performance data. Join exact-histogram oracle saturation remains open. Whole-project estimate remains 43–53% (central 48%, low confidence).
+
+**Next focused Table test (planned, not executed after the test expectation correction):**
+```bash
+git pull
+go test ./runtime -run '^(TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget|TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging|TestTableConstructorsDoNotDoubleChargeNestedValues|TestNewTableWithContextBudgetsOwnedCopies|TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots)$' -count=1 -v -timeout=90s
+```
+
+If the corrected nested-value tests pass, keep the schema-ownership explanation and continue isolating the 528-vs-532 and 263-byte peak-budget cases separately. Do not bundle unrelated Table/Distinct/Join failures into this focused change.
+
+**Static check:** `go vet ./...` passed in the latest user log; no immediate rerun is required for this test-only expectation correction.
