@@ -292,16 +292,34 @@ func standardListFunctions() []*NativeFunction {
 	}
 }
 
-// validateEagerListSetInputs rejects malformed inner lists before returning a
+// validateKnownListSetInputs rejects malformed inner lists before returning a
 // lazy set-operation result. Dynamic outer lists remain demand-driven and are
 // validated as each input is consumed by the streaming implementation.
-func validateEagerListSetInputs(listsValue Value, operation string) error {
-	if !listsValue.isEagerList() {
+func validateKnownListSetInputs(listsValue Value, context *EvaluationContext, operation string) error {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if listsValue.isEagerList() {
+		for index, list := range listsValue.list {
+			if list.Kind() != KindList {
+				return fmt.Errorf("List.%s input %d: %w", operation, index, ErrTypeMismatch)
+			}
+		}
 		return nil
 	}
-	for index, list := range listsValue.list {
-		if list.Kind() != KindList {
-			return fmt.Errorf("List.%s input %d: %w", operation, index, ErrTypeMismatch)
+	// M list literals are represented as lazy thunks, even when their outer
+	// shape is statically finite. Force only those outer items so malformed
+	// set-operation arguments fail at invocation time. An inner list literal
+	// is returned as a lazyList value; its elements are not forced here.
+	if listsValue.kind == KindList && listsValue.lazyList != nil {
+		for index, thunk := range listsValue.lazyList {
+			list, err := thunk.Force(context)
+			if err != nil {
+				return fmt.Errorf("List.%s input %d: %w", operation, index, err)
+			}
+			if list.Kind() != KindList {
+				return fmt.Errorf("List.%s input %d: %w", operation, index, ErrTypeMismatch)
+			}
 		}
 	}
 	return nil
@@ -314,7 +332,7 @@ func listSetOperation(listsValue Value, context *EvaluationContext, operation st
 	if operation != "union" && operation != "intersect" && operation != "difference" {
 		return Value{}, fmt.Errorf("List.%s: unsupported set operation", operation)
 	}
-	if err := validateEagerListSetInputs(listsValue, operation); err != nil {
+	if err := validateKnownListSetInputs(listsValue, context, operation); err != nil {
 		return Value{}, err
 	}
 	if listsValue.isEagerList() && listsValue.allItemsEagerLists() {
