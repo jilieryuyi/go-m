@@ -696,7 +696,8 @@ func TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails(t *testing.
 		t.Fatalf("retry Next = (ok=%v, err=%v), want retained output row", ok, err)
 	}
 	expanded, found, err := row.FieldWithContext("expanded", NewEvaluationContext())
-	if err != nil || !found || got, _ := expanded.Text(); got != "nested-value" {
+	got, _ := expanded.Text()
+	if err != nil || !found || got != "nested-value" {
 		t.Fatalf("retry output field=(%v, found=%v, err=%v), want nested-value", expanded, found, err)
 	}
 	if iterator.hasPendingNestedRow || iterator.pendingNestedOwner != nil {
@@ -739,7 +740,8 @@ func TestExpandTableColumnResumesNestedRowAfterCancellation(t *testing.T) {
 		t.Fatalf("resumed Next = (ok=%v, err=%v), want output row", ok, err)
 	}
 	expanded, found, err := row.FieldWithContext("expanded", NewEvaluationContext())
-	if err != nil || !found || got, _ := expanded.Text(); got != "resumed-value" {
+	got, _ := expanded.Text()
+	if err != nil || !found || got != "resumed-value" {
 		t.Fatalf("resumed output field=(%v, found=%v, err=%v), want resumed-value", expanded, found, err)
 	}
 	if nested.nextCalls != 1 {

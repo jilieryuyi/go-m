@@ -2374,3 +2374,29 @@ go test ./runtime -run '^(TestStandardLibraryTableExpandTableColumn|TestTableExp
 ```
 
 Static check (planned, not executed): `go vet ./...`.
+
+
+## Continuation checkpoint — 2026-12-30 (ExpandTableColumn compile-error correction)
+
+- Read the complete root-level `debug.log` (3,581 bytes; blob `53c8c7467ebd51635a9b28503f1f451b2197f1b8`). It is the only root-level `debug*.log`. Upload commit `6e72ff6ae656e4a8645960df31b6f2aaefe27806` has parent `c373a6fb765f03ef6527cc362cafd5fe67233345`, so the log tests the preceding test-expectation correction.
+- User-run `gofmt` completed successfully, but `go vet ./...`, the focused ExpandTableColumn tests, the broader ExpandTableColumn selection, and `go vet ./runtime` all failed at compile/vet time. The two reported syntax errors are in the assertions just changed in `runtime/table_expand_table_column_lifecycle_followup_test.go`: a short declaration for `got` was placed inside a boolean OR expression. No test bodies ran; this log provides no new runtime regression evidence.
+- Fixed both assertions by evaluating `Value.Text()` before the conditional and then comparing the resulting string. This is a compile-only test correction; production code is unchanged.
+- Earlier EOF cleanup-chain concerns remain unverified, including Group/Distinct wrapper ownership on outer EOF and the nested EOF cleanup semantics. Do not mark them resolved until focused tests execute successfully.
+- Assistant has no local checkout and did not run gofmt, go test, vet, race, coverage, or benchmarks. No coverage/performance claim.
+- Next validate the corrected test file first, then run the focused retry/lifecycle tests and the EOF cleanup-chain tests.
+
+**Next planned commands (not executed):**
+
+```bash
+git pull
+gofmt -w runtime/table_expand_table_column_lifecycle_followup_test.go
+go test ./runtime -run '^(TestExpandTableColumnRetriesNestedIteratorAfterTransientFailure|TestExpandTableColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure|TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails|TestExpandTableColumnResumesNestedRowAfterCancellation)$' -count=1 -v -timeout=120s
+```
+
+Then:
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailures)$' -count=1 -v -timeout=120s
+```
+
+Static check (planned, not executed): `go vet ./runtime`.

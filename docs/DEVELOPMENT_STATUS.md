@@ -3753,3 +3753,17 @@ go vet ./...
   gofmt -w runtime/table_expand_table_column_cancel_boundary_test.go runtime/table_expand_table_column_lifecycle_followup_test.go runtime/table_expand_table_column_optional_fields_test.go
   go test ./runtime -run '^(TestExpandTableColumnMemoizesNestedFieldWhenEvaluationCancels|TestExpandTableColumnRetriesNestedIteratorAfterTransientFailure|TestExpandTableColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure|TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails|TestExpandTableColumnResumesNestedRowAfterCancellation|TestExpandTableColumnMissingRequiredNestedFieldClosesBothIterators)$' -count=1 -v -timeout=120s
   ```
+
+
+## 2026-12-30 — ExpandTableColumn compile-error correction
+
+- Latest user debug.log upload `6e72ff6ae656e4a8645960df31b6f2aaefe27806` has parent `c373a6fb765f03ef6527cc362cafd5fe67233345`.
+- User gofmt passed. Vet and both requested test commands failed before execution because two test assertions contained invalid short declarations inside boolean OR expressions. No runtime test ran in that log.
+- Corrected the assertions to extract `Value.Text()` into `got` before each conditional. Production code unchanged; pending user validation.
+- Group/Distinct EOF cleanup ownership and nested EOF close semantics remain open. No race, coverage, benchmark, or assistant-run Go tooling evidence.
+- Next focused test command:
+  ```bash
+  git pull
+  gofmt -w runtime/table_expand_table_column_lifecycle_followup_test.go
+  go test ./runtime -run '^(TestExpandTableColumnRetriesNestedIteratorAfterTransientFailure|TestExpandTableColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure|TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails|TestExpandTableColumnResumesNestedRowAfterCancellation)$' -count=1 -v -timeout=120s
+  ```
