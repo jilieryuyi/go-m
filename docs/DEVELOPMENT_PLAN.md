@@ -1515,3 +1515,31 @@ go test ./runtime -run '^(TestTableUnpivotPreservesMissingOptionalRetainedFields
 ```
 
 - Acceptance requires the sparse absence case and present typed-field rejection to both pass, while all five previously passing ownership/schema cases remain green. This is still a focused validation checkpoint, not full Table or project conformance.
+
+
+## Continuation checkpoint — 2026-12-30 (full-suite triage and typed Table.View closure completion)
+
+- Rechecked remote `main`: the diagnostic upload commit `002207d4aa2ac85a1c959fd4bf8203b765af4853` changed only the root `debug.log`; this session then committed the source fix as `4d58d54184b88300b32633ba983d70074c83eca3`. No local checkout is available: local branch, worktree dirtiness, and uncommitted user changes cannot be verified. A local `git clone` attempt failed because this environment could not resolve github.com. Do not infer a clean worktree from the log's `git checkout . / Updated 0 paths`.
+- Root log inventory: the prior plan checkpoint records only one root `debug*.log`, `debug.log`; the latest upload commit's changed-file list also contains only `debug.log`. The complete current log is 43,669 bytes / 370 lines.
+- User-run `go vet ./...`: PASS, exit 0. User-run `go test ./... -timeout=300s`: FAIL, exit 1; Runtime package failed after 201.792s. The output contains 112 top-level failing test records and 42 nested failure records (nested records are not independent root causes). Other listed packages passed or had no test files. This is not a single regression: failures span List retry/iteration and budget accounting, Record workspace and conversions, Table conversions/schema/lineage, Table.View, Distinct/fused pipelines, Expand/Group/Join cleanup and retained ownership, and validator reservation transfer. Do not mass-edit budget expectations or treat all failures as one defect.
+- The log specifically reproduces both `TestTableViewTypedClosureGetRowsCommitsBeforeCancellation` and `TestTableViewTypedClosureGetRowsEmptyTableCommitsBeforeCancellation`: after a typed GetRows closure completes while canceling the host context, retry invokes GetRows a second time (observed calls=2, expected exactly 1). Native/other Table.View completion-boundary cases are distinct and should remain covered.
+- Root cause found in `runtime/closure.go`: `invokeWithContextForCompletionBoundary` skipped the ordinary post-callback completion check but did not open the same post-cancellation deferral scope needed while validating a typed closure return value. For a Table return type, return validation could observe the cancellation and report an incomplete invocation; `tableViewIterator.initialize` therefore did not commit the successful GetRows result and replayed the callback on retry.
+- Fixed the closure completion-boundary path by opening `EvaluationContext.deferPostCancellationForCallback` around argument thunk creation, body invocation, and return-type validation. A pre-canceled context is still rejected by the existing invocation entry check; the deferral helper refuses to create a new exemption after cancellation has already occurred. The Table.View owner can now receive the completed typed value, commit it, and then return cancellation to the current consumer. No API signature or iterator ownership model changed.
+- Source commit: `4d58d54184b88300b32633ba983d70074c83eca3` (`fix: defer cancellation through closure completion validation`). Existing two typed-closure tests are the regression guards; no test fixture or assertion was weakened.
+- The latest full-suite log does not list the Unpivot sparse-optional test among failures, but it does not include a focused Unpivot command, so do not mark the focused Unpivot validation checkpoint complete.
+- Assistant-executed validation: GitHub source/log/commit inspection and remote file update only. No Go test, vet, build, gofmt, race, coverage, fuzz, or benchmark was executed by the assistant. Available container Go 1.23.2 is below module Go 1.26; local clone also failed due unavailable DNS. The `go vet ./...` PASS is from the user's log before this new source commit, not validation of this change. No coverage/performance result or performance claim.
+- Next focused validation (planned, not executed):
+  ```bash
+  git pull
+  gofmt -w runtime/closure.go
+  go test ./runtime -run '^(TestTableViewTypedClosureGetRowsCommitsBeforeCancellation|TestTableViewTypedClosureGetRowsEmptyTableCommitsBeforeCancellation|TestTableViewTypedClosureOnAccessCommitsBeforeCancellation)$' -count=1 -v -timeout=60s
+  ```
+- If that passes, run the adjacent Table.View behavior group:
+  ```bash
+  go test ./runtime -run '^TestTableView' -count=1 -v -timeout=120s
+  ```
+- Next static check (planned, not executed after the source change):
+  ```bash
+  go vet ./...
+  ```
+- Keep the remaining full-suite failure clusters separately triaged. Do not rerun `go test ./...` mechanically; expand only when the focused Table.View result or a specific dependency requires it. Whole-project estimate remains 43–53% (central 48%, low confidence).
