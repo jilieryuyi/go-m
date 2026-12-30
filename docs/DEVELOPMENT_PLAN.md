@@ -2930,3 +2930,27 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
   ```bash
   go vet ./runtime
   ```
+
+
+## 2026-12-30 — Latest Expand EOF log (vet command correction)
+
+- Latest remote `main` before this checkpoint: `fad435b0f72d7af7a43813ad8d1a07658c03f69d` (`debug test`), parent `14b1370c2e9964d4046af831b08d288b6f309d60`. Commit diff changes only root `debug.log`.
+- Read the complete sole root `debug*.log`: `debug.log`, 2,736 bytes, blob `cba4b969c0236e327b958973ba2c8c53c6333f5e`. The log's `git pull` fast-forwarded from `041ae4f4f` to `14b1370c2`, bringing the prior plan-only commit. `git checkout .` reported `Updated 0 paths from the index`; no final `git status` was recorded, so cleanliness remains unknown.
+- User-run `go vet ./runtime`: PASS, exit 0.
+- User also attempted bare `go vet` at repository root: FAIL, exit 1, output `no Go files in D:\\github\\go-m`. This is an invocation/package-selection issue, not a Go source diagnostic. Correct root-level invocation is `go vet ./...`; not run in this log.
+- User-run focused five-test command (exact command retained in preceding checkpoint): FAIL, exit 1, runtime 0.263s. Same three failures remain: outer EOF cleanup loses Expand/Group/Distinct owner chain and leaf Close count is 3 instead of expected 2; ExpandList-over-ExpandTable first Next returns `(false, nil)` rather than nested cleanup error; three-layer Join/Expand first Next also returns `(false, nil)`. Both direct typed-deferral / no-duplicate-terminal-error tests pass, as does reverse ExpandTable-over-ExpandList subtest. No full-suite, race, coverage, or benchmark result in this log. Runtime duration is not benchmark evidence.
+- No source or test files changed in the log upload. No assistant-run Go commands. Current execution environment still has Go 1.23.2 but no repository checkout; GitHub DNS resolution fails, so local worktree/HEAD cannot be inspected and Go validation cannot be run here. No unvalidated source edits made.
+- Next action when a checkout is available: fix nested Next-error handoff without clearing parent-owned provenance or releasing pending child owners; separately trace the clean-EOF and outer-EOF branches. Preserve the currently passing typed deferral and terminal-error deduplication behavior.
+- **Next focused test command (planned, not executed by assistant):**
+
+  ```bash
+  go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+  ```
+
+- **Next static check (planned, not executed by assistant):**
+
+  ```bash
+  go vet ./runtime
+  ```
+
+- **Correct repository-wide vet command for a future broader check (not run):** `go vet ./...`.
