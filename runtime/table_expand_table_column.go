@@ -623,7 +623,15 @@ func (it *expandTableColumnIterator) finishCleanup(err error) error {
 	// and retain their original diagnostics.
 	var cleanupOnlyErr joinCleanupOnlyError
 	if errors.As(err, &cleanupOnlyErr) {
-		const maxNestedEOFCleanupRetries = 64
+		// A semantic Group has already attempted its child Close while
+		// unwinding EOF from Next. Advance only one additional explicit
+		// boundary here; draining every pending state in this same call would
+		// consume retries owned by deeper wrappers. Transparent validators,
+		// by contrast, may expose multiple deferred cleanup boundaries.
+		maxNestedEOFCleanupRetries := 64
+		if _, semanticOwner := it.outer.(*groupLazyIterator); semanticOwner {
+			maxNestedEOFCleanupRetries = 1
+		}
 		var retryErr error
 		for attempt := 0; attempt < maxNestedEOFCleanupRetries; attempt++ {
 			// Each Close is a distinct retry boundary. Clear Next-triggered
