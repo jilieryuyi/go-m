@@ -12,27 +12,27 @@ const maxDistinctSnapshotDepth = 256
 // byte reservation fails, so retrying with a fresh context does not repeat
 // successful allocations or force already completed children again.
 type distinctSnapshotState struct {
-	value Value
-	depth int
+	value       Value
+	depth       int
 	initialized bool
-	done bool
-	result Value
+	done        bool
+	result      Value
 
-	listIterator *ListIterator
-	listItems []Value
-	listPending Value
-	hasListPending bool
+	listIterator     *ListIterator
+	listItems        []Value
+	listPending      Value
+	hasListPending   bool
 	listSlotReserved bool
-	listChild *distinctSnapshotState
+	listChild        *distinctSnapshotState
 
-	recordFields []RecordField
-	lazyFields []LazyRecordField
-	recordItems []RecordField
-	recordIndex int
-	recordPending RecordField
-	hasRecordPending bool
+	recordFields       []RecordField
+	lazyFields         []LazyRecordField
+	recordItems        []RecordField
+	recordIndex        int
+	recordPending      RecordField
+	hasRecordPending   bool
 	recordSlotReserved bool
-	recordChild *distinctSnapshotState
+	recordChild        *distinctSnapshotState
 }
 
 func newDistinctSnapshotState(value Value) *distinctSnapshotState {
