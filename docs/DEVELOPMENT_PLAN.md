@@ -21454,3 +21454,15 @@ Prioritize the following ownership fixes as separate, testable changes:
 3. **Distinct origin-context accounting:** do not move cumulative completed normalization charges merely because a descendant validator has a published-row token. Preserve the existing all-or-nothing batch transfer semantics and retry/cleanup behavior.
 
 The latest log also shows independent failing clusters in List, Record, Table conversion/type validation, NestedJoin metadata, Expand, Group, Join cleanup, embedded-document types, and TransformColumns. Do not collapse those into the validator/Join issue or claim them fixed. Implement one cluster at a time and use focused-first tests. The 12-test command recorded in `DEVELOPMENT_STATUS.md` is the first planned gate; it has not been rerun against this checkpoint.
+
+
+## Latest test evidence and implementation gate — 2026-12-31 (9df2906b5ef743645b5ec6a4be5ba8d792faae87)
+
+The newest root `debug.log` (blob `493c26bc40963e017d77ba4a8b417bf75d98a383`) reports: recursive `go vet ./...` passes; `go build ./...` passes; full `go test ./... -timeout=300s` fails after Runtime 182.187s with 79 distinct failing tests; the anchored 12-test reservation-handoff command also fails all 12 selected tests (Runtime 0.112s). Bare `go vet` fails only because it is invoked at the module root without a package pattern. No final local `git status` is present.
+
+Keep the next work narrowly scoped to the two proven interacting ownership defects:
+
+- **Validator row reservation:** normalized rows returned through the already schema-ordered Record fast path still lack the expected retained-row charge/token in publication retry and transfer scenarios. Fix the streaming Validator ownership/accounting boundary, not the shared eager conversion path globally; test pending-row retry, publication, schema transfer, and Close.
+- **Distinct versus Join checkpoint ownership:** Distinct's cumulative normalization charge must stay in the original EvaluationContext (the two Distinct tests require 128 bytes to remain). Join's live `leftRowOwned` checkpoint must transfer the left child schema index together with the published row (the Join retry diagnostics leave 128 bytes in the previous context). Propagate explicit parent-checkpoint provenance through the reservation walker and retain atomic batch transfer semantics.
+
+Do not mix in the separate List, Record, MatchingRows, Table metadata/type, Embedded Document, lazy projection, Combine, Expand, FillUp, Group, or TransformColumns failures until the focused 12-test gate passes. No production changes or assistant-local Go tests were performed for this checkpoint; all results above are user-log evidence. The 12-test command is recorded in `DEVELOPMENT_STATUS.md` and should be rerun after a source fix.
