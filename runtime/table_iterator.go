@@ -5574,7 +5574,23 @@ func (it *projectFilterTableIterator) next(context *EvaluationContext, ownSource
 				return Value{}, false, it.fail(err)
 			}
 			if !ok {
-				return Value{}, false, it.Close()
+				closeErr := it.Close()
+				pending, stateErr := tableIteratorCleanupPendingSafely(it)
+				if pending || stateErr != nil {
+					cleanupErr := errors.Join(closeErr, stateErr)
+					if cleanupErr == nil {
+						cleanupErr = errors.Join(
+							tableIteratorPendingCloseDiagnostic(it),
+							tableIteratorDeferredCleanupError{},
+						)
+					}
+					// EOF is durable, but this Close attempt is not. Mark the
+					// result as cleanup-only so semantic parents can advance
+					// exactly one owner boundary without treating it as a read
+					// failure or recursively draining the whole chain.
+					return Value{}, false, joinCleanupOnlyError{err: cleanupErr}
+				}
+				return Value{}, false, closeErr
 			}
 			it.pendingRow = row
 			it.hasPendingRow = true
