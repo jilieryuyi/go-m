@@ -1455,3 +1455,22 @@ go test ./runtime -run '^(TestTableUnpivotPreservesMissingOptionalRetainedFields
 ```
 
 The additional lifecycle test is included to prevent the sparse-row change from obscuring the known Unpivot working-set cleanup issue; its current failure must be treated as a separate ownership defect, not as an expected side effect.
+
+
+## Continuation checkpoint — 2026-12-30 (Unpivot final-output ownership release)
+
+- Rechecked remote `main`: `33a3daf4a1690f75c8e6b869cdc1682b292ba0fb` at round start. Root-level `debug*.log` inventory contains only `debug.log` (45,306 bytes / 392 lines; blob `e10e6f1b17f9c6db8d79bd73cb706f9e18f71b66`). The current log-upload commit was followed by user commands `git checkout .` and `git pull`; note that `git checkout .` discards unstaged tracked-file changes and should not be used as a routine sync command when local edits may exist. No local worktree was available to independently inspect its state.
+- User log: `go vet ./...` PASS (exit 0); `go test ./... -timeout=300s` FAIL (Runtime 172.621s; 116 top-level and 42 nested failure records). Failures remain distributed across List, Record, Table, Distinct, Expand, Group, Join, validation, and iterator ownership. Nested records are not separate root causes.
+- The planned four-test Unpivot focused group ran (Runtime 0.058s). `TestTableUnpivotTreatsMissingOptionalFieldsAsNull` and `TestTableUnpivotDropsNullableFromValueSchema` PASS. `TestTableUnpivotPreservesMissingOptionalRetainedFields` FAILS because validation still materializes an absent optional retained field as explicit null. `TestTableUnpivotReleasesWorkingSetAfterTransientFieldFailureAndCompletedRow` FAILS with 408 bytes retained after the second/final output row.
+- The 408-byte lifecycle failure is consistent with a final-output ownership boundary bug: Unpivot returned the final selected value before releasing the source-row working set and the owned source row; cleanup previously happened only when the consumer called Next again. Patched `runtime/table_unpivot.go` to mark a pending output that completes the source row, release the working set and owned input row before publishing that output, and retain the pending output/cleanup marker if a refund fails so the next Next retries cleanup without losing or duplicating the output. Close clears this pending marker. This change is committed as `751bb29148d7acdae6b256a1202ea0a41c66c176` (`fix: release unpivot source row at final output`). The source file was re-read after the update and the marker/retry path was verified by inspection.
+- The sparse optional-field defect remains open. The eager typed-schema normalization path still synthesizes explicit nulls for omitted optional fields. Do not bypass validator type checks or row accounting; next work should add a narrowly scoped sparse-row normalization policy while retaining present-field type validation and correct actual-allocation accounting.
+- Assistant performed remote source inspection and GitHub update only. No assistant-local Go test, vet, build, gofmt, race, coverage, fuzz, or benchmark was run. The available container Go 1.23.2 is below the module's Go 1.26 requirement. No coverage/performance measurements or performance claims.
+
+**Next planned focused test (not executed):**
+
+```bash
+git pull
+go test ./runtime -run '^(TestTableUnpivotReleasesWorkingSetAfterTransientFieldFailureAndCompletedRow|TestTableUnpivotPreservesMissingOptionalRetainedFields|TestTableUnpivotTreatsMissingOptionalFieldsAsNull|TestTableUnpivotDropsNullableFromValueSchema)$' -count=1 -v -timeout=60s
+```
+
+Expected acceptance criteria: the working-set lifecycle test must now pass with zero bytes retained immediately after the final output; the sparse retained-field test remains a known failing regression until the validator policy is implemented; the two neighboring semantic tests must remain passing.
