@@ -3898,3 +3898,14 @@ Static check (planned, not executed): `go vet ./runtime`.
 **Next test (planned, not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
 
 **Static check (planned, not executed):** `go vet ./runtime`.
+
+
+## 2026-12-30 — Latest debug.log retest
+
+- Root `debug.log`: 2,676 bytes, blob `31e61ab8b3d3af223c403fa217499f73ea2f1687`; log-only commit `fc5292d69cc8beb95891597ed8c097eba005a723`. Tests ran after pull to `87e1e84770f070e988de9ccbd49c26f4f83a6055` (docs only); code baseline unchanged. No final user `git status` recorded.
+- No full-suite run in this log. User-run `go vet ./runtime` PASS. Five-test focused command FAILS (0.071s) with same three failures: extra leaf Close/lost ownership; nested cleanup error swallowed by expand-list-over-expand-table; nested cleanup error swallowed by three-layer Join/Expand. Other two tests and reverse wrapper order pass. 0.071s vs 0.075s is not benchmark evidence.
+- Rechecked runtime: no `/workspace` or `/workspaces` checkout; `/mnt/data` is empty. No production/test changes and no assistant-run Go commands. Safe implementation remains blocked without a local checkout.
+
+**Next test (planned, not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
+
+**Static check (planned, not executed):** `go vet ./runtime`.
