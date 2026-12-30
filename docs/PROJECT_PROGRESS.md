@@ -5863,3 +5863,22 @@ Project estimate remains 43–53% (central 48%, low confidence); this test-fixtu
  go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFilterCancellationWindowsResumeWithoutLosingOutput|TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=180s
   ```
   两条命令均需保存完整输出和退出码到根目录 `debug.log`。如果修复编译错误后 cancellation 测试仍报告未命中带 item context 的 distinct-index 错误，应按实测 baseline 检查点数和调用路径做精准 instrumentation；不要继续盲目扩大扫描上限。整体项目估计仍为 43–53%（中心值 48%，低置信度），不因编译错误修复提高进度。
+
+
+## 2026-12-30 — 修正 distinct-index 取消测试的输入形状
+
+- 最新根目录 `debug.log`（3854 字节）确认上轮残留 `atomic` 编译错误已消失，`gofmt` 成功。三项聚焦测试中，membership builder 与 Intersect/Difference transient seen-comparison recovery 通过；`TestListSetFilterDistinctIndexCancellationHasItemContext` 失败，报告基线路径共 35 个取消检查点均未命中目标上下文。扩大回归组中的取消窗口恢复通过，该目标测试仍失败。
+- 根因来自测试夹具而非已证实的生产缺陷：原测试的外层惰性生成器实际产出的是标量 `NumberFromInt64(7)`。因此快照不会物化惰性复合值，后续索引走 scalar map 分支，而非该测试注释声称的 eager composite fingerprint/distinct-index 路径。此前“快照会将其物化”的注释与实际 Value 形状不符。
+- 已修正夹具：外层惰性列表现在产出一个内层惰性 List；首次 seen lookup 对该 lazy composite 使用 structural fallback，snapshot 再将内层 List 物化为 eager composite，随后索引插入才进入 eager fingerprint 检查点。原有 35 检查点基线测量和严格上下文错误断言保持不变，没有放宽断言，也没有修改生产代码。
+- 代码提交：`0d71f2403da6ce941546796373b9b9eef5cb6be9`。本轮无生产代码、资源生命周期、并发或 API 影响。助手环境没有本地 checkout，未运行 gofmt 或 Go 测试；此修正仍待用户本地验证。
+- 下一次需要运行的测试指令（计划执行，尚未执行）：
+  ```bash
+ git pull
+ gofmt -w runtime/stdlib_list_set_cancellation_retry_test.go
+ go test ./runtime -run '^(TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetMembershipBuilderResumesStructuralDuplicateComparison|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=120s
+  ```
+- 若以上聚焦选择通过，再运行：
+  ```bash
+ go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFilterCancellationWindowsResumeWithoutLosingOutput|TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=180s
+  ```
+  完整输出及退出码继续保存到根目录 `debug.log`。若修正输入形状后仍无法命中目标上下文，再收集每个 checkpoint 的实际错误和精确调用阶段，不再改动扫描上限。项目完成度仍估计 43–53%（中心 48%，低置信度），不因测试夹具修正提高。
