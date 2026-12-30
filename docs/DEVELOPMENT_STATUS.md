@@ -2949,3 +2949,29 @@ No production or test source changed. Assistant performed remote log/source/docu
 git pull
 go test ./runtime -run '^TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget$' -count=1 -v -timeout=60s
 ```
+
+
+## 2026-12-30 — Latest user debug.log reviewed (commit 3320a5f)
+
+Latest root log: `debug.log`, 49,605 bytes / 428 lines, blob `abbe1ff3b6f7bb6bde81bd2a45a7b3b2399722af`. It was uploaded in commit `3320a5f8848af650b7537337211b8912a5412065`; the prior documentation head was `367f3f2e2c6be11ae194d2971298d4cc4ebf0105`. This is the only root `debug*.log` file.
+
+User-run results:
+- `go test ./... -timeout=300s`: FAIL; Runtime package 174.232s, 127 top-level and 50 nested failure records.
+- `go vet ./...`: PASS.
+- `TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget`: FAIL for both FromRows and FromColumns; consumed 528 bytes, expected 532.
+- Four focused TransformMany retry tests: all FAIL. The actual errors are callback-argument byte-budget exhaustion (384 bytes already consumed plus a 768-byte tuple request under a 1,024-byte limit; another path reaches 1,536 + 768 under a 2,048-byte limit), before the intended row-budget retry path. This points first to insufficient fixture byte headroom / retained callback-charge accounting, not a proven production iterator defect.
+
+No production or test code changed. This round was remote log/source analysis and documentation only. No assistant-executed Go validation; no local checkout/worktree was inspected. No coverage or benchmark data. The Join exact-histogram oracle saturation caveat remains open. Progress estimate: 43–53%, central 48%, low confidence.
+
+**Next planned tests (not executed):**
+```bash
+git pull
+go test ./runtime -run '^(TestTableFromRowsReservesExactResultSlots|TestTableFromColumnsReservesExactResultSlots|TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging|TestTableConstructorsDoNotDoubleChargeNestedValues)$' -count=1 -v -timeout=90s
+```
+
+For TransformMany, first ensure test byte budgets allow the callback-argument reservations so the one-row limit remains the exercised failure; then run:
+```bash
+go test ./runtime -run '^(TestTransformManyResumesInnerItemAfterResultBudgetFailure|TestTransformManyResumesOuterItemAfterCollectionBudgetFailure|TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure|TestNestedTransformManyResumesAcrossBothAdapters)$' -count=1 -v -timeout=90s
+```
+
+Static check (planned; user log currently reports PASS): `go vet ./...`.
