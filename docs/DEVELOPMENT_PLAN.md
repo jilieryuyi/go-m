@@ -20,6 +20,7 @@
 10. 忽略 GitHub CI，以本地实际验证为准。不得引入不必要依赖，不得牺牲正确性换性能或覆盖率。
 11. 每轮回复明确区分实际通过/失败/未执行的测试、静态检查和性能数据；明确 Git 提交、进度，并给出“下一次需要运行的测试指令”。计划命令与已执行命令必须分开写。即使本轮没有代码修改，也要给下一条测试命令。
 
+- Source-site correction: the initial marker insertion commit `020f627` matched an earlier structurally identical EOF branch in `projectFilterTableIterator`. Commit `4d6950986f4bf5092df11e190005a680e3ab2e34` restores that branch unchanged and places the cleanup-only classification specifically in `distinctTableIterator.next`. The final diff was checked and shows both changes in the intended locations. Test fixture commit `f656981` uses `fmt.Errorf`; commit `e17992f72272e6af87eef449a7aecc7327a4e2cf` adds the required `fmt` import.
 ## Continuation checkpoint — 2026-12-30 (Distinct → Group EOF cleanup ownership)
 
 - Latest tester upload: root `debug.log`, blob `db9631c07e7855c507d6e50c7c0f4d39d314cc3d`, 79,990 bytes / 653 lines; it is the only root `debug*.log`. Upload commit `c6b9c3feb9a994968c7983732cde6a37b1b1341a` follows `a5c07f184510d5c9d469fe9849763a2d17f4179f`. The user's `git pull` updated from `7e1a892db` to `a5c07f184`, so this log tested the previous Group/Expand follow-up but predates the current commits. No final `git status`; worktree state unknown.
