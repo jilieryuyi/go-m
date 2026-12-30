@@ -620,6 +620,7 @@ func TestExpandListGroupDistinctPropagatesPendingCleanupAcrossCancellation(t *te
 type p2322MultiRetryCleanupLeaf struct {
 	closeCalls        int
 	failuresRemaining int
+	pending           bool
 }
 
 func (it *p2322MultiRetryCleanupLeaf) Next(*EvaluationContext) (Value, bool, error) {
@@ -630,13 +631,15 @@ func (it *p2322MultiRetryCleanupLeaf) Close() error {
 	it.closeCalls++
 	if it.failuresRemaining > 0 {
 		it.failuresRemaining--
-		return errors.New("P10-2322 leaf cleanup still pending")
+		it.pending = true
+		return fmt.Errorf("P10-2322 leaf cleanup still pending (attempt %d)", it.closeCalls)
 	}
+	it.pending = false
 	return nil
 }
 
 func (it *p2322MultiRetryCleanupLeaf) tableIteratorCleanupPending() bool {
-	return it.failuresRemaining > 0
+	return it.pending
 }
 
 // P10-2322 verifies that an ExpandList -> Group -> Distinct chain retains
