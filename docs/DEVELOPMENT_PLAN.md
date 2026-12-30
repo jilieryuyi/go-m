@@ -2620,3 +2620,23 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```bash
 go vet ./runtime
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (latest debug.log retest)
+
+- Latest root `debug.log` is 2,676 bytes, blob SHA `31e61ab8b3d3af223c403fa217499f73ea2f1687`. Log-upload commit `fc5292d69cc8beb95891597ed8c097eba005a723` (`debug test`) changes only `debug.log`; its patch changes the focused test runtime from 0.075s to 0.071s and records pull from `33d8bf192` to `87e1e84770f070e988de9ccbd49c26f4f83a6055`. That pull contains only the two documentation checkpoint commits. The tests therefore ran against code unchanged from the previously inspected baseline. `git checkout .` reported zero paths updated; no final `git status` is present, so worktree cleanliness remains unverified.
+- Latest log contains no full-suite run. User-run `go vet ./runtime` PASS. Five-test focused Expand EOF command FAILS in 0.071s with the same three top-level failures: `TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError` (leaf Close called 3 times and owner chain detached rather than retained after two Next-boundary attempts), `TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-list-over-expand-table` (first Next returns clean EOF rather than nested cleanup error), and `TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable` (three-layer Next returns clean EOF rather than nested cleanup error). The other two focused tests and reverse wrapper order pass. 0.071s vs 0.075s is not benchmark evidence.
+- Rechecked local execution availability: `/workspace` and `/workspaces` do not exist, and `/mnt/data` contains no checkout. No production/test source changes or assistant-run Go commands were made. Do not claim local HEAD, branch, worktree cleanliness, tests, gofmt, vet, race, coverage, or benchmark. No full-suite result belongs to this round.
+- Source defect candidates remain unchanged: the first nested-Next-error branch in `runtime/table_expand_table_column.go` unconditionally clears descendant Next-close provenance and performs a bounded 64-attempt drain; wrapper error propagation in the two failing combinations still needs tracing at each Next/Close boundary. Safe source implementation and validation remain blocked until a local checkout is available. Do not submit speculative/unvalidated source edits through the GitHub contents API.
+
+**Next focused test (planned, not executed):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Planned static check (not executed):**
+
+```bash
+go vet ./runtime
+```
