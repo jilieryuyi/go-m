@@ -268,7 +268,13 @@ func transferTableIteratorRetainedReservationsWithRootSchema(iterator TableRowIt
 				add(it.indexReservation)
 			}
 			add(it.pendingRowReservation)
-			add(it.publishedRowReservation)
+			// A published row is cumulative normalization work unless a parent
+			// explicitly retains it as a live checkpoint. Join marks that case
+			// for its left subtree; ordinary Distinct/input consumption must keep
+			// the charge with the context that normalized the row.
+			if transferOwnedRowSchema {
+				add(it.publishedRowReservation)
+			}
 			add(it.returnedRowReservation)
 			visit(it.inner, transferOwnedRowSchema)
 		case *deferredTableIterator:
