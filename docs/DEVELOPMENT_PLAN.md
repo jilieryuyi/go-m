@@ -2006,3 +2006,20 @@ git pull
 gofmt -w runtime/stdlib_list_combine_test.go
 go test ./runtime -run '^(TestListCombineResumesInnerIteratorAfterRowBudgetFailure|TestListCombineCanceledConsumerDoesNotAffectIndependentConsumer|TestListCombineKeepsStreamingPathForUnknownSegmentLength)$' -count=1 -v -timeout=60s
 ```
+
+## Continuation checkpoint — 2026-12-30 (membership-builder tests release retained state)
+
+- Remote `main` at round start: `4508bfb9a0d10be22f27f4585467210fe80b413d`, parent `0a8656bbb3172b2b39329a50349f720d9fd155ee`. The root had exactly one `debug*.log`, `debug.log` (1,449 bytes; blob `66264fb0afbb055c0679b05561217f93badfdf94`), uploaded as a log-only commit.
+- Read the complete log: user `git pull`, `gofmt -w runtime/stdlib_list_combine_test.go`, and `go vet ./...` all exited 0. The three List.Combine focused tests all passed. These are user-run results against source commit `0a8656bbb`; no Race, coverage, or benchmark results are present.
+- Reviewed List-set membership-builder lifecycle tests. Several tests intentionally leave builders open after successful indexing or after inspecting retry/terminal state. Although these are short-lived tests, each builder owns an iterator and retained membership index state until closed. Added a shared test cleanup helper using `t.Cleanup` and registered it for eight builder tests, including retryable failures, completed indexes, and terminal states. Close is idempotent, so cleanup remains safe when production logic already closed the builder or when a test explicitly checks the closed state. The two tests whose primary purpose is explicit Close behavior retain their direct assertions.
+- This is test resource hygiene only: no production code, API, assertions, or behavior changed. The existing List.Combine log does not test this new cleanup change.
+- Validation boundary: no local checkout is available; no assistant-run gofmt, Go test, vet, race, coverage, or benchmark was executed. No coverage percentage or performance result is available. The user's passing Combine tests are not evidence for the List-set cleanup edit.
+- Overall project estimate remains 43–53% (central 48%, low confidence); this test-only cleanup does not represent feature completion.
+
+**Next test command (planned, not executed):**
+
+```bash
+git pull
+gofmt -w runtime/stdlib_list_set_membership_builder_test.go
+go test ./runtime -run '^(TestListSetMembershipBuilderCloseReleasesPartialIndexAndPendingValue|TestListSetMembershipBuilderCannotAdvanceAfterClose|TestListSetMembershipBuilderResumesAfterByteBudgetFailure|TestListSetMembershipBuilderResumesStructuralDuplicateComparison|TestListSetMembershipBuilderResumesNestedRecordEquality|TestListSetMembershipBuilderClosesCursorAtEOF|TestListSetMembershipBuilderClosesCursorAfterPermanentReadError|TestListSetMembershipBuilderReleasesPartialIndexOnPermanentReadFailure|TestListSetMembershipBuilderRetainsPermanentReadFailure|TestListSetMembershipBuilderAddsContextToRetryableIndexError)$' -count=1 -v -timeout=120s
+```

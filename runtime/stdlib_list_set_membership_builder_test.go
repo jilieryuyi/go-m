@@ -102,6 +102,7 @@ func TestListSetMembershipBuilderResumesAfterByteBudgetFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cleanupListSetMembershipBuilder(t, &builder, "intersect", 2)
 
 	firstContext := NewEvaluationContextWithLimits(nil, 10, entryBytes)
 	if done, buildErr := builder.advance(firstContext, "intersect", 2); !errors.Is(buildErr, ErrEvaluationByteLimit) || done {
@@ -183,6 +184,7 @@ func TestListSetMembershipBuilderResumesStructuralDuplicateComparison(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
+	cleanupListSetMembershipBuilder(t, &builder, "intersect", 2)
 
 	if done, err := builder.advance(NewEvaluationContext(), "intersect", 2); !errors.Is(err, ErrEvaluationRowLimit) || done {
 		t.Fatalf("first advance = done:%t err:%v; want retryable structural comparison error", done, err)
@@ -227,6 +229,7 @@ func TestListSetMembershipBuilderResumesNestedRecordEquality(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cleanupListSetMembershipBuilder(t, &builder, "intersect", 2)
 	candidate, err := RecordValue(RecordField{
 		Name:  "payload",
 		Value: ListValue(NumberFromInt64(42)),
@@ -262,6 +265,7 @@ func TestListSetMembershipBuilderClosesCursorAtEOF(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cleanupListSetMembershipBuilder(t, &builder, "intersect", 2)
 	done, err := builder.advance(NewEvaluationContext(), "intersect", 2)
 	if err != nil || !done {
 		t.Fatalf("advance = done:%t err:%v; want complete", done, err)
@@ -284,6 +288,7 @@ func TestListSetMembershipBuilderClosesCursorAfterPermanentReadError(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
+	cleanupListSetMembershipBuilder(t, &builder, "difference", 3)
 	done, err := builder.advance(NewEvaluationContext(), "difference", 3)
 	if done || !errors.Is(err, terminal) {
 		t.Fatalf("advance = done:%t err:%v; want terminal source failure", done, err)
@@ -306,6 +311,7 @@ func TestListSetMembershipBuilderReleasesPartialIndexOnPermanentReadFailure(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
+	cleanupListSetMembershipBuilder(t, &builder, "intersect", 2)
 	if done, advanceErr := builder.advance(NewEvaluationContext(), "intersect", 2); done || !errors.Is(advanceErr, terminal) {
 		t.Fatalf("advance = done:%t err:%v; want permanent source failure", done, advanceErr)
 	}
@@ -338,6 +344,7 @@ func TestListSetMembershipBuilderRetainsPermanentReadFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cleanupListSetMembershipBuilder(t, &builder, "intersect", 2)
 
 	_, firstErr := builder.advance(NewEvaluationContext(), "intersect", 2)
 	if !errors.Is(firstErr, terminal) {
@@ -534,6 +541,7 @@ func TestListSetMembershipBuilderAddsContextToRetryableIndexError(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	cleanupListSetMembershipBuilder(t, &builder, "intersect", 4)
 
 	limited := NewEvaluationContextWithLimits(nil, 10, 0)
 	done, advanceErr := builder.advance(limited, "intersect", 4)
@@ -549,4 +557,14 @@ func TestListSetMembershipBuilderAddsContextToRetryableIndexError(t *testing.T) 
 		t.Fatalf("retry checkpoint lost after wrapped error: pending:%v hasPending:%t closed:%t",
 			builder.pending, builder.hasPending, builder.closed)
 	}
+}
+
+
+func cleanupListSetMembershipBuilder(t *testing.T, builder *listSetMembershipBuilder, operation string, inputIndex int) {
+	t.Helper()
+	t.Cleanup(func() {
+		if err := builder.close(operation, inputIndex); err != nil {
+			t.Errorf("close membership builder: %v", err)
+		}
+	})
 }

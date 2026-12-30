@@ -3428,3 +3428,18 @@ git pull
 gofmt -w runtime/stdlib_list_combine_test.go
 go test ./runtime -run '^(TestListCombineResumesInnerIteratorAfterRowBudgetFailure|TestListCombineCanceledConsumerDoesNotAffectIndependentConsumer|TestListCombineKeepsStreamingPathForUnknownSegmentLength)$' -count=1 -v -timeout=60s
 ```
+
+## 2026-12-30 — List-set membership-builder test cleanup
+
+- 本轮读取根目录 `debug.log`（1,449 bytes，blob `66264fb0afbb055c0679b05561217f93badfdf94`）：用户拉取到 `0a8656bbb` 后，List.Combine 三项 focused tests、`gofmt` 和 `go vet ./...` 全部 exit 0。结果仅证明 Combine 清理前一轮提交，不证明本轮 List-set 测试变更。
+- 审查 `runtime/stdlib_list_set_membership_builder_test.go`：八个 builder 测试在成功完成、检查可重试状态或检查终态后没有显式释放 builder。builder 持有 iterator、pending Value 和 membership index。增加 `cleanupListSetMembershipBuilder` 测试辅助函数，使用 `t.Cleanup` 在每个测试结束时调用幂等 `close`，避免测试留下不必要的引用。专门验证 Close 的两个测试保留直接调用和断言。
+- 仅修改测试，不改生产代码、行为断言或 API。无本轮 Go 测试、gofmt、vet、race、coverage、Benchmark 的助手执行结果；没有本轮覆盖率或性能数据。
+- 项目整体估计仍为 43–53%（中心 48%，低置信度）。
+
+**下一次需要运行的测试指令（计划执行，尚未执行）：**
+
+```bash
+git pull
+gofmt -w runtime/stdlib_list_set_membership_builder_test.go
+go test ./runtime -run '^(TestListSetMembershipBuilderCloseReleasesPartialIndexAndPendingValue|TestListSetMembershipBuilderCannotAdvanceAfterClose|TestListSetMembershipBuilderResumesAfterByteBudgetFailure|TestListSetMembershipBuilderResumesStructuralDuplicateComparison|TestListSetMembershipBuilderResumesNestedRecordEquality|TestListSetMembershipBuilderClosesCursorAtEOF|TestListSetMembershipBuilderClosesCursorAfterPermanentReadError|TestListSetMembershipBuilderReleasesPartialIndexOnPermanentReadFailure|TestListSetMembershipBuilderRetainsPermanentReadFailure|TestListSetMembershipBuilderAddsContextToRetryableIndexError)$' -count=1 -v -timeout=120s
+```
