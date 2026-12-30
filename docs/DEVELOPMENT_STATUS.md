@@ -3018,3 +3018,17 @@ Updated only the four TransformMany retry fixtures in `runtime/stdlib_higher_ord
 git pull
 go test ./runtime -run '^(TestTransformManyResumesInnerItemAfterResultBudgetFailure|TestTransformManyResumesOuterItemAfterCollectionBudgetFailure|TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure|TestNestedTransformManyResumesAcrossBothAdapters)$' -count=1 -v -timeout=90s
 ```
+
+
+
+## 2026-12-30 — Latest debug.log and nested Transform retry fixture
+
+The latest root `debug.log` (49,663 bytes / 446 lines; blob `6511823905e1f404dbcce24d3830a9eefea50537`, upload commit `6197f949`) reports `go vet ./...` PASS, `go test ./... -timeout=300s` FAIL (Runtime 171.894s; 119 top-level failing test records), and bare `go vet` FAIL because the module root has no Go files. The focused TransformMany group has three passes and one failure: the nested Transform case's one-row budget is consumed by the outer List.Transform output admission before its callback, which also charges one row. The focused Table group still has the 528-vs-532 and 392-vs-136 accounting discrepancies, and the constructor 263-byte rejection case unexpectedly succeeds.
+
+Updated only `TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure` to use a three-row limited context (8,192-byte budget unchanged). The outer List.Transform output and Retry callback each consume one row; the new limit allows the first item to complete and makes the second callback the intended retry boundary. Assertions and healthy retry context remain unchanged. Added an explanatory comment. This test-only change is not yet validated. No production code changed. Assistant used remote GitHub inspection/updates only; no local checkout or Go commands. No new coverage or benchmark data.
+
+**Next test command (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^(TestTransformManyResumesInnerItemAfterResultBudgetFailure|TestTransformManyResumesOuterItemAfterCollectionBudgetFailure|TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure|TestNestedTransformManyResumesAcrossBothAdapters)$' -count=1 -v -timeout=90s
+```
