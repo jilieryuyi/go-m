@@ -7,7 +7,6 @@ import (
 	"unsafe"
 )
 
-
 func TestListSetMembershipBuilderCloseReleasesPartialIndexAndPendingValue(t *testing.T) {
 	builder, err := newListSetMembershipBuilder(
 		ListValue(NumberFromInt64(11), NumberFromInt64(12)),
@@ -39,7 +38,6 @@ func TestListSetMembershipBuilderCloseReleasesPartialIndexAndPendingValue(t *tes
 	}
 }
 
-
 func TestListSetMembershipBuilderCannotAdvanceAfterClose(t *testing.T) {
 	builder, err := newListSetMembershipBuilder(
 		ListValue(NumberFromInt64(1), NumberFromInt64(2)),
@@ -58,7 +56,6 @@ func TestListSetMembershipBuilderCannotAdvanceAfterClose(t *testing.T) {
 		t.Fatal("advancing a closed builder incorrectly marked it complete")
 	}
 }
-
 
 func TestListSetMembershipBuildersCloseEarlierInputsWhenInitializationFails(t *testing.T) {
 	first := &listGeneratorData{}
@@ -207,7 +204,6 @@ func TestListSetMembershipBuilderResumesStructuralDuplicateComparison(t *testing
 	}
 }
 
-
 func TestListSetMembershipBuilderResumesNestedRecordEquality(t *testing.T) {
 	failed := false
 	nested := &listGeneratorData{}
@@ -222,14 +218,14 @@ func TestListSetMembershipBuilderResumesNestedRecordEquality(t *testing.T) {
 		return Value{}, false, nil
 	}
 	original, err := RecordValue(RecordField{
-		Name: "payload",
+		Name:  "payload",
 		Value: Value{kind: KindList, listGenerator: nested},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	candidate, err := RecordValue(RecordField{
-		Name: "payload",
+		Name:  "payload",
 		Value: ListValue(NumberFromInt64(42)),
 	})
 	if err != nil {
@@ -258,12 +254,15 @@ func TestListSetMembershipBuilderResumesNestedRecordEquality(t *testing.T) {
 	}
 }
 
-
 func TestListSetMembershipBuilderClosesCursorAtEOF(t *testing.T) {
 	builder, err := newListSetMembershipBuilder(ListValue(NumberFromInt64(1)), NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	done, err := builder.advance(NewEvaluationContext(), "intersect", 2)
-	if err != nil || !done { t.Fatalf("advance = done:%t err:%v; want complete", done, err) }
+	if err != nil || !done {
+		t.Fatalf("advance = done:%t err:%v; want complete", done, err)
+	}
 	if builder.iterator != nil {
 		t.Fatal("membership builder retained its iterator after EOF")
 	}
@@ -279,7 +278,9 @@ func TestListSetMembershipBuilderClosesCursorAfterPermanentReadError(t *testing.
 		return Value{}, false, terminal
 	}
 	builder, err := newListSetMembershipBuilder(Value{kind: KindList, listGenerator: generator}, NewEvaluationContext())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	done, err := builder.advance(NewEvaluationContext(), "difference", 3)
 	if done || !errors.Is(err, terminal) {
 		t.Fatalf("advance = done:%t err:%v; want terminal source failure", done, err)
@@ -288,7 +289,6 @@ func TestListSetMembershipBuilderClosesCursorAfterPermanentReadError(t *testing.
 		t.Fatal("membership builder retained its iterator after permanent failure")
 	}
 }
-
 
 func TestListSetMembershipBuilderReleasesPartialIndexOnPermanentReadFailure(t *testing.T) {
 	terminal := errors.New("membership source failed after a prefix")
@@ -353,7 +353,6 @@ func TestListSetMembershipBuilderRetainsPermanentReadFailure(t *testing.T) {
 	}
 }
 
-
 func TestListSetFilterListsValueReservesMembershipStateBeforeAllocation(t *testing.T) {
 	result, err := listSetFilterListsValue(
 		ListValue(
@@ -384,7 +383,6 @@ func TestListSetFilterListsValueReservesMembershipStateBeforeAllocation(t *testi
 		t.Fatalf("retried first result = %v, ok:%t err:%v; want 20", value, ok, err)
 	}
 }
-
 
 func TestListSetOuterInputGrowthBudgetFailureRetainsConsumedItem(t *testing.T) {
 	reads := make(map[int64]int)
@@ -429,7 +427,6 @@ func TestListSetOuterInputGrowthBudgetFailureRetainsConsumedItem(t *testing.T) {
 	}
 }
 
-
 func TestListSetFilterListsStopsAfterCompletion(t *testing.T) {
 	reads := make(map[int64]int)
 	outer := &listGeneratorData{}
@@ -469,7 +466,6 @@ func TestListSetFilterListsStopsAfterCompletion(t *testing.T) {
 		t.Fatalf("outer generator reads after completion = %d, want unchanged %d", got, readsAtEOF)
 	}
 }
-
 
 func TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs(t *testing.T) {
 	reads := 0
@@ -526,7 +522,6 @@ func TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs(t *testing.T) {
 		t.Fatalf("membership source reads after completion = %d, want unchanged 3", reads)
 	}
 }
-
 
 func TestListSetMembershipBuilderAddsContextToRetryableIndexError(t *testing.T) {
 	builder, err := newListSetMembershipBuilder(
