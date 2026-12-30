@@ -1744,3 +1744,22 @@ go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsVal
  go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFilterCancellationWindowsResumeWithoutLosingOutput|TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=180s
   ```
   Both commands are planned only. Preserve full command lines, output, and exit statuses in root `debug.log`. Overall project estimate remains 43–53% (central 48%, low confidence); no feature-completion progress is claimed.
+
+
+## 2026-12-30 — 修复实测检查点扫描测试的残留编译错误
+
+- 最新根目录 `debug.log`（1833 字节）显示：用户已成功执行 `gofmt`，但两条聚焦 `go test` 命令均在编译阶段退出，错误为 `runtime/stdlib_list_set_cancellation_retry_test.go:141:3: undefined: atomic`。因此这两次运行没有执行任何目标测试；不能据此判断 measured checkpoint sweep 是否有效。
+- 根因已在远端源码中定位：第 141 行仍使用 `atomic.LoadInt32(&baseline.checks)`，但该文件不再导入 `sync/atomic`；同时基线读取与 checkpoint sweep 都是同步执行，`baseline.checks` 可直接读取。将残留引用改为 `baseline.checks`，不增加导入、不改变测试范围或断言。
+- 仅修改测试文件 `runtime/stdlib_list_set_cancellation_retry_test.go`，无生产代码、资源生命周期、并发或 API 行为变化。代码提交：`35e7d7d96b4daebd79fc6f8df8b18fdcd31802db`。
+- 本轮没有可报告的 Go 测试通过结果；助手环境未运行 gofmt 或 Go 测试。用户日志中的两条命令均为编译失败，之前的旧版本测试 PASS 不能替代本次修改验证。
+- 下一次需要运行的测试指令（计划执行，尚未执行）：
+  ```bash
+ git pull
+ gofmt -w runtime/stdlib_list_set_cancellation_retry_test.go
+ go test ./runtime -run '^(TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetMembershipBuilderResumesStructuralDuplicateComparison|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=120s
+  ```
+- 若三项通过，再运行 focused List-set 回归组：
+  ```bash
+ go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFilterCancellationWindowsResumeWithoutLosingOutput|TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=180s
+  ```
+  两条命令均需保存完整输出和退出码到根目录 `debug.log`。如果修复编译错误后 cancellation 测试仍报告未命中带 item context 的 distinct-index 错误，应按实测 baseline 检查点数和调用路径做精准 instrumentation；不要继续盲目扩大扫描上限。整体项目估计仍为 43–53%（中心值 48%，低置信度），不因编译错误修复提高进度。
