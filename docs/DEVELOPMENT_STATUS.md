@@ -3082,3 +3082,18 @@ No code/test changes this round. Assistant validation was remote source/log insp
 git pull
 go test ./runtime -run '^(TestNewTableWithContextBudgetsOwnedCopies|TestNewTableWithContextRollsBackLateValidationFailure|TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots)$' -count=1 -v -timeout=60s
 ```
+
+
+## 2026-12-30 — Latest debug.log and owned-normalization fixture correction
+
+The only root `debug*.log` is `debug.log` (47,043 bytes, blob `eea08e3b6e994ca9b2205a6dd709455ee2deba2d`). User log reports `go vet ./...` PASS, bare `go vet` invalid at the module root, and `go test ./... -timeout=300s` FAIL (Runtime 184.525s; 117 top-level and 42 nested failure records across multiple subsystems). The five-test focused Table group and its three-test follow-up both fail only `TestNewTableWithContextBudgetsOwnedCopies`; all neighboring exact-capacity, staging-release, nested-value, rollback, and normalized-adoption tests pass.
+
+The remaining owned-copy test was exercising the schema-ordered immutable-record reuse fast path, not owned normalization: its one input field already matched its one-column schema. Corrected its fixture to reverse a two-field input against a two-column schema, forcing the normalized Record and temporary Value staging allocations. Derived exact peak budget is 440 bytes (256 schema reservations + 24 row slot + 112 normalized Record + 48 staging); retained balance after staging release is 264 bytes. The new test asserts 439-byte rejection with full rollback and 440-byte acceptance. Commit: `b0f514b6a64b8bb30e00f9e86276e8f6929f24c1`. This test-only correction is pending rerun; no production code changed.
+
+No assistant-local Go commands, formatting, coverage, race, fuzz, or benchmarks were run. No local worktree state is known; available container Go 1.23.2 is below project Go 1.26. No new coverage/performance evidence.
+
+**Next planned test (not executed):**
+```bash
+git pull
+go test ./runtime -run '^(TestNewTableWithContextBudgetsOwnedCopies|TestNewTableWithContextUsesOwnedNormalizedRecordStorage|TestNewTableWithContextRollsBackLateValidationFailure|TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots)$' -count=1 -v -timeout=60s
+```
