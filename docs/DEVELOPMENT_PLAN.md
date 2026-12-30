@@ -2863,3 +2863,19 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```bash
 go vet ./runtime
 ```
+
+
+## 2026-12-30 — Latest root debug.log review (no source changes; focused failures persist)
+
+- Latest `main` log-upload commit: `eac103d2bf7d2bafd7aebe432f084f89a766b83c` (`debug test`). Its commit diff changes only root `debug.log`; blob SHA `57abd5d632f8c964fec9acf3ec6c8f8d513c7b54`. The diff confirms `git pull` was already up to date, and the only change from the preceding log is the pull output plus package runtime changing from 0.073s to 0.077s.
+- Full log result: user-run `go vet ./runtime` PASS; the same five-test focused Expand EOF selection FAILS (exit 1, 0.077s). Three failures persist unchanged: leaf Close called three times rather than two with outer/Group/Distinct ownership detached; `expand-list-over-expand-table` returns clean EOF instead of the nested cleanup error; three-layer Join/Expand likewise returns clean EOF. Two tests pass, including the reverse wrapper order. No full-suite, coverage, race, or benchmark result.
+- `git checkout .` reports zero paths updated. No final `git status` is included, so local worktree cleanliness is unknown. The log's `git pull` says already up to date; it contains no evidence of new source or test changes.
+- Assistant rechecked the execution container: no local `go-m` checkout is present in `/workspace`, `/workspaces`, `/mnt/data`, `/tmp`, or `/root`; GoHub DNS resolution fails, so a fresh clone is unavailable. GitHub connector supports source/file inspection and remote file commits, but not Go command execution or workflow dispatch. No assistant-run tests, source edits, or test edits this round.
+- Existing source inspection still identifies unconditional clearing of descendant Next-close provenance before repeated nested Close attempts as a high-priority candidate, but the three failures must be traced at their respective wrapper boundaries. Do not submit speculative uncompiled code. A working tree is still required to implement and verify the repair.
+- **Next focused test (planned, not executed):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+- **Planned static check (not executed):** `go vet ./runtime`.
