@@ -126,7 +126,7 @@ func TestListSetFilterDistinctIndexCancellationHasItemContext(t *testing.T) {
 		t.Fatal("first read did not exercise any cancellation checkpoints")
 	}
 
-	for checkpoint := int32(1); checkpoint <= atomic.LoadInt32(&baseline.checks); checkpoint++ {
+	for checkpoint := int32(1); checkpoint <= baseline.checks; checkpoint++ {
 		iterator := newResult()
 		host := newCancelAfterErrContext(checkpoint)
 		_, _, nextErr := iterator.NextWithContext(NewEvaluationContextWithContext(host))
