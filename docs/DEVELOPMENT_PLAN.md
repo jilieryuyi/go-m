@@ -2343,3 +2343,34 @@ Static check (planned, not executed):
 ```bash
 go vet ./...
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (ExpandTableColumn cancellation test-log triage)
+
+- Read the complete only root-level debug log (`debug.log`, 17,229 bytes, blob `76e1944d74d561e3ea99ca2b66e87d4c36444c2a`). Log-upload commit `b8b140d2decc2a726ce967b9affa57f6124d8180` has parent `826f3c1e8068d9fba908aae0b0f1b9afd726e546`, exactly the ExpandTableColumn field-memoization commit.
+- User-run `go vet ./...` and gofmt both exited 0. The focused cancellation command failed only the newly added nested-field test: its outer fixture omitted the source column named `nested`, so the expanded output correctly omitted the replacement field. Corrected the fixture to include a null `nested` placeholder and set the matching outer column count.
+- The wider ExpandTableColumn selection exposed additional test expectation/setup defects:
+  - The transient nested-iterator test supplied an already-canceled host context. The wrapper correctly returned at its initial cancellation checkpoint without invoking the child; its next healthy call therefore encountered the child's first transient error. Changed the test to inject the transient failure from the child under a healthy context, matching the behavior it intends to test.
+  - Two lifecycle assertions compared `Value.String()` against unquoted text. Changed them to inspect `Value.Text()`.
+  - The successful expansion row retains 128 bytes of caller-owned normalized output; only the temporary working set is refunded. Corrected the assertion from zero to 128 and documented the ownership distinction.
+  - After a terminal missing-required-field error, `Close()` intentionally replays the terminal diagnostic. Corrected the cleanup test to assert that replay instead of expecting nil.
+- The log also reports two unresolved cleanup-chain failures: (1) an outer EOF cleanup retry through Group/Distinct returns `outer iterator close: nil table`; (2) a nested EOF cleanup test expects both nested and outer close causes, while current nested-row EOF logic reports the nested cause and keeps the outer cursor available for subsequent outer rows. These require separate state-machine review before changing production behavior. Do not classify them as fixed.
+- The broad command also reports no race, coverage, or benchmark results. Assistant did not run local Go tooling; all test outcomes above are from the user's log.
+- The new nested-field regression and the corrected lifecycle tests remain unverified after these test-only changes.
+- Next investigate Group/Distinct EOF cleanup ownership and confirm whether the nested EOF test's expected outer-close behavior is consistent with multi-row expansion semantics.
+
+**Next focused test command (planned, not executed):**
+
+```bash
+git pull
+gofmt -w runtime/table_expand_table_column_cancel_boundary_test.go runtime/table_expand_table_column_lifecycle_followup_test.go runtime/table_expand_table_column_optional_fields_test.go
+go test ./runtime -run '^(TestExpandTableColumnMemoizesNestedFieldWhenEvaluationCancels|TestExpandTableColumnRetriesNestedIteratorAfterTransientFailure|TestExpandTableColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure|TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails|TestExpandTableColumnResumesNestedRowAfterCancellation|TestExpandTableColumnMissingRequiredNestedFieldClosesBothIterators)$' -count=1 -v -timeout=120s
+```
+
+If the focused selection passes, rerun the full relevant ExpandTableColumn selection:
+
+```bash
+go test ./runtime -run '^(TestStandardLibraryTableExpandTableColumn|TestTableExpandTableColumn|TestExpandTableColumn)' -count=1 -v -timeout=180s
+```
+
+Static check (planned, not executed): `go vet ./...`.

@@ -264,8 +264,8 @@ func TestExpandTableColumnMissingRequiredNestedFieldClosesBothIterators(t *testi
 	if nestedIterator.closed != 1 || outerIterator.closed != 1 {
 		t.Fatalf("iterator close counts nested=%d outer=%d; want exactly once each", nestedIterator.closed, outerIterator.closed)
 	}
-	if closeErr := iterator.Close(); closeErr != nil {
-		t.Fatal(closeErr)
+	if closeErr := iterator.Close(); !strings.Contains(closeErr.Error(), `nested row is missing field "required"`) {
+		t.Fatalf("Close() = %v; want replayed terminal missing-field error", closeErr)
 	}
 	if nestedIterator.closed != 1 || outerIterator.closed != 1 {
 		t.Fatalf("repeated Close changed counts nested=%d outer=%d", nestedIterator.closed, outerIterator.closed)

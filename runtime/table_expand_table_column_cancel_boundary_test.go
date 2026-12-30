@@ -267,11 +267,14 @@ func TestExpandTableColumnMemoizesNestedFieldWhenEvaluationCancels(t *testing.T)
 		})},
 	})
 	nested := &p8194SingleRowIterator{row: nestedRow}
-	outerRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)})
+	outerRow := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(3)},
+		RecordField{Name: "nested", Value: NullValue()},
+	)
 	iterator := &expandTableColumnIterator{
 		column: "nested", fields: []string{"value"},
 		outputNames: []string{"value"}, optionalFields: map[string]bool{},
-		outerColumnCount: 1, pendingOuter: outerRow, nested: nested,
+		outerColumnCount: 2, pendingOuter: outerRow, nested: nested,
 	}
 	cleanupExpandTableColumnIterator(t, iterator)
 

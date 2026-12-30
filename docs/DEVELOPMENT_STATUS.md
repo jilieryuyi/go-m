@@ -3740,3 +3740,16 @@ go vet ./...
   gofmt -w runtime/table_expand_table_column.go runtime/table_expand_table_column_cancel_boundary_test.go
   go test ./runtime -run '^(TestExpandTableColumnMemoizesNestedFieldWhenEvaluationCancels|TestExpandTableColumnRetainsOuterRowWhenNestedFieldEvaluationCancels|TestExpandTableColumnRetainsOuterRowWhenReadCancelsConsumer|TestExpandTableColumnRetainsNestedRowWhenReadCancelsConsumer)$' -count=1 -v -timeout=120s
   ```
+
+
+## 2026-12-30 — ExpandTableColumn test-log triage
+
+- User log on parent `826f3c1`: gofmt/vet passed; the newly added nested-field cancellation test had an invalid outer-row fixture (no source column to replace). Several wider lifecycle tests also had stale expectations: pre-canceled context prevented child invocation, text values were compared using quoted `String()`, caller-owned output reservation was expected to be zero, and Close was expected to suppress a terminal error. Corrected these test setups/assertions without changing production behavior.
+- Two cleanup-chain failures remain under investigation: Group/Distinct outer EOF cleanup returns `nil table`; nested EOF test's expectation of outer close may conflict with the iterator's need to continue reading later outer rows.
+- No local Go tooling run by assistant. Corrections pending user validation; no coverage/race/benchmark evidence.
+- Next planned command:
+  ```bash
+  git pull
+  gofmt -w runtime/table_expand_table_column_cancel_boundary_test.go runtime/table_expand_table_column_lifecycle_followup_test.go runtime/table_expand_table_column_optional_fields_test.go
+  go test ./runtime -run '^(TestExpandTableColumnMemoizesNestedFieldWhenEvaluationCancels|TestExpandTableColumnRetriesNestedIteratorAfterTransientFailure|TestExpandTableColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure|TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails|TestExpandTableColumnResumesNestedRowAfterCancellation|TestExpandTableColumnMissingRequiredNestedFieldClosesBothIterators)$' -count=1 -v -timeout=120s
+  ```

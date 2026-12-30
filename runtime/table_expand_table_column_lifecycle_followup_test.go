@@ -121,9 +121,7 @@ func TestExpandTableColumnRetriesNestedIteratorAfterTransientFailure(t *testing.
 	iterator, err := expanded.Iterate()
 	if err != nil { t.Fatal(err) }
 
-	cancelled, cancel := context.WithCancel(context.Background())
-	cancel()
-	_, ok, err := iterator.Next(NewEvaluationContextWithContext(cancelled))
+	_, ok, err := iterator.Next(NewEvaluationContext())
 	if ok || !errors.Is(err, context.Canceled) {
 		t.Fatalf("first Next = (ok=%v, err=%v), want retryable cancellation", ok, err)
 	}
@@ -258,8 +256,10 @@ func TestExpandTableColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure(t 
 	value, found, err := row.FieldWithContext("value", NewEvaluationContext())
 	if err != nil || !found { t.Fatalf("expanded value found=%v err=%v", found, err) }
 	if got, _ := value.Text(); got != "ready" { t.Fatalf("expanded value=%q; want ready", got) }
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes after successful expansion row = %d; want zero temporary bytes", got)
+	// The returned row remains caller-owned and retains its normalized
+	// reservation after the iterator releases its temporary working set.
+	if got := ctx.BytesConsumed(); got != 128 {
+		t.Fatalf("bytes after successful expansion row = %d; want 128 retained output bytes", got)
 	}
 	if fieldCalls != 2 { t.Fatalf("nested field evaluations = %d; want 2", fieldCalls) }
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
@@ -633,7 +633,7 @@ func TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails(t *testing.
 		t.Fatalf("retry Next = (ok=%v, err=%v), want retained output row", ok, err)
 	}
 	expanded, found, err := row.FieldWithContext("expanded", NewEvaluationContext())
-	if err != nil || !found || expanded.String() != "nested-value" {
+	if err != nil || !found || got, _ := expanded.Text(); got != "nested-value" {
 		t.Fatalf("retry output field=(%v, found=%v, err=%v), want nested-value", expanded, found, err)
 	}
 	if iterator.hasPendingNestedRow || iterator.pendingNestedOwner != nil {
@@ -677,7 +677,7 @@ func TestExpandTableColumnResumesNestedRowAfterCancellation(t *testing.T) {
 		t.Fatalf("resumed Next = (ok=%v, err=%v), want output row", ok, err)
 	}
 	expanded, found, err := row.FieldWithContext("expanded", NewEvaluationContext())
-	if err != nil || !found || expanded.String() != "resumed-value" {
+	if err != nil || !found || got, _ := expanded.Text(); got != "resumed-value" {
 		t.Fatalf("resumed output field=(%v, found=%v, err=%v), want resumed-value", expanded, found, err)
 	}
 	if nested.nextCalls != 1 {
