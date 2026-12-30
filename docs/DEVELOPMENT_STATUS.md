@@ -3237,3 +3237,22 @@ The only root `debug*.log` file is `debug.log` (587 bytes). It records a zero-pa
 ## 2026-12-30 — Second consecutive debug.log upload has no test transcript
 
 The only root `debug*.log` is `debug.log` (408 bytes). It records `git checkout .` updating zero paths, `git pull` fast-forwarding from `44e34a619` to `8c1a735a7` with only three documentation files changed, then an unlabelled `exit 1`. There is no Go test command/output or diagnostic, so the exit status cannot be attributed to tests and no clean worktree can be inferred. Current remote main is `22ab1a09b24f4615d3a695ca568697a2a53ffaf4`. Re-inspection of the lazy set-operation path and retry builder does not prove the historical `384 + 664 > 1024` report is a production bug; keep it open until a current focused run identifies the exact failing reservation. No source/test edits or assistant-local Go validation this round; local checkout/worktree remains unavailable. Planned (not executed): `go test ./runtime -run '^TestListSetMembershipBuilderResumesStructuralDuplicateComparison$' -count=1 -v -timeout=60s`, followed on pass by the focused membership-builder/List-set/cancellation group in DEVELOPMENT_PLAN.md. Preserve complete test output and exit status in debug.log. Estimate remains 43–53% (central 48%, low confidence).
+
+
+## 2026-12-30 — List membership retry test format error fixed; focused validation pending
+
+The latest user log shows that gofmt succeeded, but both the isolated structural duplicate retry test and the related focused group failed during test-package construction. The compiler/vet diagnostic identifies a format mismatch at test line 192: `%s` was used for `builder.pending.Kind()`, whose type is `runtime.Kind`. The tests did not reach execution, so this is not a behavioral assertion failure.
+
+Changed only the diagnostic verb from `%s` to `%v`; all assertions, limits, and production code remain unchanged. Commit: `507d90bc89114f8cdfa38fa66fab1847dcb97113`. No assistant-local Go commands were run. The user log's gofmt command exited 0; the two test commands exited 1 before running tests.
+
+Next required focused command (planned, not yet run):
+```bash
+git pull
+gofmt -w runtime/stdlib_list_set_membership_builder_test.go
+go test ./runtime -run '^TestListSetMembershipBuilderResumesStructuralDuplicateComparison$' -count=1 -v -timeout=60s
+```
+On pass, run:
+```bash
+go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFiltersResumeAfterTransientSeenComparisonFailure|TestListSetFilterDistinctIndexCancellationHasItemContext)$' -count=1 -v -timeout=120s
+```
+Whole-project estimate remains 43–53% (central 48%, low confidence); no validation milestone or progress increase is claimed.
