@@ -85,6 +85,11 @@ func TestExpandRecordColumnRetainsSourceRowWhenReadCancelsConsumer(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if closeErr := iterator.Close(); closeErr != nil {
+			t.Errorf("close ExpandRecordColumn source-cancellation iterator: %v", closeErr)
+		}
+	})
 
 	cancelledContext := NewEvaluationContextWithContext(host)
 	if _, ok, err := iterator.Next(cancelledContext); ok || !errors.Is(err, context.Canceled) {
@@ -156,6 +161,11 @@ func TestExpandRecordColumnStopsFieldEvaluationWhenConsumerCancels(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if closeErr := iterator.Close(); closeErr != nil {
+			t.Errorf("close ExpandRecordColumn field-cancellation iterator: %v", closeErr)
+		}
+	})
 
 	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
 		t.Fatalf("first Next = (ok=%v, err=%v), want cancellation", ok, err)

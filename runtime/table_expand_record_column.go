@@ -118,7 +118,7 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 				if reserveErr := workingSet.ReserveItems(len(outputNames), 24); reserveErr != nil {
 					return Value{}, fmt.Errorf("Table.ExpandRecordColumn output fields: %w", reserveErr)
 				}
-				source, found, fieldErr := row.FieldWithContext(columnName, rowContext)
+				source, found, fieldErr := row.fieldWithContextCommitCallbackResult(columnName, rowContext)
 				if fieldErr != nil { return Value{}, fieldErr }
 				if cancelErr := rowContext.HostContext().Err(); cancelErr != nil { return Value{}, cancelErr }
 				if !found { return Value{}, fmt.Errorf("source row is missing column %q", columnName) }
@@ -129,7 +129,7 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 				} else {
 					if source.Kind() != KindRecord { return Value{}, fmt.Errorf("column %q must contain records or null", columnName) }
 					for i, field := range fields {
-						value, exists, valueErr := source.FieldWithContext(field, rowContext)
+						value, exists, valueErr := source.fieldWithContextCommitCallbackResult(field, rowContext)
 						if valueErr != nil { return Value{}, valueErr }
 						if cancelErr := rowContext.HostContext().Err(); cancelErr != nil { return Value{}, cancelErr }
 						if !exists {
@@ -156,7 +156,7 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 						}
 						continue
 					}
-					value, exists, valueErr := row.FieldWithContext(sourceColumn.Name, rowContext)
+					value, exists, valueErr := row.fieldWithContextCommitCallbackResult(sourceColumn.Name, rowContext)
 					if valueErr != nil { return Value{}, valueErr }
 					if cancelErr := rowContext.HostContext().Err(); cancelErr != nil { return Value{}, cancelErr }
 					if !exists { return Value{}, fmt.Errorf("source row is missing column %q", sourceColumn.Name) }

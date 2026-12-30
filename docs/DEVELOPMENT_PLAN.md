@@ -2282,3 +2282,33 @@ go test ./runtime -run '^(TestExpandRecordColumn|TestExpandRecordColumnReleasesP
 ```
 
 Static check (planned, not executed): go vet ./...
+
+## Continuation checkpoint — 2026-12-30 (ExpandRecordColumn cancellation retry root cause)
+
+- Rechecked remote main: latest user log upload `84bf80910f7bfb5d762e877b1f8b5a8194e00d39` has parent `120787526950ec61f757d2b3f4776e0b41e5aefd`, exactly the previous code/documentation commit. Root contains `debug.log` (3,554 bytes); the complete file was read.
+- User-run `go vet ./...` and gofmt both exited 0. A bare `go test -timeout=60s` from the repository root failed with `no Go files in D:\\github\\go-m` (wrong package selection; not a source failure). The intended focused command exited 1: reservation-failure and refund-retry tests passed, but the cancellation/retry test failed because a completed nested field thunk ran twice. The expanded cancellation-boundary regression also failed with first field calls 2 instead of 1; second field remained unforced on the canceled turn. Other source-row-retention and working-set tests passed.
+- Root cause confirmed in `Thunk.force`: ordinary `FieldWithContext` does not publish a successful thunk result when the host context is canceled during evaluation, so it resets the thunk to pending and reruns side effects on retry. `Value.fieldWithContextCommitCallbackResult` exists specifically for resumable iterators to commit successful field callbacks before surfacing post-callback cancellation.
+- Fixed `Table.ExpandRecordColumn` to use `fieldWithContextCommitCallbackResult` for the selected source column, each expanded nested field, and copied outer columns. A successful field callback is now memoized across cancellation; subsequent fields are still not evaluated after cancellation checkpoints. No generic Thunk semantics were changed.
+- Added checked iterator cleanup to both cancellation-boundary tests while retaining their explicit Close assertions. This closes cursors on fatal assertion paths.
+- Updated both development documents. Assistant validation remains remote source/log/commit inspection only; no local gofmt, go test, vet, race, coverage, or benchmark was executed. The failing test evidence above is from the user's log. This production change is pending user validation; no performance or coverage claim is made.
+- Next audit: after cancellation tests pass, continue concrete iterator ownership checks in ExpandList/ExpandTable and Table.Group.
+
+**Next test command (planned, not executed):**
+
+```bash
+git pull
+gofmt -w runtime/table_expand_record_column.go runtime/table_expand_record_column_cancel_boundary_test.go
+go test ./runtime -run '^(TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion|TestExpandRecordColumnRetainsSourceRowWhenReadCancelsConsumer|TestExpandRecordColumnStopsFieldEvaluationWhenConsumerCancels)$' -count=1 -v -timeout=120s
+```
+
+If the cancellation-focused tests pass, run the ExpandRecordColumn working-set and row-lifecycle selection:
+
+```bash
+go test ./runtime -run '^(TestExpandRecordColumn|TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure|TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure|TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion|TestExpandRecordColumnRetainsSourceRowWhenReadCancelsConsumer|TestExpandRecordColumnStopsFieldEvaluationWhenConsumerCancels)$' -count=1 -v -timeout=180s
+```
+
+Static check (planned, not executed):
+
+```bash
+go vet ./...
+```
