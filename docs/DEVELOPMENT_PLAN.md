@@ -2515,3 +2515,22 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```
 
 **Static check (planned, not executed):** `go vet ./runtime`.
+
+
+## Continuation checkpoint — 2026-12-30 (latest debug.log retest)
+
+- Read the current root `debug.log` (41,857 bytes; blob `bb630e7b10f3a09b01e1f41df3f7837423c5d99c`). The log-upload commit is `5c8e1a50a84489977978309de3f1b47f4b0b6799` (`debug test`) and changes only `debug.log`. Its recorded `git pull` fast-forwarded local `main` from `c67bbf0371e109844817220b2930fe18c67ecc98` to `30a787150dba8224c1c1e45f8e829e6a955ef8b8`; tests in this log therefore target `30a7871`, not the log-upload commit. `git checkout .` reported 0 paths updated; no `git status` output is present, so worktree cleanliness remains unverified.
+- User-run full suite `go test ./... -timeout=300s`: FAIL (exit 1), Runtime 188.090s, **93** `--- FAIL:` records. Other tested packages are pass/cached; native-host and token have no test files. The 93 failures span the same List cancellation/laziness/budget behavior, Record/Table allocation and budget accounting, Distinct/Group/Join ownership and reservation transfer, Expand cleanup, and Nested Join metadata categories already inventoried. This remains a broad regression set, not 93 proven independent defects.
+- User-run `go vet ./...`: PASS (exit 0). User-run `go vet ./runtime`: PASS (exit 0).
+- User-run five-test Expand EOF selection: FAIL (exit 1, 0.076s; three top-level tests fail). The failures remain `TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError` (leaf Close called 3 times and owners detached), `TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-list-over-expand-table` (returns clean EOF rather than cleanup error), and `TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable` (three-layer Next returns clean EOF). Typed-deferral drain and no-duplicate-terminal-error tests pass; reverse wrapper order passes.
+- Compared with the prior uploaded log, this run does not demonstrate a fix or regression reduction: the same 93 full-suite failure names and the same three focused failure cases remain. Runtime duration changed from 193.806s to 188.090s; this timing difference alone is not evidence of a performance improvement.
+- The user log provides no final `git status`; the assistant still has no local checkout and did not run Go tools. No production changes, gofmt, assistant-run tests/vet, race, coverage, fuzz, or benchmarks this batch. Do not claim local validation.
+- Continue the narrow Expand EOF ownership investigation from the prior checkpoint. Trace explicit Next-close provenance before changing retry loops; preserve pending child ownership and error identity, and enforce at most one cleanup attempt per public boundary. Do not attempt speculative fixes across the remaining Runtime failures.
+
+**Next focused test (planned, not executed):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Planned static check (not executed):** `go vet ./runtime`.
