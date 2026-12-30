@@ -3297,3 +3297,23 @@ No test pass is claimed for these edits. Whole-project estimate remains 43–53%
  go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFilterCancellationWindowsResumeWithoutLosingOutput|TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=180s
   ```
   Both commands are planned only. Preserve full command output and exit codes in root `debug.log`. Overall project estimate remains 43–53% (central 48%, low confidence); no progress increase is claimed.
+
+
+## 2026-12-30 — Expand distinct-index cancellation sweep to measured checkpoint count (validation pending)
+
+- Latest root `debug.log` (3833 bytes; blob `c7a8d82bed4176af656b334780dc54053ead08d1`) records the prior lazy-inner-item fixture after `gofmt`. The isolated 3-test command and broader focused group both exit 1 solely because `TestListSetFilterDistinctIndexCancellationHasItemContext` reports no checkpoint with the requested item context. Structural duplicate retry, Intersect/Difference transient seen-comparison recovery, and cancellation-window output-resume cases pass. This is real test execution, not a build failure.
+- The previous test bounded its checkpoint sweep to 64 without measuring how many `Err()` checkpoints the full uncancelled iterator operation actually uses. The failure alone does not prove the intended insertion path is unreachable; it can also mean the cancellation sweep stopped before reaching late checkpoints. The fixture shape remains lazy at the initial seen lookup and is materialized by snapshotting before distinct-index insertion.
+- Updated `runtime/stdlib_list_set_cancellation_retry_test.go` to construct a fresh result per attempt, first run one uncancelled read using a non-canceling context to measure the actual checkpoint count, then sweep every checkpoint from 1 through that measured count. The baseline must successfully produce one item and exercise at least one checkpoint. The assertion still requires a cancellation error containing `List.intersect first input item 0 distinct index`; no assertion was weakened. This makes the sweep adapt to the real call path rather than an arbitrary constant. If the measured full path still never yields the contextual error, the next round must instrument/narrow the actual runtime phase rather than extend the bound blindly.
+- Two test-only commits: `ae6e89f447ccea48c80263e141362c25efe15750` (measured checkpoint sweep) and `98a211b49787621f929b04e269f0ca385ca2459d` (avoid unnecessary atomic read; checkpoint count is read after the synchronous baseline call). No production runtime code, resource lifecycle, concurrency, or API behavior changed.
+- No assistant-local checkout, gofmt, or Go test was run. The new test is unverified; the PASS evidence listed above belongs to the previous fixture/run only.
+- Next required focused command (planned, not executed):
+  ```bash
+ git pull
+ gofmt -w runtime/stdlib_list_set_cancellation_retry_test.go
+ go test ./runtime -run '^(TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetMembershipBuilderResumesStructuralDuplicateComparison|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=120s
+  ```
+- If the three-test selection passes, run the focused List-set regression group:
+  ```bash
+ go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFilterCancellationWindowsResumeWithoutLosingOutput|TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=180s
+  ```
+  Both commands are planned only. Preserve full command lines, output, and exit statuses in root `debug.log`. Overall project estimate remains 43–53% (central 48%, low confidence); no feature-completion progress is claimed.
