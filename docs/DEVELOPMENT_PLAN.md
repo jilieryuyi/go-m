@@ -2879,3 +2879,31 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```
 
 - **Planned static check (not executed):** `go vet ./runtime`.
+
+
+## Continuation checkpoint — 2026-12-30 (Expand EOF cleanup failures reproduced)
+
+- [x] Rechecked repository metadata and remote `main`: current HEAD before this checkpoint was `9d633db056f51ca54417c977e2d63f1ec5302c1f` (`debug test`), parent `df27d0d95716381c96fa7aaeb9ae51d0c3c8c0fc`. Its commit diff changes only root `debug.log`; no source or test file changed.
+- [x] Enumerated root contents: the only root-level `debug*.log` is `debug.log`, blob `90acb3e872bef0a9cd113ea709b2e96c99120f8a` (2,622 bytes). Read the complete log and upload diff. The user pulled the plan-only commit `df27d0d95` from `eac103d2b`; the subsequent focused test therefore ran against unchanged Expand EOF implementation and tests.
+- [x] User-run `go vet ./runtime`: PASS, exit 0.
+- [x] User-run focused command:
+  `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
+  — FAIL, exit 1, runtime 0.071s. Three failures remain: owner chain detached with leaf Close called 3 times; ExpandList-over-ExpandTable first Next returns clean EOF instead of nested cleanup error; three-layer Join/Expand first Next likewise returns clean EOF. Two direct Expand EOF cleanup tests pass, and the reverse ExpandTable-over-ExpandList subtest passes. Results are unchanged from the prior log (runtime 0.077s); no regression or fix is demonstrated.
+- [x] Static source review reconfirmed that `expandTableColumnIterator` contains nested-EOF retry loops which clear Next-close provenance recursively and can advance Close repeatedly before returning to its parent. The same path can continue after a child Next error while cleanup is pending, so it can consume an error/cleanup boundary that the parent test expects to remain caller-retryable. This is a strong diagnostic lead, not yet a proven complete root cause; preserve the passing typed-deferral behavior and distinguish cleanup-only EOF markers from arbitrary child Next errors before changing the state machine.
+- [ ] Separate the three behaviors before editing: (1) preserve semantic owner chain and Next-close provenance across a failed cleanup attempt; (2) propagate nested Next cleanup errors through ExpandList/ExpandTable without converting them to clean EOF; (3) retain the direct typed-deferral drain and duplicate-terminal-error guarantees.
+- **Assistant-executed validation:** remote GitHub metadata, root contents, complete debug log/upload diff, plan/status, and source/test inspection only. No local checkout is available in this session; `git ls-remote` also failed because `github.com` DNS resolution is unavailable. No assistant-run Go test, vet, build, gofmt, race, coverage, or benchmark is claimed. The user's `go vet` and test results above are from the uploaded log.
+- **Workspace:** local HEAD and worktree cleanliness cannot be inspected. The logged `git checkout .` output (`Updated 0 paths from the index`) does not prove a clean worktree.
+- **Code changes:** none. No uncompiled or untested production edit was pushed. This checkpoint updates the development plan only.
+- **Performance/coverage:** no benchmark, coverage, or race data in the log; no performance claim.
+- **Next focused test command (planned, not executed by the assistant):**
+
+  ```bash
+  go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+  ```
+
+- **Next static check (planned, not executed by the assistant):**
+
+  ```bash
+  go vet ./runtime
+  ```
+
