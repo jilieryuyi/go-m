@@ -1,3 +1,13 @@
+## 2026-12-30 — latest Expand EOF cleanup log and Group retry-boundary follow-up
+
+- Re-read remote `main` and the only root `debug*.log`: `debug.log` blob `3e604b6b2bb2adf853c87de5f5398b59633c1733` (81,879 bytes / 672 lines), uploaded by `7e1a892db680083f46989c348113fd43d55622cd`. The log pulled through `b7c6287c7`; it predates the two follow-up commits below. No final git status was captured.
+- User-run `go vet ./...` and `go build ./...` passed; explicit gofmt on the two Expand files passed. Full suite and Runtime-only suite failed; each contains 91 `--- FAIL:` records (including nested test records). Runtime-only duration was 180.148s. Failures span multiple unrelated subsystems; no aggregate root cause is assumed.
+- The six-test EOF-focused run had 4 passes and 2 failures. Group EOF cleanup was drained too aggressively by the outer Expand cleanup loop, which made a direct semantic Group consume multiple descendant Close retry boundaries. Capped this path to one additional explicit boundary when the direct outer owner is `groupLazyIterator`; the direct validating-child multi-boundary drain remains unchanged.
+- The cleanup-probe test fixture previously panicked on every ownership query, making it impossible for a later successful Close to prove cleanup completion. Changed it to panic once on the first post-Close probe and return the actual pending state on a later probe. Test assertions were not weakened.
+- Remote source commit: `cd5ffa44c5818be8979552f0e8aa9f52eb4d4ce7`; test commit: `a2d01ea5b9eabf00ce1711c52c43de33515a0cf6`. Both were committed through GitHub Contents API; no local clone or local git commit is claimed. Assistant did not run Go test/build/vet/gofmt/race/coverage/fuzz/benchmark.
+- Still unresolved: `TestExpandListGroupDistinctRetainsOwnershipAcrossRepeatedLeafFailures` (second Close returns nil before the leaf's second failure is surfaced). Keep this distinct from the EOF-boundary and probe-fixture fixes; investigate the Group/Distinct child ownership handoff before changing production logic.
+- Next tests and exact commands are in `docs/DEVELOPMENT_PLAN.md`. No performance or coverage claim.
+
 
 
 ## 2026-12-30 — Preserve Table.Combine terminal read errors after cleanup
