@@ -21341,3 +21341,23 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 go vet ./...
 go build ./...
 ```
+
+
+## Test checkpoint — 2026-12-31 (focused Runtime tests not invoked)
+
+- Latest observed main HEAD at log upload: `b151a173ed1663e4b18689f4fca91b831559fc1e`. Root `debug.log` blob SHA `7b35398bc1a5ef0707efbb074de40f33bd2763bb`, 717 bytes. The log records pull fast-forward from `fff143593` to `52e73e7fc`, containing only the two prior documentation updates. `git checkout .` reports zero paths updated; no final `git status` is recorded, so working-tree cleanliness is unknown.
+- This log contains no `go test ./runtime -run ...` invocation, no focused test names/output, and no Runtime package test exit status. The root-level `go test -timeout=60s` fails during package setup with `no Go files in D:\\github\\go-m` (exit 1), because it was invoked from the module root without selecting a package. It is not evidence about the focused regression cases.
+- User-provided log reports `go vet ./...` exit 0 and `go build ./...` exit 0. These are successful vet/build results, not tests.
+- Production `runtime/table_iterator.go` remains blob `ca2b4603870e47309793e45d87da7aa7c5f5d543`; no production change is present in this checkpoint. The latest valid focused result remains the preceding run: all 12 reservation-handoff tests failed (Runtime 4.746s, exit 1). No assistant-local Go execution, code change, race, coverage, fuzz, or benchmark was performed in this round.
+
+**Required next test-script correction:** execute the focused test from the module root with the runtime package explicitly selected, and append its full verbose output and exit code to the root log. Do not replace it with a bare root-level `go test -timeout=60s`.
+
+**Next verification (not executed in this round):**
+
+```powershell
+cd D:\\github\\go-m
+git pull
+go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
+go vet ./...
+go build ./...
+```
