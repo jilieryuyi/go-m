@@ -134,7 +134,6 @@ func TestListIteratorBudgetRejectionKeepsDynamicItemForNewContext(t *testing.T) 
 	}
 }
 
-
 func TestListIteratorRetriesDynamicSourceAfterContextCancellation(t *testing.T) {
 	calls := 0
 	generator := &listGeneratorData{}
@@ -174,7 +173,6 @@ func TestListIteratorRetriesDynamicSourceAfterContextCancellation(t *testing.T) 
 		t.Fatalf("retry rows consumed = %d, want one", retryContext.RowsConsumed())
 	}
 }
-
 
 func TestIndependentListIteratorsShareDynamicGeneratorCache(t *testing.T) {
 	var producerCalls int
@@ -247,7 +245,6 @@ func TestListIteratorIsIndependentOfOtherIteratorFailure(t *testing.T) {
 		t.Fatalf("dynamic remaining values = %d and %d, want -1 for both", canceled.Remaining(), healthy.Remaining())
 	}
 }
-
 
 func TestListIteratorCanceledReadTakesPrecedenceOverDynamicEOF(t *testing.T) {
 	generator := &listGeneratorData{}
@@ -355,7 +352,6 @@ func TestClosingOneDynamicListIteratorDoesNotAffectAnother(t *testing.T) {
 	}
 }
 
-
 func TestIndependentListIteratorsUseIsolatedBudgetsForSharedCachedItem(t *testing.T) {
 	producerCalls := 0
 	generator := &listGeneratorData{}
@@ -408,7 +404,6 @@ func TestIndependentListIteratorsUseIsolatedBudgetsForSharedCachedItem(t *testin
 		t.Fatalf("generator calls = %d, want one shared production", producerCalls)
 	}
 }
-
 
 func TestConcurrentListIteratorsShareInFlightProductionWithIsolatedBudgets(t *testing.T) {
 	var producerCalls atomic.Int32
@@ -464,7 +459,6 @@ func TestConcurrentListIteratorsShareInFlightProductionWithIsolatedBudgets(t *te
 		t.Fatalf("producer calls = %d, want one shared in-flight production", producerCalls.Load())
 	}
 }
-
 
 // TestListIteratorCancellationDoesNotPoisonAnotherConsumer verifies that a
 // canceled producer attempt is retryable by a healthy independent cursor.
@@ -532,7 +526,6 @@ func TestListIteratorCancellationDoesNotPoisonAnotherConsumer(t *testing.T) {
 		t.Fatalf("producer calls = %d, want canceled attempt plus one healthy retry", got)
 	}
 }
-
 
 // TestCanceledWaitingIteratorDoesNotCancelSharedProducer verifies that
 // cancellation of a waiter only detaches that consumer; it must not cancel
@@ -646,7 +639,6 @@ func TestCanceledWaitingIteratorDoesNotCancelSharedProducer(t *testing.T) {
 		t.Fatalf("producer calls after cache read = %d, want one", got)
 	}
 }
-
 
 // TestListGeneratorTransientBudgetFailureCanBeRetried verifies that a
 // context-scoped resource failure is not memoized as a permanent generator
@@ -777,7 +769,6 @@ func TestListGeneratorEOFIsMemoizedAndReleasesProducer(t *testing.T) {
 	}
 }
 
-
 // TestCanceledListGeneratorProducerHandsOffToSingleWaitingConsumer verifies
 // that when the current producer is canceled, exactly one healthy waiter
 // takes ownership of the retry and all healthy waiters observe its result.
@@ -889,7 +880,6 @@ func TestCanceledListGeneratorProducerHandsOffToSingleWaitingConsumer(t *testing
 	}
 }
 
-
 // TestConcurrentGeneratorRequestsPreserveSequentialIndexPublication verifies
 // that a consumer requesting a later index cannot cause skipped or reordered
 // production, while an independent reader of an earlier index shares the
@@ -918,7 +908,7 @@ func TestConcurrentGeneratorRequestsPreserveSequentialIndexPublication(t *testin
 	list := Value{kind: KindList, listGenerator: generator}
 	type result struct {
 		value Value
-		err error
+		err   error
 	}
 	laterResult := make(chan result, 1)
 	go func() {
@@ -1025,7 +1015,6 @@ func TestConcurrentReadersShareMemoizedGeneratorFailure(t *testing.T) {
 	}
 }
 
-
 // TestCanceledGeneratorOwnerCannotPublishLateSuccess verifies that a producer
 // callback which ignores cancellation cannot publish its late successful
 // result after its owning evaluation context has been canceled.
@@ -1123,6 +1112,6 @@ func TestCanceledGeneratorOwnerCannotPublishLateSuccess(t *testing.T) {
 
 type resultForGeneratorTest struct {
 	item Value
-	ok bool
-	err error
+	ok   bool
+	err  error
 }
