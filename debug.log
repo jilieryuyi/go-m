@@ -5,59 +5,51 @@ Updated 0 paths from the index
 ===== exit 0 =====
 
 ===== git pull =====
-From https://github.com/jilieryuyi/go-m
-   b8b140d2d..c373a6fb7  main       -> origin/main
-Updating b8b140d2d..c373a6fb7
-Fast-forward
- docs/DEVELOPMENT_PLAN.md                           | 31 ++++++++++++++++++++++
- docs/DEVELOPMENT_STATUS.md                         | 13 +++++++++
- ...ble_expand_table_column_cancel_boundary_test.go |  7 +++--
- ..._expand_table_column_lifecycle_followup_test.go | 14 +++++-----
- ...ble_expand_table_column_optional_fields_test.go |  4 +--
- 5 files changed, 58 insertions(+), 11 deletions(-)
+Already up to date.
 
 ===== exit 0 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
-# github.com/jilieryuyi/go-m/runtime
-# [github.com/jilieryuyi/go-m/runtime]
-vet.exe: runtime\table_expand_table_column_lifecycle_followup_test.go:636:29: undefined: got
-
-===== exit 1 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/table_expand_table_column_cancel_boundary_test.go runtime/table_expand_table_column_lifecycle_followup_test.go runtime/table_expand_table_column_optional_fields_test.go =====
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestExpandTableColumnMemoizesNestedFieldWhenEvaluationCancels|TestExpandTableColumnRetriesNestedIteratorAfterTransientFailure|TestExpandTableColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure|TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails|TestExpandTableColumnResumesNestedRowAfterCancellation|TestExpandTableColumnMissingRequiredNestedFieldClosesBothIterators)$' -count=1 -v -timeout=120s =====
-# github.com/jilieryuyi/go-m/runtime [github.com/jilieryuyi/go-m/runtime.test]
-runtime\table_expand_table_column_lifecycle_followup_test.go:699:5: non-name err != nil || !found || got on left side of :=
-runtime\table_expand_table_column_lifecycle_followup_test.go:699:29: undefined: got
-runtime\table_expand_table_column_lifecycle_followup_test.go:699:56: undefined: got
-runtime\table_expand_table_column_lifecycle_followup_test.go:742:5: non-name err != nil || !found || got on left side of :=
-runtime\table_expand_table_column_lifecycle_followup_test.go:742:29: undefined: got
-runtime\table_expand_table_column_lifecycle_followup_test.go:742:56: undefined: got
-FAIL	github.com/jilieryuyi/go-m/runtime [build failed]
-FAIL
-
-===== exit 1 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestStandardLibraryTableExpandTableColumn|TestTableExpandTableColumn|TestExpandTableColumn)' -count=1 -v -timeout=180s =====
-# github.com/jilieryuyi/go-m/runtime [github.com/jilieryuyi/go-m/runtime.test]
-runtime\table_expand_table_column_lifecycle_followup_test.go:699:5: non-name err != nil || !found || got on left side of :=
-runtime\table_expand_table_column_lifecycle_followup_test.go:699:29: undefined: got
-runtime\table_expand_table_column_lifecycle_followup_test.go:699:56: undefined: got
-runtime\table_expand_table_column_lifecycle_followup_test.go:742:5: non-name err != nil || !found || got on left side of :=
-runtime\table_expand_table_column_lifecycle_followup_test.go:742:29: undefined: got
-runtime\table_expand_table_column_lifecycle_followup_test.go:742:56: undefined: got
-FAIL	github.com/jilieryuyi/go-m/runtime [build failed]
-FAIL
-
-===== exit 1 =====
-
 ===== C:\Program Files\Git\bin\bash.exe -c go vet ./runtime =====
-# github.com/jilieryuyi/go-m/runtime
-# [github.com/jilieryuyi/go-m/runtime]
-vet.exe: runtime\table_expand_table_column_lifecycle_followup_test.go:699:29: undefined: got
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/table_expand_table_column_lifecycle_followup_test.go =====
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestExpandTableColumnMemoizesNestedFieldWhenEvaluationCancels|TestExpandTableColumnRetriesNestedIteratorAfterTransientFailure|TestExpandTableColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure|TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails|TestExpandTableColumnResumesNestedRowAfterCancellation)$' -count=1 -v -timeout=120s =====
+=== RUN   TestExpandTableColumnMemoizesNestedFieldWhenEvaluationCancels
+--- PASS: TestExpandTableColumnMemoizesNestedFieldWhenEvaluationCancels (0.00s)
+=== RUN   TestExpandTableColumnRetriesNestedIteratorAfterTransientFailure
+--- PASS: TestExpandTableColumnRetriesNestedIteratorAfterTransientFailure (0.00s)
+=== RUN   TestExpandTableColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure
+--- PASS: TestExpandTableColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure (0.00s)
+=== RUN   TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails
+--- PASS: TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails (0.00s)
+=== RUN   TestExpandTableColumnResumesNestedRowAfterCancellation
+--- PASS: TestExpandTableColumnResumesNestedRowAfterCancellation (0.00s)
+PASS
+ok  	github.com/jilieryuyi/go-m/runtime	0.072s
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailures)$' -count=1 -v -timeout=120s =====
+=== RUN   TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError
+    table_expand_table_column_eof_cleanup_test.go:109: Close retry after EOF cleanup failure: outer iterator close: nil table
+--- FAIL: TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError (0.00s)
+=== RUN   TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailures
+--- PASS: TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailures (0.00s)
+=== RUN   TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals
+--- PASS: TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals (0.00s)
+=== RUN   TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError
+    table_expand_table_column_nested_eof_cleanup_test.go:60: first Next error=nested iterator close: nested EOF cleanup failure, want both child cleanup causes
+--- FAIL: TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError (0.00s)
+FAIL
+FAIL	github.com/jilieryuyi/go-m/runtime	0.086s
+FAIL
 
 ===== exit 1 =====
