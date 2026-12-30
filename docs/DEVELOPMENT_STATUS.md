@@ -3998,3 +3998,24 @@ Static check (planned, not executed): `go vet ./runtime`.
 **Next focused test (planned, not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
 
 **Planned static check (not executed):** `go vet ./runtime`.
+
+
+## 2026-12-30 — Latest root debug.log: full-suite baseline unchanged; focused Expand failures reproduced
+
+- Latest user-uploaded root log: `debug.log`, 41,826 bytes, blob `702e1d43fb5e1328822801ac3b6608c4afd144f7`; upload commit `0445133fb277d31c70d0d9b3b5d45e6a90558685` changes only this log. Remote `main` before this documentation update was `0445133fb277d31c70d0d9b3b5d45e6a90558685`, parent `2ec3ca2e953f1e3d4b6d3fe3846fc01a75d4d793`. The root contains only this one `debug*.log`.
+- Exact comparison against the preceding root log at `2ec3ca2e953f1e3d4b6d3fe3846fc01a75d4d793`: same 93 distinct top-level failing test names; no top-level failure newly appeared or resolved. Current transcript has 96 failure markers including nested subtests. User-run `go vet ./...` PASS; user-run `go test ./... -timeout=300s` FAIL (Runtime 182.611s). This is a repeated broad Runtime failure baseline, not 93 proven independent defects.
+- Fresh focused five-test Expand EOF run in this log FAILS (runtime 0.070s). Three failing cases: outer EOF cleanup detaches the Expand/Group/Distinct owner chain and invokes leaf Close three times; ExpandList-over-ExpandTable returns clean EOF rather than the nested cleanup error; three-layer Join/Expand also swallows the nested cleanup error. Two direct typed-deferral / terminal-error de-duplication tests pass, as does reverse ExpandTable-over-ExpandList.
+- Source review confirms the ordinary nested child-Next error branch uses `pendingNestedCleanup || typedCleanupOnlyMarker` and can mistake an ordinary Next failure for cleanup-only EOF, retry Close and continue the outer cursor, losing the original error. Separately, outer EOF pending-cleanup handling calls `finishCleanup`, which may clear Next-close provenance recursively and run up to 64 Close attempts in one Next unwind. Keep these as separate repairs and preserve the passing typed-deferral / de-duplication contracts.
+- The log's bare `go vet` invocation fails because the module root contains no Go package; use `go vet ./...`. The uploaded log's `go vet ./...` passed.
+- Assistant validation: `go version` reports `go1.23.2 linux/amd64`; `go env GOMOD` from `/` reports `/dev/null`. Clone attempt `git clone --depth 1 --branch main https://github.com/jilieryuyi/go-m.git /tmp/go-m` failed: `Could not resolve host: github.com`. `go.mod` requires Go 1.26. No assistant-run Go tests, vet, build, gofmt, race, coverage, fuzz, or benchmark; no source/test code changed. Remote GitHub API inspection cannot establish local branch/worktree cleanliness.
+- Overall project estimate remains 43–53% (central 48%, low confidence). Current Expand EOF lifecycle workstream remains unresolved; this diagnostic retest is not a feature-completion milestone.
+
+**Next focused test (planned, not executed; after production fixes):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Next static check (planned, not executed):** `go vet ./...` on the exact post-fix commit.
+
+**Next work:** obtain a Go 1.26+ checkout; fix ordinary nested Next error propagation separately from typed cleanup-only EOF, then fix the outer EOF Close retry boundary while retaining descendant ownership and caller-visible retries. Do not broaden to the 93-failure full suite until the focused Expand group passes.
