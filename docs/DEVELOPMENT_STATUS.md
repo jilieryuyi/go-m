@@ -3860,3 +3860,17 @@ Static check (planned, not executed): `go vet ./runtime`.
 **Next test (planned, not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
 
 **Static check (planned, not executed):** `go vet ./runtime`.
+
+
+## 2026-12-30 — Latest Expand EOF retest
+
+- Latest root `debug.log`: 41,819 bytes, blob `22d4e9ea59646ef69c5887bda4cb07e6b04d119c`; log-only commit `dcda170c17c97eab89f93637c29952fefe013f1a`. Logged tests ran after pull to `0bfb59890322c35d2af954e83d1338fc9e60d908`.
+- User-run `go vet ./...` and `go vet ./runtime` PASS. Full suite FAILS with 93 Runtime failure records (212.947s). Focused Expand EOF selection FAILS with the same three top-level cases (0.064s); the other two focused tests and reverse wrapper order pass. The 96 raw failure markers include three focused failures repeated after the full-suite output. No full-suite failure-count reduction; runtime elapsed time is not benchmark evidence.
+- Source confirms four 64-attempt loops remain in Expand. First failing fixture reports 3 leaf Close calls during Next and complete owner detachment, whereas it expects 2 attempts during Next and a successful third explicit Close. The two wrapper tests still receive clean EOF instead of nested cleanup error; reverse order passes.
+- Provenance helper recognizes Group/Expand/Distinct/Join/validator markers. Group Next marks its own EOF Close; Group Close consumes that marker and clears descendant markers before child Close. The first Expand nested-Next-error branch does not check `hasTableIteratorCloseAttempted(it.nested)` before unconditionally clearing markers and retrying, a concrete path to excess attempts. Other EOF branches need separate boundary analysis.
+- No production/test changes and no assistant-run Go commands; no local checkout. No race/coverage/benchmark evidence.
+- Next: fix only the nested-Next-error handoff first, retain all pending owners, assert exact attempts, then separately handle nested clean EOF and outer EOF.
+
+**Next test (planned, not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
+
+**Static check (planned, not executed):** `go vet ./runtime`.
