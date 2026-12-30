@@ -3097,3 +3097,8 @@ No assistant-local Go commands, formatting, coverage, race, fuzz, or benchmarks 
 git pull
 go test ./runtime -run '^(TestNewTableWithContextBudgetsOwnedCopies|TestNewTableWithContextUsesOwnedNormalizedRecordStorage|TestNewTableWithContextRollsBackLateValidationFailure|TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots)$' -count=1 -v -timeout=60s
 ```
+
+
+## 2026-12-30 — Table constructor retained budget checkpoint
+
+The latest user `debug.log` confirms the reordered two-field fixture now exercises owned normalization and the 439/440-byte peak boundary, but the test's retained-byte expectation omitted the 112-byte owned normalized Record. Actual retained bytes are 392 (256 schema + 24 row slot + 112 Record); the temporary 48-byte staging allocation is released. Updated the test-only expectation to 392. The focused neighboring tests passed in the user log except for this assertion; rerun is pending. User `go vet ./...` passed; full `go test ./...` failed in Runtime (179.061s; 116 top-level and 42 nested failure records across multiple clusters). No assistant-local tests or coverage/benchmark measurements were run; no local worktree is available. Next planned command is the four-test focused constructor group recorded in `docs/DEVELOPMENT_PLAN.md`.
