@@ -140,6 +140,18 @@ func (c *Closure) InvokeWithThunks(arguments []*Thunk, context *EvaluationContex
 // invokeWithContextForCompletionBoundary allows a lifecycle owner to retain
 // a successful callback result before observing consumer cancellation.
 func (c *Closure) invokeWithContextForCompletionBoundary(arguments []Value, context *EvaluationContext) (Value, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	// Match the native completion-boundary path: once a closure body starts,
+	// cancellation that arrives during the callback must not interrupt return
+	// type validation. The caller publishes the completed value first, then
+	// reports the cancellation to its consumer. A pre-canceled context is not
+	// exempted because deferPostCancellationForCallback refuses to open a new
+	// deferral after cancellation has already happened.
+	finishCompletion := context.deferPostCancellationForCallback()
+	defer finishCompletion()
+
 	thunks := make([]*Thunk, len(arguments))
 	for i, argument := range arguments {
 		value := argument
