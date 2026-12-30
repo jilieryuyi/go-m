@@ -2907,3 +2907,26 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
   go vet ./runtime
   ```
 
+
+
+## 2026-12-30 — Repeated Expand EOF retest (no source delta)
+
+- Latest remote `main` before this checkpoint: user log-upload commit `041ae4f4f78699235a93a8ab883937ff4e371fcc`, parent `9cbf153a504b322a8e21d17a90b505a85e304ad2`. The commit diff changes only root `debug.log`; no production or test source changed.
+- Re-read the complete sole root `debug*.log`: `debug.log`, 2,634 bytes, blob `22ab6335b0ac22605e1225f07b0cc82d2c095ae0`. User's `git pull` fast-forwarded from `9d633db05` to `9cbf153a5`, bringing only `docs/DEVELOPMENT_PLAN.md`. The logged `git checkout .` says `Updated 0 paths from the index`; no final `git status` is present, so worktree cleanliness is unknown.
+- User-run `go vet ./runtime`: PASS, exit 0.
+- User-run focused five-test command (same exact command recorded in the previous checkpoint): FAIL, exit 1, package runtime 0.071s. Three top-level failures remain unchanged: owner chain detached with leaf Close called 3 times; ExpandList-over-ExpandTable first Next returns `(false, nil)` instead of nested cleanup error; three-layer Join/Expand first Next returns `(false, nil)` instead of nested cleanup error. Both direct EOF cleanup tests and the reverse ExpandTable-over-ExpandList subtest pass. No full-suite, race, coverage, or benchmark result appears in this log.
+- Rechecked current remote source blob IDs: `table_expand_table_column.go` `81fdbed68049c21d1b51efa11c0502c146a23bea`; `table_expand_list_column.go` `bc658f0e3de349ed42540edff1ac882896968482`; `table_iterator.go` `a3203959415ac66f00c0c022904052faddaf48f1`; both EOF test files are unchanged at `5b59567cdabecc6add27d3e803d0a4901682f510` and `096338fdb23f4811320aa1d68c71408ddb5ff904`. Thus the test run exercised the same source/test baseline as the previous round; this is a repeated reproduction, not a regression from a new code change.
+- Assistant environment recheck: Go 1.23.2 is installed, but no repository checkout exists in `/workspace`, `/workspaces`, `/mnt/data`, `/tmp`, `/root`, or `/repo`. `git ls-remote` fails because DNS cannot resolve `github.com`. GitHub connector supports remote file/commit inspection but cannot execute Go commands. No assistant-run tests, vet, build, formatting, race, coverage, or benchmark.
+- No source/test modification this round. Updated this plan only. Do not push speculative production changes without compile/test capability.
+- Next work remains blocked on an accessible checkout: make the narrow nested-Next-error handoff preserve Next-close provenance and pending child ownership; separately trace clean nested EOF and outer EOF paths; retain the currently passing typed-deferral and no-duplicate-terminal-error guarantees.
+- **Next focused test command (planned, not executed by assistant):**
+
+  ```bash
+  go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+  ```
+
+- **Next static check (planned, not executed by assistant):**
+
+  ```bash
+  go vet ./runtime
+  ```
