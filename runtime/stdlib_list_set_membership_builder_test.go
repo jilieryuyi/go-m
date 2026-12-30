@@ -177,7 +177,7 @@ func TestListSetMembershipBuilderResumesStructuralDuplicateComparison(t *testing
 	source := ListValue(
 		ListValue(NumberFromInt64(7)),
 		Value{kind: KindList, listGenerator: nested},
-		ListValue(NumberFromInt64(9)), 
+		ListValue(NumberFromInt64(9)),
 	)
 	builder, err := newListSetMembershipBuilder(source, NewEvaluationContext())
 	if err != nil {
