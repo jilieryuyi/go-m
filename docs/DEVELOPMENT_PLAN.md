@@ -2640,3 +2640,23 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```bash
 go vet ./runtime
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (new debug.log, unchanged failures)
+
+- Latest root `debug.log` is 2,674 bytes, blob SHA `265d7979e8c1c0f851a4080a7990c4122c01f780`. Upload commit `86f7a56704e0d6da99467746ab79144850b34c6e` (`debug test`) changes only `debug.log`. The log pulled `f1a3805612452ef7c568146e6858a6f1bb71e1a4` (documentation-only changes); the Go source baseline is unchanged. `git checkout .` reports zero paths updated, but the log again omits a final `git status`; worktree cleanliness cannot be concluded.
+- Latest log: user-run `go vet ./runtime` PASS; five-test focused Expand EOF command FAILS in 0.069s. Same three failures remain: `TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError` (leaf Close count 3, owner chain detached), `TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-list-over-expand-table` (first Next returns clean EOF and swallows nested cleanup error), and `TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable` (same swallowed error through three-layer Join/Expand). Two other focused tests and reverse wrapper order pass. No full-suite result in this log. 0.069s is not benchmark evidence.
+- Checked execution environment again: no `/workspace`, `/workspaces`, or repository checkout under the available shallow filesystem search; `/mnt/data` is empty. No production/test source changes and no assistant-run Go commands. The hosted-runner workflow files are present, but this environment exposes no workflow-dispatch action; remote CI would not replace the required local validation. Do not make speculative remote source edits.
+- Implementation remains blocked on an accessible local checkout. Next code task remains to correct the Next-close provenance/ownership handoff and separately trace the two wrapper error-propagation paths.
+
+**Next focused test (planned, not executed):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Planned static check (not executed):**
+
+```bash
+go vet ./runtime
+```
