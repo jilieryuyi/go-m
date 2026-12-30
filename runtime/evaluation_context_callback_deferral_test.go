@@ -432,15 +432,18 @@ func TestPostCancellationDeferralAllowsResourceAdmissionForCompletion(t *testing
 	// Typed callback return validation may need scratch bytes, rows, and work
 	// after the callback cancels the host context. Those charges must still use
 	// the original shared budgets, rather than failing as cancellation errors.
-	for name, reserve := range map[string]func() error{
-		"combined resources": func() error { return evaluation.consumeResources(1, 16) },
-		"work and bytes":     func() error { return evaluation.consumeWorkAndBytes(1, 16) },
-		"bytes":              func() error { return evaluation.consumeBytes(16) },
-		"rows":               func() error { return evaluation.consumeRows(1) },
+	for _, reservation := range []struct {
+		name string
+		run  func() error
+	}{
+		{name: "combined resources", run: func() error { return evaluation.consumeResources(1, 16) }},
+		{name: "work and bytes", run: func() error { return evaluation.consumeWorkAndBytes(1, 16) }},
+		{name: "bytes", run: func() error { return evaluation.consumeBytes(16) }},
+		{name: "rows", run: func() error { return evaluation.consumeRows(1) }},
 	} {
-		if err := reserve(); err != nil {
+		if err := reservation.run(); err != nil {
 			restore()
-			t.Fatalf("%s admission during completion = %v, want success", name, err)
+			t.Fatalf("%s admission during completion = %v, want success", reservation.name, err)
 		}
 	}
 	if got := evaluation.RowsConsumed(); got != 2 {
