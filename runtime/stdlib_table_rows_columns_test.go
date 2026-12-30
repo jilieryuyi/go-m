@@ -644,11 +644,13 @@ func TestTableConstructorsDoNotDoubleChargeNestedValues(t *testing.T) {
 			if !ok || len(items) != 2 || items[0].Kind() != KindRecord || items[1].Kind() != KindList {
 				t.Fatalf("nested value was not preserved: %v", projected)
 			}
-			// One retained table row slot plus one two-field record. The
-			// pre-existing nested list/record/text graph is not cloned.
-			const wantBytes int64 = 24 + 64 + 2*24
+			// Retain one table row slot and one two-field record. The
+			// pre-existing nested list/record/text graph is not cloned. The
+			// constructor also retains both its schema lookup and detached
+			// two-column schema snapshot (64 bytes per column each).
+			const wantBytes int64 = 24 + 64 + 2*24 + 2*2*64
 			if got := ctx.BytesConsumed(); got != wantBytes {
-				t.Fatalf("retained bytes = %d, want new table containers only (%d)", got, wantBytes)
+				t.Fatalf("retained bytes = %d, want table containers plus owned schema (%d)", got, wantBytes)
 			}
 		})
 	}
