@@ -6,13 +6,13 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   14c057bec..e5279afce  main       -> origin/main
-Updating 14c057bec..e5279afce
+   157baad87..6776d5115  main       -> origin/main
+Updating 157baad87..6776d5115
 Fast-forward
- docs/DEVELOPMENT_PLAN.md                           | 26 +++++++++++++++++++
- docs/DEVELOPMENT_STATUS.md                         | 26 +++++++++++++++++++
- runtime/stdlib_list_set_membership_builder_test.go | 29 ++++++++++++++++++----
- 3 files changed, 76 insertions(+), 5 deletions(-)
+ docs/DEVELOPMENT_PLAN.md                    | 25 +++++++++++++++++++++++++
+ docs/DEVELOPMENT_STATUS.md                  | 25 +++++++++++++++++++++++++
+ runtime/stdlib_list_distinct_source_test.go |  5 +++++
+ 3 files changed, 55 insertions(+)
 
 ===== exit 0 =====
 
@@ -20,34 +20,28 @@ Fast-forward
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/stdlib_list_set_membership_builder_test.go =====
+===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/stdlib_list_distinct_source_test.go =====
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestListSetFilterListsValueRetriesMembershipPreparation$' -count=1 -v -timeout=60s =====
-=== RUN   TestListSetFilterListsValueRetriesMembershipPreparation
---- PASS: TestListSetFilterListsValueRetriesMembershipPreparation (0.00s)
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestListDistinctSourceExpressionPreservesDemand$' -count=1 -v -timeout=60s =====
+=== RUN   TestListDistinctSourceExpressionPreservesDemand
+--- PASS: TestListDistinctSourceExpressionPreservesDemand (0.01s)
 PASS
-ok  	github.com/jilieryuyi/go-m/runtime	4.057s
+ok  	github.com/jilieryuyi/go-m/runtime	4.182s
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetOuterInputGrowthBudgetFailureRetainsConsumedItem|TestListSetFilterListsStopsAfterCompletion|TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs|TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness|TestListSetKnownLiteralShapeValidationDoesNotForceInnerItems)$' -count=1 -v -timeout=180s =====
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestListDistinctSourceExpressionPreservesDemand|TestListDistinct|TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness)$' -count=1 -v -timeout=120s =====
+=== RUN   TestListDistinctSourceExpressionPreservesDemand
+--- PASS: TestListDistinctSourceExpressionPreservesDemand (0.01s)
 === RUN   TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness
 === RUN   TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness/intersect
 === RUN   TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness/difference
 --- PASS: TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness (0.01s)
-    --- PASS: TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness/intersect (0.01s)
+    --- PASS: TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness/intersect (0.00s)
     --- PASS: TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness/difference (0.00s)
-=== RUN   TestListSetKnownLiteralShapeValidationDoesNotForceInnerItems
---- PASS: TestListSetKnownLiteralShapeValidationDoesNotForceInnerItems (0.00s)
-=== RUN   TestListSetOuterInputGrowthBudgetFailureRetainsConsumedItem
---- PASS: TestListSetOuterInputGrowthBudgetFailureRetainsConsumedItem (0.00s)
-=== RUN   TestListSetFilterListsStopsAfterCompletion
---- PASS: TestListSetFilterListsStopsAfterCompletion (0.00s)
-=== RUN   TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs
---- PASS: TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs (0.00s)
 PASS
-ok  	github.com/jilieryuyi/go-m/runtime	0.092s
+ok  	github.com/jilieryuyi/go-m/runtime	0.086s
 
 ===== exit 0 =====
