@@ -246,13 +246,11 @@ func transferTableIteratorRetainedReservations(iterator TableRowIterator, contex
 			// that built it while detachable operator reservations move. A
 			// normalized pending row likewise keeps its reusable cache at origin.
 			// LocalGroup's public root remains a separate long-lived cache owner.
-			// A normalized pending row already owns the schema lookup
-			// result it needs for publication. Keep the reusable schema cache
-			// charged to the context that built it; only the pending row's
-			// retained allocation follows the cross-context publication retry.
-			// Ordinary cursor handoffs (with no normalized pending row) still
-			// move the schema token, and a rejected atomic handoff keeps the
-			// existing retry behavior.
+			// A normalized pending row already owns the schema lookup result it
+			// needs for publication, so only its retained allocation follows a
+			// cross-context publication retry. A validator that has published
+			// any row likewise keeps its reusable cache at the original owner;
+			// only a pre-publication cursor handoff moves the schema token.
 			if !isLocalGroupRoot && it.index == 0 && !it.schemaReservationTransferRejected &&
 				!(it.hasPendingRow && it.pendingRowNormalized) {
 				add(it.indexReservation)
