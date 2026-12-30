@@ -21361,3 +21361,26 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 go vet ./...
 go build ./...
 ```
+
+
+## Test checkpoint — 2026-12-31 (focused reservation handoff rerun)
+
+- Latest observed main at log upload: `66ee34bc198ccc4150a539a2be2be17c1fc3a030`. Root `debug.log` blob SHA `4b53a167bb4b45ee0f7b6dbd8f56f364cc9afa5a`, 73,206 characters / 417 lines. The upload commit message is `debug test`; it changes only `debug.log`. `git checkout .` reports 0 paths updated, but the log contains no final `git status`, so working-tree cleanliness is unknown.
+- User log reports `go vet ./...` exit 0 and `go build ./...` exit 0.
+- A root-level `go test -timeout=60s` still fails setup with `no Go files in D:\\github\\go-m`; it is not a Runtime source test. A subsequent command `go test ./runtime -run ... -timeout=60s` used the bare regex `...`, which matches arbitrary three-character substrings rather than selecting the intended test list. It ran broad Runtime tests and timed out at 60.095s with many failures; treat this as an unintended broad-suite run, not a reliable focused result.
+- The correctly anchored 12-test command was then executed with `-count=1 -v -timeout=120s`; Runtime exited 1 in 0.072s and all 12 selected tests failed:
+  - Distinct normalization accounting: `TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries`, `TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff` — old context retained 0 bytes, expected 128 normalization bytes.
+  - Validator row/schema accounting: `TestLazyTableTypeValidationUsesCallerResourceBudget` (128 vs 216), `TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry`, `TestValidatingIteratorNormalizesBeforeChargingPublishedRow`, `TestValidatingIteratorRetriesRejectedPendingRowTransfer`, `TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts`, `TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry`, `TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow`, `TestValidatingIteratorTransfersSchemaReservationAcrossContexts` — pending/published row and schema ownership/charge expectations fail.
+  - Join ownership: `TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation` leaves 192 bytes in the first context after the second-context retry; `TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs` leaves 128 bytes in the first context after the second handoff.
+- Runtime production source `runtime/table_iterator.go` remains blob `ca2b4603870e47309793e45d87da7aa7c5f5d543`; no production patch is present. The transfer walker currently collects `pendingRowReservation`, `publishedRowReservation`, and `returnedRowReservation` unconditionally for every `validatingTableIterator`, while schema transfer is separately gated. The batch transfer implementation itself deduplicates tokens, locks in stable pointer order, aggregates source balances, and commits all-or-nothing; do not weaken this atomicity.
+- New ownership evidence: `nextOwned` is a generic internal path used by several semantically different operators (including filter/project/distinct pipelines and Join's retained left-row path). A child validator's `publishedRowReservation` therefore does not by itself prove that its bytes should move with the current parent handoff. Distinct explicitly expects completed row-normalization work to remain charged to its origin context, whereas Join's live parent-held left-row checkpoint must move. The current walker has no explicit semantic-owner/lifetime signal and cannot distinguish these cases. This is the leading root-cause hypothesis supported by the failures, not yet a verified complete fix.
+- Next implementation step: trace every `invokeTableIteratorNextOwned` caller and define explicit ownership provenance for the parent-held row (e.g. an explicit transfer policy/lease propagated through wrappers), then have the walker move only rows still owned by a parent whose checkpoint is being handed off. Add focused Distinct-origin-retention and Join-live-row-transfer regression tests before changing the walker. Preserve the existing all-or-nothing reservation batch transfer and all cleanup/retry behavior.
+- No assistant-local Go execution, production patch, race, coverage, fuzz, or benchmark was performed. No test in this log passes among the 12 correctly selected cases. Do not infer a clean worktree from the log.
+
+**Next focused verification (not executed in this round):**
+
+```powershell
+cd D:\\github\\go-m
+git pull
+go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
+```
