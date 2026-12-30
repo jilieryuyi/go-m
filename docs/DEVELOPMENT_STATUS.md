@@ -3909,3 +3909,14 @@ Static check (planned, not executed): `go vet ./runtime`.
 **Next test (planned, not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
 
 **Static check (planned, not executed):** `go vet ./runtime`.
+
+
+## 2026-12-30 — New debug.log retest
+
+- Root `debug.log`: 2,674 bytes, blob `265d7979e8c1c0f851a4080a7990c4122c01f780`; upload commit `86f7a56704e0d6da99467746ab79144850b34c6e` changes only the log. Tests ran after pull to `f1a3805612452ef7c568146e6858a6f1bb71e1a4` (docs only); source unchanged. No final `git status` in log.
+- User-run `go vet ./runtime` PASS. Five-test focused command FAILS (0.069s), same three failures: extra Close/lost ownership, swallowed nested cleanup error in expand-list-over-expand-table, swallowed error in three-layer Join/Expand. Other two tests and reverse wrapper order pass. No full suite in this log; elapsed time is not benchmark evidence.
+- No local checkout in available runtime; no source/test edits or assistant-run Go commands. Hosted runner workflow exists but no workflow-dispatch tool is available here; remote CI cannot substitute for local validation.
+
+**Next test (planned, not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
+
+**Static check (planned, not executed):** `go vet ./runtime`.
