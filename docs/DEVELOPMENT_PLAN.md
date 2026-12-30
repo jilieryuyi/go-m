@@ -1284,3 +1284,29 @@ go test ./runtime -run '^(TestTableConstructorsSucceedAtExactPreallocatedRowCapa
 ```
 
 **Static check:** `go vet ./...` passed in the latest user log; no immediate rerun is required for this test-only fixture change.
+
+
+
+## 2026-12-30 — Latest debug.log reviewed; nested Transform retry row budget isolated
+
+- Rechecked remote `main`, root contents, recent commits, and all root `debug*.log` files. There is one: `debug.log`, 49,663 bytes / 446 lines, blob `6511823905e1f404dbcce24d3830a9eefea50537`. Latest log upload commit is `6197f949301fe1e5f2ef9a59e6f87b68a305414d`; the log pulls through previous docs/source head `5e4b0414`.
+- User-run `go vet ./...`: PASS (exit 0). Bare `go vet`: FAIL (exit 1, `no Go files in D:\\github\\go-m`); use the module-wide `./...` form.
+- User-run `go test ./... -timeout=300s`: FAIL (exit 1), Runtime package 171.894s, 119 top-level failing test records. Failures span List iteration/retry and byte/row budget, Record workspace reservations, Table constructors/conversions/schema/lineage/cleanup, Distinct and fused pipelines, Expand/Group/Join lifecycle and ownership. These are failing test records, not 119 independent root causes.
+- The focused TransformMany group reports 3 PASS and 1 FAIL. The passing tests are `TestTransformManyResumesInnerItemAfterResultBudgetFailure`, `TestTransformManyResumesOuterItemAfterCollectionBudgetFailure`, and `TestNestedTransformManyResumesAcrossBothAdapters`. The remaining `TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure` fails on its first item with row budget limit 1, already consumed 1, requested 1. Inspection of `list_transform_pipeline.go` shows each outer `List.Transform` output consumes one row before its callback; the test's `Retry` callback also consumes one row. Therefore the original one-row fixture cannot admit even its first output. Changed only this test's limited context row budget from 1 to 3 (byte budget remains 8,192): the first item can pay for both stages, and the second item can reach the Retry callback's row-budget failure. The healthy retry context and all result/order assertions remain unchanged. Added an explanatory comment. This is test-fixture correction, not a production change; rerun is pending.
+- The focused Table comparison group remains unchanged: 528 observed versus 532 expected for both FromRows and FromColumns; 392 versus 136 in the nested-value test for both constructors; `TestNewTableWithContextBudgetsOwnedCopies` unexpectedly succeeds at its 263-byte rejection limit; `TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots` passes. Source inspection confirms constructors reserve a schema lookup and detached schema snapshot in addition to row/record containers. The 256-byte difference (392 - 136) is consistent with two per-column 64-byte schema reservation passes for two columns, so the nested-value expectation does not account for schema ownership. The 4-byte 528/532 discrepancy and the 263-byte peak-budget behavior remain unexplained; no expected values or production reservation arithmetic were changed.
+- Source commits for the current fixture adjustment: `6f1328cff301deda07420d81838602415c53899d` and explanatory follow-up `94a75795e36a285f4ef25c02b3476d3747bf2b84`. The only source file changed is `runtime/stdlib_higher_order_test.go`; no production code changed.
+- No assistant-executed Go tests, vet, build, gofmt, race, coverage, fuzz, or benchmarks. No local checkout/worktree state verified; available container Go 1.23.2 is below module Go 1.26. User-log `go vet ./...` passed. No new coverage/performance evidence. Join exact-histogram oracle saturation remains open. Project progress remains 43–53% (central 48%, low confidence).
+- Next: rerun the four TransformMany tests with the updated three-row fixture. If all pass, proceed with Table budget ownership analysis, keeping the 528/532 discrepancy separate from the schema reservation total.
+
+**Next focused test (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^(TestTransformManyResumesInnerItemAfterResultBudgetFailure|TestTransformManyResumesOuterItemAfterCollectionBudgetFailure|TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure|TestNestedTransformManyResumesAcrossBothAdapters)$' -count=1 -v -timeout=90s
+```
+
+**Table comparison group (planned, not executed after the TransformMany rerun):**
+```bash
+go test ./runtime -run '^(TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget|TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging|TestTableConstructorsDoNotDoubleChargeNestedValues|TestNewTableWithContextBudgetsOwnedCopies|TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots)$' -count=1 -v -timeout=90s
+```
+
+**Static check:** `go vet ./...` passed in the latest user log; no immediate rerun is needed for this test-fixture-only change.
