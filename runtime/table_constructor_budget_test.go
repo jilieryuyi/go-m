@@ -6,30 +6,36 @@ import (
 )
 
 func TestNewTableWithContextBudgetsOwnedCopies(t *testing.T) {
-	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
-	columns := []TableColumn{{Name: "id"}}
+	// Reverse the input field order so normalization must allocate an owned
+	// schema-ordered Record and its temporary Value staging slice.
+	row := mustRecord(t,
+		RecordField{Name: "second", Value: TextValue("b")},
+		RecordField{Name: "first", Value: NumberFromInt64(1)},
+	)
+	columns := []TableColumn{{Name: "first"}, {Name: "second"}}
 	rows := []Value{row}
 
-	limited := NewEvaluationContextWithLimits(nil, 10, 263)
+	limited := NewEvaluationContextWithLimits(nil, 10, 439)
 	if _, err := newTableWithContext(columns, rows, limited); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("newTableWithContext error = %v, want byte limit", err)
 	}
-	// Two schema reservations, the outer row slot, normalized Record, and
-	// peak Value staging fit; staging is reclaimed after row materialization.
+	// Two schema reservations (256 bytes), the outer row slot (24 bytes),
+	// normalized Record (112 bytes), and peak Value staging (48 bytes) require
+	// 440 bytes. Staging is reclaimed after row materialization.
 	if got := limited.BytesConsumed(); got != 0 {
 		t.Fatalf("rejected constructor retained %d bytes, want complete rollback", got)
 	}
 
-	allowed := NewEvaluationContextWithLimits(nil, 10, 264)
+	allowed := NewEvaluationContextWithLimits(nil, 10, 440)
 	table, err := newTableWithContext(columns, rows, allowed)
 	if err != nil {
 		t.Fatalf("newTableWithContext exact budget: %v", err)
 	}
-	if len(table.columns) != 1 || len(table.rows) != 1 {
+	if len(table.columns) != 2 || len(table.rows) != 1 {
 		t.Fatalf("constructed table dimensions = %d columns, %d rows", len(table.columns), len(table.rows))
 	}
-	if got := allowed.BytesConsumed(); got != 240 {
-		t.Fatalf("successful constructor retained %d bytes, want 240 after staging release", got)
+	if got := allowed.BytesConsumed(); got != 264 {
+		t.Fatalf("successful constructor retained %d bytes, want 264 after staging release", got)
 	}
 }
 
