@@ -20764,3 +20764,5 @@ go vet ./...
 - Final source review caught that the original clean-retry early return in Group's cleanup-only branch still bypassed the new diagnostic-preservation code. Removed that early return so a successful retry settles ownership but does not erase the cleanup error observed by the current Next call. Also removed the now-unused pending-state binding to keep the Go code compile-clean.
 - Follow-up GitHub API commits: `2b34a107bcb8969f840e2f025c6f998f8431c868` (remove the premature clean-EOF return) and `390eb88ff758d877eaf5c20d252d13e8e19bcb11` (remove unused binding). These are remote commits, not locally compiled or tested.
 - The full focused eight-test command below is still the acceptance gate; no pass is claimed until it is run against this final source state.
+
+- Final comment-only clarification in Group's EOF marker branch was committed as `b311dbc074e0f7af1fa565113966937bcea397b3`; it aligns the comment with the new behavior (preserve the cleanup-only result even after ownership settles). No runtime behavior changed in this last commit.
