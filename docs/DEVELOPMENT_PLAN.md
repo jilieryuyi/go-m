@@ -1622,3 +1622,18 @@ gofmt -w runtime/stdlib_list_set_membership_builder_test.go
 go test ./runtime -run '^TestListSetMembershipBuilderResumesAfterByteBudgetFailure$' -count=1 -v -timeout=60s
 ```
 - If that passes, run the remaining List set focused group to isolate the next independent failure. Overall project estimate remains 43–53% (central 48%, low confidence); no progress percentage increase is warranted.
+
+
+## Continuation checkpoint — 2026-12-30 (membership builder lazy-composite retry checkpoint)
+
+- Read the current root `debug.log` (57,286 bytes; blob `b0c20c02434507df5bdd7cec6e040feb11dd4fbb`). The user's `go test ./runtime -run '^(TestStandardLibraryListSet|TestListSet|TestListUnion)' -count=1 -v -timeout=120s` run still fails in four List set cases: `TestListSetFilterListsValueRetriesMembershipPreparation` `(list item 0 byte budget: 384 + 664 > 1024)`, `TestListSetMembershipBuilderResumesStructuralDuplicateComparison`, `TestListSetFilterDistinctIndexCancellationHasItemContext`, and the Intersect branch of `TestListSetFiltersResumeAfterTransientSeenComparisonFailure`. The prior isolated scalar byte-budget retry test passes. `go vet ./...` passes. Full `go test ./... -timeout=300s` still fails broadly (Runtime 176.055s); unrelated failures remain across List/Record/Table/Distinct/Expand/Group/Join and are not claimed fixed.
+- Isolated the structural-comparison test failure. The test used a lazy generator as the second composite. `listValueSet` intentionally keeps eager and lazy composites in separate slices. When nested equality returns a transient row-limit error, comparison cursor advancement is atomic: it remains at 0 and the second value remains pending; it must not be counted as indexed. The stale assertion expected two eager composites and cursor 1, which contradicted both the interrupted comparison and the eager/lazy index split.
+- Updated `TestListSetMembershipBuilderResumesStructuralDuplicateComparison` to assert the actual retry checkpoint (one eager composite, no lazy composite yet, cursor 0, second item retained), then assert retry indexes the lazy value and suppresses the third structurally equal eager duplicate (one eager and one lazy index entry; itemIndex 3). No production code, resource accounting, or failure thresholds changed.
+- Test-only commit: `03e4ad417607c1e40de2e6e5946bc94c4392a2b9`. No assistant-local Go commands were run; no gofmt/test/build/vet/race/coverage/fuzz/benchmark result is claimed for this edit. Local worktree state remains unknown.
+- Next planned focused command (not executed):
+  ```bash
+git pull
+gofmt -w runtime/stdlib_list_set_membership_builder_test.go
+go test ./runtime -run '^TestListSetMembershipBuilderResumesStructuralDuplicateComparison$' -count=1 -v -timeout=60s
+```
+- If it passes, run `go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFiltersResumeAfterTransientSeenComparisonFailure|TestListSetFilterDistinctIndexCancellationHasItemContext)$' -count=1 -v -timeout=120s` to isolate the other remaining List set issues. Keep the 1024-byte retry failure and cancellation/row-budget cases open; do not increase limits or weaken assertions without proving the intended accounting boundary. Overall estimate remains 43–53% (central 48%, low confidence).
