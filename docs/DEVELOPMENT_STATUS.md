@@ -2921,3 +2921,16 @@ No production or test code changed this round; assistant performed remote source
 git pull
 go test ./runtime -run '^TestJoinOrderFrontierRegretAcrossStatisticsConfidence$/^star$' -count=1 -v -timeout=120s
 ```
+
+
+## 2026-12-30 — Frontier oracle isolation still pending
+
+Remote `main` remains at `1693ff4a485e4eddba26572cfe64ba9d275823d5` before this documentation update. The only root `debug*.log` is the unchanged `debug.log` (56,691 bytes; blob `cd429ce3f03a5aad0ef33c1f6d80ce13e7167590`). No new test log was uploaded, so the planned isolated star subtest has not been verified as run. The existing user log still records the full-suite timeout at 300.581s in the statistics-confidence star exhaustive oracle, with CPU-bound frontier dominance comparisons. The focused randomized frontier reference test (0.37s), four-seed capacity/regret test (7.29s), and `go vet ./...` pass in the user's log; the full suite fails. The adaptive-decision repository isolation and 528-vs-532-byte Table budget probe remain unresolved.
+
+No production or test source changed. Assistant performed remote inspection and documentation updates only; no local worktree or Go validation is available. No coverage, race, fuzz, or benchmark result. Overall progress remains 43–53% (central 48%, low confidence).
+
+**Next test (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^TestJoinOrderFrontierRegretAcrossStatisticsConfidence$/^star$' -count=1 -v -timeout=120s
+```
