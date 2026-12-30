@@ -3819,3 +3819,17 @@ Static check (planned, not executed): `go vet ./runtime`.
 **Next planned test (not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
 
 **Planned static check (not executed):** `go vet ./runtime`.
+
+
+## 2026-12-30 — debug.log re-audit
+
+- Current root `debug.log`: 41,863 bytes; blob `74000581d83c6a8bab19abca71414f4ba58415d8`. It records a pull from upload commit `bb697ba3ad2f5f06fab287ab635689b5ba3426ea` to `9bbedb4bdf0695855c68f8383e145a0a84bcbc07`, then tests; this is the tested HEAD recorded in the log.
+- Full-suite accounting is **93** failing `--- FAIL:` entries, not 96. The focused Expand run adds 3 top-level FAIL entries; 96 is the combined count across both test commands. Full suite Runtime duration: 193.806s.
+- User log: `go vet ./...` PASS; `go test ./... -timeout=300s` FAIL; five-test Expand selection FAIL (0.071s); `go vet ./runtime` PASS. In the focused selection, the outer EOF ownership test, expand-list-over-expand-table path, and three-layer Nested Join/Expand test fail; typed-deferral drain and no-duplicate-terminal-error tests pass; reverse wrapper order passes.
+- Source still has 64-attempt retry loops in both ExpandTable nested-child `Next` handling and `finishCleanup`. Trace explicit Next-close provenance before editing: a cleanup-only marker alone does not prove that a descendant has already spent the current Next cleanup attempt. Preserve one-attempt-per-public-boundary, retryable ownership and diagnostic identity.
+- No local checkout exists in this environment (`/workspace` absent); no assistant-run Go command, formatting, test, vet, race, coverage, or benchmark. No production changes this batch. User log results are not assistant-run results.
+- Next: obtain/use a local checkout on main, inspect clean/dirty state, trace cleanup-attempt provenance, then implement and test the narrow Expand handoff. Do not speculate on the other 93 full-suite failures.
+
+**Next planned test (not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
+
+**Planned static check (not executed):** `go vet ./runtime`.
