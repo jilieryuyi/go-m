@@ -1,0 +1,4 @@
+# Windows 可执行文件
+*.exe
+*.exe~
+*.exe.stackdump
