@@ -3420,3 +3420,35 @@ go vet ./...
 ```bash
 go test ./runtime -count=1 -timeout=300s
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (typed EOF handoff owner boundaries)
+
+- Latest tester upload is commit `228a3743aa57100591e7127a816e08285461f319` (`debug test`), containing root `debug.log` blob `a7c4a53b2396320c0de2847f39501f467999f392` (82,176 bytes; 668 lines). The root directory listing shows `debug.log` as the only root-level debug log; no additional `debug*.log` files were present.
+- Tester reports: `git pull` exit 0; `go vet ./...` exit 0; `go test ./... -timeout=300s` exit 1 (Runtime 192.535s, 189 `--- FAIL:` records including nested test records); `go build ./...` exit 0. A command labelled `gofmt /` returned exit 0, but it is not a valid explicit changed-file formatting command and is not treated as proof that the changed file was formatted. The focused Expand command exit 1: 5 top-level tests failed, 3 passed. Specifically, the Group EOF fixture failed before reaching the intended chain because its `groupLazyIterator` was not initialized; two cleanup-probe panic subtests failed; the repeated ExpandList/Group/Distinct leaf retry test failed; the typed Group/Distinct EOF ownership test over-closed the leaf (3 calls, detached); and the direct validating-child deferred EOF test did not drain enough attempts. Wrapper-over-wrapper and NestedJoin wrapper retry tests passed; nested EOF duplicate-terminal diagnostic protection passed.
+- The log's first full-suite and subsequent Runtime-only suite show a wide set of failures across independent List cancellation/memoization, Record/Table budget reservations, NestedJoin, Embedded Document/type validation, Expand cleanup/working sets, Group refunds/checkpoints, Distinct/fused pipeline budgets and diagnostics, validating iterator reservation transfer, and TransformColumns. Do not infer one common root cause. Runtime-only rerun duration was 184.142s. The log's final worktree status is absent; local cleanliness remains unknown.
+- Root cause in the two directly actionable ExpandTable EOF tests: a blanket one-retry limit was too narrow for a direct transparent `validatingTableIterator`, which may need several explicit Close boundaries to drain deferred EOF cleanup. Conversely, blindly retrying a semantic `groupLazyIterator` after its `Next` has already performed EOF Close consumes another owner's retry boundary and detaches a leaf that must remain caller-retryable. Updated the typed marker branch to drain up to 64 retries only for a direct validating child, preserve the group-owned chain without issuing another Close, and retain one parent-owned attempt for other wrappers. Ordinary non-marker Next errors remain separate and are not reclassified.
+- Corrected the focused Group EOF regression fixture to set `initialized: true`; without that state, `Group.Next` attempted initialization with no source table and failed with `outer iterator close: nil table` before exercising the intended Group -> Distinct -> leaf EOF cleanup path. This makes the test exercise its stated lifecycle instead of bypassing it.
+- Remote source commit: `af4ae1f1d728c4582bc13c75d365782dfeb66a64` (`fix(runtime): respect nested EOF cleanup owner boundaries`); source blob `740e87b229658c51bad7c52e0329669076bb216e`. Test fixture commit: `7d23d510903e9e94de77b7d7fda08ff3539c1475` (`test(runtime): initialize group EOF cleanup fixture`). Both are GitHub API commits, not local commits. The assistant has no local checkout and has not run Go build/test/vet/gofmt/race/coverage/fuzz/benchmark. The tester's build/vet/focused/full-suite outputs predate these latest two commits and do not validate them.
+- Still open in the focused set: cleanup-probe panic recovery semantics and repeated ExpandList -> Group -> Distinct Close retry count. These are not silently marked fixed. Broad Runtime failures remain separate. No performance or coverage claim.
+
+**Next focused test (planned, not executed after the latest commits):**
+
+```bash
+git pull
+gofmt -w runtime/table_expand_table_column.go runtime/table_expand_group_distinct_cleanup_chain_test.go
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError|TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable)$' -count=1 -v -timeout=120s
+```
+
+**Follow-up cleanup tests (planned, run after the focused EOF group):**
+
+```bash
+go test ./runtime -run '^(TestExpandWrappersRetainChildrenWhenCleanupProbePanics|TestExpandListGroupDistinctRetainsOwnershipAcrossRepeatedLeafFailures)$' -count=1 -v -timeout=120s
+```
+
+**Next broader validation (planned, only after the focused EOF group passes):**
+
+```bash
+go vet ./...
+go test ./runtime -count=1 -timeout=300s
+```
