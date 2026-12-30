@@ -6,7 +6,7 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   3966c4cd5..391c2f9fb  fix/iterator-normalized-row-reservation -> origin/fix/iterator-normalized-row-reservation
+   391c2f9fb..1451813bb  fix/iterator-normalized-row-reservation -> origin/fix/iterator-normalized-row-reservation
 Already up to date.
 
 ===== exit 0 =====
@@ -18,3 +18,10 @@ Already up to date.
 ===== C:\Program Files\Git\bin\bash.exe -c go build ./... =====
 
 ===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test -timeout=60s =====
+# .
+no Go files in D:\github\go-m
+FAIL	. [setup failed]
+
+===== exit 1 =====
