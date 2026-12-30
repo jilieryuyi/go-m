@@ -4538,7 +4538,7 @@ go vet ./...
 **Next focused acceptance command (planned, not executed against this correction):**
 
 ```powershell
-cd D:\\github\\go-m
+cd D:/github/go-m
 git pull
 gofmt -w runtime/table_iterator.go
 go test ./runtime -run '^(TestDistinctCloseRetriesRetainedReservationRefund|TestFusedDistinctCloseRetriesReservationRefund|TestDistinctCleanupRetryPreservesIndependentSourceCloseFailure|TestDistinctCloseReleasesPendingRowAndAllIndexes)$' -count=1 -v -timeout=120s
