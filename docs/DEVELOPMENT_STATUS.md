@@ -3551,3 +3551,28 @@ go test ./runtime -run '^(TestListSetFilterCanceledConsumerDoesNotPoisonIndepend
 ```
 
 Static check (planned, not executed): go vet ./...
+
+
+
+## 2026-12-30 — Close List-set builder and lazy-source test iterators on failure
+
+- Read the complete root debug.log (4,669 bytes, blob cd1f63d0275cc306dcabf5fbc90b7e5b2f826305). It is the only root-level debug*.log. Upload commit 72905fba219f954d7486eecd92c0a9ba32d428ab has parent 88b71eacb9e9cc4342dce25fc90b8026462a2fbf, so the log validates the immediately preceding shared-result cursor cleanup.
+- User-run go vet ./... and gofmt exited 0. The single shared-result cursor test passed for Intersect and Difference (Runtime 4.038s). The six-test List-set concurrency/lifecycle selection also passed, including all Intersect/Difference subtests (Runtime 0.097s). These are user-log results, not assistant-executed checks.
+- Continued the List-set test-resource audit across the runtime List-set test files. Found five result iterators in stdlib_list_set_membership_builder_test.go and one in stdlib_list_set_lazy_source_test.go that were not closed or registered for cleanup. A Fatalf during a retry, EOF, or lazy-evaluation assertion could bypass normal release. Registered t.Cleanup immediately after each successful iterator construction; cleanup checks and reports Close errors.
+- The audit found no additional direct NewListIterator sites in the other inspected List-set test files. Existing cancellation-window and concurrency iterators already use defer or cleanup. This is test-only resource hygiene; no production behavior, public API, or behavioral assertions changed.
+- The new cleanup edits are pending validation. No assistant-local checkout, gofmt, Go tests, vet, race, coverage, or benchmark was available/run. No coverage or performance claim is made.
+- Next: run the focused builder retry/completion tests and lazy-source construction-laziness test, then the relevant List-set builder/lazy-source group if the focused tests pass.
+
+Next test command (planned, not executed):
+```bash
+git pull
+gofmt -w runtime/stdlib_list_set_membership_builder_test.go runtime/stdlib_list_set_lazy_source_test.go
+go test ./runtime -run '^(TestListSetFilterListsValueRetriesMembershipPreparation|TestListSetFilterListsValueReservesMembershipStateBeforeAllocation|TestListSetOuterInputGrowthBudgetFailureRetainsConsumedItem|TestListSetFilterListsStopsAfterCompletion|TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs|TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness)$' -count=1 -v -timeout=120s
+```
+
+Conditional focused regression command (planned, not executed):
+```bash
+go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetOuterInputGrowthBudgetFailureRetainsConsumedItem|TestListSetFilterListsStopsAfterCompletion|TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs|TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness|TestListSetKnownLiteralShapeValidationDoesNotForceInnerItems)$' -count=1 -v -timeout=180s
+```
+
+Static check (planned, not executed): go vet ./...

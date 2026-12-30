@@ -146,6 +146,11 @@ func TestListSetFilterListsValueRetriesMembershipPreparation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if closeErr := iterator.Close(); closeErr != nil {
+			t.Errorf("close List-set result iterator: %v", closeErr)
+		}
+	})
 
 	limited := NewEvaluationContextWithLimits(nil, 20, 64)
 	if _, ok, nextErr := iterator.NextWithContext(limited); !errors.Is(nextErr, ErrEvaluationByteLimit) || ok {
@@ -380,6 +385,11 @@ func TestListSetFilterListsValueReservesMembershipStateBeforeAllocation(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if closeErr := iterator.Close(); closeErr != nil {
+			t.Errorf("close List-set result iterator: %v", closeErr)
+		}
+	})
 
 	outerStorage := int64(2) * int64(unsafe.Sizeof(Value{}))
 	limited := NewEvaluationContextWithLimits(nil, 20, outerStorage)
@@ -418,6 +428,11 @@ func TestListSetOuterInputGrowthBudgetFailureRetainsConsumedItem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if closeErr := iterator.Close(); closeErr != nil {
+			t.Errorf("close List-set result iterator: %v", closeErr)
+		}
+	})
 
 	limited := NewEvaluationContextWithLimits(nil, 20, 0)
 	if _, ok, nextErr := iterator.NextWithContext(limited); !errors.Is(nextErr, ErrEvaluationByteLimit) || ok {
@@ -459,6 +474,11 @@ func TestListSetFilterListsStopsAfterCompletion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if closeErr := iterator.Close(); closeErr != nil {
+			t.Errorf("close List-set result iterator: %v", closeErr)
+		}
+	})
 	value, ok, err := iterator.Next()
 	if err != nil || !ok || value.String() != "2" {
 		t.Fatalf("first result = %v, ok:%t err:%v; want 2", value, ok, err)
@@ -506,6 +526,11 @@ func TestListSetBuilderAllocationBudgetRetryKeepsCollectedInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if closeErr := iterator.Close(); closeErr != nil {
+			t.Errorf("close List-set result iterator: %v", closeErr)
+		}
+	})
 
 	outerStorage := int64(unsafe.Sizeof(Value{}))
 	limited := NewEvaluationContextWithLimits(nil, 20, outerStorage)

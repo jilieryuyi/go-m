@@ -78,6 +78,11 @@ func TestListSetFiltersOrdinarySourceExpressionsPreserveConstructionLaziness(t *
 			if err != nil {
 				t.Fatal(err)
 			}
+			t.Cleanup(func() {
+				if closeErr := iterator.Close(); closeErr != nil {
+					t.Errorf("close lazy List-set result iterator: %v", closeErr)
+				}
+			})
 			value, ok, err := iterator.NextWithContext(context)
 			if err != nil || !ok || value.String() != test.want {
 				t.Fatalf("first result = %v, %v, %v; want %s", value, ok, err, test.want)
