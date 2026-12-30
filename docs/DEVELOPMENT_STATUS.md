@@ -3964,3 +3964,14 @@ Static check (planned, not executed): `go vet ./runtime`.
 **Next test (planned, not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
 
 **Static check (planned, not executed):** `go vet ./runtime`.
+
+
+## 2026-12-30 — Latest Expand EOF log review
+
+- Root `debug.log`: 2,674 bytes, blob `e7ef5b88cf8d7e9401585093b84d96daa9ffd801`; upload commit `a207d3d6a57d7e01eb32e418f243bf31d7473619` changes only log. Pulled docs-only `00dc1941e55799500cf6adfa721ae3b828a0ef1f`; no source change. No final `git status` in log.
+- User-run `go vet ./runtime` PASS. Focused five-test run FAILS (0.067s), same three failures: third leaf Close/detached owner chain, swallowed list-over-table cleanup error, swallowed three-layer Join/Expand cleanup error. Other two tests and reverse wrapper order pass. No full-suite result or benchmark.
+- Go 1.23.2 exists but no checkout in runtime paths; connector cannot execute Go. No source/test changes or assistant-run Go commands. Implementation blocked pending accessible working tree.
+
+**Next test (planned, not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
+
+**Static check (planned, not executed):** `go vet ./runtime`.
