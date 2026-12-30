@@ -1109,3 +1109,37 @@ go test ./runtime -run '^(TestFileJoinAdaptiveDecisionRepository.*|TestFileJoinA
 ```bash
 go vet ./...
 ```
+
+
+## 2026-12-30 — Re-triage Join frontier statistics-confidence timeout
+
+- Rechecked remote `main`: current HEAD before documentation updates was `f20cf725858cec5ded8eb5bf12ac050371ab4634`, a diagnostic-log upload. The only root-level `debug*.log` is `debug.log` (56,691 bytes, 472 lines; blob `cd429ce3f03a5aad0ef33c1f6d80ce13e7167590`). The complete log was inspected.
+- User-run `go test ./... -timeout=300s`: FAIL (exit 1), Runtime test package reaches 300.581s. There are 109 top-level Runtime `--- FAIL` records (109 distinct test names in this log); the count does not prove 109 independent root causes. Failures span List lazy iteration/retry/budget semantics, Record/Table reservation and conversion behavior, nested Join schema/lineage, and retained temporary resources.
+- The current timeout is no longer in the adaptive-decision repository gate. It is `TestJoinOrderFrontierRegretAcrossStatisticsConfidence/star`. The stack is executing the exhaustive oracle path: `exhaustiveJoinOracle` -> `optimizeInnerJoinOrderWithFrontierPolicyAndBudget` -> `pruneJoinOrderDominatedStatesFlatPartitioned` -> `joinOrderDPStateDominatesSorted`. The active goroutine is runnable and consuming CPU in dominance comparisons; this is a compute-bound frontier-pruning path, not the previous Windows file-gate mutex wait.
+- Source inspection: `TestJoinOrderFrontierRegretAcrossStatisticsConfidence` creates eight-relation star/sparse/dense fixtures and runs an exhaustive oracle with a per-subset frontier budget of `1<<12`, first for partial statistics and then exact key-frequency histograms, before the bounded planner. The test only logs after both oracle and bounded plan complete. A neighboring test comment already warns that exhaustive oracle retention grows combinatorially on sparse ten-relation graphs and keeps ten-relation fixtures bounded-only. This makes excessive oracle candidate retention / pairwise dominance work a strong hypothesis, but the log stack alone does not establish whether the dominant cost is the partial or exact statistics case, nor whether production pruning regressed. Do not weaken assertions, lower the oracle budget, or change production pruning before the isolated subtest and a measured baseline.
+- The previous planned isolated `TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine` is absent from this log. Its earlier timeout remains unresolved; the current full-suite timeout merely moved to a different test and does not prove that gate issue is fixed.
+- User-run `go vet ./...`: PASS (exit 0). Bare `go vet`: FAIL with `no Go files in D:\\github\\go-m` (expected module-root invocation issue). `TestRetainJoinOrderDPFrontierMatchesSortedReferenceRandomized`: PASS (0.37s). `TestJoinOrderFrontierCapacityRandomGraphRegret`: PASS (7.29s; all four seeds). These focused frontier tests do not cover the statistics-confidence exhaustive oracle path.
+- The 528-vs-532-byte exact Table constructor budget discrepancy remains visible in the full-suite failures. No new coverage or performance measurements are available.
+- No production code or test assertions changed this round. This is a log/source diagnosis and documentation-only iteration. Assistant used remote GitHub inspection; no local checkout/worktree state or local Go commands could be verified. No assistant-executed tests, vet, build, gofmt, race, coverage, fuzz, or benchmarks. The project declares Go 1.26; the available container Go 1.23.2 is insufficient. User-log results are distinguished above from assistant-executed validation (none).
+- Progress estimate remains 43–53% (central 48%, low confidence); broad Runtime failures remain unresolved.
+
+**Next focused test (planned, not executed; isolate the exact active star subtest):**
+```bash
+git pull
+go test ./runtime -run '^TestJoinOrderFrontierRegretAcrossStatisticsConfidence$/^star$' -count=1 -v -timeout=120s
+```
+
+**If the star subtest completes, isolate the remaining topologies separately before drawing conclusions:**
+```bash
+go test ./runtime -run '^TestJoinOrderFrontierRegretAcrossStatisticsConfidence$' -count=1 -v -timeout=240s
+```
+
+**Queued prior adaptive-decision repository isolation (planned, not executed; still unresolved):**
+```bash
+go test ./runtime -run '^TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine$' -count=1 -v -timeout=90s
+```
+
+**Static check (planned; latest user log reports PASS):**
+```bash
+go vet ./...
+```
