@@ -3874,3 +3874,15 @@ Static check (planned, not executed): `go vet ./runtime`.
 **Next test (planned, not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
 
 **Static check (planned, not executed):** `go vet ./runtime`.
+
+
+## 2026-12-30 — Focused-only Expand cleanup retest
+
+- Root `debug.log`: 2,679 bytes, blob `e801a7926eb7b75ed0f1912d8129c3261851e42a`; uploaded by log-only commit `97c4e002f9170c797b89a85704d066ea4477c3f1`. Logged tests ran after pull to `fc72c1e75bd2fe6ab264ad1ae158df73310dfe34`; pull brought only docs. No final user `git status` recorded.
+- This round has no full-suite run. User-run `go vet ./runtime` PASS. Five-test Expand EOF focused command FAILS (0.104s) with same three top-level failures: excess leaf Close count/owner detachment, expand-list-over-expand-table swallowing nested cleanup error, and three-layer Nested Join/Expand swallowing nested cleanup error. Other two tests and reverse wrapper order pass. 0.104s vs 0.064s is not benchmark evidence.
+- No production/test source changes; no assistant-run Go commands or local checkout. Previous full-suite count is historical only, not a result of this round.
+- Next: narrow source fix requires a local checkout and focused validation. Do not perform unvalidated remote code edits. Preserve nested Next-close provenance and pending ownership; treat remaining EOF branches separately.
+
+**Next test (planned, not executed):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`
+
+**Static check (planned, not executed):** `go vet ./runtime`.
