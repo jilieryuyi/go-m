@@ -7910,6 +7910,11 @@ func (it *projectDistinctTableIterator) Close() error {
 			return it.terminalErr
 		}
 	}
+	// A closed Next may have cached an attempt-local cleanup failure before
+	// this wrapper's Distinct reservation was successfully refunded. Reaching
+	// this point means at least one cleanup owner is still pending, so this
+	// explicit Close starts a new retry boundary and must discard that snapshot.
+	it.closedResultErr = nil
 	sourceOwner := it.inner
 	if sourceOwner == nil {
 		sourceOwner = it.distinct.inner
