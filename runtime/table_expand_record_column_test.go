@@ -325,6 +325,11 @@ func TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure(t *test
 	result, _ := resultValue.Table()
 	iterator, err := result.Iterate()
 	if err != nil { t.Fatal(err) }
+	t.Cleanup(func() {
+		if closeErr := iterator.Close(); closeErr != nil {
+			t.Errorf("close ExpandRecordColumn reservation-failure iterator: %v", closeErr)
+		}
+	})
 
 	ctx := NewEvaluationContextWithLimits(nil, 100, 48)
 	if _, ok, err := iterator.Next(ctx); err == nil || ok {
@@ -422,6 +427,11 @@ func TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure(t *testing
 	if !ok { t.Fatal("ExpandRecordColumn did not return a table") }
 	iterator, err := result.Iterate()
 	if err != nil { t.Fatal(err) }
+	t.Cleanup(func() {
+		if closeErr := iterator.Close(); closeErr != nil {
+			t.Errorf("close ExpandRecordColumn refund-retry iterator: %v", closeErr)
+		}
+	})
 
 	if row, ok, err := iterator.Next(ctx); ok || err == nil || !strings.Contains(err.Error(), "working set cleanup") ||
 		!errors.Is(err, ErrTableWorkingSetCleanup) || !isTransientEvaluationError(err) {

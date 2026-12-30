@@ -22,7 +22,7 @@
 
 ## 当前状态（2026-12-30）
 
-最新用户日志为根目录 `debug.log`（2,054 字节，blob `639e3e11230eb883e6d2c55047e1ee9790268548`）。上传日志的提交 `604697b4272ca98639fd5758818bbe1a82d4019f` 的父提交是 `6776d5115ade5dfcc3629ee8b12d1254bb3573e9`，因此日志验证的代码基线准确对应上一轮 List.Distinct iterator cleanup。用户日志记录 `gofmt`、`go vet ./...`、`TestListDistinctSourceExpressionPreservesDemand` 和 List.Distinct/List-set lazy-source 聚焦回归组全部退出码 0。未提供 coverage、race 或 benchmark 数据。下一项继续 Runtime List iterator ownership 审计；本轮发现 List.Union 公共表达式 demand 测试也创建了 iterator，却未注册关闭清理。
+最新用户日志为根目录 `debug.log`（3,270 字节，blob `a8c28ee0b587394c8c008f09960be22bf7250e23`）。上传日志提交 `19f46c717f87334fa9b3980bc13b0518f35c02d1` 的父提交是 `0b93a69ebc6d96996cf58c97abd7de255e0867f7`，准确验证上一轮 List.Union iterator cleanup。用户执行的 `go vet ./...`、两次 gofmt 和两个聚焦测试命令均退出码 0；Union 单测通过（Runtime 4.079s），Union/streaming adapter 回归组通过（Runtime 0.079s）。日志没有 coverage、race 或 benchmark 数据。下一项审计 Table ExpandRecordColumn 失败路径资源所有权；发现两个测试 iterator 在断言失败时缺少关闭清理。
 
 ## Continuation checkpoint — 2026-12-30 (after diagnostic observer commit)
 
@@ -2229,6 +2229,31 @@ If it passes, run the focused Union regression selection:
 
 ```bash
 go test ./runtime -run '^(TestListUnionOrdinarySourceExpressionPreservesDemand|TestListUnion|TestListStreamingAdaptersReleaseSourceProducersAtEOF|TestListStreamingAdaptersReleaseSourcesAfterPermanentFailure)$' -count=1 -v -timeout=120s
+```
+
+Static check (planned, not executed): `go vet ./...`.
+
+
+## Continuation checkpoint — 2026-12-30 (ExpandRecordColumn test iterator failure cleanup)
+
+- [x] Rechecked remote `main`: current code commit before this round is `0b93a69ebc6d96996cf58c97abd7de255e0867f7`; latest upload `19f46c717f87334fa9b3980bc13b0518f35c02d1` has that exact parent and only changes root `debug.log`.
+- [x] Read the complete root `debug.log` (3,270 bytes). User-run `go vet ./...`, both gofmt commands, `TestListUnionOrdinarySourceExpressionPreservesDemand`, and the Union/streaming-adapter regression selection all exited 0. Runtime times were 4.079s and 0.079s. No coverage, race, or benchmark output was present.
+- [x] Audited Table ExpandRecordColumn iterator tests. `TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure` created an iterator and returned without closing it; `TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure` checked Close only at the very end, so earlier fatal assertions bypassed cleanup. Added immediate checked `t.Cleanup` registration after successful iterator construction in both tests. Existing explicit Close assertion is preserved.
+- [ ] This test-only change and documentation are unverified. No local checkout is available; assistant did not execute gofmt, Go tests, vet, race, coverage, or benchmarks.
+- **Next task:** continue checking ExpandTable/ExpandList and Table.Group iterator tests for similar missing failure-path cleanup, without duplicating cleanup already covered by lifecycle helpers.
+
+**Next test command (planned, not executed):**
+
+```bash
+git pull
+gofmt -w runtime/table_expand_record_column_test.go
+go test ./runtime -run '^(TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure|TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure)$' -count=1 -v -timeout=90s
+```
+
+If both pass, run the related focused ExpandRecordColumn tests:
+
+```bash
+go test ./runtime -run '^(TestExpandRecordColumn|TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure|TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure|TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion)$' -count=1 -v -timeout=120s
 ```
 
 Static check (planned, not executed): `go vet ./...`.

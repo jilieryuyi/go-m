@@ -3649,3 +3649,25 @@ go test ./runtime -run '^(TestListUnionOrdinarySourceExpressionPreservesDemand|T
 ```
 
 - Static check (planned, not executed): `go vet ./...`.
+
+
+## 2026-12-30 — Close ExpandRecordColumn test iterators on failure
+
+- Latest user `debug.log` upload `19f46c717f87334fa9b3980bc13b0518f35c02d1` has parent `0b93a69ebc6d96996cf58c97abd7de255e0867f7`; it validates the preceding Union iterator cleanup. User-run `go vet ./...`, gofmt, the Union demand test (4.079s), and the Union/streaming-adapter regression group (0.079s) passed. No coverage/race/benchmark data was supplied.
+- Added checked cleanup immediately after iterator construction in two ExpandRecordColumn tests: partial working-set reservation failure and retained shared working-set refund retry. This ensures early test failures close the cursor; the existing explicit Close assertion remains.
+- New test cleanup is unverified; assistant did not execute Go tooling.
+- Next command (planned, not executed):
+
+```bash
+git pull
+gofmt -w runtime/table_expand_record_column_test.go
+go test ./runtime -run '^(TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure|TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure)$' -count=1 -v -timeout=90s
+```
+
+- Conditional focused regression (planned, not executed):
+
+```bash
+go test ./runtime -run '^(TestExpandRecordColumn|TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure|TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure|TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion)$' -count=1 -v -timeout=120s
+```
+
+- Static check (planned, not executed): `go vet ./...`.
