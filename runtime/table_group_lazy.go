@@ -250,9 +250,10 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 		if errors.As(err, &cleanupOnlyErr) {
 			// A child can reach durable EOF while its Close still owns a
 			// retryable cleanup obligation. Group is the semantic owner at
-			// this boundary: make one explicit child retry, then publish clean
-			// EOF if ownership settled. Never store an attempt-local cleanup
-			// failure as the Group's terminal read error.
+			// this boundary: make one explicit child retry, then preserve the
+			// cleanup-only result for the caller even if ownership settles.
+			// Never store an attempt-local cleanup failure as a terminal read
+			// error on the Group.
 			closeErr := it.Close()
 			it.closeAttemptedFromNext = true
 			_, stateErr := tableIteratorCleanupPendingSafely(it)
