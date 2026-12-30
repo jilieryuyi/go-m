@@ -5507,3 +5507,28 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 ```powershell
 go test ./runtime -count=1 -timeout=300s
 ```
+
+
+## Latest user test-log review — 2026-12-31 (main log upload 4b4126671a6cb594944c4f9ebac5a5baa02b8a0a)
+
+- Re-read latest remote `main`: `4b4126671a6cb594944c4f9ebac5a5baa02b8a0a` (`debug test`, 2026-12-30T23:19:26Z). Comparing it with prior head `d98dd44813c81f9b7c1300ae599abc5076045905` shows exactly one commit ahead and only `debug.log` modified (163 additions / 163 deletions); no production or test source changed. The current root log is `debug.log`, blob `3ecc4742f10226dbc6e434f5c0903e3bced00d32`, 124,139 bytes / 661 lines. Prior log blob at `d98dd448` was `bfb788c918b851fa0a3ea724ab64e80d423ae4f9`, 123,878 bytes / 661 lines.
+- Compared complete `--- FAIL:` name sets between those two logs: both have 170 failure records and exactly the same 79 unique failing test names; there are no newly failing names and no previously failing names demonstrated as passing. The 170 records are repeated outputs from the full-suite run, Runtime-only run, and the focused 12-test gate; they are not 170 distinct defects. The latest upload therefore shows no test-failure-set progress, although the Runtime-only duration changed from 172.012s in the prior log to 179.870s in the new log; do not interpret this duration change as a performance regression without controlled benchmark conditions.
+- User-side commands in the latest log: `git checkout .` exit 0 (reported “Updated 0 paths”, which does not prove a clean worktree); `git pull` exit 0; `go test ./... -timeout=300s` exit 1; `go test ./runtime -count=1 -timeout=300s` exit 1 (Runtime 179.870s); the focused 12-test Distinct/Validator/Join gate exit 1 (Runtime 0.070s, all 12 fail); `go vet ./...` exit 0; `go build ./...` exit 0. Separate bare `go vet` and `go build` each exit 1 with “no Go files in D:\\github\\go-m” and do not negate the package-wide checks. No final `git status` is present, so the user's worktree state remains unknown.
+- The same focused assertions remain: Distinct comparer normalization leaves 0 bytes in the original context instead of the expected 128; lazy type-validation retry consumes 128 rather than 216 bytes; Validator pending/published normalized-row reservations are missing or fail to transfer/release at the tested boundaries (including Close starting at 64 bytes rather than schema plus retained row); Join handoffs leave the 192-byte or 128-byte descendant validator schema-index token in the previous context while parent-owned row tokens transfer. These remain candidate ownership/transfer defects, not a proven safe one-line fix. Preserve the distinction between cumulative normalization work and detachable retained-row ownership; preserve ordinary public descendants, parent-owned descendants, public-root schema transfer, and LocalGroup policy.
+- Other full-suite failure clusters remain independently unresolved: M source nested-Join cancellation; List laziness/retry/budget; Record/Table reservation and conversion; NestedJoin lineage/schema; Pivot/Aggregate; Embedded Document/type matching; MatchingRows; lazy column operators; Combine/Distinct; Expand working sets/schema; FillUp/Group cleanup/refunds; nested table/list reservations; Lazy Rename; TransformColumns. Do not infer these are fixed by the focused handoff investigation.
+- Assistant-side GitHub archive/clone and Go execution remain unavailable. This turn inspected remote commit/log/docs and source excerpts only; no assistant-run Go tests, build, vet, gofmt, race, coverage, fuzz, or benchmark were performed. No production/test source changed. No claim is made about local worktree cleanliness.
+- Next action remains a narrow source-level ownership trace for Validator normalization token creation and publication, Distinct cumulative normalization accounting, and Join parent-owned descendant schema transfer. Production changes remain gated on focused executable regression validation. Continue to avoid speculative source writes through the Contents API.
+
+**Next focused verification command (planned; latest user-side run failed all 12; not executed by assistant):**
+
+\`\`\`powershell
+cd D:\\github\\go-m
+git pull
+go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
+\`\`\`
+
+**Then run the Runtime regression suite:**
+
+\`\`\`powershell
+go test ./runtime -count=1 -timeout=300s
+\`\`\`
