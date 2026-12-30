@@ -5067,3 +5067,14 @@ cd D:\\github\\go-m
 git pull
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 ```
+
+
+## Current status — 2026-12-31 (main 585ea5d25016054698dd8bb8a4efc631e8f61e80)
+
+- Latest root test log reviewed: `debug.log` at `585ea5d25016054698dd8bb8a4efc631e8f61e80`, blob `7372a4e14c3e32f761fcbfb7f04a1bef05046cbe` (379 lines). It reports `go vet ./...` passed, `go test ./... -timeout=300s` failed with 91 failure records, and the correctly anchored 12-test reservation-handoff run failed all 12 selected tests. It does not record a `go build ./...` result. A bare `go vet` failure from the module root is not the meaningful vet result; the recursive vet passed.
+- The main unresolved defect cluster remains Runtime reservation ownership across EvaluationContext handoffs. Current code's public-Next root-schema exception can also be reached by intermediate child validators, while Join's semantic parent-held left row is not propagated as an explicit signal to the descendant schema-transfer walker. Distinct must preserve cumulative normalization charges; Join must move a live parent-owned checkpoint. The correct policy is ownership-sensitive, not a global transfer toggle.
+- Normalized pending-row tests also show the retained row token/charge is absent or not transferred on publication retry. This path remains separately unresolved and requires tracing rollback/cache-release behavior.
+- No production source was changed or tested by the assistant in this round. Source review used GitHub blobs only. User-side vet/test results above are from `debug.log`; no assistant-local compile/test, race, coverage, benchmark, or final user `git status` is available.
+- Development status: **investigation refined; implementation and verification pending**. Do not mark the reservation fixes complete. Protect the user's worktree; no reset or cleanup is authorized.
+
+**Next action:** add paired Distinct-origin-retention and Join-parent-owned-checkpoint regression coverage, implement explicit ownership provenance in the iterator transfer traversal, then resolve the normalized pending-row retry failures. Run the 12-test focused command first; expand only after it passes.
