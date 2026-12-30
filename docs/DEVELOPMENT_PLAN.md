@@ -3365,3 +3365,30 @@ go test ./runtime -count=1 -timeout=300s
 go build ./...
 go vet ./...
 ```
+
+## 2026-12-30 — Expand EOF cleanup retry-boundary fix
+
+- Rechecked GitHub repository metadata, recent commits, recursive tree (not truncated), the only root-level debug*.log, current plan/status, and the Expand implementation/tests. Remote main before this change was 84855f48526fe2908ab130b4d17e183936d651c5; the latest tester log remains debug.log blob 504f78a2ed6ab383479fadbfaa7b0a65b92ee731 (80,253 bytes). No newer tester batch is present.
+- The latest log still records go build ./... PASS, go vet ./... PASS, full go test ./... and go test ./runtime FAIL with 93 Runtime top-level failures, and the five-test Expand EOF group FAIL with three failing cases and two cleanup-protection tests passing. These are user tester results from the prior batch, not validation of this change.
+- Source inspection confirmed two over-broad retry decisions in runtime/table_expand_table_column.go:
+  1. A pending-cleanup probe or broad retained-resource sentinel was treated as equivalent to the typed cleanup-only EOF handoff. This allowed an ordinary child Next error to enter the cleanup-only drain path.
+  2. The nested-error path could perform up to 64 Close retries in one Next unwind, consuming retry boundaries that should remain available to the caller and parent wrappers.
+- Changed nested-error handling so only the explicit joinCleanupOnlyError marker uses the bounded EOF drain. A non-marker Next error with pending child ownership now makes one Close attempt, returns the operation/cleanup diagnostics, and retains the child when cleanup remains pending. The outer finishCleanup drain is likewise restricted to the typed cleanup-only marker; a broad ErrTableRetainedResourceCleanup match no longer authorizes the 64-attempt drain.
+- Existing regression tests cover the three previously failing retry/ownership cases and the two passing typed-deferral / duplicate-terminal-error protections. No test source was changed in this commit.
+- Production change committed directly to remote main: b5157718372baa4e0d04ae22f03d145af85f825b (fix(runtime): preserve retryable Expand EOF cleanup boundaries). Source blob is now dcaf5860aff2f452de846d5c018b37bbd4ec1534.
+- GitHub commit diff was reviewed. A local git clone attempt could not resolve github.com in the execution container; source inspection and the commit were performed through the connected GitHub repository interface. No local Go test, build, vet, gofmt, race, coverage, fuzz, or benchmark was executed. The previous tester PASS/FAIL results do not validate this change. No coverage or performance claim is made. User-local final worktree status is unknown; the previous debug log did not capture a final git status.
+- Required next action: user pulls the new main commit, runs gofmt on the changed file, then runs the focused Expand cleanup regression group. Preserve the two typed-cleanup protection tests. If focused tests pass, run the Runtime package suite to identify which of the broader 93 failures remain; do not assume this Expand fix resolves unrelated subsystems.
+
+**Next test command (planned, not executed):**
+
+```bash
+git pull
+gofmt -w runtime/table_expand_table_column.go
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Next broader Runtime command (planned, only after the focused group passes):**
+
+```bash
+go test ./runtime -count=1 -timeout=300s
+```
