@@ -6,17 +6,22 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   9d633db05..9cbf153a5  main       -> origin/main
-Updating 9d633db05..9cbf153a5
+   041ae4f4f..14b1370c2  main       -> origin/main
+Updating 041ae4f4f..14b1370c2
 Fast-forward
- docs/DEVELOPMENT_PLAN.md | 28 ++++++++++++++++++++++++++++
- 1 file changed, 28 insertions(+)
+ docs/DEVELOPMENT_PLAN.md | 23 +++++++++++++++++++++++
+ 1 file changed, 23 insertions(+)
 
 ===== exit 0 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go vet ./runtime =====
 
 ===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go vet =====
+no Go files in D:\github\go-m
+
+===== exit 1 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s =====
 === RUN   TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError
@@ -37,7 +42,7 @@ Fast-forward
     table_expand_table_column_nested_eof_cleanup_test.go:313: first three-layer Next() = (ok=false, err=<nil>), want nested cleanup error
 --- FAIL: TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable (0.00s)
 FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.071s
+FAIL	github.com/jilieryuyi/go-m/runtime	0.263s
 FAIL
 
 ===== exit 1 =====
