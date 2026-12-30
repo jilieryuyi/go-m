@@ -189,7 +189,7 @@ func TestListSetMembershipBuilderResumesStructuralDuplicateComparison(t *testing
 	}
 	if len(builder.set.composites) != 1 || len(builder.set.lazyComposites) != 0 ||
 		builder.duplicateCursor != 0 || !builder.hasPending || builder.pending.Kind() != KindList {
-		t.Fatalf("partial builder state = composites:%d lazy:%d cursor:%d pending:%t kind:%s; want the first composite indexed and the second item retained at comparison 0",
+		t.Fatalf("partial builder state = composites:%d lazy:%d cursor:%d pending:%t kind:%v; want the first composite indexed and the second item retained at comparison 0",
 			len(builder.set.composites), len(builder.set.lazyComposites), builder.duplicateCursor,
 			builder.hasPending, builder.pending.Kind())
 	}
