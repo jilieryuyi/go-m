@@ -1570,3 +1570,20 @@ go test ./runtime -run '^(TestTableUnpivotPreservesMissingOptionalRetainedFields
   go vet ./...
   ```
 - Do not rerun the full suite mechanically. Revisit remaining failure clusters one subsystem/root cause at a time. Overall project estimate remains 43–53% (central 48%, low confidence); this targeted correction is awaiting user-run validation and does not establish a new project completion milestone.
+
+
+## Continuation checkpoint — 2026-12-30 (eager List set-operation argument validation)
+
+- Rechecked remote `main` and root log inventory. The only root `debug*.log` is `debug.log` (56,915 bytes; blob `e60bdb83ebd1626ecfc8ffbcc098befa991cfc28`). The latest diagnostic commit `e3a5c0ddff6d09f3589255e9294fe3d8d7d7c5b7` follows the previous development checkpoint.
+- The user log confirms the previous completion-boundary resource-admission regression test and all three typed Table.View cancellation tests pass. The complete `go test ./runtime -run '^TestTableView'` selection also passes (runtime package 0.985s). The earlier full `go test ./... -timeout=300s` still fails in Runtime (212.578s), with multiple independent failure clusters. `go vet ./...` passed in that log. Later bare `go test -timeout=60s` and bare `go vet` fail only because the repository root has no Go source package; they are invalid invocations, not source diagnostics.
+- Selected a narrow, directly reported argument-validation defect: `TestStandardLibraryListSetAndSplitRejectInvalidArguments` reports that `List.Union({1, 2})` and `List.Intersect({{1}, 2})` do not return an argument error at evaluation time. The public eager path already checked materialized outer inputs, but the actual lazy streaming entry points did not perform the same early validation. That let malformed eager inputs produce a lazy result and postpone the type error until result consumption.
+- Added shared `validateEagerListSetInputs` in `runtime/stdlib_list.go`; invoked it from `listUnionValue` and `listSetFilterListsValue` so both lazy execution paths reject malformed already-materialized outer lists before creating their result. Dynamic outer lists intentionally skip eager validation and retain per-item validation during consumption. Existing argument error tests remain unchanged; no assertion was weakened.
+- Source commits: `57b25fb6f4986e7724c8f70d76ce93f36c56db7e` (shared validator), `9fb3a55a3997c4cb0c2b9e4168a8c1772249bdde` (Union path), `f60ab58d3c40b02fcd092b6b48ecd511f8277000` (Intersect/Difference path). This source correction awaits focused user-run validation.
+- Assistant-executed Go validation: none. Remote GitHub source/log inspection and file commits only; no local checkout/worktree is available, so local branch, HEAD-vs-origin, dirty state and user uncommitted changes cannot be independently checked. No gofmt, test, build, vet, race, coverage, fuzz or benchmark result is claimed for this new change. Do not treat earlier user-log vet/Table.View passes as validation of this List fix.
+- Next focused validation (planned, not executed):
+  ```bash
+  git pull
+  gofmt -w runtime/stdlib_list.go runtime/stdlib_list_stream.go runtime/stdlib_list_set_lazy.go
+  go test ./runtime -run '^(TestStandardLibraryListSetAndSplitRejectInvalidArguments|TestStandardLibraryListSetOperations|TestListSetFilterListsValueRetriesMembershipPreparation|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=60s
+  ```
+- If this group passes, validate the neighboring List set-operation tests with `go test ./runtime -run '^(TestStandardLibraryListSet|TestListSet|TestListUnion)' -count=1 -v -timeout=120s`, then run `go vet ./...`. These are planned commands, not executed results. Do not rerun the full suite mechanically; select the next failure cluster after reviewing the focused output. Whole-project estimate remains 43–53% (central 48%, low confidence).
