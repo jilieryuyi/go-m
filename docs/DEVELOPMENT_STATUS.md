@@ -2893,3 +2893,16 @@ The Table constructor exact-capacity tests still report 528 consumed bytes versu
 git pull
 go test ./runtime -run '^TestFileJoinOrderAccuracyStaleIOLockRequiresExplicitRecovery$' -count=1 -v -timeout=45s
 ```
+
+
+## 2026-12-30 — Latest diagnostic: Join adaptive-decision repository gate timeout
+
+Latest root `debug.log` (53,930 bytes, 448 lines; blob `220274a84bf5027b4f22c5122b4a20d932dc3aa6`) was read from remote `main` at `92b975f6d1e27a2c97b7c9591e1f6ca1c1d5f4e2`. User-run `go test ./... -timeout=300s` fails after 300.439s with 108 top-level Runtime test failures and a timeout in `TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine`. The timeout stack reaches the non-Linux per-directory `sync.Mutex.Lock` used by the shared WAL writer-lifecycle gate, from a repository Snapshot checkpoint. This is consistent with an unreleased or re-entrant in-process gate; the precise prior operation is not yet isolated. The test has not yet been run alone. Do not change production gate behavior before focused reproduction.
+
+User-run `go vet ./...` passes; bare `go vet` fails only because the module root has no Go files. The randomized Join frontier reference test and four-seed Join frontier regret test pass, but do not cover this repository gate. The exact Table constructor 528-vs-532 byte discrepancy remains open. No production/test code changed this round; assistant performed remote inspection and documentation updates only. No assistant-executed Go commands, coverage, race, fuzz, or benchmark. No new performance evidence; project estimate remains 43–53% (central 48%, low confidence).
+
+**Next test command (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine$' -count=1 -v -timeout=90s
+```
