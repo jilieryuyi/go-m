@@ -6,16 +6,11 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   bb24d6c73..f09b953f4  main       -> origin/main
-Updating bb24d6c73..f09b953f4
+   3f46de890..03b07b883  main       -> origin/main
+Updating 3f46de890..03b07b883
 Fast-forward
- docs/DEVELOPMENT_PLAN.md                    | 30 ++++++++++++++++++++++++++++-
- runtime/stdlib_list_range_lifecycle_test.go | 22 ++++++++++++++++-----
- 2 files changed, 46 insertions(+), 6 deletions(-)
-
-===== exit 0 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/stdlib_list_range_lifecycle_test.go =====
+ docs/DEVELOPMENT_PLAN.md | 24 ++++++++++++++++++++++++
+ 1 file changed, 24 insertions(+)
 
 ===== exit 0 =====
 
@@ -27,6 +22,29 @@ Fast-forward
 === RUN   TestListRangeMemoizesPermanentSourceFailureAndReleasesIterator
 --- PASS: TestListRangeMemoizesPermanentSourceFailureAndReleasesIterator (0.00s)
 PASS
-ok  	github.com/jilieryuyi/go-m/runtime	5.618s
+ok  	github.com/jilieryuyi/go-m/runtime	0.075s
 
 ===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/stdlib_list_range_lifecycle_test.go =====
+
+===== exit 0 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go vet =====
+no Go files in D:\github\go-m
+
+===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestListCombineResumesInnerIteratorAfterRowBudgetFailure|TestListCombineCanceledConsumerDoesNotAffectIndependentConsumer|TestListCombineKeepsStreamingPathForUnknownSegmentLength)$' -count=1 -v -timeout=60s =====
+=== RUN   TestListCombineKeepsStreamingPathForUnknownSegmentLength
+--- PASS: TestListCombineKeepsStreamingPathForUnknownSegmentLength (0.01s)
+=== RUN   TestListCombineResumesInnerIteratorAfterRowBudgetFailure
+    stdlib_list_combine_test.go:108: inner generator calls = 2; want 3 (two items and EOF)
+--- FAIL: TestListCombineResumesInnerIteratorAfterRowBudgetFailure (0.00s)
+=== RUN   TestListCombineCanceledConsumerDoesNotAffectIndependentConsumer
+--- PASS: TestListCombineCanceledConsumerDoesNotAffectIndependentConsumer (0.00s)
+FAIL
+FAIL	github.com/jilieryuyi/go-m/runtime	0.096s
+FAIL
+
+===== exit 1 =====
