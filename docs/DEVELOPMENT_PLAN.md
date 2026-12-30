@@ -1674,3 +1674,34 @@ go test ./runtime -run '^TestListSetMembershipBuilderResumesStructuralDuplicateC
 go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFiltersResumeAfterTransientSeenComparisonFailure|TestListSetFilterDistinctIndexCancellationHasItemContext)$' -count=1 -v -timeout=120s
   ```
 - 两条命令均为计划执行，尚无结果。整体项目估计维持 43–53%（中心值 48%，低置信度）；测试格式修复不构成能力完成或进度提升。
+
+
+## 2026-12-30 — 校正三个 List set 重试测试场景
+
+### 最新日志结论
+根目录 `debug.log` 显示格式化构建问题已解决，聚焦测试真正运行。结构重复测试失败：重试后统计为 eager 3 / lazy 1；Distinct 取消上下文测试未命中带 item context 的索引错误；Intersect 恢复测试在 membership index 构建时触发注入的 row-limit 错误。Difference 对应子测试通过。
+
+### 根因分析与测试修正
+- 结构重复测试的第三项原来是 `[[9]]`，而前一项惰性列表重试后实际为 `[9]`，两者不是重复项。修正为 `[9]`，并将最终唯一复合项断言调整为总计 2 个（1 个 eager、1 个 lazy）。没有降低唯一性断言。
+- Distinct-index 取消测试原来使用标量 `7`。标量索引插入不会进入可在索引操作内部观察取消的复合 fingerprint 路径；取消可能只在索引操作之后的发布检查点被观察，因此不可能命中所断言的 `distinct index` 错误上下文。改用嵌套复合列表以覆盖 fingerprint/index 路径，仍要求错误包含 item context。
+- Intersect 恢复测试把故障注入的 `retryList` 放在了第二输入 membership 列表中，导致错误发生在 membership preparation，而非预期的 first-input seen-index 比较。修正后 membership 只包含 `[7]` 和 `[8]`，故障列表仍在 first input 的第二项；测试仍检查首次 row-limit 错误和重试后下一个唯一结果 `[8]`。
+- 本轮只修正测试夹具/断言和测试注释，没有修改生产运行时逻辑。以上判断来自测试数据形状和调用路径静态分析；修正后的行为仍待用户本地 Go 1.26 聚焦测试验证。
+
+### 本轮修改
+- `runtime/stdlib_list_set_membership_builder_test.go`
+- `runtime/stdlib_list_set_cancellation_retry_test.go`
+- `runtime/stdlib_list_stream_test.go`
+
+代码提交：`41757cc3f5cd2716f494c0876bd8e199d6b0e55b`、`1673fc480c197ccf56356325fc2586a97de0c76f`、`dd74fe11d615613f136a625553baedecbe95caf5`、`b8ff81076ca9d6e136caebdf6a7d264d9c4105f8`。没有本地 gofmt / Go 测试执行记录。
+
+### 下一次需要运行的测试指令
+```bash
+git pull
+gofmt -w runtime/stdlib_list_set_membership_builder_test.go runtime/stdlib_list_set_cancellation_retry_test.go runtime/stdlib_list_stream_test.go
+go test ./runtime -run '^(TestListSetMembershipBuilderResumesStructuralDuplicateComparison|TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=120s
+```
+若上述三项通过，再运行相关聚焦回归组：
+```bash
+go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFilterCancellationWindowsResumeWithoutLosingOutput|TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=180s
+```
+两条均为计划命令，未执行。全项目完成度估计维持 43–53%（中心 48%，低置信度）；不因测试夹具修正提高进度。
