@@ -4090,3 +4090,23 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 **Next static check (planned, not executed):** `go vet ./...`.
 
 **Next work:** obtain Go 1.26+ checkout and fix the two Expand EOF defects independently before broadening test scope.
+
+
+## 2026-12-30 — Latest root debug.log retest (d6008fc4)
+
+- Latest uploaded commit `d6008fc4841e5ecaf0fc96ebc29fa1bf3fe516b1` changes only root `debug.log` (blob `da3756c44640df070b897c5c011c9549c3e19916`, 41,783 bytes).
+- Compared with prior log blob `8c2da001d1e214c1d15d8ea7286c3770f6d98061`: same 93 distinct top-level Runtime failing test names; zero added and zero resolved. Full Runtime test duration 180.303s (prior 181.070s; not performance evidence).
+- User-run `go vet ./...` PASS. User-run `go test ./... -timeout=300s` FAIL (Runtime 180.303s). Focused five-test Expand EOF run FAIL (0.072s), with the same three failures: owner-chain detachment/leaf Close count 3, swallowed nested cleanup error for ExpandList-over-ExpandTable, and swallowed nested cleanup error in three-layer Join/Expand. Two typed EOF cleanup protections and reverse wrapper order pass.
+- No source/test files changed. Expand source blob remains `81fdbed68049c21d1b51efa11c0502c146a23bea`; both diagnosed production defects remain.
+- User log has no final `git status`; worktree cleanliness is unknown. Assistant environment: `/`, Go 1.23.2, `GOMOD=/dev/null`, no checkout; module requires Go 1.26. No assistant-run Go validation, source edits, coverage/race/benchmark evidence.
+- No new failure, resolution, or milestone. Estimate remains 43–53% (central 48%, low confidence).
+
+**Next focused test (planned, not executed after both production fixes):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Next static check (planned, not executed):** `go vet ./...`.
+
+**Next work:** obtain a Go 1.26+ checkout and fix the two Expand EOF cleanup boundaries independently; keep the focused group as the gate before broadening test scope.
