@@ -716,7 +716,18 @@ func newTableWithContextAndFinalizeMode(columns []TableColumn, rows []Value, con
 // schema index and reservation. Keeping this primitive shared ensures eager
 // construction and streaming validation apply identical field ordering,
 // optionality, and structural type checks without constructing a one-row Table.
-func normalizeTableRowWithIndexes(columns []TableColumn, indexes map[string]int, row Value, rowIndex int, context *EvaluationContext, reservation *retainedByteReservation) (normalized Value, resultErr error) {
+func normalizeTableRowWithIndexes(columns []TableColumn, indexes map[string]int, row Value, rowIndex int, context *EvaluationContext, reservation *retainedByteReservation) (Value, error) {
+	return normalizeTableRowWithIndexesMode(columns, indexes, row, rowIndex, context, reservation, false)
+}
+
+// normalizeTableRowPreservingSparseOptionalWithIndexes is used only by
+// streaming adapters whose output contract preserves omitted optional fields.
+// It still validates every present field and rejects missing required fields.
+func normalizeTableRowPreservingSparseOptionalWithIndexes(columns []TableColumn, indexes map[string]int, row Value, rowIndex int, context *EvaluationContext, reservation *retainedByteReservation) (Value, error) {
+	return normalizeTableRowWithIndexesMode(columns, indexes, row, rowIndex, context, reservation, true)
+}
+
+func normalizeTableRowWithIndexesMode(columns []TableColumn, indexes map[string]int, row Value, rowIndex int, context *EvaluationContext, reservation *retainedByteReservation, preserveSparseOptional bool) (normalized Value, resultErr error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
@@ -797,11 +808,15 @@ func normalizeTableRowWithIndexes(columns []TableColumn, indexes map[string]int,
 			return lazyNormalized, nil
 		}
 	}
-	// Eager and sparse lazy rows use the same retained-row estimate below:
+	// Sparse-preserving adapters retain only fields physically present in
+	// the row. The schema-width values workspace below remains separately
+	// charged as staging until normalization has completed.
+	retainedFields := int64(len(columns))
+	if preserveSparseOptional {
+		retainedFields = int64(len(fields))
+	}
 	// 64 bytes of record overhead plus one 24-byte slot per retained field.
-	// The old extra record-header/name charge duplicated that retained
-	// estimate and left an unowned 112+name-bytes balance after publication.
-	if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columns)), "Table row normalization"); err != nil {
+	if err := reserveTableConversionBytesWithReservation(reservation, 1, retainedFields, "Table row normalization"); err != nil {
 		return Value{}, fmt.Errorf("table row %d allocation: %w", rowIndex, err)
 	}
 	if int64(len(columns)) > int64(^uint64(0)>>1)/24 {
@@ -832,12 +847,18 @@ func normalizeTableRowWithIndexes(columns []TableColumn, indexes map[string]int,
 		}
 		values[index] = field.Value
 	}
-	ordered := make([]RecordField, len(columns))
+	ordered := make([]RecordField, 0, len(columns))
+	if preserveSparseOptional {
+		ordered = make([]RecordField, 0, len(fields))
+	}
 	for index, column := range columns {
 		value := values[index]
 		if !value.IsValid() {
 			if !column.Optional {
 				return Value{}, fmt.Errorf("table row %d is missing required column %q", rowIndex, column.Name)
+			}
+			if preserveSparseOptional {
+				continue
 			}
 			value = NullValue()
 		} else if column.Type != nil {
@@ -849,7 +870,7 @@ func normalizeTableRowWithIndexes(columns []TableColumn, indexes map[string]int,
 				return Value{}, fmt.Errorf("table row %d column %q: value does not conform to %s: %w", rowIndex, column.Name, column.Type.String(), ErrTypeMismatch)
 			}
 		}
-		ordered[index] = RecordField{Name: column.Name, Value: value}
+		ordered = append(ordered, RecordField{Name: column.Name, Value: value})
 	}
 	normalized, resultErr = recordValueOwned(ordered)
 	if resultErr == nil {
