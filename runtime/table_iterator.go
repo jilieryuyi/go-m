@@ -3414,7 +3414,7 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 		if _, preserveSparse := it.inner.(interface{ tableRowsPreserveSparseOptionalFields() }); preserveSparse {
 			normalized, err = normalizeTableRowPreservingSparseOptionalWithIndexes(it.columns, it.columnIndexes, row, it.index, context, rowReservation)
 		} else {
-			normalized, err = normalizeTableRowWithIndexes(it.columns, it.columnIndexes, row, it.index, context, rowReservation)
+			normalized, err = normalizeTableRowForIteratorWithIndexes(it.columns, it.columnIndexes, row, it.index, context, rowReservation)
 		}
 		if err != nil {
 			if releaseErr := rowReservation.Release(); releaseErr != nil {
