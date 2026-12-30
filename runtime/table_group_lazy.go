@@ -259,7 +259,13 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 			if !pending && stateErr == nil && closeErr == nil {
 				return Value{}, false, nil
 			}
-			cleanupErr := joinTableIteratorCloseErrors(err, closeErr, stateErr)
+			// Keep the original EOF cleanup diagnostic observable even when
+			// this owner-level retry completes the child's cleanup. The retry
+			// resolves ownership, not the fact that this Next boundary observed
+			// a cleanup failure. Deduplicate the retry result against the
+			// original marker while preserving genuinely independent causes.
+			cleanupErr := appendTableIteratorCloseError(cleanupOnlyErr.err, closeErr)
+			cleanupErr = appendTableIteratorCloseError(cleanupErr, stateErr)
 			if cleanupErr == nil {
 				cleanupErr = tableIteratorDeferredCleanupError{}
 			}
