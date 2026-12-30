@@ -86,12 +86,20 @@ func TestListSetFilterCancellationWindowsResumeWithoutLosingOutput(t *testing.T)
 func TestListSetFilterDistinctIndexCancellationHasItemContext(t *testing.T) {
 	newResult := func() *ListIterator {
 		t.Helper()
-		// Keep the first-input item lazy during the initial seen-set lookup.
-		// Snapshotting materializes it before distinct-index insertion.
+		// Yield a lazy composite item: the initial seen lookup must use the
+		// structural fallback, while snapshotting materializes the item so
+		// distinct-index insertion exercises eager fingerprint checkpoints.
+		lazyItem := &listGeneratorData{}
+		lazyItem.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+			if index == 0 {
+				return NumberFromInt64(7), true, nil
+			}
+			return Value{}, false, nil
+		}
 		firstItem := &listGeneratorData{}
 		firstItem.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
 			if index == 0 {
-				return NumberFromInt64(7), true, nil
+				return Value{kind: KindList, listGenerator: lazyItem}, true, nil
 			}
 			return Value{}, false, nil
 		}
