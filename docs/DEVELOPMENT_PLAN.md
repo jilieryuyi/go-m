@@ -2967,3 +2967,17 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 - Implementation remains blocked pending an accessible checkout. Preserve Next-close provenance and pending nested owners; trace clean nested EOF and outer EOF paths separately. Avoid further docs-only checkpoints unless new diagnostic evidence changes the state.
 - **Next focused test (planned, not executed by assistant):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`.
 - **Next static check (planned, not executed by assistant):** `go vet ./runtime`. Repository-wide alternative when needed: `go vet ./...`.
+
+
+## 2026-12-30 — Latest root debug.log retest (repository-wide vet)
+
+- Latest main log upload commit: `c712c3ca1dd2d813bef6803ba0a23c66c4f5e9bd`, parent `bce94fc83ce303156a9c7dfb75f85477a565fe00`; commit changes only root `debug.log`. The sole root debug log is 2,616 bytes, blob `0f9dd8655bce1ab04e2de234180248750ae2ff2c`.
+- User-run `go vet ./runtime`: PASS. User-run `go vet ./...`: PASS (exit 0), correcting the earlier bare `go vet` package-selection error (`no Go files in D:\\github\\go-m`).
+- User-run focused five-test Expand EOF command: FAIL (runtime 0.067s). Same three failures persist: outer EOF cleanup detaches Expand/Group/Distinct ownership and calls leaf Close three times; ExpandList-over-ExpandTable returns `(false, nil)` instead of the nested cleanup error; three-layer Join/Expand also swallows the nested cleanup error. Two direct EOF cleanup tests and reverse ExpandTable-over-ExpandList subtest pass. No full-suite, race, coverage, or benchmark result.
+- Compared the latest log-upload commit with its parent: only `debug.log` changed. Expand implementation and both relevant test files retain the same blob SHAs as the previous checkpoint; no source/test fix has landed.
+- Assistant recheck: Go 1.23.2 available, but no repository checkout or `go.mod` under `/workspace`, `/workspaces`, `/mnt/data`, `/tmp`, `/root`, or `/repo`; GitHub DNS resolution remains unavailable. GitHub connector can inspect remote files but cannot execute Go tests. No assistant-run Go commands and no source/test modifications.
+- Implementation remains blocked until an accessible checkout is available. Do not push uncompiled/unverified production edits. Keep the three failure paths separate during diagnosis; preserve typed nested EOF deferrals and terminal-error deduplication.
+
+**Next focused test (planned, not executed by assistant):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`.
+
+**Next static checks (planned, not executed by assistant):** `go vet ./runtime` and, when repository-wide validation is warranted, `go vet ./...`.
