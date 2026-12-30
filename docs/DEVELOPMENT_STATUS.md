@@ -4146,3 +4146,19 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```
 
 **Next static check (planned, not executed):** `go vet ./...`.
+
+
+## 2026-12-30 — Latest root debug.log retest (769255f4)
+
+- Latest root log upload commit: `769255f44accd11e87d6cf30804fbeb6cc4cbb64`; log blob `ddf549e7c737dd541751a8282484a5a7c8d55b72` (41,775 bytes). Compared with prior blob `ff3e273421c9c16e376c414d89da61c86a0e5ccf`: same 93 distinct top-level Runtime failing test names, zero added and zero resolved.
+- User test results: `go vet ./...` PASS; `go test ./... -timeout=300s` FAIL (Runtime 182.028s); focused five-test Expand EOF group FAIL (0.071s). Same three focused failures persist (owner-chain detachment / leaf Close count 3; swallowed nested cleanup error in List-over-Table; swallowed nested cleanup error in three-layer Join/Expand). Two typed cleanup/de-duplication protections and reverse wrapper order pass.
+- No Go source/test changes in the upload; Expand source blob remains `81fdbed68049c21d1b51efa11c0502c146a23bea`. Both known production defects remain. The log contains no final `git status`; user worktree cleanliness is unknown. It shows checkout updated zero paths and pull fast-forwarded to the prior docs HEAD, but does not prove final cleanliness.
+- Assistant did not run Go commands or edit source: environment remains Go 1.23.2, no checkout, while `go.mod` requires Go 1.26. No assistant-side test/vet/build/race/coverage/fuzz/benchmark evidence. Runtime elapsed-time changes are not performance measurements. Estimate remains 43–53% (central 48%, low confidence).
+
+**Next focused test (planned, not executed after both production fixes):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Next static check (planned, not executed):** `go vet ./...`.
