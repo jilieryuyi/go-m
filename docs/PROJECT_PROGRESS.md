@@ -5805,3 +5805,22 @@ gofmt -w runtime/stdlib_list_set_membership_builder_test.go runtime/stdlib_list_
 go test ./runtime -run '^(TestListSetMembershipBuilderResumesStructuralDuplicateComparison|TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=120s
 ```
 Project estimate remains 43–53% (central 48%, low confidence); this test-fixture correction is not a feature-completion milestone.
+
+
+## 2026-12-30 — List distinct-index cancellation fixture now reaches the intended phase (validation pending)
+
+- Latest root `debug.log` (4025 bytes; blob `dfaf3fa1ee2dfe74d2ed370ad8b0fbf0a6b33051`) contains a complete focused run. `TestListSetMembershipBuilderResumesStructuralDuplicateComparison` PASS; `TestListSetFiltersResumeAfterTransientSeenComparisonFailure` PASS for both Intersect and Difference. The cancellation-context test FAILs in both the three-test selection and the broader focused group with `no cancellation checkpoint exercised the distinct-index error path with item context`. The focused commands exit 1; the cancellation case remains unvalidated.
+- Root cause in the test setup: its first-input composite was already eager. The filter's preliminary `seen.contains(pending)` therefore fingerprinted it before snapshot/index insertion, so cancellation checkpoints could be consumed in the earlier duplicate-probe phase rather than being isolated to the distinct-index insertion phase. The intended cancellation assertion was not actually targeted by the fixture.
+- Updated only `runtime/stdlib_list_set_cancellation_retry_test.go`: the first-input item is now supplied by a lazy list generator. This keeps the initial seen lookup on the lazy structural fallback; snapshotting materializes the value, after which the distinct-index fingerprint/insertion path is the next intended composite fingerprint phase. The assertion still requires a cancellation error carrying `List.intersect first input item 0 distinct index`; no assertion was weakened. Production runtime code, resource lifecycle, concurrency, and API behavior are unchanged.
+- Test-only commit: `19663bef510d91c058f9701e754c805565db09df`. This fixture correction is static-path reasoning only and remains unverified; no assistant-local checkout, gofmt, or Go command was run. User-log PASS evidence above is for the prior fixture, not this new change.
+- Next required focused command (planned, not executed):
+  ```bash
+ git pull
+ gofmt -w runtime/stdlib_list_set_cancellation_retry_test.go
+ go test ./runtime -run '^(TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetMembershipBuilderResumesStructuralDuplicateComparison|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=120s
+  ```
+- If that passes, rerun the focused List-set regression group:
+  ```bash
+ go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsValue|TestListSetFilterCancellationWindowsResumeWithoutLosingOutput|TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=180s
+  ```
+  Both commands are planned only. Preserve full command output and exit codes in root `debug.log`. Overall project estimate remains 43–53% (central 48%, low confidence); no progress increase is claimed.
