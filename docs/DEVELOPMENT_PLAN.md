@@ -20700,3 +20700,30 @@ go test ./runtime -run '^(TestExpandWrappersRetainChildrenWhenCleanupProbePanics
 go vet ./...
 go test ./runtime -count=1 -timeout=300s
 ```
+
+
+## 2026-12-30 — Tester batch: EOF retry subset improves, two cleanup assertions remain failing
+
+- Latest repository-root tester log: `debug.log`, blob `9152442c3919a6dbadc0bea8ac27291fd984bb06`, 75,010 bytes / 661 lines. It is the only root-level `debug*.log`. Upload commit `8f518d7a4d5c8e082657c1532fe2280157f6833a` (`debug test`) has parent `11932d4cc265500e7978d973c87d78f9d5f7fd84`; its diff changes only `debug.log`. Therefore the tests below exercised source at parent `11932d4c`, which includes the preceding EOF ownership fixes, and do not include this documentation follow-up.
+- Tester sequence: `git checkout .` exit 0 (updated 0 paths), `git pull` exit 0 (fast-forward to `11932d4c`), `go vet ./...` exit 0, `go build ./...` exit 0, `go test ./... -timeout=300s` exit 1 (Runtime package timed out at 304.399s), and `go test ./runtime -count=1 -timeout=300s` exit 1 (Runtime completed in 170.612s but failed). The runtime-only run contains 89 top-level `--- FAIL:` records (38 nested subtest failure records); these are test failure records, not 89 proven independent root causes. The full suite timed out before completion and recorded 78 top-level failure records, so it is not a complete full-suite inventory.
+- The focused eight-test EOF/cleanup command ran 8 top-level tests: 6 passed and 2 failed. Passing: `TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals`, `TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError`, `TestExpandWrappersRetainChildrenWhenCleanupProbePanics` (both subtests), `TestExpandWrappersKeepNestedNextCleanupFailureRetryable` (both wrapper orders), `TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable`, and `TestExpandListGroupDistinctRetainsOwnershipAcrossRepeatedLeafFailures`. Failing: `TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF` (EOF Next returned nil instead of the expected leaf cleanup failure) and `TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError` (the first Next surfaced the same cleanup diagnostic twice). This is meaningful improvement over the prior tester batch: the nested wrapper retry and repeated-failure ownership regressions now pass, but the two failures remain open and must not be described as fixed.
+- The log also records `gofmt -w runtime/table_iterator.go runtime/table_group_lazy.go runtime/table_expand_table_column.go runtime/table_expand_group_distinct_cleanup_chain_test.go` exit 0. Bare `go vet` and `go build` each exit 1 with `no Go files in D:\\github\\go-m`; these are invalid module-root invocations and do not negate the successful package-wide `./...` commands.
+- No final `git status` appears in the log. `git checkout .` reporting zero paths updated does not establish a clean worktree; local worktree status is unknown.
+- Remaining runtime failures span independent areas: lazy List cancellation/checkpointing and byte budgets; Record/Table reservation accounting; NestedJoin schema/lineage and M-source context resume; Embedded Document typing; Expand working-set and EOF cleanup; Group refund/checkpoint ownership; Distinct/fused pipeline budget transfer and error separation; validating iterator normalized-row/schema reservations; and TransformColumns context handoff. Do not infer a shared cause from the aggregate count.
+- No source change was made in this checkpoint. The repository rules explicitly caution against contents-only remote edits for complex Runtime fixes that cannot be compiled and tested locally. The assistant has no local checkout and did not execute Go commands; tester results above are user-local evidence. Continue implementation only when source-level inspection can be validated with the focused Go tests, rather than making speculative remote code edits. No race, coverage, fuzz, or benchmark result is available.
+- Next implementation focus remains the two reproducible Expand EOF failures. Preserve all six passing cases. Investigate the duplicate cleanup diagnostic provenance in ExpandTableColumn and why the Group -> Distinct -> leaf EOF path converts a pending cleanup failure to nil; make the smallest owner-boundary correction, then rerun the focused eight-test command before expanding to the relevant Runtime subset.
+
+**Next focused test (planned, not executed by the assistant):**
+
+```bash
+git pull
+gofmt -w runtime/table_iterator.go runtime/table_group_lazy.go runtime/table_expand_table_column.go runtime/table_expand_group_distinct_cleanup_chain_test.go
+go test ./runtime -run '^(TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF|TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError|TestExpandWrappersRetainChildrenWhenCleanupProbePanics|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandListGroupDistinctRetainsOwnershipAcrossRepeatedLeafFailures)$' -count=1 -v -timeout=120s
+```
+
+**After the focused group passes (planned, not executed):**
+
+```bash
+go test ./runtime -count=1 -timeout=300s
+go vet ./...
+```
