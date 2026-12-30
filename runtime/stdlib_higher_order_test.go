@@ -50,6 +50,8 @@ func TestStandardLibraryGenerateAndTransformManyRejectInvalidResults(t *testing.
 
 
 func TestTransformManyResumesInnerItemAfterResultBudgetFailure(t *testing.T) {
+	// These cases target row-budget retry checkpoints; keep the byte budget
+	// comfortably above callback tuple reservations so it cannot preempt them.
 	env := NewEnvironment(nil)
 	if err := InstallStandardLibrary(env); err != nil {
 		t.Fatal(err)
@@ -90,7 +92,7 @@ func TestTransformManyResumesInnerItemAfterResultBudgetFailure(t *testing.T) {
 		t.Fatalf("evaluate: %v", err)
 	}
 
-	limited := NewEvaluationContextWithLimits(nil, 1, 1024)
+	limited := NewEvaluationContextWithLimits(nil, 1, 4096)
 	first, err := value.ListItem(limited, 0)
 	if err != nil || first.String() != "10" {
 		t.Fatalf("first TransformMany item = %s, err=%v; want 10", first.String(), err)
@@ -99,7 +101,7 @@ func TestTransformManyResumesInnerItemAfterResultBudgetFailure(t *testing.T) {
 		t.Fatalf("second item error = %v, want row budget failure", err)
 	}
 
-	healthy := NewEvaluationContextWithLimits(nil, 10, 1024)
+	healthy := NewEvaluationContextWithLimits(nil, 10, 4096)
 	second, err := value.ListItem(healthy, 1)
 	if err != nil || second.String() != "20" {
 		t.Fatalf("retried second TransformMany item = %s, err=%v; want 20", second.String(), err)
@@ -134,14 +136,14 @@ func TestTransformManyResumesOuterItemAfterCollectionBudgetFailure(t *testing.T)
 		t.Fatalf("evaluate: %v", err)
 	}
 
-	limited := NewEvaluationContextWithLimits(nil, 1, 1024)
+	limited := NewEvaluationContextWithLimits(nil, 1, 4096)
 	if _, err := value.ListItem(limited, 0); !errors.Is(err, ErrEvaluationRowLimit) {
 		t.Fatalf("first item error = %v, want row budget failure", err)
 	}
 
 	// The collection callback retains its one-argument tuple charge (384 bytes),
 	// and the result callback needs a two-argument tuple (768 bytes).
-	healthy := NewEvaluationContextWithLimits(nil, 10, 2048)
+	healthy := NewEvaluationContextWithLimits(nil, 10, 4096)
 	first, err := value.ListItem(healthy, 0)
 	if err != nil || first.String() != "11" {
 		t.Fatalf("retried first TransformMany item = %s, err=%v; want 11", first.String(), err)
@@ -180,7 +182,7 @@ func TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure(t *te
 		t.Fatalf("evaluate: %v", err)
 	}
 
-	limited := NewEvaluationContextWithLimits(nil, 1, 1024)
+	limited := NewEvaluationContextWithLimits(nil, 1, 4096)
 	first, err := value.ListItem(limited, 0)
 	if err != nil || first.String() != "10" {
 		t.Fatalf("first nested item = %s, err=%v; want 10", first.String(), err)
@@ -189,7 +191,7 @@ func TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure(t *te
 		t.Fatalf("second nested item error = %v, want row budget failure", err)
 	}
 
-	healthy := NewEvaluationContextWithLimits(nil, 10, 1024)
+	healthy := NewEvaluationContextWithLimits(nil, 10, 4096)
 	second, err := value.ListItem(healthy, 1)
 	if err != nil || second.String() != "20" {
 		t.Fatalf("retried nested item = %s, err=%v; want 20", second.String(), err)
@@ -272,7 +274,7 @@ func TestNestedTransformManyResumesAcrossBothAdapters(t *testing.T) {
 		t.Fatalf("evaluate: %v", err)
 	}
 
-	limited := NewEvaluationContextWithLimits(nil, 1, 1024)
+	limited := NewEvaluationContextWithLimits(nil, 1, 4096)
 	first, err := value.ListItem(limited, 0)
 	if err != nil || first.String() != "10" {
 		t.Fatalf("first nested TransformMany item = %s, err=%v; want 10", first.String(), err)
@@ -281,7 +283,7 @@ func TestNestedTransformManyResumesAcrossBothAdapters(t *testing.T) {
 		t.Fatalf("second nested TransformMany item error = %v, want row budget failure", err)
 	}
 
-	healthy := NewEvaluationContextWithLimits(nil, 10, 1024)
+	healthy := NewEvaluationContextWithLimits(nil, 10, 4096)
 	second, err := value.ListItem(healthy, 1)
 	if err != nil || second.String() != "110" {
 		t.Fatalf("retried nested TransformMany item = %s, err=%v; want 110", second.String(), err)
