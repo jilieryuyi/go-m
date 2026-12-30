@@ -437,6 +437,16 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 				if isTransientEvaluationError(err) {
 					return Value{}, false, err
 				}
+				var outerCleanupOnlyErr joinCleanupOnlyError
+				if errors.As(err, &outerCleanupOnlyErr) {
+					// A semantic owner such as Group may settle its child cleanup
+					// before returning the cleanup-only EOF marker. The marker still
+					// describes this Next boundary, not a terminal row-read failure.
+					// Route it through finishCleanup even when no ownership remains:
+					// that closes/detaches this wrapper without replaying the
+					// attempt-local diagnostic on subsequent EOF calls.
+					return Value{}, false, it.finishCleanup(fmt.Errorf("outer iterator: %w", err))
+				}
 				if state, ok := it.outer.(tableIteratorCleanupState); ok && state.tableIteratorCleanupPending() {
 					// The child may have reached EOF and reported a retryable
 					// cleanup failure from its own Next call. Treat that as a
