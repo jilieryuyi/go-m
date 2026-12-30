@@ -4961,3 +4961,24 @@ go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvoke
 go vet ./...
 go build ./...
 ```
+
+
+## Test checkpoint — 2026-12-31 (focused reservation tests rerun; unchanged failures)
+
+- Current `main` HEAD/tree at this log upload: `5768226caa835bfc3b65a7299497c3c0dc285c92`. Root has one matching log, `debug.log`, blob `ac4ae2f5f2ed9bf6539b5f16976b230346372ccc`, 24,759 characters / 125 lines. Upload commit message is `debug test`; its pull fast-forwarded from `8be5eb323` to `6d0f3594b`, which contained only the two documentation checkpoints. Production `runtime/table_iterator.go` is still blob `ca2b4603870e47309793e45d87da7aa7c5f5d543`; no production patch was introduced. `git checkout .` reports zero paths updated, but no final `git status` is present, so worktree cleanliness remains unknown.
+- The exact 12-test focused reservation-handoff command was executed. All 12 tests failed again; Runtime package time `0.072s`, exit 1. The same failure classes remain: Distinct public normalization charge incorrectly migrated away from origin (0 vs 128); Lazy validator retry 128 vs 216; normalized pending-row transfer/ownership; cached schema + published-row transfer; Close before-state 64 vs expected schema plus normalized row; nested Validator schema handoff 64 vs expected 152; Join repeated cancellation retains 192 bytes; Join close-after-three-handoffs retains 128 bytes. No focused test newly passed.
+- The log also ran `go test -timeout=60s` at the module root without a package/pattern; it failed during setup with `no Go files in D:\\github\\go-m`. This is a command-shape error and is not a test result for the module. `go vet ./...` and `go build ./...` both exited 0. Invalid bare `go vet /` and `go build` invocations exited 1 because they selected directories without Go files; do not interpret those as source diagnostics.
+- The Join test source confirms the scenario is a parent-owned Join child row retained while payload thunk evaluation cancels the host context. The transfer walker still has `moveSchema := it.index == 0 || (allowRootSchemaTransfer && isPublicRoot)`; nested child validators after first row remain excluded even when their published row is still parent-owned. Conversely, the Distinct tests explicitly require already-consumed public row normalization bytes to remain charged to their original context while detachable Distinct/index reservations move. These opposing requirements rule out a global “move every descendant schema token” change. The normalized-pending-row guard remains another separate ownership case.
+- No assistant-run Go command, local checkout, code/test patch, race, coverage, fuzz, or benchmark occurred. Vet/build and focused test outcomes are user-run log evidence only. No performance claim.
+
+**Next action:** do not change reservation transfer policy by guessing from `index` or by globally migrating descendant schema tokens. Add/trace an explicit ownership distinction at the validator/parent boundary: public detached row normalization vs parent-retained child checkpoint vs pending normalized row. The two Join cases require nested validator schema/index state to move with the parent-owned checkpoint; the Distinct cases require public cumulative normalization charges to remain at origin. Preserve atomic batch transfer, rejection rollback, Close cleanup, and all Expand EOF cleanup invariants. No code change is considered validated until the exact focused command runs successfully in the user's Go environment.
+
+**Next planned verification commands (not executed in this round):**
+
+```powershell
+cd D:\\github\\go-m
+git pull
+go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
+go vet ./...
+go build ./...
+```
