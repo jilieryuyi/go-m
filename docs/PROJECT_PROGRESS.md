@@ -5730,3 +5730,13 @@ The latest user log records `go vet ./...` PASS and full `go test ./... -timeout
 The full-suite output specifically reproduces two typed Table.View GetRows cancellation regressions: both nonempty and empty table callbacks execute twice after cancellation. The typed closure's completion-boundary invocation skipped the ordinary post-callback cancellation check but did not defer cancellation during return-type validation. Updated `runtime/closure.go` to defer post-cancellation through closure completion validation, allowing the Table.View iterator to commit the completed handler result before surfacing cancellation. Commit: `4d58d54184b88300b32633ba983d70074c83eca3`. This is an implementation correction awaiting focused validation, not a completed/verified milestone.
 
 User-run `go vet ./...` passed before this source change. The assistant ran no Go commands; container Go 1.23.2 is below module Go 1.26, and GitHub clone failed due DNS resolution. No new coverage, race, fuzz, or benchmark data. Project estimate remains 43–53% (central 48%, low confidence).
+
+
+
+## 2026-12-30 — Table.View completion validation now admits scoped resource reservations
+
+The latest user log proves the previous closure-only completion-boundary change did not resolve typed Table.View GetRows replay: two GetRows cancellation tests fail on retry count=2, while typed OnAccess passes. The failure occurs because table return-type validation runs with cancellation checks suppressed, but its schema/row/work scratch reservations still called four EvaluationContext admission methods that rejected any canceled host context. The callback was therefore reported incomplete and its result was not committed by the Table.View iterator.
+
+Updated `runtime/thunk.go` so `consumeResources`, `consumeWorkAndBytes`, `consumeBytes`, and `consumeRows` consult `checkInvocationCompletionContext`. Active completion scopes can now account required validation resources against the original shared limits; outside the scope, cancellation is still returned. Added `TestPostCancellationDeferralAllowsResourceAdmissionForCompletion` for all four methods and for post-scope cancellation restoration. Commits: `93e3b69f6e60bdc9443c80880279d73cd6dde911`, `3719234b01dc2132d40a72bc1fb6dd2133d2af85`, `0e01f30a6cdd5367f29ce6d7a5a08cff3bde91c4`, `b30e2253baa9095118cb47ab6582daac66caa4e3`.
+
+This is a root-cause correction awaiting focused user-run tests, not yet verified. Assistant did not execute Go commands; previous Go 1.23.2 is below the module's Go 1.26 requirement and local clone access failed. No coverage/benchmark result. Whole-project estimate remains 43–53% (central 48%, low confidence).
