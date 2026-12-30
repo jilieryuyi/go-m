@@ -2578,3 +2578,24 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```bash
 go vet ./runtime
 ```
+
+
+## Continuation checkpoint — 2026-12-30 (focused-only debug.log retest)
+
+- Latest root `debug.log` is 2,679 bytes, blob SHA `e801a7926eb7b75ed0f1912d8129c3261851e42a`. Latest log-upload commit is `97c4e002f9170c797b89a85704d066ea4477c3f1` (`debug test`), changing only `debug.log`. The log records `git pull` fast-forward from `dcda170` to `fc72c1e75bd2fe6ab264ad1ae158df73310dfe34`, bringing in only the previous two documentation checkpoints. Thus the focused tests ran at `fc72c1e`, not the log-upload commit. `git checkout .` reported zero paths updated; no final `git status` appears, so worktree cleanliness remains unverified.
+- This log contains **no full-suite run**. Do not carry forward or relabel the previous 93-failure full-suite result as a test executed in this round. User-run `go vet ./runtime` PASS. Five-test Expand EOF focused command FAILS in 0.104s with the same three top-level failures: `TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError` (leaf Close called 3 times; expected 2 attempts during Next and retained ownership for explicit Close), `TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-list-over-expand-table` (first Next returns clean EOF instead of nested cleanup error), and `TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable` (three-layer Next returns clean EOF instead of nested cleanup error). The other two focused tests and reverse wrapper order pass. Previous focused runtime was 0.064s; this difference is not benchmark evidence.
+- The pull contained documentation only; current log commit changes only `debug.log`. No production or test source changes are recorded. The known four bounded 64-attempt loops and first nested-Next provenance gap remain the next source task.
+- No assistant-run Go test, vet, gofmt, race, coverage, fuzz, or benchmark was performed. No local checkout is available, so local branch/HEAD/worktree state cannot be asserted. The user's log contains no final `git status` either.
+- Next: obtain a local checkout to make and validate the narrow source fix, or have the user run the prescribed focused tests after a code change. Do not create an unvalidated remote source edit through the GitHub file API. Preserve child Next-close provenance in the first nested-error branch and retain pending nested/outer/source owners; then handle the other EOF branches separately.
+
+**Next focused test (planned, not executed):**
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+**Planned static check (not executed):**
+
+```bash
+go vet ./runtime
+```
