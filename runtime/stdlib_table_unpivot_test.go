@@ -324,16 +324,18 @@ func TestTableUnpivotReleasesWorkingSetAfterTransientFieldFailureAndCompletedRow
 	ctx := NewEvaluationContextWithLimits(nil, 100, 8192)
 	if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("first Next = (ok=%v, err=%v), want transient byte-limit error", ok, err) }
 	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after transient failure=%d, want 0", got) }
-	first, ok, err := iterator.Next(ctx)
+	first, ok, err := invokeTableIteratorNextOwned(iterator, ctx)
 	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v), want first unpivot row", ok, err) }
 	if got := ctx.BytesConsumed(); got <= 0 { t.Fatalf("bytes while row state retained=%d, want positive", got) }
 	if value, found, fieldErr := first.FieldWithContext("value", NewEvaluationContext()); fieldErr != nil || !found || value.String() != "1" { t.Fatalf("first unpivot value=%v found=%v err=%v, want 1", value, found, fieldErr) }
-	second, ok, err := iterator.Next(ctx)
+	if err := releaseOwnedTableIteratorRow(iterator); err != nil { t.Fatalf("release first output row: %v", err) }
+	second, ok, err := invokeTableIteratorNextOwned(iterator, ctx)
 	if err != nil || !ok { t.Fatalf("second Next = (ok=%v, err=%v), want second unpivot row", ok, err) }
 	if value, found, fieldErr := second.FieldWithContext("value", NewEvaluationContext()); fieldErr != nil || !found || value.String() != "2" { t.Fatalf("second unpivot value=%v found=%v err=%v, want 2", value, found, fieldErr) }
-	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after source row completed=%d, want 0", got) }
+	if err := releaseOwnedTableIteratorRow(iterator); err != nil { t.Fatalf("release second output row: %v", err) }
 	if calls != 2 { t.Fatalf("lazy field evaluations=%d, want 2", calls) }
 	if _, ok, err := iterator.Next(ctx); err != nil || ok { t.Fatalf("EOF = (ok=%v, err=%v), want clean EOF", ok, err) }
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("temporary bytes after source-row boundary=%d, want 0", got) }
 }
 
 
