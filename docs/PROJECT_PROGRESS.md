@@ -5792,3 +5792,16 @@ The current root `debug.log` (408 bytes) contains only `git checkout .` (zero pa
 The latest user log exposed a test-only compile/vet formatting error: `Fatalf` used `%s` for a `runtime.Kind` value. The diagnostic format is now `%v` in `runtime/stdlib_list_set_membership_builder_test.go`; no production behavior or assertion was changed. Commit: `507d90bc89114f8cdfa38fa66fab1847dcb97113`.
 
 The two logged test commands exited during package build and did not execute the target test. The correction awaits the isolated structural retry test and then its related focused group. No assistant-local Go execution, coverage, race, fuzz, or benchmark result is available. This does not change the whole-project estimate of 43–53% (central 48%, low confidence), nor establish a completed List set-operation milestone.
+
+
+## 2026-12-30 — List set retry fixtures corrected (tests pending)
+
+The latest user log showed the format-string build issue was fixed and tests executed. Static inspection identified three fixture mismatches rather than a demonstrated production defect: a nested list shape was not equal to the intended lazy duplicate; the cancellation case used a scalar and could not enter the composite fingerprint cancellation path; and the Intersect transient generator was attached to membership preparation instead of the first-input seen index. Test data and the resulting unique-composite count were corrected; runtime production code remains unchanged. Difference's corresponding logged subtest passed, while the other logged failures are not yet revalidated.
+
+The focused validation is still pending. Planned command:
+```bash
+git pull
+gofmt -w runtime/stdlib_list_set_membership_builder_test.go runtime/stdlib_list_set_cancellation_retry_test.go runtime/stdlib_list_stream_test.go
+go test ./runtime -run '^(TestListSetMembershipBuilderResumesStructuralDuplicateComparison|TestListSetFilterDistinctIndexCancellationHasItemContext|TestListSetFiltersResumeAfterTransientSeenComparisonFailure)$' -count=1 -v -timeout=120s
+```
+Project estimate remains 43–53% (central 48%, low confidence); this test-fixture correction is not a feature-completion milestone.
