@@ -685,9 +685,10 @@ func (c *EvaluationContext) HostContext() context.Context {
 	return c.hostContext
 }
 
-// deferPostCancellationForCallback lets a stateful lazy callback publish a
-// successfully computed result before its owner observes cancellation. Entry
-// checks remain active; only post-callback publication checks are deferred.
+// deferPostCancellationForCallback lets a stateful callback finish the
+// resource admission and validation needed to publish a successful result
+// before its owner observes cancellation. Invocation-entry checks remain
+// active; only completion checks are deferred while this scope is active.
 func (c *EvaluationContext) deferPostCancellationForCallback() func() {
 	if c == nil {
 		return func() {}
@@ -717,8 +718,9 @@ func (c *EvaluationContext) deferPostCancellationForCallback() func() {
 }
 
 // checkInvocationCompletionContext preserves ordinary cancellation semantics,
-// except while a lazy state machine is committing a callback's successful
-// result. The state machine checks cancellation immediately after committing.
+// except while a callback's completion scope is active. Resource admission and
+// result validation may finish in that scope; the lifecycle owner reports
+// cancellation immediately after committing the completed result.
 func checkInvocationCompletionContext(c *EvaluationContext) error {
 	if c == nil {
 		return nil
