@@ -3004,3 +3004,17 @@ go test ./runtime -run '^(TestTransformManyResumesInnerItemAfterResultBudgetFail
 ```
 
 Static check: `go vet ./...` (planned; latest user log reports PASS).
+
+
+
+## 2026-12-30 — Latest test log and TransformMany fixture update
+
+The latest root `debug.log` (51,610 bytes / 454 lines; blob `9e6e303bfd1b7e8bcf8c89e32d884b873deaae78`, upload commit `270d4668`) reports `go vet ./...` PASS, `go test ./... -timeout=300s` FAIL (Runtime 190.571s; 122 top-level failing test records), and bare `go vet` FAIL because the module root has no Go files. The Table comparison group still fails on the 528-vs-532 and 392-vs-136 retained-byte expectations, and `TestNewTableWithContextBudgetsOwnedCopies` unexpectedly passes its byte-limit case. The four TransformMany retry tests fail before their intended row-budget path because 768-byte callback tuples cannot fit in the remaining 1,024/2,048-byte budgets.
+
+Updated only the four TransformMany retry fixtures in `runtime/stdlib_higher_order_test.go` to use an 8,192-byte byte budget while preserving their row limits and all retry assertions. This change isolates row-budget retry behavior from callback tuple byte accounting; no production code changed. The corrected tests are pending user execution. Assistant performed remote GitHub inspection/updates only and did not run Go commands; local worktree state is unavailable. No new coverage, race, fuzz, benchmark, or performance evidence. Table accounting and Join oracle saturation remain unresolved.
+
+**Next test command (planned, not executed):**
+```bash
+git pull
+go test ./runtime -run '^(TestTransformManyResumesInnerItemAfterResultBudgetFailure|TestTransformManyResumesOuterItemAfterCollectionBudgetFailure|TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure|TestNestedTransformManyResumesAcrossBothAdapters)$' -count=1 -v -timeout=90s
+```
