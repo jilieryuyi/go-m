@@ -1168,3 +1168,33 @@ go test ./runtime -run '^TestFileJoinAdaptiveDecisionRepositoryDeterministicRand
 ```bash
 go vet ./...
 ```
+
+
+## 2026-12-30 — Join frontier isolation passes; full suite exposes broad Runtime failures
+
+- Rechecked remote `main`: latest pre-documentation commit is `7feaaa08919b9d4ac0bfb699adb70821a7c3ddfe`. The only root-level `debug*.log` is `debug.log` (49,375 bytes, 434 lines; blob `6c4e3a8cdbbc1d4a34e9fd03fca34581744ea6d9`). The log shows the user's `git pull` fast-forwarded from `1693ff4a` to `d6a6d5b7`, then the log-upload commit moved remote `main` to the current head. The logged `git checkout .` reported one path updated; that is not evidence that the worktree was clean, and assistant did not inspect or modify the user's local checkout.
+- User-run `go test ./... -timeout=300s`: FAIL (exit 1), Runtime package completed in 192.859s rather than timing out. The log has 122 top-level `--- FAIL` records and 48 nested subtest failure records. They span Table constructor/retained-byte accounting, TransformMany and List retry/cancellation, Record/Table conversion, Distinct/fused pipeline retry and cleanup, Expand/Group/Join ownership and lifecycle, schema normalization, and argument validation. These are failing test records, not 170 proven independent defects or one common root cause. The 528-vs-532 byte exact Table constructor discrepancy is still present.
+- User-run `go vet ./...`: PASS (exit 0).
+- Crucially, the previously pending isolated `TestJoinOrderFrontierRegretAcrossStatisticsConfidence/star` now PASSes in 2.95s. The complete statistics-confidence test also PASSes in 3.494s: star 3.04s, sparse 0.10s, dense 0.30s. This removes the earlier 300s star-oracle timeout as a currently reproducible isolated failure; it does not explain why the prior full-suite run reached that timeout.
+- The randomized `TestFileJoinAdaptiveDecisionRepositoryDeterministicRandomizedStateMachine` also PASSes in 0.84s. The earlier gate timeout is therefore not reproduced by this isolated run, but broader repository-gate coverage is not established.
+- Important test-quality caveat: in the complete statistics-confidence test, all exact-histogram cases report both oracle and bounded planner as `18446744073709551615` (`MaxUint64`). Production DP uses saturating arithmetic (`saturatingMul` / `saturatingAdd`), and the test's `exhaustiveJoinOracle` calls the same production optimizer with a larger frontier budget. Thus the test passes but exact-statistics comparisons are saturated and do not demonstrate meaningful regret/optimality for those scenarios. Do not report this as an exact-histogram accuracy win. A follow-up should scale the exact histogram fixture so intermediate cardinalities/work remain below uint64 saturation, and should assert that the exact oracle work is not `MaxUint64`; preserve the topology and frontier-retention objective and validate before committing any fixture change.
+- No production or test code changed this round. This is remote log/source analysis and documentation-only iteration. No local checkout, local branch/worktree state, or local Go commands were verified by the assistant. No assistant-executed test, vet, build, gofmt, race, coverage, fuzz, or benchmark. Module declares Go 1.26; available container Go is 1.23.2. No new coverage or performance measurements.
+- Progress estimate remains 43–53% (central 48%, low confidence), given the large unresolved Runtime failure set.
+
+**Next focused test (planned, not executed; isolate the first persistent exact-budget mismatch):**
+```bash
+git pull
+go test ./runtime -run '^TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget$' -count=1 -v -timeout=60s
+```
+
+If that confirms the 528-vs-532 discrepancy, inspect the two constructors' shared result-slot/schema reservation path and compare with the adjacent staging-release and nested-value budget tests before changing accounting. Do not change expected bytes merely to make the assertion pass.
+
+**Subsequent focused regression group (planned, not executed; separate List/TransformMany retry failures from the Table accounting issue):**
+```bash
+go test ./runtime -run '^(TestTransformManyResumesInnerItemAfterResultBudgetFailure|TestTransformManyResumesOuterItemAfterCollectionBudgetFailure|TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure|TestNestedTransformManyResumesAcrossBothAdapters)$' -count=1 -v -timeout=90s
+```
+
+**Static check (planned; latest user log reports PASS):**
+```bash
+go vet ./...
+```
