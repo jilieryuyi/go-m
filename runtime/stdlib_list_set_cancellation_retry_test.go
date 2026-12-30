@@ -87,7 +87,7 @@ func TestListSetFilterCancellationWindowsResumeWithoutLosingOutput(t *testing.T)
 func TestListSetFilterDistinctIndexCancellationHasItemContext(t *testing.T) {
 	for checkpoint := int32(1); checkpoint <= 64; checkpoint++ {
 		result, err := listSetFilterValueWithMembership(
-			ListValue(NumberFromInt64(7)),
+			ListValue(ListValue(NumberFromInt64(7))),
 			nil,
 			NewEvaluationContext(),
 			"intersect",
