@@ -20727,3 +20727,33 @@ go test ./runtime -run '^(TestExpandGroupDistinctPropagatesAndRetriesLeafCleanup
 go test ./runtime -count=1 -timeout=300s
 go vet ./...
 ```
+
+
+## 2026-12-30 — Latest tester batch and focused Group/Expand EOF correction
+
+- Latest remote main before this checkpoint was `622f28b63fcdee0aa0b25eb63411b51732acaf7b`; its parent is `b455174b8dc4dcb1c55d79112a446d7772f2036d`. The only root-level `debug*.log` is `debug.log`, blob `885c98344e17f7fa96a4809aab21b6b3ce3568d3`, 78,546 bytes / 639 lines. The upload commit is log-only; tests pulled and ran against source at `b455174b`.
+- User-local results in that log: `git pull` exit 0; `go vet ./...` PASS; `go build ./...` PASS; `gofmt -w runtime/table_iterator.go runtime/table_group_lazy.go runtime/table_expand_table_column.go runtime/table_expand_group_distinct_cleanup_chain_test.go` exit 0; `go test ./... -timeout=300s` FAIL (Runtime 171.652s); `go test ./runtime -count=1 -timeout=300s` FAIL (175.592s). Both broad test runs show 89 top-level failure records and 38 nested failure records; these are not 127 independent defects. The focused eight-test EOF group remains 6 PASS / 2 FAIL in 0.067s. Passing cases include typed deferred EOF cleanup, duplicate-terminal protection, cleanup-probe panic retention, wrapper retry in both orders, NestedJoin wrapper retry, and repeated leaf ownership retry. Failing: `TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF` (Next returned nil rather than the observed cleanup diagnostic) and `TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError` (same underlying leaf cleanup cause appeared twice).
+- The full-suite failure clusters remain independent: M-source NestedJoin cancellation resume; List cancellation/checkpointing and byte budgets; Record/Table reservation and conversion budgets; NestedJoin metadata/lineage; Embedded Document typing; Expand cleanup/working sets; Group refunds/checkpoints; Distinct/fused pipeline budget and error handling; validating iterator publication/schema reservations; and TransformColumns context handoff. Do not infer a shared cause from the aggregate count.
+- Source inspection isolated the two focused failures to the typed cleanup-only handoff between `distinctTableIterator.Next`, `groupLazyIterator.Next/Close`, and `expandTableColumnIterator.finishCleanup`:
+  1. Group retried the child's pending EOF cleanup successfully, then returned clean EOF, discarding the first cleanup failure already observed by that Next call. This made Expand report nil despite the test requiring that boundary's diagnostic.
+  2. When the retry remained pending, Group joined the original and retry diagnostics with a raw `errors.Join`, so the same leaf cause was rendered twice.
+  3. Expand's direct-Group marker branch always returned immediately, even when Group's internal retry had already completed cleanup; this left a settled Group handle attached instead of completing the root wrapper.
+- Applied a narrow correction: Group now preserves the original cleanup-only diagnostic across a successful retry and uses the existing cause-deduplicating close-error aggregator when combining retry diagnostics. Expand checks the direct Group's cleanup state: if settled, it completes/detaches its own wrapper while preserving the current Next diagnostic; if still pending or the state probe fails, it preserves the chain for the caller's explicit Close. No cleanup retries were added to the pending branch.
+- Remote source commits via GitHub Contents API (not local git commits): `ec524edf61a2c4928da904ab881defb4c7d8293f` (Group diagnostic preservation/deduplication) and `e9c1b6c22c173848be8b1fff3418f14060c21dca` (Expand settled Group ownership). Source changes are not yet validated by Go execution.
+- A local clone attempt of the fixed repository URL failed with `Could not resolve host: github.com`; therefore no local checkout or Go 1.26 execution was available. This is a network/checkout limitation, not a reason to question the user's Go toolchain. No assistant-side `gofmt`, `go test`, `go build`, `go vet`, race, coverage, fuzz, or benchmark was run. User-local results above predate these source commits. Final user worktree status remains unknown because the uploaded log has no final `git status`.
+- Project completion remains 43–53% (central 48%, low confidence); no feature-completion milestone or performance/coverage increase is claimed. Current workstream remains unverified until the focused tests run on the new source commits.
+
+**Next focused test (planned, not executed by the assistant):**
+
+```bash
+git pull
+gofmt -w runtime/table_group_lazy.go runtime/table_expand_table_column.go
+go test ./runtime -run '^(TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF|TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError|TestExpandWrappersRetainChildrenWhenCleanupProbePanics|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandListGroupDistinctRetainsOwnershipAcrossRepeatedLeafFailures)$' -count=1 -v -timeout=120s
+```
+
+**Broader validation (planned, only after the focused group passes):**
+
+```bash
+go test ./runtime -count=1 -timeout=300s
+go vet ./...
+```
