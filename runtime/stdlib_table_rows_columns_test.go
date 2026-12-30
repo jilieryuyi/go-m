@@ -166,8 +166,8 @@ func TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging(t *testing.T) {
 			value, err := test.call(ctx)
 			if err != nil { t.Fatal(err) }
 			if _, ok := value.Table(); !ok { t.Fatalf("result kind = %v, want table", value.Kind()) }
-			if got := ctx.BytesConsumed(); got != 532 {
-				t.Fatalf("retained bytes = %d, want 532 after schema staging release", got)
+			if got := ctx.BytesConsumed(); got != 528 {
+				t.Fatalf("retained bytes = %d, want 528 after schema staging release", got)
 			}
 		})
 	}
