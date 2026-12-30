@@ -113,6 +113,12 @@ func (it *ListIterator) nextWithContext(context *EvaluationContext, commitCallba
 	// value or advance this cursor under a cancelled consumer context; the
 	// memoized item can be retried by a later context.
 	if contextErr := context.HostContext().Err(); contextErr != nil {
+		// Preserve the producer's operation context when it already returned
+		// an error caused by this cancellation. Otherwise cancellation still
+		// takes precedence over a concurrently completed value or failure.
+		if err != nil && errors.Is(err, contextErr) {
+			return Value{}, false, fmt.Errorf("list item %d: %w", it.index, err)
+		}
 		return Value{}, false, contextErr
 	}
 	// Dynamic list implementations may wrap the exhaustion sentinel while

@@ -1859,3 +1859,26 @@ Save complete output and exit codes to root `debug.log`. The broader command is 
     git pull
     go test ./runtime -run '^TestListSetFilterDistinctIndexCancellationHasItemContext$' -count=1 -v -timeout=60s
 
+
+
+## Continuation checkpoint — 2026-12-30 (cancellation error-context loss in ListIterator)
+
+- Read the newest root debug.log (44,877 bytes, blob 90364dd8e4c3d85f089b5cb0c37cff2e004ac41d). The log was committed at 7b81478326f3d0dc7f65c783c9685960573914ea; its pull/test sequence ran against code head 0d6c138360ada376fe6a631c6a56be8dd0d214c9. User-run go vet ./... passed (exit 0). A separate bare go vet invocation failed with "no Go files in D:\github\go-m" because it omitted ./...; this is a command invocation issue, not a package vet finding. User-run go test ./... -timeout=300s failed in runtime (180.276s), with 107 top-level Runtime test failures. The focused TestListSetFilterDistinctIndexCancellationHasItemContext also failed (exit 1); all 35 measured cancellation checkpoints reported plain context canceled.
+- Source diagnosis: ListIterator.nextWithContext calls listItemWithContextMode, then checks context.HostContext().Err() before examining the producer error. If the producer has already returned a contextualized cancellation error and the same context is now canceled, this post-production check discards the producer's richer error and returns only the bare context error. That exactly explains why the stream's "List.intersect first input item 0 distinct index" wrapper is not observable at the caller. The cursor still must not advance and cancellation must retain precedence over a non-cancellation producer result.
+- Production correction: when the post-production context is canceled, preserve the producer error only if errors.Is(err, contextErr); wrap it with the current list item index. Otherwise keep returning contextErr exactly as before. This retains cancellation precedence while preserving the operation/phase context for cancellation errors.
+- Added a focused ListIterator regression test whose generator cancels its host context and returns a wrapped context.Canceled error. It asserts errors.Is and the producer phase text survive the iterator boundary.
+- No claim is made that this change is locally tested: this environment still has no working local checkout/network path to clone the repository. No gofmt, Go tests, vet, race, coverage, or benchmark were run by the assistant. The 107-failure full-suite result and focused failure above are user-run evidence from debug.log.
+- This is a narrow error-propagation fix; it does not intentionally change resource ownership, concurrency, iterator advancement, or public API behavior. No coverage percentage or performance data is available.
+- Next action: run the new ListIterator regression and the existing List-set cancellation-context regression first. If they pass, run the focused List-set retry/cancellation group. Only after focused evidence should the next independent Runtime failure family be selected.
+
+**Next test command (planned, not executed):**
+
+    git pull
+    gofmt -w runtime/list_iterator.go runtime/list_iterator_context_test.go
+    go test ./runtime -run '^(TestListIteratorPreservesContextualGeneratorCancellation|TestListSetFilterDistinctIndexCancellationHasItemContext)$' -count=1 -v -timeout=60s
+
+**Conditional follow-up command (planned only; run only if the first focused command passes):**
+
+    go test ./runtime -run '^(TestListSetFilterCancellationWindowsResumeWithoutLosingOutput|TestListSetMembershipBuilderResumesStructuralDuplicateComparison|TestListSetFiltersResumeAfterTransientSeenComparisonFailure|TestListSetFilterDistinctIndexCancellationHasItemContext)$' -count=1 -v -timeout=120s
+
+Save complete output and exit codes to root debug.log. Do not run go test ./... mechanically; expand only if focused results or dependency scope justify it.

@@ -47,6 +47,24 @@ func TestListIteratorNextWithContextUsesActiveConsumerContext(t *testing.T) {
 	}
 }
 
+func TestListIteratorPreservesContextualGeneratorCancellation(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, _ int64) (Value, bool, error) {
+		cancel()
+		return Value{}, false, fmt.Errorf("distinct index insertion: %w", context.Canceled)
+	}
+	iterator, err := NewListIterator(Value{kind: KindList, listGenerator: generator}, NewEvaluationContextWithContext(host))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, ok, nextErr := iterator.Next()
+	if ok || !errors.Is(nextErr, context.Canceled) || !strings.Contains(nextErr.Error(), "distinct index insertion") {
+		t.Fatalf("Next = (ok=%t, err=%v), want contextual cancellation from generator", ok, nextErr)
+	}
+}
+
 func TestListIteratorCanceledNextDoesNotAdvanceCursor(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
 	evalContext := NewEvaluationContextWithLimits(host, 2, 1024)
