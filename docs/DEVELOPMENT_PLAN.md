@@ -1414,3 +1414,24 @@ go test ./runtime -run '^(TestNewTableWithContextBudgetsOwnedCopies|TestNewTable
 ```
 
 **Static check:** the latest user log reports `go vet ./...` passed; no rerun is currently needed for this test-only expectation correction.
+
+
+## Continuation checkpoint — 2026-12-30 (constructor tests pass; Unpivot sparse optional-field regression isolated)
+
+- Rechecked remote `main`: `12afeaf483a6b7c5d0eb901617c698927a3ee4a5`. The latest commit only uploaded `debug.log`. Root listing contains one matching `debug*.log`: `debug.log`, 44,833 bytes / 389 lines, blob `f8cbdd664b5b778e0943566ffc51038155c8a8ea`. No other root-level `debug*.log` was present.
+- User log: `go vet ./...` PASS (exit 0); `go test ./... -timeout=300s` FAIL (Runtime 175.292s). Runtime has 114 top-level failure records and 42 nested failure records; nested records are not independent root causes. Bare `go vet` still fails with `no Go files in D:\\github\\go-m`; use `go vet ./...`.
+- The four-test Table constructor focused command now PASSes in the user log (Runtime 0.060s): `TestNewTableWithContextBudgetsOwnedCopies`, `TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots`, `TestNewTableWithContextRollsBackLateValidationFailure`, and `TestNewTableWithContextUsesOwnedNormalizedRecordStorage`. This confirms the 439-byte rejection / 440-byte admission and 392-byte retained-balance correction.
+- Selected the next independent Table issue: `TestTableUnpivotPreservesMissingOptionalRetainedFields` fails at `runtime/stdlib_table_unpivot_test.go:164` because the materialized output row contains the optional retained `key` field when the test expects it absent. Source inspection shows `unpivotTableIterator.Next` already omits optional retained fields whose value is canonical null. The downstream `validatingTableIterator` then calls `normalizeTableRowWithIndexes`, whose eager-record path synthesizes `NullValue()` for every omitted optional schema field. Thus the absence is lost at the output validation/materialization boundary, not in Unpivot's field-selection branch.
+- Do not add a `tableRowsAlreadyNormalized` marker or bypass validation as a quick fix: the validator currently owns retained-row byte accounting and typed-schema checks. Any future fix must preserve those guarantees while retaining sparse optional-field semantics. This round makes no production/test-code change; it records the narrowed root cause and required design constraint rather than risking an accounting regression.
+- Other Table failures in the log remain separate: Unpivot transient working-set cleanup (408 bytes retained), TableView GetRows retry count, eager conversion nested-field type mismatch, and Pivot transient cleanup. Do not assume they share the sparse-field cause.
+- Assistant used GitHub remote inspection only. No local checkout/worktree status is available; no assistant-local Go test, vet, build, gofmt, race, coverage, fuzz, or benchmark was executed. Container Go 1.23.2 is below module Go 1.26. Coverage/performance: no new measurements or performance claims.
+- Next: design an ownership-safe sparse-row publication path for Unpivot (or a narrowly scoped validator policy) and add a regression test that proves both field absence and correct retained-byte reservation/refund. Keep focused-first.
+
+**Next focused reproduction (planned, not executed):**
+
+```bash
+git pull
+go test ./runtime -run '^(TestTableUnpivotPreservesMissingOptionalRetainedFields|TestTableUnpivotTreatsMissingOptionalFieldsAsNull|TestTableUnpivotDropsNullableFromValueSchema)$' -count=1 -v -timeout=60s
+```
+
+The first test is currently known to fail in the uploaded log; the neighboring tests establish existing missing-selected-value and schema-type behavior before any production change.
