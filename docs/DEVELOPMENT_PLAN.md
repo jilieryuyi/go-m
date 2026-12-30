@@ -2954,3 +2954,16 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
   ```
 
 - **Correct repository-wide vet command for a future broader check (not run):** `go vet ./...`.
+
+
+## 2026-12-30 — Repeated focused Expand EOF retest
+
+- Latest root log upload commit: `e7291e37d20e33542c9a94ebd4da96349559cc7e`, parent `55dc0dfc350ef2364955e8340104b6d59408eccc`; verified diff is only `debug.log`. Root has exactly one `debug*.log`: `debug.log`, 2,737 bytes, blob `0d5ea7533bd1426f7366f8415cdc194436fafda4`.
+- Full log read. User pulled `main` from `fad435b0f` to `55dc0dfc3` (plan-only fast-forward); `git checkout .` reported zero paths updated. No final `git status`, so worktree cleanliness is unknown.
+- User-run `go vet ./runtime`: PASS, exit 0. The prior bare `go vet` invocation still reports `no Go files in D:\\github\\go-m` (exit 1); use `go vet ./...` for repository-wide vet.
+- Focused five-test command FAIL, exit 1, runtime 0.068s. The same three tests fail with identical symptoms: owner chain detached/leaf Close count 3; ExpandList-over-ExpandTable swallows nested cleanup error and returns `(false,nil)`; three-layer Join/Expand likewise returns `(false,nil)`. Two direct EOF cleanup tests and reverse wrapper-order subtest pass. No full-suite/race/coverage/benchmark output.
+- Compared with the preceding log, no Go source or test files changed and no behavioral result changed. The 0.263s to 0.068s timing difference is not performance evidence.
+- Assistant environment rechecked: Go 1.23.2 is present, but no checkout or Go module exists under `/workspace`, `/workspaces`, `/mnt/data`, `/tmp`, `/root`, or `/repo`; DNS lookup for github.com still fails. No assistant-run Go commands or source changes. Local branch/worktree/HEAD cannot be verified. No speculative remote production edits.
+- Implementation remains blocked pending an accessible checkout. Preserve Next-close provenance and pending nested owners; trace clean nested EOF and outer EOF paths separately. Avoid further docs-only checkpoints unless new diagnostic evidence changes the state.
+- **Next focused test (planned, not executed by assistant):** `go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s`.
+- **Next static check (planned, not executed by assistant):** `go vet ./runtime`. Repository-wide alternative when needed: `go vet ./...`.
