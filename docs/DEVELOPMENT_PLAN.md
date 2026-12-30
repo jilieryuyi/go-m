@@ -2023,3 +2023,6 @@ git pull
 gofmt -w runtime/stdlib_list_set_membership_builder_test.go
 go test ./runtime -run '^(TestListSetMembershipBuilderCloseReleasesPartialIndexAndPendingValue|TestListSetMembershipBuilderCannotAdvanceAfterClose|TestListSetMembershipBuilderResumesAfterByteBudgetFailure|TestListSetMembershipBuilderResumesStructuralDuplicateComparison|TestListSetMembershipBuilderResumesNestedRecordEquality|TestListSetMembershipBuilderClosesCursorAtEOF|TestListSetMembershipBuilderClosesCursorAfterPermanentReadError|TestListSetMembershipBuilderReleasesPartialIndexOnPermanentReadFailure|TestListSetMembershipBuilderRetainsPermanentReadFailure|TestListSetMembershipBuilderAddsContextToRetryableIndexError)$' -count=1 -v -timeout=120s
 ```
+
+
+- Post-commit source review caught and corrected the cleanup registration placement in `TestListSetMembershipBuilderResumesNestedRecordEquality`: the cleanup is now registered only after `builder` is constructed. This is a source-level correction, not a test result; the focused command remains required.

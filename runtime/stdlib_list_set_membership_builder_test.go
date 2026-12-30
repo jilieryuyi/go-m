@@ -229,7 +229,6 @@ func TestListSetMembershipBuilderResumesNestedRecordEquality(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cleanupListSetMembershipBuilder(t, &builder, "intersect", 2)
 	candidate, err := RecordValue(RecordField{
 		Name:  "payload",
 		Value: ListValue(NumberFromInt64(42)),
@@ -241,6 +240,7 @@ func TestListSetMembershipBuilderResumesNestedRecordEquality(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cleanupListSetMembershipBuilder(t, &builder, "intersect", 2)
 
 	if done, err := builder.advance(NewEvaluationContext(), "intersect", 2); !errors.Is(err, ErrEvaluationRowLimit) || done {
 		t.Fatalf("first record-index advance = done:%t err:%v; want retryable nested equality failure", done, err)
@@ -558,7 +558,6 @@ func TestListSetMembershipBuilderAddsContextToRetryableIndexError(t *testing.T) 
 			builder.pending, builder.hasPending, builder.closed)
 	}
 }
-
 
 func cleanupListSetMembershipBuilder(t *testing.T, builder *listSetMembershipBuilder, operation string, inputIndex int) {
 	t.Helper()
