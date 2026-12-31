@@ -6,48 +6,38 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   276e65cb0..150bd1a0f  main       -> origin/main
-Updating 276e65cb0..150bd1a0f
+   dcb652202..cb4b283c0  main       -> origin/main
+Updating dcb652202..cb4b283c0
 Fast-forward
- docs/DEVELOPMENT_PLAN.md        | 10 ++++++++++
- docs/DEVELOPMENT_STATUS.md      | 13 +++++++++++++
- runtime/list_callback_budget.go |  6 +++---
- runtime/table.go                |  2 +-
- 4 files changed, 27 insertions(+), 4 deletions(-)
+ runtime/table.go                | 5 ++++-
+ runtime/table_aggregate_test.go | 3 +++
+ 2 files changed, 7 insertions(+), 1 deletion(-)
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/table.go runtime/list_callback_budget.go =====
+===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/table.go runtime/table_aggregate_test.go =====
 
 ===== exit 0 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestAggregateTableColumnRollsBackTemporaryWorkingSetAfterTransientFailure|TestAggregateTableColumnReservesArgumentBeforeCallback)$' -count=1 -v -timeout=120s =====
 === RUN   TestAggregateTableColumnRollsBackTemporaryWorkingSetAfterTransientFailure
-    table_aggregate_test.go:142: same-context AggregateTableColumn retry: table row 0 is missing required column "id"
---- FAIL: TestAggregateTableColumnRollsBackTemporaryWorkingSetAfterTransientFailure (0.00s)
+--- PASS: TestAggregateTableColumnRollsBackTemporaryWorkingSetAfterTransientFailure (0.00s)
 === RUN   TestAggregateTableColumnReservesArgumentBeforeCallback
 --- PASS: TestAggregateTableColumnReservesArgumentBeforeCallback (0.00s)
-FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	0.080s
-FAIL
+PASS
+ok  	github.com/jilieryuyi/go-m/runtime	6.342s
 
-===== exit 1 =====
+===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestTablePivotReleasesTemporaryWorkingSetAfterTransientFailureAndRetry|TestTablePivotReleasesTemporarySourceSnapshotAfterSuccess|TestTablePivotReleasesTemporarySourceSnapshotAfterRowValidationFailure)$' -count=1 -v -timeout=120s =====
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestTablePivotReleasesTemporaryWorkingSetAfterTransientFailureAndRetry|TestTablePivotReleasesTemporarySourceSnapshotAfterSuccess|TestTablePivotReleasesTemporarySourceSnapshotAfterRowValidationFailure|TestListRangeResumesAfterSourceCancellation|TestLazyColumnOperatorsResumeAfterTransientFieldFailure|TestLazyProjectionDoesNotForceUnselectedRecordFields|TestChainedLazyProjectionReadsOnlyFinalRequestedFields)$' -count=1 -v -timeout=120s =====
+=== RUN   TestListRangeResumesAfterSourceCancellation
+--- PASS: TestListRangeResumesAfterSourceCancellation (0.00s)
 === RUN   TestTablePivotReleasesTemporaryWorkingSetAfterTransientFailureAndRetry
 --- PASS: TestTablePivotReleasesTemporaryWorkingSetAfterTransientFailureAndRetry (0.00s)
 === RUN   TestTablePivotReleasesTemporarySourceSnapshotAfterSuccess
 --- PASS: TestTablePivotReleasesTemporarySourceSnapshotAfterSuccess (0.00s)
 === RUN   TestTablePivotReleasesTemporarySourceSnapshotAfterRowValidationFailure
 --- PASS: TestTablePivotReleasesTemporarySourceSnapshotAfterRowValidationFailure (0.00s)
-PASS
-ok  	github.com/jilieryuyi/go-m/runtime	0.158s
-
-===== exit 0 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^(TestListRangeResumesAfterSourceCancellation|TestLazyColumnOperatorsResumeAfterTransientFieldFailure|TestLazyProjectionDoesNotForceUnselectedRecordFields|TestChainedLazyProjectionReadsOnlyFinalRequestedFields)$' -count=1 -v -timeout=120s =====
-=== RUN   TestListRangeResumesAfterSourceCancellation
---- PASS: TestListRangeResumesAfterSourceCancellation (0.00s)
 === RUN   TestLazyColumnOperatorsResumeAfterTransientFieldFailure
 === RUN   TestLazyColumnOperatorsResumeAfterTransientFieldFailure/remove
 === RUN   TestLazyColumnOperatorsResumeAfterTransientFieldFailure/rename
@@ -61,6 +51,6 @@ ok  	github.com/jilieryuyi/go-m/runtime	0.158s
 === RUN   TestChainedLazyProjectionReadsOnlyFinalRequestedFields
 --- PASS: TestChainedLazyProjectionReadsOnlyFinalRequestedFields (0.00s)
 PASS
-ok  	github.com/jilieryuyi/go-m/runtime	0.094s
+ok  	github.com/jilieryuyi/go-m/runtime	0.074s
 
 ===== exit 0 =====
