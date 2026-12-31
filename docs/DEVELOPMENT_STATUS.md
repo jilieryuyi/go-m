@@ -5655,3 +5655,42 @@ go test ./runtime -count=1 -timeout=300s
 - The subtree transfer visitor currently adds `pendingRowReservation`, `publishedRowReservation`, and `returnedRowReservation`, but its `moveSchema` condition excludes an already-published descendant Validator's `indexReservation`. The new log shows exactly this split: the Join retains the probe row, the descendant has a published-row token, and its 128-byte index token remains in the old context.
 - Narrow candidate rule to validate: include a descendant validator's index token when it has a live `publishedRowReservation` representing the parent-owned row, while retaining the existing normalized-pending-row exclusion, `schemaReservationTransferRejected` guard, LocalGroup root exclusion, and explicit public-root policy. This is a source-level hypothesis, not an implemented or tested fix. Verify ordinary descendant cumulative schema charges and LocalGroup/public-root boundaries before changing production code.
 - The assistant still has no complete local checkout or Go execution in this session. No production/test source was changed and no test result is claimed for this hypothesis.
+
+
+## Latest user test-log review — 2026-12-31 (debug.log upload 8658db7d53be704672309466301e86f872e1004c)
+
+- Rechecked latest remote `main`, recursive tree, root diagnostics, and both development docs. Current upload commit: `8658db7d53da4c4dfbd9306979282dc4d2b1be52`; tree has 5,311 entries and is not truncated. The only root `debug*.log` is `debug.log`, blob `6d3c6a20a57079ed3f2ee77e602d836b6c481e09` (123,499 bytes). The upload commit changes only `debug.log`; the user's `git pull` fast-forwarded from `b3a20bef9` to `c2fc05696` and changed only the two development documents.
+- User-side command results from this log:
+  - `git checkout .`: exit 0, `Updated 0 paths from the index` (not proof of clean worktree).
+  - `git pull`: exit 0.
+  - `go test ./runtime -timeout=60s`: exit 1 at package-wide timeout; not a per-test timeout.
+  - `go vet ./...`: exit 0 (PASS).
+  - `go build ./...`: exit 0 (PASS).
+  - `go test ./runtime -count=1 -timeout=300s`: exit 1; Runtime took 174.938s.
+  - Focused 13-test gate (12 prior Distinct/Validator/Join cases plus `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts`): exit 1; all 13 selected tests failed, Runtime 0.074s.
+- Compared unique failing test names from this log with the previous uploaded log `fd2c6b75c28b534dcaffa077e91ef26593527995`: still exactly 79 names, 0 added and 0 recovered. The repeated test failure records in the timeout/full/focused runs are not separate bug counts.
+- The new LocalGroup boundary test fails at `table_join_group_streaming_handoff_test.go:109`: after the second group is returned, the second EvaluationContext has no retained published final Group output allocation. The test explicitly distinguishes downstream Join output allocations (which remain charged to the first context), Group's retained lookahead checkpoint (which should transfer/release), and the public final Group row allocation (which must remain charged to the second context). This is a separate observable ownership contract that must be preserved while investigating Join descendant Validator schema-index transfer. Do not assume that simply moving every descendant `indexReservation` with a non-nil `publishedRowReservation` is safe; trace how Group consumes its owned Join row and how the outer validator publishes the final Group row.
+- The Join traces still show `leftRowOwned=true`, a live descendant `publishedRowReservation` (112/136 bytes), and a descendant index token (128/192 bytes) left in the earlier context. The current source visitor still only moves `indexReservation` when `it.index == 0`, or for the explicitly allowed public root; LocalGroup public root remains excluded. The previous candidate condition based on descendant `publishedRowReservation != nil` remains unimplemented and now has an explicit LocalGroup regression boundary to investigate first.
+- Distinct callback argument normalization charge remains cumulative at its origin (128 bytes expected by tests); do not sweep it into iterator reservation handoffs. Validator normalized-row lifecycle failures (pending, publication, transfer, Close) remain independently visible.
+- Source revision status: latest upload commit changed only `debug.log`; the logged pull changed only docs. No production/test source revision was pulled or modified in this round.
+- Assistant actions: GitHub fetch/tree/log/source/test/doc inspection only. No local checkout or Go execution; no assistant-run tests, build, vet, gofmt, race, coverage, fuzz, or benchmark. No production/test source changes. Results above are user-run log evidence. No final `git status`; local worktree remains unknown.
+
+**Next investigation (before production edits):**
+1. Trace the LocalGroup pipeline from its `Next`/checkpoint handoff through the Join child owned-row release and the outer validating iterator's public row publication; explain why second-context output charge is absent.
+2. Add/retain an isolated ownership contract for emitted Join rows vs Group checkpoint vs public Group output.
+3. Only then test a narrowly scoped child schema-index transfer tied to the live parent-owned published row, explicitly excluding the LocalGroup public root and preserving the existing public-root and pending-normalized-row rules.
+4. Keep Distinct cumulative callback charges at origin and do not change expected byte totals to mask ownership errors.
+
+**Next test command (planned, not executed by assistant):**
+
+```powershell
+cd D:\\github\\go-m
+git pull
+go test ./runtime -run '^(TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs|TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts)$' -count=1 -v -timeout=120s
+```
+
+After the focused ownership gate passes, run:
+
+```powershell
+go test ./runtime -count=1 -timeout=300s
+```
