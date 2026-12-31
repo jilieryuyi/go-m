@@ -7,7 +7,8 @@ import (
 
 // P10-3276 complements the composed expansion retry tests with a shared
 // EvaluationContext ledger assertion across transient list production, all
-// emitted items, EOF, and explicit Close.
+// emitted items, EOF, and explicit Close. EOF must release cursor and working-
+// set reservations while preserving the caller-owned charges for published rows.
 func TestNestedExpandTableThenListReleasesSharedBudgetAtEOF(t *testing.T) {
 	listCalls := 0
 	dynamicItems := Value{kind: KindList, listGenerator: &listGeneratorData{
@@ -96,8 +97,14 @@ func TestNestedExpandTableThenListReleasesSharedBudgetAtEOF(t *testing.T) {
 	if listCalls != 4 {
 		t.Fatalf("list producer calls=%d, want 4 (transient failure, two items, EOF)", listCalls)
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes after composed expansion EOF=%d, want 0", got)
+	// Each published two-column output row retains the table conversion
+	// estimate (64 bytes of row overhead plus 24 bytes per field). Those
+	// caller-owned charges survive EOF and Close; only iterator/cursor
+	// reservations must be reclaimed.
+	const emittedRowBytes int64 = 64 + 2*24
+	wantPublishedBytes := int64(len(got)) * emittedRowBytes
+	if got := ctx.BytesConsumed(); got != wantPublishedBytes {
+		t.Fatalf("bytes after composed expansion EOF=%d, want only %d bytes for %d published rows", got, wantPublishedBytes, len(got))
 	}
 
 	if err := iterator.Close(); err != nil {
@@ -109,7 +116,7 @@ func TestNestedExpandTableThenListReleasesSharedBudgetAtEOF(t *testing.T) {
 	if nestedSource.closeCalls != 1 || outerSource.closeCalls != 1 {
 		t.Fatalf("nested/outer source closes=%d/%d, want exactly once", nestedSource.closeCalls, outerSource.closeCalls)
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes after explicit Close=%d, want 0", got)
+	if got := ctx.BytesConsumed(); got != wantPublishedBytes {
+		t.Fatalf("bytes after explicit Close=%d, want caller-owned output charge %d", got, wantPublishedBytes)
 	}
 }
