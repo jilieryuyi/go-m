@@ -112,3 +112,53 @@ func TestListGeneratorCommitCallbackResultOnlyRetainsSuccessfulItemsAfterCancell
 		})
 	}
 }
+
+func TestListGeneratorCommitCallbackResultWithoutCacheChargeRetainsCanceledSuccess(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	calls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		cancel()
+		return NumberFromInt64(41 + index), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	iterator, err := NewListIterator(list, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("NewListIterator: %v", err)
+	}
+
+	canceledContext := NewEvaluationContextWithContext(host)
+	_, ok, err := iterator.NextWithContextCommitCallbackResultWithoutCacheCharge(canceledContext)
+	if ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled Next = (ok=%t, err=%v), want context.Canceled", ok, err)
+	}
+	if got := canceledContext.BytesConsumed(); got != 0 {
+		t.Fatalf("source cache consumed %d bytes, want 0 for adapter-owned traversal", got)
+	}
+	if got := canceledContext.RowsConsumed(); got != 1 {
+		t.Fatalf("source row charge = %d, want 1", got)
+	}
+
+	generator.mu.Lock()
+	published := len(generator.items)
+	pending := generator.hasPendingValue
+	generator.mu.Unlock()
+	if published != 1 || pending {
+		t.Fatalf("generator publication = items:%d pending:%t, want one committed item", published, pending)
+	}
+
+	live := NewEvaluationContextWithLimits(nil, 1, 0)
+	value, ok, err := iterator.NextWithContextCommitCallbackResultWithoutCacheCharge(live)
+	if err != nil || !ok || value.String() != "41" {
+		t.Fatalf("live retry = (%s, ok:%t, err:%v), want retained 41", value.String(), ok, err)
+	}
+	if calls != 1 {
+		t.Fatalf("producer calls = %d, want 1 after retained-result retry", calls)
+	}
+	if got := live.BytesConsumed(); got != 0 {
+		t.Fatalf("live retry cache bytes = %d, want 0", got)
+	}
+}
