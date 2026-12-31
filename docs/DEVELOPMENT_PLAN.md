@@ -1,3 +1,21 @@
+## Current checkpoint — 2026-12-31 (ExpandList published output reservation)
+
+- Latest tester upload: `debug.log` blob `ab854e6fc789ed5aaf5097c2cd2807fbb396ed72` (103,311 bytes; 588 lines), uploaded by commit `64ceaa52b351e8410189e93aaf7bd32f63dee4c7` (`debug test`), parent `b313a4b058ff28ca376c8f552ad8be060c1e6215`. The recursive Git Tree is complete (5,311 entries, `truncated=false`); the only root `debug*.log` is `debug.log`. The upload commit changes only this log. The log's `git pull` fast-forwarded the user's local branch from `5350e070b` to `b313a4b05`; all logged test commands therefore exercised source through `b313a4b`, before this checkpoint's two production commits.
+- User-run `go vet ./...` PASS (exit 0) and `go build ./...` PASS (exit 0). `go test ./... -timeout=300s` FAIL (exit 1; Runtime 185.066s) and `go test ./runtime -count=1 -timeout=300s` FAIL (exit 1; Runtime 180.945s). Each broad run has 73 unique top-level failing tests, down from 78 in the previous uploaded log; no new failing test names appeared and five Expand working-set tests disappeared from the failure set. The eight-test Expand/ownership focused gate had 6 passes and 2 failures. No final `git status` was captured; the user's worktree and final local HEAD are unknown.
+- Focused failures: `TestNestedTableListReservationsFollowContextsAndReleaseOnClose` and `TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations`. Both show the output row's expected 112-byte retained charge missing after public publication/Close; cursor/schema reservations are correctly released, leaving only the 128-byte reusable ExpandList schema index before Close and zero afterward.
+- Root cause: the outer `validatingTableIterator` normalizes the ExpandList-produced row. `normalizeTableRowWithIndexesMode` takes its schema-ordered eager-record fast path and returns the same immutable `RecordValue` without allocating a replacement, so it does not charge the row reservation. However, ExpandList created a fresh output record under a temporary working set and released that working set before the outer validator publishes the row. The fast path therefore had no retained owner for the escaped output. The bug is the missing output-ownership accounting at this specific producer/validator boundary, not a leaked cursor or schema index.
+- Production fix: `expandListColumnIterator` now advertises `tableIteratorRequiresRetainedOutputRowReservation`. When the validator's normalization reservation is otherwise empty, it charges the already-ordered output record using the existing `64 + 24 * fieldCount` table-row estimate before attaching/publishing the token. Rows that required actual normalization keep their existing reservation and are not double-charged; unrelated row-preserving adapters are unchanged. Existing two failing tests cover full iteration/EOF and early Close, and assert that the 112-byte caller-owned row charge survives cursor cleanup.
+- Remote GitHub Contents API commits (not local git commits): `1f436b8a6a2e512419d04ce11156659f1ab0b9a9` (`fix(runtime): identify ExpandList retained output rows`) and `cc84a5b4e604884faecc57fa08818d4789be5448` (`fix(runtime): retain ExpandList published row budget`). Latest remote `main` after the code edits is `cc84a5b4e604884faecc57fa08818d4789be5448`. These are remote file commits, not local clone commits.
+- Assistant validation: source/diff/log inspection only. No local Go test, build, vet, gofmt, race, coverage, fuzz, or benchmark was executed. The new production fix has not yet been tested. No performance or coverage claim.
+- Remaining work: run the two failing tests first; if they pass, rerun the full eight-test focused ownership gate. Then continue tracing independent Join/Validator reservation handoff failures and the remaining 73 broad Runtime failures. Preserve the distinction between caller-owned published output, cursor-owned retained reservations, and temporary working sets.
+- **Next test command (planned, not executed):**
+
+```powershell
+cd D:\github\go-m
+git pull
+gofmt -w runtime/table_iterator.go runtime/table_expand_list_column.go
+go test ./runtime -run '^(TestNestedTableListReservationsFollowContextsAndReleaseOnClose|TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations)$' -count=1 -v -timeout=120s
+```
 # Go 项目持续开发计划
 
 仓库：`https://github.com/jilieryuyi/go-m`  
