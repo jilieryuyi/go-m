@@ -107,6 +107,45 @@ func TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError(t *testi
 	}
 }
 
+// A typed cleanup-only Next result and the Close retry it triggers are
+// independent diagnostics when the child still owns pending cleanup. Preserve
+// both at the caller boundary instead of dropping the newer Close failure.
+func TestExpandTableColumnPreservesCloseRetryErrorAfterCleanupOnlyNext(t *testing.T) {
+	nextErr := errors.New("nested cleanup-only Next diagnostic")
+	closeErr := errors.New("nested Close retry diagnostic")
+	leaf := &p3276CleanupNextRetryIterator{
+		nextErr: joinCleanupOnlyError{err: nextErr},
+		closeErr: closeErr,
+		closeFailures: 2,
+		pending: true,
+	}
+	iterator := &expandTableColumnIterator{nested: leaf}
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, nextErr) || !errors.Is(firstErr, closeErr) {
+		t.Fatalf("Next=(ok=%t, err=%v), want both cleanup-only Next and Close retry diagnostics", ok, firstErr)
+	}
+	if iterator.terminalErr != nil || iterator.nested != leaf || !iterator.tableIteratorCleanupPending() {
+		t.Fatal("cleanup-only Next failure detached a child whose cleanup remains pending")
+	}
+	if leaf.closeCalls != 1 {
+		t.Fatalf("Close calls after Next=%d, want 1", leaf.closeCalls)
+	}
+
+	if err := iterator.Close(); !errors.Is(err, closeErr) {
+		t.Fatalf("first explicit Close=%v, want retryable Close diagnostic", err)
+	}
+	if iterator.nested != leaf || !iterator.tableIteratorCleanupPending() {
+		t.Fatal("failed explicit Close detached the pending child")
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("second explicit Close=%v, want successful cleanup", err)
+	}
+	if iterator.nested != nil || iterator.tableIteratorCleanupPending() || leaf.closeCalls != 3 {
+		t.Fatalf("cleanup state: nested=%T pending=%t Close calls=%d, want nil/false/3", iterator.nested, iterator.tableIteratorCleanupPending(), leaf.closeCalls)
+	}
+}
+
 func TestExpandTableColumnCloseRetriesNestedExpandListOwnerRefund(t *testing.T) {
 	list := ListValue(NumberFromInt64(1))
 	cursor, err := NewListIterator(list, NewEvaluationContext())

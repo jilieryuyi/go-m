@@ -159,7 +159,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 							}
 						}
 						if it.nested != nil {
-							return Value{}, false, fmt.Errorf("nested iterator: %w", err)
+							return Value{}, false, appendTableIteratorCloseError(fmt.Errorf("nested iterator: %w", err), nestedCloseRetryErr)
 						}
 						continue
 					}
