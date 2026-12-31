@@ -4660,8 +4660,12 @@ func (it *validatingTableIterator) Close() error {
 			// makes the second public Close stop at the validator again instead
 			// of reaching LocalGroup's retained source Close. LocalGroup's own
 			// marker is authoritative for this chain.
-			if group, ok := tableIteratorLocalGroupFromDeferredPipeline(inner); ok &&
-				hasLocalGroupNextCloseHandoff(group) {
+			if _, ok := tableIteratorLocalGroupFromDeferredPipeline(inner); ok {
+				// The fused owner may already have consumed LocalGroup's
+				// one-shot Next marker while publishing cleanup-only EOF.
+				// The nested validator is still a transparent source adapter
+				// in that semantic LocalGroup chain; its stale per-child
+				// marker must not add a second caller-visible Close boundary.
 				nestedValidatorHandoff = false
 			}
 		}
