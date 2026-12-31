@@ -7522,3 +7522,13 @@ go test ./runtime -run '^(TestThreeNestedLocalGroupsRetryAllReservationsAfterClo
 ```
 
 After the trace identifies the skipped owner boundary, run the five Expand tests and then the affected Runtime package tests. Do not infer a passing result from the earlier `debug.log`.
+
+
+## 2027-01-01 — LocalGroup explicit-retry boundary correction (UNVERIFIED)
+
+- Latest tester log: root `debug.log`, blob `6cca446df7fcc0e698513a212a625bd4ff396ec7`, 701 lines. Tester pulled through `bbba1bfcdb08f8e1e01e1be3d43162c5100b0c3e`; the log does not include the source fix or its added assertion. `go vet ./...` PASS. Full `go test ./... -timeout=300s` FAIL after 183.647s with 39 top-level Runtime failures. Focused six-test LocalGroup/Join reservation retry group FAIL. Five Expand EOF cleanup tests PASS. No build, race, coverage, fuzz, benchmark, or assistant-run Go command appears in the log.
+- Root cause established from state trace: the first explicit Close left a nested validating child attached with `closed=true` and `closeAttemptedFromNext=false`. On the next explicit Close, LocalGroup treated `closed` alone as proof that the child had attempted Close during terminal Next, republished its descendant handoff, and skipped traversing the retained Join→Distinct chain. The retry Release observer saw only 112, 128, and 48 bytes; the 176-, 264-, and 298-byte tokens were not attempted, leaving 738 bytes charged.
+- Production fix: `runtime/table_group_lazy.go` now applies that special-case handoff only when the nested validator is both closed and `closeAttemptedFromNext`. This distinguishes Next-unwind cleanup from a previous caller-issued explicit Close.
+- Regression guard: `runtime/table_join_distinct_group_cancel_retry_test.go` now asserts that the explicit retry does not republish `descendantNextCloseHandoffPublished`; existing release-observer assertions require each failed token to be retried once and the complete 1,026-byte ledger to return to zero.
+- Remote commits: source `c6de7fcf0377d7c01f1b1dfdcf3682badc0a5069`; test `ea27d4d6c87efe0926d945a9561a42cafe5c3505`. These were made via GitHub API only. No local Go formatting/build/vet/test was run after the edits. The tester log predates both commits, so the fix is UNVERIFIED. Local worktree status is unknown.
+- Preserve the five passing Expand EOF tests; no Expand code changed. Remaining full-suite failures span ListValueSet, Record/Table/Value budgets and typing, NestedJoin lineage, MatchingRows admission, lazy projection, Combine/Distinct semantics and budget handoff, FillUp/Group close propagation, LocalGroup/Join retries, Context handoff/cancellation, and fused callback admission.
