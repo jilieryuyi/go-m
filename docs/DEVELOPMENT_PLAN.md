@@ -22868,3 +22868,9 @@ go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNe
 - The previous pre-probe gate still depended on cleanup-state/diagnostic channels. A closed validator retaining a non-nil child is itself concrete evidence that its Close attempt has not detached/completed that child; it must not be re-entered during the same Next unwind even if a diagnostic accessor filters the pending cause as already included in the terminal Next result.
 - Production follow-up: when LocalGroup directly owns a closed `validatingTableIterator` whose `inner` remains non-nil, classify the descendant as pending and preserve the Next-close handoff. The later probe may add evidence but cannot overwrite this ownership-derived pending state. Existing source Next=1/Close=1 and explicit Close retry assertions remain unchanged.
 - This is a remote GitHub API patch, not a local checkout. Assistant did not run gofmt, build, vet, focused tests, Runtime/full tests, race, coverage, fuzz, or benchmarks. Treat the change as unverified until the tester runs the exact resulting main HEAD.
+
+
+### Follow-up — preserve ownership-derived pending state across the probe
+
+- The initial retained-validator patch also needs to OR the optional cleanup probe into `descendantCleanupPending`; assigning the probe result would overwrite the stronger `closed && inner != nil` ownership observation. Preserve both sources of evidence before the later child-close decision.
+- Keep `preserveDescendantNextClose` and `descendantCleanupPending` monotonic within the Close boundary: once retained child ownership establishes pending cleanup, a false later probe must not erase it.
