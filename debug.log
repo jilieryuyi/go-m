@@ -6,12 +6,13 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   ba66fb121..8f211fc70  main       -> origin/main
-Updating ba66fb121..8f211fc70
+   e166eb240..3653f2248  main       -> origin/main
+Updating e166eb240..3653f2248
 Fast-forward
- docs/DEVELOPMENT_STATUS.md                                   | 12 ++++++++++++
- ...roup_filter_project_distinct_explicit_close_error_test.go |  4 ++--
- 2 files changed, 14 insertions(+), 2 deletions(-)
+ docs/DEVELOPMENT_PLAN.md                                |  7 +++++++
+ docs/DEVELOPMENT_STATUS.md                              | 14 ++++++++++++++
+ ...filter_project_distinct_explicit_close_error_test.go | 17 ++++-------------
+ 3 files changed, 25 insertions(+), 13 deletions(-)
 
 ===== exit 0 =====
 
@@ -25,10 +26,10 @@ Fast-forward
 
 ===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s =====
 === RUN   TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure
-    table_group_filter_project_distinct_explicit_close_error_test.go:705: fused child=*runtime.deferredTableIterator, want semantic LocalGroup
+    table_group_filter_project_distinct_explicit_close_error_test.go:696: fused child=*runtime.deferredTableIterator, want semantic LocalGroup
 --- FAIL: TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure (0.00s)
 FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	3.940s
+FAIL	github.com/jilieryuyi/go-m/runtime	3.944s
 FAIL
 
 ===== exit 1 =====
