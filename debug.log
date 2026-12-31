@@ -6,31 +6,29 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   bef3974af..7e5f17512  main       -> origin/main
-Updating bef3974af..7e5f17512
+   ba66fb121..8f211fc70  main       -> origin/main
+Updating ba66fb121..8f211fc70
 Fast-forward
- docs/DEVELOPMENT_STATUS.md                                    | 11 +++++++++++
- ...group_filter_project_distinct_explicit_close_error_test.go |  4 ++--
- 2 files changed, 13 insertions(+), 2 deletions(-)
+ docs/DEVELOPMENT_STATUS.md                                   | 12 ++++++++++++
+ ...roup_filter_project_distinct_explicit_close_error_test.go |  4 ++--
+ 2 files changed, 14 insertions(+), 2 deletions(-)
 
 ===== exit 0 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
-runtime\table_group_filter_project_distinct_explicit_close_error_test.go:710:323: (*testing.common).Logf format %t reads arg #20, but call has 19 args
-runtime\table_group_filter_project_distinct_explicit_close_error_test.go:717:141: (*testing.common).Logf format %v reads arg #8, but call has 7 args
 
-===== exit 1 =====
+===== exit 0 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/table_group_filter_project_distinct_explicit_close_error_test.go =====
 
 ===== exit 0 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s =====
-# github.com/jilieryuyi/go-m/runtime
-# [github.com/jilieryuyi/go-m/runtime]
-runtime\table_group_filter_project_distinct_explicit_close_error_test.go:710:323: (*testing.common).Logf format %t reads arg #20, but call has 19 args
-runtime\table_group_filter_project_distinct_explicit_close_error_test.go:717:141: (*testing.common).Logf format %v reads arg #8, but call has 7 args
-FAIL	github.com/jilieryuyi/go-m/runtime [build failed]
+=== RUN   TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure
+    table_group_filter_project_distinct_explicit_close_error_test.go:705: fused child=*runtime.deferredTableIterator, want semantic LocalGroup
+--- FAIL: TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure (0.00s)
+FAIL
+FAIL	github.com/jilieryuyi/go-m/runtime	3.940s
 FAIL
 
 ===== exit 1 =====
