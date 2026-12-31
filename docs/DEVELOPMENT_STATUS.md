@@ -6716,3 +6716,14 @@ go vet ./...
 - Next command on exact HEAD:
   `git pull origin main; gofmt -w runtime/table_group_filter_project_distinct_explicit_close_error_test.go; go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s`.
   Inspect both `P10-2327 source Close entry` records. Make no production change until the first and second Close entry snapshots establish the exact handoff transition.
+
+
+## 2026-12-31 — Fix Close-entry diagnostic compile error
+
+- Latest tester root log at base HEAD `bef3974af20c5766ecd521d7c63a5a3496325f9a`: `debug.log`, Blob SHA `3298d7ed5d599ac04649379648281f474ad59945`, 1,756 bytes. Recursive Tree: 5,313 entries, `truncated=false`; root contains only this debug log.
+- Tester ran `git checkout .` (no tracked paths changed), pulled `5db39be08d5f857f47825b12bbeed48fbaa1657d`, ran gofmt successfully, but `go vet ./...` and the focused test both failed at compile/static-analysis time: diagnostic test referenced nonexistent `validatingTableIterator.closeCallFromNext` at two sites (lines 712 and 719). Thus this log contains no execution of the new source-Close-entry snapshots and no new behavioral evidence. It does not include a final `git status`.
+- Corrected the test-only snapshot to use fields actually present on `validatingTableIterator` (`closeAttemptedFromNext`) and retain `closeCallFromNext` only for iterator types that define it. No production source or assertions changed.
+- Fix commit: `a09dcbfd5fee2e12cf944452dead0eb7ec25df9a` — `test(runtime): fix Close snapshot field references`. GitHub API remote commit; no local gofmt/build/vet/test was run by the assistant.
+- Next exact-HEAD tester command:
+  `git pull origin main; gofmt -w runtime/table_group_filter_project_distinct_explicit_close_error_test.go; go vet ./...; go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s`.
+- Production fix remains blocked on successful execution of the source-Close-entry callback. Keep the duplicate Close count/retry assertions unchanged; do not modify production ownership logic based on the failed-to-compile snapshot.
