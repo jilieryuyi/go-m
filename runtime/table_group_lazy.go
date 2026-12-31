@@ -1557,7 +1557,22 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// the snapshot with both independent diagnostics.
 		it.closedResultErr = nil
 		if closeErr != nil {
-			resultErr = errors.Join(operationErr, fmt.Errorf("group iterator close: %w", closeErr))
+			reportedCloseErr := closeErr
+			// A child Next result can already publish its retryable Close failure.
+			// LocalGroup.Close still returns that pending attempt so an explicit
+			// caller can observe it, but joining it again here duplicates the same
+			// cleanup cause in this single Next result. Remove it from the added
+			// Close branch only when the exact pending diagnostic is already
+			// represented in operationErr; keep independent refund/cleanup errors.
+			if pendingCloseDiagnostic := tableIteratorPendingCloseDiagnostic(it.inner); pendingCloseDiagnostic != nil {
+				withoutPending := removeTableIteratorRetryAttemptCause(operationErr, pendingCloseDiagnostic)
+				if !sameTableIteratorCloseCauses(withoutPending, operationErr) {
+					reportedCloseErr = removeTableIteratorRetryAttemptCause(reportedCloseErr, pendingCloseDiagnostic)
+				}
+			}
+			if reportedCloseErr != nil {
+				resultErr = errors.Join(operationErr, fmt.Errorf("group iterator close: %w", reportedCloseErr))
+			}
 		}
 	}()
 	// A terminal failure means this iterator will never consume its retained
