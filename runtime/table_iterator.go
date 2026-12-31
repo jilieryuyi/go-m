@@ -2277,8 +2277,8 @@ type validatingTableIterator struct {
 	pendingRowReservation   *retainedByteReservation
 	publishedRowReservation *retainedByteReservation
 	// returnedRowReservation tracks the most recently published public row.
-	// The row is borrowed until the next advance or Close, so its charge can
-	// move with a cross-context handoff and be refunded at that boundary.
+	// A same-context advance refunds it; a context switch or Close detaches it
+	// to the caller that received the row.
 	returnedRowReservation *retainedByteReservation
 	pendingRowReleaseErr   error
 	// A rejected cross-context handoff leaves the reusable schema cache with
@@ -3070,7 +3070,7 @@ func (it *validatingTableIterator) nextOwned(context *EvaluationContext) (Value,
 func (it *validatingTableIterator) next(context *EvaluationContext, owned, deferEOF, chargeRow bool) (Value, bool, error) {
 	// A public row is borrowed until the next non-canceled advance attempt
 	// or Close. A same-context advance releases its previous row charge; a
-	// context switch detaches that charge to the original caller.
+	// context switch or Close detaches that charge to the original caller.
 	if it.publishedRowReservation != nil {
 		return Value{}, false, fmt.Errorf("previous owned table row reservation was not released")
 	}
@@ -4585,6 +4585,7 @@ func (it *validatingTableIterator) Close() error {
 		it.columns = nil
 		it.columnIndexes = nil
 	}
+	retryReturnedRowRelease := it.pendingRowReleaseErr != nil && it.returnedRowReservation != nil
 	it.pendingRowReleaseErr = nil
 	if err := it.releasePublishedRowReservation(); err != nil {
 		it.pendingRowReleaseErr = err
@@ -4596,12 +4597,18 @@ func (it *validatingTableIterator) Close() error {
 			it.pendingRowReservation = nil
 		}
 	}
-	// Release the latest borrowed public row on Close. Older rows already
-	// detached during context switches remain charged to their original callers.
+	// Close ends the cursor's borrow but does not reclaim a row that has
+	// already escaped to the caller. Detach its charge, except when a previous
+	// failed same-context advance left an explicit refund obligation to retry.
 	if it.returnedRowReservation != nil {
-		if err := it.returnedRowReservation.Release(); err != nil {
-			it.pendingRowReleaseErr = errors.Join(it.pendingRowReleaseErr, fmt.Errorf("Table iterator returned row release: %w", err))
+		if retryReturnedRowRelease {
+			if err := it.returnedRowReservation.Release(); err != nil {
+				it.pendingRowReleaseErr = errors.Join(it.pendingRowReleaseErr, fmt.Errorf("Table iterator returned row release: %w", err))
+			} else {
+				it.returnedRowReservation = nil
+			}
 		} else {
+			it.returnedRowReservation.Detach()
 			it.returnedRowReservation = nil
 		}
 	}
