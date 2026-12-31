@@ -6363,3 +6363,13 @@ go test ./runtime -run '^(TestLocalGroupRetainsCompletedResultWhenOutputRowBudge
 - User tester: vet PASS, build PASS; bare root `go test` setup failure due to no root Go files; focused Expand gate fails (9 top-level failures); Runtime suite fails after 218.986s (51 unique top-level failure names). Compared with the prior log, the failure-name set is identical. The pull was docs-only; no new production code was tested.
 - Known sparse-optional/Expand failures and the independent NestedJoin, List/Record/Table budget, Distinct/pipeline, Group cleanup failures remain open. Do not mark any of these fixed or passing.
 - No production change this checkpoint. The assistant used GitHub APIs only, not a local Git worktree; no local build/test/vet was run. User log contains no final `git status`, so local cleanliness is unknown.
+
+
+
+## Latest tester checkpoint — 2026-12-31 (focused Expand failures; Runtime timed out)
+
+- Latest root `debug.log` upload: `d3eb8e62f0102c6ebf577300fb5bc094eab5028f`; tested source revision `9c382e67c7869f88cd4924792eed9dadd933635e`; log blob `709d21548c1cf1466f5e44835242b2506972b2ea` (846 lines). Tree is complete (5,312 entries, `truncated=false`), with only root `debug.log`.
+- Tester: `go vet ./...` PASS; `go build ./...` PASS; bare root `go test` is an invalid target (`no Go files`); focused Expand/NestedTableList gate FAILS with 9 top-level tests; Runtime suite FAILS at 300.468s with 48 distinct top-level failure names. No final `git status`, race, coverage, fuzz, or benchmark was logged.
+- Focused failures include two M-source NestedJoin cancellation/resume cases, RightOuter NestedJoin schema/lineage, eager ExpandRecord parity, sparse optional-field semantics (direct Expand, nullable/optional metadata, Expand -> Rename/Reorder), and NestedJoin Expand optional/nullable metadata. The five known EOF cleanup regressions and many nested Expand lifecycle/budget tests pass in this focused run.
+- Sparse-optional source audit: intermediate projection wrappers built on `transformTableIterator` do not forward the Expand sparse-optional marker; direct public Materialize/ToRecords normalization remains a separate unresolved boundary. Do not globally densify shared internal materialization.
+- No production fix in this checkpoint. Next implementation is a narrowly scoped sparse-policy forwarding path plus explicit public-consumer normalization tests. All repo inspection/doc writes were via GitHub API; no local Go verification or local git status was performed by the assistant.
