@@ -3625,7 +3625,12 @@ func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
 	// validating iterator's EOF Close attempt is not hidden by an adapter.
 	switch it := iterator.(type) {
 	case *validatingTableIterator:
-		return it.closeAttemptedFromNext || it.skipChildCloseOnce || hasTableIteratorCloseAttempted(it.inner)
+		// Close marks the validator closed before invoking its child. During
+		// that callback the Next-owned marker is not published yet, but a
+		// retained inner pointer proves that this Close boundary has already
+		// entered and must not be re-entered by an enclosing fused Next unwind.
+		return it.closeAttemptedFromNext || it.skipChildCloseOnce ||
+			(it.closed && it.inner != nil) || hasTableIteratorCloseAttempted(it.inner)
 	case *localGroupStreamingIterator:
 		return it.closeAttemptedFromNext || hasTableIteratorCloseAttempted(it.inner)
 	case *streamJoinIterator:
