@@ -148,16 +148,18 @@ func tableIteratorLocalGroupFromDeferredPipeline(iterator TableRowIterator) (*lo
 	return nil, false
 }
 
-// tableIteratorNestedValidatingChild finds a validating owner hidden only
-// behind deferred lazy-open wrappers. Those wrappers preserve cleanup
-// ownership, but direct type assertions would miss the child's published
-// Next/Close handoff.
+// tableIteratorNestedValidatingChild finds the next validating owner
+// through deferred lazy-open wrappers and a semantic LocalGroup. These
+// adapters retain the child cleanup owner but hide its published Next/Close
+// handoff from direct type assertions.
 func tableIteratorNestedValidatingChild(iterator TableRowIterator) *validatingTableIterator {
 	for iterator != nil {
 		switch child := iterator.(type) {
 		case *validatingTableIterator:
 			return child
 		case *deferredTableIterator:
+			iterator = child.inner
+		case *localGroupStreamingIterator:
 			iterator = child.inner
 		default:
 			return nil
