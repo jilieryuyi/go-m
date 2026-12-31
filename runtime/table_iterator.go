@@ -3121,7 +3121,9 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 	// schema/row tokens and the complete live child ownership chain together.
 	if err := context.HostContext().Err(); err == nil {
 		if it.returnedRowReservation != nil {
-			if it.returnedRowReservation.Context() == context {
+			if it.pendingRowReleaseErr != nil || it.returnedRowReservation.Context() == context {
+				// A prior failed refund remains an outstanding cleanup obligation,
+				// even if this retry arrives with a different consumer context.
 				if err := it.returnedRowReservation.Release(); err != nil {
 					it.pendingRowReleaseErr = fmt.Errorf("Table iterator returned row release: %w", err)
 					return Value{}, false, it.pendingRowReleaseErr
