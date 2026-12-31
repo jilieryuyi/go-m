@@ -132,7 +132,7 @@ func TestNestedJoinReleasesInvocationLocalIndexAfterSuccess(t *testing.T) {
 	if !ok {
 		t.Fatal("matches value is not a table")
 	}
-	expectedNested, err := newTableWithContext(nested.columns, nested.rows, expectedContext)
+	expectedNested, err := newTableAdoptingRowsWithContextAndPayload(nested.columns, nested.rows, expectedContext)
 	if err != nil {
 		t.Fatalf("rebuild expected nested output: %v", err)
 	}
