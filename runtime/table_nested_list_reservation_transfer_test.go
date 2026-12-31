@@ -374,17 +374,6 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 			hasRow, err, expandedTable.Columns(), expandTableProbeRow.String(), expandedList.Columns(), generatorCalls)
 	}
 	t.Logf("early Close test after Next context bytes=%d", ctx.BytesConsumed())
-	if !expandTable.publishedOutputRequiresReservation {
-		t.Fatalf("ExpandTable did not mark detached output requiring reservation; nested=%d outer=%d tableValidatorPublished=%d",
-			tableIteratorPublishedRowReservationBytes(expandTable.nested),
-			tableIteratorPublishedRowReservationBytes(expandTable.outer),
-			tableIteratorPublishedRowReservationBytes(expandedTableValidation))
-	}
-	if !expandList.publishedOutputRequiresReservation {
-		t.Fatalf("ExpandList did not forward detached output reservation; tableValidatorPublished=%d listChildPublished=%d",
-			tableIteratorPublishedRowReservationBytes(expandedTableValidation),
-			tableIteratorPublishedRowReservationBytes(expandList.inner))
-	}
 	item, found, err := row.FieldWithContext("items", ctx)
 	t.Logf("early Close test after FieldWithContext context bytes=%d", ctx.BytesConsumed())
 	if err != nil || !found || item.String() != "31" {
@@ -413,6 +402,17 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 	expandTable, ok := expandedTableValidation.inner.(*expandTableColumnIterator)
 	if !ok {
 		t.Fatalf("ExpandTable inner type=%T, want expandTableColumnIterator", expandedTableValidation.inner)
+	}
+	if !expandTable.publishedOutputRequiresReservation {
+		t.Fatalf("ExpandTable did not mark detached output requiring reservation; nested=%d outer=%d tableValidatorPublished=%d",
+			tableIteratorPublishedRowReservationBytes(expandTable.nested),
+			tableIteratorPublishedRowReservationBytes(expandTable.outer),
+			tableIteratorPublishedRowReservationBytes(expandedTableValidation))
+	}
+	if !expandList.publishedOutputRequiresReservation {
+		t.Fatalf("ExpandList did not forward detached output reservation; tableValidatorPublished=%d listChildPublished=%d",
+			tableIteratorPublishedRowReservationBytes(expandedTableValidation),
+			tableIteratorPublishedRowReservationBytes(expandList.inner))
 	}
 	nestedValidation, nestedOK := expandTable.nested.(*validatingTableIterator)
 	outerSourceValidation, sourceOK := expandTable.outer.(*validatingTableIterator)
