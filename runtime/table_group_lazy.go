@@ -1820,8 +1820,18 @@ func (it *localGroupStreamingIterator) Close() error {
 	priorCleanupProbePanicked := errors.Is(it.pendingChildErr, errTableIteratorCleanupStateProbePanicked) ||
 		errors.Is(it.pendingCloseHandoffErr, errTableIteratorCleanupStateProbePanicked) ||
 		errors.Is(tableIteratorPendingCloseAttemptDiagnostic(it.inner), errTableIteratorCleanupStateProbePanicked)
+	descendantCloseAttempted := hasTableIteratorCloseAttempted(it.inner)
+	// A validating child sets closed before entering Close from its terminal
+	// Next unwind. During that first leaf Close callback, its Next-owned marker
+	// is not published yet, so the marker-only traversal above is still false.
+	// Treat an already-closed validating descendant as an attempted boundary;
+	// if its cleanup remains pending, LocalGroup must hand the retry to the
+	// caller instead of re-entering the same child Close in this unwind.
+	if child, ok := it.inner.(*validatingTableIterator); ok && child.closed {
+		descendantCloseAttempted = true
+	}
 	if !it.descendantNextCloseHandoffPublished && !wasCloseCallFromNext && !wasNextClose &&
-		!priorCleanupProbePanicked && it.inner != nil && hasTableIteratorCloseAttempted(it.inner) {
+		!priorCleanupProbePanicked && it.inner != nil && descendantCloseAttempted {
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 		descendantCleanupPending = pending
 		descendantCleanupStateErr = stateErr
