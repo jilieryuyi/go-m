@@ -8494,6 +8494,16 @@ func (it *deferredTableIterator) publishedRowReservationBytes() int64 {
 	return owner.publishedRowReservationBytes()
 }
 
+func (it *deferredTableIterator) tableIteratorRequiresRetainedOutputRowReservation() bool {
+	if it == nil || it.inner == nil {
+		return false
+	}
+	owner, ok := it.inner.(interface {
+		tableIteratorRequiresRetainedOutputRowReservation() bool
+	})
+	return ok && owner.tableIteratorRequiresRetainedOutputRowReservation()
+}
+
 func (it *deferredTableIterator) adoptPublishedRowReservation(ctx *EvaluationContext, requiredBytes int64) (*retainedByteReservation, bool, error) {
 	if it == nil || it.inner == nil {
 		return nil, false, nil
