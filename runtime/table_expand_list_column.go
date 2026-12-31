@@ -17,32 +17,32 @@ func (it *expandListColumnIterator) tableIteratorRequiresRetainedOutputRowReserv
 }
 
 type expandListColumnIterator struct {
-	inner                 TableRowIterator
-	column                string
-	outerColumnCount      int
-	pendingRow            Value
-	pendingRowOwner       TableRowIterator
-	hasPendingRow         bool
-	pendingListValue      Value
-	pendingListFieldFound bool
-	hasPendingListValue   bool
-	listInitialized       bool
-	items                 *ListIterator
-	itemIndex             int64
-	pendingItem           Value
-	hasPendingItem        bool
-	nullPending           bool
-	closed                bool
-	closeErr              error
-	closeRetryErr         error
-	terminalErr           error
-	workingSet            *tableWorkingSet
-	workingSetReleaseErr  error
-	pendingRowReleaseErr  error
-	pendingOutput         Value
-	hasPendingOutput      bool
-	workingSetRowPrepared          bool
-	pendingRowRequiresReservation bool
+	inner                              TableRowIterator
+	column                             string
+	outerColumnCount                   int
+	pendingRow                         Value
+	pendingRowOwner                    TableRowIterator
+	hasPendingRow                      bool
+	pendingListValue                   Value
+	pendingListFieldFound              bool
+	hasPendingListValue                bool
+	listInitialized                    bool
+	items                              *ListIterator
+	itemIndex                          int64
+	pendingItem                        Value
+	hasPendingItem                     bool
+	nullPending                        bool
+	closed                             bool
+	closeErr                           error
+	closeRetryErr                      error
+	terminalErr                        error
+	workingSet                         *tableWorkingSet
+	workingSetReleaseErr               error
+	pendingRowReleaseErr               error
+	pendingOutput                      Value
+	hasPendingOutput                   bool
+	workingSetRowPrepared              bool
+	pendingRowRequiresReservation      bool
 	publishedOutputRequiresReservation bool
 }
 
