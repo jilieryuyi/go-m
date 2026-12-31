@@ -7040,3 +7040,10 @@ go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceCl
 - Change in `runtime/table_group_lazy.go`: resolve the nested validator through `tableIteratorNestedValidatingChild` and retain the existing distinction between Next-unwind (`!wasNextClose`) and explicit retry. This is not yet test-verified.
 - Separate unresolved issue: `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce` reports the already-returned FillUp source Close diagnostic again from explicit Close. Expand's five tests remain passing user evidence.
 - No assistant-local gofmt/build/vet/test/race/coverage/fuzz/benchmark executed. User worktree status unknown. Next: run Group/FillUp targeted tests, Expand regression tests, then full `go test ./... -timeout=300s`; fix the FillUp diagnostic replay independently.
+
+
+## 2027-01-01 FillUp diagnostic replay correction
+
+- The previous log's FillUp failure was a completed-diagnostic replay, not a still-pending source cleanup: Next already returned the source Close error, and the later explicit Close was expected to be clean.
+- `completedFillUpCloseReported` was already set by Join's Next path for this exact case but was not consulted by Join.Close. The Close guard now allows the already-published `closeErr` snapshot to be retired when that flag is set. Ordinary Next-owned retryable cleanup remains protected.
+- Change in `runtime/table_join_stream.go`; no test was modified. Remote commit only; no assistant-local formatting/build/vet/test/race/coverage/fuzz/benchmark was run. Await user execution.

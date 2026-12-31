@@ -2404,7 +2404,7 @@ func (it *streamJoinIterator) Close() error {
 			publishedCleanupResult = it.closedResultErr
 		}
 		if it.terminalErr == nil && it.closeErr != nil &&
-			!it.leftCloseAttemptedFromNext &&
+			(!it.leftCloseAttemptedFromNext || it.completedFillUpCloseReported) &&
 			sameTableIteratorCloseCauses(publishedCleanupResult, it.closeErr) {
 			it.closeErr = nil
 		}

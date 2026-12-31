@@ -23046,3 +23046,12 @@ go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceCl
 
 - This change is a remote GitHub source edit/commit only. Assistant did not run gofmt, build, vet, tests, race, coverage, fuzz, or benchmarks; do not treat the code as verified until the Windows tester reruns the gates.
 - The separate FillUp diagnostic replay failure remains open and must be addressed after the Group retry gate is confirmed. Full `go test ./...` remains unverified for this code state. User worktree status is unknown.
+
+
+## 2027-01-01 follow-up — avoid replaying FillUp Close already returned by Next
+
+- The latest `debug.log` shows `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce` failing only at explicit `Close` after the terminal `Next` has already returned `FillUp source close failed`; both source Close counts are already complete and no cleanup remains pending.
+- `streamJoinIterator.next` already detects this exact completed FillUp EOF case and sets `completedFillUpCloseReported`. The Join Close reconciliation then ignored that flag and refused to retire its `closeErr` snapshot whenever `leftCloseAttemptedFromNext` was true. Consequently the same completed leaf diagnostic was returned again by explicit Close.
+- `runtime/table_join_stream.go`: permit the existing published-cleanup snapshot retirement when `completedFillUpCloseReported` is true, even though the probe Close originated during Next. This exception is limited to the explicitly recognized completed FillUp diagnostic; ordinary Next-owned pending cleanup continues to retain its retry boundary.
+- This is a separate fix from the nested Group handoff change. No test source was modified. Not yet executed by assistant; the FillUp lifecycle regression is the acceptance gate.
+
