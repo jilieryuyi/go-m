@@ -421,8 +421,9 @@ func TestExpandListColumnAcceptsNilContextAndPreservesItemOnCancellation(t *test
 			t.Fatalf("nil-context retry %d = (ok=%v, err=%v), want row", i, ok, err)
 		}
 		value, found := got.Field("items")
-		if !found || value.String() != want {
-			t.Fatalf("expanded item %d = %v found=%v, want %q", i, value, found, want)
+		gotText, isText := value.Text()
+		if !found || !isText || gotText != want {
+			t.Fatalf("expanded item %d = %v found=%v text=%q isText=%v, want %q", i, value, found, gotText, isText, want)
 		}
 	}
 	if err := iterator.Close(); err != nil {
