@@ -5938,3 +5938,8 @@ go test ./runtime -run '^(TestListSetMembershipBuilder|TestListSetFilterListsVal
 ```
 
 Save complete output and exit codes to root `debug.log`. The broader command is conditional and planned only, not executed.
+
+
+## 2027-01-01 — LocalGroup retry verification
+
+Latest user log was tested against `efc2ef3`, including production fix `4922256`. User `go vet ./...` passed; `go test ./... -timeout=300s` failed with 37 unique Runtime tests. Focused Group retry: 4/5 passed; non-EOF Source.Next-failure path still loses the operation-only terminal cause in the outer validator. FillUp and nested Group/Join refund selection still fails. All five focused Expand EOF tests passed. No further production edit this round; nested Validator cleanup-only publication needs isolated repair. Whole-project estimate remains 43–53% (central 48%, low confidence). No assistant-local Go validation.
