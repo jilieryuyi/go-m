@@ -218,14 +218,19 @@ func TestExpandRecordColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure(t
 	if got, _ := value.Text(); got != "ready" {
 		t.Fatalf("expanded field=%q, want ready", got)
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes after successful row=%d, want 0 temporary bytes", got)
+	// The validating iterator retains a reusable 64-byte-per-column
+	// schema index; ExpandRecord's temporary working set must be released.
+	if got, want := ctx.BytesConsumed(), int64(len(result.Columns())*64); got != want {
+		t.Fatalf("bytes after successful row=%d, want only validator schema index %d", got, want)
 	}
 	if fieldCalls != 2 {
 		t.Fatalf("nested field evaluations=%d, want 2", fieldCalls)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatal(err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after ExpandRecord iterator Close=%d, want 0", got)
 	}
 }
 
