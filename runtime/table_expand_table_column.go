@@ -599,6 +599,13 @@ func (it *expandTableColumnIterator) tableIteratorRequiresRetainedOutputRowReser
 	return it != nil && it.publishedOutputRequiresReservation
 }
 
+// tableRowsPreserveSparseOptionalFields keeps omitted optional nested fields
+// absent while this expanded row passes through intermediate table operators.
+// The final consumer boundary can normalize those omissions to null; filling
+// them here would turn a valid optional absence into an explicit null that
+// non-nullable optional column types reject after a rename or projection.
+func (*expandTableColumnIterator) tableRowsPreserveSparseOptionalFields() {}
+
 func (it *expandTableColumnIterator) tableIteratorCleanupPending() bool {
 	return it.workingSet != nil || it.nested != nil || it.outer != nil || it.pendingNestedOwner != nil || it.pendingSourceOwner != nil || it.pendingOuterOwner != nil
 }
