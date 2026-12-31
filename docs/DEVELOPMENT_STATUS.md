@@ -1,3 +1,25 @@
+## Current checkpoint — 2026-12-31 (latest tester log and fused predicate cancellation refund)
+
+- Latest tester upload: root `debug.log`, Blob SHA `0e1dd6eef87843c3e670ee34c2b81eec1c1a0cb3`, 106,225 bytes; upload commit `8fe7c0516acc473bca6d203e1e4d6afb5f87f31b` (`debug test`), parent `f39be14790d076c2bd4ff2539233feae62a465d3`. Recursive Tree: 5,313 entries, `truncated=false`; only root debug log is `debug.log`. The tester pulled and tested through `f39be147`; the upload commit itself only records the log. No final `git status` appears, so local worktree state is unknown.
+- Tester results on `f39be147`: `go vet ./...` PASS; gofmt of `runtime/table_pipeline_fusion.go` exit 0; full `go test ./...` FAIL with 38 distinct Runtime failures (200.666s); full `go test ./runtime -count=1` FAIL with the same 38 failures (220.107s). The 60-second Runtime run timed out at 60.157s and is incomplete. Focused `TestDistinctTerminalComparerPanicReleasesLatestBudgetOwner` PASS in all three iterator variants. Two ordinary Distinct context-handoff tests still fail with old-context balance 176 versus expected 304. No race/coverage/fuzz/benchmark result.
+- Failures remain distributed across List/Record/Table budgets and conversions, NestedJoin RightOuter, Embedded Document typing, nested type matching, MatchingRows, lazy projection, Combine/Distinct handoff/fallback, FillUp/Group/Join cleanup and cancellation, and fused Distinct Close semantics. Treat these as separate clusters.
+- Fixed the `filterThenProjectDistinctTableIterator.Next` predicate-success path: it previously checked host cancellation before refunding the scoped predicate argument tuple, unlike the other fusion order. It now refunds immediately after committing either predicate outcome and before observing cancellation; refund failure preserves the cursor/decision checkpoint. Production commit `28d263765190a891431e3a87868ea6f1c1415524`.
+- Updated the fused Distinct budget matrix to expect predicate callback tuples to be refunded at their committed decision boundary: `3a21e0c6f2230fd55fa457dddc432bffcb2426c6`. Added a regression for cancellation from the second predicate in both fusion orders, including reservation release and no predicate replay on retry: `cbf8b848cb12d460b7c60040e15a645947ad962e`. All three commits are remote GitHub API edits and are unverified by local Go commands.
+- The 128-byte mismatch likely reflects the public root validator schema-index reservation being transferred by the explicit `allowRootSchemaTransfer` path, while the test groups that token with normalization work. The Join reservation trace identifies a nested left schema-index token of 128 bytes that remains at its original owner, matching the source's cumulative schema-cache policy. Do not alter transfer behavior until token-level ownership and the intended root/descendant distinction are proven.
+- Close contract still needs reconciliation: terminal comparer panic expects explicit Close to replay the terminal error, while direct fused `fail()` cleanup tests expect successful retry Close to return nil after the operation error was already surfaced. Keep operation and cleanup channels independent.
+- No assistant-local checkout, gofmt, compiler, test, vet, race, coverage, fuzz, or benchmark was run. No claim of test success for commits `28d2637`, `3a21e0c`, or `cbf8b84`.
+
+### Next verification
+
+```bash
+gofmt -w runtime/table_pipeline_fusion.go runtime/table_pipeline_fusion_distinct_budget_matrix_test.go runtime/table_pipeline_fusion_distinct_decision_cancel_test.go
+go test ./runtime -run '^(TestFusedDistinctPredicateDecisionRefundsBudgetBeforeHostCancellation|TestFusedDistinctComparerDecisionSurvivesHostCancellation|TestFusedDistinctBudgetTransferFailureAndCleanupMatrix)$' -count=1 -v -timeout=120s
+```
+
+```bash
+go test ./runtime -run '^(TestDistinctTerminalComparerPanicReleasesLatestBudgetOwner|TestFusedDistinctClosePreservesIndependentOperationAndChildCauses|TestFusedDistinctFailurePreservesRetryableChildCleanupError)$' -count=1 -v -timeout=120s
+```
+
 ## Current checkpoint — 2026-12-31 (latest runtime regression log and fused Close parity)
 
 - Latest tester upload: commit `7c2aaef4d3b5ccc38c6adf368f530d0583ed3f64` (`debug test`), parent `264613f78a9d37edb89984df3ef98e8a6004917b`. Root `debug.log` blob `c86948cd86352dc6b0056ab5a8569b1ea2e07328` (107,859 bytes). The recursive Git Tree is complete: 5,313 entries, `truncated=false`; root has exactly one `debug*.log`, `debug.log`.
