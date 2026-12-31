@@ -6,12 +6,12 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   252c0bb4c..9c382e67c  main       -> origin/main
-Updating 252c0bb4c..9c382e67c
+   d3eb8e62f..977739934  main       -> origin/main
+Updating d3eb8e62f..977739934
 Fast-forward
- docs/DEVELOPMENT_PLAN.md   | 10 ++++++++++
- docs/DEVELOPMENT_STATUS.md |  8 ++++++++
- 2 files changed, 18 insertions(+)
+ docs/DEVELOPMENT_PLAN.md   | 12 ++++++++++++
+ docs/DEVELOPMENT_STATUS.md | 10 ++++++++++
+ 2 files changed, 22 insertions(+)
 
 ===== exit 0 =====
 
@@ -19,612 +19,13 @@ Fast-forward
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go build ./... =====
-
-===== exit 0 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go test -timeout=60s =====
-# .
-no Go files in D:\github\go-m
-FAIL	. [setup failed]
-
-===== exit 1 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run 'Expand|NestedTableList' -count=1 -v -timeout=180s =====
-=== RUN   TestExpandListColumnRepeatedEarlyCloseReleasesNestedCursor
---- PASS: TestExpandListColumnRepeatedEarlyCloseReleasesNestedCursor (0.01s)
-=== RUN   TestExpandJoinHistogramFrequencyCountsExactCapacityAndOverflow
---- PASS: TestExpandJoinHistogramFrequencyCountsExactCapacityAndOverflow (0.00s)
-=== RUN   TestJoinHistogramCompactCountMergeMatchesExpandedReference
---- PASS: TestJoinHistogramCompactCountMergeMatchesExpandedReference (0.18s)
-=== RUN   TestMSourceNestedJoinExpandPreservesRelationalSemanticsForEveryJoinKind
-=== RUN   TestMSourceNestedJoinExpandPreservesRelationalSemanticsForEveryJoinKind/inner
-=== RUN   TestMSourceNestedJoinExpandPreservesRelationalSemanticsForEveryJoinKind/left_outer
-=== RUN   TestMSourceNestedJoinExpandPreservesRelationalSemanticsForEveryJoinKind/right_outer
-=== RUN   TestMSourceNestedJoinExpandPreservesRelationalSemanticsForEveryJoinKind/full_outer
-=== RUN   TestMSourceNestedJoinExpandPreservesRelationalSemanticsForEveryJoinKind/left_anti
-=== RUN   TestMSourceNestedJoinExpandPreservesRelationalSemanticsForEveryJoinKind/right_anti
-=== RUN   TestMSourceNestedJoinExpandPreservesRelationalSemanticsForEveryJoinKind/left_semi
---- PASS: TestMSourceNestedJoinExpandPreservesRelationalSemanticsForEveryJoinKind (0.06s)
-    --- PASS: TestMSourceNestedJoinExpandPreservesRelationalSemanticsForEveryJoinKind/inner (0.01s)
-    --- PASS: TestMSourceNestedJoinExpandPreservesRelationalSemanticsForEveryJoinKind/left_outer (0.01s)
-    --- PASS: TestMSourceNestedJoinExpandPreservesRelationalSemanticsForEveryJoinKind/right_outer (0.01s)
-    --- PASS: TestMSourceNestedJoinExpandPreservesRelationalSemanticsForEveryJoinKind/full_outer (0.01s)
-    --- PASS: TestMSourceNestedJoinExpandPreservesRelationalSemanticsForEveryJoinKind/left_anti (0.01s)
-    --- PASS: TestMSourceNestedJoinExpandPreservesRelationalSemanticsForEveryJoinKind/right_anti (0.01s)
-    --- PASS: TestMSourceNestedJoinExpandPreservesRelationalSemanticsForEveryJoinKind/left_semi (0.01s)
-=== RUN   TestMSourceNestedJoinExpandRetainsDuplicateMatchesAndOuterRowOrder
---- PASS: TestMSourceNestedJoinExpandRetainsDuplicateMatchesAndOuterRowOrder (0.01s)
-=== RUN   TestMSourceNestedJoinExpandRetriesTransientNestedPayload
---- PASS: TestMSourceNestedJoinExpandRetriesTransientNestedPayload (0.01s)
-=== RUN   TestMSourceNestedJoinExpandResumesAcrossRepeatedContextCancellations
-    m_source_nested_join_expand_cancel_retry_test.go:176: payload calls after first row=[1 0], want [2 0]
---- FAIL: TestMSourceNestedJoinExpandResumesAcrossRepeatedContextCancellations (0.01s)
-=== RUN   TestMSourceNestedJoinExpandFilterGroupResumesAcrossThreeContexts
-    m_source_nested_join_expand_cancel_retry_test.go:282: after filter cancel payload/filter/aggregate=1/1/0, want 2/1/0
---- FAIL: TestMSourceNestedJoinExpandFilterGroupResumesAcrossThreeContexts (0.01s)
-=== RUN   TestMSourceNestedJoinAndExpandPreservesUnmatchedAndEmptySemantics
-=== RUN   TestMSourceNestedJoinAndExpandPreservesUnmatchedAndEmptySemantics/one_match_and_one_unmatched_left_row
-=== RUN   TestMSourceNestedJoinAndExpandPreservesUnmatchedAndEmptySemantics/empty_right_input
---- PASS: TestMSourceNestedJoinAndExpandPreservesUnmatchedAndEmptySemantics (0.02s)
-    --- PASS: TestMSourceNestedJoinAndExpandPreservesUnmatchedAndEmptySemantics/one_match_and_one_unmatched_left_row (0.01s)
-    --- PASS: TestMSourceNestedJoinAndExpandPreservesUnmatchedAndEmptySemantics/empty_right_input (0.01s)
-=== RUN   TestMSourceNestedJoinMultiExpandSelectFilterGroupPipeline
---- PASS: TestMSourceNestedJoinMultiExpandSelectFilterGroupPipeline (0.01s)
-=== RUN   TestMSourceNestedJoinMultiExpandStageBoundary
-=== RUN   TestMSourceNestedJoinMultiExpandStageBoundary/first-join-nested-payloads
-=== RUN   TestMSourceNestedJoinMultiExpandStageBoundary/second-join-nested-payloads
-=== RUN   TestMSourceNestedJoinMultiExpandStageBoundary/first-expand-retained-nested-payload
-=== RUN   TestMSourceNestedJoinMultiExpandStageBoundary/second-expand-final-rows
---- PASS: TestMSourceNestedJoinMultiExpandStageBoundary (0.04s)
-    --- PASS: TestMSourceNestedJoinMultiExpandStageBoundary/first-join-nested-payloads (0.01s)
-    --- PASS: TestMSourceNestedJoinMultiExpandStageBoundary/second-join-nested-payloads (0.02s)
-    --- PASS: TestMSourceNestedJoinMultiExpandStageBoundary/first-expand-retained-nested-payload (0.01s)
-    --- PASS: TestMSourceNestedJoinMultiExpandStageBoundary/second-expand-final-rows (0.01s)
-=== RUN   TestMSourceNestedJoinMultiExpandPreservesCrossProductAndStableOrder
---- PASS: TestMSourceNestedJoinMultiExpandPreservesCrossProductAndStableOrder (0.02s)
-=== RUN   TestMSourceNestedJoinExpandConsumersIsolateCancellationAndClose
---- PASS: TestMSourceNestedJoinExpandConsumersIsolateCancellationAndClose (0.01s)
-=== RUN   TestMSourceNestedJoinExpandConcurrentConsumersShareLazyNestedTableSafely
---- PASS: TestMSourceNestedJoinExpandConcurrentConsumersShareLazyNestedTableSafely (0.02s)
-=== RUN   TestMSourceNestedJoinExpandConsumersIsolateByteBudgets
---- PASS: TestMSourceNestedJoinExpandConsumersIsolateByteBudgets (0.01s)
-=== RUN   TestMSourceNestedJoinExpandConcurrentByteBudgetFailureIsIsolated
---- PASS: TestMSourceNestedJoinExpandConcurrentByteBudgetFailureIsIsolated (0.01s)
-=== RUN   TestMSourceNestedJoinExpandRepeatedBudgetFailuresRemainRetryable
---- PASS: TestMSourceNestedJoinExpandRepeatedBudgetFailuresRemainRetryable (0.01s)
-=== RUN   TestExpandTableColumnCloseReleasesNestedAndOuterExactlyOnce
---- PASS: TestExpandTableColumnCloseReleasesNestedAndOuterExactlyOnce (0.00s)
-=== RUN   TestExpandTableColumnNestedEOFCloseFailureStillClosesOuter
---- PASS: TestExpandTableColumnNestedEOFCloseFailureStillClosesOuter (0.00s)
-=== RUN   TestExpandTableColumnNestedClosePanicStillClosesOuter
---- PASS: TestExpandTableColumnNestedClosePanicStillClosesOuter (0.00s)
-=== RUN   TestExpandTableColumnClosePreservesMixedNestedAndOuterFailures
-=== RUN   TestExpandTableColumnClosePreservesMixedNestedAndOuterFailures/nested_panic_plus_outer_error
-=== RUN   TestExpandTableColumnClosePreservesMixedNestedAndOuterFailures/nested_error_plus_outer_panic
-=== RUN   TestExpandTableColumnClosePreservesMixedNestedAndOuterFailures/both_panic
-=== RUN   TestExpandTableColumnClosePreservesMixedNestedAndOuterFailures/both_errors
---- PASS: TestExpandTableColumnClosePreservesMixedNestedAndOuterFailures (0.00s)
-    --- PASS: TestExpandTableColumnClosePreservesMixedNestedAndOuterFailures/nested_panic_plus_outer_error (0.00s)
-    --- PASS: TestExpandTableColumnClosePreservesMixedNestedAndOuterFailures/nested_error_plus_outer_panic (0.00s)
-    --- PASS: TestExpandTableColumnClosePreservesMixedNestedAndOuterFailures/both_panic (0.00s)
-    --- PASS: TestExpandTableColumnClosePreservesMixedNestedAndOuterFailures/both_errors (0.00s)
-=== RUN   TestExpandTableColumnSeededTerminalLifecycleSequence
---- PASS: TestExpandTableColumnSeededTerminalLifecycleSequence (0.00s)
-=== RUN   TestExpandTableColumnOuterEOFCloseFailureIsStable
---- PASS: TestExpandTableColumnOuterEOFCloseFailureIsStable (0.00s)
-=== RUN   TestExpandTableColumnTransientNestedFailurePreservesOwnership
---- PASS: TestExpandTableColumnTransientNestedFailurePreservesOwnership (0.00s)
-=== RUN   TestNestedExpandLayersPreserveAllCleanupFailures
---- PASS: TestNestedExpandLayersPreserveAllCleanupFailures (0.00s)
-=== RUN   TestNestedExpandLayersPreserveOwnershipOnLeafCancellation
---- PASS: TestNestedExpandLayersPreserveOwnershipOnLeafCancellation (0.00s)
-=== RUN   TestMSourceNestedExpandPipelineBudgetFailureAndCancellationRecover
---- PASS: TestMSourceNestedExpandPipelineBudgetFailureAndCancellationRecover (0.01s)
-=== RUN   TestMSourceNestedExpandSelectRowsBudgetFailureAndCancellationRecover
---- PASS: TestMSourceNestedExpandSelectRowsBudgetFailureAndCancellationRecover (0.01s)
-=== RUN   TestMSourceNestedJoinExpandFilterGroupPipeline
---- PASS: TestMSourceNestedJoinExpandFilterGroupPipeline (0.01s)
-=== RUN   TestMSourceMixedJoinKindsComposeWithExpandFilterAndGroup
---- PASS: TestMSourceMixedJoinKindsComposeWithExpandFilterAndGroup (0.01s)
-=== RUN   TestMSourceNestedJoinExpandTableThenExpandListOwnershipPipeline
---- PASS: TestMSourceNestedJoinExpandTableThenExpandListOwnershipPipeline (0.01s)
-=== RUN   TestMSourceNestedJoinExpandTableThenExpandListBudgetRetry
---- PASS: TestMSourceNestedJoinExpandTableThenExpandListBudgetRetry (0.01s)
-=== RUN   TestIncrementalExecutionPlanFromExpandsAffectedSCCAndPreservesOrder
---- PASS: TestIncrementalExecutionPlanFromExpandsAffectedSCCAndPreservesOrder (0.00s)
-=== RUN   TestNestedJoinExpandTableColumnPreservesNullMatchAndDropsUnmatchedRows
---- PASS: TestNestedJoinExpandTableColumnPreservesNullMatchAndDropsUnmatchedRows (0.00s)
-=== RUN   TestNestedJoinFullOuterExpandPreservesMultiplicityMetadataAndSyntheticNulls
---- PASS: TestNestedJoinFullOuterExpandPreservesMultiplicityMetadataAndSyntheticNulls (0.00s)
-=== RUN   TestNestedJoinRightOuterExpandAllUnmatchedRowsAndNullableSchema
-    stdlib_table_nested_join_metadata_test.go:527: right payload lineage = []runtime.ColumnLineage{runtime.ColumnLineage{OutputName:"rightPayload", SourceName:"matches", SourceOperation:"ExpandTableColumn", SourceInputIndex:0, SourcePath:[]string{"payload"}, SourceColumns:[]string(nil), Sources:[]runtime.ColumnLineageSource(nil), References:[]runtime.ColumnDependencyReference(nil)}, runtime.ColumnLineage{OutputName:"matches", SourceName:"matches", SourceOperation:"NestedJoin", SourceInputIndex:1, SourcePath:[]string(nil), SourceColumns:[]string{"other", "payload"}, Sources:[]runtime.ColumnLineageSource{runtime.ColumnLineageSource{InputIndex:1, ColumnName:"other", Operation:"NestedJoin", Path:[]string{"other"}}, runtime.ColumnLineageSource{InputIndex:1, ColumnName:"payload", Operation:"NestedJoin", Path:[]string{"payload"}}}, References:[]runtime.ColumnDependencyReference(nil)}}
---- FAIL: TestNestedJoinRightOuterExpandAllUnmatchedRowsAndNullableSchema (0.00s)
-=== RUN   TestTableCombinePreservesExpandedNullableAndOptionalSchema
---- PASS: TestTableCombinePreservesExpandedNullableAndOptionalSchema (0.00s)
-=== RUN   TestExpandOperatorsRetainInputTableWithoutDeepClone
-=== RUN   TestExpandOperatorsRetainInputTableWithoutDeepClone/table
-=== RUN   TestExpandOperatorsRetainInputTableWithoutDeepClone/list
-=== RUN   TestExpandOperatorsRetainInputTableWithoutDeepClone/record
---- PASS: TestExpandOperatorsRetainInputTableWithoutDeepClone (0.00s)
-    --- PASS: TestExpandOperatorsRetainInputTableWithoutDeepClone/table (0.00s)
-    --- PASS: TestExpandOperatorsRetainInputTableWithoutDeepClone/list (0.00s)
-    --- PASS: TestExpandOperatorsRetainInputTableWithoutDeepClone/record (0.00s)
-=== RUN   TestEagerExpandRecordColumnMatchesLazyOperator
-    table_expand_eager_test.go:37: table row 1 column "payload": value does not conform to record{label: text, optional count: number}: M value type mismatch
---- FAIL: TestEagerExpandRecordColumnMatchesLazyOperator (0.00s)
-=== RUN   TestEagerExpandListColumnMatchesLazyNullAndEmptySemantics
---- PASS: TestEagerExpandListColumnMatchesLazyNullAndEmptySemantics (0.00s)
-=== RUN   TestEagerExpandRecordColumnPreservesDeclaredSchemaForEmptyOuterTable
---- PASS: TestEagerExpandRecordColumnPreservesDeclaredSchemaForEmptyOuterTable (0.00s)
-=== RUN   TestExpandGroupDistinctPropagatesAndRetriesLeafCleanup
---- PASS: TestExpandGroupDistinctPropagatesAndRetriesLeafCleanup (0.00s)
-=== RUN   TestTransformExpandGroupDistinctPropagatesLeafCleanup
---- PASS: TestTransformExpandGroupDistinctPropagatesLeafCleanup (0.00s)
-=== RUN   TestTransformExpandGroupDistinctRetriesIndependentRootAndLeafOwners
---- PASS: TestTransformExpandGroupDistinctRetriesIndependentRootAndLeafOwners (0.00s)
-=== RUN   TestTransformExpandGroupDistinctRetriesAllIndependentCleanupOwners
---- PASS: TestTransformExpandGroupDistinctRetriesAllIndependentCleanupOwners (0.00s)
-=== RUN   TestTransformExpandGroupDistinctRecoversCleanupOwnersInSeparatePhases
---- PASS: TestTransformExpandGroupDistinctRecoversCleanupOwnersInSeparatePhases (0.00s)
-=== RUN   TestNestedTransformExpandCleanupRecoversThreeOwnersOutOfOrder
---- PASS: TestNestedTransformExpandCleanupRecoversThreeOwnersOutOfOrder (0.00s)
-=== RUN   TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF
---- PASS: TestExpandGroupDistinctPropagatesAndRetriesLeafCleanupAtEOF (0.00s)
-=== RUN   TestExpandWrappersRetainChildrenWhenCleanupProbePanics
-=== RUN   TestExpandWrappersRetainChildrenWhenCleanupProbePanics/ExpandTableColumn
-=== RUN   TestExpandWrappersRetainChildrenWhenCleanupProbePanics/ExpandListColumn
---- PASS: TestExpandWrappersRetainChildrenWhenCleanupProbePanics (0.00s)
-    --- PASS: TestExpandWrappersRetainChildrenWhenCleanupProbePanics/ExpandTableColumn (0.00s)
-    --- PASS: TestExpandWrappersRetainChildrenWhenCleanupProbePanics/ExpandListColumn (0.00s)
-=== RUN   TestExpandListGroupDistinctPropagatesPendingCleanupAcrossCancellation
---- PASS: TestExpandListGroupDistinctPropagatesPendingCleanupAcrossCancellation (0.00s)
-=== RUN   TestExpandListGroupDistinctRetainsOwnershipAcrossRepeatedLeafFailures
---- PASS: TestExpandListGroupDistinctRetainsOwnershipAcrossRepeatedLeafFailures (0.00s)
-=== RUN   TestExpandListColumnRetainsSourceRowWhenReadCancelsConsumer
---- PASS: TestExpandListColumnRetainsSourceRowWhenReadCancelsConsumer (0.00s)
-=== RUN   TestExpandListColumnRetainsRowWhenLazyListFieldEvaluationCancels
---- PASS: TestExpandListColumnRetainsRowWhenLazyListFieldEvaluationCancels (0.00s)
-=== RUN   TestExpandListColumnCloseAfterSourceCancellationReleasesPendingRow
---- PASS: TestExpandListColumnCloseAfterSourceCancellationReleasesPendingRow (0.00s)
-=== RUN   TestExpandListColumnClearsTransientChildCloseDiagnostic
---- PASS: TestExpandListColumnClearsTransientChildCloseDiagnostic (0.00s)
-=== RUN   TestExpandListColumnPreservesDiagnosticFromAlreadyCleanChild
---- PASS: TestExpandListColumnPreservesDiagnosticFromAlreadyCleanChild (0.00s)
-=== RUN   TestExpandListPendingChildCloseDiagnosticIsNotDuplicated
---- PASS: TestExpandListPendingChildCloseDiagnosticIsNotDuplicated (0.00s)
-=== RUN   TestExpandListColumnKeepsGroupEOFCleanupOutOfTerminalError
---- PASS: TestExpandListColumnKeepsGroupEOFCleanupOutOfTerminalError (0.00s)
-=== RUN   TestExpandListCleanupPendingReflectsChildStateNotOwnership
---- PASS: TestExpandListCleanupPendingReflectsChildStateNotOwnership (0.00s)
-=== RUN   TestExpandListColumnReplaysExplicitCloseFailure
---- PASS: TestExpandListColumnReplaysExplicitCloseFailure (0.00s)
-=== RUN   TestExpandListColumnReturnsCloseFailureAtEOF
---- PASS: TestExpandListColumnReturnsCloseFailureAtEOF (0.00s)
-=== RUN   TestExpandListColumnAggregatesReadAndCloseFailures
---- PASS: TestExpandListColumnAggregatesReadAndCloseFailures (0.00s)
-=== RUN   TestExpandListColumnDoesNotCloseOnTransientReadFailure
---- PASS: TestExpandListColumnDoesNotCloseOnTransientReadFailure (0.00s)
-=== RUN   TestExpandListColumnCloseReleasesActiveListCursor
---- PASS: TestExpandListColumnCloseReleasesActiveListCursor (0.00s)
-=== RUN   TestExpandListColumnPermanentItemFailureReleasesPendingCursorAndRow
---- PASS: TestExpandListColumnPermanentItemFailureReleasesPendingCursorAndRow (0.00s)
-=== RUN   TestExpandListColumnTransientItemFailureRetainsCursorForRetry
---- PASS: TestExpandListColumnTransientItemFailureRetainsCursorForRetry (0.00s)
-=== RUN   TestExpandListColumnCloseClearsSchemaAndCursorReferences
---- PASS: TestExpandListColumnCloseClearsSchemaAndCursorReferences (0.00s)
-=== RUN   TestExpandListColumnIndependentCursorsDoNotInterfere
---- PASS: TestExpandListColumnIndependentCursorsDoNotInterfere (0.00s)
-=== RUN   TestExpandListColumnRetainsOutputWhenWorkingSetRefundFails
---- PASS: TestExpandListColumnRetainsOutputWhenWorkingSetRefundFails (0.00s)
-=== RUN   TestExpandListColumnCloseRetriesWorkingSetRefund
---- PASS: TestExpandListColumnCloseRetriesWorkingSetRefund (0.00s)
-=== RUN   TestExpandListWorkingSetCleanupRetriesThroughNestedValidatingIterators
---- PASS: TestExpandListWorkingSetCleanupRetriesThroughNestedValidatingIterators (0.00s)
-=== RUN   TestExpandListColumnClosedNextPrioritizesCloseFailureOverCancellation
---- PASS: TestExpandListColumnClosedNextPrioritizesCloseFailureOverCancellation (0.00s)
-=== RUN   TestExpandListColumnCleanClosedNextObservesCancellation
---- PASS: TestExpandListColumnCleanClosedNextObservesCancellation (0.00s)
-=== RUN   TestExpandListColumnDoesNotAdvanceAfterEmptyListRowRefundFailure
---- PASS: TestExpandListColumnDoesNotAdvanceAfterEmptyListRowRefundFailure (0.00s)
-=== RUN   TestExpandListColumnCloseRetriesCursorAfterSourceOwnerRefund
---- PASS: TestExpandListColumnCloseRetriesCursorAfterSourceOwnerRefund (0.00s)
-=== RUN   TestExpandListColumnRetriesTransientItemFailureWithFreshContext
---- PASS: TestExpandListColumnRetriesTransientItemFailureWithFreshContext (0.00s)
-=== RUN   TestExpandListColumnRetriesCachedItemAfterConsumerRowBudgetFailure
---- PASS: TestExpandListColumnRetriesCachedItemAfterConsumerRowBudgetFailure (0.00s)
-=== RUN   TestStandardLibraryTableExpandListColumn
---- PASS: TestStandardLibraryTableExpandListColumn (0.01s)
-=== RUN   TestTableExpandListColumnIsLazyAndRepeatable
---- PASS: TestTableExpandListColumnIsLazyAndRepeatable (0.00s)
-=== RUN   TestTableExpandListColumnRejectsInvalidInputs
---- PASS: TestTableExpandListColumnRejectsInvalidInputs (0.00s)
-=== RUN   TestTableExpandListColumnInfersItemType
---- PASS: TestTableExpandListColumnInfersItemType (0.00s)
-=== RUN   TestTableExpandListColumnNullableListMakesItemNullable
---- PASS: TestTableExpandListColumnNullableListMakesItemNullable (0.00s)
-=== RUN   TestExpandListColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure
---- PASS: TestExpandListColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure (0.00s)
-=== RUN   TestExpandListColumnAccountsForDynamicOuterFieldWidth
---- PASS: TestExpandListColumnAccountsForDynamicOuterFieldWidth (0.00s)
-=== RUN   TestTableExpandListColumnPreservesColumnLineage
---- PASS: TestTableExpandListColumnPreservesColumnLineage (0.00s)
-=== RUN   TestExpandListColumnReservesCompleteOutputFieldVector
---- PASS: TestExpandListColumnReservesCompleteOutputFieldVector (0.00s)
-=== RUN   TestComposedExpandOperatorsReleaseWorkingSetsAndRetry
---- PASS: TestComposedExpandOperatorsReleaseWorkingSetsAndRetry (0.00s)
-=== RUN   TestExpandListColumnAcceptsNilContextAndPreservesItemOnCancellation
---- PASS: TestExpandListColumnAcceptsNilContextAndPreservesItemOnCancellation (0.00s)
-=== RUN   TestExpandListColumnReleasesPartialWorkingSetOnReservationFailure
---- PASS: TestExpandListColumnReleasesPartialWorkingSetOnReservationFailure (0.00s)
-=== RUN   TestNestedExpandTableThenListRetainsOuterRowWhenOutputFieldCancels
---- PASS: TestNestedExpandTableThenListRetainsOuterRowWhenOutputFieldCancels (0.00s)
-=== RUN   TestExpandListColumnReleasesWorkingSetBetweenSkippedEmptyRows
---- PASS: TestExpandListColumnReleasesWorkingSetBetweenSkippedEmptyRows (0.00s)
-=== RUN   TestNestedExpandTableThenListRetriesItemProducedDuringCancellation
---- PASS: TestNestedExpandTableThenListRetriesItemProducedDuringCancellation (0.00s)
-=== RUN   TestExpandListColumnCloseRetriesPendingChildCleanup
---- PASS: TestExpandListColumnCloseRetriesPendingChildCleanup (0.00s)
-=== RUN   TestExpandListColumnCloseReleasesPartiallyConsumedListCursor
---- PASS: TestExpandListColumnCloseReleasesPartiallyConsumedListCursor (0.00s)
-=== RUN   TestExpandListColumnCloseRetriesOwnedSourceRowReleaseOnLaterCall
---- PASS: TestExpandListColumnCloseRetriesOwnedSourceRowReleaseOnLaterCall (0.00s)
-=== RUN   TestExpandListColumnRetainsAcquiredItemWhenOutputWorkingSetReservationFails
---- PASS: TestExpandListColumnRetainsAcquiredItemWhenOutputWorkingSetReservationFails (0.00s)
-=== RUN   TestExpandColumnsPreserveCellMetadata
-=== RUN   TestExpandColumnsPreserveCellMetadata/ExpandTableColumn_preserves_nested_payload_metadata
-=== RUN   TestExpandColumnsPreserveCellMetadata/ExpandRecordColumn_preserves_selected_field_and_sibling_metadata
---- PASS: TestExpandColumnsPreserveCellMetadata (0.03s)
-    --- PASS: TestExpandColumnsPreserveCellMetadata/ExpandTableColumn_preserves_nested_payload_metadata (0.01s)
-    --- PASS: TestExpandColumnsPreserveCellMetadata/ExpandRecordColumn_preserves_selected_field_and_sibling_metadata (0.02s)
-=== RUN   TestExpandRecordColumnRetainsSourceRowWhenReadCancelsConsumer
---- PASS: TestExpandRecordColumnRetainsSourceRowWhenReadCancelsConsumer (0.00s)
-=== RUN   TestExpandRecordColumnStopsFieldEvaluationWhenConsumerCancels
---- PASS: TestExpandRecordColumnStopsFieldEvaluationWhenConsumerCancels (0.00s)
-=== RUN   TestStandardLibraryTableExpandRecordColumn
---- PASS: TestStandardLibraryTableExpandRecordColumn (0.01s)
-=== RUN   TestTableExpandRecordColumnIsLazyAndRepeatable
---- PASS: TestTableExpandRecordColumnIsLazyAndRepeatable (0.00s)
-=== RUN   TestTableExpandRecordColumnRejectsInvalidArguments
---- PASS: TestTableExpandRecordColumnRejectsInvalidArguments (0.00s)
-=== RUN   TestTableExpandRecordColumnPreservesNestedFieldTypes
---- PASS: TestTableExpandRecordColumnPreservesNestedFieldTypes (0.00s)
-=== RUN   TestTableExpandRecordColumnPreservesOptionalAndOuterNullable
---- PASS: TestTableExpandRecordColumnPreservesOptionalAndOuterNullable (0.00s)
-=== RUN   TestTableExpandRecordColumnUnknownNestedSchemaUsesAny
---- PASS: TestTableExpandRecordColumnUnknownNestedSchemaUsesAny (0.00s)
-=== RUN   TestExpandRecordColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure
---- PASS: TestExpandRecordColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure (0.00s)
-=== RUN   TestExpandRecordColumnLineageRetainsNestedFieldPath
---- PASS: TestExpandRecordColumnLineageRetainsNestedFieldPath (0.00s)
-=== RUN   TestTableExpandRecordColumnTypedNullableRowsConformToExpandedSchema
---- PASS: TestTableExpandRecordColumnTypedNullableRowsConformToExpandedSchema (0.00s)
-=== RUN   TestExpandRecordColumnReservesCompleteOutputFieldVector
---- PASS: TestExpandRecordColumnReservesCompleteOutputFieldVector (0.00s)
-=== RUN   TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure
---- PASS: TestExpandRecordColumnReleasesPartialWorkingSetOnReservationFailure (0.00s)
-=== RUN   TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion
---- PASS: TestExpandRecordColumnPreservesPendingRowWhenCanceledDuringFieldExpansion (0.00s)
-=== RUN   TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure
---- PASS: TestExpandRecordColumnRetainsSharedWorkingSetAcrossRefundFailure (0.00s)
-=== RUN   TestExpandTableColumnRetainsOuterRowWhenReadCancelsConsumer
---- PASS: TestExpandTableColumnRetainsOuterRowWhenReadCancelsConsumer (0.00s)
-=== RUN   TestExpandTableColumnRetainsNestedRowWhenReadCancelsConsumer
---- PASS: TestExpandTableColumnRetainsNestedRowWhenReadCancelsConsumer (0.00s)
-=== RUN   TestExpandTableColumnRetainsOuterRowWhenNestedFieldEvaluationCancels
---- PASS: TestExpandTableColumnRetainsOuterRowWhenNestedFieldEvaluationCancels (0.00s)
-=== RUN   TestExpandTableColumnRetainsOpenedNestedIteratorWhenOpenCancelsConsumer
---- PASS: TestExpandTableColumnRetainsOpenedNestedIteratorWhenOpenCancelsConsumer (0.00s)
-=== RUN   TestExpandTableColumnMemoizesNestedFieldWhenEvaluationCancels
---- PASS: TestExpandTableColumnMemoizesNestedFieldWhenEvaluationCancels (0.00s)
-=== RUN   TestExpandTableColumnRetainsBothChildOwnersForCloseRetry
---- PASS: TestExpandTableColumnRetainsBothChildOwnersForCloseRetry (0.00s)
-=== RUN   TestExpandTableColumnDropsAlreadyCleanChildButPreservesDiagnostic
---- PASS: TestExpandTableColumnDropsAlreadyCleanChildButPreservesDiagnostic (0.00s)
-=== RUN   TestExpandTableColumnDeduplicatesWrappedCloseErrorsAcrossRetries
---- PASS: TestExpandTableColumnDeduplicatesWrappedCloseErrorsAcrossRetries (0.00s)
-=== RUN   TestExpandTableColumnDiscardsEarlierPendingCloseDiagnostics
---- PASS: TestExpandTableColumnDiscardsEarlierPendingCloseDiagnostics (0.00s)
-=== RUN   TestExpandTableColumnEOFCloseFailureStaysOutOfTerminalState
---- PASS: TestExpandTableColumnEOFCloseFailureStaysOutOfTerminalState (0.00s)
-=== RUN   TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError
---- PASS: TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError (0.00s)
-=== RUN   TestTableExpandTableColumnPreservesNestedReadAndCloseErrors
---- PASS: TestTableExpandTableColumnPreservesNestedReadAndCloseErrors (0.00s)
-=== RUN   TestExpandTableColumnClosePreservesBothCloseErrorsAndIsIdempotent
---- PASS: TestExpandTableColumnClosePreservesBothCloseErrorsAndIsIdempotent (0.00s)
-=== RUN   TestExpandTableColumnRetriesNestedIteratorAfterTransientFailure
---- PASS: TestExpandTableColumnRetriesNestedIteratorAfterTransientFailure (0.00s)
-=== RUN   TestExpandTableColumnRetainsOuterRowWhenNestedFieldEvaluationIsTransient
---- PASS: TestExpandTableColumnRetainsOuterRowWhenNestedFieldEvaluationIsTransient (0.00s)
-=== RUN   TestExpandTableColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure
---- PASS: TestExpandTableColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure (0.00s)
-=== RUN   TestExpandTableColumnReplaysSingleNestedCloseError
---- PASS: TestExpandTableColumnReplaysSingleNestedCloseError (0.00s)
-=== RUN   TestExpandTableColumnNextPreservesExplicitCloseFailures
---- PASS: TestExpandTableColumnNextPreservesExplicitCloseFailures (0.00s)
-=== RUN   TestExpandTableColumnReturnsOuterCloseFailureAtEOF
---- PASS: TestExpandTableColumnReturnsOuterCloseFailureAtEOF (0.00s)
-=== RUN   TestExpandTableColumnAggregatesOuterReadAndCloseFailures
---- PASS: TestExpandTableColumnAggregatesOuterReadAndCloseFailures (0.00s)
-=== RUN   TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailures
---- PASS: TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailures (0.00s)
-=== RUN   TestExpandTableColumnCloseClearsSchemaAndCursorReferences
---- PASS: TestExpandTableColumnCloseClearsSchemaAndCursorReferences (0.00s)
-=== RUN   TestExpandTableColumnIndependentCursorsDoNotInterfere
---- PASS: TestExpandTableColumnIndependentCursorsDoNotInterfere (0.00s)
-=== RUN   TestExpandTableColumnClosedNextPrioritizesCloseFailuresOverCancellation
---- PASS: TestExpandTableColumnClosedNextPrioritizesCloseFailuresOverCancellation (0.00s)
-=== RUN   TestExpandTableColumnCleanClosedNextObservesCancellation
---- PASS: TestExpandTableColumnCleanClosedNextObservesCancellation (0.00s)
-=== RUN   TestExpandTableColumnRetriesSourceRowReleaseBeforeAdvancing
-=== RUN   TestExpandTableColumnRetriesSourceRowReleaseBeforeAdvancing/null_nested_value
-=== RUN   TestExpandTableColumnRetriesSourceRowReleaseBeforeAdvancing/missing_optional_nested_value
---- PASS: TestExpandTableColumnRetriesSourceRowReleaseBeforeAdvancing (0.00s)
-    --- PASS: TestExpandTableColumnRetriesSourceRowReleaseBeforeAdvancing/null_nested_value (0.00s)
-    --- PASS: TestExpandTableColumnRetriesSourceRowReleaseBeforeAdvancing/missing_optional_nested_value (0.00s)
-=== RUN   TestExpandTableColumnRetriesOuterOwnerAfterNestedEOFBeforeAdvancing
---- PASS: TestExpandTableColumnRetriesOuterOwnerAfterNestedEOFBeforeAdvancing (0.00s)
-=== RUN   TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails
---- PASS: TestExpandTableColumnRetainsNestedRowWhenReservationRefundFails (0.00s)
-=== RUN   TestExpandTableColumnResumesNestedRowAfterCancellation
---- PASS: TestExpandTableColumnResumesNestedRowAfterCancellation (0.00s)
-=== RUN   TestExpandTableColumnCloseRetriesAllRowOwnerRefunds
---- PASS: TestExpandTableColumnCloseRetriesAllRowOwnerRefunds (0.00s)
-=== RUN   TestExpandTableColumnRetainsOuterRowAcrossMultipleNestedOpenRetries
---- PASS: TestExpandTableColumnRetainsOuterRowAcrossMultipleNestedOpenRetries (0.00s)
-=== RUN   TestExpandTableColumnCloseAfterNestedOpenFailureDoesNotReopenOrLeakOuter
---- PASS: TestExpandTableColumnCloseAfterNestedOpenFailureDoesNotReopenOrLeakOuter (0.00s)
-=== RUN   TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals
---- PASS: TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals (0.00s)
-=== RUN   TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError
---- PASS: TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError (0.00s)
-=== RUN   TestExpandTableColumnPreservesCloseRetryErrorAfterCleanupOnlyNext
---- PASS: TestExpandTableColumnPreservesCloseRetryErrorAfterCleanupOnlyNext (0.00s)
-=== RUN   TestExpandTableColumnCloseRetriesNestedExpandListOwnerRefund
---- PASS: TestExpandTableColumnCloseRetriesNestedExpandListOwnerRefund (0.00s)
-=== RUN   TestExpandListColumnCloseRetriesNestedExpandTableChild
---- PASS: TestExpandListColumnCloseRetriesNestedExpandTableChild (0.00s)
-=== RUN   TestExpandWrappersKeepNestedNextCleanupFailureRetryable
-=== RUN   TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-list-over-expand-table
-=== RUN   TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-table-over-expand-list
---- PASS: TestExpandWrappersKeepNestedNextCleanupFailureRetryable (0.00s)
-    --- PASS: TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-list-over-expand-table (0.00s)
-    --- PASS: TestExpandWrappersKeepNestedNextCleanupFailureRetryable/expand-table-over-expand-list (0.00s)
-=== RUN   TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable
---- PASS: TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable (0.00s)
-=== RUN   TestExpandTableColumnCloseDetachesMaterializedNestedTableIterator
---- PASS: TestExpandTableColumnCloseDetachesMaterializedNestedTableIterator (0.00s)
-=== RUN   TestExpandTableColumnRetainsChildWhenNilCloseStillReportsPending
---- PASS: TestExpandTableColumnRetainsChildWhenNilCloseStillReportsPending (0.00s)
-=== RUN   TestExpandTableColumnRetainsNestedCursorAfterTransientNextError
---- PASS: TestExpandTableColumnRetainsNestedCursorAfterTransientNextError (0.00s)
-=== RUN   TestExpandTableColumnRetriesTransientNestedIteratorOpenWithoutAdvancingOuter
---- PASS: TestExpandTableColumnRetriesTransientNestedIteratorOpenWithoutAdvancingOuter (0.00s)
-=== RUN   TestExpandTableColumnUsesNestedRowOptionalityAtRuntime
-    table_expand_table_column_optional_fields_test.go:59: optional field = <invalid>, found=false, err=<nil>; want null
---- FAIL: TestExpandTableColumnUsesNestedRowOptionalityAtRuntime (0.00s)
-=== RUN   TestExpandTableColumnRejectsMissingRequiredNestedField
---- PASS: TestExpandTableColumnRejectsMissingRequiredNestedField (0.00s)
-=== RUN   TestExpandTableColumnKeepsNullableAndOptionalFieldMetadataIndependent
-    table_expand_table_column_optional_fields_test.go:173: optional absent value=<invalid> found=false err=<nil>
---- FAIL: TestExpandTableColumnKeepsNullableAndOptionalFieldMetadataIndependent (0.00s)
-=== RUN   TestExpandTableColumnSkipsRowsMissingOptionalNestedColumn
---- PASS: TestExpandTableColumnSkipsRowsMissingOptionalNestedColumn (0.00s)
-=== RUN   TestExpandTableColumnStillRejectsMissingRequiredNestedColumn
---- PASS: TestExpandTableColumnStillRejectsMissingRequiredNestedColumn (0.00s)
-=== RUN   TestExpandTableColumnMissingRequiredNestedFieldClosesBothIterators
---- PASS: TestExpandTableColumnMissingRequiredNestedFieldClosesBothIterators (0.00s)
-=== RUN   TestExpandedFieldTypeSurvivesSelectAndTransformColumns
---- PASS: TestExpandedFieldTypeSurvivesSelectAndTransformColumns (0.01s)
-=== RUN   TestExpandTableColumnResumesOuterCursorAfterTransientNextError
---- PASS: TestExpandTableColumnResumesOuterCursorAfterTransientNextError (0.00s)
-=== RUN   TestExpandTableColumnCloseReleasesPendingRowsAfterTransientFailure
---- PASS: TestExpandTableColumnCloseReleasesPendingRowsAfterTransientFailure (0.00s)
-=== RUN   TestExpandTableColumnRetriesNestedAndOuterCleanupIndependently
---- PASS: TestExpandTableColumnRetriesNestedAndOuterCleanupIndependently (0.00s)
-=== RUN   TestExpandCloseRetainsEachPendingRowOwnerUntilRefundSucceeds
---- PASS: TestExpandCloseRetainsEachPendingRowOwnerUntilRefundSucceeds (0.00s)
-=== RUN   TestExpandTableColumnReopensOuterAndNestedSourcesForEachTraversal
---- PASS: TestExpandTableColumnReopensOuterAndNestedSourcesForEachTraversal (0.00s)
-=== RUN   TestStandardLibraryTableExpandTableColumn
---- PASS: TestStandardLibraryTableExpandTableColumn (0.01s)
-=== RUN   TestTableExpandTableColumnSkipsNullAndEmptyNestedTables
---- PASS: TestTableExpandTableColumnSkipsNullAndEmptyNestedTables (0.00s)
-=== RUN   TestTableExpandTableColumnSkipsMissingOptionalNestedColumnAndContinues
---- PASS: TestTableExpandTableColumnSkipsMissingOptionalNestedColumnAndContinues (0.00s)
-=== RUN   TestTableExpandTableColumnPreservesSchemaAndOrdering
---- PASS: TestTableExpandTableColumnPreservesSchemaAndOrdering (0.00s)
-=== RUN   TestTableExpandTableColumnIsLazyAndRepeatable
---- PASS: TestTableExpandTableColumnIsLazyAndRepeatable (0.00s)
-=== RUN   TestTableExpandTableColumnRejectsInvalidArguments
---- PASS: TestTableExpandTableColumnRejectsInvalidArguments (0.00s)
-=== RUN   TestTableExpandTableColumnEagerMatchesLazyNullAndEmptySemantics
---- PASS: TestTableExpandTableColumnEagerMatchesLazyNullAndEmptySemantics (0.00s)
-=== RUN   TestTableExpandTableColumnEagerUsesDeclaredSchemaForEmptyOuterTable
---- PASS: TestTableExpandTableColumnEagerUsesDeclaredSchemaForEmptyOuterTable (0.00s)
-=== RUN   TestTableExpandTableColumnRejectsUndeclaredNestedFieldForZeroRows
---- PASS: TestTableExpandTableColumnRejectsUndeclaredNestedFieldForZeroRows (0.00s)
-=== RUN   TestExpandTableColumnLineageRetainsNestedFieldPath
---- PASS: TestExpandTableColumnLineageRetainsNestedFieldPath (0.00s)
-=== RUN   TestExpandThenReorderPreservesNestedFieldSchemaAndValues
-    table_expand_table_column_test.go:357: Table.ReorderColumns row 0: source row is missing column "rank"
---- FAIL: TestExpandThenReorderPreservesNestedFieldSchemaAndValues (0.00s)
-=== RUN   TestExpandThenRenamePreservesNestedSchemaAndValues
-    table_expand_table_column_test.go:406: Table.RenameColumns row 0: renamed row is missing column "rank"
---- FAIL: TestExpandThenRenamePreservesNestedSchemaAndValues (0.00s)
-=== RUN   TestExpandRenameReorderPreservesNestedLineage
---- PASS: TestExpandRenameReorderPreservesNestedLineage (0.00s)
-=== RUN   TestExpandTableColumnReservesCompleteOutputFieldVector
---- PASS: TestExpandTableColumnReservesCompleteOutputFieldVector (0.00s)
-=== RUN   TestExpandTableColumnRetriesTransientNestedReadWithoutLosingOuterRow
---- PASS: TestExpandTableColumnRetriesTransientNestedReadWithoutLosingOuterRow (0.00s)
-=== RUN   TestExpandTableColumnExplicitCloseClosesNestedAndOuterOnce
---- PASS: TestExpandTableColumnExplicitCloseClosesNestedAndOuterOnce (0.00s)
-=== RUN   TestExpandTableColumnAcceptsNilContextAndPreservesRowOnCancellation
---- PASS: TestExpandTableColumnAcceptsNilContextAndPreservesRowOnCancellation (0.00s)
-=== RUN   TestExpandTableColumnReleasesPartialWorkingSetOnReservationFailure
---- PASS: TestExpandTableColumnReleasesPartialWorkingSetOnReservationFailure (0.00s)
-=== RUN   TestNestedExpandTableThenListPreservesCursorAcrossTransientListFailure
---- PASS: TestNestedExpandTableThenListPreservesCursorAcrossTransientListFailure (0.00s)
-=== RUN   TestNestedExpandTableThenListFitsOutputBudgetAfterUpstreamWorkingSetRelease
---- PASS: TestNestedExpandTableThenListFitsOutputBudgetAfterUpstreamWorkingSetRelease (0.00s)
-=== RUN   TestNestedExpandTableThenListEarlyCloseReleasesActiveListCursor
---- PASS: TestNestedExpandTableThenListEarlyCloseReleasesActiveListCursor (0.00s)
-=== RUN   TestNestedExpandTableThenListPermanentListFailureClosesBothOwners
---- PASS: TestNestedExpandTableThenListPermanentListFailureClosesBothOwners (0.00s)
-=== RUN   TestExpandTableColumnJoinsNestedAndOuterCloseFailures
---- PASS: TestExpandTableColumnJoinsNestedAndOuterCloseFailures (0.00s)
-=== RUN   TestExpandTableColumnPreservesNestedCloseFailureWhenNestedReachesEOF
---- PASS: TestExpandTableColumnPreservesNestedCloseFailureWhenNestedReachesEOF (0.00s)
-=== RUN   TestExpandTableColumnRetriesNestedAndOuterCloseIndependently
---- PASS: TestExpandTableColumnRetriesNestedAndOuterCloseIndependently (0.00s)
-=== RUN   TestExpandTableColumnRetryDoesNotReplayCompletedSiblingClose
---- PASS: TestExpandTableColumnRetryDoesNotReplayCompletedSiblingClose (0.00s)
-=== RUN   TestExpandTableColumnRetriesNestedCloseAtEOF
---- PASS: TestExpandTableColumnRetriesNestedCloseAtEOF (0.00s)
-=== RUN   TestTableExpandTableColumnRejectsNestedTableWithoutPayload
---- PASS: TestTableExpandTableColumnRejectsNestedTableWithoutPayload (0.00s)
-=== RUN   TestExpandTableColumnPreservesAcceptedNestedRowWhenEOFBecomesStale
---- PASS: TestExpandTableColumnPreservesAcceptedNestedRowWhenEOFBecomesStale (0.00s)
-=== RUN   TestExpandRetriesWorkingSetRefundBeforeReplayingPendingNestedRow
---- PASS: TestExpandRetriesWorkingSetRefundBeforeReplayingPendingNestedRow (0.00s)
-=== RUN   TestExpandCloseRetriesWorkingSetAndOuterIteratorIndependently
---- PASS: TestExpandCloseRetriesWorkingSetAndOuterIteratorIndependently (0.00s)
-=== RUN   TestExpandNextRetainsRealOutputWhenWorkingSetRefundFailsDuringFieldEvaluation
---- PASS: TestExpandNextRetainsRealOutputWhenWorkingSetRefundFailsDuringFieldEvaluation (0.00s)
-=== RUN   TestValidatingIteratorRetriesExpandTableWorkingSetCleanupWithoutClosingPipeline
---- PASS: TestValidatingIteratorRetriesExpandTableWorkingSetCleanupWithoutClosingPipeline (0.00s)
-=== RUN   TestExpandRetainsWorkingSetAcrossRepeatedRefundFailures
---- PASS: TestExpandRetainsWorkingSetAcrossRepeatedRefundFailures (0.00s)
-=== RUN   TestExpandCloseRetriesWorkingSetNestedAndOuterAsIndependentOwners
---- PASS: TestExpandCloseRetriesWorkingSetNestedAndOuterAsIndependentOwners (0.00s)
-=== RUN   TestNestedExpandTableThenListReleasesSharedBudgetAtEOF
---- PASS: TestNestedExpandTableThenListReleasesSharedBudgetAtEOF (0.00s)
-=== RUN   TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailuresWithReplay
---- PASS: TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailuresWithReplay (0.00s)
-=== RUN   TestJoinOrderExpandableRelationMaskSparseAndDenseGraphs
-=== RUN   TestJoinOrderExpandableRelationMaskSparseAndDenseGraphs/sparse_path
-=== RUN   TestJoinOrderExpandableRelationMaskSparseAndDenseGraphs/dense_prefix
-=== RUN   TestJoinOrderExpandableRelationMaskSparseAndDenseGraphs/disconnected_remaining_component
---- PASS: TestJoinOrderExpandableRelationMaskSparseAndDenseGraphs (0.00s)
-    --- PASS: TestJoinOrderExpandableRelationMaskSparseAndDenseGraphs/sparse_path (0.00s)
-    --- PASS: TestJoinOrderExpandableRelationMaskSparseAndDenseGraphs/dense_prefix (0.00s)
-    --- PASS: TestJoinOrderExpandableRelationMaskSparseAndDenseGraphs/disconnected_remaining_component (0.00s)
-=== RUN   TestJoinOrderFrontierBudgetExpandsForNearBoundaryConfidenceCandidate
---- PASS: TestJoinOrderFrontierBudgetExpandsForNearBoundaryConfidenceCandidate (0.00s)
-=== RUN   TestJoinOrderFrontierBudgetDoesNotExpandForRemoteConfidenceCandidate
---- PASS: TestJoinOrderFrontierBudgetDoesNotExpandForRemoteConfidenceCandidate (0.00s)
-=== RUN   TestJoinOrderReservationDisjointKeyFixtureExpandsAcrossCandidates
---- PASS: TestJoinOrderReservationDisjointKeyFixtureExpandsAcrossCandidates (0.00s)
-=== RUN   TestTableJoinExpandDistinctCompositionPreservesRowsAndOrder
---- PASS: TestTableJoinExpandDistinctCompositionPreservesRowsAndOrder (0.00s)
-=== RUN   TestBuildExpandColumnLineageBatchesAndIsolatesPaths
---- PASS: TestBuildExpandColumnLineageBatchesAndIsolatesPaths (0.00s)
-=== RUN   TestTraceColumnLineageGraphExpandsAggregateAcrossJoinAndRename
---- PASS: TestTraceColumnLineageGraphExpandsAggregateAcrossJoinAndRename (0.00s)
-=== RUN   TestExpandTableColumnClosesNestedAndOuterExactlyOnce
---- PASS: TestExpandTableColumnClosesNestedAndOuterExactlyOnce (0.00s)
-=== RUN   TestExpandTableColumnAggregatesNestedReadAndBothCloseFailures
---- PASS: TestExpandTableColumnAggregatesNestedReadAndBothCloseFailures (0.00s)
-=== RUN   TestExpandTableColumnDoesNotDuplicateNestedCloseFailure
---- PASS: TestExpandTableColumnDoesNotDuplicateNestedCloseFailure (0.00s)
-=== RUN   TestExpandListRetainsRetryableChildCleanupAcrossClosedNext
---- PASS: TestExpandListRetainsRetryableChildCleanupAcrossClosedNext (0.00s)
-=== RUN   TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds
-=== RUN   TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds/inner
-=== RUN   TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds/left_outer
-=== RUN   TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds/right_outer
-=== RUN   TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds/full_outer
-=== RUN   TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds/left_anti
-=== RUN   TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds/right_anti
---- PASS: TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds (0.00s)
-    --- PASS: TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds/inner (0.00s)
-    --- PASS: TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds/left_outer (0.00s)
-    --- PASS: TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds/right_outer (0.00s)
-    --- PASS: TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds/full_outer (0.00s)
-    --- PASS: TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds/left_anti (0.00s)
-    --- PASS: TestNestedJoinExpandPreservesNullableAndOptionalSchemaAcrossJoinKinds/right_anti (0.00s)
-=== RUN   TestMultiLevelNestedJoinExpandPreservesNullableOptionalSchema
---- PASS: TestMultiLevelNestedJoinExpandPreservesNullableOptionalSchema (0.00s)
-=== RUN   TestNestedJoinThenExpandPreservesLazyRightPayload
---- PASS: TestNestedJoinThenExpandPreservesLazyRightPayload (0.00s)
-=== RUN   TestStandardLibraryNestedJoinExpandSelectTransformPipeline
---- PASS: TestStandardLibraryNestedJoinExpandSelectTransformPipeline (0.01s)
-=== RUN   TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes
-    table_nested_join_zero_row_schema_test.go:518: NestedJoin ExpandTable independent cursor probe row=[id = 1, requiredNullable = null] output schema=[{Name:id TypeName:number Type:number Optional:false} {Name:requiredNullable TypeName:text? Type:text? Optional:false} {Name:optionalText TypeName:text Type:text Optional:true}]
-    table_nested_join_zero_row_schema_test.go:544: optional value=<invalid> found=false err=<nil>; want synthesized NULL
---- FAIL: TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes (0.00s)
-=== RUN   TestExpandTableColumnSkipsNullableNullNestedTablesAndPreservesSchema
---- PASS: TestExpandTableColumnSkipsNullableNullNestedTablesAndPreservesSchema (0.00s)
-=== RUN   TestExpandRecordColumnTracksNestedFieldLineage
---- PASS: TestExpandRecordColumnTracksNestedFieldLineage (0.00s)
-=== RUN   TestExpandTableColumnTracksNestedFieldLineage
---- PASS: TestExpandTableColumnTracksNestedFieldLineage (0.00s)
-=== RUN   TestNestedJoinExpandLineageSelectsOnlyExpandedRightField
---- PASS: TestNestedJoinExpandLineageSelectsOnlyExpandedRightField (0.01s)
-=== RUN   TestNestedJoinComposesMultiLevelExpandedFieldPath
---- PASS: TestNestedJoinComposesMultiLevelExpandedFieldPath (0.01s)
-=== RUN   TestNestedTableListReservationsFollowContextsAndReleaseOnClose
-    table_nested_list_reservation_transfer_test.go:105: ExpandTable stage schema=[{Name:id TypeName: Type:<nil> Optional:false} {Name:items TypeName:any Type:any Optional:false}] row=[id = 1, items = <lazy-list:dynamic>]
-    table_nested_list_reservation_transfer_test.go:116: ExpandList output schema=[{Name:id TypeName: Type:<nil> Optional:false} {Name:items TypeName:any Type:any Optional:false}]
-    table_nested_list_reservation_transfer_test.go:234: after Next #1 expanded-list reservations: index=128 pending-row=0 published-row=0
-    table_nested_list_reservation_transfer_test.go:234: after Next #1 expanded-table reservations: index=0 pending-row=0 published-row=0
-    table_nested_list_reservation_transfer_test.go:248: after Next #1 outer-source index reservation=0
-    table_nested_list_reservation_transfer_test.go:267: after Next #1 context bytes=240
-    table_nested_list_reservation_transfer_test.go:269: after FieldWithContext #1 context bytes=240
-    table_nested_list_reservation_transfer_test.go:234: after Next #2 expanded-list reservations: index=128 pending-row=0 published-row=0
-    table_nested_list_reservation_transfer_test.go:234: after Next #2 expanded-table reservations: index=0 pending-row=0 published-row=0
-    table_nested_list_reservation_transfer_test.go:248: after Next #2 outer-source index reservation=0
-    table_nested_list_reservation_transfer_test.go:267: after Next #2 context bytes=240
-    table_nested_list_reservation_transfer_test.go:269: after FieldWithContext #2 context bytes=240
-    table_nested_list_reservation_transfer_test.go:299: after EOF contexts bytes: first=112 second=112 eof=0
---- PASS: TestNestedTableListReservationsFollowContextsAndReleaseOnClose (0.00s)
-=== RUN   TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations
-    table_nested_list_reservation_transfer_test.go:362: ExpandTable stage schema=[{Name:id TypeName: Type:<nil> Optional:false} {Name:items TypeName:any Type:any Optional:false}] row=[id = 2, items = <lazy-list:dynamic>]
-    table_nested_list_reservation_transfer_test.go:370: ExpandList output schema=[{Name:id TypeName: Type:<nil> Optional:false} {Name:items TypeName:any Type:any Optional:false}]
-    table_nested_list_reservation_transfer_test.go:382: early Close test after Next context bytes=240
-    table_nested_list_reservation_transfer_test.go:384: early Close test after FieldWithContext context bytes=240
---- PASS: TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations (0.00s)
-=== RUN   TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets
-    table_pipeline_resource_composition_test.go:69: after ExpandListColumn construction: bytes=96 rows=0
-    table_pipeline_resource_composition_test.go:75: after Unpivot construction: bytes=96 rows=0
-    table_pipeline_resource_composition_test.go:80: immediately before Combine: bytes=96 rows=0
-    table_pipeline_resource_composition_test.go:85: after Combine construction: bytes=96 rows=0
-    table_pipeline_resource_composition_test.go:116: composed row 0: before Next=96 after Next=712 after output release=384; owners before Next=[]; before output release=[root.schema={bytes:192 token:0x1fde0521d4c0 owner:0x1fde04cb3980} root.publishedRow={bytes:136 token:0x1fde0521d4e0 owner:0x1fde04cb3980} root.inner.current.inner.workingSet={bytes:160 token:0x1fde0521d440 owner:0x1fde04cb3980} root.inner.current.inner.inner.schema={bytes:128 token:0x1fde0521d3e0 owner:0x1fde04cb3980} root.inner.current.inner.inner.publishedRow={bytes:0 token:0x1fde0521d420 owner:0x1fde04cb3980}]; after output release=[root.inner.current.inner.workingSet={bytes:160 token:0x1fde0521d440 owner:0x1fde04cb3980} root.inner.current.inner.inner.schema={bytes:128 token:0x1fde0521d3e0 owner:0x1fde04cb3980} root.inner.current.inner.inner.publishedRow={bytes:0 token:0x1fde0521d420 owner:0x1fde04cb3980}]
-    table_pipeline_resource_composition_test.go:116: composed row 1: before Next=384 after Next=712 after output release=384; owners before Next=[root.inner.current.inner.workingSet={bytes:160 token:0x1fde0521d440 owner:0x1fde04cb3980} root.inner.current.inner.inner.schema={bytes:128 token:0x1fde0521d3e0 owner:0x1fde04cb3980} root.inner.current.inner.inner.publishedRow={bytes:0 token:0x1fde0521d420 owner:0x1fde04cb3980}]; before output release=[root.schema={bytes:192 token:0x1fde0521d6e0 owner:0x1fde04cb3980} root.publishedRow={bytes:136 token:0x1fde0521d700 owner:0x1fde04cb3980} root.inner.current.inner.workingSet={bytes:160 token:0x1fde0521d660 owner:0x1fde04cb3980} root.inner.current.inner.inner.schema={bytes:128 token:0x1fde0521d620 owner:0x1fde04cb3980} root.inner.current.inner.inner.publishedRow={bytes:0 token:0x1fde0521d640 owner:0x1fde04cb3980}]; after output release=[root.inner.current.inner.workingSet={bytes:160 token:0x1fde0521d660 owner:0x1fde04cb3980} root.inner.current.inner.inner.schema={bytes:128 token:0x1fde0521d620 owner:0x1fde04cb3980} root.inner.current.inner.inner.publishedRow={bytes:0 token:0x1fde0521d640 owner:0x1fde04cb3980}]
-    table_pipeline_resource_composition_test.go:116: composed row 2: before Next=384 after Next=712 after output release=384; owners before Next=[root.inner.current.inner.workingSet={bytes:160 token:0x1fde0521d660 owner:0x1fde04cb3980} root.inner.current.inner.inner.schema={bytes:128 token:0x1fde0521d620 owner:0x1fde04cb3980} root.inner.current.inner.inner.publishedRow={bytes:0 token:0x1fde0521d640 owner:0x1fde04cb3980}]; before output release=[root.schema={bytes:192 token:0x1fde0521d920 owner:0x1fde04cb3980} root.publishedRow={bytes:136 token:0x1fde0521d940 owner:0x1fde04cb3980} root.inner.current.inner.workingSet={bytes:160 token:0x1fde0521d8a0 owner:0x1fde04cb3980} root.inner.current.inner.inner.schema={bytes:128 token:0x1fde0521d860 owner:0x1fde04cb3980} root.inner.current.inner.inner.publishedRow={bytes:0 token:0x1fde0521d880 owner:0x1fde04cb3980}]; after output release=[root.inner.current.inner.workingSet={bytes:160 token:0x1fde0521d8a0 owner:0x1fde04cb3980} root.inner.current.inner.inner.schema={bytes:128 token:0x1fde0521d860 owner:0x1fde04cb3980} root.inner.current.inner.inner.publishedRow={bytes:0 token:0x1fde0521d880 owner:0x1fde04cb3980}]
-    table_pipeline_resource_composition_test.go:116: composed row 3: before Next=384 after Next=712 after output release=384; owners before Next=[root.inner.current.inner.workingSet={bytes:160 token:0x1fde0521d8a0 owner:0x1fde04cb3980} root.inner.current.inner.inner.schema={bytes:128 token:0x1fde0521d860 owner:0x1fde04cb3980} root.inner.current.inner.inner.publishedRow={bytes:0 token:0x1fde0521d880 owner:0x1fde04cb3980}]; before output release=[root.schema={bytes:192 token:0x1fde0521db60 owner:0x1fde04cb3980} root.publishedRow={bytes:136 token:0x1fde0521db80 owner:0x1fde04cb3980} root.inner.current.inner.workingSet={bytes:160 token:0x1fde0521dae0 owner:0x1fde04cb3980} root.inner.current.inner.inner.schema={bytes:128 token:0x1fde0521da80 owner:0x1fde04cb3980} root.inner.current.inner.inner.publishedRow={bytes:0 token:0x1fde0521daa0 owner:0x1fde04cb3980}]; after output release=[root.inner.current.inner.workingSet={bytes:160 token:0x1fde0521dae0 owner:0x1fde04cb3980} root.inner.current.inner.inner.schema={bytes:128 token:0x1fde0521da80 owner:0x1fde04cb3980} root.inner.current.inner.inner.publishedRow={bytes:0 token:0x1fde0521daa0 owner:0x1fde04cb3980}]
-    table_pipeline_resource_composition_test.go:105: composition EOF boundary: before Next=384 after Next=96; owners before=[root.inner.current.inner.workingSet={bytes:160 token:0x1fde0521dae0 owner:0x1fde04cb3980} root.inner.current.inner.inner.schema={bytes:128 token:0x1fde0521da80 owner:0x1fde04cb3980} root.inner.current.inner.inner.publishedRow={bytes:0 token:0x1fde0521daa0 owner:0x1fde04cb3980}]; owners after=[]
-    table_pipeline_resource_composition_test.go:121: after composed pipeline EOF: bytes=96 rows=18; reservation Release observations: reserve token=0x1fde0521d140 owner=0x1fde04cb3980 bytes=128 balance=0->128 err=<nil> callsite=D:/github/go-m/runtime/table_from_records_lazy.go:459 <- D:/github/go-m/runtime/table_expand_list_column.go:448 <- D:/github/go-m/runtime/table_pipeline_resource_composition_test.go:64 <- C:/Program Files/Go/src/testing/testing.go:2036 <- C:/Program Files/Go/src/runtime/asm_amd64.s:1771 | release token=0x1fde0521d140 owner=0x1fde04cb3980 bytes=128 balance=224->96 err=<nil> callsite= | reserve token=0x1fde0521d3c0 owner=0x1fde04cb3980 bytes=48 balance=96->144 err=<nil> callsite=D:/github/go-m/runtime/table_expand_list_column.go:140 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d3c0 owner=0x1fde04cb3980 bytes=96 balance=144->240 err=<nil> callsite=D:/github/go-m/runtime/table_expand_list_column.go:143 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | release token=0x1fde0521d3c0 owner=0x1fde04cb3980 bytes=144 balance=240->96 err=<nil> callsite= | reserve token=0x1fde0521d3e0 owner=0x1fde04cb3980 bytes=128 balance=96->224 err=<nil> callsite=D:/github/go-m/runtime/table_iterator.go:3392 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8483 | reserve token=0x1fde0521d440 owner=0x1fde04cb3980 bytes=48 balance=224->272 err=<nil> callsite=D:/github/go-m/runtime/table_unpivot.go:162 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d440 owner=0x1fde04cb3980 bytes=48 balance=272->320 err=<nil> callsite=D:/github/go-m/runtime/table_unpivot.go:167 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d440 owner=0x1fde04cb3980 bytes=64 balance=320->384 err=<nil> callsite=D:/github/go-m/runtime/table_unpivot.go:190 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d460 owner=0x1fde04cb3980 bytes=104 balance=384->488 err=<nil> callsite=D:/github/go-m/runtime/table_unpivot.go:215 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | release token=0x1fde0521d460 owner=0x1fde04cb3980 bytes=104 balance=488->384 err=<nil> callsite= | reserve token=0x1fde0521d480 owner=0x1fde04cb3980 bytes=192 balance=384->576 err=<nil> callsite=D:/github/go-m/runtime/table_iterator.go:3392 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8483 | reserve token=0x1fde0521d4a0 owner=0x1fde04cb3980 bytes=136 balance=576->712 err=<nil> callsite=D:/github/go-m/runtime/table_reservation.go:505 <- D:/github/go-m/runtime/table_iterator.go:3441 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478 | reserve token=0x1fde0521d380 owner=0x1fde04cb3980 bytes=48 balance=712->760 err=<nil> callsite=D:/github/go-m/runtime/table_combine.go:362 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d380 owner=0x1fde04cb3980 bytes=72 balance=760->832 err=<nil> callsite=D:/github/go-m/runtime/table_combine.go:365 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d380 owner=0x1fde04cb3980 bytes=96 balance=832->928 err=<nil> callsite=D:/github/go-m/runtime/table_combine.go:387 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d380 owner=0x1fde04cb3980 bytes=32 balance=928->960 err=<nil> callsite=D:/github/go-m/runtime/table_combine.go:390 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d380 owner=0x1fde04cb3980 bytes=72 balance=960->1032 err=<nil> callsite=D:/github/go-m/runtime/table_combine.go:393 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | release token=0x1fde0521d4a0 owner=0x1fde04cb3980 bytes=136 balance=1032->896 err=<nil> callsite= | release token=0x1fde0521d480 owner=0x1fde04cb3980 bytes=192 balance=896->704 err=<nil> callsite= | release token=0x1fde0521d380 owner=0x1fde04cb3980 bytes=320 balance=704->384 err=<nil> callsite= | reserve token=0x1fde0521d4c0 owner=0x1fde04cb3980 bytes=192 balance=384->576 err=<nil> callsite=D:/github/go-m/runtime/table_iterator.go:3392 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8483 | reserve token=0x1fde0521d4e0 owner=0x1fde04cb3980 bytes=136 balance=576->712 err=<nil> callsite=D:/github/go-m/runtime/table_reservation.go:505 <- D:/github/go-m/runtime/table_iterator.go:3441 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478 | release token=0x1fde0521d4e0 owner=0x1fde04cb3980 bytes=136 balance=712->576 err=<nil> callsite= | release token=0x1fde0521d4c0 owner=0x1fde04cb3980 bytes=192 balance=576->384 err=<nil> callsite= | release token=0x1fde0521d440 owner=0x1fde04cb3980 bytes=160 balance=384->224 err=<nil> callsite= | release token=0x1fde0521d420 owner=0x1fde04cb3980 bytes=0 balance=224->224 err=<nil> callsite= | release token=0x1fde0521d3e0 owner=0x1fde04cb3980 bytes=128 balance=224->96 err=<nil> callsite= | reserve token=0x1fde0521d600 owner=0x1fde04cb3980 bytes=48 balance=96->144 err=<nil> callsite=D:/github/go-m/runtime/table_expand_list_column.go:140 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d600 owner=0x1fde04cb3980 bytes=96 balance=144->240 err=<nil> callsite=D:/github/go-m/runtime/table_expand_list_column.go:143 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | release token=0x1fde0521d600 owner=0x1fde04cb3980 bytes=144 balance=240->96 err=<nil> callsite= | reserve token=0x1fde0521d620 owner=0x1fde04cb3980 bytes=128 balance=96->224 err=<nil> callsite=D:/github/go-m/runtime/table_iterator.go:3392 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8483 | reserve token=0x1fde0521d660 owner=0x1fde04cb3980 bytes=48 balance=224->272 err=<nil> callsite=D:/github/go-m/runtime/table_unpivot.go:162 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d660 owner=0x1fde04cb3980 bytes=48 balance=272->320 err=<nil> callsite=D:/github/go-m/runtime/table_unpivot.go:167 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d660 owner=0x1fde04cb3980 bytes=64 balance=320->384 err=<nil> callsite=D:/github/go-m/runtime/table_unpivot.go:190 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d680 owner=0x1fde04cb3980 bytes=104 balance=384->488 err=<nil> callsite=D:/github/go-m/runtime/table_unpivot.go:215 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | release token=0x1fde0521d680 owner=0x1fde04cb3980 bytes=104 balance=488->384 err=<nil> callsite= | reserve token=0x1fde0521d6a0 owner=0x1fde04cb3980 bytes=192 balance=384->576 err=<nil> callsite=D:/github/go-m/runtime/table_iterator.go:3392 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8483 | reserve token=0x1fde0521d6c0 owner=0x1fde04cb3980 bytes=136 balance=576->712 err=<nil> callsite=D:/github/go-m/runtime/table_reservation.go:505 <- D:/github/go-m/runtime/table_iterator.go:3441 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478 | reserve token=0x1fde0521d5a0 owner=0x1fde04cb3980 bytes=48 balance=712->760 err=<nil> callsite=D:/github/go-m/runtime/table_combine.go:362 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d5a0 owner=0x1fde04cb3980 bytes=72 balance=760->832 err=<nil> callsite=D:/github/go-m/runtime/table_combine.go:365 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d5a0 owner=0x1fde04cb3980 bytes=96 balance=832->928 err=<nil> callsite=D:/github/go-m/runtime/table_combine.go:387 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d5a0 owner=0x1fde04cb3980 bytes=32 balance=928->960 err=<nil> callsite=D:/github/go-m/runtime/table_combine.go:390 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d5a0 owner=0x1fde04cb3980 bytes=72 balance=960->1032 err=<nil> callsite=D:/github/go-m/runtime/table_combine.go:393 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | release token=0x1fde0521d6c0 owner=0x1fde04cb3980 bytes=136 balance=1032->896 err=<nil> callsite= | release token=0x1fde0521d6a0 owner=0x1fde04cb3980 bytes=192 balance=896->704 err=<nil> callsite= | release token=0x1fde0521d5a0 owner=0x1fde04cb3980 bytes=320 balance=704->384 err=<nil> callsite= | reserve token=0x1fde0521d6e0 owner=0x1fde04cb3980 bytes=192 balance=384->576 err=<nil> callsite=D:/github/go-m/runtime/table_iterator.go:3392 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8483 | reserve token=0x1fde0521d700 owner=0x1fde04cb3980 bytes=136 balance=576->712 err=<nil> callsite=D:/github/go-m/runtime/table_reservation.go:505 <- D:/github/go-m/runtime/table_iterator.go:3441 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478 | release token=0x1fde0521d700 owner=0x1fde04cb3980 bytes=136 balance=712->576 err=<nil> callsite= | release token=0x1fde0521d6e0 owner=0x1fde04cb3980 bytes=192 balance=576->384 err=<nil> callsite= | release token=0x1fde0521d660 owner=0x1fde04cb3980 bytes=160 balance=384->224 err=<nil> callsite= | release token=0x1fde0521d640 owner=0x1fde04cb3980 bytes=0 balance=224->224 err=<nil> callsite= | release token=0x1fde0521d620 owner=0x1fde04cb3980 bytes=128 balance=224->96 err=<nil> callsite= | reserve token=0x1fde0521d840 owner=0x1fde04cb3980 bytes=48 balance=96->144 err=<nil> callsite=D:/github/go-m/runtime/table_expand_list_column.go:140 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d840 owner=0x1fde04cb3980 bytes=96 balance=144->240 err=<nil> callsite=D:/github/go-m/runtime/table_expand_list_column.go:143 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | release token=0x1fde0521d840 owner=0x1fde04cb3980 bytes=144 balance=240->96 err=<nil> callsite= | reserve token=0x1fde0521d860 owner=0x1fde04cb3980 bytes=128 balance=96->224 err=<nil> callsite=D:/github/go-m/runtime/table_iterator.go:3392 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8483 | reserve token=0x1fde0521d8a0 owner=0x1fde04cb3980 bytes=48 balance=224->272 err=<nil> callsite=D:/github/go-m/runtime/table_unpivot.go:162 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d8a0 owner=0x1fde04cb3980 bytes=48 balance=272->320 err=<nil> callsite=D:/github/go-m/runtime/table_unpivot.go:167 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d8a0 owner=0x1fde04cb3980 bytes=64 balance=320->384 err=<nil> callsite=D:/github/go-m/runtime/table_unpivot.go:190 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d8c0 owner=0x1fde04cb3980 bytes=104 balance=384->488 err=<nil> callsite=D:/github/go-m/runtime/table_unpivot.go:215 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | release token=0x1fde0521d8c0 owner=0x1fde04cb3980 bytes=104 balance=488->384 err=<nil> callsite= | reserve token=0x1fde0521d8e0 owner=0x1fde04cb3980 bytes=192 balance=384->576 err=<nil> callsite=D:/github/go-m/runtime/table_iterator.go:3392 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8483 | reserve token=0x1fde0521d900 owner=0x1fde04cb3980 bytes=136 balance=576->712 err=<nil> callsite=D:/github/go-m/runtime/table_reservation.go:505 <- D:/github/go-m/runtime/table_iterator.go:3441 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478 | reserve token=0x1fde0521d7c0 owner=0x1fde04cb3980 bytes=48 balance=712->760 err=<nil> callsite=D:/github/go-m/runtime/table_combine.go:362 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d7c0 owner=0x1fde04cb3980 bytes=72 balance=760->832 err=<nil> callsite=D:/github/go-m/runtime/table_combine.go:365 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d7c0 owner=0x1fde04cb3980 bytes=96 balance=832->928 err=<nil> callsite=D:/github/go-m/runtime/table_combine.go:387 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d7c0 owner=0x1fde04cb3980 bytes=32 balance=928->960 err=<nil> callsite=D:/github/go-m/runtime/table_combine.go:390 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521d7c0 owner=0x1fde04cb3980 bytes=72 balance=960->1032 err=<nil> callsite=D:/github/go-m/runtime/table_combine.go:393 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | release token=0x1fde0521d900 owner=0x1fde04cb3980 bytes=136 balance=1032->896 err=<nil> callsite= | release token=0x1fde0521d8e0 owner=0x1fde04cb3980 bytes=192 balance=896->704 err=<nil> callsite= | release token=0x1fde0521d7c0 owner=0x1fde04cb3980 bytes=320 balance=704->384 err=<nil> callsite= | reserve token=0x1fde0521d920 owner=0x1fde04cb3980 bytes=192 balance=384->576 err=<nil> callsite=D:/github/go-m/runtime/table_iterator.go:3392 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8483 | reserve token=0x1fde0521d940 owner=0x1fde04cb3980 bytes=136 balance=576->712 err=<nil> callsite=D:/github/go-m/runtime/table_reservation.go:505 <- D:/github/go-m/runtime/table_iterator.go:3441 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478 | release token=0x1fde0521d940 owner=0x1fde04cb3980 bytes=136 balance=712->576 err=<nil> callsite= | release token=0x1fde0521d920 owner=0x1fde04cb3980 bytes=192 balance=576->384 err=<nil> callsite= | release token=0x1fde0521d8a0 owner=0x1fde04cb3980 bytes=160 balance=384->224 err=<nil> callsite= | release token=0x1fde0521d880 owner=0x1fde04cb3980 bytes=0 balance=224->224 err=<nil> callsite= | release token=0x1fde0521d860 owner=0x1fde04cb3980 bytes=128 balance=224->96 err=<nil> callsite= | reserve token=0x1fde0521da60 owner=0x1fde04cb3980 bytes=48 balance=96->144 err=<nil> callsite=D:/github/go-m/runtime/table_expand_list_column.go:140 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521da60 owner=0x1fde04cb3980 bytes=96 balance=144->240 err=<nil> callsite=D:/github/go-m/runtime/table_expand_list_column.go:143 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | release token=0x1fde0521da60 owner=0x1fde04cb3980 bytes=144 balance=240->96 err=<nil> callsite= | reserve token=0x1fde0521da80 owner=0x1fde04cb3980 bytes=128 balance=96->224 err=<nil> callsite=D:/github/go-m/runtime/table_iterator.go:3392 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8483 | reserve token=0x1fde0521dae0 owner=0x1fde04cb3980 bytes=48 balance=224->272 err=<nil> callsite=D:/github/go-m/runtime/table_unpivot.go:162 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521dae0 owner=0x1fde04cb3980 bytes=48 balance=272->320 err=<nil> callsite=D:/github/go-m/runtime/table_unpivot.go:167 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521dae0 owner=0x1fde04cb3980 bytes=64 balance=320->384 err=<nil> callsite=D:/github/go-m/runtime/table_unpivot.go:190 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521db00 owner=0x1fde04cb3980 bytes=104 balance=384->488 err=<nil> callsite=D:/github/go-m/runtime/table_unpivot.go:215 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | release token=0x1fde0521db00 owner=0x1fde04cb3980 bytes=104 balance=488->384 err=<nil> callsite= | reserve token=0x1fde0521db20 owner=0x1fde04cb3980 bytes=192 balance=384->576 err=<nil> callsite=D:/github/go-m/runtime/table_iterator.go:3392 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8483 | reserve token=0x1fde0521db40 owner=0x1fde04cb3980 bytes=136 balance=576->712 err=<nil> callsite=D:/github/go-m/runtime/table_reservation.go:505 <- D:/github/go-m/runtime/table_iterator.go:3441 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478 | reserve token=0x1fde0521da00 owner=0x1fde04cb3980 bytes=48 balance=712->760 err=<nil> callsite=D:/github/go-m/runtime/table_combine.go:362 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521da00 owner=0x1fde04cb3980 bytes=72 balance=760->832 err=<nil> callsite=D:/github/go-m/runtime/table_combine.go:365 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521da00 owner=0x1fde04cb3980 bytes=96 balance=832->928 err=<nil> callsite=D:/github/go-m/runtime/table_combine.go:387 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521da00 owner=0x1fde04cb3980 bytes=32 balance=928->960 err=<nil> callsite=D:/github/go-m/runtime/table_combine.go:390 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | reserve token=0x1fde0521da00 owner=0x1fde04cb3980 bytes=72 balance=960->1032 err=<nil> callsite=D:/github/go-m/runtime/table_combine.go:393 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579 <- D:/github/go-m/runtime/table_iterator.go:8487 | release token=0x1fde0521db40 owner=0x1fde04cb3980 bytes=136 balance=1032->896 err=<nil> callsite= | release token=0x1fde0521db20 owner=0x1fde04cb3980 bytes=192 balance=896->704 err=<nil> callsite= | release token=0x1fde0521da00 owner=0x1fde04cb3980 bytes=320 balance=704->384 err=<nil> callsite= | reserve token=0x1fde0521db60 owner=0x1fde04cb3980 bytes=192 balance=384->576 err=<nil> callsite=D:/github/go-m/runtime/table_iterator.go:3392 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8483 | reserve token=0x1fde0521db80 owner=0x1fde04cb3980 bytes=136 balance=576->712 err=<nil> callsite=D:/github/go-m/runtime/table_reservation.go:505 <- D:/github/go-m/runtime/table_iterator.go:3441 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478 | release token=0x1fde0521db80 owner=0x1fde04cb3980 bytes=136 balance=712->576 err=<nil> callsite= | release token=0x1fde0521db60 owner=0x1fde04cb3980 bytes=192 balance=576->384 err=<nil> callsite= | release token=0x1fde0521dae0 owner=0x1fde04cb3980 bytes=160 balance=384->224 err=<nil> callsite= | release token=0x1fde0521daa0 owner=0x1fde04cb3980 bytes=0 balance=224->224 err=<nil> callsite= | release token=0x1fde0521da80 owner=0x1fde04cb3980 bytes=128 balance=224->96 err=<nil> callsite= | release token=0x1fde0521dc60 owner=0x1fde04cb3980 bytes=0 balance=96->96 err=<nil> callsite=
-    table_pipeline_resource_composition_test.go:136: after explicit iterator Close: bytes=96 rows=18
---- PASS: TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets (0.00s)
-=== RUN   TestExpandListAndUnpivotRetryOwnedRowRefundAfterChildClose
-=== RUN   TestExpandListAndUnpivotRetryOwnedRowRefundAfterChildClose/expand-list
-=== RUN   TestExpandListAndUnpivotRetryOwnedRowRefundAfterChildClose/unpivot
---- PASS: TestExpandListAndUnpivotRetryOwnedRowRefundAfterChildClose (0.00s)
-    --- PASS: TestExpandListAndUnpivotRetryOwnedRowRefundAfterChildClose/expand-list (0.00s)
-    --- PASS: TestExpandListAndUnpivotRetryOwnedRowRefundAfterChildClose/unpivot (0.00s)
-=== RUN   TestExpandUnpivotCombineTransfersRetainedWorkingSetsAcrossContexts
---- PASS: TestExpandUnpivotCombineTransfersRetainedWorkingSetsAcrossContexts (0.00s)
-=== RUN   TestTransferRetainedReservationsTraversesExpandAdapters
---- PASS: TestTransferRetainedReservationsTraversesExpandAdapters (0.00s)
-=== RUN   FuzzJoinOrderExpandableRelationMaskMatchesScan
-=== RUN   FuzzJoinOrderExpandableRelationMaskMatchesScan/seed#0
-=== RUN   FuzzJoinOrderExpandableRelationMaskMatchesScan/seed#1
-=== RUN   FuzzJoinOrderExpandableRelationMaskMatchesScan/seed#2
---- PASS: FuzzJoinOrderExpandableRelationMaskMatchesScan (0.00s)
-    --- PASS: FuzzJoinOrderExpandableRelationMaskMatchesScan/seed#0 (0.00s)
-    --- PASS: FuzzJoinOrderExpandableRelationMaskMatchesScan/seed#1 (0.00s)
-    --- PASS: FuzzJoinOrderExpandableRelationMaskMatchesScan/seed#2 (0.00s)
-FAIL
-FAIL	github.com/jilieryuyi/go-m/runtime	1.222s
-FAIL
-
-===== exit 1 =====
-
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -count=1 -timeout=300s =====
---- FAIL: TestMSourceNestedJoinExpandResumesAcrossRepeatedContextCancellations (0.01s)
+===== C:\Program Files\Git\bin\bash.exe -c go test ./... -timeout=300s =====
+ok  	github.com/jilieryuyi/go-m/ast	(cached)
+ok  	github.com/jilieryuyi/go-m/automation	(cached)
+?   	github.com/jilieryuyi/go-m/cmd/go-m-native-host	[no test files]
+ok  	github.com/jilieryuyi/go-m/lexer	(cached)
+ok  	github.com/jilieryuyi/go-m/parser	(cached)
+--- FAIL: TestMSourceNestedJoinExpandResumesAcrossRepeatedContextCancellations (0.02s)
     m_source_nested_join_expand_cancel_retry_test.go:176: payload calls after first row=[1 0], want [2 0]
 --- FAIL: TestMSourceNestedJoinExpandFilterGroupResumesAcrossThreeContexts (0.01s)
     m_source_nested_join_expand_cancel_retry_test.go:282: after filter cancel payload/filter/aggregate=1/1/0, want 2/1/0
@@ -642,17 +43,17 @@ FAIL
     stdlib_record_test.go:619: rejected reorder consumed 416 bytes, want only the completed field snapshot reservation 32
 --- FAIL: TestRecordToTableReservesRowBeforeForcingLazyField (0.00s)
     stdlib_record_test.go:947: exact-budget retry: more=false err=Record.ToTable row: evaluation byte budget exceeded: limit 176, already consumed 0, requested 352
---- FAIL: TestTableFromListDynamicSourceStopsAtRowBudgetWithoutPublishingTable (0.01s)
+--- FAIL: TestTableFromListDynamicSourceStopsAtRowBudgetWithoutPublishingTable (0.00s)
     stdlib_table_conversion_cancellation_test.go:17: bytes consumed = 1152, want 0 before table allocation
 --- FAIL: TestNestedJoinRightOuterExpandAllUnmatchedRowsAndNullableSchema (0.00s)
     stdlib_table_nested_join_metadata_test.go:527: right payload lineage = []runtime.ColumnLineage{runtime.ColumnLineage{OutputName:"rightPayload", SourceName:"matches", SourceOperation:"ExpandTableColumn", SourceInputIndex:0, SourcePath:[]string{"payload"}, SourceColumns:[]string(nil), Sources:[]runtime.ColumnLineageSource(nil), References:[]runtime.ColumnDependencyReference(nil)}, runtime.ColumnLineage{OutputName:"matches", SourceName:"matches", SourceOperation:"NestedJoin", SourceInputIndex:1, SourcePath:[]string(nil), SourceColumns:[]string{"other", "payload"}, Sources:[]runtime.ColumnLineageSource{runtime.ColumnLineageSource{InputIndex:1, ColumnName:"other", Operation:"NestedJoin", Path:[]string{"other"}}, runtime.ColumnLineageSource{InputIndex:1, ColumnName:"payload", Operation:"NestedJoin", Path:[]string{"payload"}}}, References:[]runtime.ColumnDependencyReference(nil)}}
 --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries (0.00s)
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/empty_left (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x221c32f2a690), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x1820da3d3b20), Optional:false}}; want required nullable number id and text key
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/empty_right (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x221c32f2aa80), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x1820da5d8070), Optional:false}}; want required nullable number id and text key
     --- FAIL: TestNestedJoinRightOuterEmptyInputBoundaries/both_empty (0.00s)
-        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x221c32f2aee0), Optional:false}}; want required nullable number id and text key
+        stdlib_table_nested_join_metadata_test.go:654: RightOuter empty-boundary schema = []runtime.TableColumn{runtime.TableColumn{Name:"id", TypeName:"number?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"key", TypeName:"text?", Type:(*semantic.Type)(nil), Optional:false}, runtime.TableColumn{Name:"matches", TypeName:"table<record{other: text, payload: text}>", Type:(*semantic.Type)(0x1820da5d84d0), Optional:false}}; want required nullable number id and text key
 --- FAIL: TestTablePivotReleasesTemporaryWorkingSetAfterTransientFailureAndRetry (0.00s)
     stdlib_table_pivot_test.go:313: bytes after transient failure=384, want 0
 --- FAIL: TestTableEagerConversionsDoNotDoubleChargeNestedValues (0.00s)
@@ -662,7 +63,7 @@ FAIL
     stdlib_table_rows_columns_test.go:895: 193-byte peak budget failed: Table.ToList row 0 values scratch: Table.ToList values scratch output allocation: evaluation byte budget exceeded: limit 193, already consumed 152, requested 88
 --- FAIL: TestNativeArgumentValidationDoesNotConsumeTypedLazyTable (0.00s)
     stdlib_value_type_test.go:294: typed lazy iterator Close: table row 0: table row 0 column "id": value does not conform to number: M value type mismatch
---- FAIL: TestEmbeddedDocumentParticipatesInValueAndRecordStandardLibrary (0.01s)
+--- FAIL: TestEmbeddedDocumentParticipatesInValueAndRecordStandardLibrary (0.00s)
     stdlib_value_type_test.go:1659: Value.As(Source, type [Answer = number, ...]) = <embedded-document>, want true
     stdlib_value_type_test.go:1653: Type.ForValue(Source) type = record{Answer: number, Label: text}, true
 --- FAIL: TestEmbeddedDocumentWorksAsTypeDescriptorAndErrorRecord (0.00s)
@@ -697,7 +98,7 @@ FAIL
         table_column_projection_budget_test.go:39: construct lazy projection: Table.DuplicateColumn schema allocation: evaluation byte budget exceeded: limit 144, already consumed 128, requested 144
 --- FAIL: TestCombineDistinctTransfersOnlyRetainedBudgetAcrossContexts (0.00s)
     table_combine_distinct_budget_transfer_test.go:35: first context bytes=468, want only retained Distinct bytes 164 (Combine working set must be released)
---- FAIL: TestStandardLibraryTableCombineAcceptsExplicitTableType (0.01s)
+--- FAIL: TestStandardLibraryTableCombineAcceptsExplicitTableType (0.00s)
     table_combine_test.go:85: rows = {[name = "a", id = 1], [name = "b", id = 2]}, want {{"a", 1}, {"b", 2}}
 --- FAIL: TestTableToConversionsBudgetSchemaSnapshotBeforeOpening (0.00s)
     --- FAIL: TestTableToConversionsBudgetSchemaSnapshotBeforeOpening/ToRows (0.00s)
@@ -746,100 +147,71 @@ FAIL
 --- FAIL: TestLocalGroupCandidateKeyRefundFailureRetriesBeforeSourceAdvance (0.00s)
     table_group_candidate_key_refund_retry_test.go:62: failed candidate-key refund lost its reservation or retry checkpoint
 --- FAIL: TestLocalGroupCandidateKeyCloseRetriesAfterRefundFailure (0.00s)
-    table_group_candidate_key_refund_retry_test.go:132: failed key refund changed lifecycle: source Next/Close=0/1 token=0x221c32bdd3a0 key bytes=0
+    table_group_candidate_key_refund_retry_test.go:132: failed key refund changed lifecycle: source Next/Close=0/1 token=0x1820da216820 key bytes=0
 --- FAIL: TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure (0.00s)
     table_group_filter_project_distinct_explicit_close_error_test.go:642: P10-2327 first Next: err=P10-2327 pipeline source read failure
         P10-2327 pipeline cleanup remains pending source Next=1 Close=2 root=*runtime.validatingTableIterator
     table_group_filter_project_distinct_explicit_close_error_test.go:644: P10-2327 root: terminal=P10-2327 pipeline source read failure close=<nil> pending=P10-2327 pipeline cleanup remains pending skip=true attemptedFromNext=true child=*runtime.filterThenProjectDistinctTableIterator
     table_group_filter_project_distinct_explicit_close_error_test.go:671: source calls immediately after Next failure: Next=1 Close=2, want 1/1; Next must make exactly one cleanup attempt (iterator=*runtime.validatingTableIterator)
 --- FAIL: TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation (0.00s)
-    table_join_filter_project_distinct_retry_test.go:144: first context retained 192 bytes after second-context retry, want ownership transferred; owners=[root{index=0 schemaColumns=3 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner{distinct=64 equality=0 equalityDepth=0 callbackArguments=384 comparerArguments=0 pendingSourceOwned=true} root.inner.inner.inner{index=0 schemaColumns=5 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner{materializedRight=152 fallbackKeys=0 output=0 publishedOutput=144 returnedOutput=0 index=165 matchTracking=0 equality=0 equalityDepth=0 leftRowOwned=true leftCloseComplete=false leftAttached=true} root.inner.inner.inner.inner.left{index=192 schemaColumns=3 pending=0 published=136 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x221c33db8880 indexOwner=0x221c33110c00 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner.left.inner{type=*runtime.p8200JoinDistinctSource}]; tokens=[root.inner.distinct=64→64 owner=0x221c33111400→0x221c33111400 root.inner.callbackArgument[0]=384→384 owner=0x221c33111400→0x221c33111400 root.inner.inner.inner.inner.materializedRight=152→152 owner=0x221c33111400→0x221c33111400 root.inner.inner.inner.inner.publishedOutput=144→144 owner=0x221c33111400→0x221c33111400 root.inner.inner.inner.inner.index=165→165 owner=0x221c33111400→0x221c33111400 root.inner.inner.inner.inner.matchTracking=0→0 owner=0x221c33111400→0x221c33111400 root.inner.inner.inner.inner.left.index=192→192 owner=0x221c33110c00→0x221c33110c00 root.inner.inner.inner.inner.left.published=136→136 owner=0x221c33111400→0x221c33111400]
+    table_join_filter_project_distinct_retry_test.go:144: first context retained 192 bytes after second-context retry, want ownership transferred; owners=[root{index=0 schemaColumns=3 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner{distinct=64 equality=0 equalityDepth=0 callbackArguments=384 comparerArguments=0 pendingSourceOwned=true} root.inner.inner.inner{index=0 schemaColumns=5 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner{materializedRight=152 fallbackKeys=0 output=0 publishedOutput=144 returnedOutput=0 index=165 matchTracking=0 equality=0 equalityDepth=0 leftRowOwned=true leftCloseComplete=false leftAttached=true} root.inner.inner.inner.inner.left{index=192 schemaColumns=3 pending=0 published=136 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x1820da0ff960 indexOwner=0x1820da88cb80 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner.left.inner{type=*runtime.p8200JoinDistinctSource}]; tokens=[root.inner.distinct=64→64 owner=0x1820da88d380→0x1820da88d380 root.inner.callbackArgument[0]=384→384 owner=0x1820da88d380→0x1820da88d380 root.inner.inner.inner.inner.materializedRight=152→152 owner=0x1820da88d380→0x1820da88d380 root.inner.inner.inner.inner.publishedOutput=144→144 owner=0x1820da88d380→0x1820da88d380 root.inner.inner.inner.inner.index=165→165 owner=0x1820da88d380→0x1820da88d380 root.inner.inner.inner.inner.matchTracking=0→0 owner=0x1820da88d380→0x1820da88d380 root.inner.inner.inner.inner.left.index=192→192 owner=0x1820da88cb80→0x1820da88cb80 root.inner.inner.inner.inner.left.published=136→136 owner=0x1820da88d380→0x1820da88d380]
 --- FAIL: TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs (0.00s)
-    table_join_filter_project_distinct_retry_test.go:570: handoff 1 Next result: ok=false err=context canceled owners=[root{index=0 schemaColumns=2 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner{distinct=64 equality=0 equalityDepth=0 callbackArguments=384 comparerArguments=0 pendingSourceOwned=true} root.inner.inner.inner{index=0 schemaColumns=3 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner{materializedRight=88 fallbackKeys=0 output=0 publishedOutput=96 returnedOutput=0 index=166 matchTracking=0 equality=0 equalityDepth=0 leftRowOwned=true leftCloseComplete=false leftAttached=true} root.inner.inner.inner.inner.left{index=128 schemaColumns=2 pending=0 published=112 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x221c33db9880 indexOwner=0x221c332af280 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner.left.inner{type=*runtime.p8200JoinDistinctSource}] tokens=[root.inner.distinct=64→64 owner=0x221c332af280→0x221c332af280 root.inner.callbackArgument[0]=384→384 owner=0x221c332af280→0x221c332af280 root.inner.inner.inner.inner.materializedRight=88→88 owner=0x221c332af280→0x221c332af280 root.inner.inner.inner.inner.publishedOutput=96→96 owner=0x221c332af280→0x221c332af280 root.inner.inner.inner.inner.index=166→166 owner=0x221c332af280→0x221c332af280 root.inner.inner.inner.inner.matchTracking=0→0 owner=0x221c332af280→0x221c332af280 root.inner.inner.inner.inner.left.index=128→128 owner=0x221c332af280→0x221c332af280 root.inner.inner.inner.inner.left.published=112→112 owner=0x221c332af280→0x221c332af280]
-    table_join_filter_project_distinct_retry_test.go:575: handoff 1 id thunk budget: context=0x221c332af280 before=558 after=558
-    table_join_filter_project_distinct_retry_test.go:575: handoff 1 payload thunk budget: context=0x221c332af280 before=1038 after=1038
-    table_join_filter_project_distinct_retry_test.go:578: handoff 1 Next budget: context=0x221c332af280 bytes=1038
-    table_join_filter_project_distinct_retry_test.go:583: handoff 1 reservation event: op=reserve reservation=0x221c33db9700 context=0x221c332af280 bytes=64 before=0 after=64 callsite="D:/github/go-m/runtime/table_iterator.go:8120 <- D:/github/go-m/runtime/table_iterator.go:7628 <- D:/github/go-m/runtime/table_pipeline_fusion.go:892 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:583: handoff 1 reservation event: op=reserve reservation=0x221c33db9760 context=0x221c332af280 bytes=64 before=64 after=128 callsite="D:/github/go-m/runtime/table_from_records_lazy.go:459 <- D:/github/go-m/runtime/table_iterator.go:6703 <- D:/github/go-m/runtime/table_iterator.go:6650 <- D:/github/go-m/runtime/table_join_stream.go:619 <- D:/github/go-m/runtime/table_join_stream.go:1478" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:583: handoff 1 reservation event: op=reserve reservation=0x221c33db9760 context=0x221c332af280 bytes=24 before=128 after=152 callsite="D:/github/go-m/runtime/table_iterator.go:6747 <- D:/github/go-m/runtime/table_iterator.go:6650 <- D:/github/go-m/runtime/table_join_stream.go:619 <- D:/github/go-m/runtime/table_join_stream.go:1478 <- D:/github/go-m/runtime/table_join_stream.go:1222" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:583: handoff 1 reservation event: op=reserve reservation=0x221c33db9800 context=0x221c332af280 bytes=64 before=152 after=216 callsite="D:/github/go-m/runtime/table_join_stream.go:699 <- D:/github/go-m/runtime/table_join_stream.go:1478 <- D:/github/go-m/runtime/table_join_stream.go:1222 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:583: handoff 1 reservation event: op=reserve reservation=0x221c33db9800 context=0x221c332af280 bytes=102 before=216 after=318 callsite="D:/github/go-m/runtime/table_join_stream.go:762 <- D:/github/go-m/runtime/table_join_stream.go:1478 <- D:/github/go-m/runtime/table_join_stream.go:1222 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:583: handoff 1 reservation event: op=reserve reservation=0x221c33db9880 context=0x221c332af280 bytes=128 before=318 after=446 callsite="D:/github/go-m/runtime/table_iterator.go:3392 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8483" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:583: handoff 1 reservation event: op=reserve reservation=0x221c33db98c0 context=0x221c332af280 bytes=112 before=446 after=558 callsite="D:/github/go-m/runtime/table_reservation.go:505 <- D:/github/go-m/runtime/table.go:791 <- D:/github/go-m/runtime/table.go:720 <- D:/github/go-m/runtime/table_iterator.go:3429 <- D:/github/go-m/runtime/table_iterator.go:3067" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:583: handoff 1 reservation event: op=reserve reservation=0x221c33db98c0 context=0x221c332af280 bytes=48 before=558 after=606 callsite="D:/github/go-m/runtime/table.go:798 <- D:/github/go-m/runtime/table.go:720 <- D:/github/go-m/runtime/table_iterator.go:3429 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:583: handoff 1 reservation event: op=release-bytes reservation=0x221c33db98c0 context=0x221c332af280 bytes=48 before=606 after=558 callsite="" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:583: handoff 1 reservation event: op=reserve reservation=0x221c33db9920 context=0x221c332af280 bytes=96 before=558 after=654 callsite="D:/github/go-m/runtime/table_join_stream.go:1796 <- D:/github/go-m/runtime/table_join_stream.go:1523 <- D:/github/go-m/runtime/table_join_stream.go:1222 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:583: handoff 1 reservation event: op=reserve reservation=0x221c33db9960 context=0x221c332af280 bytes=384 before=654 after=1038 callsite="D:/github/go-m/runtime/table_iterator.go:154 <- D:/github/go-m/runtime/table_pipeline_fusion.go:1017 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:589: handoff 1 byte budget event: op=consume-resources context=0x221c332af280 bytes=64 before=0 after=64 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_iterator.go:8120 D:/github/go-m/runtime/table_iterator.go:7628 D:/github/go-m/runtime/table_pipeline_fusion.go:892 D:/github/go-m/runtime/table_iterator.go:8580]
-    table_join_filter_project_distinct_retry_test.go:589: handoff 1 byte budget event: op=consume-resources context=0x221c332af280 bytes=64 before=64 after=128 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_reservation.go:179 D:/github/go-m/runtime/table_from_records_lazy.go:459 D:/github/go-m/runtime/table_iterator.go:6703 D:/github/go-m/runtime/table_iterator.go:6650]
-    table_join_filter_project_distinct_retry_test.go:589: handoff 1 byte budget event: op=consume-resources context=0x221c332af280 bytes=24 before=128 after=152 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_iterator.go:6747 D:/github/go-m/runtime/table_iterator.go:6650 D:/github/go-m/runtime/table_join_stream.go:619 D:/github/go-m/runtime/table_join_stream.go:1478]
-    table_join_filter_project_distinct_retry_test.go:589: handoff 1 byte budget event: op=consume-resources context=0x221c332af280 bytes=64 before=152 after=216 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_join_stream.go:699 D:/github/go-m/runtime/table_join_stream.go:1478 D:/github/go-m/runtime/table_join_stream.go:1222 D:/github/go-m/runtime/table_iterator.go:8484]
-    table_join_filter_project_distinct_retry_test.go:589: handoff 1 byte budget event: op=consume-resources context=0x221c332af280 bytes=102 before=216 after=318 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_join_stream.go:762 D:/github/go-m/runtime/table_join_stream.go:1478 D:/github/go-m/runtime/table_join_stream.go:1222 D:/github/go-m/runtime/table_iterator.go:8484]
-    table_join_filter_project_distinct_retry_test.go:589: handoff 1 byte budget event: op=consume-resources context=0x221c332af280 bytes=128 before=318 after=446 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_reservation.go:179 D:/github/go-m/runtime/table_iterator.go:3392 D:/github/go-m/runtime/table_iterator.go:3067 D:/github/go-m/runtime/table_iterator.go:8484]
-    table_join_filter_project_distinct_retry_test.go:589: handoff 1 byte budget event: op=consume-resources context=0x221c332af280 bytes=112 before=446 after=558 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_reservation.go:505 D:/github/go-m/runtime/table.go:791 D:/github/go-m/runtime/table.go:720 D:/github/go-m/runtime/table_iterator.go:3429]
-    table_join_filter_project_distinct_retry_test.go:589: handoff 1 byte budget event: op=consume-resources context=0x221c332af280 bytes=48 before=558 after=606 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table.go:798 D:/github/go-m/runtime/table.go:720 D:/github/go-m/runtime/table_iterator.go:3429 D:/github/go-m/runtime/table_iterator.go:3067]
-    table_join_filter_project_distinct_retry_test.go:589: handoff 1 byte budget event: op=consume-resources context=0x221c332af280 bytes=96 before=558 after=654 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_join_stream.go:1796 D:/github/go-m/runtime/table_join_stream.go:1523 D:/github/go-m/runtime/table_join_stream.go:1222 D:/github/go-m/runtime/table_iterator.go:8484]
-    table_join_filter_project_distinct_retry_test.go:589: handoff 1 byte budget event: op=consume-resources context=0x221c332af280 bytes=384 before=654 after=1038 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_iterator.go:154 D:/github/go-m/runtime/table_pipeline_fusion.go:1017 D:/github/go-m/runtime/table_iterator.go:8580 D:/github/go-m/runtime/table_iterator.go:8478]
-    table_join_filter_project_distinct_retry_test.go:570: handoff 2 Next result: ok=false err=context canceled owners=[root{index=0 schemaColumns=2 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner{distinct=64 equality=0 equalityDepth=0 callbackArguments=384 comparerArguments=0 pendingSourceOwned=true} root.inner.inner.inner{index=0 schemaColumns=3 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner{materializedRight=88 fallbackKeys=0 output=0 publishedOutput=96 returnedOutput=0 index=166 matchTracking=0 equality=0 equalityDepth=0 leftRowOwned=true leftCloseComplete=false leftAttached=true} root.inner.inner.inner.inner.left{index=128 schemaColumns=2 pending=0 published=112 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x221c33db9880 indexOwner=0x221c332af280 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner.left.inner{type=*runtime.p8200JoinDistinctSource}] tokens=[root.inner.distinct=64→64 owner=0x221c32be0000→0x221c32be0000 root.inner.callbackArgument[0]=384→384 owner=0x221c32be0000→0x221c32be0000 root.inner.inner.inner.inner.materializedRight=88→88 owner=0x221c32be0000→0x221c32be0000 root.inner.inner.inner.inner.publishedOutput=96→96 owner=0x221c32be0000→0x221c32be0000 root.inner.inner.inner.inner.index=166→166 owner=0x221c32be0000→0x221c32be0000 root.inner.inner.inner.inner.matchTracking=0→0 owner=0x221c32be0000→0x221c32be0000 root.inner.inner.inner.inner.left.index=128→128 owner=0x221c332af280→0x221c332af280 root.inner.inner.inner.inner.left.published=112→112 owner=0x221c32be0000→0x221c32be0000]
-    table_join_filter_project_distinct_retry_test.go:575: handoff 2 payload thunk budget: context=0x221c32be0000 before=910 after=910
-    table_join_filter_project_distinct_retry_test.go:578: handoff 2 Next budget: context=0x221c32be0000 bytes=910
-    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-out reservation=0x221c33db9700 context=0x221c332af280 bytes=64 before=1038 after=128 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-in reservation=0x221c33db9700 context=0x221c32be0000 bytes=64 before=0 after=910 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-out reservation=0x221c33db9760 context=0x221c332af280 bytes=88 before=1038 after=128 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-in reservation=0x221c33db9760 context=0x221c32be0000 bytes=88 before=0 after=910 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-out reservation=0x221c33db9800 context=0x221c332af280 bytes=166 before=1038 after=128 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-in reservation=0x221c33db9800 context=0x221c32be0000 bytes=166 before=0 after=910 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-out reservation=0x221c33db98c0 context=0x221c332af280 bytes=112 before=1038 after=128 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-in reservation=0x221c33db98c0 context=0x221c32be0000 bytes=112 before=0 after=910 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-out reservation=0x221c33db9920 context=0x221c332af280 bytes=96 before=1038 after=128 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-in reservation=0x221c33db9920 context=0x221c32be0000 bytes=96 before=0 after=910 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-out reservation=0x221c33db9960 context=0x221c332af280 bytes=384 before=1038 after=128 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-in reservation=0x221c33db9960 context=0x221c32be0000 bytes=384 before=0 after=910 callsite="transferRetainedReservations" err=<nil>
-    table_join_filter_project_distinct_retry_test.go:601: first context retained 128 bytes after second handoff, want 0; owners=[root{index=0 schemaColumns=2 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner{distinct=64 equality=0 equalityDepth=0 callbackArguments=384 comparerArguments=0 pendingSourceOwned=true} root.inner.inner.inner{index=0 schemaColumns=3 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner{materializedRight=88 fallbackKeys=0 output=0 publishedOutput=96 returnedOutput=0 index=166 matchTracking=0 equality=0 equalityDepth=0 leftRowOwned=true leftCloseComplete=false leftAttached=true} root.inner.inner.inner.inner.left{index=128 schemaColumns=2 pending=0 published=112 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x221c33db9880 indexOwner=0x221c332af280 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner.left.inner{type=*runtime.p8200JoinDistinctSource}]; tokens=[root.inner.distinct=64→64 owner=0x221c32be0000→0x221c32be0000 root.inner.callbackArgument[0]=384→384 owner=0x221c32be0000→0x221c32be0000 root.inner.inner.inner.inner.materializedRight=88→88 owner=0x221c32be0000→0x221c32be0000 root.inner.inner.inner.inner.publishedOutput=96→96 owner=0x221c32be0000→0x221c32be0000 root.inner.inner.inner.inner.index=166→166 owner=0x221c32be0000→0x221c32be0000 root.inner.inner.inner.inner.matchTracking=0→0 owner=0x221c32be0000→0x221c32be0000 root.inner.inner.inner.inner.left.index=128→128 owner=0x221c332af280→0x221c332af280 root.inner.inner.inner.inner.left.published=112→112 owner=0x221c32be0000→0x221c32be0000]
-panic: test timed out after 5m0s
-	running tests:
-		TestJoinOrderParetoPlannerDiagnosticsAggregateBoundedRetention (3s)
-
-goroutine 17880 [running]:
-testing.(*M).startAlarm.func1()
-	C:/Program Files/Go/src/testing/testing.go:2802 +0x354
-created by time.goFunc
-	C:/Program Files/Go/src/time/sleep.go:215 +0x2d
-
-goroutine 1 [chan receive]:
-testing.(*T).Run(0x221c32a3a000, {0x7ff7b7d30282?, 0x3f?}, 0x7ff7b7dd85c0)
-	C:/Program Files/Go/src/testing/testing.go:2109 +0x4c7
-testing.runTests.func1(0x221c32a3a000)
-	C:/Program Files/Go/src/testing/testing.go:2585 +0x3e
-testing.tRunner(0x221c32a3a000, 0x221c32aa1c58)
-	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
-testing.runTests({0x7ff7b7be3e59, 0x1a}, {0x7ff7b7c12fc0, 0x22}, 0x221c32a32000, {0x7ff7b8d7d820, 0x1a6f, 0x1a6f}, {0xc2c5a2250db6341c, 0x45dc910bdd, ...})
-	C:/Program Files/Go/src/testing/testing.go:2583 +0x4f0
-testing.(*M).Run(0x221c32a2e000)
-	C:/Program Files/Go/src/testing/testing.go:2443 +0x6ac
-main.main()
-	_testmain.go:14292 +0x9b
-
-goroutine 18181 [runnable]:
-strings.Join({0x221c32a5b670?, 0x1?, 0x1?}, {0x7ff7b7de6630?, 0x1?})
-	C:/Program Files/Go/src/strings/strings.go:487 +0x450
-github.com/jilieryuyi/go-m/runtime.joinOrderKeyName(...)
-	D:/github/go-m/runtime/table_join_plan.go:124
-github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierPolicyAndBudget({_, _, _}, {_, _, _}, _, _, _, 0x0, ...)
-	D:/github/go-m/runtime/table_join_plan.go:4969 +0x4b45
-github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierPolicy(...)
-	D:/github/go-m/runtime/table_join_plan.go:4297
-github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithStageFrontierLimits({_, _, _}, {_, _, _}, _, _, _, 0x221c32c9c1e0)
-	D:/github/go-m/runtime/table_join_plan.go:4270 +0xa8
-github.com/jilieryuyi/go-m/runtime.optimizeInnerJoinOrderWithFrontierDiagnostics(...)
-	D:/github/go-m/runtime/table_join_plan.go:4255
-github.com/jilieryuyi/go-m/runtime.TestJoinOrderParetoPlannerDiagnosticsAggregateBoundedRetention(0x221c32a3a200)
-	D:/github/go-m/runtime/table_join_order_pareto_planner_workload_test.go:213 +0xed
-testing.tRunner(0x221c32a3a200, 0x7ff7b7dd85c0)
-	C:/Program Files/Go/src/testing/testing.go:2036 +0xc3
-created by testing.(*T).Run in goroutine 1
-	C:/Program Files/Go/src/testing/testing.go:2101 +0x4a9
-FAIL	github.com/jilieryuyi/go-m/runtime	300.468s
+    table_join_filter_project_distinct_retry_test.go:570: handoff 1 Next result: ok=false err=context canceled owners=[root{index=0 schemaColumns=2 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner{distinct=64 equality=0 equalityDepth=0 callbackArguments=384 comparerArguments=0 pendingSourceOwned=true} root.inner.inner.inner{index=0 schemaColumns=3 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner{materializedRight=88 fallbackKeys=0 output=0 publishedOutput=96 returnedOutput=0 index=166 matchTracking=0 equality=0 equalityDepth=0 leftRowOwned=true leftCloseComplete=false leftAttached=true} root.inner.inner.inner.inner.left{index=128 schemaColumns=2 pending=0 published=112 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x1820da8907a0 indexOwner=0x1820da6b4c00 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner.left.inner{type=*runtime.p8200JoinDistinctSource}] tokens=[root.inner.distinct=64→64 owner=0x1820da6b4c00→0x1820da6b4c00 root.inner.callbackArgument[0]=384→384 owner=0x1820da6b4c00→0x1820da6b4c00 root.inner.inner.inner.inner.materializedRight=88→88 owner=0x1820da6b4c00→0x1820da6b4c00 root.inner.inner.inner.inner.publishedOutput=96→96 owner=0x1820da6b4c00→0x1820da6b4c00 root.inner.inner.inner.inner.index=166→166 owner=0x1820da6b4c00→0x1820da6b4c00 root.inner.inner.inner.inner.matchTracking=0→0 owner=0x1820da6b4c00→0x1820da6b4c00 root.inner.inner.inner.inner.left.index=128→128 owner=0x1820da6b4c00→0x1820da6b4c00 root.inner.inner.inner.inner.left.published=112→112 owner=0x1820da6b4c00→0x1820da6b4c00]
+    table_join_filter_project_distinct_retry_test.go:575: handoff 1 id thunk budget: context=0x1820da6b4c00 before=558 after=558
+    table_join_filter_project_distinct_retry_test.go:575: handoff 1 payload thunk budget: context=0x1820da6b4c00 before=1038 after=1038
+    table_join_filter_project_distinct_retry_test.go:578: handoff 1 Next budget: context=0x1820da6b4c00 bytes=1038
+    table_join_filter_project_distinct_retry_test.go:583: handoff 1 reservation event: op=reserve reservation=0x1820da890620 context=0x1820da6b4c00 bytes=64 before=0 after=64 callsite="D:/github/go-m/runtime/table_iterator.go:8120 <- D:/github/go-m/runtime/table_iterator.go:7628 <- D:/github/go-m/runtime/table_pipeline_fusion.go:892 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:583: handoff 1 reservation event: op=reserve reservation=0x1820da890680 context=0x1820da6b4c00 bytes=64 before=64 after=128 callsite="D:/github/go-m/runtime/table_from_records_lazy.go:459 <- D:/github/go-m/runtime/table_iterator.go:6703 <- D:/github/go-m/runtime/table_iterator.go:6650 <- D:/github/go-m/runtime/table_join_stream.go:619 <- D:/github/go-m/runtime/table_join_stream.go:1478" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:583: handoff 1 reservation event: op=reserve reservation=0x1820da890680 context=0x1820da6b4c00 bytes=24 before=128 after=152 callsite="D:/github/go-m/runtime/table_iterator.go:6747 <- D:/github/go-m/runtime/table_iterator.go:6650 <- D:/github/go-m/runtime/table_join_stream.go:619 <- D:/github/go-m/runtime/table_join_stream.go:1478 <- D:/github/go-m/runtime/table_join_stream.go:1222" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:583: handoff 1 reservation event: op=reserve reservation=0x1820da890720 context=0x1820da6b4c00 bytes=64 before=152 after=216 callsite="D:/github/go-m/runtime/table_join_stream.go:699 <- D:/github/go-m/runtime/table_join_stream.go:1478 <- D:/github/go-m/runtime/table_join_stream.go:1222 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:583: handoff 1 reservation event: op=reserve reservation=0x1820da890720 context=0x1820da6b4c00 bytes=102 before=216 after=318 callsite="D:/github/go-m/runtime/table_join_stream.go:762 <- D:/github/go-m/runtime/table_join_stream.go:1478 <- D:/github/go-m/runtime/table_join_stream.go:1222 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:583: handoff 1 reservation event: op=reserve reservation=0x1820da8907a0 context=0x1820da6b4c00 bytes=128 before=318 after=446 callsite="D:/github/go-m/runtime/table_iterator.go:3392 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8483" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:583: handoff 1 reservation event: op=reserve reservation=0x1820da8907e0 context=0x1820da6b4c00 bytes=112 before=446 after=558 callsite="D:/github/go-m/runtime/table_reservation.go:505 <- D:/github/go-m/runtime/table.go:791 <- D:/github/go-m/runtime/table.go:720 <- D:/github/go-m/runtime/table_iterator.go:3429 <- D:/github/go-m/runtime/table_iterator.go:3067" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:583: handoff 1 reservation event: op=reserve reservation=0x1820da8907e0 context=0x1820da6b4c00 bytes=48 before=558 after=606 callsite="D:/github/go-m/runtime/table.go:798 <- D:/github/go-m/runtime/table.go:720 <- D:/github/go-m/runtime/table_iterator.go:3429 <- D:/github/go-m/runtime/table_iterator.go:3067 <- D:/github/go-m/runtime/table_iterator.go:8484" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:583: handoff 1 reservation event: op=release-bytes reservation=0x1820da8907e0 context=0x1820da6b4c00 bytes=48 before=606 after=558 callsite="" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:583: handoff 1 reservation event: op=reserve reservation=0x1820da890840 context=0x1820da6b4c00 bytes=96 before=558 after=654 callsite="D:/github/go-m/runtime/table_join_stream.go:1796 <- D:/github/go-m/runtime/table_join_stream.go:1523 <- D:/github/go-m/runtime/table_join_stream.go:1222 <- D:/github/go-m/runtime/table_iterator.go:8484 <- D:/github/go-m/runtime/table_iterator.go:8478" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:583: handoff 1 reservation event: op=reserve reservation=0x1820da890880 context=0x1820da6b4c00 bytes=384 before=654 after=1038 callsite="D:/github/go-m/runtime/table_iterator.go:154 <- D:/github/go-m/runtime/table_pipeline_fusion.go:1017 <- D:/github/go-m/runtime/table_iterator.go:8580 <- D:/github/go-m/runtime/table_iterator.go:8478 <- D:/github/go-m/runtime/table_iterator.go:8579" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:589: handoff 1 byte budget event: op=consume-resources context=0x1820da6b4c00 bytes=64 before=0 after=64 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_iterator.go:8120 D:/github/go-m/runtime/table_iterator.go:7628 D:/github/go-m/runtime/table_pipeline_fusion.go:892 D:/github/go-m/runtime/table_iterator.go:8580]
+    table_join_filter_project_distinct_retry_test.go:589: handoff 1 byte budget event: op=consume-resources context=0x1820da6b4c00 bytes=64 before=64 after=128 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_reservation.go:179 D:/github/go-m/runtime/table_from_records_lazy.go:459 D:/github/go-m/runtime/table_iterator.go:6703 D:/github/go-m/runtime/table_iterator.go:6650]
+    table_join_filter_project_distinct_retry_test.go:589: handoff 1 byte budget event: op=consume-resources context=0x1820da6b4c00 bytes=24 before=128 after=152 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_iterator.go:6747 D:/github/go-m/runtime/table_iterator.go:6650 D:/github/go-m/runtime/table_join_stream.go:619 D:/github/go-m/runtime/table_join_stream.go:1478]
+    table_join_filter_project_distinct_retry_test.go:589: handoff 1 byte budget event: op=consume-resources context=0x1820da6b4c00 bytes=64 before=152 after=216 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_join_stream.go:699 D:/github/go-m/runtime/table_join_stream.go:1478 D:/github/go-m/runtime/table_join_stream.go:1222 D:/github/go-m/runtime/table_iterator.go:8484]
+    table_join_filter_project_distinct_retry_test.go:589: handoff 1 byte budget event: op=consume-resources context=0x1820da6b4c00 bytes=102 before=216 after=318 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_join_stream.go:762 D:/github/go-m/runtime/table_join_stream.go:1478 D:/github/go-m/runtime/table_join_stream.go:1222 D:/github/go-m/runtime/table_iterator.go:8484]
+    table_join_filter_project_distinct_retry_test.go:589: handoff 1 byte budget event: op=consume-resources context=0x1820da6b4c00 bytes=128 before=318 after=446 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_reservation.go:179 D:/github/go-m/runtime/table_iterator.go:3392 D:/github/go-m/runtime/table_iterator.go:3067 D:/github/go-m/runtime/table_iterator.go:8484]
+    table_join_filter_project_distinct_retry_test.go:589: handoff 1 byte budget event: op=consume-resources context=0x1820da6b4c00 bytes=112 before=446 after=558 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_reservation.go:505 D:/github/go-m/runtime/table.go:791 D:/github/go-m/runtime/table.go:720 D:/github/go-m/runtime/table_iterator.go:3429]
+    table_join_filter_project_distinct_retry_test.go:589: handoff 1 byte budget event: op=consume-resources context=0x1820da6b4c00 bytes=48 before=558 after=606 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table.go:798 D:/github/go-m/runtime/table.go:720 D:/github/go-m/runtime/table_iterator.go:3429 D:/github/go-m/runtime/table_iterator.go:3067]
+    table_join_filter_project_distinct_retry_test.go:589: handoff 1 byte budget event: op=consume-resources context=0x1820da6b4c00 bytes=96 before=558 after=654 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_join_stream.go:1796 D:/github/go-m/runtime/table_join_stream.go:1523 D:/github/go-m/runtime/table_join_stream.go:1222 D:/github/go-m/runtime/table_iterator.go:8484]
+    table_join_filter_project_distinct_retry_test.go:589: handoff 1 byte budget event: op=consume-resources context=0x1820da6b4c00 bytes=384 before=654 after=1038 callsite=[D:/github/go-m/runtime/table_reservation.go:45 D:/github/go-m/runtime/table_iterator.go:154 D:/github/go-m/runtime/table_pipeline_fusion.go:1017 D:/github/go-m/runtime/table_iterator.go:8580 D:/github/go-m/runtime/table_iterator.go:8478]
+    table_join_filter_project_distinct_retry_test.go:570: handoff 2 Next result: ok=false err=context canceled owners=[root{index=0 schemaColumns=2 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner{distinct=64 equality=0 equalityDepth=0 callbackArguments=384 comparerArguments=0 pendingSourceOwned=true} root.inner.inner.inner{index=0 schemaColumns=3 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner{materializedRight=88 fallbackKeys=0 output=0 publishedOutput=96 returnedOutput=0 index=166 matchTracking=0 equality=0 equalityDepth=0 leftRowOwned=true leftCloseComplete=false leftAttached=true} root.inner.inner.inner.inner.left{index=128 schemaColumns=2 pending=0 published=112 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x1820da8907a0 indexOwner=0x1820da6b4c00 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner.left.inner{type=*runtime.p8200JoinDistinctSource}] tokens=[root.inner.distinct=64→64 owner=0x1820da6b5900→0x1820da6b5900 root.inner.callbackArgument[0]=384→384 owner=0x1820da6b5900→0x1820da6b5900 root.inner.inner.inner.inner.materializedRight=88→88 owner=0x1820da6b5900→0x1820da6b5900 root.inner.inner.inner.inner.publishedOutput=96→96 owner=0x1820da6b5900→0x1820da6b5900 root.inner.inner.inner.inner.index=166→166 owner=0x1820da6b5900→0x1820da6b5900 root.inner.inner.inner.inner.matchTracking=0→0 owner=0x1820da6b5900→0x1820da6b5900 root.inner.inner.inner.inner.left.index=128→128 owner=0x1820da6b4c00→0x1820da6b4c00 root.inner.inner.inner.inner.left.published=112→112 owner=0x1820da6b5900→0x1820da6b5900]
+    table_join_filter_project_distinct_retry_test.go:575: handoff 2 payload thunk budget: context=0x1820da6b5900 before=910 after=910
+    table_join_filter_project_distinct_retry_test.go:578: handoff 2 Next budget: context=0x1820da6b5900 bytes=910
+    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-out reservation=0x1820da890620 context=0x1820da6b4c00 bytes=64 before=1038 after=128 callsite="transferRetainedReservations" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-in reservation=0x1820da890620 context=0x1820da6b5900 bytes=64 before=0 after=910 callsite="transferRetainedReservations" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-out reservation=0x1820da890680 context=0x1820da6b4c00 bytes=88 before=1038 after=128 callsite="transferRetainedReservations" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-in reservation=0x1820da890680 context=0x1820da6b5900 bytes=88 before=0 after=910 callsite="transferRetainedReservations" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-out reservation=0x1820da890720 context=0x1820da6b4c00 bytes=166 before=1038 after=128 callsite="transferRetainedReservations" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-in reservation=0x1820da890720 context=0x1820da6b5900 bytes=166 before=0 after=910 callsite="transferRetainedReservations" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-out reservation=0x1820da8907e0 context=0x1820da6b4c00 bytes=112 before=1038 after=128 callsite="transferRetainedReservations" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-in reservation=0x1820da8907e0 context=0x1820da6b5900 bytes=112 before=0 after=910 callsite="transferRetainedReservations" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-out reservation=0x1820da890840 context=0x1820da6b4c00 bytes=96 before=1038 after=128 callsite="transferRetainedReservations" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-in reservation=0x1820da890840 context=0x1820da6b5900 bytes=96 before=0 after=910 callsite="transferRetainedReservations" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-out reservation=0x1820da890880 context=0x1820da6b4c00 bytes=384 before=1038 after=128 callsite="transferRetainedReservations" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:583: handoff 2 reservation event: op=batch-transfer-in reservation=0x1820da890880 context=0x1820da6b5900 bytes=384 before=0 after=910 callsite="transferRetainedReservations" err=<nil>
+    table_join_filter_project_distinct_retry_test.go:601: first context retained 128 bytes after second handoff, want 0; owners=[root{index=0 schemaColumns=2 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner{distinct=64 equality=0 equalityDepth=0 callbackArguments=384 comparerArguments=0 pendingSourceOwned=true} root.inner.inner.inner{index=0 schemaColumns=3 pending=0 published=0 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x0 indexOwner=0x0 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner{materializedRight=88 fallbackKeys=0 output=0 publishedOutput=96 returnedOutput=0 index=166 matchTracking=0 equality=0 equalityDepth=0 leftRowOwned=true leftCloseComplete=false leftAttached=true} root.inner.inner.inner.inner.left{index=128 schemaColumns=2 pending=0 published=112 returned=0 closed=false skipChildCloseOnce=false closeAttemptedFromNext=false schemaTransferRejected=false indexToken=0x1820da8907a0 indexOwner=0x1820da6b4c00 terminalErr=<nil> pendingChildErr=<nil>} root.inner.inner.inner.inner.left.inner{type=*runtime.p8200JoinDistinctSource}]; tokens=[root.inner.distinct=64→64 owner=0x1820da6b5900→0x1820da6b5900 root.inner.callbackArgument[0]=384→384 owner=0x1820da6b5900→0x1820da6b5900 root.inner.inner.inner.inner.materializedRight=88→88 owner=0x1820da6b5900→0x1820da6b5900 root.inner.inner.inner.inner.publishedOutput=96→96 owner=0x1820da6b5900→0x1820da6b5900 root.inner.inner.inner.inner.index=166→166 owner=0x1820da6b5900→0x1820da6b5900 root.inner.inner.inner.inner.matchTracking=0→0 owner=0x1820da6b5900→0x1820da6b5900 root.inner.inner.inner.inner.left.index=128→128 owner=0x1820da6b4c00→0x1820da6b4c00 root.inner.inner.inner.inner.left.published=112→112 owner=0x1820da6b5900→0x1820da6b5900]
+--- FAIL: TestNestedJoinReleasesInvocationLocalIndexAfterSuccess (0.00s)
+    table_nested_join_initialization_retry_test.go:157: NestedJoin retained bytes = 763; want 675 (output only; input snapshots and invocation-local index must be released)
+--- FAIL: TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes (0.00s)
+    table_nested_join_zero_row_schema_test.go:518: NestedJoin ExpandTable independent cursor probe row=[id = 1, requiredNullable = null] output schema=[{Name:id TypeName:number Type:number Optional:false} {Name:requiredNullable TypeName:text? Type:text? Optional:false} {Name:optionalText TypeName:text Type:text Optional:true}]
+    table_nested_join_zero_row_schema_test.go:544: optional value=<invalid> found=false err=<nil>; want synthesized NULL
+--- FAIL: TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure (0.00s)
+    --- FAIL: TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure/project-filter-distinct (0.00s)
+        table_pipeline_fusion_distinct_budget_retry_test.go:108: charges after failed transfer: original=2432 undersized=0, want 1664/0
+    --- FAIL: TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure/filter-project-distinct (0.00s)
+        table_pipeline_fusion_distinct_budget_retry_test.go:108: charges after failed transfer: original=2432 undersized=0, want 1664/0
+FAIL
+FAIL	github.com/jilieryuyi/go-m/runtime	279.634s
+ok  	github.com/jilieryuyi/go-m/semantic	(cached)
+?   	github.com/jilieryuyi/go-m/token	[no test files]
+ok  	github.com/jilieryuyi/go-m/tools/genunicode	(cached)
 FAIL
 
 ===== exit 1 =====
