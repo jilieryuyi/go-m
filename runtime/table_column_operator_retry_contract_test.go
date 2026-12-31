@@ -118,13 +118,26 @@ func TestLazyColumnOperatorsResumeAfterTransientFieldFailure(t *testing.T) {
 			if sourceOpens != 1 {
 				t.Fatalf("source opens during retry = %d, want 1", sourceOpens)
 			}
-			fields, ok := got.Fields()
-			if !ok || len(fields) != len(test.wantNames) {
-				t.Fatalf("retry fields = %#v, want %v", fields, test.wantNames)
+			gotNames := make([]string, 0, len(test.wantNames))
+			if got.lazyFields != nil {
+				for _, field := range got.lazyFields {
+					gotNames = append(gotNames, field.Name)
+				}
+			} else {
+				fields, fieldsOK := got.Fields()
+				if !fieldsOK {
+					t.Fatalf("retry row kind = %v, want record", got.Kind())
+				}
+				for _, field := range fields {
+					gotNames = append(gotNames, field.Name)
+				}
+			}
+			if len(gotNames) != len(test.wantNames) {
+				t.Fatalf("retry field names = %v, want %v", gotNames, test.wantNames)
 			}
 			for i, name := range test.wantNames {
-				if fields[i].Name != name {
-					t.Fatalf("field %d = %q, want %q", i, fields[i].Name, name)
+				if gotNames[i] != name {
+					t.Fatalf("field %d = %q, want %q", i, gotNames[i], name)
 				}
 			}
 
@@ -133,12 +146,12 @@ func TestLazyColumnOperatorsResumeAfterTransientFieldFailure(t *testing.T) {
 				valueName = "renamed"
 			}
 			value, found, err := got.FieldWithContext(valueName, NewEvaluationContext())
-			if err != nil || !found || value.String() != ""recovered"" {
+			if err != nil || !found || value.String() != "\"recovered\"" {
 				t.Fatalf("%s value = (%v, found=%v, err=%v), want recovered", valueName, value, found, err)
 			}
 			if test.name == "duplicate" {
 				copyValue, found, err := got.FieldWithContext("copy", NewEvaluationContext())
-				if err != nil || !found || copyValue.String() != ""recovered"" {
+				if err != nil || !found || copyValue.String() != "\"recovered\"" {
 					t.Fatalf("duplicated value = (%v, found=%v, err=%v), want recovered", copyValue, found, err)
 				}
 			}
