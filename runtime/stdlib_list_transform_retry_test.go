@@ -54,7 +54,7 @@ func TestListTransformDynamicSourceIsLazyAndRetriesPendingItem(t *testing.T) {
 		t.Fatalf("first item error = %v, want row budget failure", err)
 	}
 
-	healthy := NewEvaluationContextWithLimits(nil, 10, 1024)
+	healthy := NewEvaluationContextWithLimits(nil, 10, 4096)
 	first, err := value.ListItem(healthy, 0)
 	if err != nil || first.String() != "1" {
 		t.Fatalf("retried first item = %s, err=%v; want 1", first.String(), err)

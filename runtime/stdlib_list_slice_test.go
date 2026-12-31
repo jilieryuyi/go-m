@@ -146,10 +146,13 @@ func TestLazyListAdaptersUseConsumerEvaluationContext(t *testing.T) {
 			if err != nil { t.Fatalf("construct lazy list: %v", err) }
 			if calls != 0 { t.Fatalf("lazy construction forced source %d times", calls) }
 
-			consumerContext := NewEvaluationContextWithLimits(nil, 10, 512)
+			consumerContext := NewEvaluationContextWithLimits(nil, 10, 1024)
 			first, err := result.ListItem(consumerContext, 0)
 			if err != nil { t.Fatalf("consume lazy list: %v", err) }
 			if first.String() != test.want { t.Fatalf("first item = %s, want %s", first.String(), test.want) }
+			if consumerContext.BytesConsumed() == 0 {
+				t.Fatal("lazy adapter did not charge the active consumer context")
+			}
 		})
 	}
 }

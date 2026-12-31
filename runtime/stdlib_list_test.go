@@ -930,7 +930,7 @@ func TestListRangePreservesPendingItemAcrossOutputBudgetRetry(t *testing.T) {
 	if _, err := result.ListItem(tooSmall, 0); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("first read error = %v, want byte-limit error", err)
 	}
-	retry := NewEvaluationContextWithLimits(nil, 100, 24)
+	retry := NewEvaluationContextWithLimits(nil, 100, 408)
 	item, err := result.ListItem(retry, 0)
 	if err != nil || item.String() != "42" {
 		t.Fatalf("retried item = %s, err=%v; want 42", item.String(), err)

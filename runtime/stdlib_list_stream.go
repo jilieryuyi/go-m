@@ -123,7 +123,7 @@ func listSelectValue(list, predicate Value, context *EvaluationContext) (Value, 
 	var hasPending bool
 	var predicateCompleted bool
 	var predicateKeep bool
-	generator := &listGeneratorData{budgetStage: true}
+	generator := &listGeneratorData{budgetStage: list.listGenerator == nil || !list.listGenerator.budgetStage}
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
 		for {
 			if !hasPending {
