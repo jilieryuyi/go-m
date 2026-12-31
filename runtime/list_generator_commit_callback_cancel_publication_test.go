@@ -138,8 +138,8 @@ func TestListGeneratorCommitCallbackResultWithoutCacheChargeRetainsCanceledSucce
 	if got := canceledContext.BytesConsumed(); got != 0 {
 		t.Fatalf("source cache consumed %d bytes, want 0 for adapter-owned traversal", got)
 	}
-	if got := canceledContext.RowsConsumed(); got != 1 {
-		t.Fatalf("source row charge = %d, want 1", got)
+	if got := canceledContext.RowsConsumed(); got != 0 {
+		t.Fatalf("canceled source row charge = %d, want 0 before cursor publication", got)
 	}
 
 	generator.mu.Lock()
@@ -160,5 +160,8 @@ func TestListGeneratorCommitCallbackResultWithoutCacheChargeRetainsCanceledSucce
 	}
 	if got := live.BytesConsumed(); got != 0 {
 		t.Fatalf("live retry cache bytes = %d, want 0", got)
+	}
+	if got := live.RowsConsumed(); got != 1 {
+		t.Fatalf("live retry row charge = %d, want 1", got)
 	}
 }
