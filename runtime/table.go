@@ -134,15 +134,15 @@ func cloneTableColumns(columns []TableColumn) []TableColumn {
 // ColumnLineageSource identifies one contributing input for an output field.
 // Multiple entries express a true multi-input dependency (for example Combine).
 type ColumnLineageSource struct {
-	InputIndex int `json:"inputIndex"`
-	ColumnName string `json:"columnName"`
-	Operation string `json:"operation,omitempty"`
-	Path []string `json:"path,omitempty"`
+	InputIndex int      `json:"inputIndex"`
+	ColumnName string   `json:"columnName"`
+	Operation  string   `json:"operation,omitempty"`
+	Path       []string `json:"path,omitempty"`
 }
 
 type ColumnLineage struct {
-	OutputName string `json:"outputName"`
-	SourceName string `json:"sourceName"`
+	OutputName      string `json:"outputName"`
+	SourceName      string `json:"sourceName"`
 	SourceOperation string `json:"sourceOperation,omitempty"`
 	// SourceInputIndex identifies the child input for legacy single-source mappings.
 	SourceInputIndex int `json:"sourceInputIndex,omitempty"`
@@ -158,12 +158,12 @@ type ColumnLineage struct {
 }
 
 type TablePlanNode struct {
-	ID string `json:"id"`
-	Operation string `json:"operation"`
-	Details string `json:"details,omitempty"`
-	OutputColumns []string `json:"outputColumns,omitempty"`
+	ID            string          `json:"id"`
+	Operation     string          `json:"operation"`
+	Details       string          `json:"details,omitempty"`
+	OutputColumns []string        `json:"outputColumns,omitempty"`
 	ColumnLineage []ColumnLineage `json:"columnLineage,omitempty"`
-	Children []TablePlanNode `json:"children,omitempty"`
+	Children      []TablePlanNode `json:"children,omitempty"`
 }
 
 // Plan returns a detached, deterministic description of the table pipeline.
@@ -417,6 +417,7 @@ func (t *Table) planNode() TablePlanNode {
 	}
 	return root
 }
+
 // ExplainAnalyze renders the static plan, aggregate operator totals, and
 // unambiguous plan-node totals. Repeated operation kinds remain unattributed
 // rather than being assigned to an arbitrary node.
@@ -436,7 +437,9 @@ func (t *Table) ExplainAnalyze(stats *TableExecutionStats) string {
 		node, depth := frame.node, frame.depth
 		builder.WriteString(strings.Repeat("  ", depth))
 		fmt.Fprintf(&builder, "%s %s", node.ID, node.Operation)
-		if node.Details != "" { fmt.Fprintf(&builder, " (%s)", node.Details) }
+		if node.Details != "" {
+			fmt.Fprintf(&builder, " (%s)", node.Details)
+		}
 		if len(node.OutputColumns) > 0 {
 			fmt.Fprintf(&builder, " [%s]", strings.Join(node.OutputColumns, ", "))
 		}
@@ -444,7 +447,9 @@ func (t *Table) ExplainAnalyze(stats *TableExecutionStats) string {
 			parts := make([]string, len(node.ColumnLineage))
 			for i, item := range node.ColumnLineage {
 				parts[i] = item.OutputName + "<-" + item.SourceName
-				if len(item.SourcePath) > 0 { parts[i] += "." + strings.Join(item.SourcePath, ".") }
+				if len(item.SourcePath) > 0 {
+					parts[i] += "." + strings.Join(item.SourcePath, ".")
+				}
 			}
 			fmt.Fprintf(&builder, " {lineage: %s}", strings.Join(parts, ", "))
 		}
@@ -460,7 +465,9 @@ func (t *Table) ExplainAnalyze(stats *TableExecutionStats) string {
 	snapshot := stats.Snapshot()
 	builder.WriteString("Observed operator totals (aggregated by kind):\n")
 	names := make([]string, 0, len(snapshot.Operators))
-	for name := range snapshot.Operators { names = append(names, name) }
+	for name := range snapshot.Operators {
+		names = append(names, name)
+	}
 	sort.Strings(names)
 	for _, name := range names {
 		value := snapshot.Operators[name]
@@ -477,12 +484,16 @@ func (t *Table) ExplainAnalyze(stats *TableExecutionStats) string {
 	if len(snapshot.Nodes) > 0 {
 		builder.WriteString("Observed plan-node totals (unambiguous mappings):\n")
 		ids := make([]string, 0, len(snapshot.Nodes))
-		for id := range snapshot.Nodes { ids = append(ids, id) }
+		for id := range snapshot.Nodes {
+			ids = append(ids, id)
+		}
 		sort.Strings(ids)
 		for _, id := range ids {
 			value := snapshot.Nodes[id]
 			operation := snapshot.NodeOperations[id]
-			if operation == "" { operation = "Unknown" }
+			if operation == "" {
+				operation = "Unknown"
+			}
 			fmt.Fprintf(&builder, "  %s %s: in=%d out=%d rejected=%d skipped=%d predicates=%d elapsed_ns=%d\n",
 				id, operation, value.RowsIn, value.RowsOut, value.RowsRejected, value.RowsSkipped,
 				value.PredicateEvaluations, value.ElapsedNanoseconds)
@@ -527,12 +538,20 @@ func (t *Table) Explain() string {
 		node, depth := frame.node, frame.depth
 		builder.WriteString(strings.Repeat("  ", depth))
 		builder.WriteString(node.Operation)
-		if node.Details != "" { builder.WriteString(" ("); builder.WriteString(node.Details); builder.WriteByte(')') }
+		if node.Details != "" {
+			builder.WriteString(" (")
+			builder.WriteString(node.Details)
+			builder.WriteByte(')')
+		}
 		if len(node.OutputColumns) > 0 {
-			builder.WriteString(" ["); builder.WriteString(strings.Join(node.OutputColumns, ", ")); builder.WriteByte(']')
+			builder.WriteString(" [")
+			builder.WriteString(strings.Join(node.OutputColumns, ", "))
+			builder.WriteByte(']')
 		}
 		if len(node.ColumnLineage) > 0 {
-			builder.WriteString(" {lineage: "); builder.WriteString(formatColumnLineage(node.ColumnLineage)); builder.WriteByte('}')
+			builder.WriteString(" {lineage: ")
+			builder.WriteString(formatColumnLineage(node.ColumnLineage))
+			builder.WriteByte('}')
 		}
 		builder.WriteByte('\n')
 		for i := len(node.Children) - 1; i >= 0; i-- {
@@ -545,30 +564,30 @@ func (t *Table) Explain() string {
 // Table is an immutable-by-convention table snapshot. It may hold materialized
 // rows or a repeatable iterator factory; transformations return new snapshots.
 type Table struct {
-	columns []TableColumn
-	versionState *tableVersionState
-	changeSet *TableChangeSet
-	viewHandlers *tableViewHandlers
-	rows    []Value
-	iteratorFactory TableIteratorFactory
-	distinctSource *Table
-	filterSource *Table
+	columns          []TableColumn
+	versionState     *tableVersionState
+	changeSet        *TableChangeSet
+	viewHandlers     *tableViewHandlers
+	rows             []Value
+	iteratorFactory  TableIteratorFactory
+	distinctSource   *Table
+	filterSource     *Table
 	filterPredicates []Value
 	projectionSource *Table
-	projectionNames []string
-	renameSource *Table
-	renameNames map[string]string
-	windowSource *Table
-	windowOffset int
-	windowLimit int
-	planOperation string
-	planDetails string
-	planSources []*Table
+	projectionNames  []string
+	renameSource     *Table
+	renameNames      map[string]string
+	windowSource     *Table
+	windowOffset     int
+	windowLimit      int
+	planOperation    string
+	planDetails      string
+	planSources      []*Table
 	// planSourceNodes retain detached plan metadata without retaining source
 	// Table values and their potentially large row/callback graphs.
-	planSourceNodes []TablePlanNode
+	planSourceNodes    []TablePlanNode
 	joinOrderExecution *JoinOrderExecutionDescriptor
-	columnLineage []ColumnLineage
+	columnLineage      []ColumnLineage
 }
 
 // NewTable validates a table schema and materialized row records.
@@ -710,7 +729,6 @@ func newTableWithContextAndFinalizeMode(columns []TableColumn, rows []Value, con
 	published = true
 	return &Table{columns: columnCopy, rows: rowCopy}, nil
 }
-
 
 // normalizeTableRowWithIndexes normalizes one eager record using a caller-owned
 // schema index and reservation. Keeping this primitive shared ensures eager
@@ -1004,7 +1022,6 @@ func tableColumnsRequireMaterialization(columns []TableColumn) bool {
 	return false
 }
 
-
 // newTableFromNormalizedRowsWithContext adopts rows that an eager Table.From*
 // converter has already constructed in schema order. The converter has charged
 // each retained row slot and Record allocation before appending it; this helper
@@ -1258,23 +1275,35 @@ func newTableFromNormalizedRowsWithContext(columns []TableColumn, rows []Value, 
 // TableFromRecords infers an ordered schema from the first record and requires
 // subsequent records to have the same field set.
 func TableFromRecords(rows []Value) (*Table, error) {
-	if len(rows) == 0 { return NewTable(nil, nil) }
+	if len(rows) == 0 {
+		return NewTable(nil, nil)
+	}
 	fields, ok := rows[0].Fields()
-	if !ok { return nil, fmt.Errorf("first table row must be a materialized record") }
+	if !ok {
+		return nil, fmt.Errorf("first table row must be a materialized record")
+	}
 	columns := make([]TableColumn, len(fields))
-	for i, field := range fields { columns[i] = TableColumn{Name: field.Name, TypeName: "any"} }
+	for i, field := range fields {
+		columns[i] = TableColumn{Name: field.Name, TypeName: "any"}
+	}
 	return NewTable(columns, rows)
 }
 
 func cloneStringMap(values map[string]string) map[string]string {
-	if values == nil { return nil }
+	if values == nil {
+		return nil
+	}
 	result := make(map[string]string, len(values))
-	for key, value := range values { result[key] = value }
+	for key, value := range values {
+		result[key] = value
+	}
 	return result
 }
 
 func (t *Table) clone() *Table {
-	if t == nil { return nil }
+	if t == nil {
+		return nil
+	}
 	var planNodes []TablePlanNode
 	if len(t.planSourceNodes) > 0 {
 		planNodes = make([]TablePlanNode, len(t.planSourceNodes))
@@ -1286,25 +1315,35 @@ func (t *Table) clone() *Table {
 }
 
 func (t *Table) Columns() []TableColumn {
-	if t == nil { return nil }
+	if t == nil {
+		return nil
+	}
 	return cloneTableColumns(t.columns)
 }
 
 // RowCount reports only materialized rows. Use CountRows to consume lazy tables.
 func (t *Table) RowCount() int {
-	if t == nil { return 0 }
+	if t == nil {
+		return 0
+	}
 	return len(t.rows)
 }
 
 func (t *Table) ColumnNames() []string {
-	if t == nil { return nil }
+	if t == nil {
+		return nil
+	}
 	names := make([]string, len(t.columns))
-	for i, column := range t.columns { names[i] = column.Name }
+	for i, column := range t.columns {
+		names[i] = column.Name
+	}
 	return names
 }
 
 func (t *Table) Rows() []Value {
-	if t == nil { return nil }
+	if t == nil {
+		return nil
+	}
 	return append([]Value(nil), t.rows...)
 }
 
@@ -1313,10 +1352,14 @@ func (t *Table) Rows() []Value {
 // list adapter used by the Table.ToRecords standard-library binding, so that
 // ToRecords stays a consumption boundary for both table shapes.
 func (t *Table) ToRecords() Value {
-	if t == nil { return ListValue() }
+	if t == nil {
+		return ListValue()
+	}
 	if t.iteratorFactory != nil {
 		records, err := t.ToRecordsWithContext(nil)
-		if err != nil { return ListValue() }
+		if err != nil {
+			return ListValue()
+		}
 		return records
 	}
 	return listValueOwned(t.rows)
@@ -1326,9 +1369,13 @@ func (t *Table) ToRecords() Value {
 // SelectRows evaluates a predicate through the shared lazy iterator pipeline,
 // then materializes the result for compatibility with the eager API.
 func (t *Table) SelectRows(context *EvaluationContext, predicate Value) (*Table, error) {
-	if t == nil { return nil, fmt.Errorf("nil table") }
+	if t == nil {
+		return nil, fmt.Errorf("nil table")
+	}
 	lazy, err := t.SelectRowsLazy(predicate)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	return lazy.Materialize(context, 0)
 }
 
@@ -1336,9 +1383,13 @@ func (t *Table) SelectRows(context *EvaluationContext, predicate Value) (*Table,
 // AddColumn evaluates a generator through the shared lazy iterator pipeline,
 // then materializes the result for compatibility with the eager API.
 func (t *Table) AddColumn(context *EvaluationContext, name string, generator Value) (*Table, error) {
-	if t == nil { return nil, fmt.Errorf("nil table") }
+	if t == nil {
+		return nil, fmt.Errorf("nil table")
+	}
 	lazy, err := t.AddColumnLazy(name, generator)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	return lazy.Materialize(context, 0)
 }
 
@@ -1360,8 +1411,12 @@ const (
 // all left columns plus a nested-table column holding matching right rows.
 // Key columns are paired by position and may have different names.
 func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, rightKeys []string, newColumn string, kind JoinKind, keyComparers ...[]Value) (result *Table, resultErr error) {
-	if t == nil || right == nil { return nil, fmt.Errorf("Table.NestedJoin requires two tables") }
-	if context == nil { context = NewEvaluationContext() }
+	if t == nil || right == nil {
+		return nil, fmt.Errorf("Table.NestedJoin requires two tables")
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	reservations := make([]*retainedByteReservation, 0, 4)
 	defer func() {
 		if cleanupErr := releaseRetainedReservations(reservations, "Table.NestedJoin"); cleanupErr != nil {
@@ -1372,11 +1427,15 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	if len(leftKeys) == 0 || len(leftKeys) != len(rightKeys) {
 		return nil, fmt.Errorf("Table.NestedJoin requires equally sized, non-empty key lists")
 	}
-	if newColumn == "" { return nil, fmt.Errorf("Table.NestedJoin output column name must not be empty") }
+	if newColumn == "" {
+		return nil, fmt.Errorf("Table.NestedJoin output column name must not be empty")
+	}
 	// NestedJoin keeps the left row and stores its matching right rows in the
 	// nested column. LeftSemi therefore has a well-defined representation;
 	// RightSemi does not, because it would require changing the outer row side.
-	if kind < JoinKindInner || kind > JoinKindLeftSemi { return nil, fmt.Errorf("unsupported nested join kind %d", kind) }
+	if kind < JoinKindInner || kind > JoinKindLeftSemi {
+		return nil, fmt.Errorf("unsupported nested join kind %d", kind)
+	}
 	if len(keyComparers) > 1 {
 		return nil, fmt.Errorf("Table.NestedJoin accepts at most one keyEqualityComparers list")
 	}
@@ -1423,8 +1482,12 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		return nil, err
 	}
 	for i := range leftKeys {
-		if tableColumnIndex(left.columns, leftKeys[i]) < 0 { return nil, fmt.Errorf("unknown left join key column %q", leftKeys[i]) }
-		if tableColumnIndex(rightMaterialized.columns, rightKeys[i]) < 0 { return nil, fmt.Errorf("unknown right join key column %q", rightKeys[i]) }
+		if tableColumnIndex(left.columns, leftKeys[i]) < 0 {
+			return nil, fmt.Errorf("unknown left join key column %q", leftKeys[i])
+		}
+		if tableColumnIndex(rightMaterialized.columns, rightKeys[i]) < 0 {
+			return nil, fmt.Errorf("unknown right join key column %q", rightKeys[i])
+		}
 	}
 	// The execution-only schema above deliberately omits all type metadata to
 	// preserve lazy payloads. Validate right key columns here, forcing only the
@@ -1452,9 +1515,13 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		}
 	}
 	for _, column := range left.columns {
-		if column.Name == newColumn { return nil, fmt.Errorf("join output column %q already exists", newColumn) }
+		if column.Name == newColumn {
+			return nil, fmt.Errorf("join output column %q already exists", newColumn)
+		}
 	}
-	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if err := context.HostContext().Err(); err != nil {
+		return nil, err
+	}
 
 	// Build a hash index for the common scalar key domain. Complex values
 	// deliberately use the equality-scan fallback: their equality may force
@@ -1469,8 +1536,12 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	reserveIndexBytes := indexWorkingSet.Reserve
 	if needsRightTracking {
 		trackingBytes, sizeErr := tableJoinMatchTrackingBytes(len(rightMaterialized.rows))
-		if sizeErr != nil { return nil, sizeErr }
-		if err := reserveIndexBytes(trackingBytes); err != nil { return nil, err }
+		if sizeErr != nil {
+			return nil, sizeErr
+		}
+		if err := reserveIndexBytes(trackingBytes); err != nil {
+			return nil, err
+		}
 		rightMatched = make([]bool, len(rightMaterialized.rows))
 	}
 	// Comparers cannot share the scalar-key hash index. In that case build
@@ -1479,25 +1550,39 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	var compositeRows []int
 	var allRightRows []int
 	if len(comparers) > 0 {
-		if err := indexWorkingSet.ReserveItems(len(rightMaterialized.rows), tableHashIndexRowSlotBytes); err != nil { return nil, err }
+		if err := indexWorkingSet.ReserveItems(len(rightMaterialized.rows), tableHashIndexRowSlotBytes); err != nil {
+			return nil, err
+		}
 		allRightRows = make([]int, len(rightMaterialized.rows))
 		for i := range allRightRows {
-			if err := context.HostContext().Err(); err != nil { return nil, err }
+			if err := context.HostContext().Err(); err != nil {
+				return nil, err
+			}
 			allRightRows[i] = i
 		}
 	} else {
 		// Account for fixed hash-map and fallback-slice metadata before
 		// allocating either structure or forcing any right-side key values.
-		if err := reserveIndexBytes(64); err != nil { return nil, err }
+		if err := reserveIndexBytes(64); err != nil {
+			return nil, err
+		}
 		buckets = make(map[string][]int)
 		for ri, row := range rightMaterialized.rows {
-			if err := context.HostContext().Err(); err != nil { return nil, err }
+			if err := context.HostContext().Err(); err != nil {
+				return nil, err
+			}
 			key, ok, keyErr := tableRowKey(row, rightKeys, context)
-			if keyErr != nil { return nil, fmt.Errorf("Table.NestedJoin right row %d: %w", ri, keyErr) }
+			if keyErr != nil {
+				return nil, fmt.Errorf("Table.NestedJoin right row %d: %w", ri, keyErr)
+			}
 			if !ok {
 				nextCapacity, chargeBytes, estimateErr := tableIndexAppendReservation(len(compositeRows), cap(compositeRows), tableHashIndexRowSlotBytes)
-				if estimateErr != nil { return nil, estimateErr }
-				if err := reserveIndexBytes(chargeBytes); err != nil { return nil, err }
+				if estimateErr != nil {
+					return nil, estimateErr
+				}
+				if err := reserveIndexBytes(chargeBytes); err != nil {
+					return nil, err
+				}
 				if len(compositeRows) == cap(compositeRows) {
 					grown := make([]int, len(compositeRows), nextCapacity)
 					copy(grown, compositeRows)
@@ -1508,13 +1593,21 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 			}
 			bucket := buckets[key]
 			nextCapacity, chargeBytes, estimateErr := tableIndexAppendReservation(len(bucket), cap(bucket), tableHashIndexRowSlotBytes)
-			if estimateErr != nil { return nil, estimateErr }
+			if estimateErr != nil {
+				return nil, estimateErr
+			}
 			if _, exists := buckets[key]; !exists {
 				entryBytes := tableHashIndexKeyEntryBytes(key)
 				const maxInt64 = int64(^uint64(0) >> 1)
-				if chargeBytes > maxInt64-entryBytes { chargeBytes = maxInt64 } else { chargeBytes += entryBytes }
+				if chargeBytes > maxInt64-entryBytes {
+					chargeBytes = maxInt64
+				} else {
+					chargeBytes += entryBytes
+				}
 			}
-			if err := reserveIndexBytes(chargeBytes); err != nil { return nil, err }
+			if err := reserveIndexBytes(chargeBytes); err != nil {
+				return nil, err
+			}
 			if len(bucket) == cap(bucket) {
 				grown := make([]int, len(bucket), nextCapacity)
 				copy(grown, bucket)
@@ -1525,7 +1618,9 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	}
 	outputRows := make([]Value, 0)
 	for li, leftRow := range left.rows {
-		if err := context.HostContext().Err(); err != nil { return nil, err }
+		if err := context.HostContext().Err(); err != nil {
+			return nil, err
+		}
 		matches := make([]Value, 0)
 		var matchesBytes int64
 		var candidates []int
@@ -1533,23 +1628,39 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 			candidates = allRightRows
 		} else {
 			key, hashable, keyErr := tableRowKey(leftRow, leftKeys, context)
-			if keyErr != nil { return nil, fmt.Errorf("Table.NestedJoin left row %d: %w", li, keyErr) }
-			if hashable { candidates = buckets[key] } else { candidates = compositeRows }
+			if keyErr != nil {
+				return nil, fmt.Errorf("Table.NestedJoin left row %d: %w", li, keyErr)
+			}
+			if hashable {
+				candidates = buckets[key]
+			} else {
+				candidates = compositeRows
+			}
 		}
 		for _, ri := range candidates {
-			if err := context.HostContext().Err(); err != nil { return nil, err }
+			if err := context.HostContext().Err(); err != nil {
+				return nil, err
+			}
 			rightRow := rightMaterialized.rows[ri]
 			equal, compareErr := tableRowsMatchWithComparers(leftRow, rightRow, leftKeys, rightKeys, comparers, context)
-			if compareErr != nil { return nil, fmt.Errorf("Table.NestedJoin left row %d right row %d: %w", li, ri, compareErr) }
+			if compareErr != nil {
+				return nil, fmt.Errorf("Table.NestedJoin left row %d right row %d: %w", li, ri, compareErr)
+			}
 			if equal {
-				if err := context.consumeRows(1); err != nil { return nil, err }
+				if err := context.consumeRows(1); err != nil {
+					return nil, err
+				}
 				nextCapacity, chargeBytes, estimateErr := tableIndexAppendReservation(len(matches), cap(matches), tableHashIndexRowSlotBytes)
-				if estimateErr != nil { return nil, estimateErr }
+				if estimateErr != nil {
+					return nil, estimateErr
+				}
 				const maxInt64 = int64(^uint64(0) >> 1)
 				if chargeBytes > maxInt64-matchesBytes {
 					return nil, fmt.Errorf("Table.NestedJoin match staging size overflow")
 				}
-				if err := reserveIndexBytes(chargeBytes); err != nil { return nil, err }
+				if err := reserveIndexBytes(chargeBytes); err != nil {
+					return nil, err
+				}
 				matchesBytes += chargeBytes
 				if len(matches) == cap(matches) {
 					grown := make([]Value, len(matches), nextCapacity)
@@ -1557,7 +1668,9 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 					matches = grown
 				}
 				matches = append(matches, rightRow)
-				if rightMatched != nil { rightMatched[ri] = true }
+				if rightMatched != nil {
+					rightMatched[ri] = true
+				}
 			}
 		}
 		include := len(matches) > 0
@@ -1589,11 +1702,17 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		// an all-NULL right row here would turn NestedJoin into a flat outer
 		// join and change the established nested-table contract.
 		nestedRows := matches
-		if kind == JoinKindLeftAnti { nestedRows = nil }
+		if kind == JoinKindLeftAnti {
+			nestedRows = nil
+		}
 		restoredRows, restoreErr := nestedJoinRowsRestoreOptionalAbsence(right.columns, nestedRows, context)
-		if restoreErr != nil { return nil, restoreErr }
+		if restoreErr != nil {
+			return nil, restoreErr
+		}
 		nested, nestedErr := newTableAdoptingRowsWithContextAndPayload(right.columns, restoredRows, context)
-		if nestedErr != nil { return nil, nestedErr }
+		if nestedErr != nil {
+			return nil, nestedErr
+		}
 
 		// The per-left-row match slice is temporary staging. Account for its
 		// capacity while it is live, then release that charge once the nested
@@ -1609,28 +1728,48 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		}
 		fields = append(fields, RecordField{Name: newColumn, Value: tableValueOwned(nested)})
 		row, rowErr := RecordValue(fields...)
-		if rowErr != nil { return nil, rowErr }
-		if err := context.consumeRows(1); err != nil { return nil, err }
+		if rowErr != nil {
+			return nil, rowErr
+		}
+		if err := context.consumeRows(1); err != nil {
+			return nil, err
+		}
 		outputRows = append(outputRows, row)
 	}
 	if kind == JoinKindRightOuter || kind == JoinKindFullOuter || kind == JoinKindRightAnti {
 		for ri, rightRow := range rightMaterialized.rows {
-			if err := context.HostContext().Err(); err != nil { return nil, err }
-			if rightMatched[ri] { continue }
-			if kind != JoinKindRightAnti && kind != JoinKindRightOuter && kind != JoinKindFullOuter { continue }
+			if err := context.HostContext().Err(); err != nil {
+				return nil, err
+			}
+			if rightMatched[ri] {
+				continue
+			}
+			if kind != JoinKindRightAnti && kind != JoinKindRightOuter && kind != JoinKindFullOuter {
+				continue
+			}
 			fields := make([]RecordField, 0, len(left.columns)+1)
-			for _, column := range left.columns { fields = append(fields, RecordField{Name: column.Name, Value: NullValue()}) }
+			for _, column := range left.columns {
+				fields = append(fields, RecordField{Name: column.Name, Value: NullValue()})
+			}
 			// A right-only match is represented by a synthetic left row whose
 			// nested column contains the unmatched right row.
-			
+
 			restoredRows, restoreErr := nestedJoinRowsRestoreOptionalAbsence(right.columns, []Value{rightRow}, context)
-			if restoreErr != nil { return nil, restoreErr }
+			if restoreErr != nil {
+				return nil, restoreErr
+			}
 			nested, nestedErr := newTableAdoptingRowsWithContextAndPayload(right.columns, restoredRows, context)
-			if nestedErr != nil { return nil, nestedErr }
+			if nestedErr != nil {
+				return nil, nestedErr
+			}
 			fields = append(fields, RecordField{Name: newColumn, Value: tableValueOwned(nested)})
 			row, rowErr := RecordValue(fields...)
-			if rowErr != nil { return nil, rowErr }
-			if err := context.consumeRows(1); err != nil { return nil, err }
+			if rowErr != nil {
+				return nil, rowErr
+			}
+			if err := context.consumeRows(1); err != nil {
+				return nil, err
+			}
 			outputRows = append(outputRows, row)
 		}
 	}
@@ -1641,9 +1780,13 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	// final NestedJoin output schema.
 	leftSchemaStaging := newRetainedByteReservation(context)
 	reservations = append(reservations, leftSchemaStaging)
-	if err := reserveTableColumnsSchema(leftSchemaStaging, left.columns, "Table.NestedJoin left schema snapshot"); err != nil { return nil, err }
+	if err := reserveTableColumnsSchema(leftSchemaStaging, left.columns, "Table.NestedJoin left schema snapshot"); err != nil {
+		return nil, err
+	}
 	leftOutputColumns := left.Columns()
-	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if err := context.HostContext().Err(); err != nil {
+		return nil, err
+	}
 	if kind == JoinKindRightOuter || kind == JoinKindFullOuter || kind == JoinKindRightAnti {
 		leftOutputColumns = nullableJoinColumns(leftOutputColumns)
 	}
@@ -1651,15 +1794,17 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	rowFields := make([]semantic.TypeField, 0, len(rightMaterialized.columns))
 	for _, column := range right.columns {
 		columnType := semanticTypeFromName(column.TypeName)
-		if column.Type != nil { columnType = cloneType(*column.Type) }
+		if column.Type != nil {
+			columnType = cloneType(*column.Type)
+		}
 		// NestedJoin stores the original right rows in a nested table. An
 		// unmatched outer row receives an empty nested table, not a synthetic
 		// NULL right row, so the nested row schema remains unchanged.
-		rowFields = append(rowFields, semantic.TypeField{Name:column.Name, Type:columnType, Optional:column.Optional})
+		rowFields = append(rowFields, semantic.TypeField{Name: column.Name, Type: columnType, Optional: column.Optional})
 	}
-	rowType := semantic.Type{Kind:semantic.TypeRecord, Fields:rowFields}
-	nestedType := semantic.Type{Kind:semantic.TypeTable, Row:&rowType}
-	columns := append(leftOutputColumns, TableColumn{Name:newColumn, TypeName:nestedType.String(), Type:&nestedType})
+	rowType := semantic.Type{Kind: semantic.TypeRecord, Fields: rowFields}
+	nestedType := semantic.Type{Kind: semantic.TypeTable, Row: &rowType}
+	columns := append(leftOutputColumns, TableColumn{Name: newColumn, TypeName: nestedType.String(), Type: &nestedType})
 	// The nested rows originate from rightMaterialized, whose iterator has
 	// already enforced the right input schema. Rechecking the newly assembled
 	// table-valued column here would recursively materialize every nested row
@@ -1667,7 +1812,9 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	// the structural type in the published schema, but defer its value check
 	// until a consumer actually reads or expands the nested table.
 	result, resultErr = newTableWithContext(columns, outputRows, context, newColumn)
-	if resultErr != nil { return nil, resultErr }
+	if resultErr != nil {
+		return nil, resultErr
+	}
 
 	// NestedJoin is an eager, blocking operator, but it still participates in
 	// the table plan graph. Preserve both inputs so downstream expansion can
@@ -1681,7 +1828,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		result.columnLineage = append(result.columnLineage, ColumnLineage{
 			OutputName: column.Name, SourceName: column.Name, SourceOperation: "NestedJoin",
 			SourceInputIndex: 0,
-			Sources: []ColumnLineageSource{{InputIndex: 0, ColumnName: column.Name, Operation: "NestedJoin"}},
+			Sources:          []ColumnLineageSource{{InputIndex: 0, ColumnName: column.Name, Operation: "NestedJoin"}},
 		})
 	}
 	rightSources := make([]ColumnLineageSource, 0, len(rightMaterialized.columns))
@@ -1751,7 +1898,11 @@ func nestedJoinRowsRestoreOptionalAbsence(columns []TableColumn, rows []Value, c
 }
 
 func tableColumnIndex(columns []TableColumn, name string) int {
-	for i, column := range columns { if column.Name == name { return i } }
+	for i, column := range columns {
+		if column.Name == name {
+			return i
+		}
+	}
 	return -1
 }
 
@@ -1769,10 +1920,16 @@ func writeTableValueKey(builder *strings.Builder, value Value) (bool, error) {
 	case KindLogical:
 		kind = 'b'
 		v, _ := value.Logical()
-		if v { payload = "1" } else { payload = "0" }
+		if v {
+			payload = "1"
+		} else {
+			payload = "0"
+		}
 	case KindNumber:
 		v, ok := value.Number()
-		if !ok { return false, fmt.Errorf("invalid numeric key") }
+		if !ok {
+			return false, fmt.Errorf("invalid numeric key")
+		}
 		// big.Rat.RatString builds intermediate numerator/denominator strings.
 		// Append the canonical rational representation directly into a local
 		// buffer so ordinary numeric join keys avoid those temporary strings.
@@ -1827,8 +1984,12 @@ func tableRecordFieldsKey(fields []RecordField) (string, bool, error) {
 	builder.Grow(tableKeyBuilderInitialCapacity(len(fields)))
 	for _, field := range fields {
 		ok, err := writeTableValueKey(&builder, field.Value)
-		if err != nil { return "", false, err }
-		if !ok { return "", false, nil }
+		if err != nil {
+			return "", false, err
+		}
+		if !ok {
+			return "", false, nil
+		}
 	}
 	return builder.String(), true, nil
 }
@@ -1838,8 +1999,12 @@ func tableValuesKey(values []Value) (string, bool, error) {
 	builder.Grow(tableKeyBuilderInitialCapacity(len(values)))
 	for _, value := range values {
 		ok, err := writeTableValueKey(&builder, value)
-		if err != nil { return "", false, err }
-		if !ok { return "", false, nil }
+		if err != nil {
+			return "", false, err
+		}
+		if !ok {
+			return "", false, nil
+		}
 	}
 	return builder.String(), true, nil
 }
@@ -1848,8 +2013,12 @@ func tableRowKeyValue(row Value, keys []string, context *EvaluationContext) (Val
 	values := make([]Value, len(keys))
 	for i, name := range keys {
 		value, found, err := row.FieldWithContext(name, context)
-		if err != nil { return Value{}, err }
-		if !found { return Value{}, fmt.Errorf("%w: distinct key %q missing from row", ErrTypeMismatch, name) }
+		if err != nil {
+			return Value{}, err
+		}
+		if !found {
+			return Value{}, fmt.Errorf("%w: distinct key %q missing from row", ErrTypeMismatch, name)
+		}
 		values[i] = value
 	}
 	return ListValue(values...), nil
@@ -1860,11 +2029,19 @@ func tableRowKey(row Value, keys []string, context *EvaluationContext) (string, 
 	builder.Grow(tableKeyBuilderInitialCapacity(len(keys)))
 	for _, name := range keys {
 		value, found, err := row.FieldWithContext(name, context)
-		if err != nil { return "", false, err }
-		if !found { return "", false, fmt.Errorf("%w: join key %q missing from row", ErrTypeMismatch, name) }
+		if err != nil {
+			return "", false, err
+		}
+		if !found {
+			return "", false, fmt.Errorf("%w: join key %q missing from row", ErrTypeMismatch, name)
+		}
 		ok, err := writeTableValueKey(&builder, value)
-		if err != nil { return "", false, err }
-		if !ok { return "", false, nil }
+		if err != nil {
+			return "", false, err
+		}
+		if !ok {
+			return "", false, nil
+		}
 	}
 	return builder.String(), true, nil
 }
@@ -1879,14 +2056,26 @@ func tableGroupRowKey(row Value, keys []string, context *EvaluationContext) (str
 	hashable := true
 	for _, name := range keys {
 		value, found, err := row.FieldWithContext(name, context)
-		if err != nil { return "", false, err }
-		if !found { return "", false, fmt.Errorf("group key %q missing from row", name) }
-		if !hashable { continue }
+		if err != nil {
+			return "", false, err
+		}
+		if !found {
+			return "", false, fmt.Errorf("group key %q missing from row", name)
+		}
+		if !hashable {
+			continue
+		}
 		ok, err := writeTableValueKey(&builder, value)
-		if err != nil { return "", false, err }
-		if !ok { hashable = false }
+		if err != nil {
+			return "", false, err
+		}
+		if !ok {
+			hashable = false
+		}
 	}
-	if !hashable { return "", false, nil }
+	if !hashable {
+		return "", false, nil
+	}
 	return builder.String(), true, nil
 }
 
@@ -1900,23 +2089,39 @@ func tableRowsMatchWithComparers(left, right Value, leftKeys, rightKeys []string
 			resultErr = fmt.Errorf("Table.NestedJoin key comparer panicked: %v", recovered)
 		}
 	}()
-	if len(comparers) == 0 { return tableRowsMatch(left, right, leftKeys, rightKeys, context) }
+	if len(comparers) == 0 {
+		return tableRowsMatch(left, right, leftKeys, rightKeys, context)
+	}
 	for i := range leftKeys {
-		if err := context.HostContext().Err(); err != nil { return false, err }
+		if err := context.HostContext().Err(); err != nil {
+			return false, err
+		}
 		lv, lok, err := left.FieldWithContext(leftKeys[i], context)
-		if err != nil { return false, err }
+		if err != nil {
+			return false, err
+		}
 		rv, rok, err := right.FieldWithContext(rightKeys[i], context)
-		if err != nil { return false, err }
-		if !lok || !rok { return false, fmt.Errorf("join key missing from row") }
+		if err != nil {
+			return false, err
+		}
+		if !lok || !rok {
+			return false, fmt.Errorf("join key missing from row")
+		}
 		result, err := invokeMFunctionWithScopedBudgetedArgs2(comparers[i], lv, rv, context, "Table.NestedJoin key comparer")
-		if err != nil { return false, fmt.Errorf("key comparer %d: %w", i, err) }
+		if err != nil {
+			return false, fmt.Errorf("key comparer %d: %w", i, err)
+		}
 		// A host comparer is user code and may cancel the evaluation while
 		// still returning a valid comparison result. Observe cancellation at
 		// the callback boundary so a single-candidate join cannot publish a
 		// match (or invoke the next key comparer) in the canceled turn.
-		if err := context.HostContext().Err(); err != nil { return false, err }
+		if err := context.HostContext().Err(); err != nil {
+			return false, err
+		}
 		number, ok := result.Number()
-		if !ok || !number.IsInt() { return false, fmt.Errorf("key comparer %d must return integer -1, 0, or 1", i) }
+		if !ok || !number.IsInt() {
+			return false, fmt.Errorf("key comparer %d must return integer -1, 0, or 1", i)
+		}
 		switch number.RatString() {
 		case "0":
 		case "-1", "1":
@@ -1928,16 +2133,23 @@ func tableRowsMatchWithComparers(left, right Value, leftKeys, rightKeys []string
 	return true, nil
 }
 
-
 func tableRowsMatch(left, right Value, leftKeys, rightKeys []string, context *EvaluationContext) (bool, error) {
 	for i := range leftKeys {
 		lv, lok, err := left.FieldWithContext(leftKeys[i], context)
-		if err != nil { return false, err }
+		if err != nil {
+			return false, err
+		}
 		rv, rok, err := right.FieldWithContext(rightKeys[i], context)
-		if err != nil { return false, err }
-		if !lok || !rok { return false, fmt.Errorf("join key missing from row") }
+		if err != nil {
+			return false, err
+		}
+		if !lok || !rok {
+			return false, fmt.Errorf("join key missing from row")
+		}
 		equal, err := valuesEqualWithContext(lv, rv, context)
-		if err != nil || !equal { return equal, err }
+		if err != nil || !equal {
+			return equal, err
+		}
 	}
 	return true, nil
 }
@@ -1947,24 +2159,42 @@ func tableRowsMatch(left, right Value, leftKeys, rightKeys []string, context *Ev
 // Join executes the streaming flat join plan and materializes its final result.
 // Use JoinLazy when the caller wants incremental row consumption.
 func (t *Table) Join(context *EvaluationContext, right *Table, leftKeys, rightKeys []string, kind JoinKind) (*Table, error) {
-	if context == nil { context = NewEvaluationContext() }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	lazy, err := t.JoinLazy(right, leftKeys, rightKeys, kind)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	return lazy.Materialize(context, 0)
 }
 
 // ExpandTableColumn replaces a nested table column with its selected columns.
 func (t *Table) ExpandTableColumn(context *EvaluationContext, columnName string, selected, outputNames []string) (*Table, error) {
-	if t == nil { return nil, fmt.Errorf("nil table") }
-	if context == nil { context = NewEvaluationContext() }
-	if len(selected) == 0 { return nil, fmt.Errorf("Table.ExpandTableColumn requires at least one selected column") }
-	if len(outputNames) == 0 { outputNames = append([]string(nil), selected...) }
-	if len(outputNames) != len(selected) { return nil, fmt.Errorf("expanded column names length mismatch") }
+	if t == nil {
+		return nil, fmt.Errorf("nil table")
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if len(selected) == 0 {
+		return nil, fmt.Errorf("Table.ExpandTableColumn requires at least one selected column")
+	}
+	if len(outputNames) == 0 {
+		outputNames = append([]string(nil), selected...)
+	}
+	if len(outputNames) != len(selected) {
+		return nil, fmt.Errorf("expanded column names length mismatch")
+	}
 
 	selectedValues := make([]Value, len(selected))
-	for i, name := range selected { selectedValues[i] = TextValue(name) }
+	for i, name := range selected {
+		selectedValues[i] = TextValue(name)
+	}
 	outputValues := make([]Value, len(outputNames))
-	for i, name := range outputNames { outputValues[i] = TextValue(name) }
+	for i, name := range outputNames {
+		outputValues[i] = TextValue(name)
+	}
 	args := []Value{
 		TableValue(t),
 		TextValue(columnName),
@@ -1972,11 +2202,17 @@ func (t *Table) ExpandTableColumn(context *EvaluationContext, columnName string,
 		ListValue(outputValues...),
 	}
 	expanded, err := tableExpandTableColumn(args, context)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	lazy, ok := expanded.Table()
-	if !ok { return nil, fmt.Errorf("Table.ExpandTableColumn produced a non-table result") }
+	if !ok {
+		return nil, fmt.Errorf("Table.ExpandTableColumn produced a non-table result")
+	}
 	snapshot, err := lazy.Materialize(context, 0)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	// The snapshot is an execution detail of this eager wrapper: expose the
 	// operator's own plan node so the result reports ExpandTableColumn over its
 	// input instead of an extra Materialize hop the caller never asked for.
@@ -1999,14 +2235,16 @@ const (
 
 // cloneSemanticTypePointer detaches optional public aggregation annotations.
 func cloneSemanticTypePointer(value *semantic.Type) *semantic.Type {
-	if value == nil { return nil }
+	if value == nil {
+		return nil
+	}
 	cloned := cloneType(*value)
 	return &cloned
 }
 
 // TableAggregation describes one computed column in Table.Group.
 type TableAggregation struct {
-	Name string
+	Name     string
 	Function Value
 	TypeName string
 	// Type is an optional structural result annotation. When present, group
@@ -2021,9 +2259,15 @@ type TableAggregation struct {
 func validateAggregationInputColumns(columns []TableColumn, aggregationName string, inputColumns []string) error {
 	seen := make(map[string]struct{}, len(inputColumns))
 	for _, name := range inputColumns {
-		if name == "" { return fmt.Errorf("group aggregation %q has an empty input column", aggregationName) }
-		if _, exists := seen[name]; exists { return fmt.Errorf("group aggregation %q declares duplicate input column %q", aggregationName, name) }
-		if tableColumnIndex(columns, name) < 0 { return fmt.Errorf("group aggregation %q references unknown input column %q", aggregationName, name) }
+		if name == "" {
+			return fmt.Errorf("group aggregation %q has an empty input column", aggregationName)
+		}
+		if _, exists := seen[name]; exists {
+			return fmt.Errorf("group aggregation %q declares duplicate input column %q", aggregationName, name)
+		}
+		if tableColumnIndex(columns, name) < 0 {
+			return fmt.Errorf("group aggregation %q references unknown input column %q", aggregationName, name)
+		}
 		seen[name] = struct{}{}
 	}
 	return nil
@@ -2049,7 +2293,9 @@ func tableGroupKeysEqual(left, right []Value, comparer Value, context *Evaluatio
 			resultErr = fmt.Errorf("Table.Group comparer panicked: %v", recovered)
 		}
 	}()
-	if len(left) != len(right) { return false, nil }
+	if len(left) != len(right) {
+		return false, nil
+	}
 	if comparer.Kind() == KindFunction {
 		var leftKey, rightKey Value
 		if len(left) == 1 {
@@ -2058,26 +2304,44 @@ func tableGroupKeysEqual(left, right []Value, comparer Value, context *Evaluatio
 			leftKey, rightKey = ListValue(left...), ListValue(right...)
 		}
 		result, err := invokeHostFunctionWithBudgetedArgs2(comparer, leftKey, rightKey, context, "Table.Group comparer")
-		if err != nil { return false, fmt.Errorf("Table.Group comparer: %w", err) }
+		if err != nil {
+			return false, fmt.Errorf("Table.Group comparer: %w", err)
+		}
 		number, ok := result.Number()
-		if !ok { return false, fmt.Errorf("Table.Group comparer must return a number") }
+		if !ok {
+			return false, fmt.Errorf("Table.Group comparer must return a number")
+		}
 		return number.Sign() == 0, nil
 	}
 	for i := range left {
-		if err := context.HostContext().Err(); err != nil { return false, err }
+		if err := context.HostContext().Err(); err != nil {
+			return false, err
+		}
 		equal, err := valuesEqualWithContext(left[i], right[i], context)
-		if err != nil { return false, err }
-		if !equal { return false, nil }
+		if err != nil {
+			return false, err
+		}
+		if !equal {
+			return false, nil
+		}
 	}
 	return true, nil
 }
 
 func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggregations []TableAggregation, kind GroupKind, stats *TableExecutionStats, comparer ...Value) (*Table, error) {
-	if t == nil { return nil, fmt.Errorf("nil table") }
-	if context == nil { context = NewEvaluationContext() }
-	if kind != GroupKindGlobal && kind != GroupKindLocal { return nil, fmt.Errorf("unsupported group kind %d", kind) }
+	if t == nil {
+		return nil, fmt.Errorf("nil table")
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if kind != GroupKindGlobal && kind != GroupKindLocal {
+		return nil, fmt.Errorf("unsupported group kind %d", kind)
+	}
 	materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
-	if err != nil { return nil, retainTableReservationCleanup("Table.Group materialization rollback", err, snapshotReservation) }
+	if err != nil {
+		return nil, retainTableReservationCleanup("Table.Group materialization rollback", err, snapshotReservation)
+	}
 	result, resultErr := t.groupMaterializedWithStats(context, materialized, keys, aggregations, kind, stats, comparer...)
 	if snapshotReservation != nil {
 		if cleanupErr := snapshotReservation.Release(); cleanupErr != nil {
@@ -2089,7 +2353,7 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 }
 
 type tableGroupAggregationResultKey struct {
-	groupIndex int
+	groupIndex       int
 	aggregationIndex int
 }
 
@@ -2105,22 +2369,40 @@ func (t *Table) groupMaterializedWithStats(context *EvaluationContext, materiali
 // may be repeated, but a completed callback is a committed side effect and
 // must not be invoked again for the same stable group/aggregation position.
 func (t *Table) groupMaterializedWithStatsAndResume(context *EvaluationContext, materialized *Table, keys []string, aggregations []TableAggregation, kind GroupKind, stats *TableExecutionStats, completed map[tableGroupAggregationResultKey]Value, comparer ...Value) (result *Table, resultErr error) {
-	if t == nil || materialized == nil { return nil, fmt.Errorf("nil table") }
-	if context == nil { context = NewEvaluationContext() }
-	if kind != GroupKindGlobal && kind != GroupKindLocal { return nil, fmt.Errorf("unsupported group kind %d", kind) }
+	if t == nil || materialized == nil {
+		return nil, fmt.Errorf("nil table")
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if kind != GroupKindGlobal && kind != GroupKindLocal {
+		return nil, fmt.Errorf("unsupported group kind %d", kind)
+	}
 	keyIndexes := make([]int, len(keys))
 	for i, key := range keys {
 		keyIndexes[i] = tableColumnIndex(materialized.columns, key)
-		if keyIndexes[i] < 0 { return nil, fmt.Errorf("unknown group key column %q", key) }
+		if keyIndexes[i] < 0 {
+			return nil, fmt.Errorf("unknown group key column %q", key)
+		}
 	}
 	seen := make(map[string]struct{}, len(keys)+len(aggregations))
-	for _, key := range keys { seen[key] = struct{}{} }
+	for _, key := range keys {
+		seen[key] = struct{}{}
+	}
 	for _, aggregation := range aggregations {
-		if aggregation.Name == "" { return nil, fmt.Errorf("group aggregation name must not be empty") }
-		if _, exists := seen[aggregation.Name]; exists { return nil, fmt.Errorf("duplicate group output column %q", aggregation.Name) }
+		if aggregation.Name == "" {
+			return nil, fmt.Errorf("group aggregation name must not be empty")
+		}
+		if _, exists := seen[aggregation.Name]; exists {
+			return nil, fmt.Errorf("duplicate group output column %q", aggregation.Name)
+		}
 		seen[aggregation.Name] = struct{}{}
-		if aggregation.Function.Kind() != KindFunction { return nil, fmt.Errorf("%w: group aggregation %q must be a function", ErrTypeMismatch, aggregation.Name) }
-		if err := validateAggregationInputColumns(materialized.columns, aggregation.Name, aggregation.InputColumns); err != nil { return nil, err }
+		if aggregation.Function.Kind() != KindFunction {
+			return nil, fmt.Errorf("%w: group aggregation %q must be a function", ErrTypeMismatch, aggregation.Name)
+		}
+		if err := validateAggregationInputColumns(materialized.columns, aggregation.Name, aggregation.InputColumns); err != nil {
+			return nil, err
+		}
 	}
 	// Group descriptors, retained row references, and the optional hash
 	// index are temporary working state. Roll their byte reservations back
@@ -2135,24 +2417,37 @@ func (t *Table) groupMaterializedWithStatsAndResume(context *EvaluationContext, 
 		}
 	}()
 	reserveGroupWorkingBytes := func(bytes int64) error {
-		if err := groupWorkingSet.Reserve(bytes); err != nil { return err }
+		if err := groupWorkingSet.Reserve(bytes); err != nil {
+			return err
+		}
 		return nil
 	}
-	type groupBucket struct { keyValues []Value; rows []Value }
+	type groupBucket struct {
+		keyValues []Value
+		rows      []Value
+	}
 	groups := make([]groupBucket, 0)
 	groupBuckets := make(map[string]int)
 	var groupComparer Value
-	if len(comparer) > 0 { groupComparer = comparer[0] }
+	if len(comparer) > 0 {
+		groupComparer = comparer[0]
+	}
 	if groupComparer.Kind() != KindInvalid && groupComparer.Kind() != KindNull && groupComparer.Kind() != KindFunction {
 		return nil, fmt.Errorf("Table.Group comparer must be a function or null")
 	}
 	hashableGroups := kind == GroupKindGlobal && groupComparer.Kind() != KindFunction
 	if hashableGroups {
-		if err := reserveGroupWorkingBytes(64); err != nil { return nil, err }
+		if err := reserveGroupWorkingBytes(64); err != nil {
+			return nil, err
+		}
 	}
 	for rowIndex, row := range materialized.rows {
-		if stats != nil { stats.addOperator("Group", TableOperatorStats{RowsIn: 1}) }
-		if err := context.HostContext().Err(); err != nil { return nil, err }
+		if stats != nil {
+			stats.addOperator("Group", TableOperatorStats{RowsIn: 1})
+		}
+		if err := context.HostContext().Err(); err != nil {
+			return nil, err
+		}
 		var values []Value
 		matchIndex := -1
 		var encodedGroupKey string
@@ -2160,14 +2455,18 @@ func (t *Table) groupMaterializedWithStatsAndResume(context *EvaluationContext, 
 		if kind == GroupKindGlobal && hashableGroups {
 			var keyErr error
 			encodedGroupKey, encodedGroupKeyOK, keyErr = tableGroupRowKey(row, keys, context)
-			if keyErr != nil { return nil, fmt.Errorf("group row %d: %w", rowIndex, keyErr) }
+			if keyErr != nil {
+				return nil, fmt.Errorf("group row %d: %w", rowIndex, keyErr)
+			}
 			if encodedGroupKeyOK {
 				// The scalar key encoding is injective: kind tags and byte-length
 				// prefixes make each component unambiguous. Equal encoded keys
-					// therefore identify exactly one semantic key tuple; retain a
-					// single group index instead of a per-key candidate slice.
+				// therefore identify exactly one semantic key tuple; retain a
+				// single group index instead of a per-key candidate slice.
 				if candidate, exists := groupBuckets[encodedGroupKey]; exists {
-					if err := context.HostContext().Err(); err != nil { return nil, err }
+					if err := context.HostContext().Err(); err != nil {
+						return nil, err
+					}
 					matchIndex = candidate
 				}
 			} else {
@@ -2179,23 +2478,38 @@ func (t *Table) groupMaterializedWithStatsAndResume(context *EvaluationContext, 
 			values = make([]Value, len(keys))
 			for i, key := range keys {
 				value, found, fieldErr := row.FieldWithContext(key, context)
-				if fieldErr != nil { return nil, fieldErr }
-				if !found { return nil, fmt.Errorf("group row %d missing key %q", rowIndex, key) }
+				if fieldErr != nil {
+					return nil, fieldErr
+				}
+				if !found {
+					return nil, fmt.Errorf("group row %d missing key %q", rowIndex, key)
+				}
 				values[i] = value
 			}
 		}
 		if kind == GroupKindLocal && len(groups) > 0 {
-			candidate := len(groups)-1
+			candidate := len(groups) - 1
 			equal, compareErr := tableGroupKeysEqual(values, groups[candidate].keyValues, groupComparer, context)
-			if compareErr != nil { return nil, compareErr }
-			if equal { matchIndex = candidate }
+			if compareErr != nil {
+				return nil, compareErr
+			}
+			if equal {
+				matchIndex = candidate
+			}
 		}
 		if kind == GroupKindGlobal && !hashableGroups {
 			for i := range groups {
-				if err := context.HostContext().Err(); err != nil { return nil, err }
+				if err := context.HostContext().Err(); err != nil {
+					return nil, err
+				}
 				equal, compareErr := tableGroupKeysEqual(values, groups[i].keyValues, groupComparer, context)
-				if compareErr != nil { return nil, compareErr }
-				if equal { matchIndex = i; break }
+				if compareErr != nil {
+					return nil, compareErr
+				}
+				if equal {
+					matchIndex = i
+					break
+				}
 			}
 		}
 		if matchIndex < 0 {
@@ -2203,42 +2517,66 @@ func (t *Table) groupMaterializedWithStatsAndResume(context *EvaluationContext, 
 				values = make([]Value, len(keys))
 				for i, key := range keys {
 					value, found, fieldErr := row.FieldWithContext(key, context)
-					if fieldErr != nil { return nil, fieldErr }
-					if !found { return nil, fmt.Errorf("group row %d missing key %q", rowIndex, key) }
+					if fieldErr != nil {
+						return nil, fieldErr
+					}
+					if !found {
+						return nil, fmt.Errorf("group row %d missing key %q", rowIndex, key)
+					}
 					values[i] = value
 				}
 			}
-			if err := context.consumeRows(1); err != nil { return nil, err }
+			if err := context.consumeRows(1); err != nil {
+				return nil, err
+			}
 			// Account for the retained group descriptor, key-value slice, and
 			// initial row-slice header. This is a deterministic estimate rather
 			// than an exact measurement of Go allocator capacity growth.
 			retainedBytes := int64(88 + len(values)*24 + 24)
-			if err := reserveGroupWorkingBytes(retainedBytes); err != nil { return nil, err }
-			if stats != nil { stats.addOperator("Group", TableOperatorStats{GroupRetainedRows: 1, GroupRetainedBytes: uint64(retainedBytes)}) }
+			if err := reserveGroupWorkingBytes(retainedBytes); err != nil {
+				return nil, err
+			}
+			if stats != nil {
+				stats.addOperator("Group", TableOperatorStats{GroupRetainedRows: 1, GroupRetainedBytes: uint64(retainedBytes)})
+			}
 			index := len(groups)
-			groups = append(groups, groupBucket{keyValues:values, rows:[]Value{row}})
+			groups = append(groups, groupBucket{keyValues: values, rows: []Value{row}})
 			if kind == GroupKindGlobal && hashableGroups && encodedGroupKeyOK {
 				// The hash map retains the encoded key, bucket metadata, and one
 				// machine-word group index for each distinct group.
 				entryBytes := int64(len(encodedGroupKey) + 96)
-				if err := reserveGroupWorkingBytes(entryBytes); err != nil { return nil, err }
-				if stats != nil { stats.addOperator("Group", TableOperatorStats{GroupHashIndexBytes: uint64(entryBytes)}) }
+				if err := reserveGroupWorkingBytes(entryBytes); err != nil {
+					return nil, err
+				}
+				if stats != nil {
+					stats.addOperator("Group", TableOperatorStats{GroupHashIndexBytes: uint64(entryBytes)})
+				}
 				groupBuckets[encodedGroupKey] = index
 			}
 		} else {
 			// Each group retains another Value in its row slice until all
 			// aggregations have completed.
-			if err := reserveGroupWorkingBytes(24); err != nil { return nil, err }
-			if stats != nil { stats.addOperator("Group", TableOperatorStats{GroupRetainedRows: 1, GroupRetainedBytes: 24}) }
+			if err := reserveGroupWorkingBytes(24); err != nil {
+				return nil, err
+			}
+			if stats != nil {
+				stats.addOperator("Group", TableOperatorStats{GroupRetainedRows: 1, GroupRetainedBytes: 24})
+			}
 			groups[matchIndex].rows = append(groups[matchIndex].rows, row)
 		}
 	}
 	columns := make([]TableColumn, 0, len(keys)+len(aggregations))
-	for i := range keys { columns = append(columns, materialized.columns[keyIndexes[i]]) }
-	for _, aggregation := range aggregations { columns = append(columns, aggregationResultColumn(aggregation.Name, aggregation.TypeName, aggregation.Type)) }
+	for i := range keys {
+		columns = append(columns, materialized.columns[keyIndexes[i]])
+	}
+	for _, aggregation := range aggregations {
+		columns = append(columns, aggregationResultColumn(aggregation.Name, aggregation.TypeName, aggregation.Type))
+	}
 	rows := make([]Value, 0, len(groups))
 	for groupIndex, group := range groups {
-		if err := context.HostContext().Err(); err != nil { return nil, err }
+		if err := context.HostContext().Err(); err != nil {
+			return nil, err
+		}
 		// A per-group input table is needed only when an aggregation callback
 		// will consume it. Constructing one for key-only grouping creates
 		// temporary schema/row charges that have no consumer and outlive the
@@ -2250,17 +2588,21 @@ func (t *Table) groupMaterializedWithStatsAndResume(context *EvaluationContext, 
 		// retry.
 		var subtable *Table
 		fields := make([]RecordField, 0, len(columns))
-		for i, key := range keys { fields = append(fields, RecordField{Name:key, Value:group.keyValues[i]}) }
+		for i, key := range keys {
+			fields = append(fields, RecordField{Name: key, Value: group.keyValues[i]})
+		}
 		for aggregationIndex, aggregation := range aggregations {
 			key := tableGroupAggregationResultKey{groupIndex: groupIndex, aggregationIndex: aggregationIndex}
 			if cached, ok := completed[key]; completed != nil && ok {
-				fields = append(fields, RecordField{Name:aggregation.Name, Value:cached})
+				fields = append(fields, RecordField{Name: aggregation.Name, Value: cached})
 				continue
 			}
 			if subtable == nil {
 				var tableErr error
 				subtable, tableErr = newTableWithContext(materialized.columns, group.rows, context)
-				if tableErr != nil { return nil, tableErr }
+				if tableErr != nil {
+					return nil, tableErr
+				}
 			}
 			// Keep a successful aggregation callback inside the completion
 			// boundary until its value is recorded in the resume cache. A
@@ -2274,32 +2616,44 @@ func (t *Table) groupMaterializedWithStatsAndResume(context *EvaluationContext, 
 			}
 			restoreCompletion()
 			if invokeErr != nil {
-				if contextErr := context.HostContext().Err(); contextErr != nil { return nil, contextErr }
+				if contextErr := context.HostContext().Err(); contextErr != nil {
+					return nil, contextErr
+				}
 				return nil, fmt.Errorf("Table.Group group %d aggregation %q: %w", groupIndex, aggregation.Name, invokeErr)
 			}
-			if contextErr := context.HostContext().Err(); contextErr != nil { return nil, contextErr }
-			fields = append(fields, RecordField{Name:aggregation.Name, Value:value})
+			if contextErr := context.HostContext().Err(); contextErr != nil {
+				return nil, contextErr
+			}
+			fields = append(fields, RecordField{Name: aggregation.Name, Value: value})
 		}
 		record, recordErr := RecordValue(fields...)
-		if recordErr != nil { return nil, recordErr }
-		if err := context.consumeRows(1); err != nil { return nil, err }
+		if recordErr != nil {
+			return nil, recordErr
+		}
+		if err := context.consumeRows(1); err != nil {
+			return nil, err
+		}
 		rows = append(rows, record)
 	}
 	result, resultErr = newTableWithContext(columns, rows, context)
-	if resultErr != nil { return nil, resultErr }
+	if resultErr != nil {
+		return nil, resultErr
+	}
 	result.planOperation = "Group"
 	result.planDetails = fmt.Sprintf("kind=%s, keys=[%s], aggregations=%d", groupKindName(kind), strings.Join(keys, ","), len(aggregations))
 	// Group has consumed its input into independent output rows. Keep only the
 	// detached explain-plan tree across this eager boundary.
 	result.planSourceNodes = []TablePlanNode{t.Plan()}
 	for _, key := range keys {
-		result.columnLineage = append(result.columnLineage, ColumnLineage{OutputName:key, SourceName:key, SourceOperation:"Group"})
+		result.columnLineage = append(result.columnLineage, ColumnLineage{OutputName: key, SourceName: key, SourceOperation: "Group"})
 	}
 	for _, aggregation := range aggregations {
-		if len(aggregation.InputColumns) == 0 { continue }
+		if len(aggregation.InputColumns) == 0 {
+			continue
+		}
 		result.columnLineage = append(result.columnLineage, ColumnLineage{
-			OutputName:aggregation.Name, SourceOperation:"Group",
-			SourceColumns:append([]string(nil), aggregation.InputColumns...),
+			OutputName: aggregation.Name, SourceOperation: "Group",
+			SourceColumns: append([]string(nil), aggregation.InputColumns...),
 		})
 	}
 	return result, nil
@@ -2308,34 +2662,64 @@ func (t *Table) groupMaterializedWithStatsAndResume(context *EvaluationContext, 
 // AggregateTableColumn replaces a nested table column with the values
 // produced by aggregation functions over each nested table.
 func (t *Table) AggregateTableColumn(context *EvaluationContext, columnName string, aggregations []TableAggregation) (result *Table, resultErr error) {
-	if t == nil { return nil, fmt.Errorf("nil table") }
-	if context == nil { context = NewEvaluationContext() }
-	if len(aggregations) == 0 { return nil, fmt.Errorf("Table.AggregateTableColumn requires aggregations") }
+	if t == nil {
+		return nil, fmt.Errorf("nil table")
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if len(aggregations) == 0 {
+		return nil, fmt.Errorf("Table.AggregateTableColumn requires aggregations")
+	}
 	materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
-	if err != nil { return nil, retainTableReservationCleanup("Table.AggregateTableColumn materialization rollback", err, snapshotReservation) }
-	defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = retainTableReservationCleanup("Table.AggregateTableColumn snapshot release", errors.Join(resultErr, fmt.Errorf("Table.AggregateTableColumn snapshot release: %w", cleanupErr)), snapshotReservation); result = nil } }()
+	if err != nil {
+		return nil, retainTableReservationCleanup("Table.AggregateTableColumn materialization rollback", err, snapshotReservation)
+	}
+	defer func() {
+		if cleanupErr := snapshotReservation.Release(); cleanupErr != nil {
+			resultErr = retainTableReservationCleanup("Table.AggregateTableColumn snapshot release", errors.Join(resultErr, fmt.Errorf("Table.AggregateTableColumn snapshot release: %w", cleanupErr)), snapshotReservation)
+			result = nil
+		}
+	}()
 	index := tableColumnIndex(materialized.columns, columnName)
-	if index < 0 { return nil, fmt.Errorf("unknown nested table column %q", columnName) }
+	if index < 0 {
+		return nil, fmt.Errorf("unknown nested table column %q", columnName)
+	}
 	seen := make(map[string]struct{}, len(materialized.columns)+len(aggregations))
-	for _, column := range materialized.columns { if column.Name != columnName { seen[column.Name] = struct{}{} } }
+	for _, column := range materialized.columns {
+		if column.Name != columnName {
+			seen[column.Name] = struct{}{}
+		}
+	}
 	for _, aggregation := range aggregations {
-		if aggregation.Name == "" { return nil, fmt.Errorf("aggregation name must not be empty") }
-		if _, exists := seen[aggregation.Name]; exists { return nil, fmt.Errorf("duplicate aggregation output column %q", aggregation.Name) }
+		if aggregation.Name == "" {
+			return nil, fmt.Errorf("aggregation name must not be empty")
+		}
+		if _, exists := seen[aggregation.Name]; exists {
+			return nil, fmt.Errorf("duplicate aggregation output column %q", aggregation.Name)
+		}
 		seen[aggregation.Name] = struct{}{}
-		if aggregation.Function.Kind() != KindFunction { return nil, fmt.Errorf("%w: aggregation %q must be a function", ErrTypeMismatch, aggregation.Name) }
+		if aggregation.Function.Kind() != KindFunction {
+			return nil, fmt.Errorf("%w: aggregation %q must be a function", ErrTypeMismatch, aggregation.Name)
+		}
 	}
 	// The projected schema and per-row record-field vectors are temporary
 	// construction state. The final output table receives its own retained
 	// allocation charge from newTableWithContext.
 	workingSet := newTableWorkingSet(context)
-	defer func() { if cleanupErr := workingSet.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.AggregateTableColumn working-set release: %w", cleanupErr)); result = nil } }()
+	defer func() {
+		if cleanupErr := workingSet.Release(); cleanupErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("Table.AggregateTableColumn working-set release: %w", cleanupErr))
+			result = nil
+		}
+	}()
 	const maxInt64 = int64(^uint64(0) >> 1)
-	columnCount := int64(len(materialized.columns)-1+len(aggregations))
+	columnCount := int64(len(materialized.columns) - 1 + len(aggregations))
 	rowCount := int64(len(materialized.rows))
 	if columnCount > maxInt64/48 || columnCount > (maxInt64-24)/24 {
 		return nil, fmt.Errorf("Table.AggregateTableColumn working-set size overflow")
 	}
-	perRow := int64(24)+columnCount*24
+	perRow := int64(24) + columnCount*24
 	if rowCount > 0 && perRow > (maxInt64-columnCount*48)/rowCount {
 		return nil, fmt.Errorf("Table.AggregateTableColumn working-set size overflow")
 	}
@@ -2345,28 +2729,51 @@ func (t *Table) AggregateTableColumn(context *EvaluationContext, columnName stri
 	}
 	columns := make([]TableColumn, 0, len(materialized.columns)-1+len(aggregations))
 	for i, column := range materialized.columns {
-		if i == index { for _, aggregation := range aggregations { columns = append(columns, aggregationResultColumn(aggregation.Name, aggregation.TypeName, aggregation.Type)) }; continue }
+		if i == index {
+			for _, aggregation := range aggregations {
+				columns = append(columns, aggregationResultColumn(aggregation.Name, aggregation.TypeName, aggregation.Type))
+			}
+			continue
+		}
 		columns = append(columns, column)
 	}
 	rows := make([]Value, 0, len(materialized.rows))
 	for rowIndex, row := range materialized.rows {
-		if err := context.HostContext().Err(); err != nil { return nil, err }
+		if err := context.HostContext().Err(); err != nil {
+			return nil, err
+		}
 		nestedValue, found, fieldErr := row.FieldWithContext(columnName, context)
-		if fieldErr != nil { return nil, fieldErr }
-		if !found { return nil, fmt.Errorf("row %d missing nested table column %q", rowIndex, columnName) }
+		if fieldErr != nil {
+			return nil, fieldErr
+		}
+		if !found {
+			return nil, fmt.Errorf("row %d missing nested table column %q", rowIndex, columnName)
+		}
 		nested, ok := nestedValue.Table()
-		if !ok { return nil, fmt.Errorf("%w: column %q must contain tables", ErrTypeMismatch, columnName) }
+		if !ok {
+			return nil, fmt.Errorf("%w: column %q must contain tables", ErrTypeMismatch, columnName)
+		}
 		fields, _ := row.Fields()
 		resultFields := make([]RecordField, 0, len(columns))
-		for _, field := range fields { if field.Name != columnName { resultFields = append(resultFields, field) } }
+		for _, field := range fields {
+			if field.Name != columnName {
+				resultFields = append(resultFields, field)
+			}
+		}
 		for _, aggregation := range aggregations {
 			value, invokeErr := invokeTableAggregation(aggregation.Function, TableValue(nested), context, "Table.AggregateTableColumn aggregation")
-			if invokeErr != nil { return nil, fmt.Errorf("Table.AggregateTableColumn row %d aggregation %q: %w", rowIndex, aggregation.Name, invokeErr) }
-			resultFields = append(resultFields, RecordField{Name:aggregation.Name, Value:value})
+			if invokeErr != nil {
+				return nil, fmt.Errorf("Table.AggregateTableColumn row %d aggregation %q: %w", rowIndex, aggregation.Name, invokeErr)
+			}
+			resultFields = append(resultFields, RecordField{Name: aggregation.Name, Value: value})
 		}
 		result, recordErr := RecordValue(resultFields...)
-		if recordErr != nil { return nil, recordErr }
-		if err := context.consumeRows(1); err != nil { return nil, err }
+		if recordErr != nil {
+			return nil, recordErr
+		}
+		if err := context.consumeRows(1); err != nil {
+			return nil, err
+		}
 		rows = append(rows, result)
 	}
 	return newTableWithContext(columns, rows, context)
@@ -2384,6 +2791,7 @@ func invokeTableAggregation(function, argument Value, context *EvaluationContext
 	}()
 	return invokeMFunctionWithBudgetedArg(function, argument, context, operation)
 }
+
 // SortCriterion identifies one stable table sort key.
 type SortCriterion struct {
 	Column     string
@@ -2404,25 +2812,49 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 // sortBy can skip row charging when its input was already consumed by a
 // preceding materialization in the same evaluation context.
 func (t *Table) sortBy(context *EvaluationContext, criteria []SortCriterion, comparer Value, chargeRows bool) (result *Table, resultErr error) {
-	if t == nil { return nil, fmt.Errorf("nil table") }
-	if context == nil { context = NewEvaluationContext() }
+	if t == nil {
+		return nil, fmt.Errorf("nil table")
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	if t.iteratorFactory != nil {
 		materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
-		if err != nil { return nil, retainTableReservationCleanup("Table.Sort materialization rollback", err, snapshotReservation) }
-		defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = retainTableReservationCleanup("Table.Sort snapshot release", errors.Join(resultErr, fmt.Errorf("Table.Sort snapshot release: %w", cleanupErr)), snapshotReservation); result = nil } }()
+		if err != nil {
+			return nil, retainTableReservationCleanup("Table.Sort materialization rollback", err, snapshotReservation)
+		}
+		defer func() {
+			if cleanupErr := snapshotReservation.Release(); cleanupErr != nil {
+				resultErr = retainTableReservationCleanup("Table.Sort snapshot release", errors.Join(resultErr, fmt.Errorf("Table.Sort snapshot release: %w", cleanupErr)), snapshotReservation)
+				result = nil
+			}
+		}()
 		return materialized.sortBy(context, criteria, comparer, false)
 	}
 	seen := make(map[string]struct{}, len(criteria))
 	for _, criterion := range criteria {
-		if criterion.Column == "" { return nil, fmt.Errorf("sort column name must not be empty") }
-		if _, duplicate := seen[criterion.Column]; duplicate { return nil, fmt.Errorf("duplicate sort column %q", criterion.Column) }
+		if criterion.Column == "" {
+			return nil, fmt.Errorf("sort column name must not be empty")
+		}
+		if _, duplicate := seen[criterion.Column]; duplicate {
+			return nil, fmt.Errorf("duplicate sort column %q", criterion.Column)
+		}
 		seen[criterion.Column] = struct{}{}
 		found := false
-		for _, column := range t.columns { if column.Name == criterion.Column { found = true; break } }
-		if !found { return nil, fmt.Errorf("unknown sort column %q", criterion.Column) }
+		for _, column := range t.columns {
+			if column.Name == criterion.Column {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("unknown sort column %q", criterion.Column)
+		}
 	}
 	if comparer.Kind() != KindInvalid && comparer.Kind() != KindNull {
-		if comparer.Kind() != KindFunction { return nil, fmt.Errorf("%w: sort comparer must be a function or null", ErrTypeMismatch) }
+		if comparer.Kind() != KindFunction {
+			return nil, fmt.Errorf("%w: sort comparer must be a function or null", ErrTypeMismatch)
+		}
 	}
 	// Sorting is blocking. The ranking/key vectors and output slice passed
 	// to the copying constructor are temporary working-set allocations. The
@@ -2430,7 +2862,12 @@ func (t *Table) sortBy(context *EvaluationContext, criteria []SortCriterion, com
 	// allocating a detached Rows() snapshot. The result owns and charges its
 	// own detached row slice and normalized records.
 	workingSet := newTableWorkingSet(context)
-	defer func() { if cleanupErr := workingSet.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.Sort working-set release: %w", cleanupErr)); result = nil } }()
+	defer func() {
+		if cleanupErr := workingSet.Release(); cleanupErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("Table.Sort working-set release: %w", cleanupErr))
+			result = nil
+		}
+	}()
 	reserveWorking := func(bytes int64) error {
 		return workingSet.Reserve(bytes)
 	}
@@ -2448,7 +2885,7 @@ func (t *Table) sortBy(context *EvaluationContext, criteria []SortCriterion, com
 	if rowCount > 0 && bytesPerRankedRow > maxInt64/rowCount {
 		return nil, fmt.Errorf("Table.Sort ranking allocation size overflow")
 	}
-	if err := reserveWorking(rowCount*bytesPerRankedRow); err != nil {
+	if err := reserveWorking(rowCount * bytesPerRankedRow); err != nil {
 		return nil, fmt.Errorf("Table.Sort ranking allocation: %w", err)
 	}
 	ranked := make([]rankedTableRow, len(t.rows))
@@ -2543,8 +2980,12 @@ func (t *Table) sortBy(context *EvaluationContext, criteria []SortCriterion, com
 		}
 		return false
 	})
-	if sortErr != nil { return nil, sortErr }
-	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if sortErr != nil {
+		return nil, sortErr
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return nil, err
+	}
 	if rowCount > maxInt64/24 {
 		return nil, fmt.Errorf("Table.Sort output row slice size overflow")
 	}
@@ -2610,29 +3051,53 @@ func invokeTableSortComparer(comparer, left, right Value, context *EvaluationCon
 	}()
 	return invokeHostFunctionWithBudgetedArgs2(comparer, left, right, context, "Table.Sort comparer")
 }
+
 // RenameColumns changes column labels without changing row values or order.
 func (t *Table) RenameColumns(renames [][2]string) (*Table, error) {
 	return t.RenameColumnsWithContext(NewEvaluationContext(), renames)
 }
 
 func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][2]string) (result *Table, resultErr error) {
-	if t == nil { return nil, fmt.Errorf("nil table") }
-	if context == nil { context = NewEvaluationContext() }
-	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if t == nil {
+		return nil, fmt.Errorf("nil table")
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return nil, err
+	}
 	staging := newRetainedByteReservation(context)
-	defer func() { if cleanupErr := staging.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.RenameColumns schema staging release: %w", cleanupErr)); result = nil } }()
-	if err := reserveTableColumnsSchema(staging, t.columns, "Table.RenameColumns input schema snapshot"); err != nil { return nil, err }
+	defer func() {
+		if cleanupErr := staging.Release(); cleanupErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("Table.RenameColumns schema staging release: %w", cleanupErr))
+			result = nil
+		}
+	}()
+	if err := reserveTableColumnsSchema(staging, t.columns, "Table.RenameColumns input schema snapshot"); err != nil {
+		return nil, err
+	}
 	columns := t.Columns()
-	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if err := context.HostContext().Err(); err != nil {
+		return nil, err
+	}
 	seenSources := make(map[string]struct{}, len(renames))
 	targets := make(map[string]struct{}, len(columns))
-	for _, column := range columns { targets[column.Name] = struct{}{} }
+	for _, column := range columns {
+		targets[column.Name] = struct{}{}
+	}
 	for _, rename := range renames {
 		oldName, newName := rename[0], rename[1]
-		if oldName == "" || newName == "" { return nil, fmt.Errorf("column names must not be empty") }
-		if _, exists := seenSources[oldName]; exists { return nil, fmt.Errorf("duplicate rename source %q", oldName) }
+		if oldName == "" || newName == "" {
+			return nil, fmt.Errorf("column names must not be empty")
+		}
+		if _, exists := seenSources[oldName]; exists {
+			return nil, fmt.Errorf("duplicate rename source %q", oldName)
+		}
 		seenSources[oldName] = struct{}{}
-		if _, exists := targets[oldName]; !exists { return nil, fmt.Errorf("unknown rename source %q", oldName) }
+		if _, exists := targets[oldName]; !exists {
+			return nil, fmt.Errorf("unknown rename source %q", oldName)
+		}
 	}
 	renameMap := make(map[string]string, len(renames))
 	sourceByTarget := make(map[string]string, len(renames))
@@ -2642,11 +3107,19 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 		sourceByTarget[rename[1]] = rename[0]
 	}
 	for _, rename := range renames {
-		if _, exists := targets[rename[1]]; exists { return nil, fmt.Errorf("rename target %q already exists", rename[1]) }
+		if _, exists := targets[rename[1]]; exists {
+			return nil, fmt.Errorf("rename target %q already exists", rename[1])
+		}
 		targets[rename[1]] = struct{}{}
 	}
-	for i := range columns { if replacement, exists := renameMap[columns[i].Name]; exists { columns[i].Name = replacement } }
-	if err := context.HostContext().Err(); err != nil { return nil, err }
+	for i := range columns {
+		if replacement, exists := renameMap[columns[i].Name]; exists {
+			columns[i].Name = replacement
+		}
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return nil, err
+	}
 	if t.iteratorFactory != nil {
 		// Preserve lazy row production for iterator-backed tables. The
 		// adapter owns per-row projection reservations as rows are consumed.
@@ -2662,17 +3135,29 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 			result = nil
 		}
 	}()
-	if err := reserveTableProjectionWorkingSet(workingSet, len(t.rows), len(columns), "RenameColumns"); err != nil { return nil, err }
+	if err := reserveTableProjectionWorkingSet(workingSet, len(t.rows), len(columns), "RenameColumns"); err != nil {
+		return nil, err
+	}
 	rows := make([]Value, len(t.rows))
 	for i, row := range t.rows {
-		if err := context.HostContext().Err(); err != nil { return nil, err }
-		if err := context.consumeRows(1); err != nil { return nil, err }
+		if err := context.HostContext().Err(); err != nil {
+			return nil, err
+		}
+		if err := context.consumeRows(1); err != nil {
+			return nil, err
+		}
 		fields, _ := row.Fields()
 		fields = tablePreserveOptionalAbsence(fields, columns)
-		for j := range fields { if replacement, exists := renameMap[fields[j].Name]; exists { fields[j].Name = replacement } }
+		for j := range fields {
+			if replacement, exists := renameMap[fields[j].Name]; exists {
+				fields[j].Name = replacement
+			}
+		}
 		var err error
 		rows[i], err = RecordValue(fields...)
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 	}
 	result, err := newTableWithContext(columns, rows, context)
 	if err != nil {
@@ -2714,18 +3199,33 @@ func (t *Table) RemoveColumns(names []string) (*Table, error) {
 }
 
 func (t *Table) RemoveColumnsWithContext(context *EvaluationContext, names []string) (result *Table, resultErr error) {
-	if t == nil { return nil, fmt.Errorf("nil table") }
-	if context == nil { context = NewEvaluationContext() }
+	if t == nil {
+		return nil, fmt.Errorf("nil table")
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	if t.iteratorFactory != nil {
 		materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
-		if err != nil { return nil, retainTableReservationCleanup("Table.RemoveColumns materialization rollback", err, snapshotReservation) }
-		defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = retainTableReservationCleanup("Table.RemoveColumns snapshot release", errors.Join(resultErr, fmt.Errorf("Table.RemoveColumns snapshot release: %w", cleanupErr)), snapshotReservation); result = nil } }()
+		if err != nil {
+			return nil, retainTableReservationCleanup("Table.RemoveColumns materialization rollback", err, snapshotReservation)
+		}
+		defer func() {
+			if cleanupErr := snapshotReservation.Release(); cleanupErr != nil {
+				resultErr = retainTableReservationCleanup("Table.RemoveColumns snapshot release", errors.Join(resultErr, fmt.Errorf("Table.RemoveColumns snapshot release: %w", cleanupErr)), snapshotReservation)
+				result = nil
+			}
+		}()
 		return materialized.RemoveColumnsWithContext(context, names)
 	}
 	remove := make(map[string]struct{}, len(names))
 	for _, name := range names {
-		if name == "" { return nil, fmt.Errorf("column name must not be empty") }
-		if _, exists := remove[name]; exists { return nil, fmt.Errorf("duplicate column %q", name) }
+		if name == "" {
+			return nil, fmt.Errorf("column name must not be empty")
+		}
+		if _, exists := remove[name]; exists {
+			return nil, fmt.Errorf("duplicate column %q", name)
+		}
 		remove[name] = struct{}{}
 	}
 	columns := make([]TableColumn, 0, len(t.columns))
@@ -2739,11 +3239,17 @@ func (t *Table) RemoveColumnsWithContext(context *EvaluationContext, names []str
 	}
 	if len(found) != len(remove) {
 		for name := range remove {
-			if _, exists := found[name]; !exists { return nil, fmt.Errorf("unknown column %q", name) }
+			if _, exists := found[name]; !exists {
+				return nil, fmt.Errorf("unknown column %q", name)
+			}
 		}
 	}
-	if len(columns) == 0 && len(t.rows) > 0 { return nil, fmt.Errorf("cannot remove every column from a non-empty table") }
-	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if len(columns) == 0 && len(t.rows) > 0 {
+		return nil, fmt.Errorf("cannot remove every column from a non-empty table")
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return nil, err
+	}
 	workingSet := newTableWorkingSet(context)
 	defer func() {
 		if cleanupErr := workingSet.Release(); cleanupErr != nil {
@@ -2751,20 +3257,30 @@ func (t *Table) RemoveColumnsWithContext(context *EvaluationContext, names []str
 			result = nil
 		}
 	}()
-	if err := reserveTableProjectionWorkingSet(workingSet, len(t.rows), len(columns), "RemoveColumns"); err != nil { return nil, err }
+	if err := reserveTableProjectionWorkingSet(workingSet, len(t.rows), len(columns), "RemoveColumns"); err != nil {
+		return nil, err
+	}
 	rows := make([]Value, len(t.rows))
 	for i, row := range t.rows {
-		if err := context.HostContext().Err(); err != nil { return nil, err }
-		if err := context.consumeRows(1); err != nil { return nil, err }
+		if err := context.HostContext().Err(); err != nil {
+			return nil, err
+		}
+		if err := context.consumeRows(1); err != nil {
+			return nil, err
+		}
 		fields, _ := row.Fields()
 		kept := make([]RecordField, 0, len(columns))
 		for _, field := range fields {
-			if _, drop := remove[field.Name]; !drop { kept = append(kept, field) }
+			if _, drop := remove[field.Name]; !drop {
+				kept = append(kept, field)
+			}
 		}
 		kept = tablePreserveOptionalAbsence(kept, columns)
 		var err error
 		rows[i], err = RecordValue(kept...)
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 	}
 	return newTableWithContext(columns, rows, context)
 }
@@ -2795,8 +3311,12 @@ func (t *Table) SelectColumns(names []string) (*Table, error) {
 }
 
 func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []string) (result *Table, resultErr error) {
-	if t == nil { return nil, fmt.Errorf("nil table") }
-	if context == nil { context = NewEvaluationContext() }
+	if t == nil {
+		return nil, fmt.Errorf("nil table")
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	if t.iteratorFactory != nil {
 		if len(names) == 0 {
 			// Defer the zero-column error until a row is actually observed:
@@ -2871,18 +3391,28 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 	}
 
 	columnsByName := make(map[string]TableColumn, len(t.columns))
-	for _, column := range t.columns { columnsByName[column.Name] = column }
+	for _, column := range t.columns {
+		columnsByName[column.Name] = column
+	}
 	columns := make([]TableColumn, len(names))
 	seen := make(map[string]struct{}, len(names))
 	for i, name := range names {
 		column, exists := columnsByName[name]
-		if !exists { return nil, fmt.Errorf("unknown column %q", name) }
-		if _, duplicate := seen[name]; duplicate { return nil, fmt.Errorf("duplicate selected column %q", name) }
+		if !exists {
+			return nil, fmt.Errorf("unknown column %q", name)
+		}
+		if _, duplicate := seen[name]; duplicate {
+			return nil, fmt.Errorf("duplicate selected column %q", name)
+		}
 		seen[name] = struct{}{}
 		columns[i] = column
 	}
-	if len(columns) == 0 && len(t.rows) > 0 { return nil, fmt.Errorf("cannot select zero columns from a non-empty table") }
-	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if len(columns) == 0 && len(t.rows) > 0 {
+		return nil, fmt.Errorf("cannot select zero columns from a non-empty table")
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return nil, err
+	}
 	workingSet := newTableWorkingSet(context)
 	defer func() {
 		if cleanupErr := workingSet.Release(); cleanupErr != nil {
@@ -2890,21 +3420,31 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 			result = nil
 		}
 	}()
-	if err := reserveTableProjectionWorkingSet(workingSet, len(t.rows), len(columns), "SelectColumns"); err != nil { return nil, err }
+	if err := reserveTableProjectionWorkingSet(workingSet, len(t.rows), len(columns), "SelectColumns"); err != nil {
+		return nil, err
+	}
 	rows := make([]Value, len(t.rows))
 	for i, row := range t.rows {
-		if err := context.HostContext().Err(); err != nil { return nil, err }
-		if err := context.consumeRows(1); err != nil { return nil, err }
+		if err := context.HostContext().Err(); err != nil {
+			return nil, err
+		}
+		if err := context.consumeRows(1); err != nil {
+			return nil, err
+		}
 		fields := make([]RecordField, len(names))
 		for j, name := range names {
 			value, found := row.Field(name)
-			if !found { return nil, fmt.Errorf("table row %d is missing column %q", i, name) }
+			if !found {
+				return nil, fmt.Errorf("table row %d is missing column %q", i, name)
+			}
 			fields[j] = RecordField{Name: name, Value: value}
 		}
 		fields = tablePreserveOptionalAbsence(fields, columns)
 		var err error
 		rows[i], err = RecordValue(fields...)
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 	}
 	result, err := newTableWithContext(columns, rows, context)
 	if err != nil {
@@ -2986,26 +3526,44 @@ func tableDistinctFallbackFingerprint(fields []RecordField) uint64 {
 }
 
 func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr error) {
-	if t == nil { return nil, fmt.Errorf("nil table") }
-	if context == nil { context = NewEvaluationContext() }
+	if t == nil {
+		return nil, fmt.Errorf("nil table")
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	if t.iteratorFactory != nil {
 		materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
-		if err != nil { return nil, retainTableReservationCleanup("Table.Distinct materialization rollback", err, snapshotReservation) }
-		defer func() { if cleanupErr := snapshotReservation.Release(); cleanupErr != nil { resultErr = retainTableReservationCleanup("Table.Distinct snapshot release", errors.Join(resultErr, fmt.Errorf("Table.Distinct snapshot release: %w", cleanupErr)), snapshotReservation); result = nil } }()
+		if err != nil {
+			return nil, retainTableReservationCleanup("Table.Distinct materialization rollback", err, snapshotReservation)
+		}
+		defer func() {
+			if cleanupErr := snapshotReservation.Release(); cleanupErr != nil {
+				resultErr = retainTableReservationCleanup("Table.Distinct snapshot release", errors.Join(resultErr, fmt.Errorf("Table.Distinct snapshot release: %w", cleanupErr)), snapshotReservation)
+				result = nil
+			}
+		}()
 		return materialized.Distinct(context)
 	}
 	// Temporary hash/fallback indexes and detached field vectors are scoped
 	// to this call. The output table has its own reservation, so release this
 	// working set on both success and failure.
 	workingSet := newTableWorkingSet(context)
-	defer func() { if cleanupErr := workingSet.Release(); cleanupErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("Table.Distinct working-set release: %w", cleanupErr)); result = nil } }()
+	defer func() {
+		if cleanupErr := workingSet.Release(); cleanupErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("Table.Distinct working-set release: %w", cleanupErr))
+			result = nil
+		}
+	}()
 	reserveWorking := workingSet.Reserve
 	// Hashable rows use exact type-tagged keys. Composite rows use semantic
 	// equality in a separate fallback set, preserving first-seen order.
 	// Start with only fixed index metadata. Grow retained-state reservations
 	// as genuinely new keys are discovered: reserving by input row count makes
 	// duplicate-heavy tables pay for an index they never construct.
-	if err := reserveWorking(64); err != nil { return nil, fmt.Errorf("Table.Distinct working set: %w", err) }
+	if err := reserveWorking(64); err != nil {
+		return nil, fmt.Errorf("Table.Distinct working set: %w", err)
+	}
 	// Lazy rows can execute user callbacks while their detached field vectors
 	// and a minimum index entry are being prepared. Admit that minimum
 	// per-lazy-row working set as one atomic reservation before forcing any
@@ -3041,7 +3599,9 @@ func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr e
 	}
 	hasNonCanonicalRows := false
 	for rowIndex, candidate := range t.rows {
-		if err := context.HostContext().Err(); err != nil { return nil, err }
+		if err := context.HostContext().Err(); err != nil {
+			return nil, err
+		}
 		// Reserve the schema-sized field vector before forcing or allocating
 		// the row's detached fields. Charge any non-schema extra fields after
 		// observing the concrete record shape.
@@ -3052,12 +3612,14 @@ func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr e
 		backing, isRecord := candidate.recordBackingValue()
 		lazyCandidate := isRecord && backing.lazyFields != nil
 		if !lazyCandidate {
-			if err := reserveWorking(reservedFields*24); err != nil {
+			if err := reserveWorking(reservedFields * 24); err != nil {
 				return nil, fmt.Errorf("Table.Distinct row %d field vector: %w", rowIndex, err)
 			}
 		}
 		fields, err := candidate.FieldsWithContext(context)
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 		fieldCount := int64(len(fields))
 		rowNonCanonical := fieldCount != int64(len(t.columns))
 		if !rowNonCanonical {
@@ -3082,7 +3644,9 @@ func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr e
 		// second []Value of identical length only to feed the key encoder adds
 		// one allocation per row and duplicates the field references.
 		key, hashable, err := tableRecordFieldsKey(fields)
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 		// The detached field vector is needed only while encoding and
 		// fingerprinting this row. Do not accumulate one temporary vector
 		// reservation per input row across the whole blocking operation.
@@ -3113,10 +3677,14 @@ func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr e
 			}
 		}
 		if hashable {
-			if _, exists := hashes[key]; exists { continue }
+			if _, exists := hashes[key]; exists {
+				continue
+			}
 			// Account for the retained encoded key, hash-map entry, and
 			// output Value slot only when this key is actually unique.
-			if err := reserveWorking(int64(len(key) + 56)); err != nil { return nil, err }
+			if err := reserveWorking(int64(len(key) + 56)); err != nil {
+				return nil, err
+			}
 			// Distinct output rows consume the caller's shared row budget.
 			// Charge only after confirming this key is unique, and before
 			// publishing its retained index entry or appending the row.
@@ -3134,14 +3702,23 @@ func (t *Table) Distinct(context *EvaluationContext) (result *Table, resultErr e
 		fingerprint := fallbackFingerprint
 		for _, existingIndex := range fallback[fingerprint] {
 			equal, compareErr := valuesEqualWithContext(candidate, t.rows[existingIndex], context)
-			if compareErr != nil { return nil, compareErr }
-			if equal { duplicate = true; break }
+			if compareErr != nil {
+				return nil, compareErr
+			}
+			if equal {
+				duplicate = true
+				break
+			}
 		}
-		if duplicate { continue }
+		if duplicate {
+			continue
+		}
 		// Composite fallback entries retain a row ordinal, a fingerprint
 		// bucket/map entry, and the corresponding output Value slot. Charge
 		// per unique composite row rather than precharging every input row.
-		if err := reserveWorking(80); err != nil { return nil, err }
+		if err := reserveWorking(80); err != nil {
+			return nil, err
+		}
 		if err := context.consumeRows(1); err != nil {
 			return nil, fmt.Errorf("Table.Distinct row %d output: %w", rowIndex, err)
 		}
