@@ -22138,3 +22138,13 @@ go test ./runtime -run '^(TestLocalGroupRetainsCompletedResultWhenOutputRowBudge
   gofmt -w runtime/table_nested_list_reservation_transfer_test.go
   go test ./runtime -run '^(TestNestedTableListReservationsFollowContextsAndReleaseOnClose|TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations)$' -count=1 -v -timeout=120s
   ```
+
+
+## 2026-12-31 — nested Expand owned-row fixture correction
+
+- Latest tester upload is the current root debug.log at HEAD 682091cde88aed8d0b6bb11dfa3eeb54cba1d4e2; recursive tree has 5,311 entries and truncated=false. The uploaded log is 53,305 bytes (53,177 decoded characters / 336 lines). go vet ./... and go build ./... passed; go test ./... -timeout=300s failed in Runtime, and the 2 nested reservation tests failed in both focused runs. The 9-test Expand gate passed 7 and failed the 2 nested reservation tests.
+- Root cause of the focused failures: the latest test fixture switched from eager NewTable to NewLazyTable, but still returned records already in schema order. normalizeTableRowWithIndexesMode reuses an already schema-ordered record without allocating a normalized row, so its validating iterator has no published row-reservation token. The ExpandTable marker correctly remains false; using NewLazyTable alone does not guarantee an owned row token.
+- Updated both nested and outer fixtures to return records in reverse schema order. The validator must now build the schema-ordered detached record and retain its row reservation before ExpandTable consumes it. The nested fixture includes an additional extra field to make reordering possible while still expanding only items. This preserves the production conditional behavior and the 112-byte output-row expectation; no production code changed.
+- Remote test commit 47b51a6b74639a2a40a6ad88bcaa2458d1595369 — test(runtime): force nested row reservation ownership. This is a GitHub contents-API commit, not a local clone commit. The correction has not yet been tested.
+- Full-suite failures are numerous and independent; do not treat the Expand fixture correction as a broad fix. No assistant-side Go tests/build/vet/gofmt/race/coverage/benchmarks were executed. User worktree status remains unknown.
+- Next gate: run the two nested reservation tests first, then the nine-test Expand gate. If the nested marker still fails, inspect actual reservation bytes at the source validators immediately after their nextOwned calls before changing production ownership semantics.
