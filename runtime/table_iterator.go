@@ -2256,6 +2256,10 @@ type validatingTableIterator struct {
 	normalizeRows                bool
 	index                        int
 	closed                       bool
+	// closeInProgress distinguishes a validator currently inside Close from
+	// one left closed with a retained child after a failed explicit Close.
+	// The former is an active ownership boundary; the latter must be retryable.
+	closeInProgress              bool
 	closeAttemptedFromNext       bool
 	closeErr                     error
 	// completedCloseHandoffErr remembers a probe-panic handoff after the
@@ -3711,7 +3715,7 @@ func hasTableIteratorCloseAttempted(iterator TableRowIterator) bool {
 		// retained inner pointer proves that this Close boundary has already
 		// entered and must not be re-entered by an enclosing fused Next unwind.
 		return it.closeAttemptedFromNext || it.skipChildCloseOnce ||
-			(it.closed && it.inner != nil) || hasTableIteratorCloseAttempted(it.inner)
+			it.closeInProgress || hasTableIteratorCloseAttempted(it.inner)
 	case *localGroupStreamingIterator:
 		return it.closeAttemptedFromNext || hasTableIteratorCloseAttempted(it.inner)
 	case *streamJoinIterator:
@@ -4442,6 +4446,13 @@ func tableIteratorLocalGroupFromTransparentChain(iterator TableRowIterator) *loc
 }
 
 func (it *validatingTableIterator) Close() error {
+	// Keep active-Close provenance separate from the persistent closed state.
+	// A failed explicit Close can leave closed=true and inner!=nil across calls;
+	// that retained ownership must not masquerade as an in-flight Close retry.
+	previousCloseInProgress := it.closeInProgress
+	it.closeInProgress = true
+	defer func() { it.closeInProgress = previousCloseInProgress }()
+
 	// A fully detached validator has no remaining cleanup owner to retry.
 	// Rebuilding its aggregate from terminalErr/closeErr can produce a
 	// different error identity on every explicit Close even though the
