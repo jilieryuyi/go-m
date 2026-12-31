@@ -23120,3 +23120,24 @@ go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceCl
 ```
 
 Re-run the five Expand EOF regressions after the Group gate. Triage FillUp diagnostic replay and remaining budget/type clusters independently; do not claim they are fixed by this handoff change.
+
+
+## 2027-01-01 follow-up — expose the nested LocalGroup handoff to outer wrappers
+
+- Latest tester log: root `debug.log` blob `e353cbe7f925c6e6cf57268d7a7a478844b81859` (82,742 bytes), committed by `fe9078b0a86dc14afef1b24eaba9ca033635a32a`. The log's `git pull` advanced the tester from `1d482804da438b2d85e4da8309ba7b41b3a25f15` to `a4d1555e92f125e7550a3fd2c8ea4bf67e9131e7`; `go vet ./...` passed, while `go test ./... -timeout=300s` failed in Runtime after 192.285s with 38 top-level failing tests. The Group handoff regression still failed. FillUp still failed. Expand EOF tests were not run in this log.
+- P10-2327 state is materially different from the earlier failure: LocalGroup now sets `descendantNextCloseHandoffPublished=true`, but its own `closeAttemptedFromNext=false`, `done=false`, `closed=true`. The helper `hasLocalGroupNextCloseHandoff` only recognized `closeAttemptedFromNext` or a completed done/closed diagnostic; it did not recognize the explicit descendant handoff flag. Therefore the semantic handoff was invisible to fused/outer wrappers. The outer validator could not enter its handoff-specific branch to preserve the operation-only terminal error and independent pending cleanup diagnostic. This is a distinct missing propagation link, not a repeat of the already-fixed publication condition.
+- Remote production fix: `be83c807145c66769b9c8da1e3c0017900018995` — `fix(runtime): expose nested Group close handoff`. In `runtime/table_iterator.go`, `hasLocalGroupNextCloseHandoff` now returns true when `descendantNextCloseHandoffPublished` is true, allowing fused and validating wrappers to observe the already-published child handoff and preserve the operation/cleanup error split. The existing `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` is the primary regression gate. No test source changed.
+- This change is remote-only via GitHub Contents API and has not been executed by the assistant. The current debug log predates this commit. Do not mark Group fixed until focused test and lifecycle combinations pass.
+- Independent remaining failures in the latest full run include budget reservation/accounting and conversion boundaries, NestedJoin lineage, EmbeddedDocument type behavior, MatchingRows pre-allocation ordering, lazy projection reservations, Combine/Distinct budget transfer and callback semantics, FillUp completed Close replay, nested Group reservation refunds, Join-Distinct-Group leaf cleanup/refunds, and fused cancellation/hash/fallback budget handoffs. Do not treat the one-line handoff accessor fix as addressing these clusters.
+
+### Next focused verification
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF)$' -count=1 -v -timeout=120s
+```
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce|TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure|TestThreeNestedLocalGroupsReleaseIndependentOwnersAroundRefundFailure)$' -count=1 -v -timeout=180s
+```
+
+Re-run the five Expand EOF regressions after these lifecycle gates. If they pass, triage the budget/type/conversion clusters separately before the next full-suite run.
