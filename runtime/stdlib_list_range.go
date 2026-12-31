@@ -96,7 +96,7 @@ func listRangeValue(list, offsetValue, countValue Value, hasCount bool, context 
 			return Value{}, false, finishListStreamIterator(&iterator, nil, "List.Range")
 		}
 		for skip > 0 {
-			_, ok, nextErr := iterator.NextWithContext(callContext)
+			_, ok, nextErr := iterator.NextWithContextCommitCallbackResultWithoutCacheCharge(callContext)
 			if nextErr != nil {
 				if isTransientEvaluationError(nextErr) {
 					return Value{}, false, nextErr
@@ -111,7 +111,7 @@ func listRangeValue(list, offsetValue, countValue Value, hasCount bool, context 
 			skip--
 		}
 		if !hasPending {
-			item, ok, nextErr := iterator.NextWithContext(callContext)
+			item, ok, nextErr := iterator.NextWithContextCommitCallbackResultWithoutCacheCharge(callContext)
 			if nextErr != nil {
 				if isTransientEvaluationError(nextErr) {
 					return Value{}, false, nextErr

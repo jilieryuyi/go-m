@@ -478,7 +478,7 @@ func (v Value) ListLengthWithContext(context *EvaluationContext) (int64, error) 
 		defer iterator.Close()
 		var length int64
 		for {
-			_, ok, nextErr := iterator.NextWithContextCommitCallbackResult(context)
+			_, ok, nextErr := iterator.NextWithContextCommitCallbackResultWithoutCacheCharge(context)
 			if nextErr != nil {
 				return 0, nextErr
 			}

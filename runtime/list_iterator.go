@@ -75,6 +75,14 @@ func (it *ListIterator) NextWithContextCommitCallbackResultWithoutCacheCharge(co
 	return it.nextWithContext(context, true, true, false)
 }
 
+// NextWithContextCommitCallbackResultWithoutRowOrCacheCharge is for a
+// pipeline stage that retains completed source callback results across
+// cancellation while charging rows and persistent output storage at its own
+// boundary. The source cursor is only an internal traversal in this mode.
+func (it *ListIterator) NextWithContextCommitCallbackResultWithoutRowOrCacheCharge(context *EvaluationContext) (Value, bool, error) {
+	return it.nextWithContext(context, true, false, false)
+}
+
 func (it *ListIterator) nextWithContext(context *EvaluationContext, commitCallbackResult bool, chargeRow bool, chargeGeneratorCache bool) (Value, bool, error) {
 	if it == nil {
 		return Value{}, false, nil

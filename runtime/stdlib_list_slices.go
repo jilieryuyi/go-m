@@ -556,7 +556,7 @@ func listSkipCountView(source Value, count int64, context *EvaluationContext, fu
 	generator := &listGeneratorData{}
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
 		for skipped < count {
-			_, ok, nextErr := iterator.NextWithContextCommitCallbackResult(callContext)
+			_, ok, nextErr := iterator.NextWithContextCommitCallbackResultWithoutCacheCharge(callContext)
 			if nextErr != nil {
 				wrapped := fmt.Errorf("%s skip item %d: %w", functionName, skipped, nextErr)
 				if isTransientTableIteratorError(nextErr) {
@@ -572,7 +572,7 @@ func listSkipCountView(source Value, count int64, context *EvaluationContext, fu
 			}
 			skipped++
 		}
-		value, ok, nextErr := iterator.NextWithContextCommitCallbackResult(callContext)
+		value, ok, nextErr := iterator.NextWithContextCommitCallbackResultWithoutCacheCharge(callContext)
 		if nextErr != nil {
 			wrapped := fmt.Errorf("%s item %d: %w", functionName, skipped, nextErr)
 			if isTransientTableIteratorError(nextErr) {
