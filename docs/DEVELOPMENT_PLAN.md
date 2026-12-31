@@ -22828,3 +22828,18 @@ go vet ./...
 - Corrected the actual action gate in commit `661aa0ee313bbaf88b681a03ec31ed4160d32b02` to use the computed `descendantCloseAttempted` state. Keep the regression's 1/1 source call assertion and explicit Close retry assertions intact.
 - This correction is unverified until a fresh tester run on this exact HEAD. Run gofmt, vet, the focused LocalGroup regression, related LocalGroup cleanup tests, fused Distinct budget/retry gate, then Runtime suite.
 - Keep all other latest log failure clusters open; do not infer they share the LocalGroup Close root cause.
+
+
+## Next validation — LocalGroup pending Close diagnostic handoff
+
+- Latest tester log `debug.log` is Blob `6a485cbdd12758777206ad41f08963559cddbc48` (234,394 bytes), uploaded at `db84957b88e3f0edeb973274c3950bb454cb5471`. Tester ran `go vet ./...` and gofmt successfully, but the focused `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` still fails with source Next=1/Close=2. Full `./...` and Runtime runs both fail; 39 unique top-level tests fail across the merged log.
+- The second source-Close stack still enters `localGroupStreamingIterator.Close -> invokeTableIteratorClose(nested validating child)`. The nested validator's Close entry has `pendingChildErr` populated with the cleanup failure, while the prior LocalGroup gate relied on `tableIteratorPendingCloseAttemptDiagnostic` plus the cleanup-state probe. These are distinct channels: a pending Close diagnostic can exist without the attempt-only marker.
+- Production follow-up committed remotely as `2487be47dbbc6d6116d840ff13b52cd71e6061b3` (`fix(runtime): preserve pending LocalGroup child Close handoff`). During a Next-owned Close boundary, LocalGroup now also treats a non-nil `tableIteratorPendingCloseDiagnostic` as retry provenance, preventing a second child Close in the same unwind. This is a hypothesis-driven narrow correction and is **not verified** until a fresh tester log exercises the exact commit.
+- Next: run gofmt, vet, and the single focused regression first. If it passes, run the LocalGroup Close/refund lifecycle group, then fused Distinct retry/budget tests, then Runtime-wide tests. Keep all other failure clusters separate.
+
+```bash
+git pull origin main
+gofmt -w runtime/table_group_lazy.go
+go vet ./...
+go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s
+```
