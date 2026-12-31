@@ -1807,10 +1807,20 @@ func tableIteratorPendingCloseDiagnostic(iterator TableRowIterator) error {
 			closeErr = removeTableIteratorCloseCause(closeErr, it.terminalErr)
 			pendingErr = removeTableIteratorCloseCause(pendingErr, it.terminalErr)
 		}
-		return appendTableIteratorCloseError(
-			appendTableIteratorCloseError(closeErr, pendingErr),
-			tableIteratorPendingCloseDiagnostic(it.inner),
+		diagnostic := appendTableIteratorCloseError(closeErr, pendingErr)
+		diagnostic = appendTableIteratorCloseError(
+			diagnostic, tableIteratorPendingCloseDiagnostic(it.inner),
 		)
+		// The descendant walk above is part of this validator's public
+		// pending-cleanup snapshot too. Filtering only this wrapper's local
+		// channels is insufficient when a nested LocalGroup/Deferred/Fused
+		// owner still exposes the already-published operation cause. Apply
+		// the operation exclusion after composing the complete descendant
+		// diagnostic so no deeper channel can reintroduce it.
+		if it.terminalErrReportedToClose && !it.completedCloseOnlyReportedToClose {
+			diagnostic = removeTableIteratorCloseCause(diagnostic, it.terminalErr)
+		}
+		return diagnostic
 	case *filterThenProjectDistinctTableIterator:
 		return appendTableIteratorCloseError(it.pendingChildErr, tableIteratorPendingCloseDiagnostic(it.inner))
 	case *filterProjectDistinctTableIterator:
