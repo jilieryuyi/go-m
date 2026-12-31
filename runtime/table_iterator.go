@@ -3512,10 +3512,12 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 				return Value{}, false, it.pendingRowReleaseErr
 			}
 		} else {
-			// Keep the latest public row charge until the next advance or Close.
-			// Same-context streaming can then reuse its budget, while a later
-			// consumer context detaches the prior caller's charge at handoff.
-			it.returnedRowReservation = it.pendingRowReservation
+			// Publication transfers the retained allocation to the caller. The
+			// iterator must not release that charge on its next advance: callers
+			// may still hold earlier rows, including rows produced in the same
+			// EvaluationContext. Detach the token while leaving the aggregate
+			// budget charge with the published value's lifetime.
+			it.pendingRowReservation.Detach()
 		}
 		it.pendingRowReservation = nil
 	}
