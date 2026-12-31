@@ -22811,3 +22811,12 @@ go vet ./...
 - Validate the LocalGroup fix that treats a retained descendant Next-owned Close-attempt diagnostic as pending retry provenance even when the child cleanup-state probe is false. Keep the 1/1 source-call assertion and explicit retry assertions unchanged.
 - Focused gate: `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s`. If green, run the LocalGroup refund/Close regressions and fused Distinct retry/budget gate, then `go test ./runtime -count=1 -timeout=300s`.
 - Do not mark the duplicate-Close issue resolved until exact-HEAD tester logs prove the first Next performs one Close and later explicit Close calls retry and recover without another source Next.
+
+
+## Next task — LocalGroup in-flight descendant Close handoff
+
+- Fix the exact source-Close-entry state established by the latest tester log: a directly owned validating child can already be `closed` with cleanup pending while its Next-owned attempt marker is not yet observable. LocalGroup must recognize that in-flight Close boundary and avoid calling the same child Close a second time during the same terminal Next unwind.
+- Implemented remotely in `7e82ee24da6891f8faa8f22bb9e1f27be94061ee` (`fix(runtime): preserve in-flight descendant Close handoff`). This is not verified by assistant-side Go execution. Keep the original source Next=1/Close=1 and subsequent explicit Close retry assertions unchanged.
+- Focused gate: `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s`. Then run related LocalGroup Close/refund regressions and fused Distinct retry/budget tests. Only after those pass, rerun the Runtime suite.
+- The latest user log also has 30 independent Runtime failures across List/Record/Table budgets, NestedJoin, Embedded Document/type matching, MatchingRows, lazy projection, Combine/Distinct, FillUp/Join/Group cleanup, and context handoffs. Keep these classified separately; do not claim a common root cause or treat the LocalGroup patch as resolving them.
+- No assistant-side tests, benchmarks, race, coverage, or fuzzing were executed. Require a fresh tester log for exact current main before marking this task verified.
