@@ -23141,3 +23141,41 @@ go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceCl
 ```
 
 Re-run the five Expand EOF regressions after these lifecycle gates. If they pass, triage the budget/type/conversion clusters separately before the next full-suite run.
+
+
+## 2027-01-01 — latest root debug.log: Group handoff still blocks explicit cleanup retry
+
+### Tester evidence
+
+- Latest uploaded root `debug.log`: blob `eec109015f4ec5a1f994293b1bb03b9168c90008` (108,174 bytes), uploaded by commit `cdf827ca6d1db368730842ff897b41bce7c6e49c`. Recursive Git Tree: 5,313 entries, `truncated=false`.
+- The log's `git pull` advanced the tester from `fe9078b0a86dc14afef1b24eaba9ca033635a32a` to `48e468d5be0d73b6ef6a920529a024eebc94b708`. The current `main` tip `cdf827ca6d1db368730842ff897b41bce7c6e49c` only adds this debug-log upload on top of that tested source; the production code under test therefore matches current main.
+- User-run `go vet ./...` passed (exit 0). User-run `go test ./... -timeout=300s` failed in Runtime after 204.288s (exit 1), with 40 top-level failing Runtime tests. No targeted Group/FillUp or Expand test command appears in this log.
+- Group failures: transient source Close retry, repeated Close retry, EOF cleanup retry, source-Next-failure cleanup handoff, three-level LocalGroup reservation/refund retries, and Join-Distinct-Group cleanup/refund ownership. FillUp still replays its already-published source Close diagnostic on explicit Close.
+- Other failures: ListSet structural budget/statistics; Record/Table conversion reservation ordering; NestedJoin lineage; CSV scratch budget; typed lazy-table validation; EmbeddedDocument type integration; nested-record scratch budgeting; MatchingRows pre-allocation; lazy projection reservation; Combine/Distinct budget transfer and semantics; fused cancellation/hash/fallback budget behavior.
+- The five Expand EOF regression tests were not run in this log. Earlier passes are not current-run evidence.
+
+### Current Group diagnosis (not yet fixed)
+
+- The previous change made `hasLocalGroupNextCloseHandoff` recognize `descendantNextCloseHandoffPublished`, but the accessor and consumer are asymmetric: `consumeLocalGroupNextCloseHandoff` consumes only `closeAttemptedFromNext`. A descendant-published handoff can therefore remain visible to the outer fused/validating wrappers after the first public Close has published its diagnostic.
+- The log's P10-2323/P10-2324 traces show source Close remains at 1 across explicit retries, while the LocalGroup retains a closed child validator and the cleanup-pending diagnostic. This is consistent with an unconsumed descendant handoff blocking the outer wrapper's next retry boundary. Treat this as a focused hypothesis to validate against P10-2323 through P10-2327; do not blindly clear the flag because LocalGroup uses it to avoid republishing the same handoff during the same caller boundary.
+- No production code change is made in this checkpoint: the precise state transition for consuming a descendant-published handoff must preserve the one-public-Close-per-retry contract and three-level owner/refund independence. Avoid another speculative one-line lifecycle change.
+
+### Required next verification
+
+Run the Group/FillUp focused tests first, then the three-level reservation tests, then the five Expand EOF tests. Record each command's exit status separately. Only after the lifecycle gates pass should the broader budget/type/conversion clusters be selected for independent fixes.
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=180s
+```
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure|TestThreeNestedLocalGroupsReleaseIndependentOwnersAroundRefundFailure|TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently|TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic|TestJoinDistinctGroupCloseRetriesAllReservationRefunds|TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures)$' -count=1 -v -timeout=180s
+```
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+### Verification boundary
+
+- This checkpoint updates evidence and next gates only. No production/test code changed; no assistant-local Go formatting, build, vet, test, race, coverage, fuzz, or benchmark command was run. The remote GitHub Contents API was used; no local clone/worktree was available. User worktree cleanliness remains unknown because the log does not include a final `git status`.
