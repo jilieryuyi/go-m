@@ -3068,9 +3068,9 @@ func (it *validatingTableIterator) nextOwned(context *EvaluationContext) (Value,
 }
 
 func (it *validatingTableIterator) next(context *EvaluationContext, owned, deferEOF, chargeRow bool) (Value, bool, error) {
-	// A public row is borrowed until the next successful advance or Close.
-	// If the next advance uses the same context, release its previous row
-	// charge; a context switch detaches that charge to the original caller.
+	// A public row is borrowed until the next non-canceled advance attempt
+	// or Close. A same-context advance releases its previous row charge; a
+	// context switch detaches that charge to the original caller.
 	if it.publishedRowReservation != nil {
 		return Value{}, false, fmt.Errorf("previous owned table row reservation was not released")
 	}
