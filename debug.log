@@ -6,24 +6,18 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   4cc9e6b62..5db39be08  main       -> origin/main
-Updating 4cc9e6b62..5db39be08
+   bef3974af..7e5f17512  main       -> origin/main
+Updating bef3974af..7e5f17512
 Fast-forward
- docs/DEVELOPMENT_STATUS.md                         | 13 +++++++++
- ...r_project_distinct_explicit_close_error_test.go | 31 ++++++++++++++++++++++
- 2 files changed, 44 insertions(+)
+ docs/DEVELOPMENT_STATUS.md                                    | 11 +++++++++++
+ ...group_filter_project_distinct_explicit_close_error_test.go |  4 ++--
+ 2 files changed, 13 insertions(+), 2 deletions(-)
 
 ===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go vet =====
-no Go files in D:\github\go-m
-
-===== exit 1 =====
-
 ===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
-# github.com/jilieryuyi/go-m/runtime
-# [github.com/jilieryuyi/go-m/runtime]
-vet.exe: runtime\table_group_filter_project_distinct_explicit_close_error_test.go:712:80: outer.closeCallFromNext undefined (type *validatingTableIterator has no field or method closeCallFromNext)
+runtime\table_group_filter_project_distinct_explicit_close_error_test.go:710:323: (*testing.common).Logf format %t reads arg #20, but call has 19 args
+runtime\table_group_filter_project_distinct_explicit_close_error_test.go:717:141: (*testing.common).Logf format %v reads arg #8, but call has 7 args
 
 ===== exit 1 =====
 
@@ -32,10 +26,16 @@ vet.exe: runtime\table_group_filter_project_distinct_explicit_close_error_test.g
 ===== exit 0 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s =====
-# github.com/jilieryuyi/go-m/runtime [github.com/jilieryuyi/go-m/runtime.test]
-runtime\table_group_filter_project_distinct_explicit_close_error_test.go:712:80: outer.closeCallFromNext undefined (type *validatingTableIterator has no field or method closeCallFromNext)
-runtime\table_group_filter_project_distinct_explicit_close_error_test.go:719:12: nested.closeCallFromNext undefined (type *validatingTableIterator has no field or method closeCallFromNext)
+# github.com/jilieryuyi/go-m/runtime
+# [github.com/jilieryuyi/go-m/runtime]
+runtime\table_group_filter_project_distinct_explicit_close_error_test.go:710:323: (*testing.common).Logf format %t reads arg #20, but call has 19 args
+runtime\table_group_filter_project_distinct_explicit_close_error_test.go:717:141: (*testing.common).Logf format %v reads arg #8, but call has 7 args
 FAIL	github.com/jilieryuyi/go-m/runtime [build failed]
 FAIL
+
+===== exit 1 =====
+
+===== C:\Program Files\Git\bin\bash.exe -c go vet =====
+no Go files in D:\github\go-m
 
 ===== exit 1 =====
