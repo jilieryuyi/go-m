@@ -22942,3 +22942,32 @@ go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceCl
 go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
 ```
 
+
+
+## 2027-01-01 — Reconcile new tester log on main 6618d00
+
+- New root upload: `debug.log`, Blob SHA `6489c12f7dd6309419c1bb593a1f7141d5586f8d`, 156,319 bytes (content length 156,319 chars), uploaded by commit `fd382bf536eab2e42f0a8fe2f85d9fd42963bcd6` (`debug test`). Recursive Tree at current main: 5,313 entries, `truncated=false`; only root `debug*.log` is `debug.log`.
+- Tester `git pull` fast-forwarded from `64d28e51d` to `6618d0012`. The Go commands therefore exercised `6618d001244c5ed8d89d7655585aa20fcc31f54f`; the subsequent `fd382bf` commit only uploads the log. No source changes occurred between the tested HEAD and the log upload.
+- User-run `go vet ./...`: PASS (exit 0). User-run `go test ./... -timeout=300s`: FAIL (exit 1); Runtime elapsed 205.128s. There are 40 top-level failing Runtime test names plus 10 failing subtests in the full-suite section. The failure set is materially unchanged from the previous run; it still spans List/Record/Table budget accounting, NestedJoin RightOuter, NativeArgument validation, EmbeddedDocument integration, type matching scratch budget, MatchingRows, lazy column allocation, Combine/Distinct reservation transfer and semantics, FillUp/Group/Join cleanup, repeated cancellation, and fused Distinct budget retry.
+- Focused Group/FillUp lifecycle batch: FAIL (exit 1, 0.162s); all six tests fail: `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce`, `TestGroupFilterProjectDistinctRetriesTransientSourceClose`, `TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures`, `TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF`, `TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF`, and `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`.
+- Focused Expand EOF batch: PASS (exit 0, 0.129s). All five required tests pass, including both wrapper orders (`expand-list-over-expand-table` and `expand-table-over-expand-list`). This is fresh user-run evidence against tested HEAD `6618d00`, not an assistant-side run.
+- P10-2327 remains a real duplicate-Close failure. Source `Next=1 / Close=2`; call #1 stack is nested `validatingTableIterator.finish -> validatingTableIterator.Close`. Call #2 stack is nested `validatingTableIterator.Close -> localGroupStreamingIterator.Close -> validatingTableIterator.Close -> finish`. The source-close callback snapshot shows the same semantic Group retains the nested validator, but on the second callback the Group is already closed and its `descendantNextCloseHandoffPublished=false`; the validator is again inside Close with the concrete pending error. The second attempt is still occurring during the same top-level Next unwind, not a legitimate later caller retry.
+- Current LocalGroup state machine distinguishes `wasCloseCallFromNext` from `wasNextClose`. A likely missing distinction is that `wasNextClose=true` can mean the Group's own Next-triggered Close already ran, while an ancestor validator is still unwinding that same public Next and calls Close through another wrapper. Treating that as a fresh caller retry clears descendant provenance and re-enters the retained validator. This is a source-backed hypothesis from the call stack/state snapshots, not yet a verified root-cause fix. Next code task: propagate explicit "Close is still part of a Next unwind" provenance across validator/deferred/fused wrappers, distinct from "this is a new caller-issued Close"; then verify P10-2327 and the six lifecycle tests together. Do not simply change the `wasNextClose` condition globally: genuine explicit retries must still reach the source on the next caller boundary.
+- Specific retry observations: P10-2323 and P10-2324 keep source Close at 1 across explicit retry (expected 2); P10-2325 reports retry Close failure; P10-2326 keeps source Close at 1 on the second EOF attempt (expected 2). FillUp's later explicit Close replays `FillUp source close failed` although the test expects cleanup already completed.
+- The five Expand tests are now verified by the user tester on this code state. Keep them as regression gates while working on Group lifecycle. No evidence in this log for race, coverage, fuzz, benchmarks, full build, or final `git status`; local worktree cleanliness is unknown.
+- Assistant actions this round: re-read current `main`, full recursive tree, recent commits, new root log, development plan/status/progress, and the relevant Group/Fused/Deferred/Validator source and P10-2327 trace. No production/test source change was made because the failing call chain still needs an explicit Next-unwind provenance fix and assistant environment cannot run Go tests. No assistant-local gofmt/build/vet/test/race/coverage/fuzz/benchmark was executed. User-run vet and test outcomes above are not assistant-run evidence.
+
+### Next focused gates (planned, not executed by assistant)
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
+```
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF)$' -count=1 -v -timeout=120s
+```
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
