@@ -7279,3 +7279,29 @@ go test ./runtime -run '^(TestThreeNestedLocalGroupsRetryAllReservationsAfterClo
 ```
 
 Only after the focused lifecycle gates pass, rerun `go vet ./...`, `go test ./runtime -count=1 -timeout=300s`, then `go test ./... -timeout=300s`.
+
+
+## 2027-01-01 — fused Distinct cleanup snapshot must exclude published operation cause
+
+- Refreshed `main`, recent commits, recursive Tree, root contents, and the tester log. The complete Tree contains 5,313 entries with `truncated=false`; root `debug.log` is the only root `debug*.log`. The latest log Blob SHA is `caa5b4404d2666137e7ee6713be82dd02b7fcf6c` (97,065 GitHub bytes; 96,953 retrieved text bytes). Its `git pull` advanced the tester checkout from `5593551bc` to `ef5f87d4b`; the log was uploaded afterward by the `debug test` commit `ed1e207819daad08a705e3e737fa45dece142587`.
+- User `go vet ./...`: PASS. User `go test ./... -timeout=300s`: FAIL in Runtime after 192.733s, 39 distinct top-level failing tests. No focused regression command is present. The latest test run therefore verifies the code at `ef5f87d4b`, not the later changes in this entry.
+- P10-2327 now shows the outer Validator has correctly retained the stable source-read failure in `terminalErr`, but the fused Distinct owner still copied the entire mixed Next result into `pendingChildErr`. The trace at the first explicit Close proves that this retry-only channel contains both the already-published source-read cause and the cleanup-only handoff. This is the remaining duplicate-cause defect; the earlier Validator-side filtering alone cannot fix it because the fused owner is the authoritative owner of that pending snapshot.
+- Production correction committed remotely in `runtime/table_pipeline_fusion.go`: both Filter/Project/Distinct fusion orders now remove the stable child operation cause from the pending cleanup snapshot, preserve independent joined cleanup causes, and retain a synthetic deferred-cleanup marker if filtering leaves no concrete cleanup diagnostic. The operation cause remains available to the Next result/outer Validator; only the retry channel is filtered. Commits: `0c65db7a5d6b6498736bb1291b38290f9d649470` (first fusion path), `318b51b00ffc4f3ea40fd4ed6d057598272a568b` (second path), and `301385fafe4fe186d4ea8e4d44dafef775f70506` (apply cleanup-only-aware filtering in both paths). Final source Blob SHA: `de7c219c931f7454f60f0a796c302461ed11bf07`.
+- Other failures remain independent/open: FillUp completed-Close replay; Group EOF retry and reservation refunds; three-level LocalGroup/Join/Distinct reservation ownership; cleanup-state probe panic retry; Join context handoff accounting; budget admission/charging; embedded document type integration; NestedJoin lineage; and fused callback/hash/fallback budget retry. Do not infer that the focused P10-2327 correction fixes these categories.
+- Verification boundary: source edits and readback use GitHub API only. No assistant-local clone/worktree, gofmt, compile, Go tests, race, coverage, fuzz, or benchmark was run. The `go vet` and full-suite results above are from the user's tester log and predate the new source commits. User local `git status` is unknown.
+
+### Next focused verification on latest main
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure)$' -count=1 -v -timeout=120s
+```
+
+```bash
+go test ./runtime -run '^(TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce|TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure|TestThreeNestedLocalGroupsReleaseIndependentOwnersAroundRefundFailure|TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently|TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic|TestJoinDistinctGroupCloseRetriesAllReservationRefunds|TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=180s
+```
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+Only after the focused lifecycle gates pass, rerun `go vet ./...`, `go test ./runtime -count=1 -timeout=300s`, and `go test ./... -timeout=300s`. Preserve each exit status and complete output in the next root `debug*.log`.
