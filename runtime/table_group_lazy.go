@@ -1870,7 +1870,12 @@ func (it *localGroupStreamingIterator) Close() error {
 		// cannot observe the pending cause. Do not apply this deferral to the
 		// caller's explicit retry after LocalGroup's own Next-triggered Close:
 		// that boundary must clear stale descendant markers and invoke Close.
-		if child.inner != nil && !wasCloseCallFromNext && !wasNextClose {
+		if child.inner != nil && !wasNextClose {
+			// The child may have closed itself while Group.Next was pulling a
+			// candidate. Group's own terminal-error Close is still part of that
+			// same Next unwind (wasCloseCallFromNext), not a fresh retry. Retain
+			// the already-closed validator and publish its cleanup handoff so
+			// the caller's first explicit Close can perform the retry.
 			descendantCleanupPending = true
 			preserveDescendantNextClose = true
 		}

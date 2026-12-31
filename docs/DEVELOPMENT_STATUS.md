@@ -7011,3 +7011,22 @@ go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceCl
 ```bash
 go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
 ```
+
+
+## 2027-01-01 follow-up — preserve closed-child ownership during Group's own Next unwind
+
+- New tester log `debug.log` blob `8bff0fa07c8812d26e739df6210734c1ce927513` (166,567 bytes) was uploaded after commit `49d6973e3a1c8e24b37d45b65961260121c2b300`. User-run `go vet ./...` passed; user-run full `go test ./... -timeout=300s` still failed. All six Group/FillUp lifecycle tests still failed; all five Expand EOF tests passed.
+- P10-2327 stack establishes the ordering more precisely than the prior hypothesis: the nested validator is closed directly from `localGroupStreamingIterator.pullCandidate -> validatingTableIterator.nextOwned -> validatingTableIterator.finish`. Only after that returns does `localGroupStreamingIterator.Next`'s terminal-error defer call Group.Close. Thus the semantic LocalGroup pointer in the nested validator's own finish is necessarily absent; the prior attempt to set Group provenance from that nested validator was misplaced and has been removed.
+- Correct owner is `localGroupStreamingIterator.Close` itself. At this point `wasCloseCallFromNext=true`, the child validator is already closed, and `child.inner != nil` proves cleanup ownership is still retained. The old guard incorrectly excluded precisely this case with `!wasCloseCallFromNext`, so Group did not publish the descendant handoff. Change the guard to `child.inner != nil && !wasNextClose`: this includes Group's own first Next-unwind Close, but continues to exclude a later explicit retry after Group has already attempted Close (`wasNextClose=true`).
+- Reverted the ineffective semantic-owner marker injection in `runtime/table_iterator.go`; applied the ownership-boundary correction in `runtime/table_group_lazy.go`. Existing P10-2327 and P10-2323..2326 tests cover first Next and subsequent explicit retries.
+- This follow-up is committed but not executed locally by assistant. No gofmt/build/vet/test/race/coverage/fuzz/benchmark was run by assistant. Await user focused test results before treating as verified.
+
+### Required focused verification
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF)$' -count=1 -v -timeout=120s
+```
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
+```

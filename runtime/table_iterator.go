@@ -2953,24 +2953,7 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 	// prevents the explicit-retry path from clearing descendant handoff markers
 	// while the current Next call is still unwinding.
 	it.closeAttemptedFromNext = true
-	// The semantic LocalGroup can sit below a fused/deferred adapter and a
-	// validating child. That child may already have closed its source while
-	// unwinding Next; when this validator then closes the outer adapter, the
-	// Group must know that the resulting Close is still part of the same Next
-	// stack. Otherwise Group.Close re-enters the already-closed validator and
-	// invokes the leaf Close twice before the caller can retry.
-	groupCloseCallFromNext := false
-	if semanticLocalGroupAtFinish != nil && !semanticLocalGroupAtFinish.closeCallFromNext {
-		semanticLocalGroupAtFinish.closeCallFromNext = true
-		groupCloseCallFromNext = true
-	}
 	closeErr := it.Close()
-	// Group.Close consumes this marker when it participates in the unwind.
-	// If an adapter defers that Close, restore the marker instead of leaking
-	// Next provenance into a later, caller-issued Close.
-	if groupCloseCallFromNext && semanticLocalGroupAtFinish.closeCallFromNext {
-		semanticLocalGroupAtFinish.closeCallFromNext = false
-	}
 	// Close consumes the marker at its entry, but this call is still part of
 	// Next's terminalization. Publish the attempt provenance after Close returns
 	// so an owning adapter does not issue a duplicate Close in the same demand.
