@@ -1,3 +1,24 @@
+## Current checkpoint — 2026-12-31 (fused distinct loop/method closure repair)
+
+- Latest user tester upload: commit `a15890396ef6a6fd09b3e01d5d0ce72bc52f9bbd` (`debug test`), parent `9b7a9379a9356fb55f80824e3be561f86c3965db`; it changes only root `debug.log`. Log blob `ad67186fb1b6b4c2c7c39f8be151aca9c8920692`, 2,067 bytes. Recursive Git Tree at the pre-repair main: 5,313 entries, `truncated=false`; root contains exactly one `debug*.log`, `debug.log`.
+- User tester pulled fast-forward from `25b4811f2` to `9b7a9379a`, including the first closure-only repair commit `71ade09b5f54858aba0f381ce4d0f98470507d83`. User-run `go vet ./...`, `go test ./...`, `gofmt -w runtime/table_pipeline_fusion.go`, and `go test ./runtime -count=1 -timeout=300s` all failed before runtime tests could execute. The parser error moved to line 1061, proving the first inserted brace closed the outer `for` loop but did not close the enclosing `Next` method. The focused tests were not run in this log.
+- Root cause refinement: `filterThenProjectDistinctTableIterator.Next` contains an outer iteration loop plus an inner predicate loop. The earlier repair closed only the outer loop. Added both the outer-loop closing brace and the method closing brace before the next method declaration.
+- Remote repair commit: `5f88b3ce7e15a2a98b3790f31fbcdda98aef2116` — `fix(runtime): close fused distinct iteration loop`. GitHub source readback must be used to confirm the exact final boundary. This is a remote API edit only; assistant has not run gofmt, compiler, vet, or tests. Do not claim compile success until the next user log confirms it.
+- Earlier Expand EOF focused PASS results are not current-HEAD verification; the latest log could not compile runtime. Distinct budget semantics remain unverified.
+- Next: pull latest main, run `gofmt -w runtime/table_pipeline_fusion.go`, `go vet ./...`, the Distinct focused gate, the five-test Expand EOF gate, then `go test ./runtime -count=1 -timeout=300s` and finally `go test ./... -timeout=300s` only if prior gates pass. Save full output to root `debug.log` and push it.
+
+### Focused verification commands
+
+```bash
+go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestDistinctFallbackGrowthFailureCloseRefundsLatestContext|TestDistinctTerminalComparerPanicReleasesLatestBudgetOwner|TestDistinctTransientComparerRetryTransfersFallbackBudget|TestDistinctTransientComparerRetryPrecedesSourceCloseFailure|TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure|TestTransferRetainedReservationsTraversesJoinGroupDistinctChain)$' -count=1 -v -timeout=120s
+```
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+---
+
 ## Current checkpoint — 2026-12-31 (fused distinct compile-blocker repair)
 
 - Latest user tester upload: commit `25b4811f2db765e4caa6977497b27f23ee30cd68` (`debug test`), parent `2987fc4b0b4064a2714d4b5da72f99d712bd62f9`; it changes only root `debug.log`. Log blob `354d150581d945a8db8f7ecbe14b75ca44cc5ec8`, 4,042 bytes. Recursive Git Tree at current main: 5,313 entries, `truncated=false`; root contains exactly one `debug*.log`, `debug.log`.
