@@ -5600,3 +5600,23 @@ After isolating the optimizer timeout, return to the focused ownership gate befo
 ```powershell
 go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=120s
 ```
+
+
+## Latest test-log review — 2026-12-31 (debug.log upload 235860f72291362669af84d5b6de52e57e418451)
+
+- Remote HEAD / recursive tree before docs updates: `235860f72291362669af84d5b6de52e57e418451`; 5,311 tree entries, not truncated. Root log: `debug.log`, blob `4c491fe19a2ec17d3e46340316b5dc8f2f0ceafe`, 173,445 decoded characters / 980 lines. Only the debug log changed in the user's latest upload commit. User `git pull` brought documentation-only changes from `034d1ed41` to `0aad7565e`; production/test source remains at the same source revision as the preceding log review (`60920024d0c8a21c042acf60756c8e77b552757d`).
+- Results: `go vet ./...` PASS; `go build ./...` PASS; `go test ./... -timeout=300s` FAIL (79 unique Runtime names; 170.717s); `go test ./runtime -timeout=60s` TIMEOUT at 60.078s; `go test ./runtime -count=1 -timeout=300s` FAIL (79 unique names; 171.851s); isolated Join Optimizer dense subtest PASS (2.85s subtest, 4.577s package); focused 12-test Distinct/Validator/Join gate FAIL (12/12; 0.684s). Bare `go vet` / `go build` fail because there are no Go files in the module root. `git checkout .` updated zero paths but no final `git status` exists; worktree status is unknown.
+- Corrected interpretation: `-timeout=60s` is a package-wide deadline. The optimizer dense subtest was running when the overall Runtime package timed out, but that exact subtest passes in isolation in 2.85s. The full Runtime suite takes 171.851s. Do not claim the optimizer test itself hangs for 60s; use 300s for full Runtime validation. Stack allocation in `cloneJoinDistinctCapacity` / `setJoinOrderStatsValue` may merit profiling but is not yet a proven root cause.
+- Failure set remains identical to the prior log: 79 unique names, no added or recovered names. There are 243 failure records due to repeated full-suite, Runtime-timeout, Runtime-full, and focused runs.
+- Source-level ownership lead: current `table_iterator.go` traversal includes descendant Validator pending/published/returned row tokens but conditionally omits its schema `indexReservation` after the validator has published rows (`moveSchema := it.index == 0 || (allowRootSchemaTransfer && isPublicRoot)`). Join diagnostics show the parent still owns the child row (`leftRowOwned=true`) while a descendant index token (192/128 bytes) remains with the previous context. Investigate a conditional transfer tied specifically to a genuinely parent-owned retained row; preserve cumulative schema work for ordinary descendants, public-root rules, and LocalGroup. No broad descendant transfer and no expected-byte changes.
+- No production/test source was modified. Assistant performed GitHub inspection only, no local Go commands. No final `git status`; do not claim a clean local worktree.
+
+**Next focused command (planned, not executed):**
+
+```powershell
+cd D:\github\go-m
+git pull
+go test ./runtime -run '^(TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs|TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts)$' -count=1 -v -timeout=120s
+```
+
+After the focused gate passes, run `go test ./runtime -count=1 -timeout=300s` (planned, not executed).
