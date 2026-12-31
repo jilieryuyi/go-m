@@ -65,12 +65,14 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 	}
 
 	nested, err := NewLazyTable(
-		[]TableColumn{{Name: "items"}},
+		[]TableColumn{{Name: "items"}, {Name: "extra"}},
 		func() (TableRowIterator, error) {
-			return &sliceTableIterator{rows: []Value{mustRecord(t, RecordField{
-				Name:  "items",
-				Value: Value{kind: KindList, listGenerator: generator},
-			})}}, nil
+			// Deliberately return fields out of schema order so the validating
+			// iterator must allocate and retain an owned normalized row token.
+			return &sliceTableIterator{rows: []Value{mustRecord(t,
+				RecordField{Name: "extra", Value: NumberFromInt64(99)},
+				RecordField{Name: "items", Value: Value{kind: KindList, listGenerator: generator}},
+			)}}, nil
 		},
 	)
 	if err != nil {
@@ -80,8 +82,9 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 		[]TableColumn{{Name: "id"}, {Name: "child"}},
 		func() (TableRowIterator, error) {
 			return &sliceTableIterator{rows: []Value{mustRecord(t,
-				RecordField{Name: "id", Value: NumberFromInt64(1)},
+				// Reverse the schema order to force an owned normalized row.
 				RecordField{Name: "child", Value: TableValue(nested)},
+				RecordField{Name: "id", Value: NumberFromInt64(1)},
 			)}}, nil
 		},
 	)
@@ -323,12 +326,14 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 	}
 
 	nested, err := NewLazyTable(
-		[]TableColumn{{Name: "items"}},
+		[]TableColumn{{Name: "items"}, {Name: "extra"}},
 		func() (TableRowIterator, error) {
-			return &sliceTableIterator{rows: []Value{mustRecord(t, RecordField{
-				Name:  "items",
-				Value: Value{kind: KindList, listGenerator: generator},
-			})}}, nil
+			// Deliberately return fields out of schema order so the validating
+			// iterator must allocate and retain an owned normalized row token.
+			return &sliceTableIterator{rows: []Value{mustRecord(t,
+				RecordField{Name: "extra", Value: NumberFromInt64(99)},
+				RecordField{Name: "items", Value: Value{kind: KindList, listGenerator: generator}},
+			)}}, nil
 		},
 	)
 	if err != nil {
@@ -338,8 +343,9 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 		[]TableColumn{{Name: "id"}, {Name: "child"}},
 		func() (TableRowIterator, error) {
 			return &sliceTableIterator{rows: []Value{mustRecord(t,
-				RecordField{Name: "id", Value: NumberFromInt64(2)},
+				// Reverse the schema order to force an owned normalized row.
 				RecordField{Name: "child", Value: TableValue(nested)},
+				RecordField{Name: "id", Value: NumberFromInt64(2)},
 			)}}, nil
 		},
 	)
