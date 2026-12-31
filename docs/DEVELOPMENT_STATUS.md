@@ -7076,3 +7076,12 @@ go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceCl
 - Latest user log was collected against `cb52ddbde6477fffc47da68e152ed7e7d846015c`, before this fix: `go vet ./...` passed; `go test ./... -timeout=300s` failed in Runtime after 182.534s with 38 top-level failures. Group/FillUp remain failures in that pre-fix run. No focused Group or Expand gate was run in this latest log.
 - Assistant validation: not executed. GitHub Contents API readback confirmed the one-line production guard. Local clone failed due unavailable DNS/network to github.com; no local worktree, Go build, tests, vet, race, coverage, or benchmarks are available. User local worktree status is unknown; the log does not contain a final `git status`.
 - Next: run the two Group/FillUp focused commands and the five Expand EOF regression tests listed in `docs/DEVELOPMENT_PLAN.md`; only then decide whether to run Runtime/full suite. Other budget, type, conversion, Distinct, and fused pipeline failures remain open.
+
+
+## 2027-01-01 — Nested Group handoff propagation follow-up
+
+- Latest user log: `debug.log` blob `e353cbe7f925c6e6cf57268d7a7a478844b81859`, tested code commit `a4d1555e92f125e7550a3fd2c8ea4bf67e9131e7`. `go vet ./...` passed; full suite failed in Runtime after 192.285s with 38 failing top-level tests. Group P10-2327 and FillUp still failed; no Expand EOF test appears in this log.
+- P10-2327 now showed `descendantNextCloseHandoffPublished=true` on LocalGroup, but `hasLocalGroupNextCloseHandoff` returned false because it only checked `closeAttemptedFromNext` and completed done/closed history. The explicit nested handoff was therefore invisible to outer fused/validating wrappers, leaving root validator terminal error unset.
+- New remote fix: `be83c807145c66769b9c8da1e3c0017900018995` — `fix(runtime): expose nested Group close handoff`. The LocalGroup handoff accessor now includes `descendantNextCloseHandoffPublished`. Existing P10-2327 is the primary regression test.
+- Assistant verification: not executed. GitHub API readback confirms the source change; no local Go command was run. The tester log predates this commit. User local worktree status remains unknown; the log's initial `git checkout .` does not establish final cleanliness.
+- Next: run the focused Group/FillUp and nested Group reservation tests in `docs/DEVELOPMENT_PLAN.md`, then the five Expand EOF regressions. FillUp, nested refund ownership, budget/type/conversion, Distinct, and fused cancellation issues remain independently open.
