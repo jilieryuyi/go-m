@@ -5904,7 +5904,7 @@ func (it *projectFilterTableIterator) Close() error {
 // Predicates see the complete input row; only surviving rows are projected.
 
 type filterProjectTableIterator struct {
-	inner TableRowIterator
+	inner          TableRowIterator
 	optionalFields []bool
 	// semanticLocalGroup snapshots the source owner before finish closes and
 	// detaches the deferred child after a terminal source failure.
@@ -6271,24 +6271,24 @@ type transformTableIterator struct {
 	// failures can be retried with a fresh EvaluationContext without dropping
 	// input. When the source supports owned-row publication, this iterator
 	// retains and refunds that row reservation around the transform attempt.
-	pendingRow                 Value
-	hasPendingRow              bool
-	pendingResult              Value
-	hasPendingResult           bool
-	closeErr                   error
-	terminalErr                error
-	pendingChildErr            error
-	closedResultErr            error
-	closed                     bool
-	workingSet                 *tableWorkingSet
-	workingSetReleaseErr       error
+	pendingRow           Value
+	hasPendingRow        bool
+	pendingResult        Value
+	hasPendingResult     bool
+	closeErr             error
+	terminalErr          error
+	pendingChildErr      error
+	closedResultErr      error
+	closed               bool
+	workingSet           *tableWorkingSet
+	workingSetReleaseErr error
 	// skipRetainedOutputRowReservation marks transformations whose output is
 	// an intermediate row consumed by a downstream adapter rather than a
 	// separately retained public row.
 	skipRetainedOutputRowReservation bool
-	preserveSparseOptionalFields bool
-	pendingSourceRowOwned      bool
-	pendingSourceRowReleaseErr error
+	preserveSparseOptionalFields     bool
+	pendingSourceRowOwned            bool
+	pendingSourceRowReleaseErr       error
 }
 
 func (it *transformTableIterator) tableIteratorHasPendingOutput() bool {

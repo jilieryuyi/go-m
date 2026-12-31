@@ -89,7 +89,9 @@ func projectLazyRecord(row Value, sourceNames, outputNames []string, optionalFie
 // SelectColumnsLazy projects columns in the requested order without
 // materializing the source. Projection preserves the selected column metadata.
 func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
-	if t == nil { return nil, fmt.Errorf("nil table") }
+	if t == nil {
+		return nil, fmt.Errorf("nil table")
+	}
 	if len(names) == 0 && len(t.columns) > 0 {
 		return nil, fmt.Errorf("cannot select zero columns from a non-empty table")
 	}
@@ -105,8 +107,12 @@ func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
 	seen := make(map[string]struct{}, len(names))
 	for i, name := range names {
 		index, found := schemaIndexes[name]
-		if !found { return nil, fmt.Errorf("unknown column %q", name) }
-		if _, exists := seen[name]; exists { return nil, fmt.Errorf("duplicate selected column %q", name) }
+		if !found {
+			return nil, fmt.Errorf("unknown column %q", name)
+		}
+		if _, exists := seen[name]; exists {
+			return nil, fmt.Errorf("duplicate selected column %q", name)
+		}
 		seen[name] = struct{}{}
 		columns[i] = t.columns[index]
 	}
@@ -117,8 +123,12 @@ func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
 	sourceNames := make([]string, len(names))
 	for i, name := range names {
 		resolvedSource, physicalName, resolveErr := resolveLazyTableFieldLineage(t, name)
-		if resolveErr != nil { return nil, resolveErr }
-		if i == 0 { source = resolvedSource } else if source != resolvedSource {
+		if resolveErr != nil {
+			return nil, resolveErr
+		}
+		if i == 0 {
+			source = resolvedSource
+		} else if source != resolvedSource {
 			return nil, fmt.Errorf("projection fields resolve to different source tables")
 		}
 		sourceNames[i] = physicalName
@@ -130,28 +140,34 @@ func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		if source.filterSource != nil {
 			inner, err := source.filterSource.Iterate()
-			if err != nil { return nil, err }
+			if err != nil {
+				return nil, err
+			}
 			return &filterProjectTableIterator{
-				inner: inner,
-				predicates: append([]Value(nil), source.filterPredicates...),
-				indexes: make([]int, len(source.filterPredicates)),
-				names: append([]string(nil), sourceNames...),
-				outputNames: append([]string(nil), names...),
+				inner:          inner,
+				predicates:     append([]Value(nil), source.filterPredicates...),
+				indexes:        make([]int, len(source.filterPredicates)),
+				names:          append([]string(nil), sourceNames...),
+				outputNames:    append([]string(nil), names...),
 				optionalFields: tableOptionalFieldFlags(columns),
 			}, nil
 		}
 		inner, err := source.Iterate()
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 		return &transformTableIterator{
-			inner: inner,
-			label: "Table.SelectColumns",
+			inner:                        inner,
+			label:                        "Table.SelectColumns",
 			preserveSparseOptionalFields: tableIteratorPreservesSparseOptionalFields(inner),
 			transform: func(row Value, ctx *EvaluationContext) (Value, error) {
 				return projectLazyRecord(row, sourceNames, names, optionalFields)
 			},
 		}, nil
 	})
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	result.projectionSource = source
 	result.projectionNames = append([]string(nil), sourceNames...)
 	// Keep the projection as a first-class Project node. The context-aware
@@ -189,18 +205,32 @@ func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
 }
 
 // RemoveColumnsLazy drops columns while preserving source row order.
-func (t *Table) RemoveColumnsLazy(names []string)(*Table,error){
-	if t==nil{return nil,fmt.Errorf("nil table")}
-	remove:=make(map[string]struct{},len(names))
-	for _,name:=range names {
-		if name==""{return nil,fmt.Errorf("column name must not be empty")}
-		if _,exists:=remove[name];exists{return nil,fmt.Errorf("duplicate column %q",name)}
-		if tableColumnIndex(t.columns,name)<0{return nil,fmt.Errorf("unknown column %q",name)}
-		remove[name]=struct{}{}
+func (t *Table) RemoveColumnsLazy(names []string) (*Table, error) {
+	if t == nil {
+		return nil, fmt.Errorf("nil table")
 	}
-	remaining:=make([]string,0,len(t.columns)-len(remove))
-	for _,column:=range t.columns {if _,drop:=remove[column.Name];!drop{remaining=append(remaining,column.Name)}}
-	if len(remaining)==0&&len(t.columns)>0{return nil,fmt.Errorf("cannot remove every column from a non-empty table")}
+	remove := make(map[string]struct{}, len(names))
+	for _, name := range names {
+		if name == "" {
+			return nil, fmt.Errorf("column name must not be empty")
+		}
+		if _, exists := remove[name]; exists {
+			return nil, fmt.Errorf("duplicate column %q", name)
+		}
+		if tableColumnIndex(t.columns, name) < 0 {
+			return nil, fmt.Errorf("unknown column %q", name)
+		}
+		remove[name] = struct{}{}
+	}
+	remaining := make([]string, 0, len(t.columns)-len(remove))
+	for _, column := range t.columns {
+		if _, drop := remove[column.Name]; !drop {
+			remaining = append(remaining, column.Name)
+		}
+	}
+	if len(remaining) == 0 && len(t.columns) > 0 {
+		return nil, fmt.Errorf("cannot remove every column from a non-empty table")
+	}
 	return t.SelectColumnsLazy(remaining)
 }
 
@@ -276,8 +306,8 @@ func (t *Table) RenameColumnsLazy(renames [][2]string) (*Table, error) {
 			return nil, err
 		}
 		return &transformTableIterator{
-			inner: inner,
-			label: "Table.RenameColumns",
+			inner:                        inner,
+			label:                        "Table.RenameColumns",
 			preserveSparseOptionalFields: tableIteratorPreservesSparseOptionalFields(inner),
 			transform: func(row Value, ctx *EvaluationContext) (Value, error) {
 				if row.lazyFields != nil {
