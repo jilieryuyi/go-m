@@ -522,9 +522,14 @@ func TestNestedJoinRightOuterExpandAllUnmatchedRowsAndNullableSchema(t *testing.
 	}
 	trace, err := expanded.TraceColumnLineage("rightPayload")
 	if err != nil { t.Fatalf("trace expanded right payload: %v", err) }
-	if len(trace) != 1 || trace[0].SourceName != "matches" ||
-		len(trace[0].SourcePath) != 1 || trace[0].SourcePath[0] != "payload" {
-		t.Fatalf("right payload lineage = %#v", trace)
+	if len(trace) != 2 ||
+		trace[0].SourceName != "matches" ||
+		len(trace[0].SourcePath) != 1 || trace[0].SourcePath[0] != "payload" ||
+		trace[1].SourceOperation != "NestedJoin" ||
+		len(trace[1].Sources) != 2 ||
+		trace[1].Sources[1].InputIndex != 1 ||
+		trace[1].Sources[1].ColumnName != "payload" {
+		t.Fatalf("right payload lineage = %#v; want expansion path plus NestedJoin right-input ancestry", trace)
 	}
 	passThrough, err := expanded.TraceColumnLineage("id")
 	if err != nil || len(passThrough) != 1 || passThrough[0].SourceName != "id" {
@@ -648,10 +653,13 @@ func TestNestedJoinRightOuterEmptyInputBoundaries(t *testing.T) {
 				t.Fatalf("RightOuter rows = %d; want %d", joined.RowCount(), tc.wantRows)
 			}
 			columns := joined.Columns()
+			// These fixtures intentionally use the legacy TypeName-only schema
+			// representation. Outer-join nullability must update that name without
+			// inventing structural Type metadata that the input did not provide.
 			if len(columns) != 3 ||
-				columns[0].Name != "id" || columns[0].Type == nil || columns[0].Type.String() != "number?" || columns[0].Optional ||
-				columns[1].Name != "key" || columns[1].Type == nil || columns[1].Type.String() != "text?" || columns[1].Optional {
-				t.Fatalf("RightOuter empty-boundary schema = %#v; want required nullable number id and text key", columns)
+				columns[0].Name != "id" || columns[0].TypeName != "number?" || columns[0].Type != nil || columns[0].Optional ||
+				columns[1].Name != "key" || columns[1].TypeName != "text?" || columns[1].Type != nil || columns[1].Optional {
+				t.Fatalf("RightOuter empty-boundary schema = %#v; want required nullable legacy number id and text key", columns)
 			}
 			if len(joined.Plan().Children) != 2 {
 				t.Fatalf("RightOuter plan children = %d; want 2", len(joined.Plan().Children))
