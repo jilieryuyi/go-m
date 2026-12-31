@@ -3295,7 +3295,6 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 						return Value{}, false, it.finish(err)
 					}
 				}
-			}
 				// A Join can finish its probe-side FillUp Close inside Next,
 				// detach that completed child, and return the result as a
 				// cleanup-only EOF signal. Unlike a pending Join cleanup handoff,
