@@ -22230,3 +22230,12 @@ go test ./runtime -run '^(TestLocalGroupRetainsCompletedResultWhenOutputRowBudge
 - Static inspection confirms current `runtime/value.go` calls `NextWithContextCommitCallbackResult(context)` in dynamic `ListLengthWithContext`, and both iterator reads in `listSkipCountView` use `NextWithContextCommitCallbackResult(callContext)`. The existing tests assert cancellation is returned to the canceled caller while source callback results are retained for retry. Static inspection is not runtime verification.
 - No production code changed in this checkpoint. No assistant-side Go test/build/vet/gofmt/race/coverage/fuzz/benchmark ran. User-local worktree status remains unknown.
 - **Next action:** rerun the six-test List cancellation focused gate on a machine that can pull current main; publish a fresh root `debug.log`. Do not proceed to the broader List group or claim the fixes are verified until the focused gate has a real exit code.
+
+## 2026-12-31 — Commit-callback cancellation publication boundary
+
+- Static review found that `itemWithCacheBudgetMode` skipped its entire post-callback cancellation guard whenever `commitCallbackResult` was true. That mode is intended to retain a completed successful item, not EOF or a permanent producer error.
+- Updated the guard so only `produceErr == nil && ok` may be committed across cancellation. EOF and non-cancellation producer errors are replaced by the active context cancellation before publication, leaving the generator retryable.
+- Added `TestListGeneratorCommitCallbackResultOnlyRetainsSuccessfulItemsAfterCancellation`, covering successful item retention, EOF retry, and permanent-error retry through `NextWithContextCommitCallbackResult`.
+- Remote main commit: `16b8af7a87baddb75cedd9b73337ce9c2d7f1bc8` (`fix(runtime): avoid caching canceled list terminal outcomes`). This was committed through the GitHub API; no local clone or local git worktree was used.
+- Verification is **UNKNOWN**: the tester batch failed to connect, and the root `debug.log` remains the old 92,447-byte upload based on `379d6e595`, before the List fixes and this commit. Assistant-side `git ls-remote` also failed because the execution container could not resolve `github.com`; no Go test, build, vet, race, coverage, fuzz, or benchmark command ran.
+- Next gate: run the new regression test plus the six List cancellation retry tests on a machine with the current main checkout. Only after a real exit code should the wider Expand composition gate run.
