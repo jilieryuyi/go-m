@@ -134,6 +134,7 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 		return &transformTableIterator{
 			inner: inner,
 			label: "Table.ExpandRecordColumn",
+			skipRetainedOutputRowReservation: true,
 			transformWithWorkingSet: func(row Value, rowContext *EvaluationContext, workingSet *tableWorkingSet) (Value, error) {
 				if reserveErr := workingSet.Reserve(48); reserveErr != nil {
 					return Value{}, fmt.Errorf("Table.ExpandRecordColumn working set: %w", reserveErr)
