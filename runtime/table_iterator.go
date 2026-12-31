@@ -2456,8 +2456,7 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 			group.closeErr,
 			group.completedChildCloseErr,
 			group.completedEqualityCloseErr,
-			group.pendingChildErr,
-			tableIteratorPendingCloseDiagnostic(group.inner),
+			tableIteratorPendingCloseDiagnostic(group),
 		)
 		if stableOperationAtFinish == nil {
 			stableOperationAtFinish = removeTableIteratorCloseCause(
@@ -2802,8 +2801,8 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 					// the first explicit Close falls back to a generic pending marker.
 					groupCleanupErr := joinTableIteratorCloseErrors(
 						group.closeErr, group.completedChildCloseErr,
-						group.completedEqualityCloseErr, group.pendingChildErr,
-						tableIteratorPendingCloseDiagnostic(group.inner),
+						group.completedEqualityCloseErr,
+						tableIteratorPendingCloseDiagnostic(group),
 						tableIteratorCompletedCloseDiagnostic(group.inner),
 					)
 					groupOperationErr := removeTableIteratorCloseCause(group.terminalErr, groupCleanupErr)
