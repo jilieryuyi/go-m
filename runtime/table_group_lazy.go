@@ -1859,14 +1859,15 @@ func (it *localGroupStreamingIterator) Close() error {
 	// A validating child sets closed before entering Close from its terminal
 	// Next unwind. During that first leaf Close callback, its Next-owned marker
 	// is not published yet, so the marker-only traversal above is still false.
-	// Treat an already-closed validating descendant as an attempted boundary;
-	// if its cleanup remains pending, LocalGroup must hand the retry to the
-	// caller instead of re-entering the same child Close in this unwind.
+	// Treat a validating descendant as an attempted boundary only when it
+	// actually closed during its own terminal Next unwind. An explicit parent
+	// Close also sets closed before entering the child, but that is a completed
+	// caller attempt, not a reason to publish another handoff on the next Close.
 	// The source validator can be hidden behind deferred/fused adapters.
 	// Resolve the nested validator through that transparent ownership chain:
 	// when it has already entered Close during its own Next unwind, LocalGroup
 	// must publish the retry handoff instead of invoking that validator again.
-	if child := tableIteratorNestedValidatingChild(it.inner); child != nil && child.closed {
+	if child := tableIteratorNestedValidatingChild(it.inner); child != nil && child.closed && child.closeAttemptedFromNext {
 		descendantCloseAttempted = true
 		// A closed validator that still retains its child has not completed
 		// cleanup. During the first parent Close boundary, the retained
