@@ -244,9 +244,9 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 		}
 		return Value{}, false, it.fail(err)
 	}
-	// Predicate callback tuples are retained by this stateful iterator. They
-	// transfer with the iterator across contexts and are refunded on Close,
-	// alongside Distinct's retained index and pending equality state.
+	// Predicate callback tuples are temporary: once the predicate decision
+	// is committed they must be refunded before projection/Distinct can retain
+	// state or a later EvaluationContext takes ownership of the iterator.
 	started := time.Now()
 	defer func() {
 		if it.stats != nil {
@@ -475,6 +475,13 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 			if err := context.HostContext().Err(); err != nil {
 				return Value{}, false, err
 			}
+		}
+		// The predicate decision is now durable. Its argument tuple is
+		// temporary working state, not part of the retained Distinct checkpoint.
+		// Keep the row/predicate cursor intact if refund fails so the next call
+		// retries cleanup without invoking the predicate again.
+		if err := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations); err != nil {
+			return Value{}, false, fmt.Errorf("Table.SelectRows callback argument release: %w", err)
 		}
 		if !keep {
 			if err := it.releasePendingSourceRow(); err != nil {
@@ -862,9 +869,9 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 		}
 		return Value{}, false, it.fail(err)
 	}
-	// Predicate and comparer callback tuples remain owned by this iterator.
-	// Transfer them with the retained index and pending equality state when
-	// a later context resumes the fused pipeline.
+	// The Filter predicate's temporary callback tuple is refunded as soon
+	// as its decision is committed. Only the Distinct index and pending
+	// equality state follow the iterator across EvaluationContext handoffs.
 	started := time.Now()
 	defer func() {
 		if it.stats != nil {
