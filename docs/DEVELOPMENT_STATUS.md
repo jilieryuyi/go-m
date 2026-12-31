@@ -5620,3 +5620,29 @@ go test ./runtime -run '^(TestJoinFilterProjectDistinctResumesAcrossRepeatedCanc
 ```
 
 After the focused gate passes, run `go test ./runtime -count=1 -timeout=300s` (planned, not executed).
+
+
+## Latest user test-log review — 2026-12-31 (debug.log upload b3a20bef93be704672309466301e86f872e1004c)
+
+- Rechecked remote `main`, recursive tree, root diagnostics, and development documents. Current HEAD/tree SHA: `b3a20bef93be704672309466301e86f872e1004c`; 5,311 tree entries, `truncated=false`. The only root `debug*.log` is `debug.log`, blob `fd2c6b75c28b534dcaffa077e91ef26593527995`, 122,616 bytes / 670 lines. The upload commit changes only `debug.log`. The log's `git pull` fast-forwarded from `235860f72` to `e4c6e79fc`, changing only the two development documents; production/test source was not updated by that pull.
+- User-side commands: `git checkout .` exit 0 and reported `Updated 0 paths from the index` (not proof of clean worktree); `git pull` exit 0; `go test ./runtime -timeout=60s` exit 1 after 60.071s package timeout; `go vet ./...` exit 0; `go build ./...` exit 0; the 12-test Distinct/Validator/Join focused gate exit 1 (12/12 fail, Runtime 0.069s); `go test ./runtime -count=1 -timeout=300s` exit 1 (Runtime 171.947s). No final `git status` appears; local worktree state remains unknown.
+- Compared the complete unique failing test-name sets in this log and the preceding log blob `4c491fe19a2ec17d3e46340316b5dc8f2f0ceafe`: both contain exactly 79 names; 0 added and 0 recovered. The repeated failure records across the 60-second timeout, focused gate, and full Runtime run are not independent defect counts.
+- The 60-second timeout is the Runtime package-wide deadline, not a per-test deadline. The complete Runtime run took 171.947s; continue using `-timeout=300s` for the full package. Do not interpret the timeout stack's active test as a proven hang.
+- Reservation diagnostics still show the same Join ownership mismatch: after handoff, parent/sibling retained reservations move, but the descendant left Validator's 128-byte index token remains owned by the earlier context while Join reports `leftRowOwned=true`. The three-context case still reports `context canceled` on handoff 1 and leaves 128 bytes in the first context after handoff 2. Source inspection confirms `transferTableIteratorRetainedReservationsWithRootSchema` includes descendant pending/published/returned row tokens but only adds a validator's `indexReservation` when `it.index == 0`, or for an explicitly allowed public root. The unresolved design boundary is whether a descendant schema/index token should follow a genuinely parent-owned retained row; any fix must preserve cumulative schema-work ownership for ordinary descendants, public-root transfer policy, and LocalGroup semantics. Do not transfer all descendant index tokens indiscriminately.
+- Distinct callback-argument normalization work remains a separate cumulative charge and must stay with its origin EvaluationContext. Validator normalized-row reservation lifecycle (create/transfer/publish/Close) also remains independently unresolved. Do not alter expected byte totals to hide ownership defects.
+- Assistant actions this round: GitHub repository/tree/commit/log/document/source inspection only. No local checkout or Go execution; no assistant-run tests, build, vet, gofmt, race, coverage, fuzz, or benchmark. No production/test source changes. The test outcomes above are user-run log evidence. No clean-worktree claim.
+- Next priority remains a narrowly proven Join parent-owned-row / descendant Validator index transfer rule, with focused tests for ordinary descendant cumulative work and LocalGroup/public-root boundaries before implementation.
+
+**Next focused verification command (planned; not executed by assistant):**
+
+```powershell
+cd D:\\github\\go-m
+git pull
+go test ./runtime -run '^(TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs|TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestLazyTableTypeValidationUsesCallerResourceBudget|TestValidatingIteratorRetainsNormalizedRowAcrossPublicationBudgetRetry|TestValidatingIteratorNormalizesBeforeChargingPublishedRow|TestValidatingIteratorRetriesRejectedPendingRowTransfer|TestValidatingIteratorTransfersCachedSchemaReservationAcrossContexts|TestValidatingIteratorKeepsSchemaOnNormalizedRowRetry|TestValidatingIteratorCloseReleasesUnpublishedNormalizedRow|TestValidatingIteratorTransfersSchemaReservationAcrossContexts)$' -count=1 -v -timeout=120s
+```
+
+Only after that focused gate is green, run:
+
+```powershell
+go test ./runtime -count=1 -timeout=300s
+```
