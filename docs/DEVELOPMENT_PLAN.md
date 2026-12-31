@@ -22382,3 +22382,12 @@ go vet ./...
 go build ./...
 ```
 - If the focused gate passes, run `go test ./runtime -count=1 -timeout=300s` and compare the fresh failure set with this 48-name baseline. Keep the other failures (M-source cancellation, List/Record/Table budgets, NestedJoin lineage/schema, EmbeddedDocument, MatchingRows, Distinct/Group ownership and handoff, lazy columns, and other resource-lifecycle cases) as separate root-cause clusters.
+
+
+## 2026-12-31 — compile failure in previous Expand budget test corrected
+
+- Latest tester log at upload commit `f09db0f6eaa4c72208d505d2b959273e133960e4`: root `debug.log`, blob `f95ba974a5d4adc5d4cf18a2234f2ceb6708edd7` (3,378 bytes / 62 lines). Tree complete (5,312 entries, not truncated); only root `debug.log` matches `debug*.log`.
+- The tester had pulled through `3155b1fc354f43e3cfe936995254ec37a8aa69a3`. `go vet ./...` failed because `runtime/table_expand_table_list_budget_lifecycle_test.go:107` used `len(got)` inside an if-init scope where `got` had been shadowed by the int64 result of `ctx.BytesConsumed()`. `go test ./...`, the Expand focused gate, and the Runtime suite all stopped at the same Runtime package compile error; none of those tests ran. `go build ./...` passed in that log, but it does not compile the _test.go files and therefore does not contradict the test compile failure.
+- Fixed by capturing `publishedRows := len(got)` before the budget assertion and using a distinct `consumed` variable for `ctx.BytesConsumed()`. Commit `803b58c98fd1c21d0ca37baef1aa03a715fa4167` — `fix(runtime): correct ExpandList budget test shadowing`.
+- The correction has only been source/diff-reviewed via GitHub API. No assistant-side Go formatting, build, vet, or test was run. The corrected test and prior Expand production change remain UNVERIFIED.
+- Next focused gate (planned, not executed): pull latest main, check `git status --short --branch`, run `go vet ./...`, `go build ./...`, then the focused Expand command from the latest status checkpoint. If the focused gate passes, run `go test ./runtime -count=1 -timeout=300s` and compare with the prior 48-test baseline; do not infer any pass/fail for Runtime tests from the compile-blocked log.
