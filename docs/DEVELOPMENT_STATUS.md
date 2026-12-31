@@ -7255,3 +7255,27 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```
 
 After these focused lifecycle gates pass, run `go vet ./...`, `go test ./runtime -count=1 -timeout=300s`, and `go test ./... -timeout=300s` in that order, preserving each exit status.
+
+
+## 2027-01-01 — cleanup retry diagnostic polluted by terminal Next cause
+
+- Latest root `debug.log`: Blob SHA `89a30f911cbf1bdd04470b36111f0cbdbe717bb9`; 96,819 GitHub bytes (96,707 retrieved text bytes). The complete recursive Tree has 5,313 entries, `truncated=false`, and only root `debug.log` matches `debug*.log`. Tester pull moved from `c50bcd51c` to `5cc3e66e3`, including the prior nested-validator fix. `go vet ./...` PASS; `go test ./... -timeout=300s` FAIL in Runtime after 187.458s, 39 top-level failures versus 37 in the previous comparable log. No focused regression command is recorded.
+- P10-2327 remains failed. Source Close entry shows the nested validator had closed with its leaf still attached; the first Next published the source read failure plus the Close failure, but the pending Close diagnostic also contained the already-published source read cause. Root cause: `deferChildCloseAfterAttempt` copied the full Next error into `pendingChildErr` after `finish` had already isolated the operation cause in `terminalErr`.
+- Fixes committed remotely: `fbfaa94ab77bac60c2d89129f5bab23f45519acc` (`fix(runtime): separate terminal causes from pending cleanup`) filters the operation cause out of the pending cleanup channel; `b57a2ecebccbd47f5376893622f22b7af1e8676c` (`fix(runtime): retain cleanup marker after cause filtering`) preserves a synthetic cleanup handoff if the child remains pending but no concrete cleanup diagnostic remains. Final source Blob SHA `98957af6ca67620c11d1c95104fda42fe8db3ab8`.
+- These commits are unverified because the tester log predates them. GitHub API was used for edits/readback only; no assistant-local worktree, gofmt, compile, Go tests, vet, race, coverage, fuzz, or benchmark. User local `git status` remains unknown. All 39 Runtime failures remain open pending a fresh log.
+
+### Next commands (planned, not yet executed)
+
+```bash
+go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=60s
+```
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
+```
+
+```bash
+go test ./runtime -run '^(TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure|TestThreeNestedLocalGroupsReleaseIndependentOwnersAroundRefundFailure|TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently|TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic|TestJoinDistinctGroupCloseRetriesAllReservationRefunds|TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=180s
+```
+
+Only after the focused lifecycle gates pass, rerun `go vet ./...`, `go test ./runtime -count=1 -timeout=300s`, then `go test ./... -timeout=300s`.
