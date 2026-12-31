@@ -23314,3 +23314,27 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ```
 
 Only after the focused lifecycle gates pass, run `go vet ./...`, `go test ./runtime -count=1 -timeout=300s`, and `go test ./... -timeout=300s`. Preserve separate exit codes and complete logs.
+
+
+## 2027-01-01 — pending cleanup channel must exclude terminal operation cause
+
+- Latest tester log is root `debug.log`, Blob SHA `89a30f911cbf1bdd04470b36111f0cbdbe717bb9` (96,819 GitHub bytes; 96,707 retrieved text bytes). Recursive Tree has 5,313 entries and is not truncated; `debug.log` is the only root `debug*.log`. Tester `git pull` advanced from `c50bcd51c` to `5cc3e66e3`, which included the prior nested-validator change. User `go vet ./...` passed; user `go test ./... -timeout=300s` failed in Runtime after 187.458s with 39 top-level failing tests (previous comparable log: 37). No focused regression command appears in the log.
+- The previous nested-validator guard did not resolve the P10-2327 cleanup regression. The trace shows the source read failure and source Close failure both reached Next, but the pending Close diagnostic also retained the already-published source read failure. In `validatingTableIterator.deferChildCloseAfterAttempt`, a failed cleanup attempt copied the full `err` into `pendingChildErr` even though `finish` had already isolated the operation cause in `terminalErr`. This polluted the retry-only channel and made later Close report an already-reported operation failure as unfinished cleanup.
+- Production fix: `fbfaa94ab77bac60c2d89129f5bab23f45519acc` — `fix(runtime): separate terminal causes from pending cleanup`. The helper now removes `terminalErr` (or the child's stable terminal cause) from the error before storing a retry diagnostic. Follow-up commit `b57a2ecebccbd47f5376893622f22b7af1e8676c` — `fix(runtime): retain cleanup marker after cause filtering` — ensures a still-pending child receives a synthetic deferred-cleanup marker when filtering removes the only operation cause and no concrete cleanup diagnostic remains. Final source Blob SHA: `98957af6ca67620c11d1c95104fda42fe8db3ab8`.
+- Verification boundary: both changes were made and read back through GitHub API only. The current tester log predates them. No assistant-local checkout, gofmt, compile, test, vet, race, coverage, fuzz, or benchmark was executed. Local worktree status is unknown. The 39 suite failures remain open; this fix is not verified.
+
+### Next focused verification
+
+```bash
+go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=60s
+```
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
+```
+
+```bash
+go test ./runtime -run '^(TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure|TestThreeNestedLocalGroupsReleaseIndependentOwnersAroundRefundFailure|TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently|TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic|TestJoinDistinctGroupCloseRetriesAllReservationRefunds|TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures|TestJoinFilterProjectDistinctResumesAcrossRepeatedCancellation|TestJoinFilterProjectDistinctCloseAfterThreeContextHandoffs)$' -count=1 -v -timeout=180s
+```
+
+After focused lifecycle tests pass, rerun `go vet ./...`, `go test ./runtime -count=1 -timeout=300s`, and `go test ./... -timeout=300s`. Keep each exit status and complete output in the next root `debug*.log`.
