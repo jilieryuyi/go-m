@@ -5,15 +5,7 @@ Updated 0 paths from the index
 ===== exit 0 =====
 
 ===== git pull =====
-From https://github.com/jilieryuyi/go-m
-   dd6c13cd2..2d0325657  main       -> origin/main
-Updating dd6c13cd2..2d0325657
-Fast-forward
- docs/DEVELOPMENT_PLAN.md        |  9 +++++++++
- docs/DEVELOPMENT_STATUS.md      |  9 +++++++++
- runtime/list_callback_budget.go | 27 +++++++++++++++++++++++++++
- runtime/table_pivot.go          |  2 +-
- 4 files changed, 46 insertions(+), 1 deletion(-)
+Already up to date.
 
 ===== exit 0 =====
 
@@ -25,6 +17,6 @@ Fast-forward
 === RUN   TestTablePivotReleasesTemporaryWorkingSetAfterTransientFailureAndRetry
 --- PASS: TestTablePivotReleasesTemporaryWorkingSetAfterTransientFailureAndRetry (0.00s)
 PASS
-ok  	github.com/jilieryuyi/go-m/runtime	4.001s
+ok  	github.com/jilieryuyi/go-m/runtime	0.114s
 
 ===== exit 0 =====
