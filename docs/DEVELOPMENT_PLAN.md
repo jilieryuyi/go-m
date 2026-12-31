@@ -22363,3 +22363,22 @@ go test ./runtime -run '^(TestComposedExpandOperatorsReleaseWorkingSetsAndRetry|
 ```powershell
 go test ./runtime -count=1 -timeout=300s
 ```
+
+
+## 2026-12-31 — latest tester log: Expand sparse optional rows and published-row accounting
+
+- Latest root log: `debug.log`, blob `017382c6060e78d2296f27ce6dbe423e458a0134` (38,645 bytes; 205 lines). Recursive Git Tree at the upload HEAD: 5,312 entries, `truncated=false`; `debug.log` is the only root `debug*.log`. Upload commit `257759ba08488751082534b09684745a7a001b2e` is a `debug test` commit; the log's code revision is its parent, not this log-only upload. The tester ran `git checkout .` (exit 0), `git pull` (already up to date), `go vet ./...` (PASS), and `go test ./... -timeout=300s` (FAIL; Runtime 289.893s, 48 top-level failing test names). Other listed packages passed or had no tests. This upload contains no `go build ./...`, focused Expand gate, race, coverage, fuzz, benchmark, or final `git status`; worktree cleanliness is unknown.
+- The five primary Expand EOF regressions are present in `runtime/table_expand_table_column_eof_cleanup_test.go` and `runtime/table_expand_table_column_nested_eof_cleanup_test.go`; none appears in the 48-name failure list. The full-suite log is non-verbose, so it does not provide per-test PASS lines. The latest failure list instead includes two distinct Expand concerns:
+  1. `TestNestedExpandTableThenListReleasesSharedBudgetAtEOF`: 224 bytes remained after EOF. This is exactly two published two-column output rows at 112 bytes each (`64 + 2*24`). `7d36db803bfdf638ddd10989121fdb2a9aed08f8` introduced the dynamic ExpandList retained-output marker; companion tests `TestNestedTableListReservationsFollowContextsAndReleaseOnClose` and `TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations` explicitly require each escaped output row's 112-byte caller-owned charge to survive Close. Thus the old zero-byte assertion contradicted the current published-row ownership contract; iterator/cursor/working-set charges must be released, but published-row charges remain. Test-only commit `d1048fd05dea5d120b10ccdc9b616ee89a656e37` updates the lifecycle assertion to expect 224 bytes after EOF and after Close, preserving the existing test name and all value/callback/close-count checks.
+  2. `TestExpandThenRenamePreservesNestedSchemaAndValues`: ExpandTableColumn deliberately omits absent optional nested fields, but its validating boundary densified that omission to explicit null before RenameColumns. The renamed optional-but-non-nullable column then rejected the supplied null. Added `tableRowsPreserveSparseOptionalFields` to `expandTableColumnIterator`, so intermediate operators preserve omission; a later ordinary consumer boundary still normalizes missing optional fields to null. Production commit `b543617bc2ac9c97e851c727505240cde35b1e79` changes `runtime/table_expand_table_column.go`.
+- Both commits above were created through GitHub Contents API, not from a local git worktree. Assistant-side Go formatting, build, test, vet, race, coverage, fuzz, and benchmark were NOT run. The user's `go vet ./...` PASS is from the uploaded log and predates both commits. Both changes are UNVERIFIED until a fresh tester run.
+- Next focused gate (planned, not executed):
+```powershell
+cd D:\\github\\go-m
+git pull
+git status --short --branch
+go test ./runtime -run '^(TestExpandThenRenamePreservesNestedSchemaAndValues|TestExpandTableColumnUsesNestedRowOptionalityAtRuntime|TestExpandTableColumnSkipsRowsMissingOptionalNestedColumn|TestExpandTableColumnStillRejectsMissingRequiredNestedColumn|TestNestedExpandTableThenListReleasesSharedBudgetAtEOF|TestNestedTableListReservationsFollowContextsAndReleaseOnClose|TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations|TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=180s
+go vet ./...
+go build ./...
+```
+- If the focused gate passes, run `go test ./runtime -count=1 -timeout=300s` and compare the fresh failure set with this 48-name baseline. Keep the other failures (M-source cancellation, List/Record/Table budgets, NestedJoin lineage/schema, EmbeddedDocument, MatchingRows, Distinct/Group ownership and handoff, lazy columns, and other resource-lifecycle cases) as separate root-cause clusters.
