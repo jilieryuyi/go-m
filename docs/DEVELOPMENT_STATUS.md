@@ -5909,3 +5909,21 @@ go test ./runtime -run '^(TestLocalGroupRetainsCompletedResultWhenOutputRowBudge
   go test ./runtime -run '^(TestExpandListColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure|TestExpandListColumnAccountsForDynamicOuterFieldWidth|TestComposedExpandOperatorsReleaseWorkingSetsAndRetry|TestExpandListColumnReleasesWorkingSetBetweenSkippedEmptyRows|TestExpandRecordColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure)$' -count=1 -v -timeout=120s
   ```
 - After focused ownership assertions pass, run `go test ./runtime -count=1 -timeout=300s`, then `go test ./... -timeout=300s`. Every code-change round must report the next complete test command and label it planned or executed.
+
+
+## Status checkpoint — 2026-12-31 (latest root debug.log: unchanged Runtime failure set)
+
+- Re-fetched remote `main`: HEAD `5ae41be605abfd1c31e2d8d49af2454a57179ad2`; recursive Git Tree has 5,311 entries, `truncated=false`; only root `debug*.log` is `debug.log`, blob `cc0a6e63a3108c07bc40743de731768581d6f639` (101,945 characters / 591 lines). The latest upload commit changes only `debug.log`; the test log's `git pull` advanced local `main` from `6ed2264c2` to `737454f1e`. Thus the recorded test run covers the source through that documentation commit, not the subsequent log-upload commit. No final `git status`; local worktree cleanliness remains unknown.
+- User-run `go vet ./...` PASS (exit 0); `go build ./...` PASS (exit 0); `go test ./... -timeout=300s` FAIL (exit 1, Runtime 182.099s); five-test Expand focused command FAIL (exit 1, 0.071s); `go test ./runtime -count=1 -timeout=300s` FAIL (exit 1, Runtime 182.029s). These are user log results, not assistant-executed tests.
+- Compared with previous log blob `6279a6fa1ad94c3faff5320c885c56213aeb8122`: 79 unique top-level Runtime failing test names remain unchanged (0 new / 0 recovered). The five Expand aggregate residuals remain 128 / 128 / 320 / 128 / 128 bytes.
+- The log adds detailed reservation-token/context/callsite traces for Join/Filter/Project/Distinct context handoffs. Those traces are not emitted by the five Expand tests and must not be used to attribute Expand residuals. Expand still reports aggregate byte balances only; no per-validator index token identity, Expand working-set token identity, or Expand reserve/release callsite trace was added. The schema-index explanation remains a strong source-level hypothesis (64 bytes per schema column and retained normalized-row retry checkpoint), but exact per-layer token ownership remains unproven.
+- Keep the next step narrowly scoped: add Expand-specific owner/token diagnostics to the five tests, including validator wrapper layer, index reservation bytes/token/context, pending/published row reservations, and each Expand working-set reservation before and after failure/retry/Close. Do not weaken aggregate assertions without replacing them with precise ownership assertions; do not change production refund/transfer behavior based on Join traces.
+- Other M-source cancellation, List retry, Record/Table budget, Distinct handoff, Group, NestedJoin, and TransformColumns failures remain independent investigations. No evidence in this log establishes a common root cause.
+- Assistant work: remote GitHub branch/tree/log/source/documentation inspection only. No complete local checkout, assistant-run Go tests/build/vet/gofmt/race/coverage/fuzz/benchmarks, or production/test source edits. No performance claim.
+- **Next test command (planned, not executed; after adding the Expand-specific ownership diagnostics):**
+  ```powershell
+  cd D:\\github\\go-m
+  git pull
+  go test ./runtime -run '^(TestExpandListColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure|TestExpandListColumnAccountsForDynamicOuterFieldWidth|TestComposedExpandOperatorsReleaseWorkingSetsAndRetry|TestExpandListColumnReleasesWorkingSetBetweenSkippedEmptyRows|TestExpandRecordColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure)$' -count=1 -v -timeout=120s
+  ```
+- After the focused ownership matrix passes, run `go test ./runtime -count=1 -timeout=300s`, then `go test ./... -timeout=300s`. Every code-modification round must report the next complete test command and label it planned or executed.
