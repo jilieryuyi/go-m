@@ -6861,3 +6861,12 @@ gofmt -w runtime/table_group_lazy.go
 go vet ./...
 go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s
 ```
+
+
+## 2026-12-31 — LocalGroup retained-child ownership gate follow-up
+
+- New tester artifact `debug.log`: Blob `f3800d9976b43e49e65796e58b48aa68a1266f13`, 263,117 bytes, uploaded by `5f45e5baeaad103a948155c63fa69c651fefae2c`. Tree: 5,313 entries, `truncated=false`; only root debug log is `debug.log`.
+- Tester exact base was `887d6c99b239d2d184258ae71f3ca35bfd66b2ca`; `go vet ./...` PASS, gofmt PASS. `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` FAIL: source Next=1/Close=2. Snapshot: first source Close entry sees LocalGroup open and child validator already closed; second entry sees LocalGroup closed, handoff not published, same child still attached, and pending cleanup diagnostic. No assistant-side Go commands were run.
+- Root cause refinement: the `closed` bit alone was used only to mark `descendantCloseAttempted`. The pre-probe still relied on diagnostic/probe channels, which can filter a pending cleanup cause already represented in the terminal Next result. The stronger ownership invariant is `validating child.closed && child.inner != nil`: the child has not detached its source, so cleanup has not completed and the parent must preserve the retry boundary.
+- Remote production correction is being applied in `runtime/table_group_lazy.go`: mark that retained-child state as pending before the optional probe and OR later probe results into the preserve decision rather than overwriting it. This keeps cleanup ownership attached and leaves the caller-issued Close as the retry boundary.
+- This patch remains unverified until a fresh tester log on the new HEAD. The 39 independent Runtime failure names from the preceding broad run remain separate; no claims are made that this LocalGroup fix addresses them. No race, coverage, fuzz, benchmark, or final tester `git status` evidence is available. Local `D:\\github\\go-m` branch and worktree state remain unknown.
