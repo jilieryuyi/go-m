@@ -1,3 +1,14 @@
+## Current checkpoint — 2026-12-31 (ExpandList dynamic output ownership and borrowed-row budget)
+
+- Latest tester log upload: `e9c455fac0a8a47ddaa4049320ba1d41f9521eca`, root `debug.log`, 316 lines. Recursive tree: 5,311 entries, not truncated; only root debug log is `debug.log`.
+- User-run `go vet ./...` PASS. User-run `go test ./... -timeout=300s` FAIL; Runtime 209.288s, 72 unique top-level failures. Two newly failing tests expose unconditional ExpandTable output charging; one previous output-budget test disappeared from the broad failure set.
+- User-run eight-test Expand/ownership/EOF focused gate PASS (0.087s), including both nested table-list reservation tests and all five EOF cleanup guards.
+- Bare `go build` failed because the repository root has no Go files; this was a command-scope error, not a project build result. No `go build ./...` result. No final `git status`; local worktree state unknown.
+- New remote code commits (not local git commits): `be1a2846a6a476a4a252d8572f7bdee0245e71bc` (conditional ExpandTable ownership marker), `7d36db803bfdf638ddd10989121fdb2a9aed08f8` (dynamic-list-specific ExpandList marker), `25f343c0f8c764cc718bdefc1d8a20f055c015f6` (same-context borrowed-row release / cross-context detach), `c20ecce8947bec31d629659f1e2f1feb51fe61d5` (retry returned-row refund failures).
+- Root cause: unconditional ExpandTable marker overcharged eager text rows and made nested dynamic ExpandList outputs retain 224 bytes at EOF. The new implementation restores conditional ExpandTable owner propagation, lets ExpandList recognize dynamic list-generator sources without charging eager lists, and makes public row budget reuse same-context streaming while preserving charges across context handoffs.
+- Assistant only inspected GitHub logs/source/diffs. No local Go tests, build, vet, gofmt, race, coverage, or benchmarks ran. The new code is unverified pending the 13-test focused gate in DEVELOPMENT_PLAN.
+- Next: user pulls latest `main` and runs the 13-test gate. If it passes, compare the next debug log against the 72-failure baseline and resume Runtime-wide root-cause triage.
+
 ## Current checkpoint — 2026-12-31 (ExpandTable detached output reservation)
 
 - Production fix committed to remote `main`: `368a7f4b838a61ee0f8671b36b20ed8df3cf480a` (`fix(runtime): retain detached ExpandTable output rows`). The plan/status documentation updates were committed separately as `c0361e4ef978d2eb12af954e68f142cb54635f60` and `a8c253e92fdfdd31173eeef491c3c7f4f84fe39c`.
