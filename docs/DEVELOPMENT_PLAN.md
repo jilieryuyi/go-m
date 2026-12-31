@@ -23026,3 +23026,23 @@ go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceN
 ```bash
 go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
 ```
+
+
+## 2027-01-01 follow-up — recognize nested closed validators through adapters
+
+### Latest tester evidence
+
+- Latest root `debug.log` is blob `1f7b9917cf896499a4c98181794c46e3c948e9f2` (43,424 bytes), uploaded by `debug test` commit `db4a84330a27eeddab3c00720a4f82695a09c314`. The tested source was `d1eeb44ee7ab35e7e2ce34a29099be85efe580a7`.
+- User-run `go vet ./...` passed in the preceding log; this new log contains focused lifecycle runs only. The six Group/FillUp tests all fail; the five Expand EOF tests all pass.
+- P10-2327 records `Next=1 Close=2`. The second Close stack is `localGroupStreamingIterator.Close -> validatingTableIterator.Close` after the nested validator's first Next-unwind Close. The current Group guard only recognizes `it.inner.(*validatingTableIterator)` directly. In the failing fused/deferred pipeline the validator is behind an adapter, so Group misses the already-closed child and re-enters it.
+- P10-2323/2324/2325/2326 also show source Close stuck at 1 across explicit retries, confirming that the same missed nested-owner handoff strands the retry. The FillUp test separately shows `Close after terminal failure` replaying `FillUp source close failed` after Next already reported it; this remains a separate unresolved diagnostic-reconciliation issue.
+
+### Change
+
+- `runtime/table_group_lazy.go`: replace the direct-child type assertion with `tableIteratorNestedValidatingChild(it.inner)`, so the existing transparent-chain resolver finds a closed nested validator behind deferred/fused adapters. Preserve the existing `!wasNextClose` guard: a Next-unwind handoff is retained, while the subsequent explicit retry is still allowed to proceed.
+- No test source was modified. The existing P10-2327 and P10-2323..2326 regressions are the focused acceptance gates.
+
+### Verification and remaining work
+
+- This change is a remote GitHub source edit/commit only. Assistant did not run gofmt, build, vet, tests, race, coverage, fuzz, or benchmarks; do not treat the code as verified until the Windows tester reruns the gates.
+- The separate FillUp diagnostic replay failure remains open and must be addressed after the Group retry gate is confirmed. Full `go test ./...` remains unverified for this code state. User worktree status is unknown.

@@ -7030,3 +7030,13 @@ go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceN
 ```bash
 go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
 ```
+
+
+## 2027-01-01 latest debug.log — Group retry handoff still failing
+
+- Latest `debug.log` blob `1f7b9917cf896499a4c98181794c46e3c948e9f2` (43,424 bytes), commit `db4a84330a27eeddab3c00720a4f82695a09c314`; tested source `d1eeb44ee7ab35e7e2ce34a29099be85efe580a7`. Recursive tree: 5,313 entries, `truncated=false`.
+- User log: six Group/FillUp targeted tests failed (all six); five Expand EOF targeted tests passed (all five). This log does not include a new full-suite or vet run. The preceding log's user-run vet passed, but it is not evidence for the current commit.
+- Root cause from P10-2327: second Source.Close originates when LocalGroup.Close calls a nested validator again during the same Next unwind. The validator is behind a deferred/fused adapter; the previous direct `it.inner.(*validatingTableIterator)` check did not find it. The explicit retry failures P10-2323..2326 are consistent with this missed handoff.
+- Change in `runtime/table_group_lazy.go`: resolve the nested validator through `tableIteratorNestedValidatingChild` and retain the existing distinction between Next-unwind (`!wasNextClose`) and explicit retry. This is not yet test-verified.
+- Separate unresolved issue: `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce` reports the already-returned FillUp source Close diagnostic again from explicit Close. Expand's five tests remain passing user evidence.
+- No assistant-local gofmt/build/vet/test/race/coverage/fuzz/benchmark executed. User worktree status unknown. Next: run Group/FillUp targeted tests, Expand regression tests, then full `go test ./... -timeout=300s`; fix the FillUp diagnostic replay independently.
