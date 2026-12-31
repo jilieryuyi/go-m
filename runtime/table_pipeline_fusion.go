@@ -1051,6 +1051,211 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 				return Value{}, false, err
 			}
 		}
+func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if it.closed {
+		return Value{}, false, it.closedNextResult(context)
+	}
+	// A parent can retain this fused row while the upstream Join owns
+	// reservations in the previous context. Transfer the complete child
+	// subtree before any pending-row path skips child.Next.
+	if err := transferTableIteratorRetainedReservations(it.inner, context, it.distinct.resourceReservation); err != nil {
+		if isTransientEvaluationError(err) {
+			return Value{}, false, err
+		}
+		return Value{}, false, it.fail(err)
+	}
+	// The Filter predicate's temporary callback tuple is refunded as soon
+	// as its decision is committed. Only the Distinct index and pending
+	// equality state follow the iterator across EvaluationContext handoffs.
+	started := time.Now()
+	defer func() {
+		if it.stats != nil {
+			elapsed := time.Since(started)
+			it.addElapsed("Filter", elapsed)
+			it.addElapsed("Project", elapsed)
+			it.addElapsed("Distinct", elapsed)
+		}
+	}()
+	// A retry may arrive with a different EvaluationContext while Distinct
+	// still owns retained index bytes. Rebind that balance even when accept
+	// only commits an already-computed decision and performs no new reserve.
+	if err := it.distinct.reserveResource(context, tableResourceDistinctHashIndex, 0); err != nil {
+		if isTransientEvaluationError(err) {
+			return Value{}, false, err
+		}
+		return Value{}, false, it.fail(err)
+	}
+	// Preserve the handoff even when the incoming host context is already
+	// canceled: ownership transfer is part of resuming the retained iterator
+	// state and must precede observing cancellation.
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+	if err := it.distinct.initialize(context); err != nil {
+		if isTransientEvaluationError(err) {
+			return Value{}, false, err
+		}
+		return Value{}, false, it.fail(err)
+	}
+	for {
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
+		if !it.hasPendingRow {
+			row, ok, err := invokeTableIteratorNextOwned(it.inner, context)
+			if err != nil {
+				// Cleanup-only EOF takes precedence over the broad transient
+				// retained-resource classification, just as in the opposite fusion
+				// order. It must publish this owner's one-shot Close handoff.
+				var cleanupOnlyErr joinCleanupOnlyError
+				if errors.As(err, &cleanupOnlyErr) || errors.Is(err, ErrTableRetainedResourceCleanup) {
+					// The child has already returned its cleanup-only EOF diagnostic.
+					// Its Next-triggered Close attempt, if any, is therefore complete;
+					// the caller's first explicit Close must advance that retry rather
+					// than consume another synthetic one-shot boundary.
+					// A nested validating iterator owns its own published EOF
+					// handoff. Preserve one boundary for that wrapper; semantic
+					// owners that already returned the failed Close diagnostic
+					// must be retried on the caller's first explicit Close.
+					// Cleanup-only EOF reports a Next-owned Close attempt already made
+					// by the child. Consume the direct LocalGroup handoff so the first
+					// caller Close reaches its retry; a nested validator keeps its
+					// independent caller-visible boundary.
+					// Capture descendant provenance before consuming LocalGroup's
+					// semantic handoff. Consumption clears the LocalGroup marker;
+					// reading it afterwards loses the evidence that Next already
+					// attempted Close and makes the first public Close repeat it.
+					descendantCloseAttempted := hasTableIteratorCloseAttempted(it.inner)
+					// Snapshot the operation channel before consuming the
+					// LocalGroup's one-shot Next/Close handoff. Some semantic
+					// owners retire diagnostic provenance while that marker is
+					// consumed, but the source-read failure must still cross this
+					// fused boundary alongside the retryable cleanup sentinel.
+					stableChildErr := tableIteratorStableTerminalError(it.inner)
+					nestedValidator := tableIteratorNestedValidatingChild(it.inner)
+					if nestedValidator == nil {
+						consumeLocalGroupNextCloseHandoff(it.inner)
+					}
+					nestedPendingDiagnostic := nestedValidator != nil && nestedValidator.pendingChildErr != nil
+					// Close-attempt provenance may belong to a LocalGroup hidden
+					// behind deferred and other transparent adapters, not only to
+					// a nested validating wrapper. Preserve the fused caller boundary
+					// whenever any descendant already attempted Close and still owns
+					// cleanup; otherwise the first public Close repeats that attempt.
+					it.skipChildCloseOnce = descendantCloseAttempted || nestedPendingDiagnostic
+					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
+					// The descendant may have a stable source/read failure in
+					// its operation channel while returning only a cleanup-only
+					// handoff from Next. Publish both at this boundary without
+					// moving the retryable cleanup diagnostic into terminalErr.
+					publishedErr := err
+					if stableChildErr != nil && !errors.Is(err, stableChildErr) {
+						publishedErr = errors.Join(stableChildErr, err)
+					}
+					return Value{}, false, publishedErr
+				}
+				if isTransientEvaluationError(err) {
+					return Value{}, false, err
+				}
+				// Remaining errors are operation failures; cleanup-only EOF
+				// diagnostics have already been returned through the handoff above.
+				return Value{}, false, it.fail(err)
+			}
+			if !ok {
+				// EOF can be clean at the Next boundary while a descendant
+				// still reports owned cleanup state. That state is authoritative
+				// even when the iterator does not expose Close-attempt provenance:
+				// preserve the handoff for the caller's explicit Close.
+				pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+				if pending || stateErr != nil {
+					diagnostic := error(tableIteratorDeferredCleanupError{})
+					if stateErr != nil {
+						diagnostic = errors.Join(diagnostic, stateErr)
+					}
+					// Publish this fused owner's distinct cleanup boundary
+					// independently of descendant Close provenance. The first
+					// explicit caller Close consumes this handoff; the following
+					// Close advances the retained child cleanup attempt.
+					it.skipChildCloseOnce = true
+					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, diagnostic)
+					return Value{}, false, joinCleanupOnlyError{err: diagnostic}
+				}
+				// No descendant cleanup handoff is outstanding. Drain ordinary
+				// EOF cleanup before publishing clean EOF.
+				if cleanupErr := retryTableIteratorEOFCleanup(it, nil); cleanupErr != nil {
+					return Value{}, false, joinCleanupOnlyError{err: cleanupErr}
+				}
+				return Value{}, false, nil
+			}
+			// LocalGroup may finish its source while publishing this final row.
+			// Capture that Next-owned cleanup boundary at the fused owner now:
+			// an intervening validating/deferred wrapper must not be able to
+			// consume or hide it before the caller's first explicit Close.
+			if hasLocalGroupNextCloseHandoff(it.inner) {
+				pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
+				if pending || stateErr != nil {
+					diagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
+					it.skipChildCloseOnce = true
+					it.pendingChildErr = errors.Join(
+						it.pendingChildErr,
+						diagnostic,
+						stateErr,
+						tableIteratorDeferredCleanupError{},
+					)
+				}
+			}
+			it.pendingRow = row
+			it.hasPendingRow = true
+			it.pendingSourceRowOwned = true
+			if it.stats != nil {
+				it.addOperator("Filter", TableOperatorStats{RowsIn: 1})
+			}
+		}
+		keep := true
+		if it.hasPendingKeep {
+			keep = it.pendingKeep
+		}
+		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
+			result, entered, invokeErr := invokeTableIteratorCallbackWithEntryOwned(it.predicates[i], it.pendingRow, context, "Table.SelectRows predicate", &it.callbackArgumentReservations)
+			if entered && it.stats != nil {
+				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
+			}
+			if invokeErr != nil {
+				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr)
+				if isTransientEvaluationError(invokeErr) {
+					return Value{}, false, wrapped
+				}
+				return Value{}, false, it.fail(wrapped)
+			}
+			value, valid := result.Logical()
+			if !valid {
+				return Value{}, false, it.fail(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch))
+			}
+			it.indexes[i]++
+			it.predicateCursor = i + 1
+			if !value {
+				keep = false
+				it.pendingKeep = false
+				it.hasPendingKeep = true
+				break
+			}
+			// A predicate may cancel the host context as a side effect. Commit
+			// its successful result, but do not invoke the next predicate until
+			// the caller retries with a live context.
+			if err := context.HostContext().Err(); err != nil {
+				return Value{}, false, err
+			}
+		}
+		// The predicate decision is now durable. Refund its temporary
+		// argument tuple before projection or Distinct retains further state.
+		// If refund fails, predicateCursor/hasPendingKeep preserve the decision
+		// so retry does not invoke the callback again.
+		if err := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations); err != nil {
+			return Value{}, false, fmt.Errorf("Table.SelectRows callback argument release: %w", err)
+		}
 		if !keep {
 			if err := it.releasePendingSourceRow(); err != nil {
 				return Value{}, false, err
