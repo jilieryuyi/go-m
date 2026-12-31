@@ -864,6 +864,15 @@ func removeTableIteratorCloseCause(result, excluded error) error {
 	if result == nil || excluded == nil {
 		return result
 	}
+	// A cleanup-only handoff is a semantic ownership wrapper, not an
+	// independent multi-error. Filter its payload while preserving the
+	// retryable classification; otherwise its Error string can keep an
+	// already-published operation cause visible even when Unwrap no longer
+	// matches that cause.
+	switch result.(type) {
+	case joinCleanupOnlyError, *joinCleanupOnlyError:
+		return removeTableIteratorCloseCauseFromCleanupOnly(result, excluded)
+	}
 	// Remove an exact recovered diagnostic before applying the conservative
 	// rule for contextual multi-errors below. A contextual multi-error must
 	// remain intact when it contains additional causes, but when the complete
