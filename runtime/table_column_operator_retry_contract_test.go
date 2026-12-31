@@ -92,7 +92,11 @@ func TestLazyColumnOperatorsResumeAfterTransientFieldFailure(t *testing.T) {
 				if idCalls != 0 || valueCalls != 0 || extraCalls != 0 {
 					t.Fatalf("lazy projection forced fields during Next: id=%d value=%d extra=%d", idCalls, valueCalls, extraCalls)
 				}
-				_, found, fieldErr := got.FieldWithContext("value", NewEvaluationContext())
+				valueName := "value"
+				if test.name == "rename" {
+					valueName = "renamed"
+				}
+				_, found, fieldErr := got.FieldWithContext(valueName, NewEvaluationContext())
 				if !found || !errors.Is(fieldErr, context.Canceled) {
 					t.Fatalf("first projected value read = (found=%v, err=%v), want transient cancellation", found, fieldErr)
 				}
