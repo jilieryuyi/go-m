@@ -5758,3 +5758,26 @@ go test ./runtime -run '^(TestLocalGroupRetainsCompletedResultWhenOutputRowBudge
   ```
 
 - After the focused Group/Join gate passes, run `go test ./runtime -count=1 -timeout=300s`. Every future code-modification round must report the complete next Go test command and explicitly label it planned or executed.
+
+## 2026-12-31 — latest tester-log review (root debug.log upload ac7bfa1)
+
+- Re-read the current remote main, complete recursive Git Tree, root log, current plan/status, and Expand cleanup source/tests. Current HEAD: ac7bfa1dc126906383f85865d2a265f77fc7768c; its parent is 45a2c4be6ae7d190178ae7a2129426265e89ffa7. The upload commit changes only root debug.log; the parent commit changes only docs/DEVELOPMENT_STATUS.md. Recursive Tree contains 5,311 entries and is not truncated. The only root-level debug*.log is debug.log, blob dbd2d8828f5c873bc2e55cc57a78684337e50849 (50,441 bytes in Tree; 50,313 fetched characters / 297 lines).
+- The user log records git checkout . exit 0 (“Updated 0 paths”; this does not prove a clean worktree), git pull exit 0 (fast-forward from 91b44421e to 45a2c4be6, changing only the two development documents), go vet ./... exit 0, and go test ./... -timeout=300s exit 1 after Runtime 177.501s. The non-Runtime packages shown in the log pass or have no test files. No go build ./..., separate Runtime run, focused run, race, coverage, fuzz, benchmark, or final git status appears in this upload.
+- Parsed the complete current and immediately preceding root logs: each contains 79 unique top-level failing test names; there are 0 new names and 0 recovered names. Do not count repeated/subtest failure records as separate defects. The current 79 include independent List cancellation/cache/budget, Record/Table reservation and conversion, NestedJoin metadata/type, Embedded Document/type descriptors, Aggregate/Pivot, MatchingRows, lazy-column, Distinct/Combine, Expand, FillUp/Group cleanup, Validator/Join handoff, nested Table/List reservation, RenameColumns, and TransformColumns failures. The suite is still red; the unchanged name set is not progress.
+- Expand failures in the current full-suite log include: the two nested M-source Join/Expand cancellation/resume tests; eager ExpandRecordColumn type mismatch; ExpandList per-row working-set rollback (128 bytes retained), dynamic outer-field rollback (128 bytes), composed Expand working-set retention (320 bytes), skipped-empty-row working-set retention (128 bytes), ExpandRecordColumn working-set retention (128 bytes), Expand-then-Rename type mismatch, and nested ExpandTable-then-ExpandList budget mismatch (observed 128 vs expected 240). Keep these as distinct failure signatures until source tracing proves a shared owner or checkpoint.
+- Reviewed commit b5157718372baa4e0d04ae22f03d145af85f825b and current runtime/table_expand_table_column.go. The implementation distinguishes typed joinCleanupOnlyError EOF handoffs from ordinary child Next errors. Ordinary errors with a pending cleanup probe get at most one parent Close attempt and retain the child when still pending; typed cleanup-only handoffs retain their bounded deferral-drain path. The reverse ExpandTableColumn -> ExpandListColumn wrapper case is present in the regression suite. The five requested EOF tests are present in current source:
+  - TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError
+  - TestExpandWrappersKeepNestedNextCleanupFailureRetryable
+  - TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable
+  - TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals
+  - TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError
+  None appears among the 79 current failure names, but the uploaded command was not verbose or focused; run the exact gate below before claiming targeted validation.
+- The source revision exercised by the user's tests is 45a2c4be6ae7d190178ae7a2129426265e89ffa7; the current ac7bfa1 commit is only the subsequent log upload. The pull in the log changed docs only, so no production/test source update was exercised by this run.
+- Assistant actions: GitHub repository/tree/log/docs/source reads and remote documentation update only. No local clone/worktree was available; no assistant-run Go command, gofmt, race, coverage, fuzz, or benchmark was performed. User-side vet/test results above are log evidence, not assistant execution. Local D:\github\go-m status is unknown; the log has no final git status. No claim of local clean state or local commit is made.
+- **Next focused test command (planned, not executed by assistant):**
+  ```powershell
+  cd D:\github\go-m
+  git pull
+  go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+  ```
+- After the five-test gate, inspect and fix one Expand working-set or nested M-source cancellation regression at a time. Do not change assertions, hide cleanup errors, detach pending owners, or conflate unrelated Runtime failures.

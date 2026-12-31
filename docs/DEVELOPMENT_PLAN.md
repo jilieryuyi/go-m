@@ -21805,3 +21805,15 @@ go test ./runtime -run '^(TestLocalGroupRetainsCompletedResultWhenOutputRowBudge
   ```
 
 - After the focused Group/Join gate passes, run `go test ./runtime -count=1 -timeout=300s`. Every future code-modification round must report the complete next Go test command and explicitly label it planned or executed.
+
+## 2026-12-31 — continuation after latest root debug.log upload (ac7bfa1)
+
+- Immediate next gate: explicitly run the five Expand EOF-cleanup regressions listed below. The latest uploaded full-suite log contains no failures named after these tests, but it is not a focused verbose run and therefore does not replace the explicit gate.
+- Current review confirmed the b5157718372baa4e0d04ae22f03d145af85f825b change remains in the current main source: typed cleanup-only EOF markers are handled separately from ordinary child Next errors; ordinary errors with pending cleanup receive only one owner Close attempt and retain the child on failure. Keep the bounded typed-deferral behavior and reverse ExpandTable-over-ExpandList wrapper coverage intact.
+- Do not broaden this task to the unrelated 79-test Runtime failure set. After the focused gate, select one concrete Expand working-set or nested M-source cancellation failure and trace its ownership/checkpoint boundary before editing.
+- **Next focused command (planned, not executed by assistant):**
+  ```powershell
+  cd D:\github\go-m
+  git pull
+  go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+  ```
