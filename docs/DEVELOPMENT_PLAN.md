@@ -22820,3 +22820,11 @@ go vet ./...
 - Focused gate: `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s`. Then run related LocalGroup Close/refund regressions and fused Distinct retry/budget tests. Only after those pass, rerun the Runtime suite.
 - The latest user log also has 30 independent Runtime failures across List/Record/Table budgets, NestedJoin, Embedded Document/type matching, MatchingRows, lazy projection, Combine/Distinct, FillUp/Join/Group cleanup, and context handoffs. Keep these classified separately; do not claim a common root cause or treat the LocalGroup patch as resolving them.
 - No assistant-side tests, benchmarks, race, coverage, or fuzzing were executed. Require a fresh tester log for exact current main before marking this task verified.
+
+## Next validation — LocalGroup child-Close handoff branch correction
+
+- The latest tester stacks proved the duplicate call path: nested validating `finish -> Close` performs the first source Close; outer validating `finish -> Close -> LocalGroup.Close -> nested validating Close` performs the second.
+- The earlier guard computed `descendantCloseAttempted=true` for an already-closed validating child, but the later branch that decides whether to invoke child.Close still checked only `hasTableIteratorCloseAttempted`. This marker is not yet published at that boundary. The child Close action therefore fell through and repeated.
+- Corrected the actual action gate in commit `661aa0ee313bbaf88b681a03ec31ed4160d32b02` to use the computed `descendantCloseAttempted` state. Keep the regression's 1/1 source call assertion and explicit Close retry assertions intact.
+- This correction is unverified until a fresh tester run on this exact HEAD. Run gofmt, vet, the focused LocalGroup regression, related LocalGroup cleanup tests, fused Distinct budget/retry gate, then Runtime suite.
+- Keep all other latest log failure clusters open; do not infer they share the LocalGroup Close root cause.
