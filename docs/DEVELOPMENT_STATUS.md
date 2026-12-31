@@ -7123,3 +7123,45 @@ go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminal
 ### Verification boundary
 
 - This checkpoint updates evidence and next gates only. No production/test code changed; no assistant-local Go formatting, build, vet, test, race, coverage, fuzz, or benchmark command was run. The remote GitHub Contents API was used; no local clone/worktree was available. User worktree cleanliness remains unknown because the log does not include a final `git status`.
+
+
+## 2027-01-01 — latest tester run confirms unresolved retry and independent Runtime regressions
+
+### Repository and test provenance
+
+- Refreshed GitHub `main`: HEAD before this documentation update was `5f7144bb7198cc9e58e696b53fdec01d32780ce4`; recursive Tree SHA `213774d32e90fc838e0787ae5ae64a8ade8d0f09`, 5,313 entries, `truncated=false`.
+- Latest root `debug.log` Blob SHA: `0ac20e6d242cf6a0be2246c8003885a907f638d3`; GitHub reports 108,538 bytes (retrieved text 108,426 bytes).
+- The tester pulled `cdf827ca6d1db368730842ff897b41bce7c6e49c..6d99ec80a9abe5e7d36efeaecdd3e1509bcc4a55`. Current `main` at log-upload time added only the debug-log commit `5f7144bb7198cc9e58e696b53fdec01d32780ce4`; thus the production code tested in this log matches the source at `6d99ec80a9abe5e7d36efeaecdd3e1509bcc4a55`.
+- User-run `go vet ./...`: passed (exit 0). User-run `go test ./... -timeout=300s`: failed in `runtime` after 177.114s (exit 1), 40 top-level failing tests. Other listed packages passed/cached. No focused Group/FillUp or Expand-only command was run in this log.
+
+### Confirmed failing clusters
+
+- Group/Join cleanup: transient and repeated Group source-Close retry, EOF retry, source-Next-failure cleanup handoff, three nested LocalGroup reservation refunds, Join-Distinct-Group leaf cleanup/refunds, and repeated Join cancellation/context handoff.
+- FillUp: `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce` still replays the completed FillUp source-Close diagnostic on explicit Close.
+- Distinct/Fused: Combine/Distinct cross-context retained-byte ownership, comparer callback budget retry, projected semantics/plan, terminal comparer panic replay, host-cancel budget checkpoint, fused hash/fallback budget retry.
+- Other independent regressions: ListSet structural accounting/stats; Record/Table conversion reservation ordering; NestedJoin lineage; CSV peak scratch budget; typed lazy-table validation; EmbeddedDocument typing/descriptors; nested-record scratch accounting; MatchingRows preallocation; lazy column projection allocation.
+
+### Lifecycle source inspection update
+
+- Re-read `consumeLocalGroupNextCloseHandoff`, `hasLocalGroupNextCloseHandoff`, `clearTableIteratorCloseAttemptedFromNext`, LocalGroup.Close, and the public validating/fused Close state machine.
+- The earlier simple hypothesis that the accessor/consumer asymmetry alone explains the retry failures is **not established**. The asymmetry is real: `hasLocalGroupNextCloseHandoff` recognizes `descendantNextCloseHandoffPublished`, while `consumeLocalGroupNextCloseHandoff` consumes only `closeAttemptedFromNext`. However, the LocalGroup marker is intentionally durable through the first publication boundary, and LocalGroup.Close uses `descendantNextCloseHandoffPublished` to distinguish the actual explicit retry from a duplicate same-boundary handoff. Clearing or consuming it without a distinct retry-state transition would re-arm the descendant handoff and could recreate the deadlock.
+- The fused validator has multiple branches for nested validator handoffs, fused publication, and the subsequent retry. The current log proves the source Close retry is still blocked but does not include a new isolated focused run after a code change to pinpoint which branch fails. Do not make a blind flag change.
+- No production or test code changed in this checkpoint. No assistant-local Go command ran; remote GitHub API access only. No current local worktree status can be asserted.
+
+### Next action
+
+Run the following isolated tests on the exact current source before changing lifecycle state. Preserve verbose traces and compare the LocalGroup descendant-published flag, fused `skipChildCloseOnce` / `fusedCloseHandoffPublished`, validator `skipChildCloseOnce`, nested validator state, and Source.Close call count at each public Close boundary.
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure)$' -count=1 -v -timeout=180s
+```
+
+```bash
+go test ./runtime -run '^(TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce|TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure|TestThreeNestedLocalGroupsReleaseIndependentOwnersAroundRefundFailure|TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently|TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic|TestJoinDistinctGroupCloseRetriesAllReservationRefunds|TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures)$' -count=1 -v -timeout=180s
+```
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+After lifecycle boundaries are understood and passing, take budget/type/conversion regressions one ownership path at a time. Keep the full-suite result marked failing until a new full run passes.
