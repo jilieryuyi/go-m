@@ -720,10 +720,6 @@ func normalizeTableRowWithIndexes(columns []TableColumn, indexes map[string]int,
 	return normalizeTableRowWithIndexesMode(columns, indexes, row, rowIndex, context, reservation, false)
 }
 
-// normalizeTableRowPreservingSparseOptionalWithIndexes is used only by
-// streaming adapters whose output contract preserves omitted optional fields.
-// It still validates every present field and rejects missing required fields.
-
 // normalizeTableRowForFinalConsumer converts sparse optional omissions to the
 // public null placeholder after a row has crossed its last schema-validation
 // boundary. Intermediate operators must keep those omissions sparse: an
@@ -734,15 +730,20 @@ func normalizeTableRowForFinalConsumer(columns []TableColumn, indexes map[string
 		context = NewEvaluationContext()
 	}
 	if row.lazyFields != nil && len(row.lazyFields) < len(columns) {
-		fields, err := row.FieldsWithContext(context)
-		if err != nil {
-			return Value{}, fmt.Errorf("table row %d final field materialization: %w", rowIndex, err)
+		if len(row.lazyFields) > int(^uint(0)>>1)/24 {
+			return Value{}, fmt.Errorf("table row %d final field staging size overflow", rowIndex)
 		}
-		// The eager field vector is only staging. The final normalized record
-		// receives its own retained reservation below.
-		stagingBytes := int64(len(fields)) * 24
+		// Reserve the temporary eager field vector before forcing lazy fields.
+		stagingBytes := int64(len(row.lazyFields)) * 24
 		if err := reservation.Reserve(stagingBytes); err != nil {
 			return Value{}, fmt.Errorf("table row %d final field staging: %w", rowIndex, err)
+		}
+		fields, err := row.FieldsWithContext(context)
+		if err != nil {
+			if releaseErr := reservation.ReleaseBytes(stagingBytes); releaseErr != nil {
+				return Value{}, errors.Join(fmt.Errorf("table row %d final field materialization: %w", rowIndex, err), fmt.Errorf("table row %d final field staging release: %w", rowIndex, releaseErr))
+			}
+			return Value{}, fmt.Errorf("table row %d final field materialization: %w", rowIndex, err)
 		}
 		eager, eagerErr := RecordValue(fields...)
 		if eagerErr != nil {
@@ -772,6 +773,9 @@ func normalizeTableRowForFinalConsumer(columns []TableColumn, indexes map[string
 	return normalizeTableRowWithIndexes(columns, indexes, row, rowIndex, context, reservation)
 }
 
+// normalizeTableRowPreservingSparseOptionalWithIndexes is used only by
+// streaming adapters whose output contract preserves omitted optional fields.
+// It still validates every present field and rejects missing required fields.
 func normalizeTableRowPreservingSparseOptionalWithIndexes(columns []TableColumn, indexes map[string]int, row Value, rowIndex int, context *EvaluationContext, reservation *retainedByteReservation) (Value, error) {
 	return normalizeTableRowWithIndexesMode(columns, indexes, row, rowIndex, context, reservation, true)
 }
