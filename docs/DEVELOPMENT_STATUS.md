@@ -6842,3 +6842,22 @@ gofmt -w runtime/table_group_lazy.go
 go vet ./...
 go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s
 ```
+
+
+## 2026-12-31 — LocalGroup pre-probe pending diagnostic gate correction
+
+- Latest tester log: `debug.log` Blob `e25733b3c50b47ed54c744b754f1bd786541833a`, 261,461 bytes / 1,296 lines, uploaded by `088c3f9ae911c723b41bdee7630ab407b274cb73`. Tree has 5,313 entries, `truncated=false`, only root `debug.log`. Tester `git pull` advanced from `db84957` to `ecb2dc9`, so it included production handoff commit `2487be4`.
+- Tester results: `go vet ./...` PASS; gofmt PASS. `go test ./... -timeout=300s` FAIL; `go test ./runtime -count=1 -timeout=300s` FAIL (187.097s and 184.223s); focused `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` FAIL; all six selected LocalGroup Close/refund tests FAIL. The two broad runs contain the same 39 unique top-level failing test names. No race, coverage, fuzz, benchmark, or final git status result.
+- P10-2327 instrumentation proves source Close #1 is from nested validator `finish -> Close`; source Close #2 is `outer validating.finish -> LocalGroup.Close -> invokeTableIteratorClose(nested validator)`. The nested validator is already closed at source Close #1 and records its pending cleanup diagnostic when that call returns.
+- Root cause: prior commit `2487be4` checked `tableIteratorPendingCloseDiagnostic` only inside the later branch gated by `preserveDescendantNextClose`. The pre-probe calculation of that flag omitted the pending diagnostic, so the check could not activate when cleanup-state and attempt-only channels were empty.
+- New production commit `39588d82301615024ae4a12e61ce5aca0cc5664f` now snapshots the pending Close diagnostic in the pre-probe gate and includes it when computing both descendant pending state and `preserveDescendantNextClose`. Blob `66cad4986efe1dcf91bcde51d40736d5497fac57`. Remote GitHub API edit only; no assistant-side Go execution. Await fresh tester validation.
+- Local checkout state remains unknown. Keep the other 38 failure directions open; this change only targets the repeated LocalGroup child Close handoff.
+
+Next tester command:
+
+```bash
+git pull origin main
+gofmt -w runtime/table_group_lazy.go
+go vet ./...
+go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s
+```
