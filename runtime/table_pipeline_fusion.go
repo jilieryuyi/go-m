@@ -766,9 +766,9 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		it.distinct.resourceReservation == nil && len(it.distinct.callbackArgumentReservations) == 0 {
 		it.distinct.inner = nil
 	}
-	// The operation failure was already returned by fail and remains
-	// replayable from closed Next. Explicit Close reports cleanup diagnostics
-	// only, including after a successful retry settles the child ownership.
+	// Prefer independent cleanup diagnostics. When cleanup is settled and no
+	// cleanup error remains, preserve ordinary Distinct's terminal-error Close
+	// handoff so fused and unfused iterators expose the same lifecycle contract.
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
 	if aggregate == nil {
 		// Match the ordinary Distinct iterator: once cleanup has settled,
@@ -1400,9 +1400,9 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		it.distinct.resourceReservation == nil && len(it.distinct.callbackArgumentReservations) == 0 {
 		it.distinct.inner = nil
 	}
-	// The operation failure was already returned by fail and remains
-	// replayable from closed Next. Explicit Close reports cleanup diagnostics
-	// only, including after a successful retry settles the child ownership.
+	// Prefer independent cleanup diagnostics. When cleanup is settled and no
+	// cleanup error remains, preserve ordinary Distinct's terminal-error Close
+	// handoff so fused and unfused iterators expose the same lifecycle contract.
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
 	if aggregate == nil {
 		// Match the ordinary Distinct iterator: once cleanup has settled,
