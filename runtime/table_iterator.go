@@ -4198,13 +4198,16 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 		// unwinding EOF. Do not let that cleanup cause escape as the stable
 		// operation error merely because the descendant still exposes it through
 		// tableIteratorStableTerminalError.
+		// Pending handoff snapshots can contain the original Next cause joined
+		// with a Close diagnostic. They are not safe exclusions when deriving
+		// the stable operation cause from terminalErr: subtracting the whole
+		// snapshot can erase that operation cause itself. Use independently
+		// owned completed-Close and reservation channels here; the pending
+		// diagnostic is filtered separately at the LocalGroup owner boundary.
 		cleanupErr := joinTableIteratorCloseErrors(
 			it.closeErr,
 			it.completedChildCloseErr,
 			it.completedEqualityCloseErr,
-			it.pendingChildErr,
-			it.pendingCloseHandoffErr,
-			it.retiredCloseHandoffErr,
 			it.reservationReleaseErr,
 			tableIteratorCompletedCloseDiagnostic(it.inner),
 			tableIteratorPendingCloseDiagnostic(it.inner),
