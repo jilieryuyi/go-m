@@ -3067,10 +3067,9 @@ func (it *validatingTableIterator) nextOwned(context *EvaluationContext) (Value,
 }
 
 func (it *validatingTableIterator) next(context *EvaluationContext, owned, deferEOF, chargeRow bool) (Value, bool, error) {
-	// Public Next transfers the normalized row and its retained charge to
-	// the caller. That charge is no longer iterator-owned: a later Next or
-	// Close must not refund memory that has already escaped this boundary.
-	// returnedRowReservation remains reserved for legacy diagnostics only.
+	// A public row is borrowed until the next successful advance or Close.
+	// If the next advance uses the same context, release its previous row
+	// charge; a context switch detaches that charge to the original caller.
 	if it.publishedRowReservation != nil {
 		return Value{}, false, fmt.Errorf("previous owned table row reservation was not released")
 	}
@@ -3121,6 +3120,20 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 	// child Join/validator is not entered again, so migrate this validator's
 	// schema/row tokens and the complete live child ownership chain together.
 	if err := context.HostContext().Err(); err == nil {
+		if it.returnedRowReservation != nil {
+			if it.returnedRowReservation.Context() == context {
+				if err := it.returnedRowReservation.Release(); err != nil {
+					it.pendingRowReleaseErr = fmt.Errorf("Table iterator returned row release: %w", err)
+					return Value{}, false, it.pendingRowReleaseErr
+				}
+			} else {
+				// A different consumer context means the previous caller still
+				// owns its published row. Keep that charge with its original ledger.
+				it.returnedRowReservation.Detach()
+			}
+			it.returnedRowReservation = nil
+			it.pendingRowReleaseErr = nil
+		}
 		if err := transferTableIteratorRetainedReservationsWithRootSchema(it, context, !owned && !deferEOF && chargeRow); err != nil {
 			if it.pendingRowNormalized && it.indexReservation != nil {
 				it.schemaReservationTransferRejected = true
@@ -3504,11 +3517,10 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 				return Value{}, false, it.pendingRowReleaseErr
 			}
 		} else {
-			// A public Next publishes the immutable row to the caller. Its
-			// normalized-byte charge now belongs to the caller's evaluation
-			// context, not to this cursor; relinquish the token without
-			// refunding the charge so Close/next-Next cannot reclaim it.
-			it.pendingRowReservation.Detach()
+			// Keep the latest public row charge until the next advance or Close.
+			// Same-context streaming can then reuse its budget, while a later
+			// consumer context detaches the prior caller's charge at handoff.
+			it.returnedRowReservation = it.pendingRowReservation
 		}
 		it.pendingRowReservation = nil
 	}
