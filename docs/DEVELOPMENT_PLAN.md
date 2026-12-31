@@ -1,3 +1,25 @@
+## Current checkpoint — 2026-12-31 (fused distinct compile-blocker repair)
+
+- Latest user tester upload: commit `25b4811f2db765e4caa6977497b27f23ee30cd68` (`debug test`), parent `2987fc4b0b4064a2714d4b5da72f99d712bd62f9`; it changes only root `debug.log`. Log blob `354d150581d945a8db8f7ecbe14b75ca44cc5ec8`, 4,042 bytes. Recursive Git Tree at current main: 5,313 entries, `truncated=false`; root contains exactly one `debug*.log`, `debug.log`.
+- User tester pulled fast-forward from `a8c5654ad` to `2987fc4b0`, so the logged commands exercised the code through `2987fc4b0b4064a2714d4b5da72f99d712bd62f9`; the later syntax repair commit below has not yet been tested by the user.
+- User-run `go vet ./...` failed (exit 1) at `runtime/table_pipeline_fusion.go:1059:105` with `expected ';', found '{'`. User-run `go test ./...`, the Distinct focused gate, the Expand EOF focused gate, and `go test ./runtime -count=1 -timeout=300s` all failed before test execution because the runtime package did not compile. The compiler also reported a cascading parser error at line 1332. These are compile failures, not test assertion failures; no runtime tests ran in this log.
+- Root cause: `filterProjectDistinctTableIterator.Next` lacked its function-closing brace after the predicate loop, so the following `filterThenProjectDistinctTableIterator.Next` declaration was parsed inside the previous method. Inserted the missing brace and blank line immediately before that declaration. Remote source readback confirms the closure now appears at line 1059 and the subsequent fused method's loop/function closures remain balanced at lines 1332–1333.
+- Remote repair commit: `71ade09b5f54858aba0f381ce4d0f98470507d83` — `fix(runtime): close fused filter-project iterator method`. This was a GitHub Contents API edit to remote `main`; it was not a local checkout, and no Go compiler, gofmt, vet, or tests were run by the assistant. The second parser diagnostic is expected to be resolved by restoring the missing outer method boundary, but must be confirmed by the user's next log.
+- Previous Expand EOF focused tests had passed in the earlier log, but this latest log could not compile the package, so those results do not validate the current HEAD. Distinct budget behavior remains unverified after the prior lifecycle/oracle changes.
+- Next gate after pulling current `main`: `gofmt -w runtime/table_pipeline_fusion.go`, then `go vet ./...`; then run the Distinct focused gate and Expand EOF focused gate listed below. If both pass, run `go test ./runtime -count=1 -timeout=300s`, and only then `go test ./... -timeout=300s`. Capture the complete output in the root `debug.log` and commit/push that log for the next review. Do not mark the budget regression fixed until those tests pass.
+
+### Next focused verification commands
+
+```bash
+go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestDistinctFallbackGrowthFailureCloseRefundsLatestContext|TestDistinctTerminalComparerPanicReleasesLatestBudgetOwner|TestDistinctTransientComparerRetryTransfersFallbackBudget|TestDistinctTransientComparerRetryPrecedesSourceCloseFailure|TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure|TestTransferRetainedReservationsTraversesJoinGroupDistinctChain)$' -count=1 -v -timeout=120s
+```
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+---
+
 ## Current checkpoint — 2026-12-31 (default retained-row ownership repair)
 
 - Latest user tester upload: commit `031985f9259e4d51ffda8db9f4f929cb610d2936` (`debug test`), parent `9cc89517100e13a98aed09a1ac926109a7d17f52`; it changes only root `debug.log`. Log blob `f7df9ac625432e9c4d973db49e7d2d8e0ae6713d`, 92,368 bytes / 514 lines. Recursive Git Tree at upload HEAD and current main: 5,311 entries, `truncated=false`; root has exactly one `debug*.log`, `debug.log`.
