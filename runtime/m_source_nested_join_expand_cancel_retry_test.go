@@ -131,6 +131,9 @@ func TestMSourceNestedJoinExpandResumesAcrossRepeatedContextCancellations(t *tes
 				payloadCalls[index]++
 				if payloadCalls[index] == 1 {
 					if index == 0 { cancel1() } else { cancel2() }
+					// Cancellation must be returned as a transient callback error;
+					// a successful callback result is intentionally memoized.
+					return Value{}, context.Canceled
 				}
 				return TextValue([]string{"first", "second"}[index]), nil
 			})},
@@ -215,7 +218,11 @@ func TestMSourceNestedJoinExpandFilterGroupResumesAcrossThreeContexts(t *testing
 		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(7), nil })},
 		{Name: "amount", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			payloadCalls++
-			if payloadCalls == 1 { cancelExpand() }
+			if payloadCalls == 1 {
+				cancelExpand()
+				// Model an interrupted field evaluation, not a completed callback.
+				return Value{}, context.Canceled
+			}
 			return NumberFromInt64(9), nil
 		})},
 	})
