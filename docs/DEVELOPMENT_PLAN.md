@@ -22123,3 +22123,18 @@ go test ./runtime -run '^(TestLocalGroupRetainsCompletedResultWhenOutputRowBudge
   gofmt -w runtime/table_nested_list_reservation_transfer_test.go
   go test ./runtime -run '^(TestNestedTableListReservationsFollowContextsAndReleaseOnClose|TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations)$' -count=1 -v -timeout=120s
   ```
+
+
+## 2026-12-31 — fix nested reservation test compile failure
+
+- Latest tester upload commit `7c953499a04fa360df1a65214b4b00509e17009c` changed only root `debug.log`; recursive tree is complete (5,311 entries, `truncated=false`). Log blob `00820ae247e3fb9520194c76d60d23ade154d51e` is 3,279 bytes / 69 lines. Tester pulled through `720847f481c799ff9d5225cbe1b25ccf7f24e714`.
+- User results: `go vet ./...` FAIL because `expandTable`, `expandList`, and `expandedTableValidation` were referenced before declarations in the early-Close test at line 377; `go build ./...` PASS; `go test ./... -timeout=300s` and the two nested focused tests both failed at Runtime test-package compilation with the same undefined identifiers. The tests did not execute. This is a test-source compile defect introduced by the previous test edit, not evidence about production runtime behavior.
+- Root cause: diagnostic marker assertions were inserted immediately after public `cursor.Next`, but the local iterator variables are only declared later when the test unwraps the validating iterator chain. Moved the assertions to immediately after those declarations, still after successful Next/publication, preserving their intended temporal condition and diagnostics.
+- Remote test commit `9fbf9054384a19f67cf98bfe3f33778633b750d0` — `fix(test): move reservation assertions after iterator setup`. Production code unchanged. This correction has not yet been run by the user tester or assistant.
+- **Next test command (planned, not executed):**
+  ```powershell
+  cd D:\\github\\go-m
+  git pull
+  gofmt -w runtime/table_nested_list_reservation_transfer_test.go
+  go test ./runtime -run '^(TestNestedTableListReservationsFollowContextsAndReleaseOnClose|TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations)$' -count=1 -v -timeout=120s
+  ```
