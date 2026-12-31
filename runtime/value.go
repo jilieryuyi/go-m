@@ -989,7 +989,8 @@ func (g *listGeneratorData) itemWithCacheBudgetMode(ctx *EvaluationContext, inde
 		// supplied by an extension and may ignore its context. Recheck the
 		// owner's cancellation while holding the publication mutex so a
 		// canceled evaluation cannot publish a value or permanent error.
-		if contextErr := ctx.HostContext().Err(); contextErr != nil && !commitCallbackResult {
+		if contextErr := ctx.HostContext().Err(); contextErr != nil &&
+			!(commitCallbackResult && produceErr == nil && ok) {
 			if produceErr == nil || !errors.Is(produceErr, contextErr) {
 				value = Value{}
 				ok = false
