@@ -6268,6 +6268,10 @@ type transformTableIterator struct {
 	closed                     bool
 	workingSet                 *tableWorkingSet
 	workingSetReleaseErr       error
+	// skipRetainedOutputRowReservation marks transformations whose output is
+	// an intermediate row consumed by a downstream adapter rather than a
+	// separately retained public row.
+	skipRetainedOutputRowReservation bool
 	pendingSourceRowOwned      bool
 	pendingSourceRowReleaseErr error
 }
@@ -6277,6 +6281,14 @@ func (it *transformTableIterator) tableIteratorHasPendingOutput() bool {
 		return false
 	}
 	return tableIteratorHasPendingOutput(it.inner)
+}
+
+// tableIteratorRequiresRetainedOutputRowReservation reports whether this
+// transform publishes a row that remains independently retained. Most
+// transforms require the outer validator to account for their output; adapters
+// that produce only an intermediate row can explicitly opt out.
+func (it *transformTableIterator) tableIteratorRequiresRetainedOutputRowReservation() bool {
+	return it != nil && !it.skipRetainedOutputRowReservation
 }
 
 func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
