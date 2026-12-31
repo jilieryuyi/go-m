@@ -123,6 +123,8 @@ func listSelectValue(list, predicate Value, context *EvaluationContext) (Value, 
 	var hasPending bool
 	var predicateCompleted bool
 	var predicateKeep bool
+	// A nested Select consumes its source's already-budgeted output row. Only
+	// introduce a new stage when the source iterator does not own one.
 	generator := &listGeneratorData{budgetStage: list.listGenerator == nil || !list.listGenerator.budgetStage}
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
 		for {
