@@ -113,7 +113,9 @@ func TestMSourceNestedJoinExpandResumesAcrossRepeatedContextCancellations(t *tes
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
 	}
 	left, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, leftRows)
-	if err != nil { t.Fatalf("NewTable left: %v", err) }
+	if err != nil {
+		t.Fatalf("NewTable left: %v", err)
+	}
 
 	host1, cancel1 := context.WithCancel(context.Background())
 	host2, cancel2 := context.WithCancel(context.Background())
@@ -130,7 +132,11 @@ func TestMSourceNestedJoinExpandResumesAcrossRepeatedContextCancellations(t *tes
 			{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 				payloadCalls[index]++
 				if payloadCalls[index] == 1 {
-					if index == 0 { cancel1() } else { cancel2() }
+					if index == 0 {
+						cancel1()
+					} else {
+						cancel2()
+					}
 					// Cancellation must be returned as a transient callback error;
 					// a successful callback result is intentionally memoized.
 					return Value{}, context.Canceled
@@ -143,24 +149,40 @@ func TestMSourceNestedJoinExpandResumesAcrossRepeatedContextCancellations(t *tes
 		{Name: "key", TypeName: "number"},
 		{Name: "payload", TypeName: "text"},
 	}, rightRows)
-	if err != nil { t.Fatalf("NewTable right: %v", err) }
+	if err != nil {
+		t.Fatalf("NewTable right: %v", err)
+	}
 
 	environment := NewEnvironment(nil)
-	if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
-	if err := environment.Define("left", TableValue(left)); err != nil { t.Fatal(err) }
-	if err := environment.Define("right", TableValue(right)); err != nil { t.Fatal(err) }
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatal(err)
+	}
+	if err := environment.Define("left", TableValue(left)); err != nil {
+		t.Fatal(err)
+	}
+	if err := environment.Define("right", TableValue(right)); err != nil {
+		t.Fatal(err)
+	}
 	program, diagnostics := parser.Parse(`Table.ExpandTableColumn(
 		Table.NestedJoin(left, {"id"}, right, {"key"}, "matches", JoinKind.LeftOuter),
 		"matches",
 		{"payload"}
 	)`)
-	if len(diagnostics) != 0 { t.Fatalf("parse M source: %v", diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse M source: %v", diagnostics)
+	}
 	value, err := NewEvaluator().Evaluate(program.Expression, environment)
-	if err != nil { t.Fatalf("evaluate M source: %v", err) }
+	if err != nil {
+		t.Fatalf("evaluate M source: %v", err)
+	}
 	expanded, ok := value.Table()
-	if !ok { t.Fatalf("M expression returned %v, want table", value.Kind()) }
+	if !ok {
+		t.Fatalf("M expression returned %v, want table", value.Kind())
+	}
 	iterator, err := expanded.Iterate()
-	if err != nil { t.Fatalf("Iterate: %v", err) }
+	if err != nil {
+		t.Fatalf("Iterate: %v", err)
+	}
 	defer iterator.Close()
 
 	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host1)); ok || !errors.Is(err, context.Canceled) {
@@ -171,10 +193,16 @@ func TestMSourceNestedJoinExpandResumesAcrossRepeatedContextCancellations(t *tes
 	}
 
 	first, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("first-row retry=(ok=%t, err=%v), want row 1", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("first-row retry=(ok=%t, err=%v), want row 1", ok, err)
+	}
 	firstPayload, found, err := first.FieldWithContext("payload", NewEvaluationContext())
-	if err != nil || !found { t.Fatalf("first payload found=%t err=%v", found, err) }
-	if got, _ := firstPayload.Text(); got != "first" { t.Fatalf("first payload=%q, want first", got) }
+	if err != nil || !found {
+		t.Fatalf("first payload found=%t err=%v", found, err)
+	}
+	if got, _ := firstPayload.Text(); got != "first" {
+		t.Fatalf("first payload=%q, want first", got)
+	}
 	if payloadCalls[0] != 2 || payloadCalls[1] != 0 {
 		t.Fatalf("payload calls after first row=%v, want [2 0]", payloadCalls)
 	}
@@ -187,10 +215,16 @@ func TestMSourceNestedJoinExpandResumesAcrossRepeatedContextCancellations(t *tes
 	}
 
 	second, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("second-row retry=(ok=%t, err=%v), want row 2", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("second-row retry=(ok=%t, err=%v), want row 2", ok, err)
+	}
 	secondPayload, found, err := second.FieldWithContext("payload", NewEvaluationContext())
-	if err != nil || !found { t.Fatalf("second payload found=%t err=%v", found, err) }
-	if got, _ := secondPayload.Text(); got != "second" { t.Fatalf("second payload=%q, want second", got) }
+	if err != nil || !found {
+		t.Fatalf("second payload found=%t err=%v", found, err)
+	}
+	if got, _ := secondPayload.Text(); got != "second" {
+		t.Fatalf("second payload=%q, want second", got)
+	}
 	if payloadCalls[0] != 2 || payloadCalls[1] != 2 {
 		t.Fatalf("final payload calls=%v, want [2 2]", payloadCalls)
 	}
@@ -212,7 +246,9 @@ func TestMSourceNestedJoinExpandFilterGroupResumesAcrossThreeContexts(t *testing
 	left, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}, {Name: "region", TypeName: "text"}}, []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)}, RecordField{Name: "region", Value: TextValue("North")}),
 	})
-	if err != nil { t.Fatalf("left table: %v", err) }
+	if err != nil {
+		t.Fatalf("left table: %v", err)
+	}
 	payloadCalls := 0
 	rightRow := lazyRecordValue([]LazyRecordField{
 		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(7), nil })},
@@ -227,35 +263,45 @@ func TestMSourceNestedJoinExpandFilterGroupResumesAcrossThreeContexts(t *testing
 		})},
 	})
 	right, err := NewTable([]TableColumn{{Name: "key", TypeName: "number"}, {Name: "amount", TypeName: "number"}}, []Value{rightRow})
-	if err != nil { t.Fatalf("right table: %v", err) }
+	if err != nil {
+		t.Fatalf("right table: %v", err)
+	}
 
 	filterCalls, aggregateCalls := 0, 0
 	gateFilter := FunctionValue(&NativeFunction{
-		Name: "P101869FilterGate",
+		Name:       "P101869FilterGate",
 		Parameters: []NativeParameter{{Name: "value"}},
 		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
 			filterCalls++
-			if filterCalls == 1 { cancelFilter() }
+			if filterCalls == 1 {
+				cancelFilter()
+			}
 			return LogicalValue(true), nil
 		},
 	})
 	gateAggregate := FunctionValue(&NativeFunction{
-		Name: "P101869AggregateGate",
+		Name:       "P101869AggregateGate",
 		Parameters: []NativeParameter{{Name: "value"}},
 		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
 			aggregateCalls++
-			if aggregateCalls == 1 { cancelGroup() }
+			if aggregateCalls == 1 {
+				cancelGroup()
+			}
 			return args[0], nil
 		},
 	})
 
 	environment := NewEnvironment(nil)
-	if err := InstallStandardLibrary(environment); err != nil { t.Fatalf("install stdlib: %v", err) }
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatalf("install stdlib: %v", err)
+	}
 	for name, value := range map[string]Value{
 		"left": TableValue(left), "right": TableValue(right),
 		"GateFilter": gateFilter, "GateAggregate": gateAggregate,
 	} {
-		if err := environment.Define(name, value); err != nil { t.Fatalf("define %s: %v", name, err) }
+		if err := environment.Define(name, value); err != nil {
+			t.Fatalf("define %s: %v", name, err)
+		}
 	}
 	program, diagnostics := parser.Parse(`let
 		nested = Table.NestedJoin(left, {"id"}, right, {"key"}, "matches", JoinKind.LeftOuter),
@@ -266,13 +312,21 @@ func TestMSourceNestedJoinExpandFilterGroupResumesAcrossThreeContexts(t *testing
 		})
 	in
 		grouped`)
-	if len(diagnostics) != 0 { t.Fatalf("parse M source: %v", diagnostics) }
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse M source: %v", diagnostics)
+	}
 	value, err := NewEvaluator().Evaluate(program.Expression, environment)
-	if err != nil { t.Fatalf("evaluate M source: %v", err) }
+	if err != nil {
+		t.Fatalf("evaluate M source: %v", err)
+	}
 	grouped, ok := value.Table()
-	if !ok { t.Fatalf("M expression returned %v, want table", value.Kind()) }
+	if !ok {
+		t.Fatalf("M expression returned %v, want table", value.Kind())
+	}
 	iterator, err := grouped.Iterate()
-	if err != nil { t.Fatalf("Iterate: %v", err) }
+	if err != nil {
+		t.Fatalf("Iterate: %v", err)
+	}
 	defer iterator.Close()
 
 	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(hostExpand)); ok || !errors.Is(err, context.Canceled) {
@@ -297,14 +351,20 @@ func TestMSourceNestedJoinExpandFilterGroupResumesAcrossThreeContexts(t *testing
 	}
 
 	row, ok, err := iterator.Next(NewEvaluationContext())
-	if err != nil || !ok { t.Fatalf("healthy retry=(ok=%t, err=%v), want grouped result", ok, err) }
+	if err != nil || !ok {
+		t.Fatalf("healthy retry=(ok=%t, err=%v), want grouped result", ok, err)
+	}
 	region, foundRegion, regionErr := row.FieldWithContext("region", NewEvaluationContext())
 	count, foundCount, countErr := row.FieldWithContext("rowCount", NewEvaluationContext())
 	if regionErr != nil || countErr != nil || !foundRegion || !foundCount {
 		t.Fatalf("group result region=(%v,%t,%v) count=(%v,%t,%v)", region, foundRegion, regionErr, count, foundCount, countErr)
 	}
-	if got := region.String(); got != `"North"` { t.Fatalf("region=%s, want North", got) }
-	if got := count.String(); got != "1" { t.Fatalf("rowCount=%s, want 1", got) }
+	if got := region.String(); got != `"North"` {
+		t.Fatalf("region=%s, want North", got)
+	}
+	if got := count.String(); got != "1" {
+		t.Fatalf("rowCount=%s, want 1", got)
+	}
 	if payloadCalls != 2 || filterCalls != 1 || aggregateCalls != 1 {
 		t.Fatalf("final callback counts payload/filter/aggregate=%d/%d/%d, want 2/1/1", payloadCalls, filterCalls, aggregateCalls)
 	}
