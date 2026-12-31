@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	runtimedebug "runtime/debug"
 	"strings"
 	"testing"
 )
@@ -226,6 +227,7 @@ type p2324RepeatedFailurePipelineSource struct {
 	nextCalls             int
 	closeCalls            int
 	closeFailuresRemaining int
+	closeStacks            []string
 }
 
 func (it *p2324RepeatedFailurePipelineSource) Next(*EvaluationContext) (Value, bool, error) {
@@ -593,6 +595,7 @@ func (it *p2327NextFailureCleanupSource) Next(*EvaluationContext) (Value, bool, 
 
 func (it *p2327NextFailureCleanupSource) Close() error {
 	it.closeCalls++
+	it.closeStacks = append(it.closeStacks, string(runtimedebug.Stack()))
 	if it.closeFailuresRemaining > 0 {
 		it.closeFailuresRemaining--
 		return errors.New("P10-2327 pipeline cleanup remains pending")
@@ -640,6 +643,9 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 	// Log the first publication boundary before assertions so a failure that
 	// loses the operation cause still exposes the concrete owner chain.
 	t.Logf("P10-2327 first Next: err=%v source Next=%d Close=%d root=%T", nextErr, source.nextCalls, source.closeCalls, iterator)
+	for index, stack := range source.closeStacks {
+		t.Logf("P10-2327 source Close call %d stack:\n%s", index+1, stack)
+	}
 	if outer, ok := iterator.(*validatingTableIterator); ok {
 		t.Logf("P10-2327 root: terminal=%v close=%v pending=%v skip=%t attemptedFromNext=%t child=%T", outer.terminalErr, outer.closeErr, outer.pendingChildErr, outer.skipChildCloseOnce, outer.closeAttemptedFromNext, outer.inner)
 		if fused, ok := outer.inner.(*filterThenProjectDistinctTableIterator); ok {
