@@ -6803,3 +6803,25 @@ go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNe
 ```
 
 If focused passes, run the related LocalGroup Close/refund cases and the fused Distinct retry/budget gate before repeating `go test ./runtime -count=1 -timeout=300s`.
+
+## 2026-12-31 — Follow-up: LocalGroup handoff branch must actually defer child Close
+
+- Latest tester artifact inspected: root `debug.log`, Blob SHA `585cdf655d9a99e151aa3c3aff22703cf6c4e0ef` (105,198 bytes); it is the only root `debug*.log`. Recursive Git Tree at uploaded HEAD `c03d9424afea98f8d7bc57bced29b5337a23a35b` had 5,313 entries and `truncated=false`.
+- Tester pulled through `4819690952d19743f6eda1be8fea3c8a5afdec6a`. `go vet ./...` PASS; `go test ./... -timeout=300s` FAIL; `gofmt -w runtime/table_group_lazy.go` PASS; focused `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` FAIL; `go test ./runtime -count=1 -timeout=300s` FAIL. No final `git status`; no race/coverage/fuzz/benchmark evidence.
+- The source-Close entry snapshots and both stacks prove first source Close is invoked by the nested validating iterator's `finish -> Close` during LocalGroup's source pull. The second is invoked by the outer validator's `finish -> Close -> LocalGroup.Close -> nested validating Close`. At the second entry LocalGroup's direct child is a closed validating iterator and cleanup remains pending. Thus the duplicate is not caused by an unknown caller: LocalGroup's own child-Close branch re-enters that already-attempted child.
+- Review found the previous change incomplete: `descendantCloseAttempted` correctly incorporated `child.closed`, but the later branch at the actual child Close site still tested only `hasTableIteratorCloseAttempted(it.inner)`. That marker remains false during the first nested Close, so execution fell through to `invokeTableIteratorClose(it.inner)` and performed the second source Close. The prior patch's explanatory comment and early snapshot were not enough; the decision variable was not wired into the action branch.
+- Corrected that specific branch: it now gates the handoff path on the already-computed `descendantCloseAttempted`, so a closed validating descendant with pending cleanup enters the deferral/preservation path and is not closed again in the same unwind. Existing Next=1/Close=1, explicit retry, error identity, and final idempotence assertions remain unchanged.
+- Remote source commit: `661aa0ee313bbaf88b681a03ec31ed4160d32b02` — `fix(runtime): defer repeated LocalGroup descendant Close`. Readback confirms the edited blob `a1192bb8f19cfcf1a1dc9dd86917d0fa7b66e32c`. Remote API edit only; no assistant-side gofmt/build/vet/test/race/coverage/fuzz/benchmark was run. Await exact-HEAD tester validation.
+- The full Runtime run contains 30 distinct top-level failing test names (the full `go test ./...` and separate Runtime run both list overlapping failures; do not sum duplicated listings). The failures remain spread across List/Record/Table byte budgets, NestedJoin lineage, Embedded Document/type matching, MatchingRows, lazy projection, Combine/Distinct context ownership and budget, FillUp Close diagnostics, LocalGroup Close retry, and Join cancellation/handoffs. None is claimed fixed by this one-line handoff correction.
+- No local worktree was available to inspect; local branch, uncommitted changes, and cleanliness remain unknown.
+
+Exact next validation on current main:
+
+```bash
+git pull origin main
+gofmt -w runtime/table_group_lazy.go
+go vet ./...
+go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s
+```
+
+If focused passes, run related LocalGroup Close/refund tests and the fused Distinct retry/budget gate, then `go test ./runtime -count=1 -timeout=300s`.
