@@ -2792,7 +2792,7 @@ func invokeTableAggregation(function, argument Value, context *EvaluationContext
 			resultErr = fmt.Errorf("%s panicked: %v", operation, recovered)
 		}
 	}()
-	return invokeMFunctionWithBudgetedArg(function, argument, context, operation)
+	return invokeMFunctionWithScopedBudgetedArg(function, argument, context, operation)
 }
 
 // SortCriterion identifies one stable table sort key.
