@@ -6727,3 +6727,15 @@ go vet ./...
 - Next exact-HEAD tester command:
   `git pull origin main; gofmt -w runtime/table_group_filter_project_distinct_explicit_close_error_test.go; go vet ./...; go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s`.
 - Production fix remains blocked on successful execution of the source-Close-entry callback. Keep the duplicate Close count/retry assertions unchanged; do not modify production ownership logic based on the failed-to-compile snapshot.
+
+
+## 2026-12-31 — Correct Close snapshot format diagnostics
+
+- Latest tester log at base HEAD `ba66fb1214d28bd57001ef9e6b599a2e27a04905`: root `debug.log`, Blob SHA `cf9062bbb9ddba874d9d445cbd1690becbe93ca8`, 1,725 bytes. Recursive Tree has 5,313 entries, `truncated=false`.
+- Tester pulled `7e5f175122124c4f4ea9bb1a7edec9fb5ee0346a`, gofmt passed, but vet and focused test failed before execution due to two `Logf` format/argument mismatches: root snapshot had one extra `%t`; nested-validator snapshot had one extra `%t`. Therefore no source-Close-entry snapshot was produced and there is no new runtime evidence about duplicate Close.
+- Corrected the two format strings to match the actual argument lists. Test-only change; production ownership/cleanup code and assertions remain unchanged.
+- Fix commit: `18c23f975683ebaaee5c3c633184397401d6e43b` — `test(runtime): fix Close snapshot format diagnostics`.
+- No local gofmt, vet, build, or tests were executed by the assistant; the above test outcomes are from the user's tester log. No final `git status` was included in that log.
+- Next exact-HEAD command:
+  `git pull origin main; gofmt -w runtime/table_group_filter_project_distinct_explicit_close_error_test.go; go vet ./...; go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s`.
+- Do not alter production cleanup ownership until the two entry snapshots execute and reveal the live handoff state.
