@@ -1829,6 +1829,14 @@ func (it *localGroupStreamingIterator) Close() error {
 	// caller instead of re-entering the same child Close in this unwind.
 	if child, ok := it.inner.(*validatingTableIterator); ok && child.closed {
 		descendantCloseAttempted = true
+		// A closed validator that still retains its child has not completed
+		// cleanup. The child Close may have failed before the validator's
+		// pending diagnostic becomes visible to the parent; the retained
+		// ownership pointer is therefore authoritative retry state here.
+		if child.inner != nil {
+			descendantCleanupPending = true
+			preserveDescendantNextClose = true
+		}
 	}
 	if !it.descendantNextCloseHandoffPublished && !wasCloseCallFromNext && !wasNextClose &&
 		!priorCleanupProbePanicked && it.inner != nil && descendantCloseAttempted {
@@ -1844,7 +1852,7 @@ func (it *localGroupStreamingIterator) Close() error {
 		pendingCloseDiagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
 		descendantCleanupPending = descendantCleanupPending ||
 			attemptDiagnostic != nil || pendingCloseDiagnostic != nil
-		preserveDescendantNextClose = pending || stateErr != nil ||
+		preserveDescendantNextClose = preserveDescendantNextClose || pending || stateErr != nil ||
 			attemptDiagnostic != nil || pendingCloseDiagnostic != nil
 	}
 	it.closeCallFromNext = false
