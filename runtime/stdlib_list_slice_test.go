@@ -99,17 +99,23 @@ func TestListLastNUsesCallerContextForDynamicLength(t *testing.T) {
 	if err := env.Define("dynamic", newDynamic()); err != nil { t.Fatal(err) }
 
 	limited := NewEvaluationContextWithLimits(nil, 10, 128)
-	if _, err := NewEvaluator().EvaluateWithContext(program.Expression, env, limited); !errors.Is(err, ErrEvaluationByteLimit) {
-		t.Fatalf("low-budget LastN error = %v, want byte limit", err)
+	limitedResult, err := NewEvaluator().EvaluateWithContext(program.Expression, env, limited)
+	if err != nil { t.Fatalf("construct lazy LastN result: %v", err) }
+	if _, err := limitedResult.ListItem(limited, 0); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("low-budget LastN first item error = %v, want byte limit", err)
 	}
 
-	// Retry the exact same source after the failed evaluation. The two
-	// successfully generated prefix items remain cached, while the transient
-	// byte-limit failure must not poison the remaining suffix.
+	// LastN is deliberately lazy: force its first output under the limited
+	// consumer context, then retry the same result with a sufficient context.
+	// The two successfully generated source-prefix items remain cached.
 	unlimited := NewEvaluationContextWithLimits(nil, 10, 256)
-	got, err := NewEvaluator().EvaluateWithContext(program.Expression, env, unlimited)
-	if err != nil { t.Fatalf("LastN with sufficient budget: %v", err) }
-	if got.String() != "{2, 3}" { t.Fatalf("LastN = %s, want {2, 3}", got) }
+	first, err := limitedResult.ListItem(unlimited, 0)
+	if err != nil { t.Fatalf("LastN first item with sufficient budget: %v", err) }
+	second, err := limitedResult.ListItem(unlimited, 1)
+	if err != nil { t.Fatalf("LastN second item with sufficient budget: %v", err) }
+	if first.String() != "2" || second.String() != "3" {
+		t.Fatalf("LastN items = {%s, %s}, want {2, 3}", first.String(), second.String())
+	}
 }
 
 func TestLazyListAdaptersUseConsumerEvaluationContext(t *testing.T) {
