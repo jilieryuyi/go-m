@@ -7047,3 +7047,13 @@ go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceCl
 - The previous log's FillUp failure was a completed-diagnostic replay, not a still-pending source cleanup: Next already returned the source Close error, and the later explicit Close was expected to be clean.
 - `completedFillUpCloseReported` was already set by Join's Next path for this exact case but was not consulted by Join.Close. The Close guard now allows the already-published `closeErr` snapshot to be retired when that flag is set. Ordinary Next-owned retryable cleanup remains protected.
 - Change in `runtime/table_join_stream.go`; no test was modified. Remote commit only; no assistant-local formatting/build/vet/test/race/coverage/fuzz/benchmark was run. Await user execution.
+
+
+## 2027-01-01 latest tester log — previous lifecycle fixes still failing
+
+- Latest `debug.log`: blob `0e73be09dd5fb375515270eaa5d13cf7dc21060a`, 156,528 bytes; tester commit `76a968942b9f1e7079a5a247dce62a08a2b660ac`; tested code `65b83cf9c87a5173a1d0e7d5b6ca179374cf85af`.
+- Focused Group/FillUp: 6/6 failed. Expand EOF: 5/5 passed. `go vet ./...`: passed. Full `go test ./... -timeout=300s`: failed after ~193.65s with many independent budget/accounting, conversion/type, MatchingRows, Distinct, and fused-pipeline budget failures.
+- Group P10-2327: first Source.Close occurs during nested validator Next finish; second occurs through LocalGroup.Close during outer validator finish. The semantic LocalGroup was already resolved by the outer validator, but `closeCallFromNext` was false when LocalGroup was re-entered. The resolver-only change did not propagate Next provenance through this outer Close chain.
+- FillUp: Join Next result already equals its complete closeErr snapshot; child is detached and leftCloseComplete=true. The FillUp-specific marker is false behind fused wrappers, so the narrow flag condition did not suppress replay.
+- New changes: outer `validatingTableIterator.finish` temporarily marks its resolved semantic LocalGroup as Next-owned around Close; Join Close now retires only a complete closeErr snapshot exactly equal to the already-published Next result, independent of which internal owner initiated Close.
+- No assistant-local Go verification. User worktree status unknown. The wide full-suite failures remain open and need separate triage.

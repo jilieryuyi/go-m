@@ -23055,3 +23055,25 @@ go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceCl
 - `runtime/table_join_stream.go`: permit the existing published-cleanup snapshot retirement when `completedFillUpCloseReported` is true, even though the probe Close originated during Next. This exception is limited to the explicitly recognized completed FillUp diagnostic; ordinary Next-owned pending cleanup continues to retain its retry boundary.
 - This is a separate fix from the nested Group handoff change. No test source was modified. Not yet executed by assistant; the FillUp lifecycle regression is the acceptance gate.
 
+
+
+## 2027-01-01 follow-up — propagate outer Next unwind and reconcile published Join Close snapshot
+
+### Latest tester evidence
+
+- Latest root `debug.log` blob `0e73be09dd5fb375515270eaa5d13cf7dc21060a` (156,528 bytes), uploaded by `debug test` commit `76a968942b9f1e7079a5a247dce62a08a2b660ac`. User pulled and tested source `65b83cf9c87a5173a1d0e7d5b6ca179374cf85af`.
+- User-run focused Group/FillUp suite: all six fail. Expand EOF suite: all five pass. User-run `go vet ./...`: pass. User-run full `go test ./... -timeout=300s`: fail after about 193.65s, with broad budget/accounting, conversion/type, MatchingRows, Distinct, and fused-pipeline budget regressions in addition to Group/FillUp lifecycle failures.
+- P10-2327 gives decisive state: source Close entry 1 occurs from nested validator finish; entry 2 occurs through `localGroupStreamingIterator.Close -> validatingTableIterator.Close`. On entry 2 the LocalGroup already has `descendantNextCloseHandoffPublished=true`, but `closeCallFromNext=false`. The prior resolver-only fix handles the first LocalGroup boundary but does not preserve the fact that an outer validating finish is still unwinding the same Next through the adapter chain. A subsequent LocalGroup.Close in that same stack is misclassified as a fresh Close and re-enters the closed child.
+- FillUp diagnostic log: Join's Next already returned `FillUp source close failed`, and Join retained exactly the same completed `closeErr` snapshot with `left=nil`, `leftCloseComplete=true`, `terminalErr=nil`, `terminalErrReportedToClose=false`. `completedFillUpCloseReported` is false because the FillUp iterator is behind a fused/validating wrapper, so the previous narrow flag exception never applies. The stronger evidence is exact equality between the fully published `closedResultErr` and Join's `closeErr`.
+- The log begins with `git checkout .` and `git pull` to `65b83cf`; it does not include a final `git status`, so current local worktree cleanliness is unknown.
+
+### Changes
+
+- `runtime/table_iterator.go`: in the outer validating iterator's terminal Next `finish`, use the already-resolved `semanticLocalGroupAtFinish` to temporarily mark `closeCallFromNext` while invoking the outer Close chain. If the semantic LocalGroup was reached it consumes the marker; if an adapter deferred it, restore the prior value to prevent stale provenance contaminating a later explicit Close. This is deliberately at the outer finish boundary, where the LocalGroup can be resolved through the fused/deferred pipeline; it does not repeat the ineffective attempt to resolve it from the nested validator's own finish.
+- `runtime/table_join_stream.go`: retire Join's `closeErr` snapshot whenever it exactly matches the result already published by Next and there is no separate terminalErr. Remove the overly narrow `leftCloseAttemptedFromNext` gate: that flag describes where the Close was initiated, not whether its complete diagnostic was already returned. Exact whole-snapshot matching remains required, so independent or partially reported cleanup diagnostics are retained.
+- No test source changed. These fixes remain unverified until the user reruns focused lifecycle tests and the full suite.
+
+### Remaining
+
+- The broad full-suite failures are not addressed by this lifecycle patch. Triage them independently after lifecycle gates pass; do not infer they are caused by this patch.
+- Assistant did not run gofmt/build/vet/test/race/coverage/fuzz/benchmarks. Remote GitHub source edit only. User worktree status unknown.
