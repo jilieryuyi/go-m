@@ -691,11 +691,15 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 	if !fusedOK {
 		t.Fatalf("outer child=%T, want fused Filter/Project/Distinct iterator", outer.inner)
 	}
-	group, groupOK := localGroupFromDeferredPipelineIterator(fused.inner)
-	if !groupOK {
-		t.Fatalf("fused child=%T, want semantic LocalGroup", fused.inner)
-	}
 	source.closeSnapshot = func() {
+		// The deferred opener has no child at Iterate() time. Resolve the
+		// semantic LocalGroup only when the leaf source is actually closing,
+		// after the first Next has opened the pipeline.
+		group, groupOK := localGroupFromDeferredPipelineIterator(fused.inner)
+		if !groupOK {
+			t.Errorf("source Close entry %d: fused child=%T, want semantic LocalGroup", source.closeCalls, fused.inner)
+			return
+		}
 		nested := tableIteratorNestedValidatingChild(group.inner)
 		pending, stateErr := tableIteratorCleanupPendingSafely(group.inner)
 		t.Logf("P10-2327 source Close entry %d owners: root closed=%t skip=%t attempted=%t inner=%T; fused closed=%t skip=%t attempted=%t closeFromNext=%t inner=%T; group closed=%t descendantPublished=%t closeFromNext=%t attempted=%t inner=%T childAttempted=%t childPending=%t childStateErr=%v; nestedValidator=%t",

@@ -22797,3 +22797,10 @@ go vet ./...
 - The latest tester run passed `go vet ./...` on `8f211fc`, but the focused Close regression stopped at its instrumentation assertion because the fused iterator's immediate child was a `deferredTableIterator`, not the semantic LocalGroup.
 - Updated the test-only ownership helper to delegate to `tableIteratorLocalGroupFromDeferredPipeline`, which already traverses fused Filter/Project/Distinct, deferred, and validating wrappers. This preserves the regression assertions and makes the entry snapshots target the semantic owner rather than assuming an immediate child shape.
 - No production code changed. This is not yet verified; wait for a fresh tester log on the resulting commit before diagnosing or changing Close ownership.
+
+
+## Follow-up — 2026-12-31 (deferred LocalGroup is resolved at leaf Close entry)
+
+- The latest focused test ran after the prior helper traversal fix but still failed before Next: the deferred pipeline has not opened its child at Iterate time, so semantic LocalGroup is not available yet.
+- Move LocalGroup resolution into the fake source's Close callback, which runs after the first Next opens the deferred pipeline and immediately as the leaf source enters Close. This keeps the instrumentation aligned with lazy ownership lifecycle and retains the original test assertions.
+- No production code changed. Await a new tester log before diagnosing the duplicate Close or changing cleanup ownership.

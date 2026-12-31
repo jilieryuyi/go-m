@@ -6753,3 +6753,16 @@ go vet ./...
   `go vet ./...`
   `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s`
   The required evidence is both `P10-2327 source Close entry 1 owners:` and `P10-2327 source Close entry 2 owners:`. Do not change production cleanup ownership until these snapshots identify the differing marker/owner state.
+
+
+## Current checkpoint — 2026-12-31 (resolve LocalGroup at source Close time)
+
+- Latest tester upload: root `debug.log`, Blob SHA `70b977751f550ef76d20e965a4d06d6c2cc62798`, 1,422 bytes, uploaded by `bf27f94b5377fddffc3c99b39d63372df06b8149` (`debug test`), parent `3653f22486d5e281876afce0df44d8db0f40f394`. Recursive Tree: 5,313 entries, `truncated=false`; only root `debug.log` is present.
+- Tester pulled `3653f224`; `go vet ./...` passed and gofmt exited 0. Focused test still failed before source.Close because it attempted to resolve LocalGroup immediately after Iterate. The deferred opener has not opened its child at that point, so the semantic LocalGroup is not yet reachable. The later standalone `go vet` command without `./...` returned the expected "no Go files" error from repository root and is not a project validation command.
+- Corrected the diagnostic timing: resolve the semantic LocalGroup inside the fake source's Close-entry callback. By then the first Next has opened the deferred pipeline, so the callback can inspect the live owner chain at the exact leaf Close entry. No production code or behavioral assertions are changed.
+- This is a remote GitHub API patch only, not locally compiled or tested by the assistant. The tester log does not include a final `git status`; worktree cleanliness is unknown.
+- After pulling the new commit, run:
+  `gofmt -w runtime/table_group_filter_project_distinct_explicit_close_error_test.go`
+  `go vet ./...`
+  `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s`
+- Require both source Close entry snapshots before drawing conclusions about production duplicate-Close ownership.
