@@ -6739,3 +6739,17 @@ go vet ./...
 - Next exact-HEAD command:
   `git pull origin main; gofmt -w runtime/table_group_filter_project_distinct_explicit_close_error_test.go; go vet ./...; go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s`.
 - Do not alter production cleanup ownership until the two entry snapshots execute and reveal the live handoff state.
+
+
+## Current checkpoint — 2026-12-31 (repair Close-entry diagnostic traversal)
+
+- Latest tester log: root `debug.log`, Blob SHA `39b79f86e6fd8649259dacdc8458178f7e7064a6`, 1,346 bytes, uploaded by `e166eb240130986e1581a9bc87677249c9cfdf88` (`debug test`), parent `8f211fc70f2085b1c16ed8470bf74ea2eea40c57`. Recursive Tree has 5,313 entries and `truncated=false`; the only root `debug*.log` is `debug.log`.
+- Tester pulled through `8f211fc`; `go vet ./...` passed and gofmt exited 0. Focused `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` failed before calling source.Close: the diagnostic fixture expected `fused.inner` to be a semantic LocalGroup, but its actual immediate type was `*deferredTableIterator`. Therefore no P10-2327 source-Close-entry snapshots were emitted; this log provides no new evidence about the production duplicate-Close handoff.
+- Root cause of this test-only blocker: `localGroupFromDeferredPipelineIterator` traversed only deferred and validating wrappers, while this pipeline also contains fused Filter/Project/Distinct wrappers. Production already has `tableIteratorLocalGroupFromDeferredPipeline`, which traverses the supported semantic ownership chain and returns the LocalGroup retained by deferred wrappers.
+- Test-only correction: make the test helper delegate to the production ownership traversal. This changes no production behavior and does not weaken any assertions. The original `source Next=1 Close=1` assertion and both Close-entry snapshots remain intact.
+- Remote change is not yet verified by Go commands. The latest log's vet PASS applies to `8f211fc`, not this follow-up. Assistant has no local worktree; no assistant-side gofmt/build/vet/test/race/coverage/fuzz/benchmark was run. No final tester `git status` was recorded; local worktree cleanliness is unknown.
+- After pulling the follow-up commit, run:
+  `gofmt -w runtime/table_group_filter_project_distinct_explicit_close_error_test.go`
+  `go vet ./...`
+  `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s`
+  The required evidence is both `P10-2327 source Close entry 1 owners:` and `P10-2327 source Close entry 2 owners:`. Do not change production cleanup ownership until these snapshots identify the differing marker/owner state.

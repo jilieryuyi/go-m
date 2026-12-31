@@ -77,19 +77,10 @@ func TestGroupFilterProjectDistinctPropagatesExplicitCloseFailure(t *testing.T) 
 // transparent to ownership inspection. Lazy table pipelines retain a deferred
 // opener around the validating LocalGroup iterator after Iterate().
 func localGroupFromDeferredPipelineIterator(iterator TableRowIterator) (*localGroupStreamingIterator, bool) {
-	for iterator != nil {
-		switch child := iterator.(type) {
-		case *localGroupStreamingIterator:
-			return child, true
-		case *deferredTableIterator:
-			iterator = child.inner
-		case *validatingTableIterator:
-			iterator = child.inner
-		default:
-			return nil, false
-		}
-	}
-	return nil, false
+	// Reuse the production ownership traversal so test instrumentation follows
+	// semantic LocalGroup through fused operators as well as deferred/validator
+	// wrappers. The iterator's immediate child is not necessarily LocalGroup.
+	return tableIteratorLocalGroupFromDeferredPipeline(iterator)
 }
 
 type p2323RetryablePipelineCloseSource struct {

@@ -22790,3 +22790,10 @@ go vet ./...
 - The submitted tester log contains no executable result for the original duplicate-Close repro because the test package did not compile. The Close stack diagnosis remains pending.
 - GitHub API-only patch; assistant did not run gofmt, build, vet, tests, race, coverage, fuzz, or benchmarks. Tester must run gofmt on the test file and rerun the focused test on this exact commit.
 - Required command: `gofmt -w runtime/table_group_filter_project_distinct_explicit_close_error_test.go; go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s`.
+
+
+## Follow-up — 2026-12-31 (make Close-entry diagnostic follow fused ownership)
+
+- The latest tester run passed `go vet ./...` on `8f211fc`, but the focused Close regression stopped at its instrumentation assertion because the fused iterator's immediate child was a `deferredTableIterator`, not the semantic LocalGroup.
+- Updated the test-only ownership helper to delegate to `tableIteratorLocalGroupFromDeferredPipeline`, which already traverses fused Filter/Project/Distinct, deferred, and validating wrappers. This preserves the regression assertions and makes the entry snapshots target the semantic owner rather than assuming an immediate child shape.
+- No production code changed. This is not yet verified; wait for a fresh tester log on the resulting commit before diagnosing or changing Close ownership.
