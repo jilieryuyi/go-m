@@ -7230,3 +7230,28 @@ go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceN
 ```
 
 Then run the nested LocalGroup/Join reservation-refund selection and five Expand EOF regressions as separate commands, followed by `go vet ./...`, `go test ./runtime -count=1 -timeout=300s`, and `go test ./... -timeout=300s`. Preserve each exit status. No new production changes should be layered onto these lifecycle paths until this focused gate supplies current-HEAD evidence.
+
+
+## 2027-01-01 — latest debug.log review and nested Validator cleanup publication fix
+
+- Latest user tester log: root `debug.log`, Blob SHA `4818312cbc563af41416f653cb1321e8e5ca00eb`, 83,027 bytes. Recursive Tree: 5,313 entries, `truncated=false`; `debug.log` is the only root `debug*.log`. Tester `git pull` advanced from `81e26e5d0` to `3e7bfe9d5`; current log upload commit `c50bcd51c3163986dee8fc0653635365b696f316` changes only `debug.log`.
+- User `go vet ./...`: PASS. User `go test ./... -timeout=300s`: FAIL in Runtime after 186.754s, 37 distinct top-level failing tests. No focused Group, FillUp, or Expand command is present in this log. Earlier Expand 5/5 PASS results remain historical, not current-log verification.
+- The P10-2327 trace confirms the nested validator had already entered Close and retained its leaf, while the enclosing fused Distinct iterator had not published its own skip marker. The public validator consequently returned the cleanup-only error before its `finish` path could retain the independent source-read cause. The prior guard incorrectly required `fused.skipChildCloseOnce` and `nested.terminalErr == nil`, neither of which is guaranteed for a nested validator that closes itself during its own Next failure.
+- Remote production fix: `ffe8e910ddcea5a0967231feedfb6d08a7aa9c75` — `fix(runtime): publish nested validator operation cause`. Both fused Distinct orders now route through `finish` only when the discovered nested validator is closed, still owns its child, and a descendant Close attempt is observable. The completed FillUp Join branch remains inside the cleanup-only gate. Final source readback: blob `a2475f9403e8eb358baa6b24f5d752a1355b2642`.
+- The fix is unverified: latest user log predates it. All source/document changes in this round used GitHub API; no assistant-local clone, gofmt, compiler, Go tests, vet, race, coverage, fuzz, benchmark, or CI execution. No local `git status` is available; local worktree cleanliness is unknown. Keep all 37 Runtime failures open.
+
+### Next verification commands
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF)$' -count=1 -v -timeout=180s
+```
+
+```bash
+go test ./runtime -run '^(TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce|TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure|TestThreeNestedLocalGroupsReleaseIndependentOwnersAroundRefundFailure|TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently|TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic|TestJoinDistinctGroupCloseRetriesAllReservationRefunds|TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures)$' -count=1 -v -timeout=180s
+```
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+After these focused lifecycle gates pass, run `go vet ./...`, `go test ./runtime -count=1 -timeout=300s`, and `go test ./... -timeout=300s` in that order, preserving each exit status.
