@@ -4184,16 +4184,34 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 		// source-read failure followed by cleanup from cleanup-only EOF.
 		return tableIteratorStableTerminalError(it.inner)
 	case *localGroupStreamingIterator:
-		if childErr := tableIteratorStableTerminalError(it.inner); childErr != nil {
+		// LocalGroup is the semantic owner of its source and aggregation
+		// cleanup. A descendant validator can retain a completed source-Close
+		// failure in its terminal slot when that failure was produced while
+		// unwinding EOF. Do not let that cleanup cause escape as the stable
+		// operation error merely because the descendant still exposes it through
+		// tableIteratorStableTerminalError.
+		cleanupErr := joinTableIteratorCloseErrors(
+			it.closeErr,
+			it.completedChildCloseErr,
+			it.completedEqualityCloseErr,
+			it.pendingChildErr,
+			it.pendingCloseHandoffErr,
+			it.retiredCloseHandoffErr,
+			it.reservationReleaseErr,
+			tableIteratorCompletedCloseDiagnostic(it.inner),
+			tableIteratorPendingCloseDiagnostic(it.inner),
+			tableIteratorPendingCloseAttemptDiagnostic(it.inner),
+		)
+		childErr := removeTableIteratorCloseCause(
+			tableIteratorStableTerminalError(it.inner), cleanupErr,
+		)
+		if childErr != nil {
 			return childErr
 		}
 		// Keep the operation's stable Next/EOF cause separate from completed
-		// child Close history. The completed diagnostic has its own accessor
-		// (tableIteratorCompletedCloseDiagnostic); folding it into this channel
-		// makes an outer validator cache predicate/read failures and source
-		// Close failures as one terminal error, then suppress the source Close
-		// when explicit Close is called after Next.
-		return removeTableIteratorCloseCause(it.terminalErr, it.closeErr)
+		// child Close history. Subtract every independently retained cleanup
+		// channel before returning this semantic owner's terminal snapshot.
+		return removeTableIteratorCloseCause(it.terminalErr, cleanupErr)
 	}
 	owner, ok := iterator.(interface{ tableIteratorStableTerminalError() error })
 	if !ok {
