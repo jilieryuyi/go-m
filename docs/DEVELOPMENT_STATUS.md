@@ -6286,3 +6286,12 @@ go test ./runtime -run '^(TestLocalGroupRetainsCompletedResultWhenOutputRowBudge
 - Validator row-token issue: public row token was retained by the iterator and refunded on same-context next advance. It is now detached at public publication, preserving the budget charge for caller-retained rows; owned-parent and unbudgeted paths are unchanged.
 - Composed Expand issue: ExpandRecordColumn's transform output is intermediate input to a downstream Expand, not an independently retained row. Added an explicit transform policy; normal transforms default to retained output and ExpandRecordColumn opts out.
 - Commits: `163c6d34f201cada1913af6c50a0ed9014dc49b7`, `f05806521f29e494a380752c5acd08188a19ba0b`, `1fa1e42822d032def99eacf503075240b7e9cee3`. GitHub API commits, not local commits. Assistant has not run Go verification; both fixes are UNVERIFIED pending user run of the 19-test focused gate in DEVELOPMENT_PLAN, then a fresh Runtime suite.
+
+
+## 2026-12-31 — latest Expand regression triage
+
+- Tester log `debug.log`: `go vet ./...` PASS; `go test ./... -timeout=300s` FAIL with 48 Runtime top-level failing tests. No build, focused gate, or final worktree status was logged. Recursive tree is complete (5,312 entries, not truncated); only root `debug.log` matches `debug*.log`.
+- Primary Expand EOF guard tests are not in the failure list. Two separate Expand failures were identified: sparse optional-field loss through ExpandTableColumn -> RenameColumns, and a stale zero-byte expectation that conflicted with two published output rows' caller-owned 112-byte charges.
+- Production fix: `b543617bc2ac9c97e851c727505240cde35b1e79` adds sparse-optional preservation to ExpandTableColumn's iterator boundary. Test-contract correction: `d1048fd05dea5d120b10ccdc9b616ee89a656e37` expects 224 bytes for two published two-column rows after EOF/Close while preserving source/cursor/working-set cleanup checks.
+- Changes were made through GitHub Contents API, not a local git worktree. No assistant-side Go format/build/test/vet/race/coverage/fuzz/benchmark ran. Both commits are UNVERIFIED; the user's vet result predates them.
+- Next: run the 12-test Expand gate and then `go vet ./...`, `go build ./...`; if focused tests pass, run a fresh Runtime suite. User-local worktree cleanliness remains unknown until the next tester log includes final status.
