@@ -1832,9 +1832,18 @@ func tableIteratorPendingCloseDiagnostic(iterator TableRowIterator) error {
 		// ancestor consuming the Next-owned handoff must still publish that
 		// durable diagnostic to its caller instead of treating the handoff as
 		// an empty marker.
-		return appendTableIteratorCloseError(
+		diagnostic := appendTableIteratorCloseError(
 			appendTableIteratorCloseError(it.closeErr, it.pendingChildErr),
 			tableIteratorPendingCloseDiagnostic(it.inner),
+		)
+		// pendingChildErr can be a joined Next+Close result captured while
+		// the descendant validator was unwinding a source read failure. The
+		// operation cause belongs to LocalGroup's stable terminal channel,
+		// not to its pending Close handoff. Filter it after composing every
+		// descendant channel so nested wrappers cannot reintroduce the
+		// already-published read error into a later explicit Close.
+		return removeTableIteratorCloseCause(
+			diagnostic, tableIteratorStableTerminalError(it),
 		)
 	case *streamJoinIterator:
 		// closeErr contains durable diagnostics from child Close attempts that
