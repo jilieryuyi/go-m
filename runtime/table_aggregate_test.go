@@ -141,5 +141,8 @@ func TestAggregateTableColumnRollsBackTemporaryWorkingSetAfterTransientFailure(t
 	result, err := source.AggregateTableColumn(ctx, "nested", []TableAggregation{{Name: "count", Function: count}})
 	if err != nil { t.Fatalf("same-context AggregateTableColumn retry: %v", err) }
 	if result.RowCount() != 1 { t.Fatalf("result rows = %d; want 1", result.RowCount()) }
+	if id, ok := result.rows[0].Field("id"); !ok || id.String() != "1" {
+		t.Fatalf("retried aggregate output id = %v, present=%t; want 1", id, ok)
+	}
 	if calls != 2 { t.Fatalf("nested field evaluations = %d; want 2", calls) }
 }
