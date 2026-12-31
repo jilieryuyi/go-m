@@ -38,9 +38,17 @@ type expandTableColumnIterator struct {
 	terminalErr          error
 	workingSet           *tableWorkingSet
 	workingSetReleaseErr error
+
+	// The most recently emitted row replaced at least one child row carrying
+	// a retained reservation. The validating parent observes this marker
+	// immediately after Next returns.
+	publishedOutputRequiresReservation bool
 }
 
 func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value, resultOK bool, resultErr error) {
+	// The parent validator has observed the previous output marker before it
+	// can invoke Next again.
+	it.publishedOutputRequiresReservation = false
 	if ctx == nil {
 		ctx = NewEvaluationContext()
 	}
@@ -393,6 +401,14 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 			if err := ctx.HostContext().Err(); err != nil {
 				return Value{}, false, err
 			}
+			// The output record replaces the nested row and, for the first
+			// nested output, the outer source row. Remember whether either
+			// input had a retained published-row charge before releasing those
+			// owners; the outer validator must charge this detached output.
+			requiresOutputReservation :=
+				tableIteratorPublishedRowReservationBytes(it.pendingNestedOwner) > 0 ||
+				tableIteratorPublishedRowReservationBytes(it.pendingOuterOwner) > 0
+
 			// The nested cursor has already advanced to this row. Keep both the
 			// row snapshot and its owner attached until the reservation refund
 			// succeeds, so a failed refund retries this exact output row.
@@ -422,6 +438,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 				}
 				it.pendingOuterOwner = nil
 			}
+			it.publishedOutputRequiresReservation = requiresOutputReservation
 			return row, true, nil
 		}
 
@@ -570,6 +587,14 @@ func (it *expandTableColumnIterator) finish(err error) error {
 	}
 	it.terminalErr = err
 	return err
+}
+
+// tableIteratorRequiresRetainedOutputRowReservation reports whether the
+// most recently emitted detached row replaced an input row with a retained
+// published-row reservation. The parent validator uses this to account for
+// the new output after ExpandTable releases its child row owners.
+func (it *expandTableColumnIterator) tableIteratorRequiresRetainedOutputRowReservation() bool {
+	return it != nil && it.publishedOutputRequiresReservation
 }
 
 func (it *expandTableColumnIterator) tableIteratorCleanupPending() bool {
