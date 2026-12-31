@@ -6825,3 +6825,20 @@ go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNe
 ```
 
 If focused passes, run related LocalGroup Close/refund tests and the fused Distinct retry/budget gate, then `go test ./runtime -count=1 -timeout=300s`.
+
+
+## 2026-12-31 — LocalGroup pending Close diagnostic handoff follow-up
+
+- New tester artifact: `debug.log` Blob `6a485cbdd12758777206ad41f08963559cddbc48` (234,394 bytes / 1,195 lines), uploaded by `db84957b88e3f0edeb973274c3950bb454cb5471`. Recursive Tree: 5,313 entries, `truncated=false`; root has only `debug.log`.
+- User-run `go vet ./...` PASS; `gofmt -w runtime/table_group_lazy.go` exit 0. Focused `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` FAIL: source Next=1/Close=2, expected 1/1. Both broad test commands fail; 39 unique top-level failing tests after deduplication. No race, coverage, fuzz, benchmark, or final `git status` result.
+- The duplicate source Close still enters through LocalGroup.Close. The nested validating iterator's pending Close diagnostic can be populated even when the separate attempt-only diagnostic is absent. The previous branch only folded the latter into its pending decision.
+- Follow-up remote production commit `2487be47dbbc6d6116d840ff13b52cd71e6061b3` now also recognizes `tableIteratorPendingCloseDiagnostic(it.inner)` as retry provenance during the Next-owned Close handoff. Blob `cb7d7cb78744b8a89f2a9bdc755a96d311eab861`. This is GitHub API-only; assistant did not run Go commands. Treat as unverified.
+- No other failure cluster is claimed fixed. Local checkout state remains unknown; latest tester log pulled through `2aff7cb3e706d18cd8ac5bdbef66f71945918c23`, not the new follow-up commit.
+- Next tester command:
+
+```bash
+git pull origin main
+gofmt -w runtime/table_group_lazy.go
+go vet ./...
+go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s
+```
