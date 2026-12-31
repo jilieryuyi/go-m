@@ -1,3 +1,24 @@
+## Current checkpoint — 2026-12-31 (remove duplicate fused Distinct method)
+
+- Latest user tester upload: commit `709062567ac625e52f4c7039584042a73c8fc317` (`debug test`); root `debug.log` blob `f24ed314bc4cb3ddc9423e887763c67fe853dc46`. The log shows the tester fast-forwarded only through `b5d6fc481365ef706d589800f96fdc9cabd86209`, which included the prior brace repair but not this round's duplicate-method correction. The latest uploaded log is still the pre-correction test record.
+- User-run `go vet ./...` failed because `filterThenProjectDistinctTableIterator.Next` was declared twice (lines 855 and 1062). User-run `go test ./...` and `go test ./runtime -count=1 -timeout=60s` failed at compile time for the same duplicate declaration and an unused local `keep` at line 1018. Runtime tests did not execute. User-run `gofmt -w runtime/table_pipeline_fusion.go` exited 0; formatting success is not compile/test success.
+- Source inspection established that the first `Next` occurrence was an incomplete duplicate prefix ending after the predicate loop; the later occurrence contained the complete implementation, including projection, Distinct acceptance, and retry/cleanup behavior. Removed the incomplete first occurrence rather than deleting the complete implementation or suppressing the compiler diagnostics.
+- Remote GitHub Contents API repair commit: `724796c4fc2cf4d18c5b272ee1bb31b356bf2561` — `fix(runtime): remove duplicate fused distinct iterator method`. Readback confirms exactly one `filterThenProjectDistinctTableIterator.Next` declaration remains, `keep` is declared in the retained complete method, and the method still contains `it.distinct.accept(it.pendingProjected, context)`. The resulting source blob is `9f3d811aa5a956177bb793d07d3cf7aff0b2974e`.
+- This is a remote API edit only. The assistant did not run local `gofmt`, compiler, vet, tests, race, coverage, fuzz, or benchmarks. No test result validates commit `724796c` yet. The user log did not include a final `git status`; local worktree cleanliness is unknown.
+- Next gate after pulling latest `main`: run `gofmt -w runtime/table_pipeline_fusion.go`, `go vet ./...`, the Distinct focused tests and the five-test Expand EOF focused gate below. If both focused gates pass, run `go test ./runtime -count=1 -timeout=300s`, then `go test ./... -timeout=300s`. Capture complete output in root `debug.log` and push it for review. Do not mark the iterator fix or Distinct budget/lifecycle behavior verified until user-run results pass.
+
+### Focused verification commands
+
+```bash
+go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff|TestDistinctFallbackGrowthFailureCloseRefundsLatestContext|TestDistinctTerminalComparerPanicReleasesLatestBudgetOwner|TestDistinctTransientComparerRetryTransfersFallbackBudget|TestDistinctTransientComparerRetryPrecedesSourceCloseFailure|TestFusedDistinctComparerRetrySurvivesBudgetTransferFailure|TestTransferRetainedReservationsTraversesJoinGroupDistinctChain)$' -count=1 -v -timeout=120s
+```
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+---
+
 ## Current checkpoint — 2026-12-31 (fused distinct loop/method closure repair)
 
 - Latest user tester upload: commit `a15890396ef6a6fd09b3e01d5d0ce72bc52f9bbd` (`debug test`), parent `9b7a9379a9356fb55f80824e3be561f86c3965db`; it changes only root `debug.log`. Log blob `ad67186fb1b6b4c2c7c39f8be151aca9c8920692`, 2,067 bytes. Recursive Git Tree at the pre-repair main: 5,313 entries, `truncated=false`; root contains exactly one `debug*.log`, `debug.log`.
