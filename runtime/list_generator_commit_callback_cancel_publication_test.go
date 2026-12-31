@@ -68,17 +68,26 @@ func TestListGeneratorCommitCallbackResultOnlyRetainsSuccessfulItemsAfterCancell
 
 			generator.mu.Lock()
 			publishedItems := len(generator.items)
+			pendingValue := generator.pendingValue
+			hasPendingValue := generator.hasPendingValue
 			publishedErr := generator.err
 			publishedDone := generator.done
 			producerRetained := generator.next != nil
 			generator.mu.Unlock()
-			wantItems := 0
-			if test.wantRetained {
-				wantItems = 1
-			}
-			if publishedItems != wantItems || publishedErr != nil || publishedDone || !producerRetained {
-				t.Fatalf("generator state after cancellation: items=%d err=%v done=%t producer-retained=%t; want items=%d, no terminal state",
-					publishedItems, publishedErr, publishedDone, producerRetained, wantItems)
+
+			// Cache admission observes the canceled context too. In that case
+			// the completed callback result is retained in pendingValue and is
+			// published by the next live consumer; it need not already appear
+			// in the committed items slice at this boundary.
+			retainedInCache := publishedItems == 1 && !hasPendingValue
+			retainedPending := publishedItems == 0 && hasPendingValue &&
+				pendingValue.String() == test.wantFirst.String()
+			wantRetained := !test.wantRetained ||
+				(retainedInCache || retainedPending)
+			wantNoPendingTerminal := test.wantRetained || (!hasPendingValue && publishedItems == 0)
+			if !wantRetained || !wantNoPendingTerminal || publishedErr != nil || publishedDone || !producerRetained {
+				t.Fatalf("generator state after cancellation: items=%d pending=%t pending-value=%s err=%v done=%t producer-retained=%t; want successful result retained without terminal state",
+					publishedItems, hasPendingValue, pendingValue.String(), publishedErr, publishedDone, producerRetained)
 			}
 
 			value, ok, err := iterator.NextWithContextCommitCallbackResult(NewEvaluationContext())
