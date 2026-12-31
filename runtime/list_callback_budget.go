@@ -49,6 +49,33 @@ func invokeHostFunctionWithBudgetedArg(function, argument Value, context *Evalua
 	})
 }
 
+// invokeHostFunctionWithScopedBudgetedArg reserves a one-value callback tuple
+// for a blocking operator whose temporary state is released before returning.
+// Unlike the general budgeted helper, the tuple is refunded on success, error,
+// or panic.
+func invokeHostFunctionWithScopedBudgetedArg(function, argument Value, context *EvaluationContext, operation string) (result Value, resultErr error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	arguments := [1]Value{argument}
+	if err := reserveCallbackArgumentBytes(context, 1, operation); err != nil {
+		return Value{}, err
+	}
+	slotBytes := int64(unsafe.Sizeof(Value{}))
+	defer func() {
+		if !context.releaseBytes(slotBytes) {
+			refundErr := fmt.Errorf("%s arguments: temporary callback tuple release failed", operation)
+			if resultErr == nil {
+				result = Value{}
+				resultErr = refundErr
+			} else {
+				resultErr = errors.Join(resultErr, refundErr)
+			}
+		}
+	}()
+	return invokeHostFunction(function, arguments[:], context)
+}
+
 // invokeHostFunctionWithBudgetedArgs2 is the shared two-argument host callback
 // boundary used by table comparers and other runtime operations.
 func invokeHostFunctionWithBudgetedArgs2(function, first, second Value, context *EvaluationContext, operation string) (Value, error) {
