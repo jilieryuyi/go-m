@@ -7373,3 +7373,13 @@ go test ./runtime -run '^(TestGroupFilterProjectDistinctPropagatesTerminalCloseF
 ```
 
 - Continue separately with nested LocalGroup/Join reservation retry and Context handoff tests; do not interpret the still-failing broader budget/conversion/lineage tests as resolved by this cleanup-channel correction. If the focused gate passes, run `go vet ./...`, `go test ./runtime -count=1 -timeout=300s`, then `go test ./... -timeout=300s`; retain complete output and exit codes in the next root `debug*.log`.
+
+
+## 2027-01-01 — tester log review and EOF retry-boundary correction
+
+- Latest root tester log Blob SHA: `edd45c82a4035e7cf0cd476a28706acac2d78153`; upload commit `b063c90175c4158dc6c8ad4bc56f07d01f5d92c9`. Tester checkout pulled through `60ee90ce` and included the preceding LocalGroup pending-Close diagnostic change.
+- User tester: `go vet ./...` PASS; `go test ./... -timeout=300s` FAIL (Runtime 184.508s, 39 top-level failures). The three focused command groups in the log also failed: Group/EOF/Close, nested LocalGroup/Join reservations, and Context handoff/fused budgets.
+- P10-2325/P10-2326 source Close retry was blocked because the first explicit Close treated a cleanup-only EOF handoff as diagnostic publication rather than the retry. Fixed the public validator retry predicate in remote commit `486e17b946112106d6fa93af2bfa6995dfc05631`; source Blob SHA `80a32fc0bb0436e45b6c47d1ba3a1a537c8f5d75`. The fix is post-log and unverified.
+- P10-2327 remains a distinct mixed read+cleanup path. The latest focused run still fails its cause/diagnostic assertions, as do Group terminal-Close classification and FillUp completed-Close replay. Nested reservation refunds and repeated Context handoffs also remain unresolved.
+- No assistant-local Go commands, local clone/worktree, gofmt, compile, race, coverage, fuzz, or benchmark. User local status unknown.
+- Next: run the three-test P10-2325/2326/2327 focused gate, then the separate Group terminal-Close and FillUp gate. Expand to nested reservation and Context/fused budget tests only after lifecycle retry passes.
