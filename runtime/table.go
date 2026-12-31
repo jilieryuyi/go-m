@@ -2756,7 +2756,10 @@ func (t *Table) AggregateTableColumn(context *EvaluationContext, columnName stri
 		if !ok {
 			return nil, fmt.Errorf("%w: column %q must contain tables", ErrTypeMismatch, columnName)
 		}
-		fields, _ := row.Fields()
+		fields, fieldsErr := row.FieldsWithContext(context)
+		if fieldsErr != nil {
+			return nil, fmt.Errorf("Table.AggregateTableColumn row %d fields: %w", rowIndex, fieldsErr)
+		}
 		resultFields := make([]RecordField, 0, len(columns))
 		for _, field := range fields {
 			if field.Name != columnName {
