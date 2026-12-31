@@ -124,6 +124,9 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 	if !ok { t.Fatalf("expanded-table validator type=%T, want validatingTableIterator", expandList.inner) }
 	expandTable, ok := expandedTableValidation.inner.(*expandTableColumnIterator)
 	if !ok { t.Fatalf("ExpandTable inner type=%T, want expandTableColumnIterator", expandedTableValidation.inner) }
+	if !expandTable.publishedOutputRequiresReservation {
+		t.Fatal("ExpandTable output did not preserve the owned child-row reservation marker")
+	}
 	nestedValidation, nestedOK := expandTable.nested.(*validatingTableIterator)
 	outerSourceValidation, sourceOK := expandTable.outer.(*validatingTableIterator)
 	reservationSummary := func() string {
@@ -206,6 +209,9 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 		if nextErr != nil || !hasRow {
 			t.Fatalf("Next #%d = (hasRow=%v, err=%v), want row; ExpandTable schema=%+v probe-row=%s; ExpandList schema=%+v; generator calls=%d",
 				i+1, hasRow, nextErr, expandedTable.Columns(), expandTableProbeRow.String(), expandedList.Columns(), generatorCalls)
+		}
+		if !expandTable.publishedOutputRequiresReservation {
+			t.Fatalf("ExpandTable output #%d did not preserve the owned child-row reservation marker", i+1)
 		}
 		logReservations(fmt.Sprintf("after Next #%d", i+1))
 		t.Logf("after Next #%d context bytes=%d", i+1, test.ctx.BytesConsumed())
