@@ -6157,3 +6157,19 @@ go test ./runtime -run '^(TestLocalGroupRetainsCompletedResultWhenOutputRowBudge
     gofmt -w runtime/table_nested_list_reservation_transfer_test.go
     go test ./runtime -run '^(TestNestedTableListReservationsFollowContextsAndReleaseOnClose|TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations)$' -count=1 -v -timeout=120s
 - If both pass, run the 9-test Expand gate next. The full Runtime suite still has many separate failures and should be triaged independently after this ownership boundary is established.
+
+
+## 2026-12-31 — List generator cancellation publication repair
+
+- Re-fetched the latest tester upload: root `debug.log` is blob `20058efc4e7f880b6c6a4f2305b136870fe6c0e0` (92447 bytes, 515 lines), uploaded by commit `5591042eae32ad218f29cc37025a69fa8c381cf1` (only `debug.log` changed). The tester pulled `main` from `031985f92` to `379d6e595`; the run therefore includes the validator-row repair at `379d6e595`, but not the fixes below. The log has no final `git status`.
+- User-run results: `go build ./...` PASS; bare `go build` FAILs with `no Go files in D:\\github\\go-m` (wrong command scope); `go test ./runtime -count=1 -timeout=300s` FAIL (214.315s); `go test ./... -timeout=300s` FAIL (Runtime 203.947s). Both test outputs contain the same 73 distinct top-level Runtime failure names, not two separate failure sets. No focused nested Expand gate, `go vet`, race, coverage, fuzz, or benchmark result appears in this upload.
+- New root cause isolated in the List cancellation cluster: `Value.ListLengthWithContext` used ordinary `ListIterator.Next` while completing a dynamic generator. If a producer callback successfully returned an item but canceled the consumer context before iterator publication, the iterator rejected cursor advancement and the generator discarded that successful callback result. A retry could invoke the same source index again. `listSkipCountView` had the same issue in its prefix-skip and output reads. The existing `NextWithContextCommitCallbackResult` API explicitly supports retaining a successful callback result while still returning cancellation to the current consumer.
+- Remote production commits (GitHub Contents API; not local git commits): `4ab0c841f66068965792eeb91d4d91432af31785` changes `runtime/value.go` so dynamic length discovery uses `NextWithContextCommitCallbackResult(context)`; `ae0fb9be47ec6d8b57331d4e3e6aaee2a47bfb3e` changes both `listSkipCountView` iterator reads to use `NextWithContextCommitCallbackResult(callContext)`. The cursor still returns cancellation and does not advance; the successfully produced item is retained for the retry, avoiding repeated producer work.
+- These changes have not been executed by the assistant or tester yet. No assistant-side Go test/build/vet/gofmt/race/coverage/fuzz/benchmark run is claimed. GitHub Actions for the tester log commit was pending when checked; the new production commits need their own verification. User-local worktree status remains unknown.
+- **Next test command (planned, not executed):**
+  ```powershell
+  cd D:\\github\\go-m
+  git pull
+  go test ./runtime -run '^(TestListLastNCountDefersDynamicLengthAndRetriesCancellation|TestListSkipCountRetriesCancellationAfterSourceItemProduction|TestListLastNCountMemoizesPermanentLengthFailure|TestListRemoveLastNCountIsLazyAndResumesCancellation|TestListStreamingSliceAdaptersRetryCancellation|TestListLastNAdaptersRetryWrappedCancellation)$' -count=1 -v -timeout=120s
+  ```
+- If this focused gate passes, run the wider List adapter retry/budget group, then revisit the nested Expand two-test gate. Keep unrelated Record/Table, NestedJoin, Distinct/Group, and TransformColumns failures as separate workstreams.
