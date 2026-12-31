@@ -3152,7 +3152,10 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 		if err := context.consumeRows(1); err != nil {
 			return nil, err
 		}
-		fields, _ := row.Fields()
+		fields, fieldsErr := row.FieldsWithContext(context)
+		if fieldsErr != nil {
+			return nil, fmt.Errorf("Table.RenameColumns row %d fields: %w", i, fieldsErr)
+		}
 		fields = tablePreserveOptionalAbsence(fields, columns)
 		for j := range fields {
 			if replacement, exists := renameMap[fields[j].Name]; exists {
@@ -3274,11 +3277,14 @@ func (t *Table) RemoveColumnsWithContext(context *EvaluationContext, names []str
 		if err := context.consumeRows(1); err != nil {
 			return nil, err
 		}
-		fields, _ := row.Fields()
 		kept := make([]RecordField, 0, len(columns))
-		for _, field := range fields {
-			if _, drop := remove[field.Name]; !drop {
-				kept = append(kept, field)
+		for _, column := range columns {
+			value, found, fieldErr := row.FieldWithContext(column.Name, context)
+			if fieldErr != nil {
+				return nil, fmt.Errorf("Table.RemoveColumns row %d field %q: %w", i, column.Name, fieldErr)
+			}
+			if found {
+				kept = append(kept, RecordField{Name: column.Name, Value: value})
 			}
 		}
 		kept = tablePreserveOptionalAbsence(kept, columns)
