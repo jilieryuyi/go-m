@@ -401,12 +401,13 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 			if err := ctx.HostContext().Err(); err != nil {
 				return Value{}, false, err
 			}
-			// ExpandTable always constructs a detached output record. Its
-			// temporary working set is released before publication, so the
-			// caller must retain the output allocation even when already
-			// schema-ordered input rows had no published-row tokens. The
-			// validating boundary adds this charge only when normalization
-			// itself did not reserve the output record.
+			// The output record replaces the nested row and, for the first
+			// nested output, the outer source row. Preserve a retained output
+			// charge only when one of those input rows carried an owned charge;
+			// eager/unowned inputs keep their established working-set accounting.
+			requiresOutputReservation :=
+				tableIteratorPublishedRowReservationBytes(it.pendingNestedOwner) > 0 ||
+					tableIteratorPublishedRowReservationBytes(it.pendingOuterOwner) > 0
 
 			// The nested cursor has already advanced to this row. Keep both the
 			// row snapshot and its owner attached until the reservation refund
@@ -437,7 +438,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 				}
 				it.pendingOuterOwner = nil
 			}
-			it.publishedOutputRequiresReservation = true
+			it.publishedOutputRequiresReservation = requiresOutputReservation
 			return row, true, nil
 		}
 
