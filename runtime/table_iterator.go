@@ -366,30 +366,28 @@ func transferTableIteratorRetainedReservationsWithRootSchema(iterator TableRowIt
 			visitEquality(it.candidateEquality)
 			visit(it.inner)
 		case *filterThenProjectDistinctTableIterator:
-			// Filter predicate tuples and Distinct comparer tuples are both retained
-			// by this fused owner. Transfer the full set atomically with index state.
+			// The fused Filter owns its predicate tuple reservations, while
+			// Distinct comparer argument charges are cumulative work owned by
+			// the EvaluationContext that invoked the comparer. Transfer only
+			// the detachable Distinct index and the fused Filter's own state.
 			addAll(it.callbackArgumentReservations)
 			add(it.distinct.resourceReservation)
-			addAll(it.distinct.callbackArgumentReservations)
 			visitEquality(it.distinct.pendingEquality)
 			visit(it.inner)
 		case *filterProjectDistinctTableIterator:
-			// Filter predicate tuples and Distinct comparer tuples are retained by
-			// this fused owner and transfer with its index state.
+			// Distinct comparer argument charges are cumulative work owned by
+			// their invoking context; only its detachable index moves on handoff.
 			addAll(it.callbackArgumentReservations)
 			add(it.distinct.resourceReservation)
-			addAll(it.distinct.callbackArgumentReservations)
 			visitEquality(it.distinct.pendingEquality)
 			visit(it.inner)
 		case *projectDistinctTableIterator:
 			add(it.distinct.resourceReservation)
 			visitEquality(it.distinct.pendingEquality)
-			addAll(it.distinct.callbackArgumentReservations)
 			visit(it.inner)
 		case *distinctTableIterator:
 			add(it.resourceReservation)
 			visitEquality(it.pendingEquality)
-			addAll(it.callbackArgumentReservations)
 			visit(it.inner)
 		case *fillUpTableIterator:
 			// FillUp retains its reverse-buffer reservation while it continues
