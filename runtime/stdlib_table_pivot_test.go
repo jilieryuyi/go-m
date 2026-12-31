@@ -308,9 +308,24 @@ func TestTablePivotReleasesTemporaryWorkingSetAfterTransientFailureAndRetry(t *t
 		},
 	})
 	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	var reservationEvents []retainedByteReservationReleaseObservation
+	restoreObserver := setRetainedByteReservationReleaseObserver(func(event retainedByteReservationReleaseObservation) {
+		if event.context == ctx {
+			reservationEvents = append(reservationEvents, event)
+		}
+	})
 	_, err = source.Pivot(ctx, []Value{TextValue("a")}, "attribute", "value", aggregation)
+	restoreObserver()
 	if !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("first Pivot error=%v, want byte limit", err) }
-	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after transient failure=%d, want 0", got) }
+	if got := ctx.BytesConsumed(); got != 0 {
+		for _, event := range reservationEvents {
+			owned := int64(0)
+			if event.reservation != nil { owned = event.reservation.Bytes() }
+			t.Logf("reservation event: op=%s callsite=%q token=%p bytes=%d ownerBytes=%d before=%d after=%d err=%v",
+				event.operation, event.callsite, event.reservation, event.bytes, owned, event.before, event.after, event.err)
+		}
+		t.Fatalf("bytes after transient failure=%d, want 0", got)
+	}
 
 	beforeRetry := ctx.BytesConsumed()
 	first, err := source.Pivot(ctx, []Value{TextValue("a")}, "attribute", "value", aggregation)
