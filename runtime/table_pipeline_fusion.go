@@ -1047,7 +1047,18 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 				keep = false
 				it.pendingKeep = false
 				it.hasPendingKeep = true
+				// The rejection decision is committed. Refund the temporary
+				// callback tuple before releasing the source row.
+				if err := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations); err != nil {
+					return Value{}, false, fmt.Errorf("Table.SelectRows callback argument release: %w", err)
+				}
 				break
+			}
+			// A successful predicate decision is committed. Refund its temporary
+			// argument tuple before observing cancellation or invoking another
+			// predicate; retry resumes at predicateCursor without replaying it.
+			if err := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations); err != nil {
+				return Value{}, false, fmt.Errorf("Table.SelectRows callback argument release: %w", err)
 			}
 			// A predicate may cancel the host context as a side effect. Commit
 			// its successful result, but do not invoke the next predicate until
@@ -1055,13 +1066,6 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 			if err := context.HostContext().Err(); err != nil {
 				return Value{}, false, err
 			}
-		}
-		// The predicate decision is now durable. Refund its temporary
-		// argument tuple before projection or Distinct retains further state.
-		// If refund fails, predicateCursor/hasPendingKeep preserve the decision
-		// so retry does not invoke the callback again.
-		if err := releaseTableIteratorCallbackReservations(&it.callbackArgumentReservations); err != nil {
-			return Value{}, false, fmt.Errorf("Table.SelectRows callback argument release: %w", err)
 		}
 		if !keep {
 			if err := it.releasePendingSourceRow(); err != nil {
