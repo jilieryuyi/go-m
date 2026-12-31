@@ -6878,3 +6878,12 @@ go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNe
 - Remote GitHub update only; no assistant-side Go validation. Exact tester validation remains pending.
 
 - Exact production follow-up commit: `b4fba4096004198dfdd4cf8e5d846f47d79e1e8d` (`fix(runtime): keep retained child pending state`); source blob `bd942360492385d4e50a20659e2c78a25d655628`. Final verification on this remote HEAD is limited to GitHub readback/tree consistency; no Go command was executed by the assistant.
+
+
+## 2026-12-31 — Latest tester result and duplicate diagnostic correction
+
+- Latest tester upload: `debug.log`, Blob `3429b9c9addc4544b53b1ac6b580df4491ff15b9`, 251,526 bytes; uploaded commit `b98f43652f78047cac6aa5969dc6753b3de7980e`. Recursive tree 5,313 entries, not truncated. Tester pulled `07f1f92` (contains `b4fba40`), not the new commit in this round. `go vet ./...` PASS; gofmt PASS.
+- `go test ./... -timeout=300s` FAIL (Runtime 200.856s); `go test ./runtime -count=1 -timeout=300s` FAIL (Runtime 203.824s). Focused P10-2327 FAIL at 0.135s: source `Next=1 / Close=1` (improvement), but first explicit Close reported `P10-2327 pipeline cleanup remains pending` twice. Six-test retry/refund batch FAIL at 0.172s. Other Runtime failures include budget/accounting, MatchingRows, Record/Table conversions, EmbeddedDocument, Distinct, Join, and Close/refund lifecycle. No race/coverage/fuzz/benchmark/final git status evidence.
+- Root cause: LocalGroup's terminal Next branch removed only `tableIteratorPendingCloseAttemptDiagnostic` from `completedClose`. The attempt-only channel deliberately filters a cleanup error already included in the published Next result; however, the same error is still retryable while the child cleanup state is pending. The unfiltered completed snapshot was therefore cached into `completedChildCloseErr`/`closeErr` and reported again by the later Close handoff.
+- Production correction is applied in the terminal Next branch: if child cleanup remains pending or its cleanup-state probe errors, subtract the child's pending Close diagnostic from the candidate completed snapshot before promotion. The pending diagnostic remains available to LocalGroup.Close for the one legitimate Close report. This is remote-only and awaits tester validation.
+- The latest source tester log does not include this new change. Assistant has not run Go commands; local `D:\\github\\go-m` state remains unknown.
