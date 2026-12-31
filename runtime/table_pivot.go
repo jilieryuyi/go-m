@@ -180,7 +180,7 @@ func (t *Table) Pivot(context *EvaluationContext, pivotValues []Value, attribute
 				if err := workingSet.Reserve(24 + int64(len(values))*8); err != nil {
 					return nil, fmt.Errorf("Table.Pivot aggregate group %d attribute %q: %w", groupIndex, name, err)
 				}
-				value, err = invokeHostFunctionWithBudgetedArg(aggregation, ListValue(values...), context, "Table.Pivot aggregation")
+				value, err = invokeHostFunctionWithScopedBudgetedArg(aggregation, ListValue(values...), context, "Table.Pivot aggregation")
 				if err != nil { return nil, fmt.Errorf("Table.Pivot aggregate group %d attribute %q: %w", groupIndex, name, err) }
 			}
 			fields = append(fields, RecordField{Name:name, Value:value})
