@@ -6870,3 +6870,9 @@ go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNe
 - Root cause refinement: the `closed` bit alone was used only to mark `descendantCloseAttempted`. The pre-probe still relied on diagnostic/probe channels, which can filter a pending cleanup cause already represented in the terminal Next result. The stronger ownership invariant is `validating child.closed && child.inner != nil`: the child has not detached its source, so cleanup has not completed and the parent must preserve the retry boundary.
 - Remote production correction is being applied in `runtime/table_group_lazy.go`: mark that retained-child state as pending before the optional probe and OR later probe results into the preserve decision rather than overwriting it. This keeps cleanup ownership attached and leaves the caller-issued Close as the retry boundary.
 - This patch remains unverified until a fresh tester log on the new HEAD. The 39 independent Runtime failure names from the preceding broad run remain separate; no claims are made that this LocalGroup fix addresses them. No race, coverage, fuzz, benchmark, or final tester `git status` evidence is available. Local `D:\\github\\go-m` branch and worktree state remain unknown.
+
+
+### Follow-up — make the retained-child pending snapshot monotonic
+
+- Tightened the preceding production change: the pre-probe now combines `pending` with the ownership-derived `descendantCleanupPending` using logical OR, rather than overwriting it. This is necessary because the same Close boundary must retain the invariant `closed validator + attached child => pending handoff` even if a later state probe reports false.
+- Remote GitHub update only; no assistant-side Go validation. Exact tester validation remains pending.
