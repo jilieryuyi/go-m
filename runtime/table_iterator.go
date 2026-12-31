@@ -6637,6 +6637,25 @@ func (t *Table) Iterate() (TableRowIterator, error) {
 
 func (t *Table) Materialize(context *EvaluationContext, maxRows int) (*Table, error) {
 	result, reservation, err := t.materializeWithReservation(context, maxRows)
+	if err == nil && result != nil && reservation != nil {
+		// Sparse optional rows are an intermediate representation only. The
+		// public Materialize boundary publishes ordinary records, where an
+		// omitted optional field is represented by a null placeholder.
+		indexes := make(map[string]int, len(result.columns))
+		for index, column := range result.columns {
+			indexes[column.Name] = index
+		}
+		for rowIndex, row := range result.rows {
+			normalized, normalizeErr := normalizeTableRowForFinalConsumer(
+				result.columns, indexes, row, rowIndex, context, reservation,
+			)
+			if normalizeErr != nil {
+				err = fmt.Errorf("Table.Materialize row %d final normalization: %w", rowIndex, normalizeErr)
+				break
+			}
+			result.rows[rowIndex] = normalized
+		}
+	}
 	if reservation != nil {
 		if err == nil {
 			// Materialize returns the snapshot without exposing its reservation
@@ -7275,8 +7294,21 @@ func (s *tableRecordsListState) next(context *EvaluationContext, requested int64
 		s.table = nil
 		return Value{}, false, nil
 	}
+	// ToRecords is also a public final-consumer boundary. Charge the dense
+	// cached list item separately when sparse optional fields are materialized.
+	rowReservation := newRetainedByteReservation(context)
+	normalized, normalizeErr := normalizeTableRowForFinalConsumer(
+		s.table.columns, nil, row, int(s.index), context, rowReservation,
+	)
+	if normalizeErr != nil {
+		if releaseErr := rowReservation.Release(); releaseErr != nil {
+			normalizeErr = errors.Join(normalizeErr, fmt.Errorf("Table.ToRecords row %d normalization rollback: %w", s.index, releaseErr))
+		}
+		return Value{}, false, s.fail(normalizeErr)
+	}
+	rowReservation.Detach()
 	s.index++
-	return row, true, nil
+	return normalized, true, nil
 }
 
 // ToRecordsWithContext returns a lazy, repeatable M list. The supplied context

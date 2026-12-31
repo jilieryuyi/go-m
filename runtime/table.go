@@ -723,6 +723,55 @@ func normalizeTableRowWithIndexes(columns []TableColumn, indexes map[string]int,
 // normalizeTableRowPreservingSparseOptionalWithIndexes is used only by
 // streaming adapters whose output contract preserves omitted optional fields.
 // It still validates every present field and rejects missing required fields.
+
+// normalizeTableRowForFinalConsumer converts sparse optional omissions to the
+// public null placeholder after a row has crossed its last schema-validation
+// boundary. Intermediate operators must keep those omissions sparse: an
+// optional non-nullable column permits absence, but does not accept an explicit
+// null while it is still flowing through a typed pipeline.
+func normalizeTableRowForFinalConsumer(columns []TableColumn, indexes map[string]int, row Value, rowIndex int, context *EvaluationContext, reservation *retainedByteReservation) (Value, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if row.lazyFields != nil && len(row.lazyFields) < len(columns) {
+		fields, err := row.FieldsWithContext(context)
+		if err != nil {
+			return Value{}, fmt.Errorf("table row %d final field materialization: %w", rowIndex, err)
+		}
+		// The eager field vector is only staging. The final normalized record
+		// receives its own retained reservation below.
+		stagingBytes := int64(len(fields)) * 24
+		if err := reservation.Reserve(stagingBytes); err != nil {
+			return Value{}, fmt.Errorf("table row %d final field staging: %w", rowIndex, err)
+		}
+		eager, eagerErr := RecordValue(fields...)
+		if eagerErr != nil {
+			if releaseErr := reservation.ReleaseBytes(stagingBytes); releaseErr != nil {
+				return Value{}, errors.Join(eagerErr, fmt.Errorf("table row %d final field staging release: %w", rowIndex, releaseErr))
+			}
+			return Value{}, eagerErr
+		}
+		normalized, normalizeErr := normalizeTableRowForFinalConsumer(columns, indexes, eager, rowIndex, context, reservation)
+		if releaseErr := reservation.ReleaseBytes(stagingBytes); releaseErr != nil {
+			return Value{}, errors.Join(normalizeErr, fmt.Errorf("table row %d final field staging release: %w", rowIndex, releaseErr))
+		}
+		return normalized, normalizeErr
+	}
+	if fields, ok := row.recordFieldsView(); ok && len(fields) == len(columns) {
+		// Iterate has already validated and schema-ordered dense rows. In
+		// particular, do not revalidate their optional null placeholders as
+		// explicit values against non-nullable types.
+		return row, nil
+	}
+	if indexes == nil {
+		indexes = make(map[string]int, len(columns))
+		for index, column := range columns {
+			indexes[column.Name] = index
+		}
+	}
+	return normalizeTableRowWithIndexes(columns, indexes, row, rowIndex, context, reservation)
+}
+
 func normalizeTableRowPreservingSparseOptionalWithIndexes(columns []TableColumn, indexes map[string]int, row Value, rowIndex int, context *EvaluationContext, reservation *retainedByteReservation) (Value, error) {
 	return normalizeTableRowWithIndexesMode(columns, indexes, row, rowIndex, context, reservation, true)
 }
