@@ -707,14 +707,14 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 	source.closeSnapshot = func() {
 		nested := tableIteratorNestedValidatingChild(group.inner)
 		pending, stateErr := tableIteratorCleanupPendingSafely(group.inner)
-		t.Logf("P10-2327 source Close entry %d owners: root closed=%t skip=%t attempted=%t closeFromNext=%t inner=%T; fused closed=%t skip=%t attempted=%t closeFromNext=%t inner=%T; group closed=%t descendantPublished=%t closeFromNext=%t attempted=%t inner=%T childAttempted=%t childPending=%t childStateErr=%v; nestedValidator=%t",
+		t.Logf("P10-2327 source Close entry %d owners: root closed=%t skip=%t attempted=%t inner=%T; fused closed=%t skip=%t attempted=%t closeFromNext=%t inner=%T; group closed=%t descendantPublished=%t closeFromNext=%t attempted=%t inner=%T childAttempted=%t childPending=%t childStateErr=%v; nestedValidator=%t",
 			source.closeCalls,
 			outer.closed, outer.skipChildCloseOnce, outer.closeAttemptedFromNext, outer.inner,
 			fused.closed, fused.skipChildCloseOnce, hasTableIteratorCloseAttempted(fused), fused.closeCallFromNext, fused.inner,
 			group.closed, group.descendantNextCloseHandoffPublished, group.closeCallFromNext, group.closeAttemptedFromNext, group.inner,
 			hasTableIteratorCloseAttempted(group.inner), pending, stateErr, nested != nil)
 		if nested != nil {
-			t.Logf("P10-2327 source Close entry %d nested validator: closed=%t skip=%t attempted=%t closeFromNext=%t inner=%T closeErr=%v pendingErr=%v",
+			t.Logf("P10-2327 source Close entry %d nested validator: closed=%t skip=%t attempted=%t inner=%T closeErr=%v pendingErr=%v",
 				source.closeCalls, nested.closed, nested.skipChildCloseOnce, nested.closeAttemptedFromNext,
 				nested.inner, nested.closeErr, nested.pendingChildErr)
 		}
