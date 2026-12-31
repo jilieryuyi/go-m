@@ -1,3 +1,11 @@
+## Follow-up — 2026-12-31 (preserve rejected predicate checkpoint on refund failure)
+
+- A final source review found the opposite fusion order had already recorded `pendingKeep/hasPendingKeep` before refunding a rejected predicate's tuple, but `filterProjectDistinctTableIterator.Next` refunded before recording that rejected decision. If the refund itself failed, `predicateCursor` had advanced while the rejection result was lost, allowing retry to treat the row as kept. Reordered the first fusion order to commit both keep/reject state before attempting the tuple refund. This preserves exact retry semantics when cleanup fails.
+- Remote production commit: `0869c25164424a8646455fb5475f45dd9cffec48` — `fix(runtime): preserve rejected predicate decision on refund retry`. GitHub API readback confirms the state update precedes callback reservation release. This follow-up is also unverified by local Go commands.
+- Include the following in the next focused gate after pulling current main:
+  `go test ./runtime -run '^(TestFusedDistinctPredicateDecisionRefundsBudgetBeforeHostCancellation|TestFusedDistinctComparerDecisionSurvivesHostCancellation|TestFusedDistinctBudgetTransferFailureAndCleanupMatrix)$' -count=1 -v -timeout=120s`
+- Current cumulative verification remains the user's earlier log on `f39be147`; no test in that log includes commits `28d2637`, `3a21e0c`, `cbf8b84`, or `0869c25`.
+
 ## Current checkpoint — 2026-12-31 (latest tester log and fused predicate cancellation refund)
 
 - Latest tester upload: root `debug.log`, Blob SHA `0e1dd6eef87843c3e670ee34c2b81eec1c1a0cb3`, 106,225 bytes; upload commit `8fe7c0516acc473bca6d203e1e4d6afb5f87f31b` (`debug test`), parent `f39be14790d076c2bd4ff2539233feae62a465d3`. Recursive Tree: 5,313 entries, `truncated=false`; only root debug log is `debug.log`. The tester pulled and tested through `f39be147`; the upload commit itself only records the log. No final `git status` appears, so local worktree state is unknown.
