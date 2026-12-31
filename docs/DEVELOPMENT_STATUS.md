@@ -7067,3 +7067,12 @@ go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceCl
 - FillUp root cause: the completed source Close diagnostic is returned through Join, but `completedFillUpCloseReported` is false when nested behind wrappers. The outer validator can still prove it is a pure completed Close event from exact matching of the public Next result, Join.closedResultErr, and Join.closeErr, with no terminal operation error and no remaining cleanup.
 - Changes: `runtime/table_group_lazy.go` and `runtime/table_iterator.go`. No test source modified; remote commit only, awaiting tester execution.
 - Other 34 full-suite failures across budget accounting, conversions, lineage, types, MatchingRows, Distinct, and fused pipeline cleanup remain open. User worktree status unknown; no assistant-local Go verification.
+
+
+## 2027-01-01 — LocalGroup nested Next-close handoff follow-up
+
+- Current remote fix commit: `083e9481cacdc9ea42c474ed70590be45701f49c` — `fix(runtime): preserve nested Group cleanup handoff`.
+- Root cause: LocalGroup's own Next-unwind Close had `wasNextClose=true`, which incorrectly prevented publishing a still-owned nested validator's already-spent Next-close retry handoff. Removed that exclusion while retaining the published-handoff guard, so the first explicit caller Close can advance cleanup and later retries do not republish the same boundary.
+- Latest user log was collected against `cb52ddbde6477fffc47da68e152ed7e7d846015c`, before this fix: `go vet ./...` passed; `go test ./... -timeout=300s` failed in Runtime after 182.534s with 38 top-level failures. Group/FillUp remain failures in that pre-fix run. No focused Group or Expand gate was run in this latest log.
+- Assistant validation: not executed. GitHub Contents API readback confirmed the one-line production guard. Local clone failed due unavailable DNS/network to github.com; no local worktree, Go build, tests, vet, race, coverage, or benchmarks are available. User local worktree status is unknown; the log does not contain a final `git status`.
+- Next: run the two Group/FillUp focused commands and the five Expand EOF regression tests listed in `docs/DEVELOPMENT_PLAN.md`; only then decide whether to run Runtime/full suite. Other budget, type, conversion, Distinct, and fused pipeline failures remain open.
