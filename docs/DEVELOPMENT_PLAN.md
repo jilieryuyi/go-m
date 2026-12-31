@@ -22843,3 +22843,19 @@ gofmt -w runtime/table_group_lazy.go
 go vet ./...
 go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s
 ```
+
+
+## Next validation — include pending child diagnostic in the pre-probe gate
+
+- New tester log Blob: `e25733b3c50b47ed54c744b754f1bd786541833a` (261,461 bytes / 1,296 lines), uploaded by `088c3f9ae911c723b41bdee7630ab407b274cb73`. Tester pulled through `ecb2dc9a1dd7e62573ac361211d837aaecf0a8fc`, so production commit `2487be47dbbc6d6116d840ff13b52cd71e6061b3` was included. `go vet ./...` and gofmt passed; full `./...`, Runtime, focused LocalGroup, and six related lifecycle tests failed. There are 39 unique top-level failing test names across the two broad runs (same list; do not sum duplicates).
+- Exact P10-2327 trace: source Close entry 1 occurs in nested validator `finish -> Close`; at entry 2 the LocalGroup is already closed and still owns the same nested validator. The second stack is `outer validating.finish -> LocalGroup.Close -> invokeTableIteratorClose(nested validator)`. At the callback snapshots, nested validator is `closed=true`; after the first source Close returns it retains `pendingChildErr=P10-2327 pipeline cleanup remains pending`. The second call still happens despite commit `2487be4`.
+- Root cause in the previous follow-up: the pending diagnostic check was added only inside the later Close-action branch, but that branch itself requires `preserveDescendantNextClose` to already be true. The earlier pre-probe gate derived that flag from cleanupPending, stateErr, and attempt-only diagnostic, omitting `tableIteratorPendingCloseDiagnostic`. Therefore the newly added check was unreachable precisely when the pending channel existed without the attempt marker and cleanup probe returned false.
+- Corrected the actual pre-probe decision in remote commit `39588d82301615024ae4a12e61ce5aca0cc5664f` (`fix(runtime): gate LocalGroup handoff on pending child Close`): snapshot the pending Close diagnostic before deciding `preserveDescendantNextClose`, and include it in both pending and preserve decisions. This is not yet tester-verified.
+- Next tester gate: pull latest main, gofmt, vet, then rerun the P10-2327 focused test. If source Next/Close is 1/1 and the subsequent explicit Close retry succeeds, run the related LocalGroup lifecycle set and reservation refund regressions before broader Runtime tests. Keep other failure clusters separate.
+
+```bash
+git pull origin main
+gofmt -w runtime/table_group_lazy.go
+go vet ./...
+go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s
+```
