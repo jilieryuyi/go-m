@@ -102,9 +102,10 @@ func TestNestedExpandTableThenListReleasesSharedBudgetAtEOF(t *testing.T) {
 	// caller-owned charges survive EOF and Close; only iterator/cursor
 	// reservations must be reclaimed.
 	const emittedRowBytes int64 = 64 + 2*24
-	wantPublishedBytes := int64(len(got)) * emittedRowBytes
-	if got := ctx.BytesConsumed(); got != wantPublishedBytes {
-		t.Fatalf("bytes after composed expansion EOF=%d, want only %d bytes for %d published rows", got, wantPublishedBytes, len(got))
+	publishedRows := len(got)
+	wantPublishedBytes := int64(publishedRows) * emittedRowBytes
+	if consumed := ctx.BytesConsumed(); consumed != wantPublishedBytes {
+		t.Fatalf("bytes after composed expansion EOF=%d, want only %d bytes for %d published rows", consumed, wantPublishedBytes, publishedRows)
 	}
 
 	if err := iterator.Close(); err != nil {
