@@ -341,7 +341,8 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 					// cause is published by the enclosing validator and must not
 					// be replayed by a later explicit Close. Filter it from the
 					// cleanup snapshot while retaining independent joined causes.
-					pendingCleanupErr := removeTableIteratorCloseCause(err, stableChildErr)
+					pendingCleanupErr := removeTableIteratorCloseCauseFromCleanupOnly(err, stableChildErr)
+					pendingCleanupErr = removeTableIteratorCloseCause(pendingCleanupErr, stableChildErr)
 					if pendingCleanupErr == nil {
 						pendingCleanupErr = tableIteratorDeferredCleanupError{}
 					}
@@ -971,7 +972,8 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					// cause is published by the enclosing validator and must not
 					// be replayed by a later explicit Close. Filter it from the
 					// cleanup snapshot while retaining independent joined causes.
-					pendingCleanupErr := removeTableIteratorCloseCause(err, stableChildErr)
+					pendingCleanupErr := removeTableIteratorCloseCauseFromCleanupOnly(err, stableChildErr)
+					pendingCleanupErr = removeTableIteratorCloseCause(pendingCleanupErr, stableChildErr)
 					if pendingCleanupErr == nil {
 						pendingCleanupErr = tableIteratorDeferredCleanupError{}
 					}
