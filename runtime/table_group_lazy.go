@@ -943,7 +943,12 @@ func (it *localGroupStreamingIterator) releaseCandidateKeyReservation() error {
 			return fmt.Errorf("%w: group candidate key reservation is missing", ErrTableRetainedResourceCleanup)
 		}
 		if err := it.retainedReservation.ReleaseBytes(it.candidateKeyBytes); err != nil {
-			cleanupErr := fmt.Errorf("%w: group candidate key reservation release: %w", ErrTableRetainedResourceCleanup, err)
+			// Keep the accounting cause in the diagnostic text, but expose this
+			// failure through the cleanup sentinel alone. A multi-%w aggregate
+			// also unwraps to the low-level ledger mismatch, causing Next's
+			// terminal-error path to misclassify a retryable refund as an ordinary
+			// operation failure and eagerly Close the still-owned source.
+			cleanupErr := fmt.Errorf("%w: group candidate key reservation release: %v", ErrTableRetainedResourceCleanup, err)
 			// Candidate-key refunds can fail during Next, before Close has a
 			// chance to classify the reservation against source ownership.
 			// Preserve this published failure as recoverable history: even if
