@@ -6900,3 +6900,10 @@ go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNe
 - Root cause: `LocalGroup.Close` classified `validating child.closed && child.inner != nil` as a preserved descendant handoff unconditionally. This also ran on a caller-issued retry after LocalGroup had already attempted Close from Next (`wasNextClose=true`), so the branch deferred again instead of clearing descendant markers and invoking the retained child. The source therefore never saw the second/third Close attempts.
 - Production correction now limits ownership-derived deferral to boundaries that are neither LocalGroup's own Next-triggered Close nor its subsequent explicit retry. The closed child still marks `descendantCloseAttempted`; the explicit retry is allowed to clear stale markers and reach the retained child.
 - Remote patch only; assistant has not run gofmt/build/vet/tests/race/coverage/fuzz/benchmarks. Local `D:\\github\\go-m` status unknown. Broad 40-test failure set remains unresolved and must be triaged separately.
+
+
+### Next-result duplicate pending diagnostic correction
+
+- P10-2327 on tester HEAD `3dab29e` reports source Next=1/Close=1 but the Next error contains the same pending cleanup failure twice. The child Next already published that pending Close cause; LocalGroup's Next-unwind Close returned the same retryable handoff and the result join appended it again.
+- Production follow-up in `runtime/table_group_lazy.go`: compare `operationErr` with the result after subtracting the exact `tableIteratorPendingCloseDiagnostic`. Only if the diagnostic was already present, remove that same attempt from the additional `closeErr` branch before joining. Distinct refund and cleanup errors remain visible, and the pending handoff remains available for the caller's explicit retry.
+- This remote source edit is unverified; no assistant-side Go command was run.
