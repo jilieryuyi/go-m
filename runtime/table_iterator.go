@@ -6640,23 +6640,23 @@ func (t *Table) Materialize(context *EvaluationContext, maxRows int) (*Table, er
 	if err == nil && result != nil && reservation != nil {
 		result.preserveSparseOptionalRows = t.preserveSparseOptionalRows
 		if !t.preserveSparseOptionalRows {
-		// Sparse optional rows are an intermediate representation only. The
-		// public Materialize boundary publishes ordinary records, where an
-		// omitted optional field is represented by a null placeholder.
-		indexes := make(map[string]int, len(result.columns))
-		for index, column := range result.columns {
-			indexes[column.Name] = index
-		}
-		for rowIndex, row := range result.rows {
-			normalized, normalizeErr := normalizeTableRowForFinalConsumer(
-				result.columns, indexes, row, rowIndex, context, reservation,
-			)
-			if normalizeErr != nil {
-				err = fmt.Errorf("Table.Materialize row %d final normalization: %w", rowIndex, normalizeErr)
-				break
+			// Sparse optional rows are an intermediate representation only. The
+			// public Materialize boundary publishes ordinary records, where an
+			// omitted optional field is represented by a null placeholder.
+			indexes := make(map[string]int, len(result.columns))
+			for index, column := range result.columns {
+				indexes[column.Name] = index
 			}
-			result.rows[rowIndex] = normalized
-		}
+			for rowIndex, row := range result.rows {
+				normalized, normalizeErr := normalizeTableRowForFinalConsumer(
+					result.columns, indexes, row, rowIndex, context, reservation,
+				)
+				if normalizeErr != nil {
+					err = fmt.Errorf("Table.Materialize row %d final normalization: %w", rowIndex, normalizeErr)
+					break
+				}
+				result.rows[rowIndex] = normalized
+			}
 		}
 	}
 	if reservation != nil {

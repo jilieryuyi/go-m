@@ -11,39 +11,40 @@ import (
 // unpivotTableIterator emits one output record for each non-null value in the
 // selected columns of the current input row. It retains only one source row.
 type unpivotTableIterator struct {
-	inner TableRowIterator
-	keepColumns []string
-	unpivotColumns []string
-	attributeName string
-	valueName string
-	optionalColumns map[string]bool
-	current []RecordField
-	currentByName map[string]Value
-	columnIndex int
-	closed bool
-	closeErr error
-	closeRetryErr error
-	terminalErr error
-	pendingRow Value
-	hasPendingRow bool
-	pendingRowOwner TableRowIterator
-	pendingRowReleaseErr error
-	workingSet *tableWorkingSet
-	workingSetReleaseErr error
-	outputWorkingSet *tableWorkingSet
+	inner                      TableRowIterator
+	keepColumns                []string
+	unpivotColumns             []string
+	attributeName              string
+	valueName                  string
+	optionalColumns            map[string]bool
+	current                    []RecordField
+	currentByName              map[string]Value
+	columnIndex                int
+	closed                     bool
+	closeErr                   error
+	closeRetryErr              error
+	terminalErr                error
+	pendingRow                 Value
+	hasPendingRow              bool
+	pendingRowOwner            TableRowIterator
+	pendingRowReleaseErr       error
+	workingSet                 *tableWorkingSet
+	workingSetReleaseErr       error
+	outputWorkingSet           *tableWorkingSet
 	outputWorkingSetReleaseErr error
-	pendingOutput Value
-	hasPendingOutput bool
-	sourceColumnCount int
+	pendingOutput              Value
+	hasPendingOutput           bool
+	sourceColumnCount          int
 }
 
 // Unpivot intentionally emits sparse retained rows: omitted optional source
 // fields must remain absent after the public validating iterator boundary.
 func (*unpivotTableIterator) tableRowsPreserveSparseOptionalFields() {}
 
-
 func (it *unpivotTableIterator) releaseWorkingSet(operation string) error {
-	if it.workingSet == nil { return nil }
+	if it.workingSet == nil {
+		return nil
+	}
 	if err := it.workingSet.Release(); err != nil {
 		cleanupErr := fmt.Errorf("%w: Table.Unpivot %s: %w", ErrTableWorkingSetCleanup, operation, err)
 		it.workingSetReleaseErr = appendTableIteratorCloseError(it.workingSetReleaseErr, cleanupErr)
@@ -55,7 +56,9 @@ func (it *unpivotTableIterator) releaseWorkingSet(operation string) error {
 }
 
 func (it *unpivotTableIterator) releaseOutputWorkingSet() error {
-	if it.outputWorkingSet == nil { return nil }
+	if it.outputWorkingSet == nil {
+		return nil
+	}
 	if err := it.outputWorkingSet.Release(); err != nil {
 		cleanupErr := fmt.Errorf("%w: Table.Unpivot output working-set cleanup: %w", ErrTableWorkingSetCleanup, err)
 		it.outputWorkingSetReleaseErr = appendTableIteratorCloseError(it.outputWorkingSetReleaseErr, cleanupErr)
@@ -67,7 +70,9 @@ func (it *unpivotTableIterator) releaseOutputWorkingSet() error {
 }
 
 func (it *unpivotTableIterator) releaseSourceRow() error {
-	if it.pendingRowOwner == nil { return nil }
+	if it.pendingRowOwner == nil {
+		return nil
+	}
 	if err := releaseOwnedTableIteratorRow(it.pendingRowOwner); err != nil {
 		it.pendingRowReleaseErr = appendTableIteratorCloseError(it.pendingRowReleaseErr, fmt.Errorf("Table.Unpivot source row release: %w", err))
 		return it.pendingRowReleaseErr
@@ -126,12 +131,16 @@ func (it *unpivotTableIterator) finish(err error) error {
 }
 
 func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
-	if ctx == nil { ctx = NewEvaluationContext() }
+	if ctx == nil {
+		ctx = NewEvaluationContext()
+	}
 	if it.closed {
 		return Value{}, false, tableIteratorClosedNext(ctx, true, it.terminalErr, joinTableIteratorCloseErrors(it.closeErr, it.closeRetryErr), errors.Join(it.workingSetReleaseErr, it.outputWorkingSetReleaseErr, it.pendingRowReleaseErr))
 	}
 	if it.hasPendingOutput {
-		if err := it.releaseOutputWorkingSet(); err != nil { return Value{}, false, err }
+		if err := it.releaseOutputWorkingSet(); err != nil {
+			return Value{}, false, err
+		}
 		result := it.pendingOutput
 		it.pendingOutput = Value{}
 		it.hasPendingOutput = false
@@ -139,9 +148,13 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 	}
 	for {
 		if it.current == nil || it.columnIndex >= len(it.unpivotColumns) {
-			if err := it.releaseWorkingSet("source row boundary cleanup"); err != nil { return Value{}, false, err }
+			if err := it.releaseWorkingSet("source row boundary cleanup"); err != nil {
+				return Value{}, false, err
+			}
 			if !it.hasPendingRow {
-				if err := it.releaseSourceRow(); err != nil { return Value{}, false, err }
+				if err := it.releaseSourceRow(); err != nil {
+					return Value{}, false, err
+				}
 			}
 			var row Value
 			if it.hasPendingRow {
@@ -150,12 +163,18 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 				var ok bool
 				var err error
 				row, ok, err = invokeTableIteratorNextOwned(it.inner, ctx)
-				if err == nil && ok { it.pendingRowOwner = it.inner }
+				if err == nil && ok {
+					it.pendingRowOwner = it.inner
+				}
 				if err != nil {
-					if isTransientEvaluationError(err) { return Value{}, false, err }
+					if isTransientEvaluationError(err) {
+						return Value{}, false, err
+					}
 					return Value{}, false, it.finish(err)
 				}
-				if !ok { return Value{}, false, it.finish(nil) }
+				if !ok {
+					return Value{}, false, it.finish(nil)
+				}
 			}
 			workingSet := newTableWorkingSet(ctx)
 			it.workingSet = workingSet
@@ -171,7 +190,9 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 			}
 			fields, err := row.FieldsWithContext(ctx)
 			if err != nil {
-				if releaseErr := it.releaseWorkingSet("field extraction cleanup"); releaseErr != nil { return Value{}, false, errors.Join(err, releaseErr) }
+				if releaseErr := it.releaseWorkingSet("field extraction cleanup"); releaseErr != nil {
+					return Value{}, false, errors.Join(err, releaseErr)
+				}
 				if isTransientEvaluationError(err) {
 					it.pendingRow = row
 					it.hasPendingRow = true
@@ -197,7 +218,9 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 			it.hasPendingRow = false
 			it.current = fields
 			it.currentByName = make(map[string]Value, len(fields))
-			for _, field := range fields { it.currentByName[field.Name] = field.Value }
+			for _, field := range fields {
+				it.currentByName[field.Name] = field.Value
+			}
 			it.columnIndex = 0
 		}
 		for it.columnIndex < len(it.unpivotColumns) {
@@ -205,11 +228,15 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 			it.columnIndex++
 			value, exists := it.currentByName[name]
 			if !exists {
-				if it.optionalColumns[name] { continue }
+				if it.optionalColumns[name] {
+					continue
+				}
 				return Value{}, false, it.finish(fmt.Errorf("unpivot source row is missing column %q", name))
 			}
 			// Power Query's unpivot operations omit null-valued attribute rows.
-			if value.Kind() == KindNull { continue }
+			if value.Kind() == KindNull {
+				continue
+			}
 			outputWorkingSet := newTableWorkingSet(ctx)
 			it.outputWorkingSet = outputWorkingSet
 			if err := outputWorkingSet.Reserve(32 + int64(len(it.keepColumns)+2)*24); err != nil {
@@ -221,7 +248,9 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 			for _, keep := range it.keepColumns {
 				keepValue, found := it.currentByName[keep]
 				if !found {
-					if it.optionalColumns[keep] { continue }
+					if it.optionalColumns[keep] {
+						continue
+					}
 					return Value{}, false, it.finish(fmt.Errorf("unpivot source row is missing key column %q", keep))
 				}
 				// The validating table iterator canonicalizes an omitted
@@ -238,35 +267,45 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 				RecordField{Name: it.valueName, Value: value},
 			)
 			record, err := RecordValue(out...)
-			if err != nil { return Value{}, false, it.finish(err) }
+			if err != nil {
+				return Value{}, false, it.finish(err)
+			}
 			it.pendingOutput = record
 			it.hasPendingOutput = true
-			if err := it.releaseOutputWorkingSet(); err != nil { return Value{}, false, err }
+			if err := it.releaseOutputWorkingSet(); err != nil {
+				return Value{}, false, err
+			}
 			it.pendingOutput = Value{}
 			it.hasPendingOutput = false
 			return record, true, nil
 		}
 		it.current = nil
 		it.currentByName = nil
-		if err := it.releaseWorkingSet("completed source row cleanup"); err != nil { return Value{}, false, err }
-		if err := it.releaseSourceRow(); err != nil { return Value{}, false, err }
+		if err := it.releaseWorkingSet("completed source row cleanup"); err != nil {
+			return Value{}, false, err
+		}
+		if err := it.releaseSourceRow(); err != nil {
+			return Value{}, false, err
+		}
 	}
 }
 
-
- 
 // commonUnpivotColumnType preserves a precise value-column annotation when
 // every selected source column has the same declared type. Mixed or partially
 // unknown inputs intentionally widen to any rather than advertising an
 // unsound narrow type.
 func commonUnpivotColumnType(columns []TableColumn, names []string) (string, *semantic.Type) {
-	if len(names) == 0 { return "any", &semantic.Type{Kind: semantic.TypeAny} }
+	if len(names) == 0 {
+		return "any", &semantic.Type{Kind: semantic.TypeAny}
+	}
 	var typeName string
 	var typ *semantic.Type
 	initialized := false
 	for _, name := range names {
 		index := tableColumnIndex(columns, name)
-		if index < 0 { return "any", &semantic.Type{Kind: semantic.TypeAny} }
+		if index < 0 {
+			return "any", &semantic.Type{Kind: semantic.TypeAny}
+		}
 		column := columns[index]
 		currentName := column.TypeName
 		var currentType *semantic.Type
@@ -305,30 +344,48 @@ func commonUnpivotColumnType(columns []TableColumn, names []string) (string, *se
 		}
 	}
 	if typ != nil {
-		if typeName == "" { typeName = typ.String() }
+		if typeName == "" {
+			typeName = typ.String()
+		}
 		return typeName, typ
 	}
-	if typeName == "" { typeName = "any" }
+	if typeName == "" {
+		typeName = "any"
+	}
 	return typeName, nil
 }
 
 func (t *Table) UnpivotLazy(columns []string, attributeName, valueName string, otherColumns bool) (*Table, error) {
-	if t == nil { return nil, fmt.Errorf("nil table") }
+	if t == nil {
+		return nil, fmt.Errorf("nil table")
+	}
 	if attributeName == "" || valueName == "" || attributeName == valueName {
 		return nil, fmt.Errorf("unpivot attribute and value column names must be non-empty and distinct")
 	}
 	seen := make(map[string]struct{}, len(columns))
 	for _, name := range columns {
-		if name == "" { return nil, fmt.Errorf("unpivot column name must not be empty") }
-		if _, duplicate := seen[name]; duplicate { return nil, fmt.Errorf("unpivot column %q is duplicated", name) }
+		if name == "" {
+			return nil, fmt.Errorf("unpivot column name must not be empty")
+		}
+		if _, duplicate := seen[name]; duplicate {
+			return nil, fmt.Errorf("unpivot column %q is duplicated", name)
+		}
 		seen[name] = struct{}{}
-		if tableColumnIndex(t.columns, name) < 0 { return nil, fmt.Errorf("unpivot column %q not found", name) }
+		if tableColumnIndex(t.columns, name) < 0 {
+			return nil, fmt.Errorf("unpivot column %q not found", name)
+		}
 	}
 	var keep, unpivot []string
 	for _, column := range t.columns {
 		_, selected := seen[column.Name]
-		if otherColumns { selected = !selected }
-		if selected { unpivot = append(unpivot, column.Name) } else { keep = append(keep, column.Name) }
+		if otherColumns {
+			selected = !selected
+		}
+		if selected {
+			unpivot = append(unpivot, column.Name)
+		} else {
+			keep = append(keep, column.Name)
+		}
 	}
 	for _, name := range keep {
 		if name == attributeName || name == valueName {
@@ -346,23 +403,31 @@ func (t *Table) UnpivotLazy(columns []string, attributeName, valueName string, o
 	)
 	optionalColumns := make(map[string]bool)
 	for _, column := range t.columns {
-		if column.Optional { optionalColumns[column.Name] = true }
+		if column.Optional {
+			optionalColumns[column.Name] = true
+		}
 	}
 	source := t
 	result, err := NewLazyTable(outputColumns, func() (TableRowIterator, error) {
 		inner, openErr := source.Iterate()
-		if openErr != nil { return nil, openErr }
+		if openErr != nil {
+			return nil, openErr
+		}
 		return &unpivotTableIterator{
 			inner: inner, keepColumns: append([]string(nil), keep...),
 			unpivotColumns: append([]string(nil), unpivot...),
-			attributeName: attributeName, valueName: valueName,
-			optionalColumns: optionalColumns,
+			attributeName:  attributeName, valueName: valueName,
+			optionalColumns:   optionalColumns,
 			sourceColumnCount: len(source.columns),
 		}, nil
 	})
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	operation := "Unpivot"
-	if otherColumns { operation = "UnpivotOtherColumns" }
+	if otherColumns {
+		operation = "UnpivotOtherColumns"
+	}
 	result.preserveSparseOptionalRows = true
 	result.planOperation = operation
 	result.planDetails = fmt.Sprintf("keep=%s, unpivot=%s", strings.Join(keep, ","), strings.Join(unpivot, ","))
@@ -384,15 +449,25 @@ func (t *Table) UnpivotLazy(columns []string, attributeName, valueName string, o
 }
 
 func tableUnpivot(args []Value, ctx *EvaluationContext, otherColumns bool) (Value, error) {
-	if len(args) != 4 || args[0].Kind() != KindTable { return Value{}, fmt.Errorf("Table.Unpivot: %w", ErrTypeMismatch) }
+	if len(args) != 4 || args[0].Kind() != KindTable {
+		return Value{}, fmt.Errorf("Table.Unpivot: %w", ErrTypeMismatch)
+	}
 	table, _ := args[0].Table()
 	columns, err := textList(args[1], ctx)
-	if err != nil { return Value{}, err }
+	if err != nil {
+		return Value{}, err
+	}
 	attributeName, ok := args[2].Text()
-	if !ok { return Value{}, fmt.Errorf("unpivot attributeColumn must be text") }
+	if !ok {
+		return Value{}, fmt.Errorf("unpivot attributeColumn must be text")
+	}
 	valueName, ok := args[3].Text()
-	if !ok { return Value{}, fmt.Errorf("unpivot valueColumn must be text") }
+	if !ok {
+		return Value{}, fmt.Errorf("unpivot valueColumn must be text")
+	}
 	result, err := table.UnpivotLazy(columns, attributeName, valueName, otherColumns)
-	if err != nil { return Value{}, err }
+	if err != nil {
+		return Value{}, err
+	}
 	return TableValue(result), nil
 }
