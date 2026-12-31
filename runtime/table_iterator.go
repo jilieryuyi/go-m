@@ -3422,9 +3422,9 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 		// record without charging it, so restore the retained output-row charge
 		// here. Other row-preserving adapters keep their existing accounting.
 		if err == nil && rowReservation.Bytes() == 0 {
-			if _, requiresOutputReservation := it.inner.(interface {
-				tableIteratorRequiresRetainedOutputRowReservation()
-			}); requiresOutputReservation {
+			if requiresOutputReservation, ok := it.inner.(interface {
+				tableIteratorRequiresRetainedOutputRowReservation() bool
+			}); ok && requiresOutputReservation.tableIteratorRequiresRetainedOutputRowReservation() {
 				fields, fieldsOK := normalized.recordFieldsView()
 				if !fieldsOK {
 					err = fmt.Errorf("table row %d output reservation requires a materialized record", it.index)
@@ -4180,6 +4180,13 @@ func (it *validatingTableIterator) adoptPublishedRowReservation(ctx *EvaluationC
 	}
 	it.publishedRowReservation = nil
 	return token, true, nil
+}
+
+func (it *validatingTableIterator) publishedRowReservationBytes() int64 {
+	if it == nil || it.publishedRowReservation == nil {
+		return 0
+	}
+	return it.publishedRowReservation.Bytes()
 }
 
 func (it *validatingTableIterator) releasePublishedRowReservation() error {
@@ -8461,9 +8468,32 @@ func releaseOwnedTableIteratorRow(iterator TableRowIterator) error {
 	return owner.releasePublishedRowReservation()
 }
 
+// tableIteratorPublishedRowReservationBytes reports the retained charge for
+// a child row currently held by an owned parent. It is intentionally zero for
+// sources that publish no row token: rebuilding an ExpandList output from an
+// uncharged eager/source row must not introduce a new caller-owned charge.
+func tableIteratorPublishedRowReservationBytes(iterator TableRowIterator) int64 {
+	owner, ok := iterator.(interface{ publishedRowReservationBytes() int64 })
+	if !ok {
+		return 0
+	}
+	return owner.publishedRowReservationBytes()
+}
+
 // deferredTableIterator forwards row ownership operations to the iterator it
 // opened. Keeping this boundary transparent lets retaining parents adopt the
 // validator's published-row token instead of double-charging the same row.
+func (it *deferredTableIterator) publishedRowReservationBytes() int64 {
+	if it == nil || it.inner == nil {
+		return 0
+	}
+	owner, ok := it.inner.(interface{ publishedRowReservationBytes() int64 })
+	if !ok {
+		return 0
+	}
+	return owner.publishedRowReservationBytes()
+}
+
 func (it *deferredTableIterator) adoptPublishedRowReservation(ctx *EvaluationContext, requiredBytes int64) (*retainedByteReservation, bool, error) {
 	if it == nil || it.inner == nil {
 		return nil, false, nil
