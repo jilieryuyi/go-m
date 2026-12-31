@@ -78,10 +78,10 @@ func TestDistinctTransientComparerRetryPrecedesSourceCloseFailure(t *testing.T) 
 			if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, context.Canceled) {
 				t.Fatalf("interrupted comparer Next: ok=%t err=%v, want context.Canceled", ok, err)
 			}
-			// Callback argument tuples are retained after the callback returns,
-			// so the transient boundary must preserve exactly the callback
-			// charges accumulated so far on top of the retained index state.
-			wantBytes := retained.Bytes() + distinctCallbackBytes(predicateCalls, comparerCalls)
+			// Filter predicate tuples are temporary and were refunded when their
+			// decisions were committed. Only the comparer invocation charge is
+			// cumulative on this context, alongside the retained index state.
+			wantBytes := retained.Bytes() + distinctCallbackBytes(0, comparerCalls)
 			if base.closeCalls != 0 || ctx.BytesConsumed() != wantBytes {
 				t.Fatalf("transient boundary closed/released state: closes=%d bytes=%d want=%d",
 					base.closeCalls, ctx.BytesConsumed(), wantBytes)
@@ -109,9 +109,9 @@ func TestDistinctTransientComparerRetryPrecedesSourceCloseFailure(t *testing.T) 
 			if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, closeErr) {
 				t.Fatalf("EOF Next: ok=%t err=%v, want source close error", ok, err)
 			}
-			// Index state is refunded at EOF, but every callback tuple charge is
-			// permanent, so the context keeps exactly the accumulated tuples.
-			wantEOFBytes := distinctCallbackBytes(predicateCalls, comparerCalls)
+			// Index state is refunded at EOF. Filter predicate tuples were scoped;
+			// only comparer invocation charges remain on their calling context.
+			wantEOFBytes := distinctCallbackBytes(0, comparerCalls)
 			if base.closeCalls != 1 || ctx.BytesConsumed() != wantEOFBytes {
 				t.Fatalf("EOF cleanup: close calls=%d bytes=%d, want 1/%d", base.closeCalls, ctx.BytesConsumed(), wantEOFBytes)
 			}
