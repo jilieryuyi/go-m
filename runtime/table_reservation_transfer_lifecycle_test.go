@@ -958,7 +958,6 @@ func TestTransferRetainedReservationsTraversesJoinGroupDistinctChain(t *testing.
 		"Group retained checkpoint":      groupRetained,
 		"Distinct index":                 distinctIndex,
 		"Distinct comparer":              distinctComparer,
-		"Distinct callback":              distinctCallback,
 		"leaf callback":                  leafCallback,
 	}
 	var wantBytes int64
@@ -968,8 +967,12 @@ func TestTransferRetainedReservationsTraversesJoinGroupDistinctChain(t *testing.
 		}
 		wantBytes += token.Bytes()
 	}
-	if got := source.BytesConsumed(); got != 0 {
-		t.Fatalf("source bytes after nested handoff=%d, want 0", got)
+	// Distinct comparer callback charges are cumulative work owned by the
+	// EvaluationContext that invoked them; unlike retained index/equality
+	// state, this synthetic callback token must remain with the source owner.
+	if distinctCallback.Context() != source || source.BytesConsumed() != distinctCallback.Bytes() {
+		t.Fatalf("Distinct callback owner/balance=%p/%d, want source/%d",
+			distinctCallback.Context(), source.BytesConsumed(), distinctCallback.Bytes())
 	}
 	if got := destination.BytesConsumed(); got != wantBytes {
 		t.Fatalf("destination bytes after nested handoff=%d, want %d", got, wantBytes)
@@ -992,6 +995,13 @@ func TestTransferRetainedReservationsTraversesJoinGroupDistinctChain(t *testing.
 		if err := token.Release(); err != nil {
 			t.Fatalf("release %s: %v", name, err)
 		}
+	}
+	if source.BytesConsumed() != distinctCallback.Bytes() {
+		t.Fatalf("source balance after retained releases=%d, want invocation-owned callback bytes %d",
+			source.BytesConsumed(), distinctCallback.Bytes())
+	}
+	if err := distinctCallback.Release(); err != nil {
+		t.Fatalf("release invocation-owned Distinct callback token: %v", err)
 	}
 	if source.BytesConsumed() != 0 || destination.BytesConsumed() != 0 {
 		t.Fatalf("balances after nested release: source=%d destination=%d, want 0/0",
