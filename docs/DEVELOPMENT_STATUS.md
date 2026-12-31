@@ -1,3 +1,22 @@
+## Current checkpoint — 2026-12-31 (ExpandTable → ExpandList retained-row handoff)
+
+- Latest tester upload: commit `d3f834ae83075c01227c50a292302eba188349a5` (`debug test`, parent `b184923ac98f27d923ea271c2be4f44f4afb173b`), changing only root `debug.log`. Log Blob SHA `8df01c55b75503087a6dee40b8aab13713f40d16`, 101,991 bytes / 574 lines. Recursive Git Tree: 5,311 entries, `truncated=false`; root has exactly one `debug*.log`, `debug.log`.
+- The log's `git pull` advanced from `d2d1e3537` to `b184923ac`, so it tested the previous conditional ExpandList implementation before this round's production/test changes. `git checkout .` reported 0 paths updated; there is no final `git status`, so the user's final worktree state is unknown.
+- User-run `go vet ./...` PASS, `go build ./...` PASS (exit 0). Both nested ownership focused tests FAIL (exit 1); broad `go test ./... -timeout=300s` and `go test ./runtime -count=1 -timeout=300s` FAIL (exit 1). Runtime broad output has 73 unique top-level failure names (148 FAIL records include nested/subtest records). The two nested ownership tests are still the specific focused failures. These results are user-machine results, not assistant-executed tests.
+- Both focused failures continue to show 112 bytes of caller-owned output reservation missing after public Next/Close. Diagnostics show validator index and temporary Expand working sets are separately released; no pending/published row token remains after the public call. The source path explains the gap: ExpandTable constructs a fresh output RecordValue, releases its nested child row token and (for the first nested output) its outer source row token, then returns the new row without advertising that it replaced an owned row. Its validating wrapper therefore sees no output-retention marker, and ExpandList subsequently sees zero child published-row bytes.
+- Production fix: `expandTableColumnIterator` now snapshots whether either the nested child row or retained outer row carries a published-row reservation before releasing those owners. It exposes the existing `tableIteratorRequiresRetainedOutputRowReservation` marker for the most recently emitted output, reset at the next Next call. The outer validator can now charge the detached ExpandTable output row; the subsequent ExpandList stage can observe that published token and propagate the ownership marker through its own replacement. Unowned/eager inputs remain uncharged because the marker is conditional on a real child published-row token.
+- Regression assertions added to both `TestNestedTableListReservationsFollowContextsAndReleaseOnClose` and `TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations`: the ExpandTable output marker must be set after each produced nested row. Existing 112-byte caller-budget assertions remain unchanged.
+- Remote GitHub Contents API commits (not local git commits): `1aa59bb241c988783ac3cff11b05cff1b110c33b` (`fix(runtime): retain detached ExpandTable output rows`) and `35a9d2914a1a0d9ee4cd7a32c5df6d571678dcfd` (`test(runtime): assert ExpandTable row ownership handoff`). No assistant-local Go tests, build, vet, gofmt, race, coverage, fuzz, or benchmark were run.
+- Next validation is the two nested ownership tests first. If they pass, rerun the nine-test conditional ExpandList gate. If they fail, inspect whether the marker is true and whether the validator's 112-byte published reservation is attached/detached at the right boundary; do not weaken the output-budget assertions.
+- **Next test command (planned, not executed):**
+
+```powershell
+cd D:\\github\\go-m
+git pull
+gofmt -w runtime/table_expand_table_column.go runtime/table_nested_list_reservation_transfer_test.go
+go test ./runtime -run '^(TestNestedTableListReservationsFollowContextsAndReleaseOnClose|TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations)$' -count=1 -v -timeout=120s
+```
+
 ## Current checkpoint — 2026-12-31 (conditional ExpandList ownership test review)
 
 - Latest user tester upload is commit `d2d1e3537b05d1951709a96d444fa96b96a33031` (`debug test`, parent `082776ac15ca28cd8ec73c8f4d358f8037a410ba`), changing only root `debug.log`. Latest log Blob SHA: `daf67ee6d0c8397f8adf8d5f9ca0963a162a5d03`, 103,636 bytes / 592 lines. Recursive Git Tree: 5,311 entries, `truncated=false`; the only root `debug*.log` is `debug.log`.
