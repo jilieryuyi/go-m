@@ -11,9 +11,10 @@ func TestEagerExpandRecordColumnMatchesLazyOperator(t *testing.T) {
 		{Name: "label", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}},
 		{Name: "count", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}, Optional: true},
 	}}
+	nullableRecordType := semantic.Type{Kind: semantic.TypeNullable, Item: &recordType}
 	source, err := NewTable([]TableColumn{
 		{Name: "id", TypeName: "number"},
-		{Name: "payload", TypeName: typeNameForTest(recordType), Type: &recordType},
+		{Name: "payload", TypeName: typeNameForTest(nullableRecordType), Type: &nullableRecordType},
 	}, []Value{
 		mustRecord(t,
 			RecordField{Name: "id", Value: NumberFromInt64(1)},
@@ -62,10 +63,10 @@ func TestEagerExpandRecordColumnMatchesLazyOperator(t *testing.T) {
 			t.Fatalf("row %d differs: eager=%s lazy=%s", i, eager.Rows()[i], materialized.Rows()[i])
 		}
 	}
-	if got := eager.Columns()[1].Type; got == nil || got.String() != "text" {
+	if got := eager.Columns()[1].Type; got == nil || got.String() != "text?" {
 		t.Fatalf("expanded text type = %#v", got)
 	}
-	if got := eager.Columns()[2]; got.Type == nil || got.Type.String() != "number" || !got.Optional {
+	if got := eager.Columns()[2]; got.Type == nil || got.Type.String() != "number?" || !got.Optional {
 		t.Fatalf("expanded optional column = %#v", got)
 	}
 	missingOptional, found, err := eager.Rows()[2].FieldWithContext("amount", NewEvaluationContext())
