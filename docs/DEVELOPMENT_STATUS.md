@@ -5646,3 +5646,12 @@ Only after that focused gate is green, run:
 ```powershell
 go test ./runtime -count=1 -timeout=300s
 ```
+
+
+### Follow-up source trace — parent-owned Validator row and schema-index lifetime
+
+- `validatingTableIterator.nextOwned` publishes the normalized row reservation into `publishedRowReservation` when `owned=true`; this is the explicit marker that the parent has not consumed/released the row yet.
+- `releasePublishedRowReservation` releases that published-row token and then releases `indexReservation`, with the source comment explicitly describing the schema index as a transient cache for the owned-row checkpoint. This establishes a stronger ownership link than merely observing `leftRowOwned=true`.
+- The subtree transfer visitor currently adds `pendingRowReservation`, `publishedRowReservation`, and `returnedRowReservation`, but its `moveSchema` condition excludes an already-published descendant Validator's `indexReservation`. The new log shows exactly this split: the Join retains the probe row, the descendant has a published-row token, and its 128-byte index token remains in the old context.
+- Narrow candidate rule to validate: include a descendant validator's index token when it has a live `publishedRowReservation` representing the parent-owned row, while retaining the existing normalized-pending-row exclusion, `schemaReservationTransferRejected` guard, LocalGroup root exclusion, and explicit public-root policy. This is a source-level hypothesis, not an implemented or tested fix. Verify ordinary descendant cumulative schema charges and LocalGroup/public-root boundaries before changing production code.
+- The assistant still has no complete local checkout or Go execution in this session. No production/test source was changed and no test result is claimed for this hypothesis.
