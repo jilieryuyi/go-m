@@ -967,7 +967,15 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 					// whenever any descendant already attempted Close and still owns
 					// cleanup; otherwise the first public Close repeats that attempt.
 					it.skipChildCloseOnce = descendantCloseAttempted || nestedPendingDiagnostic
-					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, err)
+					// Keep the fused retry channel cleanup-only. The stable operation
+					// cause is published by the enclosing validator and must not
+					// be replayed by a later explicit Close. Filter it from the
+					// cleanup snapshot while retaining independent joined causes.
+					pendingCleanupErr := removeTableIteratorCloseCause(err, stableChildErr)
+					if pendingCleanupErr == nil {
+						pendingCleanupErr = tableIteratorDeferredCleanupError{}
+					}
+					it.pendingChildErr = appendTableIteratorCloseError(it.pendingChildErr, pendingCleanupErr)
 					// The descendant may have a stable source/read failure in
 					// its operation channel while returning only a cleanup-only
 					// handoff from Next. Publish both at this boundary without
