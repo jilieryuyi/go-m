@@ -3416,6 +3416,25 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 		} else {
 			normalized, err = normalizeTableRowWithIndexes(it.columns, it.columnIndexes, row, it.index, context, rowReservation)
 		}
+		// ExpandList constructs a fresh output RecordValue while its working
+		// set is live, then releases that temporary reservation before
+		// publication. The schema-ordered normalization fast path reuses the
+		// record without charging it, so restore the retained output-row charge
+		// here. Other row-preserving adapters keep their existing accounting.
+		if err == nil && rowReservation.Bytes() == 0 {
+			if _, requiresOutputReservation := it.inner.(interface {
+				tableIteratorRequiresRetainedOutputRowReservation()
+			}); requiresOutputReservation {
+				fields, fieldsOK := normalized.recordFieldsView()
+				if !fieldsOK {
+					err = fmt.Errorf("table row %d output reservation requires a materialized record", it.index)
+				} else {
+					err = reserveTableConversionBytesWithReservation(
+						rowReservation, 1, int64(len(fields)), "Table iterator output row retention",
+					)
+				}
+			}
+		}
 		if err != nil {
 			if releaseErr := rowReservation.Release(); releaseErr != nil {
 				it.pendingRowReservation = rowReservation
