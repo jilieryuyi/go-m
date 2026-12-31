@@ -6277,3 +6277,12 @@ go test ./runtime -run '^(TestLocalGroupRetainsCompletedResultWhenOutputRowBudge
 - Root cause selected: ordinary row producers have no opt-in retained-output marker, so the validating iterator's schema-ordered fast path reused normalized records without retaining/charging their allocation. Multiple validator, materialization and caller-budget regressions expose this.
 - Remote production fix: `dfd3415d7a647765b41692697275c5564f771086` — `fix(runtime): retain normalized rows by default`; helper defaults ordinary iterators to retained normalized rows, preserves explicit ExpandList/ExpandTable opt-outs, and forwards policy through deferred iterators. GitHub API commit, not local git commit.
 - Assistant did not execute Go formatting/build/tests/vet/race/coverage/fuzz/benchmarks. Fix is UNVERIFIED. Next run the 26-test validator + Expand focused gate in DEVELOPMENT_PLAN, then the Runtime suite if it passes.
+
+
+## Current checkpoint — 2026-12-31 (validator ownership handoff repair pending verification)
+
+- Latest user log: root `debug.log`, blob `effb78adbcc8827e263efc02a0ed15ac1a6d8258` (50,199 characters / 318 lines), upload commit `2ea6079879351056dd73b3d7c77d2d13b4d6b89a`. Tree on current main: 5,312 entries, not truncated; only root log is `debug.log`. User pulled tests to `2a01a521419b61d05ac59a98a8538fe54bc34151`; no final local status was logged.
+- User results: `go vet ./...` PASS; `go build ./...` PASS; 26-test validator/Expand gate FAIL with 6 named failures; Runtime suite FAIL after 215.212s with 60 unique top-level failing tests. No whole-project test/race/coverage/fuzz/benchmark result.
+- Validator row-token issue: public row token was retained by the iterator and refunded on same-context next advance. It is now detached at public publication, preserving the budget charge for caller-retained rows; owned-parent and unbudgeted paths are unchanged.
+- Composed Expand issue: ExpandRecordColumn's transform output is intermediate input to a downstream Expand, not an independently retained row. Added an explicit transform policy; normal transforms default to retained output and ExpandRecordColumn opts out.
+- Commits: `163c6d34f201cada1913af6c50a0ed9014dc49b7`, `f05806521f29e494a380752c5acd08188a19ba0b`, `1fa1e42822d032def99eacf503075240b7e9cee3`. GitHub API commits, not local commits. Assistant has not run Go verification; both fixes are UNVERIFIED pending user run of the 19-test focused gate in DEVELOPMENT_PLAN, then a fresh Runtime suite.
