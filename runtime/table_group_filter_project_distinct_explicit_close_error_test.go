@@ -636,6 +636,7 @@ type p2327NextFailureCleanupSource struct {
 	closeCalls             int
 	closeFailuresRemaining int
 	closeStacks            []string
+	closeSnapshot          func()
 }
 
 func (it *p2327NextFailureCleanupSource) Next(*EvaluationContext) (Value, bool, error) {
@@ -646,6 +647,9 @@ func (it *p2327NextFailureCleanupSource) Next(*EvaluationContext) (Value, bool, 
 func (it *p2327NextFailureCleanupSource) Close() error {
 	it.closeCalls++
 	it.closeStacks = append(it.closeStacks, string(runtimedebug.Stack()))
+	if it.closeSnapshot != nil {
+		it.closeSnapshot()
+	}
 	if it.closeFailuresRemaining > 0 {
 		it.closeFailuresRemaining--
 		return errors.New("P10-2327 pipeline cleanup remains pending")
@@ -687,6 +691,33 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 	iterator, err := distinct.Iterate()
 	if err != nil {
 		t.Fatal(err)
+	}
+	outer, outerOK := iterator.(*validatingTableIterator)
+	if !outerOK {
+		t.Fatalf("iterator=%T, want outer validating iterator", iterator)
+	}
+	fused, fusedOK := outer.inner.(*filterThenProjectDistinctTableIterator)
+	if !fusedOK {
+		t.Fatalf("outer child=%T, want fused Filter/Project/Distinct iterator", outer.inner)
+	}
+	group, groupOK := localGroupFromDeferredPipelineIterator(fused.inner)
+	if !groupOK {
+		t.Fatalf("fused child=%T, want semantic LocalGroup", fused.inner)
+	}
+	source.closeSnapshot = func() {
+		nested := tableIteratorNestedValidatingChild(group.inner)
+		pending, stateErr := tableIteratorCleanupPendingSafely(group.inner)
+		t.Logf("P10-2327 source Close entry %d owners: root closed=%t skip=%t attempted=%t closeFromNext=%t inner=%T; fused closed=%t skip=%t attempted=%t closeFromNext=%t inner=%T; group closed=%t descendantPublished=%t closeFromNext=%t attempted=%t inner=%T childAttempted=%t childPending=%t childStateErr=%v; nestedValidator=%t",
+			source.closeCalls,
+			outer.closed, outer.skipChildCloseOnce, outer.closeAttemptedFromNext, outer.closeCallFromNext, outer.inner,
+			fused.closed, fused.skipChildCloseOnce, hasTableIteratorCloseAttempted(fused), fused.closeCallFromNext, fused.inner,
+			group.closed, group.descendantNextCloseHandoffPublished, group.closeCallFromNext, group.closeAttemptedFromNext, group.inner,
+			hasTableIteratorCloseAttempted(group.inner), pending, stateErr, nested != nil)
+		if nested != nil {
+			t.Logf("P10-2327 source Close entry %d nested validator: closed=%t skip=%t attempted=%t closeFromNext=%t inner=%T closeErr=%v pendingErr=%v",
+				source.closeCalls, nested.closed, nested.skipChildCloseOnce, nested.closeAttemptedFromNext,
+				nested.closeCallFromNext, nested.inner, nested.closeErr, nested.pendingChildErr)
+		}
 	}
 
 	_, _, nextErr := iterator.Next(NewEvaluationContext())
