@@ -23432,3 +23432,25 @@ go test ./runtime -run '^(TestGroupFilterProjectDistinctPropagatesTerminalCloseF
 ```
 
 - Continue separately with nested LocalGroup/Join reservation retry and Context handoff tests; do not interpret the still-failing broader budget/conversion/lineage tests as resolved by this cleanup-channel correction. If the focused gate passes, run `go vet ./...`, `go test ./runtime -count=1 -timeout=300s`, then `go test ./... -timeout=300s`; retain complete output and exit codes in the next root `debug*.log`.
+
+
+## 2027-01-01 — EOF cleanup retry boundary at the public validator
+
+- Latest tester upload: commit `b063c90175c4158dc6c8ad4bc56f07d01f5d92c9` (`debug test`), root `debug.log` Blob SHA `edd45c82a4035e7cf0cd476a28706acac2d78153` (187,082 retrieved characters). The tester pulled through `60ee90cead13d9731839d49287d43f834740ddc6`, which includes `8fe237f`; this run therefore exercises the preceding LocalGroup pending-close diagnostic fix.
+- Tester `go vet ./...`: PASS. `go test ./... -timeout=300s`: FAIL; Runtime 184.508s with 39 top-level failures. Three focused groups were also executed and failed: Group/EOF/Close (5 tests), nested LocalGroup/Join reservation cleanup (6 tests), and Context handoff/fused budget retry (3 tests). No race/coverage/fuzz/benchmark results are recorded.
+- P10-2325/P10-2326: EOF already attempted source Close once and returned a cleanup-only EOF error. The first explicit public Close nevertheless only republished the fused handoff marker and did not call the retained source Close; P10-2326 confirms the source Close count remains 1 where the retry should advance it to 2. Root cause: `validatingTableIterator.Close` classified a cleanup-only EOF handoff as retryable only when `wasNextClose` was true. The cleanup-only EOF path intentionally returns from `finish` without invoking the public validator's Close, so the first caller-issued Close has `wasNextClose=false` even though the fused owner has already published the Next cleanup failure.
+- Production fix committed remotely: `486e17b946112106d6fa93af2bfa6995dfc05631` (`fix(runtime): retry published EOF cleanup on first explicit close`). The retry predicate now depends on the cleanup-only EOF handoff, its unpublished state, and absence of a stable terminal operation error; it no longer requires the validator's unrelated Next-triggered Close flag. This is intended to make the first explicit Close perform the next cleanup attempt while leaving mixed operation+cleanup failures (P10-2327) on their separate publication path.
+- Source readback confirms the one-line predicate change (Blob SHA `80a32fc0bb0436e45b6c47d1ba3a1a537c8f5d75`). This edit is after the tester run and is unverified: no assistant-local checkout, gofmt, compile, Go test, race, coverage, fuzz, or benchmark was run. User-local `git status` is unknown.
+- Other failures remain independent/open: FillUp completed-Close replay and terminal Close classification; Group terminal Close-vs-read classification; nested reservation refunds/owner detachment and cleanup-state probe panic; Context handoff accounting (including 128-byte schema-index retention); fused predicate/hash/fallback budget admission and callback replay; plus ListValueSet, Record/Table byte budgets and conversions, NestedJoin lineage, CSV scratch, typed-lazy validation, EmbeddedDocument, ValueMatches, MatchingRows, lazy projection, Combine and Distinct plan/cleanup behavior.
+
+### Next focused verification
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure)$' -count=1 -v -timeout=120s
+```
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
+```
+
+Only after these lifecycle gates pass, rerun the nested reservation and Context/fused budget focused groups, then `go vet ./...`, `go test ./runtime -count=1 -timeout=300s`, and `go test ./... -timeout=300s`. Preserve complete output and exit codes in root `debug.log`.
