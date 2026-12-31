@@ -21869,3 +21869,20 @@ go test ./runtime -run '^(TestLocalGroupRetainsCompletedResultWhenOutputRowBudge
   go test ./runtime -run '^(TestExpandListColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure|TestExpandListColumnAccountsForDynamicOuterFieldWidth|TestComposedExpandOperatorsReleaseWorkingSetsAndRetry|TestExpandListColumnReleasesWorkingSetBetweenSkippedEmptyRows|TestExpandRecordColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure)$' -count=1 -v -timeout=120s
   ```
 - After the focused matrix passes, run `go test ./runtime -count=1 -timeout=300s`, then `go test ./... -timeout=300s`. Each code-change round must still report the next complete test command and whether it is planned or executed.
+
+
+## 2026-12-31 — latest root debug.log recheck (no regression movement)
+
+- Re-fetched current `main` at `81a4f8851ea30682a0269569875c6f9d4fbe7340`; recursive Git Tree contains 5,311 entries and is not truncated. The only root `debug*.log` is `debug.log` (blob `c694f95db67fdf4305fe747d4b68e766d9aa95f1`, 52,436 bytes). The upload commit `debug test` changes only this log; no production or test source changed.
+- The log's test checkout/pull advanced from `6d9b3f6` to `20add043` (documentation-only). User-run `go vet ./...` and `go build ./...` pass (exit 0); `go test ./... -timeout=300s` fails (exit 1, Runtime 176.362s). Focused five-test Expand working-set command fails (exit 1, 0.066s).
+- Compared with the preceding uploaded log (blob `68d84d560ec96274b017f154f32c5a375c9450f6`): Runtime has the same 79 unique top-level failing test names, 84 FAIL lines, zero new and zero recovered. The five focused Expand residuals remain 128 / 128 / 320 / 128 / 128 bytes. No improvement is demonstrated.
+- Reservation-token/context/callsite traces still appear only in Join/Filter/Project/Distinct cancellation-handoff tests. None of the five Expand tests emits token identity or callsite traces. Join traces must not be used to infer ownership of Expand's residual bytes. Keep the five Expand cases separate from M-source cancellation failures and the broad Runtime failure set.
+- The log contains `git checkout .` / “Updated 0 paths” but no final `git status`; local worktree cleanliness remains unknown. This assistant performed remote GitHub inspection only; no complete local checkout or assistant-run Go commands, no source/test changes, and no local race/coverage/fuzz/benchmark results.
+- Next step remains Expand-specific reservation tracing at each of the five assertion boundaries: reservation identity, byte count, owning EvaluationContext, reserve/release operation, and callsite. Identify the exact owner before changing production release/transfer logic.
+- **Next test command (planned, not executed by assistant; run after adding Expand-specific diagnostics):**
+  ```powershell
+  cd D:\\github\\go-m
+  git pull
+  go test ./runtime -run '^(TestExpandListColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure|TestExpandListColumnAccountsForDynamicOuterFieldWidth|TestComposedExpandOperatorsReleaseWorkingSetsAndRetry|TestExpandListColumnReleasesWorkingSetBetweenSkippedEmptyRows|TestExpandRecordColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure)$' -count=1 -v -timeout=120s
+  ```
+- After that focused matrix passes, run `go test ./runtime -count=1 -timeout=300s`, then `go test ./... -timeout=300s`. Every code-change round must report the next complete test command and label it planned or executed.
