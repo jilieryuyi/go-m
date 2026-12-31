@@ -6295,3 +6295,11 @@ go test ./runtime -run '^(TestLocalGroupRetainsCompletedResultWhenOutputRowBudge
 - Production fix: `b543617bc2ac9c97e851c727505240cde35b1e79` adds sparse-optional preservation to ExpandTableColumn's iterator boundary. Test-contract correction: `d1048fd05dea5d120b10ccdc9b616ee89a656e37` expects 224 bytes for two published two-column rows after EOF/Close while preserving source/cursor/working-set cleanup checks.
 - Changes were made through GitHub Contents API, not a local git worktree. No assistant-side Go format/build/test/vet/race/coverage/fuzz/benchmark ran. Both commits are UNVERIFIED; the user's vet result predates them.
 - Next: run the 12-test Expand gate and then `go vet ./...`, `go build ./...`; if focused tests pass, run a fresh Runtime suite. User-local worktree cleanliness remains unknown until the next tester log includes final status.
+
+
+## 2026-12-31 — Expand budget test compile correction
+
+- Latest tester log `debug.log` (blob `f95ba974a5d4adc5d4cf18a2234f2ceb6708edd7`) reports a Go compile error at `runtime/table_expand_table_list_budget_lifecycle_test.go:107`: `got` was shadowed as int64 by an if initializer, then passed to `len`.
+- `go vet ./...`, `go test ./...`, the Expand focused gate, and the Runtime suite all failed/stopped at this same compile error; no Runtime tests ran. `go build ./...` passed but does not compile test files.
+- Corrected the test by storing `publishedRows := len(got)` before the budget assertion and naming the consumed-byte value `consumed`. Commit: `803b58c98fd1c21d0ca37baef1aa03a715fa4167`.
+- This correction and the earlier Expand changes are not yet tested after the correction. Changes were made via GitHub Contents API, not a local worktree. Next: pull latest main, run vet/build, the focused Expand gate, then a fresh Runtime suite if focused tests pass.
