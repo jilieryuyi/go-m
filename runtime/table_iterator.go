@@ -6638,6 +6638,8 @@ func (t *Table) Iterate() (TableRowIterator, error) {
 func (t *Table) Materialize(context *EvaluationContext, maxRows int) (*Table, error) {
 	result, reservation, err := t.materializeWithReservation(context, maxRows)
 	if err == nil && result != nil && reservation != nil {
+		result.preserveSparseOptionalRows = t.preserveSparseOptionalRows
+		if !t.preserveSparseOptionalRows {
 		// Sparse optional rows are an intermediate representation only. The
 		// public Materialize boundary publishes ordinary records, where an
 		// omitted optional field is represented by a null placeholder.
@@ -6654,6 +6656,7 @@ func (t *Table) Materialize(context *EvaluationContext, maxRows int) (*Table, er
 				break
 			}
 			result.rows[rowIndex] = normalized
+		}
 		}
 	}
 	if reservation != nil {
@@ -7294,8 +7297,13 @@ func (s *tableRecordsListState) next(context *EvaluationContext, requested int64
 		s.table = nil
 		return Value{}, false, nil
 	}
-	// ToRecords is also a public final-consumer boundary. Charge the dense
-	// cached list item separately when sparse optional fields are materialized.
+	// ToRecords is also a public final-consumer boundary. Operators such as
+	// Unpivot explicitly preserve sparse optional fields as part of their public
+	// row contract; all other tables normalize omissions before list caching.
+	if s.table.preserveSparseOptionalRows {
+		s.index++
+		return row, true, nil
+	}
 	rowReservation := newRetainedByteReservation(context)
 	normalized, normalizeErr := normalizeTableRowForFinalConsumer(
 		s.table.columns, nil, row, int(s.index), context, rowReservation,

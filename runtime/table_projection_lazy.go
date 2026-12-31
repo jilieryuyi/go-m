@@ -37,7 +37,10 @@ func resolveLazyTableFieldLineage(table *Table, fieldName string) (*Table, strin
 // projectLazyRecord remaps a selected set of lazy record fields without
 // forcing their thunks. It is shared by ordinary and fused projection paths.
 func tableOptionalFieldFlags(columns []TableColumn) []bool {
-	optionalFields := tableOptionalFieldFlags(columns)
+	optionalFields := make([]bool, len(columns))
+	for index, column := range columns {
+		optionalFields[index] = column.Optional
+	}
 	return optionalFields
 }
 

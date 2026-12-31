@@ -363,6 +363,7 @@ func (t *Table) UnpivotLazy(columns []string, attributeName, valueName string, o
 	if err != nil { return nil, err }
 	operation := "Unpivot"
 	if otherColumns { operation = "UnpivotOtherColumns" }
+	result.preserveSparseOptionalRows = true
 	result.planOperation = operation
 	result.planDetails = fmt.Sprintf("keep=%s, unpivot=%s", strings.Join(keep, ","), strings.Join(unpivot, ","))
 	result.planSources = []*Table{source}

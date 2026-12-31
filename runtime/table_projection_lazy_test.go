@@ -218,3 +218,22 @@ func TestLazyProjectionPreservesSelectedFieldThunks(t *testing.T) {
 		t.Fatalf("field calls after reading projection = %v, want payload=1 only", calls)
 	}
 }
+
+
+func TestTableOptionalFieldFlagsReflectSchema(t *testing.T) {
+	columns := []TableColumn{
+		{Name: "required"},
+		{Name: "optional", Optional: true},
+		{Name: "alsoRequired", Optional: false},
+	}
+	got := tableOptionalFieldFlags(columns)
+	want := []bool{false, true, false}
+	if len(got) != len(want) {
+		t.Fatalf("optional flags length = %d, want %d", len(got), len(want))
+	}
+	for index := range want {
+		if got[index] != want[index] {
+			t.Fatalf("optional flags = %v, want %v", got, want)
+		}
+	}
+}
