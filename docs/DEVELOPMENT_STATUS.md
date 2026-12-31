@@ -6106,3 +6106,18 @@ go test ./runtime -run '^(TestLocalGroupRetainsCompletedResultWhenOutputRowBudge
   gofmt -w runtime/table_nested_list_reservation_transfer_test.go
   go test ./runtime -run '^(TestNestedTableListReservationsFollowContextsAndReleaseOnClose|TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations)$' -count=1 -v -timeout=120s
   ```
+
+
+## 2026-12-31 — nested Expand owned-row fixture correction (not yet tested)
+
+- New root debug.log blob dce8614f172c32a02c1a2fcecb61d3add1c06412 (53,305 bytes; 336 lines). The tester pulled ead3c46479ae62d2183601ac8bd9d2f6eef8cd98. Results: go vet ./... PASS; go build ./... PASS; go test ./... -timeout=300s FAIL with many Runtime failures; the two nested reservation focused tests FAIL; the 9-test Expand gate is 7/9 with only those two nested reservation tests failing.
+- The focused diagnostics showed publishedOutputRequiresReservation=false and zero published reservation bytes at the child validators. Cause: records emitted by the new lazy fixtures were already in schema order, so the validator's normalization fast path reused them and did not allocate a row reservation. Lazy factory wrapping alone was insufficient to construct the owned-row condition.
+- Changed both fixture families to reverse their source field order. The nested fixture now has items plus extra; only items is expanded. This forces actual normalization and a retained child row reservation, allowing the existing ExpandTable -> ExpandList output-reservation handoff to be tested without hardcoding a production charge.
+- Commit 47b51a6b74639a2a40a6ad88bcaa2458d1595369 — test(runtime): force nested row reservation ownership. Remote GitHub contents-API commit; no local clone. Production code unchanged. Test change is pending user tester verification.
+- Recursive tree: 5,311 entries, truncated=false; root has exactly one debug.log. go.mod declares Go 1.26. No assistant-executed Go command. User-local git status not available; do not claim clean worktree.
+- Next test command (planned, not executed):
+    cd D:\github\go-m
+    git pull
+    gofmt -w runtime/table_nested_list_reservation_transfer_test.go
+    go test ./runtime -run '^(TestNestedTableListReservationsFollowContextsAndReleaseOnClose|TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations)$' -count=1 -v -timeout=120s
+- If both pass, run the 9-test Expand gate next. The full Runtime suite still has many separate failures and should be triaged independently after this ownership boundary is established.
