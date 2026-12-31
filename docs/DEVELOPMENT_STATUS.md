@@ -6889,3 +6889,5 @@ go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNe
 - The latest source tester log does not include this new change. Assistant has not run Go commands; local `D:\\github\\go-m` state remains unknown.
 
 - Exact new production commit: `0a83555f00b601b06b722ddffe9fbb68d0a1ceca` (`fix(runtime): avoid promoting pending child Close`); source Blob `ffeac9f19fd136945e337f65cdd907204b1ce98b`. Follow-up plan/status commits record this revision. It has not yet been tested by the user tester.
+
+- Tightened the duplicate-report correction: when child cleanup remains pending, subtract the pending Close diagnostic from both `completedClose` and `operationCloseErr`. The latter is the Close remainder extracted from the already-published Next aggregate; caching it while the child handoff also reports it would still duplicate the failure. This refinement is part of the latest production patch and remains unverified.
