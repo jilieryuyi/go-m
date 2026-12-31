@@ -6975,3 +6975,39 @@ go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceN
 go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
 ```
 
+
+
+## 2027-01-01 — propagate Next-unwind provenance into semantic LocalGroup Close
+
+### Evidence and root cause
+
+- Latest tester log: root `debug.log`, blob `f739bbe013c21c0b6fdcbfbe3760188bcfc4e07c` (183,846 bytes), uploaded by commit `fc733792389509b340082541079f9db5a58a38ad`. The tested code was the then-current `main` before this change.
+- User-run `go vet ./...` passed (exit 0); user-run `go test ./... -timeout=300s` failed (exit 1; runtime package failed after 194.018s). Group/Fused targeted lifecycle tests failed; the five Expand EOF regression tests passed (exit 0, 0.263s).
+- In `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`, the source observed `Next=1 Close=2` during the first Next. The trace shows the first Close from the nested `validatingTableIterator.finish -> validatingTableIterator.Close`; the second re-enters that already-closed validator from `localGroupStreamingIterator.Close`, reached while the outer validator is still finishing the same Next.
+- `validatingTableIterator.finish` already resolves and retains `semanticLocalGroupAtFinish`, but previously marked only its own `closeAttemptedFromNext`. That provenance did not cross the fused/deferred adapter boundary into LocalGroup. Group therefore interpreted the outer adapter's Close as an unrelated caller boundary and could close the nested validator again.
+
+### Change
+
+- `runtime/table_iterator.go`: around the terminal Next Close in `validatingTableIterator.finish`, temporarily set the resolved semantic LocalGroup's `closeCallFromNext` marker before closing the outer adapter. LocalGroup consumes it when reached. If an adapter defers Group.Close, the marker is restored before returning, preventing stale Next provenance from contaminating a later explicit Close.
+- Reuses the existing semantic owner pointer and lifecycle marker; no new shared/global state or goroutine tracking was introduced.
+- Existing regression coverage includes `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`, which asserts the first Next performs exactly one source Close before explicit retry. No test source was changed in this patch.
+
+### Verification status
+
+- Assistant did not execute Go formatting, build, vet, tests, race, coverage, fuzz, or benchmarks: this environment has no confirmed local checkout and cannot run the user's Windows worktree. The code change is committed but remains **unverified by execution** until the user runs the focused tests below.
+- The prior user-run Expand suite remains passing evidence for the unmodified Expand behavior only; it does not verify this patch.
+- User worktree cleanliness is unknown. The log starts with `git checkout .`, but that is not a substitute for a final status capture.
+
+### Next gates (run on the updated main)
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF)$' -count=1 -v -timeout=120s
+```
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
+```
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
