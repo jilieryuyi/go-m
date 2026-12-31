@@ -6766,3 +6766,17 @@ go vet ./...
   `go vet ./...`
   `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s`
 - Require both source Close entry snapshots before drawing conclusions about production duplicate-Close ownership.
+
+
+## 2026-12-31 — Preserve descendant Close-attempt diagnostics across LocalGroup handoff
+
+- Latest tester upload: root `debug.log`, Blob SHA `f051dcea34d4f322045c14ea713e2f56e4d2e2e8` (15,431 bytes), attached by commit `969004722a2681c0b3afeb254a0e5c6bab3eba4c`. Recursive Git Tree: 5,313 entries, `truncated=false`; root contains `debug.log` and `semantic-test.out` (only `debug.log` is a debug log).
+- Tester pulled `37e48c8a92915b97a83a4e7ebe5989aec8377923`; `gofmt` and `go vet ./...` passed. Focused `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` still failed: source Next=1, Close=2 instead of 1/1. The two leaf Close stacks prove the first attempt comes from the nested validating iterator's `finish -> Close`; the second is re-entered through the outer validator's `finish -> Close -> LocalGroup.Close -> nested validating Close`. At the first source Close entry, LocalGroup is still open; the second entry occurs after LocalGroup Close has begun. The source's first Close is configured to fail, so this is a retryable attempt, not completed cleanup.
+- Root cause in the handoff decision: LocalGroup's descendant preservation used only `tableIteratorCleanupPendingSafely` / probe error. A validating descendant can retain a concrete Next-owned Close-attempt diagnostic even when the leaf does not expose a cleanup-pending hook. Treating that false probe as completed cleanup permits the parent Close to clear the descendant marker and re-enter Close during the same terminal Next unwind.
+- Production correction: a non-nil `tableIteratorPendingCloseAttemptDiagnostic(it.inner)` now also establishes pending descendant cleanup at LocalGroup's handoff boundary. The Next-owned retry diagnostic remains attached and the first caller-issued Close is reserved for the retry. The existing source-call count and retry assertions remain unchanged.
+- This is a GitHub API remote commit, not a local checkout/commit/push. Assistant did not run gofmt, build, vet, focused tests, Runtime tests, race, coverage, fuzz, or benchmarks. Await exact-HEAD tester validation before treating the fix as verified. The tester log has no final `git status`; local worktree cleanliness is unknown.
+- Exact validation sequence after pulling the new HEAD:
+  `gofmt -w runtime/table_group_filter_project_distinct_explicit_close_error_test.go runtime/table_group_lazy.go`
+  `go vet ./...`
+  `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s`
+  If the focused test passes, run the related LocalGroup refund/Close and fused budget gate, then the Runtime suite.

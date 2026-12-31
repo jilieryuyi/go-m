@@ -1825,7 +1825,14 @@ func (it *localGroupStreamingIterator) Close() error {
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
 		descendantCleanupPending = pending
 		descendantCleanupStateErr = stateErr
-		preserveDescendantNextClose = pending || stateErr != nil
+		// A failed Next-owned Close is itself authoritative retry provenance.
+		// Some validating children retain the concrete attempt diagnostic even
+		// when their cleanup-state probe cannot observe the leaf's pending
+		// state. Do not clear that handoff and re-enter Close in this same
+		// parent boundary; the next explicit Close owns the retry.
+		attemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
+		descendantCleanupPending = descendantCleanupPending || attemptDiagnostic != nil
+		preserveDescendantNextClose = pending || stateErr != nil || attemptDiagnostic != nil
 	}
 	it.closeCallFromNext = false
 	it.closeAttemptedFromNext = false
@@ -2111,6 +2118,12 @@ func (it *localGroupStreamingIterator) Close() error {
 					stateErr = errTableIteratorCleanupStateProbePanicked
 				} else {
 					pending, stateErr = tableIteratorCleanupPendingSafely(it.inner)
+					// The state probe can be false for a leaf that has no
+					// cleanup-pending hook even though its Next-owned Close
+					// returned an error retained by the validating wrapper.
+					// That concrete attempt must still be retried on a later
+					// caller boundary, not from this Next unwind.
+					pending = pending || priorAttempt != nil
 				}
 			}
 			if errors.Is(stateErr, errTableIteratorCleanupStateProbePanicked) {

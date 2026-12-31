@@ -22804,3 +22804,10 @@ go vet ./...
 - The latest focused test ran after the prior helper traversal fix but still failed before Next: the deferred pipeline has not opened its child at Iterate time, so semantic LocalGroup is not available yet.
 - Move LocalGroup resolution into the fake source's Close callback, which runs after the first Next opens the deferred pipeline and immediately as the leaf source enters Close. This keeps the instrumentation aligned with lazy ownership lifecycle and retains the original test assertions.
 - No production code changed. Await a new tester log before diagnosing the duplicate Close or changing cleanup ownership.
+
+
+## Next validation — LocalGroup descendant Close-attempt handoff
+
+- Validate the LocalGroup fix that treats a retained descendant Next-owned Close-attempt diagnostic as pending retry provenance even when the child cleanup-state probe is false. Keep the 1/1 source-call assertion and explicit retry assertions unchanged.
+- Focused gate: `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s`. If green, run the LocalGroup refund/Close regressions and fused Distinct retry/budget gate, then `go test ./runtime -count=1 -timeout=300s`.
+- Do not mark the duplicate-Close issue resolved until exact-HEAD tester logs prove the first Next performs one Close and later explicit Close calls retry and recover without another source Next.
