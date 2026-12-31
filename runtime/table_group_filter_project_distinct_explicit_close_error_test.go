@@ -227,7 +227,6 @@ type p2324RepeatedFailurePipelineSource struct {
 	nextCalls             int
 	closeCalls            int
 	closeFailuresRemaining int
-	closeStacks            []string
 }
 
 func (it *p2324RepeatedFailurePipelineSource) Next(*EvaluationContext) (Value, bool, error) {
@@ -586,6 +585,7 @@ type p2327NextFailureCleanupSource struct {
 	nextCalls              int
 	closeCalls             int
 	closeFailuresRemaining int
+	closeStacks            []string
 }
 
 func (it *p2327NextFailureCleanupSource) Next(*EvaluationContext) (Value, bool, error) {
