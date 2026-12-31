@@ -1841,8 +1841,11 @@ func (it *localGroupStreamingIterator) Close() error {
 		// state. Do not clear that handoff and re-enter Close in this same
 		// parent boundary; the next explicit Close owns the retry.
 		attemptDiagnostic := tableIteratorPendingCloseAttemptDiagnostic(it.inner)
-		descendantCleanupPending = descendantCleanupPending || attemptDiagnostic != nil
-		preserveDescendantNextClose = pending || stateErr != nil || attemptDiagnostic != nil
+		pendingCloseDiagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
+		descendantCleanupPending = descendantCleanupPending ||
+			attemptDiagnostic != nil || pendingCloseDiagnostic != nil
+		preserveDescendantNextClose = pending || stateErr != nil ||
+			attemptDiagnostic != nil || pendingCloseDiagnostic != nil
 	}
 	it.closeCallFromNext = false
 	it.closeAttemptedFromNext = false
