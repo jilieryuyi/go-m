@@ -5593,6 +5593,7 @@ func (it *fusedFilterTableIterator) Close() error {
 type projectFilterTableIterator struct {
 	inner                        TableRowIterator
 	names                        []string
+	optionalFields               []bool
 	predicates                   []Value
 	indexes                      []int
 	stats                        *TableExecutionStats
@@ -5617,6 +5618,10 @@ type projectFilterTableIterator struct {
 	closed                  bool
 	workingSet              *tableWorkingSet
 	workingSetReleaseErr    error
+}
+
+func (it *projectFilterTableIterator) tableIteratorPreservesSparseOptionalFields() bool {
+	return tableIteratorPreservesSparseOptionalFields(it.inner)
 }
 
 func (it *projectFilterTableIterator) addOperator(name string, delta TableOperatorStats) {
@@ -5718,7 +5723,7 @@ func (it *projectFilterTableIterator) next(context *EvaluationContext, ownSource
 				if err := workingSet.Reserve(64); err != nil {
 					return fmt.Errorf("Table.SelectColumns working set: %w", err)
 				}
-				projected, err := projectLazyRecord(row, it.names, it.names)
+				projected, err := projectLazyRecord(row, it.names, it.names, it.optionalFields)
 				if err != nil {
 					return err
 				}
@@ -5900,6 +5905,7 @@ func (it *projectFilterTableIterator) Close() error {
 
 type filterProjectTableIterator struct {
 	inner TableRowIterator
+	optionalFields []bool
 	// semanticLocalGroup snapshots the source owner before finish closes and
 	// detaches the deferred child after a terminal source failure.
 	semanticLocalGroup *localGroupStreamingIterator
@@ -5932,6 +5938,10 @@ type filterProjectTableIterator struct {
 	closed                  bool
 	workingSet              *tableWorkingSet
 	workingSetReleaseErr    error
+}
+
+func (it *filterProjectTableIterator) tableIteratorPreservesSparseOptionalFields() bool {
+	return tableIteratorPreservesSparseOptionalFields(it.inner)
 }
 
 func (it *filterProjectTableIterator) addOperator(name string, delta TableOperatorStats) {
@@ -6111,7 +6121,7 @@ func (it *filterProjectTableIterator) next(context *EvaluationContext, ownSource
 			if outputNames == nil {
 				outputNames = it.names
 			}
-			projected, err = projectLazyRecord(row, it.names, outputNames)
+			projected, err = projectLazyRecord(row, it.names, outputNames, it.optionalFields)
 			return err
 		}()
 		if releaseErr := workingSet.Release(); releaseErr != nil {
@@ -6915,7 +6925,7 @@ func (t *Table) SelectRowsLazy(predicate Value) (*Table, error) {
 			if err != nil {
 				return nil, err
 			}
-			return &projectFilterTableIterator{inner: inner, names: append([]string(nil), source.projectionNames...), predicates: append([]Value(nil), predicates...), indexes: make([]int, len(predicates))}, nil
+			return &projectFilterTableIterator{inner: inner, names: append([]string(nil), source.projectionNames...), optionalFields: tableOptionalFieldFlags(source.Columns()), predicates: append([]Value(nil), predicates...), indexes: make([]int, len(predicates))}, nil
 		}
 		iterator, err := source.Iterate()
 		if err != nil {
