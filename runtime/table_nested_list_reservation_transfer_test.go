@@ -64,22 +64,26 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 		}
 	}
 
-	nested, err := NewTable(
+	nested, err := NewLazyTable(
 		[]TableColumn{{Name: "items"}},
-		[]Value{mustRecord(t, RecordField{
-			Name:  "items",
-			Value: Value{kind: KindList, listGenerator: generator},
-		})},
+		func() (TableRowIterator, error) {
+			return &sliceTableIterator{rows: []Value{mustRecord(t, RecordField{
+				Name:  "items",
+				Value: Value{kind: KindList, listGenerator: generator},
+			})}}, nil
+		},
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	outer, err := NewTable(
+	outer, err := NewLazyTable(
 		[]TableColumn{{Name: "id"}, {Name: "child"}},
-		[]Value{mustRecord(t,
-			RecordField{Name: "id", Value: NumberFromInt64(1)},
-			RecordField{Name: "child", Value: TableValue(nested)},
-		)},
+		func() (TableRowIterator, error) {
+			return &sliceTableIterator{rows: []Value{mustRecord(t,
+				RecordField{Name: "id", Value: NumberFromInt64(1)},
+				RecordField{Name: "child", Value: TableValue(nested)},
+			)}}, nil
+		},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -131,9 +135,6 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 	expandTable, ok := expandedTableValidation.inner.(*expandTableColumnIterator)
 	if !ok {
 		t.Fatalf("ExpandTable inner type=%T, want expandTableColumnIterator", expandedTableValidation.inner)
-	}
-	if !expandTable.publishedOutputRequiresReservation {
-		t.Fatal("ExpandTable output did not preserve the owned child-row reservation marker")
 	}
 	nestedValidation, nestedOK := expandTable.nested.(*validatingTableIterator)
 	outerSourceValidation, sourceOK := expandTable.outer.(*validatingTableIterator)
@@ -321,22 +322,26 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 		return Value{}, false, nil
 	}
 
-	nested, err := NewTable(
+	nested, err := NewLazyTable(
 		[]TableColumn{{Name: "items"}},
-		[]Value{mustRecord(t, RecordField{
-			Name:  "items",
-			Value: Value{kind: KindList, listGenerator: generator},
-		})},
+		func() (TableRowIterator, error) {
+			return &sliceTableIterator{rows: []Value{mustRecord(t, RecordField{
+				Name:  "items",
+				Value: Value{kind: KindList, listGenerator: generator},
+			})}}, nil
+		},
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	outer, err := NewTable(
+	outer, err := NewLazyTable(
 		[]TableColumn{{Name: "id"}, {Name: "child"}},
-		[]Value{mustRecord(t,
-			RecordField{Name: "id", Value: NumberFromInt64(2)},
-			RecordField{Name: "child", Value: TableValue(nested)},
-		)},
+		func() (TableRowIterator, error) {
+			return &sliceTableIterator{rows: []Value{mustRecord(t,
+				RecordField{Name: "id", Value: NumberFromInt64(2)},
+				RecordField{Name: "child", Value: TableValue(nested)},
+			)}}, nil
+		},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -369,6 +374,17 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 			hasRow, err, expandedTable.Columns(), expandTableProbeRow.String(), expandedList.Columns(), generatorCalls)
 	}
 	t.Logf("early Close test after Next context bytes=%d", ctx.BytesConsumed())
+	if !expandTable.publishedOutputRequiresReservation {
+		t.Fatalf("ExpandTable did not mark detached output requiring reservation; nested=%d outer=%d tableValidatorPublished=%d",
+			tableIteratorPublishedRowReservationBytes(expandTable.nested),
+			tableIteratorPublishedRowReservationBytes(expandTable.outer),
+			tableIteratorPublishedRowReservationBytes(expandedTableValidation))
+	}
+	if !expandList.publishedOutputRequiresReservation {
+		t.Fatalf("ExpandList did not forward detached output reservation; tableValidatorPublished=%d listChildPublished=%d",
+			tableIteratorPublishedRowReservationBytes(expandedTableValidation),
+			tableIteratorPublishedRowReservationBytes(expandList.inner))
+	}
 	item, found, err := row.FieldWithContext("items", ctx)
 	t.Logf("early Close test after FieldWithContext context bytes=%d", ctx.BytesConsumed())
 	if err != nil || !found || item.String() != "31" {
