@@ -3423,7 +3423,7 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 		// normalized row and its reservation after normalization succeeds.
 		var normalized Value
 		var err error
-		if _, preserveSparse := it.inner.(interface{ tableRowsPreserveSparseOptionalFields() }); preserveSparse {
+		if tableIteratorPreservesSparseOptionalFields(it.inner) {
 			normalized, err = normalizeTableRowPreservingSparseOptionalWithIndexes(it.columns, it.columnIndexes, row, it.index, context, rowReservation)
 		} else {
 			normalized, err = normalizeTableRowWithIndexes(it.columns, it.columnIndexes, row, it.index, context, rowReservation)
@@ -4133,6 +4133,10 @@ func tableIteratorStableTerminalError(iterator TableRowIterator) error {
 		return nil
 	}
 	return owner.tableIteratorStableTerminalError()
+}
+
+func (it *validatingTableIterator) tableIteratorPreservesSparseOptionalFields() bool {
+	return it != nil && tableIteratorPreservesSparseOptionalFields(it.inner)
 }
 
 func (it *validatingTableIterator) tableIteratorCleanupPendingWithError() (bool, error) {
@@ -6272,6 +6276,7 @@ type transformTableIterator struct {
 	// an intermediate row consumed by a downstream adapter rather than a
 	// separately retained public row.
 	skipRetainedOutputRowReservation bool
+	preserveSparseOptionalFields bool
 	pendingSourceRowOwned      bool
 	pendingSourceRowReleaseErr error
 }
@@ -6289,6 +6294,10 @@ func (it *transformTableIterator) tableIteratorHasPendingOutput() bool {
 // that produce only an intermediate row can explicitly opt out.
 func (it *transformTableIterator) tableIteratorRequiresRetainedOutputRowReservation() bool {
 	return it != nil && !it.skipRetainedOutputRowReservation
+}
+
+func (it *transformTableIterator) tableIteratorPreservesSparseOptionalFields() bool {
+	return it != nil && it.preserveSparseOptionalFields
 }
 
 func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -8500,6 +8509,17 @@ func releaseOwnedTableIteratorRow(iterator TableRowIterator) error {
 // preserve an existing unowned row or replace only temporary working state
 // implement the interface explicitly to opt out; ExpandList and ExpandTable
 // use that distinction to avoid charging eager inputs twice.
+func tableIteratorPreservesSparseOptionalFields(iterator TableRowIterator) bool {
+	if iterator == nil {
+		return false
+	}
+	if owner, ok := iterator.(interface{ tableIteratorPreservesSparseOptionalFields() bool }); ok {
+		return owner.tableIteratorPreservesSparseOptionalFields()
+	}
+	_, ok := iterator.(interface{ tableRowsPreserveSparseOptionalFields() })
+	return ok
+}
+
 func tableIteratorRequiresRetainedOutputRowReservation(iterator TableRowIterator) bool {
 	if iterator == nil {
 		return false

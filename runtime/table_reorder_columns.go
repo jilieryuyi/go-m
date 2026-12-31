@@ -119,6 +119,7 @@ func tableReorderColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		return &transformTableIterator{
 			inner: inner,
 			label: "Table.ReorderColumns",
+			preserveSparseOptionalFields: tableIteratorPreservesSparseOptionalFields(inner),
 			transform: func(row Value, rowContext *EvaluationContext) (Value, error) {
 				if err := reserveLazyProjectionRow(rowContext, len(outputNames), "Table.ReorderColumns"); err != nil { return Value{}, err }
 				// Reordering only changes field positions: a deferred row keeps its
@@ -129,7 +130,13 @@ func tableReorderColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 					reordered := make([]LazyRecordField, 0, len(outputNames))
 					for _, name := range outputNames {
 						index, exists := byName[name]
-						if !exists { continue }
+						if !exists {
+							outputIndex := tableColumnIndex(outputColumns, name)
+							if outputIndex >= 0 && outputColumns[outputIndex].Optional {
+								continue
+							}
+							return Value{}, fmt.Errorf("source row is missing column %q", name)
+						}
 						reordered = append(reordered, LazyRecordField{Name: name, Thunk: deferred[index].Thunk})
 					}
 					return lazyRecordValue(reordered), nil
@@ -140,6 +147,9 @@ func tableReorderColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 					value, found, fieldErr := row.FieldWithContext(name, rowContext)
 					if fieldErr != nil { return Value{}, fieldErr }
 					if !found {
+						if known && column.Optional {
+							continue
+						}
 						if known { return Value{}, fmt.Errorf("source row is missing column %q", name) }
 						fields = append(fields, RecordField{Name: name, Value: NullValue()})
 						continue

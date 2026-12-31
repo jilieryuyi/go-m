@@ -36,7 +36,7 @@ func resolveLazyTableFieldLineage(table *Table, fieldName string) (*Table, strin
 
 // projectLazyRecord remaps a selected set of lazy record fields without
 // forcing their thunks. It is shared by ordinary and fused projection paths.
-func projectLazyRecord(row Value, sourceNames, outputNames []string) (Value, error) {
+func projectLazyRecord(row Value, sourceNames, outputNames []string, optionalFields []bool) (Value, error) {
 	if row.lazyFields != nil {
 		fields := make([]LazyRecordField, 0, len(sourceNames))
 		for i, sourceName := range sourceNames {
@@ -50,6 +50,9 @@ func projectLazyRecord(row Value, sourceNames, outputNames []string) (Value, err
 				}
 			}
 			if !found {
+				if i < len(optionalFields) && optionalFields[i] {
+					continue
+				}
 				return Value{}, fmt.Errorf("projected row is missing column %q", sourceName)
 			}
 			outputName := sourceName
@@ -64,6 +67,9 @@ func projectLazyRecord(row Value, sourceNames, outputNames []string) (Value, err
 	for i, sourceName := range sourceNames {
 		value, found := row.Field(sourceName)
 		if !found {
+			if i < len(optionalFields) && optionalFields[i] {
+				continue
+			}
 			return Value{}, fmt.Errorf("projected row is missing column %q", sourceName)
 		}
 		outputName := sourceName
@@ -112,6 +118,10 @@ func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
 		}
 		sourceNames[i] = physicalName
 	}
+	optionalFields := make([]bool, len(columns))
+	for index := range columns {
+		optionalFields[index] = columns[index].Optional
+	}
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		if source.filterSource != nil {
 			inner, err := source.filterSource.Iterate()
@@ -126,9 +136,14 @@ func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
 		}
 		inner, err := source.Iterate()
 		if err != nil { return nil, err }
-		return &transformTableIterator{inner: inner, label: "Table.SelectColumns", transform: func(row Value, ctx *EvaluationContext) (Value, error) {
-			return projectLazyRecord(row, sourceNames, names)
-		}}, nil
+		return &transformTableIterator{
+			inner: inner,
+			label: "Table.SelectColumns",
+			preserveSparseOptionalFields: tableIteratorPreservesSparseOptionalFields(inner),
+			transform: func(row Value, ctx *EvaluationContext) (Value, error) {
+				return projectLazyRecord(row, sourceNames, names, optionalFields)
+			},
+		}, nil
 	})
 	if err != nil { return nil, err }
 	result.projectionSource = source
@@ -257,6 +272,7 @@ func (t *Table) RenameColumnsLazy(renames [][2]string) (*Table, error) {
 		return &transformTableIterator{
 			inner: inner,
 			label: "Table.RenameColumns",
+			preserveSparseOptionalFields: tableIteratorPreservesSparseOptionalFields(inner),
 			transform: func(row Value, ctx *EvaluationContext) (Value, error) {
 				if row.lazyFields != nil {
 					fields := make([]LazyRecordField, 0, len(columns))
@@ -272,6 +288,9 @@ func (t *Table) RenameColumnsLazy(renames [][2]string) (*Table, error) {
 							}
 						}
 						if !exists {
+							if column.Optional {
+								continue
+							}
 							return Value{}, fmt.Errorf("renamed row is missing column %q", sourceName)
 						}
 						fields = append(fields, LazyRecordField{Name: column.Name, Thunk: row.lazyFields[index].Thunk})
@@ -286,6 +305,9 @@ func (t *Table) RenameColumnsLazy(renames [][2]string) (*Table, error) {
 						return Value{}, fieldErr
 					}
 					if !found {
+						if column.Optional {
+							continue
+						}
 						return Value{}, fmt.Errorf("renamed row is missing column %q", sourceName)
 					}
 					fields = append(fields, RecordField{Name: column.Name, Value: value})
