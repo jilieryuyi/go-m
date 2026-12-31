@@ -7212,3 +7212,21 @@ go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceN
 ```
 
 Then run the FillUp + nested Group/Join refund selection and the five Expand EOF tests separately. Preserve their independent exit codes. Only after the focused lifecycle gates pass, rerun `go vet ./...`, `go test ./runtime -count=1 -timeout=300s`, and `go test ./... -timeout=300s`. Keep the 37 full-suite failures open until a fresh full run passes.
+
+
+## 2027-01-01 — latest source checkpoint: completed FillUp/Join cleanup handoff
+
+- Re-refreshed branch, root contents, recent commits, recursive Tree, `go.mod`, root diagnostics, plan/status, and lifecycle source. Remote HEAD at start of this round was `6971dcd37044a489558b0e9c0ec3c505b63cfeda`; full Tree has 5,313 entries, `truncated=false`; only root `debug.log` matches `debug*.log`. `go.mod` remains `go 1.26`.
+- Important provenance correction: the latest available `debug.log` blob is still `59a099a2feccc3cee7a6d9fde4d869d74911c2a5`. Its user `git pull` advanced only to `73d95e3a1`, which predates the nested-Validator traversal fix `70b97b8e66d9a97462409fa66d508dc6c418adc6`. Therefore its P10-2327 failure is **not** a test of that fix. No newer user test log has been uploaded; the 37 Runtime failures and Group 4/5 result remain the latest historical evidence, not current-HEAD verification.
+- Further independent source diagnosis from `TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce`: Join marks `completedFillUpCloseReported` when the FillUp probe validator has already published its completed source-Close diagnostic, then detaches the probe and completes Join cleanup inside Next. It returns a `joinCleanupOnlyError` to the public validator. The validator's existing `finish` path has a narrow rule to suppress that completed diagnostic on explicit Close, but the `next` cleanup-only propagation path did not route this completed-Join state through `finish`; it returned early, leaving the public validator's one-shot suppression flag unset. The log confirms the symptom: Join `closeErr` and `closedResultErr` both contain the FillUp diagnostic, while the outer validator has `completedCloseOnlyReportedToClose=false` and explicit Close replays the same error.
+- Production fix committed remotely: `56b85162f9404ed8588f9a4badeda111bb3a39cf` — `fix(runtime): suppress completed FillUp join close replay`. In the cleanup-only branch, a direct Join is routed through `finish` only when its explicit completed FillUp marker is set, Join is already closed, probe Close is complete, and the probe child is detached. It releases transient caches using the same path as the existing nested-validator/fused handoff branches. Retryable Join cleanup and ordinary Join errors are not routed through this special case. Commit diff and source readback confirm the exact change.
+- The earlier LocalGroup helper fix `70b97b8` remains unverified as well because the uploaded log predates it. Both fixes must be tested together against current `main` before any claim of resolution. No assistant-local clone, Go toolchain, gofmt, compile, tests, vet, race, fuzz, benchmark, or CI result is available; these are remote GitHub commits only. User worktree status is unknown.
+
+### Next verification on current main
+
+```bash
+git pull
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=180s
+```
+
+Then run the nested LocalGroup/Join reservation-refund selection and five Expand EOF regressions as separate commands, followed by `go vet ./...`, `go test ./runtime -count=1 -timeout=300s`, and `go test ./... -timeout=300s`. Preserve each exit status. No new production changes should be layered onto these lifecycle paths until this focused gate supplies current-HEAD evidence.
