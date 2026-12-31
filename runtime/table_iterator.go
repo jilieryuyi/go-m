@@ -3787,7 +3787,7 @@ func hasLocalGroupNextCloseHandoff(iterator TableRowIterator) bool {
 		// A Next-owned EOF Close diagnostic can already have been surfaced by
 		// the public validating wrapper. Keep it eligible for the following
 		// explicit Close after the one-shot marker has been consumed.
-		return it.closeAttemptedFromNext || (it.done && it.closed &&
+		return it.closeAttemptedFromNext || it.descendantNextCloseHandoffPublished || (it.done && it.closed &&
 			(it.closeErr != nil || it.completedChildCloseErr != nil || it.completedEqualityCloseErr != nil))
 	case *streamJoinIterator:
 		return hasLocalGroupNextCloseHandoff(it.left)
