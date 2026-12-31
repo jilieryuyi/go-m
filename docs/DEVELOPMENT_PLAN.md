@@ -22108,3 +22108,18 @@ go test ./runtime -run '^(TestLocalGroupRetainsCompletedResultWhenOutputRowBudge
   go test ./runtime -run '^(TestExpandListColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure|TestExpandListColumnAccountsForDynamicOuterFieldWidth|TestComposedExpandOperatorsReleaseWorkingSetsAndRetry|TestExpandListColumnReleasesWorkingSetBetweenSkippedEmptyRows|TestExpandRecordColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure|TestNestedTableListReservationsFollowContextsAndReleaseOnClose|TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations|TestExpandListColumnAcceptsNilContextAndPreservesItemOnCancellation)$' -count=1 -v -timeout=120s
   ```
 - If this focused matrix passes, next run `go test ./runtime -count=1 -timeout=300s`; only then decide whether the remaining broad failures warrant `go test ./... -timeout=300s`. Continue investigating the 112-byte returned-row ownership discrepancy separately.
+
+
+## 2026-12-31 — nested Expand reservation handoff test fixture correction
+
+- Latest tester log was uploaded in commit `5ade61f92b8514789a1a63618f82798e972878f6`; the run itself pulled through `c85d41003b75b420d2870a05eba8465fe4b67119`. The recursive Git Tree at the uploaded HEAD has 5,311 entries, `truncated=false`; root has one `debug.log` (blob `9e48d5e1552aa922c17be401c38d171b8faa9ee5`, 102,192 bytes). `go vet ./...` and `go build ./...` passed. Full `go test ./... -timeout=300s` failed; the nine-test Expand focused command had seven passes and the two nested reservation tests failed.
+- The nested test's preflight assertion read `expandTable.publishedOutputRequiresReservation` before the new cursor had called `Next`. The marker is published only when ExpandTable emits a row, so that assertion was temporally invalid. The same test already checks the marker after each actual public Next; the premature assertion was removed.
+- The fixtures used `NewTable` (eager materialized rows). `Table.Iterate` sets `normalizeRows=false` for tables without an iterator factory, so these rows do not receive child published-row reservation tokens. The production helper explicitly treats an uncharged eager/source row as zero and must not invent a caller-owned output charge. Therefore the old 112-byte expectation did not exercise the owned-row handoff contract. The fixtures are changed to `NewLazyTable` factories returning independent slice iterators, which causes the validating boundaries to normalize and own row reservations; the test now checks the marker after a real Next. The early-Close test also asserts both ExpandTable and ExpandList handoff markers after publication.
+- Production code was not changed. This isolates whether the existing conditional reservation transfer works when the input rows are genuinely owned. If the focused test still fails, use the new stage-specific failure diagnostics to identify whether the token is missing at the nested/outer source, ExpandTable validator, ExpandList, or public validator boundary.
+- **Next planned test command (not executed by the assistant):**
+  ```powershell
+  cd D:\\github\\go-m
+  git pull
+  gofmt -w runtime/table_nested_list_reservation_transfer_test.go
+  go test ./runtime -run '^(TestNestedTableListReservationsFollowContextsAndReleaseOnClose|TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations)$' -count=1 -v -timeout=120s
+  ```
