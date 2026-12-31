@@ -882,6 +882,21 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 			outer.closed, outer.terminalErr, outer.closeErr, outer.pendingChildErr,
 			outer.skipChildCloseOnce, outer.closeAttemptedFromNext,
 			outer.fusedCloseHandoffPublished, outer.inner)
+		if group := outer.semanticLocalGroupAtTerminal; group != nil {
+			pending, stateErr := tableIteratorCleanupPendingSafely(group)
+			t.Logf("P10-2327 retained semantic LocalGroup after retry: ptr=%p closed=%t done=%t terminal=%v close=%v completedChild=%v completedEquality=%v pending=%v pendingHandoff=%v inner=%T childAttempt=%v childCompleted=%v cleanupPending=%t cleanupStateErr=%v",
+				group, group.closed, group.done, group.terminalErr, group.closeErr,
+				group.completedChildCloseErr, group.completedEqualityCloseErr,
+				group.pendingChildErr, group.pendingCloseHandoffErr, group.inner,
+				tableIteratorPendingCloseAttemptDiagnostic(group.inner),
+				tableIteratorCompletedCloseDiagnostic(group.inner), pending, stateErr)
+			if nested, ok := group.inner.(*validatingTableIterator); ok {
+				t.Logf("P10-2327 retained semantic LocalGroup nested validator after retry: closed=%t terminal=%v close=%v pending=%v completedHandoff=%v closedResult=%v fromClose=%t inner=%T",
+					nested.closed, nested.terminalErr, nested.closeErr, nested.pendingChildErr,
+					nested.completedCloseHandoffErr, nested.closedResultErr,
+					nested.closedResultFromClose, nested.inner)
+			}
+		}
 		if fused, ok := outer.inner.(*filterThenProjectDistinctTableIterator); ok {
 			pending, stateErr := tableIteratorCleanupPendingSafely(fused.inner)
 			t.Logf("P10-2327 retry fused: closed=%t close=%v pending=%v skip=%t child=%T closeAttempted=%t localGroupHandoff=%t childPending=%t childStateErr=%v",
