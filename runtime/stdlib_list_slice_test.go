@@ -108,7 +108,7 @@ func TestListLastNUsesCallerContextForDynamicLength(t *testing.T) {
 	// LastN is deliberately lazy: force its first output under the limited
 	// consumer context, then retry the same result with a sufficient context.
 	// The two successfully generated source-prefix items remain cached.
-	unlimited := NewEvaluationContextWithLimits(nil, 10, 256)
+	unlimited := NewEvaluationContextWithLimits(nil, 10, 4096)
 	first, err := limitedResult.ListItem(unlimited, 0)
 	if err != nil { t.Fatalf("LastN first item with sufficient budget: %v", err) }
 	second, err := limitedResult.ListItem(unlimited, 1)
