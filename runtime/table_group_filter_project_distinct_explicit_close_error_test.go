@@ -673,6 +673,25 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 	if got := strings.Count(nextErr.Error(), "P10-2327 pipeline cleanup remains pending"); got != 1 {
 		t.Fatalf("Next error contains cleanup failure %d times, want exactly once: %v", got, nextErr)
 	}
+	if outer, ok := iterator.(*validatingTableIterator); ok {
+		if fused, ok := outer.inner.(*filterThenProjectDistinctTableIterator); ok {
+			if group, ok := tableIteratorLocalGroupFromDeferredPipeline(fused.inner); ok {
+				childValidator, childIsValidator := group.inner.(*validatingTableIterator)
+				var childCloseAttempted, childCleanupPending bool
+				var childCleanupStateErr error
+				if childIsValidator {
+					childCloseAttempted = hasTableIteratorCloseAttempted(childValidator)
+					childCleanupPending, childCleanupStateErr = tableIteratorCleanupPendingSafely(childValidator)
+				}
+				t.Logf("P10-2327 handoff state: root skip=%t attempted=%t fused skip=%t closeFromNext=%t closed=%t inner=%T; group closeFromNext=%t attempted=%t descendantPublished=%t closed=%t done=%t inner=%T; childValidator=%t childClosed=%t childSkip=%t childAttempted=%t childPending=%t childStateErr=%v",
+					outer.skipChildCloseOnce, outer.closeAttemptedFromNext,
+					fused.skipChildCloseOnce, fused.closeCallFromNext, fused.closed, fused.inner,
+					group.closeCallFromNext, group.closeAttemptedFromNext, group.descendantNextCloseHandoffPublished, group.closed, group.done, group.inner,
+					childIsValidator, childIsValidator && childValidator.closed, childIsValidator && childValidator.skipChildCloseOnce,
+					childCloseAttempted, childCleanupPending, childCleanupStateErr)
+			}
+		}
+	}
 	if source.nextCalls != 1 || source.closeCalls != 1 {
 		t.Fatalf("source calls immediately after Next failure: Next=%d Close=%d, want 1/1; Next must make exactly one cleanup attempt (iterator=%T)", source.nextCalls, source.closeCalls, iterator)
 	}
