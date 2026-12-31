@@ -7,6 +7,12 @@ import (
 	"github.com/jilieryuyi/go-m/semantic"
 )
 
+// tableIteratorRequiresRetainedOutputRowReservation marks this iterator's
+// freshly constructed output records as requiring a caller-owned row charge.
+// Its working set is temporary and is released before the outer validator
+// publishes the record.
+func (*expandListColumnIterator) tableIteratorRequiresRetainedOutputRowReservation() {}
+
 type expandListColumnIterator struct {
 	inner                 TableRowIterator
 	column                string
