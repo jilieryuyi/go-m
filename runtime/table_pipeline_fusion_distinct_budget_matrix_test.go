@@ -73,8 +73,8 @@ func TestFusedDistinctBudgetTransferFailureAndCleanupMatrix(t *testing.T) {
 				t.Fatalf("first context retained total=%d distinct reservation=%d, want positive", retained, reserved)
 			}
 			callbackCharge := retained - reserved
-			if callbackCharge <= 0 {
-				t.Fatalf("first context callback tuple charge=%d, want retained predicate tuple", callbackCharge)
+			if callbackCharge != 0 {
+				t.Fatalf("first context retained %d callback bytes beyond the Distinct reservation, want predicate tuple refunded at its committed decision boundary", callbackCharge)
 			}
 
 			undersized := NewEvaluationContextWithLimits(nil, 100, reserved-1)
@@ -101,7 +101,7 @@ func TestFusedDistinctBudgetTransferFailureAndCleanupMatrix(t *testing.T) {
 				t.Fatalf("retry row id=%v found=%t, want 902", id, found)
 			}
 			if got := firstContext.BytesConsumed(); got != callbackCharge {
-				t.Fatalf("old context charge after transfer=%d, want retained callback tuples %d", got, callbackCharge)
+				t.Fatalf("old context charge after transfer=%d, want no retained callback tuple charge %d", got, callbackCharge)
 			}
 			if got := retryContext.BytesConsumed(); got <= 0 {
 				t.Fatalf("retry context charge=%d, want retained index bytes", got)
