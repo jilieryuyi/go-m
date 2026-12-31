@@ -6530,3 +6530,6 @@ go vet ./...
 
 
 - Follow-up commit `74e24f9d28c1374f73a3031db6f8ab2d8d0846cb` moves each predicate-tuple refund to immediately after its successful decision is committed and before checking host cancellation. This preserves the callback's completed decision while ensuring its temporary charge is not handed off to a later context on cancellation. Both fusion orders were confirmed in the remote source diff; this refinement is also unverified by local Go tests.
+
+
+- Test follow-up: adjusted the transient comparer/EOF and fallback-growth tests to assert that Filter predicate argument tuples are refunded at the committed predicate boundary, while comparer charges remain invocation-context cumulative work. Updated the Join→Group→Distinct transfer lifecycle test to keep its synthetic Distinct comparer token at the source owner and transfer only retained state. Commits: `29b013912872368fac3c93cc73bb4ae1ceeb4b94`, `8bd4afb680c71c6f7db57b69327554cf6eb1ded4`, `35aa68b9565585261588f4ac7b6e4840df621fdc`, `522e82e6329d2022a771b84a386aecc33a644f91`. These are test-oracle updates based on the documented budget lifetime distinction, not test results; user-side focused verification is still required.
