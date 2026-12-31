@@ -22876,3 +22876,11 @@ go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNe
 - Keep `preserveDescendantNextClose` and `descendantCleanupPending` monotonic within the Close boundary: once retained child ownership establishes pending cleanup, a false later probe must not erase it.
 
 - The monotonic ownership-state correction is committed as `b4fba4096004198dfdd4cf8e5d846f47d79e1e8d` (`fix(runtime): keep retained child pending state`).
+
+
+## 2026-12-31 — Do not promote pending Next-owned child Close into completed history
+
+- New tester artifact `debug.log` Blob `3429b9c9addc4544b53b1ac6b580df4491ff15b9` (251,526 bytes), uploaded by `b98f43652f78047cac6aa5969dc6753b3de7980e`. Tester pulled `07f1f92`, which includes `b4fba40`; `go vet ./...` and gofmt passed. Focused `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` improved from the prior `Next=1 / Close=2` to `Next=1 / Close=1`, but failed because the first explicit Close contained the same cleanup failure twice. The six-test lifecycle batch still failed.
+- The focused snapshot shows the nested validator had `closed=true` with an attached child, and its cleanup diagnostic was filtered out of `tableIteratorPendingCloseAttemptDiagnostic` because the attempt was already represented in the terminal Next result. LocalGroup's Next terminal branch nevertheless promoted the same cause from `tableIteratorCompletedCloseDiagnostic` into `completedChildCloseErr`/`closeErr`, then LocalGroup.Close surfaced it again as pending cleanup.
+- Production follow-up: when the child cleanup-state probe says ownership remains pending (or the probe errors), remove the child's `tableIteratorPendingCloseDiagnostic` from the would-be completed snapshot before caching it. Keep the pending diagnostic available to the LocalGroup Close handoff; preserve independent completed causes that are not part of the pending diagnostic. This targets duplicate reporting without changing source Close counts or suppressing the Next operation error.
+- This remote patch is not tester-verified. Next gate: focused P10-2327 test, then transient Close retries and EOF cleanup tests, then nested reservation refund tests. The broad Runtime failure clusters remain independent.
