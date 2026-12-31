@@ -2259,9 +2259,9 @@ type validatingTableIterator struct {
 	// closeInProgress distinguishes a validator currently inside Close from
 	// one left closed with a retained child after a failed explicit Close.
 	// The former is an active ownership boundary; the latter must be retryable.
-	closeInProgress              bool
-	closeAttemptedFromNext       bool
-	closeErr                     error
+	closeInProgress        bool
+	closeAttemptedFromNext bool
+	closeErr               error
 	// completedCloseHandoffErr remembers a probe-panic handoff after the
 	// child has recovered. The descendant may retain the same aggregate in
 	// its completed cache, but that cache entry still belongs to the failed
