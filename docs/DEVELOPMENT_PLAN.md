@@ -22622,3 +22622,10 @@ go vet ./...
 
 - Tightened the fused Distinct fix after reviewing the cancellation path: refund now happens immediately after each successful predicate result is committed to `predicateCursor`, before the post-callback host-cancellation check. This prevents a completed predicate tuple from being transferred to a later EvaluationContext merely because the callback canceled the current host context. A refund failure leaves the committed cursor and row intact, so retry attempts the refund without replaying the predicate.
 - Applied to both fusion orders in commit `74e24f9d28c1374f73a3031db6f8ab2d8d0846cb`. Remote diff/source inspection confirms both sites; no local Go validation was run.
+
+
+### Follow-up — align Distinct budget regressions with scoped Filter callbacks
+
+- Updated the transient comparer/EOF and fallback-growth regressions to distinguish cumulative comparer invocation charges from temporary Filter predicate argument tuples. The tests now expect predicate tuples to be refunded at their committed decision boundary while comparer charges remain on the invoking context.
+- Updated `TestTransferRetainedReservationsTraversesJoinGroupDistinctChain`: the synthetic Distinct callback token is now asserted to remain owned by the source EvaluationContext, while the retained index, equality checkpoint, Join/Group state, and leaf Filter callback token transfer to the destination. This matches the production handoff policy and avoids treating invocation work as detachable retained state.
+- Test-only commits: `29b013912872368fac3c93cc73bb4ae1ceeb4b94`, `8bd4afb680c71c6f7db57b69327554cf6eb1ded4`, `35aa68b9565585261588f4ac7b6e4840df621fdc`, and `522e82e6329d2022a771b84a386aecc33a644f91`. No Go test or gofmt was run locally; the revised tests require user-side verification.
