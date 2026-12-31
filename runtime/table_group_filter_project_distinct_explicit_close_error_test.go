@@ -10,7 +10,7 @@ import (
 func TestGroupFilterProjectDistinctPropagatesExplicitCloseFailure(t *testing.T) {
 	closeFailure := errors.New("pipeline explicit close failed")
 	source := &p8203GroupCloseSource{
-		row: mustRecord(t, RecordField{Name: "region", Value: TextValue("North")}),
+		row:      mustRecord(t, RecordField{Name: "region", Value: TextValue("North")}),
 		closeErr: closeFailure,
 	}
 	table, err := NewLazyTable([]TableColumn{{Name: "region", TypeName: "text"}}, func() (TableRowIterator, error) {
@@ -24,8 +24,8 @@ func TestGroupFilterProjectDistinctPropagatesExplicitCloseFailure(t *testing.T) 
 		t.Fatal(err)
 	}
 	predicate := FunctionValue(&NativeFunction{
-		Name: "P8205KeepGroup",
-		Parameters: []NativeParameter{{Name: "row"}},
+		Name:           "P8205KeepGroup",
+		Parameters:     []NativeParameter{{Name: "row"}},
 		Implementation: func(args []Value) (Value, error) { return LogicalValue(true), nil },
 	})
 	filtered, err := grouped.SelectRowsLazy(predicate)
@@ -132,8 +132,8 @@ func TestGroupFilterProjectDistinctRetriesTransientSourceClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	predicate := FunctionValue(&NativeFunction{
-		Name: "P2323KeepGroup",
-		Parameters: []NativeParameter{{Name: "row"}},
+		Name:           "P2323KeepGroup",
+		Parameters:     []NativeParameter{{Name: "row"}},
 		Implementation: func(args []Value) (Value, error) { return LogicalValue(true), nil },
 	})
 	filtered, err := grouped.SelectRowsLazy(predicate)
@@ -185,11 +185,36 @@ func TestGroupFilterProjectDistinctRetriesTransientSourceClose(t *testing.T) {
 			fused.skipChildCloseOnce, fused.pendingChildErr,
 			group.closeAttemptedFromNext, group.pendingChildErr,
 			sourceValidatorOK,
-			func() bool { if sourceValidatorOK { return sourceValidator.closed }; return false }(),
-			func() bool { if sourceValidatorOK { return sourceValidator.closeAttemptedFromNext }; return false }(),
-			func() bool { if sourceValidatorOK { return sourceValidator.skipChildCloseOnce }; return false }(),
-			func() error { if sourceValidatorOK { return sourceValidator.pendingChildErr }; return nil }(),
-			func() error { if sourceValidatorOK { return sourceValidator.closeErr }; return nil }(),
+			func() bool {
+				if sourceValidatorOK {
+					return sourceValidator.closed
+				}
+				return false
+			}(),
+			func() bool {
+				if sourceValidatorOK {
+					return sourceValidator.closeAttemptedFromNext
+				}
+				return false
+			}(),
+			func() bool {
+				if sourceValidatorOK {
+					return sourceValidator.skipChildCloseOnce
+				}
+				return false
+			}(),
+			func() error {
+				if sourceValidatorOK {
+					return sourceValidator.pendingChildErr
+				}
+				return nil
+			}(),
+			func() error {
+				if sourceValidatorOK {
+					return sourceValidator.closeErr
+				}
+				return nil
+			}(),
 		)
 	}
 	logCleanupOwners("before first explicit Close", nil)
@@ -223,9 +248,9 @@ func TestGroupFilterProjectDistinctRetriesTransientSourceClose(t *testing.T) {
 }
 
 type p2324RepeatedFailurePipelineSource struct {
-	row                   Value
-	nextCalls             int
-	closeCalls            int
+	row                    Value
+	nextCalls              int
+	closeCalls             int
 	closeFailuresRemaining int
 }
 
@@ -265,8 +290,8 @@ func TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures(t *t
 		t.Fatal(err)
 	}
 	predicate := FunctionValue(&NativeFunction{
-		Name: "P2324KeepGroup",
-		Parameters: []NativeParameter{{Name: "row"}},
+		Name:           "P2324KeepGroup",
+		Parameters:     []NativeParameter{{Name: "row"}},
 		Implementation: func(args []Value) (Value, error) { return LogicalValue(true), nil },
 	})
 	filtered, err := grouped.SelectRowsLazy(predicate)
@@ -313,11 +338,36 @@ func TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures(t *t
 			fused.skipChildCloseOnce, fused.pendingChildErr,
 			group.closeAttemptedFromNext, group.pendingChildErr,
 			sourceValidatorOK,
-			func() bool { if sourceValidatorOK { return sourceValidator.closed }; return false }(),
-			func() bool { if sourceValidatorOK { return sourceValidator.closeAttemptedFromNext }; return false }(),
-			func() bool { if sourceValidatorOK { return sourceValidator.skipChildCloseOnce }; return false }(),
-			func() error { if sourceValidatorOK { return sourceValidator.pendingChildErr }; return nil }(),
-			func() error { if sourceValidatorOK { return sourceValidator.closeErr }; return nil }(),
+			func() bool {
+				if sourceValidatorOK {
+					return sourceValidator.closed
+				}
+				return false
+			}(),
+			func() bool {
+				if sourceValidatorOK {
+					return sourceValidator.closeAttemptedFromNext
+				}
+				return false
+			}(),
+			func() bool {
+				if sourceValidatorOK {
+					return sourceValidator.skipChildCloseOnce
+				}
+				return false
+			}(),
+			func() error {
+				if sourceValidatorOK {
+					return sourceValidator.pendingChildErr
+				}
+				return nil
+			}(),
+			func() error {
+				if sourceValidatorOK {
+					return sourceValidator.closeErr
+				}
+				return nil
+			}(),
 		)
 	}
 	for attempt := 1; attempt <= 2; attempt++ {
@@ -399,8 +449,8 @@ func TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF(t *testing.T) {
 		t.Fatal(err)
 	}
 	predicate := FunctionValue(&NativeFunction{
-		Name: "P2325KeepGroup",
-		Parameters: []NativeParameter{{Name: "row"}},
+		Name:           "P2325KeepGroup",
+		Parameters:     []NativeParameter{{Name: "row"}},
 		Implementation: func(args []Value) (Value, error) { return LogicalValue(true), nil },
 	})
 	filtered, err := grouped.SelectRowsLazy(predicate)
@@ -517,8 +567,8 @@ func TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF(t 
 		t.Fatal(err)
 	}
 	predicate := FunctionValue(&NativeFunction{
-		Name: "P2326KeepGroup",
-		Parameters: []NativeParameter{{Name: "row"}},
+		Name:           "P2326KeepGroup",
+		Parameters:     []NativeParameter{{Name: "row"}},
 		Implementation: func(args []Value) (Value, error) { return LogicalValue(true), nil },
 	})
 	filtered, err := grouped.SelectRowsLazy(predicate)
@@ -618,8 +668,8 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 		t.Fatal(err)
 	}
 	predicate := FunctionValue(&NativeFunction{
-		Name: "P2327KeepGroup",
-		Parameters: []NativeParameter{{Name: "row"}},
+		Name:           "P2327KeepGroup",
+		Parameters:     []NativeParameter{{Name: "row"}},
 		Implementation: func(args []Value) (Value, error) { return LogicalValue(true), nil },
 	})
 	filtered, err := grouped.SelectRowsLazy(predicate)
@@ -748,9 +798,9 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 		if fused, ok := outer.inner.(*filterThenProjectDistinctTableIterator); ok {
 			if group, ok := localGroupFromDeferredPipelineIterator(fused.inner); ok {
 				for name, diagnostic := range map[string]error{
-					"LocalGroup closeErr": group.closeErr,
+					"LocalGroup closeErr":               group.closeErr,
 					"LocalGroup completedChildCloseErr": group.completedChildCloseErr,
-					"LocalGroup pendingChildErr": group.pendingChildErr,
+					"LocalGroup pendingChildErr":        group.pendingChildErr,
 					"LocalGroup pendingCloseHandoffErr": group.pendingCloseHandoffErr,
 				} {
 					if diagnostic != nil && strings.Contains(diagnostic.Error(), "P10-2327 pipeline source read failure") {
@@ -833,7 +883,6 @@ func TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure(t *testing
 		t.Fatalf("terminal Close replayed source work: Next=%d Close=%d (iterator=%T)", source.nextCalls, source.closeCalls, iterator)
 	}
 }
-
 
 func TestValidatingIteratorPendingCloseAttemptRetainsRetryableCloseError(t *testing.T) {
 	retryFailure := errors.New("validator child Close remains retryable")
