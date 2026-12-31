@@ -7180,3 +7180,19 @@ After lifecycle boundaries are understood and passing, take budget/type/conversi
 ```bash
 go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure)$' -count=1 -v -timeout=180s
 ```
+
+
+## 2027-01-01 — latest user debug.log verifies partial Group retry improvement
+
+- Latest remote HEAD before this status update: `e22b54781709e195075fd074ecc784d892983d4d`; root `debug.log` blob `10b220ad45a8cc7f3ce7d1e5363e760d472269d3` (155,871 bytes). Complete recursive tree: 5,313 entries, not truncated. User test checkout pulled through `efc2ef3019d4ef20be83ad89d181a3e0e5e42ac9`, including production fix `4922256272bcf14503ec8c39dfed0565906fcd93`.
+- User `go vet ./...`: PASS. User `go test ./... -timeout=300s`: FAIL in Runtime; 37 unique top-level failing tests in that invocation.
+- Focused Group pipeline Close retry: 4/5 PASS. The sole remaining failure is `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`: Next publishes operation+cleanup causes, LocalGroup retains the operation cause, but outer validating iterator has `terminalErrReportedToClose=false` and `terminalErr=nil`. The missing publication is the non-EOF cleanup-only nested-validator path, not the ordinary retry boundary fixed in `4922256`.
+- FillUp + nested Group/Join refund focused selection: FAIL. FillUp explicit Close replays an already-published terminal Source.Close diagnostic. Nested Group reservation retry and Join-Distinct-Group independent leaf/refund recovery also remain failing.
+- Expand EOF focused selection: 5/5 PASS, including both Expand wrapper nesting orders.
+- Other full-suite failures: ListSet, Record/Table conversion budgets, NestedJoin lineage, CSV scratch budget, typed lazy-table validation, EmbeddedDocument descriptors, nested-record scratch accounting, MatchingRows, lazy projection allocations, Distinct/Fused ownership and cancellation. Keep these open.
+- No further production edit this round; source inspection was insufficient to prove a safe change to the nested Validator's non-EOF cleanup-only terminal publication without breaking retry boundaries. No assistant-local Go tests or gofmt; user worktree status unknown. Do not claim the prior production fix fully resolves Group.
+- Next action: isolate and repair the missing operation-only terminal publication for `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure`, preserving the four passing Group retry tests. Then handle FillUp and Group/Join reservation refunds separately. Project estimate remains 43–53% (central 48%, low confidence).
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF)$' -count=1 -v -timeout=180s
+```
