@@ -5817,3 +5817,20 @@ go test ./runtime -run '^(TestLocalGroupRetainsCompletedResultWhenOutputRowBudge
   go test ./runtime -run '^(TestExpandListColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure|TestExpandListColumnAccountsForDynamicOuterFieldWidth|TestComposedExpandOperatorsReleaseWorkingSetsAndRetry|TestExpandListColumnReleasesWorkingSetBetweenSkippedEmptyRows|TestExpandRecordColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure)$' -count=1 -v -timeout=120s
   ```
 - After the focused matrix is green, run `go test ./runtime -count=1 -timeout=300s` and then `go test ./... -timeout=300s`.
+
+
+## 2026-12-31 — latest root debug.log: same Expand failures, new Join-only token trace
+
+- Current HEAD at review start: `6d9b3f6d7d51b2e720921998a3338f946d9ce0ce` (parent `ebe0f3586a3333a29db0b04e48cf5bcc45ca7d9c`). Complete recursive Tree: 5,311 entries, `truncated=false`; only root debug log `debug.log`, blob `68d84d560ec96274b017f154f32c5a375c9450f6` (52,545 bytes / 52,417 fetched characters). Latest upload commit changes only the debug log.
+- User-run repository vet and build pass (`go vet ./...`, `go build ./...`, exit 0); full repository test fails (`go test ./... -timeout=300s`, exit 1; Runtime 178.767s). The malformed bare `go vet` also appears and exits 1 because no root Go files exist; not a repo-wide vet failure. No final git status, race, coverage, fuzz, or benchmark result.
+- Five focused Expand working-set tests were rerun and all still fail, exit 1 in 0.069s: 128 / 128 / 320 / 128 / 128 bytes remain at their respective assertions. Comparing current and previous log: 79 unique top-level failing test names are unchanged (0 new, 0 recovered; 84 FAIL lines include subtests). No evidence that the prior Expand-focused command was changed or that the residuals improved.
+- New reservation-token/context/callsite trace output is present for Join + Filter + Project + Distinct repeated cancellation handoffs only. It is not emitted by the five Expand tests. Do not use the Join test's 128-byte remainder as attribution for Expand; capture the Expand token identities separately.
+- User's local pull only advanced to the docs commit `ebe0f3586`; the uploaded log's `git checkout .` says Updated 0 paths but there is no final `git status`. Local worktree state remains unknown. Assistant performed remote-only inspection and documentation updates; no local clone or assistant Go execution, and no production/test source edits.
+- Next: instrument the five Expand tests with reservation identity/size/context-owner/reserve-release callsite events, then use the focused matrix to attribute the residuals before any production fix.
+- **Next test command (planned, not executed by assistant; run after adding Expand-specific diagnostics):**
+  ```powershell
+  cd D:\\github\\go-m
+  git pull
+  go test ./runtime -run '^(TestExpandListColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure|TestExpandListColumnAccountsForDynamicOuterFieldWidth|TestComposedExpandOperatorsReleaseWorkingSetsAndRetry|TestExpandListColumnReleasesWorkingSetBetweenSkippedEmptyRows|TestExpandRecordColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure)$' -count=1 -v -timeout=120s
+  ```
+- Once focused Expand tests pass, run `go test ./runtime -count=1 -timeout=300s` followed by `go test ./... -timeout=300s`.
