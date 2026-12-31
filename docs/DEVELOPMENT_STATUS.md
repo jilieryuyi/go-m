@@ -6780,3 +6780,26 @@ go vet ./...
   `go vet ./...`
   `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s`
   If the focused test passes, run the related LocalGroup refund/Close and fused budget gate, then the Runtime suite.
+
+
+## 2026-12-31 — Preserve in-flight descendant Close boundary in LocalGroup
+
+- Latest tester artifact inspected: root `debug.log`, Blob SHA `927fdd36348172000a0717c825f1a3626df10cb3` (45,736 bytes), present at upload commit `b7bb2ad9957be6d2b98a79e7bfaa1681880f542a`. Recursive Git Tree: 5,299 blobs, `truncated=false`; `debug.log` is the only root `debug*.log`.
+- The tester pulled and tested through `a3e4dfe2e759a4fa87977c045d6d0d76bcb1cdf6`; the subsequent `b7bb2ad` commit records the log. User-run `go vet ./...` passed. User-run `go test ./... -timeout=300s` failed: 30 top-level Runtime tests failed; Runtime ran for 181.029s. The log has no final `git status`. No race, coverage, fuzz, or benchmark results were recorded.
+- The five Expand EOF regressions are present in the source and the latest plan records an earlier focused pass, but this newest log did not rerun that focused gate. Therefore this log provides no fresh verification of the Expand regressions.
+- New Close-entry snapshots narrow the LocalGroup duplicate-Close failure: on the first leaf source Close, the nested validating child is already `closed=true` and its cleanup is pending, while `hasTableIteratorCloseAttempted(group.inner)` is still false. The outer LocalGroup Close then reaches the same child again, producing source Next=1/Close=2. The child sets its terminal-close state before the Next-owned Close attempt marker is visible; the marker-only gate therefore misses the in-flight boundary.
+- Production patch: LocalGroup now also treats a directly owned validating child with `closed=true` as an already-entered descendant Close boundary. It then probes cleanup state and preserves the handoff when pending, rather than clearing/re-entering the child during the same unwind. Existing regression keeps the source Next=1/Close=1 and explicit retry assertions.
+- Remote GitHub Contents API commit: `7e82ee24da6891f8faa8f22bb9e1f27be94061ee` — `fix(runtime): preserve in-flight descendant Close handoff`. Readback confirms the change. This is a remote file commit only; assistant did not run gofmt, compile, vet, focused tests, Runtime/full tests, race, coverage, fuzz, or benchmarks. Do not mark the patch verified until the tester runs the exact current main.
+- Independent failures remain open: List/Record/Table byte-budget and conversion tests, NestedJoin RightOuter, Embedded Document typing/type matching, MatchingRows reservation/admission, lazy projection, Combine/Distinct context handoffs and fused budgets/Close, FillUp Close diagnostics, and Join cancellation/context ownership. The public plan-shape conflict around `SelectColumns` must not be “fixed” by changing public metadata without a contract decision.
+- No local worktree was available to inspect; local branch, uncommitted changes, and cleanliness are unknown.
+
+Next exact-HEAD focused validation:
+
+```bash
+git pull origin main
+gofmt -w runtime/table_group_lazy.go
+go vet ./...
+go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s
+```
+
+If focused passes, run the related LocalGroup Close/refund cases and the fused Distinct retry/budget gate before repeating `go test ./runtime -count=1 -timeout=300s`.
