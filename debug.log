@@ -6,20 +6,20 @@ Updated 0 paths from the index
 
 ===== git pull =====
 From https://github.com/jilieryuyi/go-m
-   25b4811f2..9b7a9379a  main       -> origin/main
-Updating 25b4811f2..9b7a9379a
+   a15890396..b5d6fc481  main       -> origin/main
+Updating a15890396..b5d6fc481
 Fast-forward
- docs/DEVELOPMENT_PLAN.md         | 22 ++++++++++++++++++++++
- docs/DEVELOPMENT_STATUS.md       | 22 ++++++++++++++++++++++
- runtime/table_pipeline_fusion.go |  2 ++
- 3 files changed, 46 insertions(+)
+ docs/DEVELOPMENT_PLAN.md         | 21 +++++++++++++++++++++
+ docs/DEVELOPMENT_STATUS.md       | 21 +++++++++++++++++++++
+ runtime/table_pipeline_fusion.go |  1 +
+ 3 files changed, 43 insertions(+)
 
 ===== exit 0 =====
 
 ===== C:\Program Files\Git\bin\bash.exe -c go vet ./... =====
 # github.com/jilieryuyi/go-m/runtime
 # [github.com/jilieryuyi/go-m/runtime]
-vet.exe: runtime\table_pipeline_fusion.go:1061:105: expected ';', found '{'
+vet.exe: runtime\table_pipeline_fusion.go:1062:51: method filterThenProjectDistinctTableIterator.Next already declared at runtime\table_pipeline_fusion.go:855:51
 
 ===== exit 1 =====
 
@@ -30,7 +30,8 @@ ok  	github.com/jilieryuyi/go-m/automation	(cached)
 ok  	github.com/jilieryuyi/go-m/lexer	(cached)
 ok  	github.com/jilieryuyi/go-m/parser	(cached)
 # github.com/jilieryuyi/go-m/runtime [github.com/jilieryuyi/go-m/runtime.test]
-runtime\table_pipeline_fusion.go:1061:105: syntax error: unexpected { at end of statement
+runtime\table_pipeline_fusion.go:1018:3: declared and not used: keep
+runtime\table_pipeline_fusion.go:1062:51: method filterThenProjectDistinctTableIterator.Next already declared at runtime\table_pipeline_fusion.go:855:51
 FAIL	github.com/jilieryuyi/go-m/runtime [build failed]
 ok  	github.com/jilieryuyi/go-m/semantic	(cached)
 ?   	github.com/jilieryuyi/go-m/token	[no test files]
@@ -39,19 +40,14 @@ FAIL
 
 ===== exit 1 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go vet =====
-no Go files in D:\github\go-m
-
-===== exit 1 =====
-
 ===== C:\Program Files\Git\bin\bash.exe -c gofmt -w runtime/table_pipeline_fusion.go =====
-runtime/table_pipeline_fusion.go:1061:105: expected ';', found '{'
 
-===== exit 2 =====
+===== exit 0 =====
 
-===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -count=1 -timeout=300s =====
+===== C:\Program Files\Git\bin\bash.exe -c go test ./runtime -count=1 -timeout=60s =====
 # github.com/jilieryuyi/go-m/runtime [github.com/jilieryuyi/go-m/runtime.test]
-runtime\table_pipeline_fusion.go:1061:105: syntax error: unexpected { at end of statement
+runtime\table_pipeline_fusion.go:1018:3: declared and not used: keep
+runtime\table_pipeline_fusion.go:1062:51: method filterThenProjectDistinctTableIterator.Next already declared at runtime\table_pipeline_fusion.go:855:51
 FAIL	github.com/jilieryuyi/go-m/runtime [build failed]
 FAIL
 
