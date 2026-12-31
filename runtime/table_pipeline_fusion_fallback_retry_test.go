@@ -60,13 +60,12 @@ func TestFusedPipelinesRetryCompositeDistinctFallbackBudget(t *testing.T) {
 			}, predicate, stats)
 			defer iterator.Close()
 
-			// Admit the Distinct base index and the predicate argument, but
-			// leave the first fallback entry one byte over budget. Derive the
-			// limit from the runtime growth accounting rather than assuming
-			// architecture-specific Value and allocator sizes.
+			// The predicate argument is refunded before fallback admission. Leave
+			// the retained index plus first fallback entry one byte over budget.
+			// Derive growth accounting rather than assuming architecture sizes.
 			_, fallbackSlack := tableSliceGrowthSlack(0, 1, int64(unsafe.Sizeof(Value{})))
 			fallbackBytes := distinctFallbackEntryBytes + fallbackSlack
-			budget := tableHashIndexBaseBytes + distinctCallbackBytes(1, 0) + fallbackBytes - 1
+			budget := tableHashIndexBaseBytes + fallbackBytes - 1
 			limited := NewEvaluationContextWithLimits(nil, 200, budget)
 			if _, ok, err := iterator.Next(limited); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 				t.Fatalf("first Next: ok=%t err=%v, consumed=%d limit=%d fallback=%d, want fallback budget failure",

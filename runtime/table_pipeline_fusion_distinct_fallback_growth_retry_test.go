@@ -48,9 +48,9 @@ func TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare(t *test
 	}
 	_, slackBytes := tableSliceGrowthSlack(capacity, 3, int64(unsafe.Sizeof(Value{})))
 	growthBytes := distinctFallbackEntryBytes + slackBytes
-	// Both fused builders evaluate one predicate and one comparer tuple per
-	// callback; three rows accumulate three of each.
-	callbackBytes := distinctCallbackBytes(3, 3)
+	// Predicate argument tuples are refunded after each committed decision.
+	// Comparer tuples remain cumulative work on the invoking context.
+	callbackBytes := distinctCallbackBytes(0, 3)
 	preGrowth := indexBudget + callbackBytes
 	totalBudget := preGrowth + growthBytes
 	if totalBudget <= tableHashIndexBaseBytes {
@@ -93,7 +93,7 @@ func TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare(t *test
 			if retainedBeforeFailure != indexBudget {
 				t.Fatalf("retained index before growth=%d, want %d", retainedBeforeFailure, indexBudget)
 			}
-			callbackBytesBeforeThirdRow := distinctCallbackBytes(2, 1)
+			callbackBytesBeforeThirdRow := distinctCallbackBytes(0, 1)
 			budgetBeforeThirdRow := indexBudget + callbackBytesBeforeThirdRow
 			if consumedBeforeGrowth := limited.BytesConsumed(); consumedBeforeGrowth != budgetBeforeThirdRow {
 				t.Fatalf("budget before third row=%d, want retained index plus first two rows' callback tuples=%d (index=%d callback=%d limit=%d finalCallbacks=%d growth=%d)",
@@ -121,7 +121,7 @@ func TestFusedDistinctFallbackGrowthBudgetFailureResumesWithoutRecompare(t *test
 					predicateCalls, comparerCalls, source.nextCalls)
 			}
 			// The rejected growth request is not charged, so the context keeps the
-			// retained index plus the permanent callback argument tuples.
+			// retained index plus the permanent comparer argument tuples.
 			if limited.BytesConsumed() != preGrowth {
 				t.Fatalf("failed growth changed charged bytes: got %d want %d",
 					limited.BytesConsumed(), preGrowth)

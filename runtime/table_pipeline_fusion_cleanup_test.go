@@ -455,11 +455,10 @@ func TestFusedDistinctCompositeKeyRetriesAfterBudgetFailure(t *testing.T) {
 			})
 			iterator := builder.build(source, predicate, stats)
 			defer iterator.Close()
-			// 1024 covers the 64-byte index base plus the 384-byte predicate
-			// argument slot but not the 832-byte fallback entry, so the failure
-			// lands on the Distinct fallback reservation rather than the predicate
-			// argument reservation.
-			if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 200, 1024)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+			// The predicate argument tuple is temporary and refunded before Distinct
+			// admission. Leave the index base plus fallback entry one byte over budget.
+			budget := tableHashIndexBaseBytes + distinctFallbackEntryBytes - 1
+			if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 200, budget)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 				t.Fatalf("first Next = (ok=%t, err=%v), want Distinct fallback budget failure", ok, err)
 			}
 			if source.nextCalls != 1 || source.closeCalls != 0 || predicateCalls != 1 {
@@ -1040,13 +1039,12 @@ func TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets(t *testing.T) {
 				iterator := builder.build(source, predicate, stats)
 				defer iterator.Close()
 
-				// Hashable keys charge tableHashIndexBaseBytes plus a per-entry slot
-				// (~549 bytes after one row), while fallback keys charge the 832-byte
-				// entry plus a 768-byte equality frame. Pick a budget that admits
-				// exactly one retained key so the second Next fails on reservation.
-				budget := int64(tableHashIndexBaseBytes) + distinctCallbackBytes(1, 0) + 101
+				// Predicate argument tuples are refunded at the committed decision boundary.
+				// Bound only the retained Distinct state: admit one key, but not the
+				// second key's additional hash-index/fallback reservation.
+				budget := int64(tableHashIndexBaseBytes) + 101
 				if keyKind == "fallback" {
-					budget = int64(tableHashIndexBaseBytes) + distinctCallbackBytes(1, 0) + distinctFallbackEntryBytes
+					budget = int64(tableHashIndexBaseBytes) + distinctFallbackEntryBytes
 				}
 
 				first, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 200, budget))

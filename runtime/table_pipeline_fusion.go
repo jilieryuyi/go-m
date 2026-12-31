@@ -768,16 +768,10 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		it.distinct.resourceReservation == nil && len(it.distinct.callbackArgumentReservations) == 0 {
 		it.distinct.inner = nil
 	}
-	// Prefer independent cleanup diagnostics. When cleanup is settled and no
-	// cleanup error remains, preserve ordinary Distinct's terminal-error Close
-	// handoff so fused and unfused iterators expose the same lifecycle contract.
+	// The operation failure has already been returned by fail and remains
+	// available through closed Next. Explicit Close reports only outstanding
+	// cleanup diagnostics, so a successful retry returns nil.
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
-	if aggregate == nil {
-		// Match the ordinary Distinct iterator: once cleanup has settled,
-		// explicit Close preserves the terminal operation failure when there
-		// is no independent cleanup diagnostic to report.
-		aggregate = it.terminalErr
-	}
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
@@ -1406,16 +1400,10 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		it.distinct.resourceReservation == nil && len(it.distinct.callbackArgumentReservations) == 0 {
 		it.distinct.inner = nil
 	}
-	// Prefer independent cleanup diagnostics. When cleanup is settled and no
-	// cleanup error remains, preserve ordinary Distinct's terminal-error Close
-	// handoff so fused and unfused iterators expose the same lifecycle contract.
+	// The operation failure has already been returned by fail and remains
+	// available through closed Next. Explicit Close reports only outstanding
+	// cleanup diagnostics, so a successful retry returns nil.
 	aggregate := aggregateTableIteratorClosedResult(nil, it.closeErr, it.pendingChildErr, resourceErr)
-	if aggregate == nil {
-		// Match the ordinary Distinct iterator: once cleanup has settled,
-		// explicit Close preserves the terminal operation failure when there
-		// is no independent cleanup diagnostic to report.
-		aggregate = it.terminalErr
-	}
 	return cacheTableIteratorResult(&it.closedResultErr, aggregate)
 }
 
