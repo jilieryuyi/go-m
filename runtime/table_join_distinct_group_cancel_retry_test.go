@@ -782,6 +782,11 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 	t.Logf("begin retry token ledger=%d", owner.BytesConsumed())
 	retryCloseErr := iterator.Close()
 	logJoinDistinctGroupCloseDiagnostics(t, "after restored-ledger retry", iterator)
+	if root, ok := iterator.(*validatingTableIterator); ok {
+		if group, ok := root.inner.(*localGroupStreamingIterator); ok && group.descendantNextCloseHandoffPublished {
+			t.Error("explicit Close retry republished a descendant Next-close handoff")
+		}
+	}
 	var firstAttemptFailed = make(map[*retainedByteReservation]struct{})
 	var retryAttemptSeen = make(map[*retainedByteReservation]struct{})
 	var retryBytesReleased int64
