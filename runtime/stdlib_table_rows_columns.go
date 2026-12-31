@@ -12,9 +12,13 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	if args[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("Table.ToRows table: %w", ErrTypeMismatch)
 	}
-	if ctx == nil { ctx = NewEvaluationContext() }
+	if ctx == nil {
+		ctx = NewEvaluationContext()
+	}
 	table, _ := args[0].Table()
-	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, err
+	}
 	var reservation *retainedByteReservation
 	var schemaStagingBytes int64
 	defer func() {
@@ -26,7 +30,9 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 			}
 		}
 		if resultErr != nil {
-			if reservation != nil { releaseReservationAndJoin(reservation, "Table.ToRows output reservation release", &resultErr) }
+			if reservation != nil {
+				releaseReservationAndJoin(reservation, "Table.ToRows output reservation release", &resultErr)
+			}
 			result = Value{}
 		} else if reservation != nil {
 			reservation.Detach()
@@ -46,17 +52,27 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	}
 	schemaStagingBytes = ctx.BytesConsumed() - beforeSchema
 	columns := cloneTableColumns(table.columns)
-	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, err
+	}
 	iterator, err := table.Iterate()
-	if err != nil { return Value{}, err }
+	if err != nil {
+		return Value{}, err
+	}
 	defer func() {
 		if closeErr := iterator.Close(); closeErr != nil {
 			closeErr = fmt.Errorf("table iterator close: %w", closeErr)
-			if resultErr == nil { resultErr = closeErr } else { resultErr = errors.Join(resultErr, closeErr) }
+			if resultErr == nil {
+				resultErr = closeErr
+			} else {
+				resultErr = errors.Join(resultErr, closeErr)
+			}
 		}
 		// A conversion result is publishable only when iterator cleanup also
 		// succeeds. Do not return a populated Value alongside a terminal error.
-		if resultErr != nil { result = Value{} }
+		if resultErr != nil {
+			result = Value{}
+		}
 	}()
 	// Materialized tables expose an exact row count. Reserve the outer result
 	// slice once and allocate its final capacity directly; lazy/operator-backed
@@ -81,20 +97,30 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	rows := make([]Value, 0, rowCapacity)
 	for rowIndex := 0; ; rowIndex++ {
 		if ctx != nil {
-			if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+			if err := ctx.HostContext().Err(); err != nil {
+				return Value{}, err
+			}
 		}
 		// The validating iterator's normalized row is temporary input: this
 		// conversion retains only the extracted cell Values. Keep its staging
 		// reservation attached until extraction completes, then release it
 		// rather than charging the normalized record a second time.
 		row, ok, err := invokeTableIteratorNextOwned(iterator, ctx)
-		if err != nil { return Value{}, fmt.Errorf("Table.ToRows row %d: %w", rowIndex, err) }
-		if !ok { break }
-		if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columns)), "Table.ToRows"); err != nil { return Value{}, fmt.Errorf("row %d: %w", rowIndex, err) }
+		if err != nil {
+			return Value{}, fmt.Errorf("Table.ToRows row %d: %w", rowIndex, err)
+		}
+		if !ok {
+			break
+		}
+		if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columns)), "Table.ToRows"); err != nil {
+			return Value{}, fmt.Errorf("row %d: %w", rowIndex, err)
+		}
 		values := make([]Value, len(columns))
 		for i, column := range columns {
 			value, found, fieldErr := row.FieldWithContext(column.Name, ctx)
-			if fieldErr != nil { return Value{}, fmt.Errorf("Table.ToRows row %d column %q: %w", rowIndex, column.Name, fieldErr) }
+			if fieldErr != nil {
+				return Value{}, fmt.Errorf("Table.ToRows row %d column %q: %w", rowIndex, column.Name, fieldErr)
+			}
 			if !found {
 				if column.Optional {
 					value = NullValue()
@@ -153,9 +179,13 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 	if args[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("Table.ToColumns table: %w", ErrTypeMismatch)
 	}
-	if ctx == nil { ctx = NewEvaluationContext() }
+	if ctx == nil {
+		ctx = NewEvaluationContext()
+	}
 	table, _ := args[0].Table()
-	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, err
+	}
 	var reservation *retainedByteReservation
 	var schemaStagingBytes int64
 	defer func() {
@@ -167,7 +197,9 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 			}
 		}
 		if resultErr != nil {
-			if reservation != nil { releaseReservationAndJoin(reservation, "Table.ToColumns output reservation release", &resultErr) }
+			if reservation != nil {
+				releaseReservationAndJoin(reservation, "Table.ToColumns output reservation release", &resultErr)
+			}
 			result = Value{}
 		} else if reservation != nil {
 			reservation.Detach()
@@ -186,7 +218,9 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 	}
 	schemaStagingBytes = ctx.BytesConsumed() - beforeSchema
 	columns := cloneTableColumns(table.columns)
-	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, err
+	}
 	// A plain materialized table has an exact row count. Reserve both the
 	// outer column-list slots and all retained cell slots atomically, then
 	// allocate exact-capacity inner slices. This avoids append's geometric
@@ -218,17 +252,27 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 	}
 	cellBytesPerRow *= valueSlotBytes
 	iterator, err := table.Iterate()
-	if err != nil { return Value{}, err }
+	if err != nil {
+		return Value{}, err
+	}
 	defer func() {
 		if closeErr := iterator.Close(); closeErr != nil {
 			closeErr = fmt.Errorf("table iterator close: %w", closeErr)
-			if resultErr == nil { resultErr = closeErr } else { resultErr = errors.Join(resultErr, closeErr) }
+			if resultErr == nil {
+				resultErr = closeErr
+			} else {
+				resultErr = errors.Join(resultErr, closeErr)
+			}
 		}
-		if resultErr != nil { result = Value{} }
+		if resultErr != nil {
+			result = Value{}
+		}
 	}()
 	for rowIndex := 0; ; rowIndex++ {
 		if ctx != nil {
-			if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+			if err := ctx.HostContext().Err(); err != nil {
+				return Value{}, err
+			}
 		}
 		// The validating iterator's normalized row is temporary input: the
 		// conversion copies only its cell Values into the retained columns.
@@ -236,8 +280,12 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 		// release it instead of charging every transient normalized record to
 		// the result's retained-byte budget.
 		row, ok, nextErr := invokeTableIteratorNextOwned(iterator, ctx)
-		if nextErr != nil { return Value{}, fmt.Errorf("Table.ToColumns row %d: %w", rowIndex, nextErr) }
-		if !ok { break }
+		if nextErr != nil {
+			return Value{}, fmt.Errorf("Table.ToColumns row %d: %w", rowIndex, nextErr)
+		}
+		if !ok {
+			break
+		}
 		if !materialized && rowIndex == dynamicCapacity {
 			newCapacity := 1
 			if dynamicCapacity > 0 {
@@ -269,7 +317,9 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 		}
 		for i, column := range columns {
 			value, found, fieldErr := row.FieldWithContext(column.Name, ctx)
-			if fieldErr != nil { return Value{}, fmt.Errorf("Table.ToColumns row %d column %q: %w", rowIndex, column.Name, fieldErr) }
+			if fieldErr != nil {
+				return Value{}, fmt.Errorf("Table.ToColumns row %d column %q: %w", rowIndex, column.Name, fieldErr)
+			}
 			if !found {
 				if column.Optional {
 					value = NullValue()
@@ -299,9 +349,13 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (result Value, resultEr
 	if args[0].Kind() != KindList {
 		return Value{}, fmt.Errorf("Table.FromRows rows: %w", ErrTypeMismatch)
 	}
-	if ctx == nil { ctx = NewEvaluationContext() }
+	if ctx == nil {
+		ctx = NewEvaluationContext()
+	}
 	// Empty inputs bypass the row loop; observe cancellation before length resolution.
-	if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromRows: %w", err) }
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, fmt.Errorf("Table.FromRows: %w", err)
+	}
 
 	// Resolve the outer length without copying the complete input into a
 	// staging slice. Generated lists are memoized by ListLengthWithContext;
@@ -311,16 +365,22 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (result Value, resultEr
 	if !outerKnown {
 		var err error
 		rowCount, err = outer.ListLengthWithContext(ctx)
-		if err != nil { return Value{}, fmt.Errorf("Table.FromRows rows: %w", err) }
+		if err != nil {
+			return Value{}, fmt.Errorf("Table.FromRows rows: %w", err)
+		}
 	}
-	if rowCount > int64(int(^uint(0)>>1)) { return Value{}, ErrListTooLarge }
+	if rowCount > int64(int(^uint(0)>>1)) {
+		return Value{}, ErrListTooLarge
+	}
 
 	reservation := newRetainedByteReservation(ctx)
 	published := false
 	defer func() {
 		if !published {
 			releaseReservationAndJoin(reservation, "Table.FromRows output reservation release", &resultErr)
-			if resultErr != nil { result = Value{} }
+			if resultErr != nil {
+				result = Value{}
+			}
 		}
 	}()
 
@@ -330,7 +390,9 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (result Value, resultEr
 	if explicit {
 		var err error
 		columns, schemaStagingBytes, err = tableColumnsFromArgument(args[1], ctx, reservation, "Table.FromRows")
-		if err != nil { return Value{}, err }
+		if err != nil {
+			return Value{}, err
+		}
 	}
 
 	width := -1
@@ -340,22 +402,32 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (result Value, resultEr
 	records := make([]Value, 0, int(rowCount))
 	for rowIndex := int64(0); rowIndex < rowCount; rowIndex++ {
 		if ctx != nil {
-			if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromRows row %d: %w", rowIndex, err) }
+			if err := ctx.HostContext().Err(); err != nil {
+				return Value{}, fmt.Errorf("Table.FromRows row %d: %w", rowIndex, err)
+			}
 		}
 		if outerKnown && ctx != nil {
-			if err := ctx.consumeRows(1); err != nil { return Value{}, fmt.Errorf("Table.FromRows row %d: %w", rowIndex, err) }
+			if err := ctx.consumeRows(1); err != nil {
+				return Value{}, fmt.Errorf("Table.FromRows row %d: %w", rowIndex, err)
+			}
 		}
 		row, itemErr := outer.ListItem(ctx, rowIndex)
-		if itemErr != nil { return Value{}, fmt.Errorf("Table.FromRows row %d: %w", rowIndex, itemErr) }
+		if itemErr != nil {
+			return Value{}, fmt.Errorf("Table.FromRows row %d: %w", rowIndex, itemErr)
+		}
 		if row.Kind() != KindList {
 			return Value{}, fmt.Errorf("Table.FromRows row %d: %w: expected list", rowIndex, ErrTypeMismatch)
 		}
 		rowWidth, rowWidthKnown := row.ListLength()
 		if !rowWidthKnown {
 			rowWidth, itemErr = row.ListLengthWithContext(ctx)
-			if itemErr != nil { return Value{}, fmt.Errorf("Table.FromRows row %d: %w", rowIndex, itemErr) }
+			if itemErr != nil {
+				return Value{}, fmt.Errorf("Table.FromRows row %d: %w", rowIndex, itemErr)
+			}
 		}
-		if rowWidth > int64(int(^uint(0)>>1)) { return Value{}, ErrListTooLarge }
+		if rowWidth > int64(int(^uint(0)>>1)) {
+			return Value{}, ErrListTooLarge
+		}
 		if width < 0 {
 			width = int(rowWidth)
 			if explicit {
@@ -392,15 +464,21 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (result Value, resultEr
 				}
 			}
 			value, valueErr := row.ListItem(ctx, int64(columnIndex))
-			if valueErr != nil { return Value{}, fmt.Errorf("Table.FromRows row %d column %q: %w", rowIndex, column.Name, valueErr) }
+			if valueErr != nil {
+				return Value{}, fmt.Errorf("Table.FromRows row %d column %q: %w", rowIndex, column.Name, valueErr)
+			}
 			fields[columnIndex] = RecordField{Name: column.Name, Value: value}
 		}
 		record, recordErr := RecordValue(fields...)
-		if recordErr != nil { return Value{}, fmt.Errorf("Table.FromRows row %d: %w", rowIndex, recordErr) }
+		if recordErr != nil {
+			return Value{}, fmt.Errorf("Table.FromRows row %d: %w", rowIndex, recordErr)
+		}
 		records = append(records, record)
 	}
 	table, err := newTableFromNormalizedRowsWithContext(columns, records, ctx)
-	if err != nil { return Value{}, fmt.Errorf("Table.FromRows: %w", err) }
+	if err != nil {
+		return Value{}, fmt.Errorf("Table.FromRows: %w", err)
+	}
 	if schemaStagingBytes > 0 {
 		if err := reservation.ReleaseBytes(schemaStagingBytes); err != nil {
 			return Value{}, fmt.Errorf("Table.FromRows schema staging release: %w", err)
@@ -418,16 +496,22 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (result Value, resul
 	if args[0].Kind() != KindList {
 		return Value{}, fmt.Errorf("Table.FromColumns columns: %w", ErrTypeMismatch)
 	}
-	if ctx == nil { ctx = NewEvaluationContext() }
+	if ctx == nil {
+		ctx = NewEvaluationContext()
+	}
 	// Empty column sets skip all per-column and per-row checks.
-	if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromColumns: %w", err) }
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, fmt.Errorf("Table.FromColumns: %w", err)
+	}
 
 	reservation := newRetainedByteReservation(ctx)
 	published := false
 	defer func() {
 		if !published {
 			releaseReservationAndJoin(reservation, "Table.FromColumns output reservation release", &resultErr)
-			if resultErr != nil { result = Value{} }
+			if resultErr != nil {
+				result = Value{}
+			}
 		}
 	}()
 
@@ -443,9 +527,13 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (result Value, resul
 	if !outerKnown {
 		var err error
 		outerLength, err = outer.ListLengthWithContext(ctx)
-		if err != nil { return Value{}, fmt.Errorf("Table.FromColumns columns: %w", err) }
+		if err != nil {
+			return Value{}, fmt.Errorf("Table.FromColumns columns: %w", err)
+		}
 	}
-	if outerLength > int64(int(^uint(0)>>1)) { return Value{}, ErrListTooLarge }
+	if outerLength > int64(int(^uint(0)>>1)) {
+		return Value{}, ErrListTooLarge
+	}
 	const stagingBytesPerColumn int64 = 24 + 8 + 1 // Value + int64 + bool
 	if outerLength > int64(^uint64(0)>>1)/stagingBytesPerColumn {
 		return Value{}, fmt.Errorf("Table.FromColumns staging size overflow")
@@ -459,27 +547,37 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (result Value, resul
 	rowCount := int64(0)
 	for i := int64(0); i < outerLength; i++ {
 		if ctx != nil {
-			if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromColumns column %d: %w", i, err) }
+			if err := ctx.HostContext().Err(); err != nil {
+				return Value{}, fmt.Errorf("Table.FromColumns column %d: %w", i, err)
+			}
 		}
 		if !outerKnown && ctx != nil {
 			// ListLengthWithContext already charged each generated outer item.
 		} else if ctx != nil {
-			if err := ctx.consumeRows(1); err != nil { return Value{}, fmt.Errorf("Table.FromColumns column %d: %w", i, err) }
+			if err := ctx.consumeRows(1); err != nil {
+				return Value{}, fmt.Errorf("Table.FromColumns column %d: %w", i, err)
+			}
 		}
 		column, itemErr := outer.ListItem(ctx, i)
-		if itemErr != nil { return Value{}, fmt.Errorf("Table.FromColumns column %d: %w", i, itemErr) }
+		if itemErr != nil {
+			return Value{}, fmt.Errorf("Table.FromColumns column %d: %w", i, itemErr)
+		}
 		if column.Kind() != KindList {
 			return Value{}, fmt.Errorf("Table.FromColumns column %d: %w: expected list", i, ErrTypeMismatch)
 		}
 		length, known := column.ListLength()
 		if !known {
 			length, itemErr = column.ListLengthWithContext(ctx)
-			if itemErr != nil { return Value{}, fmt.Errorf("Table.FromColumns column %d: %w", i, itemErr) }
+			if itemErr != nil {
+				return Value{}, fmt.Errorf("Table.FromColumns column %d: %w", i, itemErr)
+			}
 		}
 		inputColumns[int(i)] = column
 		columnLengths[int(i)] = length
 		columnLengthsKnown[int(i)] = known
-		if length > rowCount { rowCount = length }
+		if length > rowCount {
+			rowCount = length
+		}
 	}
 
 	var columns []TableColumn
@@ -488,20 +586,24 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (result Value, resul
 	if explicit {
 		var err error
 		columns, schemaStagingBytes, err = tableColumnsFromArgument(args[1], ctx, reservation, "Table.FromColumns")
-		if err != nil { return Value{}, err }
+		if err != nil {
+			return Value{}, err
+		}
 		if len(columns) != len(inputColumns) {
 			return Value{}, fmt.Errorf("Table.FromColumns received %d columns for schema width %d", len(inputColumns), len(columns))
 		}
 		if args[1].Kind() == KindList {
 			for i, length := range columnLengths {
-				if length < rowCount { columns[i].Optional = true }
+				if length < rowCount {
+					columns[i].Optional = true
+				}
 			}
 		}
 	} else {
 		columns = make([]TableColumn, len(inputColumns))
 		for i := range columns {
 			columns[i] = TableColumn{
-				Name: fmt.Sprintf("Column%d", i+1),
+				Name:     fmt.Sprintf("Column%d", i+1),
 				TypeName: "any",
 				Optional: columnLengths[i] < rowCount,
 			}
@@ -514,7 +616,9 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (result Value, resul
 	rows := make([]Value, 0, int(rowCount))
 	for rowIndex := int64(0); rowIndex < rowCount; rowIndex++ {
 		if ctx != nil {
-			if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromColumns row %d: %w", rowIndex, err) }
+			if err := ctx.HostContext().Err(); err != nil {
+				return Value{}, fmt.Errorf("Table.FromColumns row %d: %w", rowIndex, err)
+			}
 		}
 		if err := reserveTableConversionBytesWithReservation(reservation, 1, int64(len(columns)), "Table.FromColumns"); err != nil {
 			return Value{}, fmt.Errorf("row %d: %w", rowIndex, err)
@@ -523,7 +627,9 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (result Value, resul
 		fieldCount := 0
 		for columnIndex, column := range columns {
 			if ctx != nil {
-				if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromColumns row %d column %q: %w", rowIndex, column.Name, err) }
+				if err := ctx.HostContext().Err(); err != nil {
+					return Value{}, fmt.Errorf("Table.FromColumns row %d column %q: %w", rowIndex, column.Name, err)
+				}
 			}
 			if rowIndex >= columnLengths[columnIndex] && column.Optional {
 				// Preserve optional absence in the normalized-row fast path;
@@ -551,7 +657,9 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (result Value, resul
 		}
 		fields = fields[:fieldCount]
 		record, recordErr := RecordValue(fields...)
-		if recordErr != nil { return Value{}, fmt.Errorf("Table.FromColumns row %d: %w", rowIndex, recordErr) }
+		if recordErr != nil {
+			return Value{}, fmt.Errorf("Table.FromColumns row %d: %w", rowIndex, recordErr)
+		}
 		rows = append(rows, record)
 	}
 	// Source descriptors and parallel length arrays are no longer needed.
@@ -559,7 +667,9 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (result Value, resul
 		return Value{}, fmt.Errorf("Table.FromColumns staging release: %w", err)
 	}
 	table, err := newTableFromNormalizedRowsWithContext(columns, rows, ctx)
-	if err != nil { return Value{}, fmt.Errorf("Table.FromColumns: %w", err) }
+	if err != nil {
+		return Value{}, fmt.Errorf("Table.FromColumns: %w", err)
+	}
 	if schemaStagingBytes > 0 {
 		if err := reservation.ReleaseBytes(schemaStagingBytes); err != nil {
 			return Value{}, fmt.Errorf("Table.FromColumns schema staging release: %w", err)
@@ -573,19 +683,31 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (result Value, resul
 func tableColumnsFromArgument(value Value, ctx *EvaluationContext, reservation *retainedByteReservation, function string) ([]TableColumn, int64, error) {
 	if value.Kind() == KindType {
 		columns, stagingBytes, err := tableColumnsFromTypeValueWithReservation(value, reservation)
-		if err != nil { return nil, 0, fmt.Errorf("%s schema: %w", function, err) }
+		if err != nil {
+			return nil, 0, fmt.Errorf("%s schema: %w", function, err)
+		}
 		return columns, stagingBytes, nil
 	}
-	if value.Kind() != KindList { return nil, 0, fmt.Errorf("%s schema must be a list of column names or a table type: %w", function, ErrTypeMismatch) }
-	if ctx == nil { ctx = NewEvaluationContext() }
+	if value.Kind() != KindList {
+		return nil, 0, fmt.Errorf("%s schema must be a list of column names or a table type: %w", function, ErrTypeMismatch)
+	}
+	if ctx == nil {
+		ctx = NewEvaluationContext()
+	}
 	length, known := value.ListLength()
 	if !known {
 		var err error
 		length, err = value.ListLengthWithContext(ctx)
-		if err != nil { return nil, 0, fmt.Errorf("%s column names: %w", function, err) }
+		if err != nil {
+			return nil, 0, fmt.Errorf("%s column names: %w", function, err)
+		}
 	}
-	if length == 0 { return nil, 0, fmt.Errorf("%s schema must contain at least one column", function) }
-	if length > int64(int(^uint(0)>>1)) { return nil, 0, ErrListTooLarge }
+	if length == 0 {
+		return nil, 0, fmt.Errorf("%s schema must contain at least one column", function)
+	}
+	if length > int64(int(^uint(0)>>1)) {
+		return nil, 0, ErrListTooLarge
+	}
 	stagingBytesBefore := reservation.Bytes()
 	if err := reservation.ReserveSchema(length, function+" schema staging"); err != nil {
 		return nil, 0, err
@@ -596,14 +718,22 @@ func tableColumnsFromArgument(value Value, ctx *EvaluationContext, reservation *
 	schemaStagingBytes := reservation.Bytes() - stagingBytesBefore
 	columns := make([]TableColumn, int(length))
 	for i := int64(0); i < length; i++ {
-		if err := ctx.HostContext().Err(); err != nil { return nil, 0, fmt.Errorf("%s column name %d: %w", function, i, err) }
+		if err := ctx.HostContext().Err(); err != nil {
+			return nil, 0, fmt.Errorf("%s column name %d: %w", function, i, err)
+		}
 		if known {
-			if err := ctx.consumeRows(1); err != nil { return nil, 0, fmt.Errorf("%s column name %d: %w", function, i, err) }
+			if err := ctx.consumeRows(1); err != nil {
+				return nil, 0, fmt.Errorf("%s column name %d: %w", function, i, err)
+			}
 		}
 		item, err := value.ListItem(ctx, i)
-		if err != nil { return nil, 0, fmt.Errorf("%s column names: %w", function, err) }
+		if err != nil {
+			return nil, 0, fmt.Errorf("%s column names: %w", function, err)
+		}
 		name, ok := item.Text()
-		if !ok { return nil, 0, fmt.Errorf("%s column names: %w: expected text at list index %d", function, ErrTypeMismatch, i) }
+		if !ok {
+			return nil, 0, fmt.Errorf("%s column names: %w: expected text at list index %d", function, ErrTypeMismatch, i)
+		}
 		columns[int(i)] = TableColumn{Name: name, TypeName: "any"}
 	}
 	// Read the schema list by index rather than materializing []Value and
