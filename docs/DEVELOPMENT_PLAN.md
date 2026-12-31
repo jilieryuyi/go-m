@@ -22886,3 +22886,5 @@ go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNe
 - This remote patch is not tester-verified. Next gate: focused P10-2327 test, then transient Close retries and EOF cleanup tests, then nested reservation refund tests. The broad Runtime failure clusters remain independent.
 
 - Exact production patch: `0a83555f00b601b06b722ddffe9fbb68d0a1ceca` (`fix(runtime): avoid promoting pending child Close`), source Blob `ffeac9f19fd136945e337f65cdd907204b1ce98b`.
+
+- Additional reconciliation detail: the same pending diagnostic must also be subtracted from `operationCloseErr`, the Close remainder split from the published Next result. Otherwise LocalGroup would cache that retryable cause in `closeErr` and report it again from the pending child handoff. The follow-up patch removes it from both would-be completed channels only while child cleanup remains pending.
