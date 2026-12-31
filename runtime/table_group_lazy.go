@@ -1869,12 +1869,13 @@ func (it *localGroupStreamingIterator) Close() error {
 	if child := tableIteratorNestedValidatingChild(it.inner); child != nil && child.closed {
 		descendantCloseAttempted = true
 		// A closed validator that still retains its child has not completed
-		// cleanup. During an unrelated parent Close boundary, the retained
+		// cleanup. During the first parent Close boundary, the retained
 		// ownership pointer is authoritative even if the diagnostic probe
-		// cannot observe the pending cause. Do not apply this deferral to the
-		// caller's explicit retry after LocalGroup's own Next-triggered Close:
-		// that boundary must clear stale descendant markers and invoke Close.
-		if child.inner != nil && !wasNextClose {
+		// cannot observe the pending cause. Once this LocalGroup has already
+		// published descendantNextCloseHandoffPublished, however, the caller
+		// is now issuing that explicit retry: do not publish the same handoff
+		// again or the retained validator can never be reached.
+		if child.inner != nil && !wasNextClose && !it.descendantNextCloseHandoffPublished {
 			// The child may have closed itself while Group.Next was pulling a
 			// candidate. Group's own terminal-error Close is still part of that
 			// same Next unwind (wasCloseCallFromNext), not a fresh retry. Retain

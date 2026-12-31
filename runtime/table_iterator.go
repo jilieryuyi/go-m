@@ -2606,6 +2606,21 @@ func (it *validatingTableIterator) finish(err error) (result error) {
 		streamJoinFillUpCloseAlreadyPublished := false
 		if join, ok := it.inner.(*streamJoinIterator); ok {
 			streamJoinFillUpCloseAlreadyPublished = join.completedFillUpCloseReported
+			// FillUp may be nested behind another validating/deferred wrapper, so
+			// the Join-specific marker is not always propagated to this validator.
+			// Recognize the completed pure-Close result from the Join's durable
+			// snapshots instead: Next, Join.closedResultErr, and Join.closeErr must
+			// all describe the same complete diagnostic, with no operation error
+			// or remaining cleanup owner. This avoids replaying a finished leaf
+			// Close failure while preserving independent terminal/pending errors.
+			if !streamJoinFillUpCloseAlreadyPublished &&
+				join.terminalErr == nil && join.terminalResultErr == nil &&
+				join.closeErr != nil &&
+				sameTableIteratorCloseCauses(err, join.closeErr) &&
+				sameTableIteratorCloseCauses(join.closedResultErr, join.closeErr) &&
+				!cleanupPendingAtFinish && cleanupStateErrAtFinish == nil {
+				streamJoinFillUpCloseAlreadyPublished = true
+			}
 		}
 		completedCloseAlreadyPublished := completedChildClose != nil &&
 			stableTerminalForCloseClassification == nil &&

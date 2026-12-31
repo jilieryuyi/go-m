@@ -23077,3 +23077,25 @@ go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceCl
 
 - The broad full-suite failures are not addressed by this lifecycle patch. Triage them independently after lifecycle gates pass; do not infer they are caused by this patch.
 - Assistant did not run gofmt/build/vet/test/race/coverage/fuzz/benchmarks. Remote GitHub source edit only. User worktree status unknown.
+
+
+## 2027-01-01 follow-up — consume an already-published Group handoff and detect wrapped Join Close completion
+
+### Latest tester evidence
+
+- Latest root `debug.log` blob `3d8b3131bc926160d6a335d766aeadbbb97c2255` (145,158 bytes), uploaded by `debug test` commit `afbcdc83a9b7ca5a5fe0c36e186b057e3e8b5070`. Tested source was `2fa12abff083b405cae1c0d3f6fcc8f30c9ac0be`.
+- User-run `go vet ./...` passed. Full `go test ./... -timeout=300s` failed after 209.846s with 40 runtime test failures. The six Group/FillUp focused tests all failed; all five Expand EOF focused tests passed.
+- Group P10-2327 state is decisive: after Next, LocalGroup has `descendantNextCloseHandoffPublished=true`, child validator is `closed=true` with `inner!=nil`, but LocalGroup's own `closeAttemptedFromNext=false`. The previous guard `child.inner != nil && !wasNextClose` therefore reclassified the already-published first handoff as a fresh deferral on every explicit Close. It never reached the child retry. The guard must also require `!it.descendantNextCloseHandoffPublished`; once that flag is set, the next caller Close consumes the handoff and must clear descendant markers/retry.
+- FillUp P10-2325: Join's `terminalErr` and `terminalResultErr` are nil, `closeErr` and `closedResultErr` both contain exactly `FillUp source close failed`, left is detached and `leftCloseComplete=true`; the public Next result is the same error. The outer validator sees `completed-child=FillUp source close failed`, but the narrow `completedFillUpCloseReported` bit is false because FillUp is nested through wrappers. The pure completed Close can be safely recognized using exact equality of public Next, Join.closedResultErr, and Join.closeErr, plus no terminal operation error and no remaining cleanup owner.
+- Full-suite non-lifecycle failures remain broad: ListSet structural budget, Record/Table conversion reservations, nested join lineage, CSV scratch budget, native argument validation, EmbeddedDocument typing, MatchingRows budget ordering, lazy projection allocation, Distinct budget transfer/semantics, and fused pipeline cancellation/refund. They are not addressed by this lifecycle patch.
+
+### Changes
+
+- `runtime/table_group_lazy.go`: only publish the closed-descendant handoff when it has not already been published. On the next caller-issued Close, the existing marker allows stale descendant attempt state to be cleared and the retained child validator to receive its retry.
+- `runtime/table_iterator.go`: for a Join child behind wrappers, recognize a completed pure-Close result when the public Next result, Join's cached `closedResultErr`, and Join's complete `closeErr` snapshot have the same leaf causes, there is no Join terminal operation error, and the validator's cleanup-state probe reports no pending owner. This reuses `completedCloseOnlyReportedToClose` to suppress only the duplicate completed diagnostic.
+- No test source changed. The existing six lifecycle tests are acceptance gates; this patch is remote-only and unverified until rerun.
+
+### Verification boundary
+
+- User evidence: `go vet ./...` passed on the tested commit; full test failed (40 failures); Group/FillUp 6 failed; Expand 5 passed.
+- Assistant did not execute gofmt/build/vet/test/race/coverage/fuzz/benchmarks. User worktree status unknown; latest log begins with `git checkout .` but does not capture final `git status`.

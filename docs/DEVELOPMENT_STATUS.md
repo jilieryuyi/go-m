@@ -7057,3 +7057,13 @@ go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceCl
 - FillUp: Join Next result already equals its complete closeErr snapshot; child is detached and leftCloseComplete=true. The FillUp-specific marker is false behind fused wrappers, so the narrow flag condition did not suppress replay.
 - New changes: outer `validatingTableIterator.finish` temporarily marks its resolved semantic LocalGroup as Next-owned around Close; Join Close now retires only a complete closeErr snapshot exactly equal to the already-published Next result, independent of which internal owner initiated Close.
 - No assistant-local Go verification. User worktree status unknown. The wide full-suite failures remain open and need separate triage.
+
+
+## 2027-01-01 latest debug.log — published retry handoff was being republished
+
+- Latest log `debug.log` blob `3d8b3131bc926160d6a335d766aeadbbb97c2255` (145,158 bytes), tester commit `afbcdc83a9b7ca5a5fe0c36e186b057e3e8b5070`, tested code `2fa12abff083b405cae1c0d3f6fcc8f30c9ac0be`.
+- `go vet ./...` passed. Full suite failed (40 runtime tests; 209.846s). Group/FillUp focused tests 6/6 failed. Expand EOF tests 5/5 passed.
+- Group retry root cause: a LocalGroup with `descendantNextCloseHandoffPublished=true` and a closed child validator retaining `inner` still satisfied `child.inner != nil && !wasNextClose`. Every explicit Close re-entered the handoff-preservation branch, so source Close stayed at 1. The condition now also requires that the descendant handoff has not already been published.
+- FillUp root cause: the completed source Close diagnostic is returned through Join, but `completedFillUpCloseReported` is false when nested behind wrappers. The outer validator can still prove it is a pure completed Close event from exact matching of the public Next result, Join.closedResultErr, and Join.closeErr, with no terminal operation error and no remaining cleanup.
+- Changes: `runtime/table_group_lazy.go` and `runtime/table_iterator.go`. No test source modified; remote commit only, awaiting tester execution.
+- Other 34 full-suite failures across budget accounting, conversions, lineage, types, MatchingRows, Distinct, and fused pipeline cleanup remain open. User worktree status unknown; no assistant-local Go verification.
