@@ -21732,3 +21732,12 @@ go test ./runtime -count=1 -timeout=300s
 
 
 - Follow-up source trace: `nextOwned` stores the parent-held row token in `publishedRowReservation`; `releasePublishedRowReservation` releases both that row token and the associated transient `indexReservation`. The subtree visitor currently moves the published-row token but omits the descendant index token after publication. Validate a conditional transfer when `publishedRowReservation != nil`, retaining LocalGroup/public-root and normalized-pending-row exclusions, before editing production code. Full evidence is recorded in `docs/DEVELOPMENT_STATUS.md`.
+
+
+## Latest log checkpoint — 2026-12-31 (debug.log upload 8658db7d)
+
+- Latest root log blob `6d3c6a20a57079ed3f2ee77e602d836b6c481e09`; upload commit changed only `debug.log`. User pulled documentation-only commits through `c2fc05696`; no production/test source changes were involved.
+- User results: `go vet ./...` and `go build ./...` pass; Runtime full suite fails after 174.938s; package-wide 60s run times out; 13-test ownership gate fails all 13 selected cases. Unique failing names remain 79 with no added/recovered names relative to the previous log.
+- New explicit boundary: `TestJoinToLocalGroupTransfersOnlyGroupCheckpointAcrossContexts` fails because the second context does not retain the published final Group output allocation. Preserve three distinct ownership classes: emitted Join rows stay with the context that received them; Group's retained checkpoint moves/releases with Group; the public final Group output stays charged to the context receiving that output.
+- Before applying the candidate descendant-index transfer rule, trace Group's child-row consumption and outer validator publication. Keep LocalGroup public-root exclusion and existing pending normalized row/public-root rules. The previous condition `publishedRowReservation != nil` remains only a hypothesis, not a production change.
+- Full command results, detailed Join diagnostics, and the next focused command are recorded in `docs/DEVELOPMENT_STATUS.md`. No source/test code was changed and no assistant-side Go command was run this round.
