@@ -64,6 +64,22 @@ func TestNestedJoinReservesBaseIndexBeforeEvaluatingKeys(t *testing.T) {
 	left := joinTestTable(t, []TableColumn{{Name: "id"}},
 		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(7)}),
 	)
+
+	// Measure the retained input snapshots independently of index creation.
+	// Use an eager right row here: materializing the baseline must not execute
+	// the lazy key callback whose ordering this test is intended to verify.
+	baselineRight := joinTestTable(t, []TableColumn{{Name: "key"}},
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
+	)
+	baseline := NewEvaluationContextWithLimits(nil, 100, 4096)
+	if _, err := left.Materialize(baseline, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baselineRight.Materialize(baseline, 0); err != nil {
+		t.Fatal(err)
+	}
+	snapshotBytes := baseline.BytesConsumed()
+
 	keyCalls := 0
 	right := &Table{
 		columns: []TableColumn{{Name: "key"}},
@@ -74,16 +90,6 @@ func TestNestedJoinReservesBaseIndexBeforeEvaluatingKeys(t *testing.T) {
 			})},
 		})},
 	}
-
-	// Measure the retained input snapshots independently of index creation.
-	baseline := NewEvaluationContextWithLimits(nil, 100, 4096)
-	if _, err := left.Materialize(baseline, 0); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := right.Materialize(baseline, 0); err != nil {
-		t.Fatal(err)
-	}
-	snapshotBytes := baseline.BytesConsumed()
 
 	// The 64-byte fixed index reservation must fail before key evaluation.
 	ctx := NewEvaluationContextWithLimits(nil, 100, snapshotBytes+63)
@@ -97,7 +103,6 @@ func TestNestedJoinReservesBaseIndexBeforeEvaluatingKeys(t *testing.T) {
 		t.Fatalf("bytes after rejected index reservation = %d; want 0 after releasing temporary snapshots", got)
 	}
 }
-
 
 func TestNestedJoinReleasesInvocationLocalIndexAfterSuccess(t *testing.T) {
 	left := joinTestTable(t, []TableColumn{{Name: "id"}},
