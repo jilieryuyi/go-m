@@ -126,12 +126,14 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 						if _, transparent := it.nested.(*validatingTableIterator); transparent {
 							maxNestedEOFCleanupRetries = 64
 						}
+						var nestedCloseRetryErr error
 						for attempt := 0; attempt < maxNestedEOFCleanupRetries; attempt++ {
 							clearTableIteratorCloseAttemptedFromNext(it.nested)
 							closeErr := it.closeNested()
+							nestedCloseRetryErr = appendTableIteratorCloseError(nestedCloseRetryErr, closeErr)
 							pending, stateErr := tableIteratorCleanupPendingSafely(it.nested)
 							if stateErr != nil {
-								return Value{}, false, errors.Join(fmt.Errorf("nested iterator: %w", err), closeErr, stateErr)
+								return Value{}, false, errors.Join(fmt.Errorf("nested iterator: %w", err), nestedCloseRetryErr, stateErr)
 							}
 							if !pending && it.nested == nil {
 								if it.pendingOuterOwner != nil {
@@ -153,7 +155,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 							if attempt == maxNestedEOFCleanupRetries-1 {
 								return Value{}, false, errors.Join(
 									fmt.Errorf("nested iterator: %w", err),
-									closeErr,
+									nestedCloseRetryErr,
 									fmt.Errorf("nested EOF cleanup remains pending after %d retries", maxNestedEOFCleanupRetries),
 								)
 							}
