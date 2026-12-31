@@ -23255,3 +23255,19 @@ go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceCl
 ```bash
 go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF)$' -count=1 -v -timeout=180s
 ```
+
+
+## 2027-01-01 — route LocalGroup-wrapped cleanup handoff through nested Validator finish
+
+- Latest user upload at the start of this round: root `debug.log`, blob `59a099a2feccc3cee7a6d9fde4d869d74911c2a5` (109,429 GitHub bytes; 109,317 retrieved text bytes), uploaded by commit `81e26e5d0344f6ddf76f0893966547562aadf450`. Complete recursive Tree: 5,313 entries, `truncated=false`; `debug.log` is the only root `debug*.log`. User checkout pulled from `e22b54781` to `73d95e3a1`, then ran `go vet ./...` (PASS) and `go test ./... -timeout=300s` (FAIL, Runtime 179.270s). The full-suite invocation has 37 distinct failing top-level Runtime tests. The focused Group retry selection again passes 4/5; only `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` fails. No FillUp/Group-refund or Expand focused command appears in this new log.
+- The P10-2327 trace narrows the missing branch: the public validator's child is fused Filter/Project/Distinct, then Deferred, then semantic LocalGroup, whose `inner` is the nested validating iterator that owns the already-attempted source Close. The generic cleanup-only branch in `validatingTableIterator.next` deliberately routes fused cleanup-only results through `finish` only when `tableIteratorNestedValidatingChild(fused.inner)` finds that nested validator. That helper previously unwrapped only Deferred; it stopped at LocalGroup, so the public validator returned the mixed Next error early with `terminalErrReportedToClose=false` and `terminalErr=nil`. This is supported by the exact logged owner chain and the current source branch, not by inference from the error text alone.
+- Production fix committed remotely: `70b97b8e66d9a97462409fa66d508dc6c418adc6` — `fix(runtime): find nested validator through LocalGroup`. `tableIteratorNestedValidatingChild` now unwraps `localGroupStreamingIterator.inner` in addition to `deferredTableIterator.inner`, allowing the existing narrow fused cleanup-only branch to call the public validator's `finish` and split the stable source-read cause from the retryable cleanup diagnostic. No Close marker is cleared or consumed, and the four previously passing Group retry cases' handoff logic is unchanged. GitHub commit diff and source readback confirm the one-case helper extension.
+- Verification boundary: the edit was made through GitHub Contents API, not a local Git checkout. No assistant-run gofmt, compile, test, vet, race, fuzz, benchmark, or CI result. This fix is **unverified** until the user's next focused log passes. Local worktree status remains unknown.
+
+### Required focused verification after pulling latest main
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF)$' -count=1 -v -timeout=180s
+```
+
+Then run the FillUp + nested Group/Join refund selection and the five Expand EOF tests separately. Preserve their independent exit codes. Only after the focused lifecycle gates pass, rerun `go vet ./...`, `go test ./runtime -count=1 -timeout=300s`, and `go test ./... -timeout=300s`. Keep the 37 full-suite failures open until a fresh full run passes.
