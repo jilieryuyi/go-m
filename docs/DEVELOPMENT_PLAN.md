@@ -23099,3 +23099,24 @@ go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceCl
 
 - User evidence: `go vet ./...` passed on the tested commit; full test failed (40 failures); Group/FillUp 6 failed; Expand 5 passed.
 - Assistant did not execute gofmt/build/vet/test/race/coverage/fuzz/benchmarks. User worktree status unknown; latest log begins with `git checkout .` but does not capture final `git status`.
+
+
+## 2027-01-01 follow-up — retain nested validator handoff during LocalGroup Next unwind
+
+- Latest tester evidence at the pre-fix source: root `debug.log` blob `a1913c8be37946e58192dd622e83530e823aaac4` (82,692 bytes), uploaded by `1d482804da438b2d85e4da8309ba7b41b3a25f15`. The log's `git pull` advanced the tester from `afbcdc83a9b7ca5a5fe0c36e186b057e3e8b5070` to `cb52ddbde6477fffc47da68e152ed7e7d846015c`; therefore its Go commands do not test the subsequent Group fix in this checkpoint.
+- User ran `go vet ./...` successfully. `go test ./... -timeout=300s` failed in Runtime after 182.534s with 38 top-level Runtime failures. The independent clusters include List/Record/Table byte-budget accounting and conversions, NestedJoin lineage, EmbeddedDocument typing, MatchingRows allocation ordering, lazy projection allocation, Combine/Distinct transfer and terminal semantics, FillUp/Group/Join cleanup, and fused cancellation/fallback budget behavior. No focused Expand EOF command appears in this log; prior Expand passes are not current-HEAD evidence.
+- Group P10-2327 regression trace: a nested validating iterator closes during its own Next unwind, then LocalGroup's own Next-triggered Close runs. At entry, the nested validator is already closed and still owns its child, but LocalGroup's `closeAttemptedFromNext` marker is also set because the parent is unwinding Next. The guard `child.inner != nil && !wasNextClose && !it.descendantNextCloseHandoffPublished` incorrectly suppresses publishing the descendant handoff solely because the parent Close is Next-owned. That leaves `descendantNextCloseHandoffPublished=false` and the caller retry cannot distinguish the already-spent descendant Close boundary.
+- Remote production fix: `083e9481cacdc9ea42c474ed70590be45701f49c` — `fix(runtime): preserve nested Group cleanup handoff`. In `runtime/table_group_lazy.go`, removed the `!wasNextClose` exclusion from the nested-closed-validator guard while retaining `!descendantNextCloseHandoffPublished`. The first parent Next-unwind Close now publishes the nested validator's retained cleanup handoff; the already-published flag still prevents repeated publication on the caller's explicit retry. No test source changed; existing P10-2327 is the regression gate.
+- This is a GitHub Contents API remote commit. Assistant did not run local gofmt/build/vet/test/race/coverage/fuzz/benchmarks. The local Windows worktree is not accessible in this session; a shallow clone attempt failed because github.com DNS/network access is unavailable. Treat this patch as unverified until the focused Group gates pass.
+
+### Next focused verification
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF)$' -count=1 -v -timeout=120s
+```
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
+```
+
+Re-run the five Expand EOF regressions after the Group gate. Triage FillUp diagnostic replay and remaining budget/type clusters independently; do not claim they are fixed by this handoff change.
