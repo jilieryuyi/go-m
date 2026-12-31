@@ -5799,3 +5799,21 @@ go test ./runtime -run '^(TestLocalGroupRetainsCompletedResultWhenOutputRowBudge
   go test ./runtime -run '^(TestExpandListColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure|TestExpandListColumnAccountsForDynamicOuterFieldWidth|TestComposedExpandOperatorsReleaseWorkingSetsAndRetry|TestExpandListColumnReleasesWorkingSetBetweenSkippedEmptyRows|TestExpandRecordColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure)$' -count=1 -v -timeout=120s
   ```
 - After the focused matrix, trace the exact token owner and retry boundary, then make a minimal source/test change only with a complete working checkout. Re-run the focused matrix, full Runtime suite, and full repository suite in that order. No project-completion percentage increase is claimed.
+
+
+## 2026-12-31 — latest root debug.log review (Expand working-set gate)
+
+- Current main at review start: `5e505eff1c1020755d7990692d5d85b13b4ad8db` (parent `ee8f475eff6be2008e992a4f3cddad8ae4193b7b`). Recursive Tree: 5,311 entries, not truncated. Only root debug log: `debug.log`, blob `67142fb46e85e85d7fa03c0e08eac56b8b89905e`, 52,544 bytes in Tree / 52,416 fetched characters. The latest upload commit modifies only `debug.log`; no source or test files changed.
+- User-run: `go vet ./...` PASS (exit 0); `go build ./...` PASS (exit 0); `go test ./... -timeout=300s` FAIL (exit 1; Runtime failure set remains 79 unique top-level names, 0 new / 0 recovered versus preceding log). A separate `go vet` without `./...` fails because there are no Go files in the repository root; do not count this as a failed repo-wide vet. `git checkout .` exit 0 / “Updated 0 paths” does not establish cleanliness. No final `git status`, race, coverage, fuzz, or benchmark is logged.
+- Focused Expand working-set command was executed and exited 1 in 0.061s. All five tests failed: 128 bytes retained after ExpandList first output; 128 after dynamic-width rejection; 320 after composed Expand output; 128 after skipped-empty-row output; 128 after ExpandRecord successful output. No focused EOF-cleanup rerun in this upload; the previous log's EOF gate passed separately.
+- Code path observations: ExpandList does call `releaseWorkingSet` before publishing the row and releases its upstream owned-row token; ExpandRecord's `transformTableIterator` also releases its temporary working set and source-row/transient-cache state. Therefore the remaining bytes cannot safely be attributed to the working set from balance values alone. Likely competing owners include validator schema/index state and pending/published row reservations; token identity for these five exact paths remains unproven. Do not blanket-release context bytes or release a public output reservation.
+- M-source nested Join/Expand cancellation failures remain separate. The other 77 top-level Runtime failures remain outside this narrowly scoped workstream.
+- Assistant performed remote GitHub Tree/log/docs/source inspection only. No local checkout, no assistant Go test/build/vet/gofmt/race/coverage/fuzz/benchmark, and no production/test source modification. User's local `D:\\github\\go-m` worktree state is unknown; there is no final `git status` in the uploaded log.
+- Next: add narrowly scoped reservation observer diagnostics to the five focused tests and record token identity, size, context owner, and callsite at the exact balance assertion; then fix only the demonstrated owner transition.
+- **Next test command (planned, not executed by assistant; run after adding the diagnostics):**
+  ```powershell
+  cd D:\\github\\go-m
+  git pull
+  go test ./runtime -run '^(TestExpandListColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure|TestExpandListColumnAccountsForDynamicOuterFieldWidth|TestComposedExpandOperatorsReleaseWorkingSetsAndRetry|TestExpandListColumnReleasesWorkingSetBetweenSkippedEmptyRows|TestExpandRecordColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure)$' -count=1 -v -timeout=120s
+  ```
+- After the focused matrix is green, run `go test ./runtime -count=1 -timeout=300s` and then `go test ./... -timeout=300s`.
