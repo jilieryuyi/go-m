@@ -181,13 +181,6 @@ func TestDistinctFallbackGrowthFailureCloseRefundsLatestContext(t *testing.T) {
 			iterator := builder.build(source, predicate, comparer)
 			distinct := builder.distinct(iterator)
 
-			// The plain Distinct builder never evaluates the RowFilter; each fused
-			// builder evaluates it once per source row. Row N scans the N-1 entries
-			// already retained, so three rows cost three comparer tuples in total.
-			predicatesPerRow := 0
-			if builder.name != "ordinary-distinct" {
-				predicatesPerRow = 1
-			}
 			// The third row scans the two entries retained by the first two rows, so
 			// three rows cost three comparer tuples in total.
 			// The third row completes its duplicate scan and then fails while
