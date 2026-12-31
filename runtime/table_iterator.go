@@ -3269,29 +3269,33 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 			// wrapping a nested validating iterator. The generic cleanup-only
 			// propagation below returns before this validator's finish boundary,
 			// leaving the public validator unaware of that independent owner.
-			// Route only this precise nested-validator case through finish so
-			// both retry boundaries remain visible to the caller.
+			// A nested validator may already have closed itself while retaining
+			// its leaf after a non-EOF Next failure. The fused owner has not
+			// necessarily published skipChildCloseOnce yet; the nested
+			// validator's closed+attached state and descendant attempt marker
+			// are stronger evidence that this cleanup boundary was entered.
+			// Route through finish so it can split the stable operation cause
+			// from the retryable cleanup diagnostic before returning.
 			if cleanupOnly && !deferEOF {
 				switch fused := it.inner.(type) {
 				case *filterThenProjectDistinctTableIterator:
-					if fused.skipChildCloseOnce {
-						if nested := tableIteratorNestedValidatingChild(fused.inner); nested != nil && nested.terminalErr == nil {
-							if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
-								return Value{}, false, errors.Join(err, cacheErr)
-							}
-							return Value{}, false, it.finish(err)
+					if nested := tableIteratorNestedValidatingChild(fused.inner); nested != nil &&
+						nested.closed && nested.inner != nil && hasTableIteratorCloseAttempted(nested) {
+						if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
+							return Value{}, false, errors.Join(err, cacheErr)
 						}
+						return Value{}, false, it.finish(err)
 					}
 				case *filterProjectDistinctTableIterator:
-					if fused.skipChildCloseOnce {
-						if nested := tableIteratorNestedValidatingChild(fused.inner); nested != nil && nested.terminalErr == nil {
-							if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
-								return Value{}, false, errors.Join(err, cacheErr)
-							}
-							return Value{}, false, it.finish(err)
+					if nested := tableIteratorNestedValidatingChild(fused.inner); nested != nil &&
+						nested.closed && nested.inner != nil && hasTableIteratorCloseAttempted(nested) {
+						if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
+							return Value{}, false, errors.Join(err, cacheErr)
 						}
+						return Value{}, false, it.finish(err)
 					}
 				}
+			}
 				// A Join can finish its probe-side FillUp Close inside Next,
 				// detach that completed child, and return the result as a
 				// cleanup-only EOF signal. Unlike a pending Join cleanup handoff,
