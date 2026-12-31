@@ -2340,14 +2340,19 @@ func (it *validatingTableIterator) deferChildCloseAfterAttempt(err error) {
 	// cleanup-only diagnostic without detaching the still-owned child.
 	it.skipChildCloseOnce = true
 	// The cleanup-state probe usually reports only a boolean. Preserve the
-	// original Next diagnostic when cleanup is pending so this wrapper's Close
-	// cannot appear successful and be detached by its parent before the child
-	// receives its next, separate Close retry. A clean EOF has no operation
-	// error to retain; finish reports the pending cleanup state separately.
+	// retryable cleanup diagnostic here, but never copy an operation error
+	// that finish has already published through terminalErr into the pending
+	// Close channel. Otherwise the first Next returns the read failure and a
+	// later Close retry incorrectly reports that same failure again as if it
+	// were unfinished cleanup.
 	it.pendingChildErr = stateErr
 	if it.pendingChildErr == nil {
 		if err != nil {
-			it.pendingChildErr = err
+			operationErr := it.terminalErr
+			if operationErr == nil {
+				operationErr = tableIteratorStableTerminalError(it.inner)
+			}
+			it.pendingChildErr = removeTableIteratorCloseCause(err, operationErr)
 		} else if pending {
 			// A clean EOF has no operation error to retain, but a child that
 			// still owns resources must remain visible as a cleanup failure.
