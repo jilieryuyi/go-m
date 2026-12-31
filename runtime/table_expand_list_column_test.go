@@ -183,6 +183,9 @@ func TestExpandListColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure(t *
 	if err := iterator.Close(); err != nil {
 		t.Fatal(err)
 	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after ExpandList iterator Close=%d, want 0", got)
+	}
 }
 
 func TestExpandListColumnAccountsForDynamicOuterFieldWidth(t *testing.T) {
