@@ -2103,7 +2103,7 @@ func (it *localGroupStreamingIterator) Close() error {
 		// Close after a Next-owned failure is the retry attempt itself; do not
 		// spend that boundary merely publishing a second synthetic handoff.
 		// Outer wrappers preserve their own handoff state independently.
-		if (wasCloseCallFromNext || preserveDescendantNextClose) && hasTableIteratorCloseAttempted(it.inner) {
+		if (wasCloseCallFromNext || preserveDescendantNextClose) && descendantCloseAttempted {
 			// A descendant may have closed itself while this Next was reaching
 			// EOF or propagating a source error. Do not consume the caller's
 			// first explicit-Close deferral boundary from inside that same Next
