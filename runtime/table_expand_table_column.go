@@ -407,7 +407,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (result Value,
 			// owners; the outer validator must charge this detached output.
 			requiresOutputReservation :=
 				tableIteratorPublishedRowReservationBytes(it.pendingNestedOwner) > 0 ||
-				tableIteratorPublishedRowReservationBytes(it.pendingOuterOwner) > 0
+					tableIteratorPublishedRowReservationBytes(it.pendingOuterOwner) > 0
 
 			// The nested cursor has already advanced to this row. Keep both the
 			// row snapshot and its owner attached until the reservation refund

@@ -67,7 +67,7 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 	nested, err := NewTable(
 		[]TableColumn{{Name: "items"}},
 		[]Value{mustRecord(t, RecordField{
-			Name: "items",
+			Name:  "items",
 			Value: Value{kind: KindList, listGenerator: generator},
 		})},
 	)
@@ -117,13 +117,21 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 	eofContext := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 
 	outerValidation, ok := cursor.(*validatingTableIterator)
-	if !ok { t.Fatalf("expanded-list cursor type=%T, want validatingTableIterator", cursor) }
+	if !ok {
+		t.Fatalf("expanded-list cursor type=%T, want validatingTableIterator", cursor)
+	}
 	expandList, ok := outerValidation.inner.(*expandListColumnIterator)
-	if !ok { t.Fatalf("expanded-list inner type=%T, want expandListColumnIterator", outerValidation.inner) }
+	if !ok {
+		t.Fatalf("expanded-list inner type=%T, want expandListColumnIterator", outerValidation.inner)
+	}
 	expandedTableValidation, ok := expandList.inner.(*validatingTableIterator)
-	if !ok { t.Fatalf("expanded-table validator type=%T, want validatingTableIterator", expandList.inner) }
+	if !ok {
+		t.Fatalf("expanded-table validator type=%T, want validatingTableIterator", expandList.inner)
+	}
 	expandTable, ok := expandedTableValidation.inner.(*expandTableColumnIterator)
-	if !ok { t.Fatalf("ExpandTable inner type=%T, want expandTableColumnIterator", expandedTableValidation.inner) }
+	if !ok {
+		t.Fatalf("ExpandTable inner type=%T, want expandTableColumnIterator", expandedTableValidation.inner)
+	}
 	if !expandTable.publishedOutputRequiresReservation {
 		t.Fatal("ExpandTable output did not preserve the owned child-row reservation marker")
 	}
@@ -132,44 +140,70 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 	reservationSummary := func() string {
 		parts := make([]string, 0, 4)
 		appendState := func(name string, validation *validatingTableIterator) {
-			if validation == nil { return }
+			if validation == nil {
+				return
+			}
 			var indexBytes, pendingBytes, publishedBytes int64
 			indexOwner := "none"
 			if validation.indexReservation != nil {
 				indexBytes = validation.indexReservation.bytes
 				switch validation.indexReservation.Context() {
-				case firstContext: indexOwner = "first"
-				case secondContext: indexOwner = "second"
-				case eofContext: indexOwner = "eof"
-				default: indexOwner = "other"
+				case firstContext:
+					indexOwner = "first"
+				case secondContext:
+					indexOwner = "second"
+				case eofContext:
+					indexOwner = "eof"
+				default:
+					indexOwner = "other"
 				}
 			}
-			if validation.pendingRowReservation != nil { pendingBytes = validation.pendingRowReservation.bytes }
-			if validation.publishedRowReservation != nil { publishedBytes = validation.publishedRowReservation.bytes }
+			if validation.pendingRowReservation != nil {
+				pendingBytes = validation.pendingRowReservation.bytes
+			}
+			if validation.publishedRowReservation != nil {
+				publishedBytes = validation.publishedRowReservation.bytes
+			}
 			parts = append(parts, fmt.Sprintf("%s(index=%d@%s,pending=%d,published=%d)", name, indexBytes, indexOwner, pendingBytes, publishedBytes))
 		}
 		appendState("expanded-list", outerValidation)
 		appendState("expanded-table", expandedTableValidation)
-		if nestedOK { appendState("nested-table", nestedValidation) }
-		if sourceOK { appendState("outer-source", outerSourceValidation) }
+		if nestedOK {
+			appendState("nested-table", nestedValidation)
+		}
+		if sourceOK {
+			appendState("outer-source", outerSourceValidation)
+		}
 		var listWorkingBytes, tableWorkingBytes int64
-		if expandList.workingSet != nil && expandList.workingSet.reservation != nil { listWorkingBytes = expandList.workingSet.reservation.bytes }
-		if expandTable.workingSet != nil && expandTable.workingSet.reservation != nil { tableWorkingBytes = expandTable.workingSet.reservation.bytes }
+		if expandList.workingSet != nil && expandList.workingSet.reservation != nil {
+			listWorkingBytes = expandList.workingSet.reservation.bytes
+		}
+		if expandTable.workingSet != nil && expandTable.workingSet.reservation != nil {
+			tableWorkingBytes = expandTable.workingSet.reservation.bytes
+		}
 		listOwner, tableOwner := "none", "none"
 		if expandList.workingSet != nil && expandList.workingSet.reservation != nil {
 			switch expandList.workingSet.reservation.Context() {
-			case firstContext: listOwner = "first"
-			case secondContext: listOwner = "second"
-			case eofContext: listOwner = "eof"
-			default: listOwner = "other"
+			case firstContext:
+				listOwner = "first"
+			case secondContext:
+				listOwner = "second"
+			case eofContext:
+				listOwner = "eof"
+			default:
+				listOwner = "other"
 			}
 		}
 		if expandTable.workingSet != nil && expandTable.workingSet.reservation != nil {
 			switch expandTable.workingSet.reservation.Context() {
-			case firstContext: tableOwner = "first"
-			case secondContext: tableOwner = "second"
-			case eofContext: tableOwner = "eof"
-			default: tableOwner = "other"
+			case firstContext:
+				tableOwner = "first"
+			case secondContext:
+				tableOwner = "second"
+			case eofContext:
+				tableOwner = "eof"
+			default:
+				tableOwner = "other"
 			}
 		}
 		parts = append(parts, fmt.Sprintf("ExpandListWorkingSet=%d@%s ExpandTableWorkingSet=%d@%s", listWorkingBytes, listOwner, tableWorkingBytes, tableOwner))
@@ -177,24 +211,36 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 	}
 	logReservations := func(stage string) {
 		for name, validation := range map[string]*validatingTableIterator{
-			"expanded-list": outerValidation,
+			"expanded-list":  outerValidation,
 			"expanded-table": expandedTableValidation,
 		} {
-			if validation == nil { continue }
+			if validation == nil {
+				continue
+			}
 			var indexBytes, pendingBytes, publishedBytes int64
-			if validation.indexReservation != nil { indexBytes = validation.indexReservation.bytes }
-			if validation.pendingRowReservation != nil { pendingBytes = validation.pendingRowReservation.bytes }
-			if validation.publishedRowReservation != nil { publishedBytes = validation.publishedRowReservation.bytes }
+			if validation.indexReservation != nil {
+				indexBytes = validation.indexReservation.bytes
+			}
+			if validation.pendingRowReservation != nil {
+				pendingBytes = validation.pendingRowReservation.bytes
+			}
+			if validation.publishedRowReservation != nil {
+				publishedBytes = validation.publishedRowReservation.bytes
+			}
 			t.Logf("%s %s reservations: index=%d pending-row=%d published-row=%d", stage, name, indexBytes, pendingBytes, publishedBytes)
 		}
 		if nestedOK {
 			var indexBytes int64
-			if nestedValidation.indexReservation != nil { indexBytes = nestedValidation.indexReservation.bytes }
+			if nestedValidation.indexReservation != nil {
+				indexBytes = nestedValidation.indexReservation.bytes
+			}
 			t.Logf("%s nested-table index reservation=%d", stage, indexBytes)
 		}
 		if sourceOK {
 			var indexBytes int64
-			if outerSourceValidation.indexReservation != nil { indexBytes = outerSourceValidation.indexReservation.bytes }
+			if outerSourceValidation.indexReservation != nil {
+				indexBytes = outerSourceValidation.indexReservation.bytes
+			}
 			t.Logf("%s outer-source index reservation=%d", stage, indexBytes)
 		}
 	}
@@ -264,7 +310,6 @@ func TestNestedTableListReservationsFollowContextsAndReleaseOnClose(t *testing.T
 	}
 }
 
-
 func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 	generator := &listGeneratorData{}
 	generatorCalls := 0
@@ -279,7 +324,7 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 	nested, err := NewTable(
 		[]TableColumn{{Name: "items"}},
 		[]Value{mustRecord(t, RecordField{
-			Name: "items",
+			Name:  "items",
 			Value: Value{kind: KindList, listGenerator: generator},
 		})},
 	)
@@ -338,27 +383,47 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 	// expanded-list validator -> ExpandList -> expanded-table validator ->
 	// ExpandTable -> nested/outer source validators.
 	outerValidation, ok := cursor.(*validatingTableIterator)
-	if !ok { t.Fatalf("expanded-list cursor type=%T, want validatingTableIterator", cursor) }
+	if !ok {
+		t.Fatalf("expanded-list cursor type=%T, want validatingTableIterator", cursor)
+	}
 	expandList, ok := outerValidation.inner.(*expandListColumnIterator)
-	if !ok { t.Fatalf("expanded-list inner type=%T, want expandListColumnIterator", outerValidation.inner) }
+	if !ok {
+		t.Fatalf("expanded-list inner type=%T, want expandListColumnIterator", outerValidation.inner)
+	}
 	expandedTableValidation, ok := expandList.inner.(*validatingTableIterator)
-	if !ok { t.Fatalf("expanded-table validator type=%T, want validatingTableIterator", expandList.inner) }
+	if !ok {
+		t.Fatalf("expanded-table validator type=%T, want validatingTableIterator", expandList.inner)
+	}
 	expandTable, ok := expandedTableValidation.inner.(*expandTableColumnIterator)
-	if !ok { t.Fatalf("ExpandTable inner type=%T, want expandTableColumnIterator", expandedTableValidation.inner) }
+	if !ok {
+		t.Fatalf("ExpandTable inner type=%T, want expandTableColumnIterator", expandedTableValidation.inner)
+	}
 	nestedValidation, nestedOK := expandTable.nested.(*validatingTableIterator)
 	outerSourceValidation, sourceOK := expandTable.outer.(*validatingTableIterator)
 	cursorOwnerSummary := func() string {
 		validationState := func(validation *validatingTableIterator) string {
-			if validation == nil { return "nil" }
+			if validation == nil {
+				return "nil"
+			}
 			var indexBytes, pendingBytes, publishedBytes int64
-			if validation.indexReservation != nil { indexBytes = validation.indexReservation.bytes }
-			if validation.pendingRowReservation != nil { pendingBytes = validation.pendingRowReservation.bytes }
-			if validation.publishedRowReservation != nil { publishedBytes = validation.publishedRowReservation.bytes }
+			if validation.indexReservation != nil {
+				indexBytes = validation.indexReservation.bytes
+			}
+			if validation.pendingRowReservation != nil {
+				pendingBytes = validation.pendingRowReservation.bytes
+			}
+			if validation.publishedRowReservation != nil {
+				publishedBytes = validation.publishedRowReservation.bytes
+			}
 			return fmt.Sprintf("index=%d pending=%d published=%d child=%T", indexBytes, pendingBytes, publishedBytes, validation.inner)
 		}
 		var listWorkingBytes, tableWorkingBytes int64
-		if expandList.workingSet != nil && expandList.workingSet.reservation != nil { listWorkingBytes = expandList.workingSet.reservation.bytes }
-		if expandTable.workingSet != nil && expandTable.workingSet.reservation != nil { tableWorkingBytes = expandTable.workingSet.reservation.bytes }
+		if expandList.workingSet != nil && expandList.workingSet.reservation != nil {
+			listWorkingBytes = expandList.workingSet.reservation.bytes
+		}
+		if expandTable.workingSet != nil && expandTable.workingSet.reservation != nil {
+			tableWorkingBytes = expandTable.workingSet.reservation.bytes
+		}
 		generator.mu.Lock()
 		cacheLen, cacheCap, pendingCache := len(generator.items), cap(generator.items), generator.hasPendingValue
 		generator.mu.Unlock()
@@ -376,7 +441,7 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 		t.Fatalf("repeated Close: %v", err)
 	}
 	for name, validation := range map[string]*validatingTableIterator{
-		"expanded-list": outerValidation,
+		"expanded-list":  outerValidation,
 		"expanded-table": expandedTableValidation,
 	} {
 		if validation.indexReservation != nil {
@@ -390,14 +455,26 @@ func TestNestedTableListEarlyCloseReclaimsOnlyCursorReservations(t *testing.T) {
 		}
 	}
 	if nestedOK {
-		if nestedValidation.indexReservation != nil { t.Errorf("nested-table validator retained schema index reservation after Close") }
-		if nestedValidation.pendingRowReservation != nil { t.Errorf("nested-table validator retained pending row reservation (%d bytes) after Close", nestedValidation.pendingRowReservation.bytes) }
-		if nestedValidation.publishedRowReservation != nil { t.Errorf("nested-table validator retained published row reservation (%d bytes) after Close", nestedValidation.publishedRowReservation.bytes) }
+		if nestedValidation.indexReservation != nil {
+			t.Errorf("nested-table validator retained schema index reservation after Close")
+		}
+		if nestedValidation.pendingRowReservation != nil {
+			t.Errorf("nested-table validator retained pending row reservation (%d bytes) after Close", nestedValidation.pendingRowReservation.bytes)
+		}
+		if nestedValidation.publishedRowReservation != nil {
+			t.Errorf("nested-table validator retained published row reservation (%d bytes) after Close", nestedValidation.publishedRowReservation.bytes)
+		}
 	}
 	if sourceOK {
-		if outerSourceValidation.indexReservation != nil { t.Errorf("outer-source validator retained schema index reservation after Close") }
-		if outerSourceValidation.pendingRowReservation != nil { t.Errorf("outer-source validator retained pending row reservation (%d bytes) after Close", outerSourceValidation.pendingRowReservation.bytes) }
-		if outerSourceValidation.publishedRowReservation != nil { t.Errorf("outer-source validator retained published row reservation (%d bytes) after Close", outerSourceValidation.publishedRowReservation.bytes) }
+		if outerSourceValidation.indexReservation != nil {
+			t.Errorf("outer-source validator retained schema index reservation after Close")
+		}
+		if outerSourceValidation.pendingRowReservation != nil {
+			t.Errorf("outer-source validator retained pending row reservation (%d bytes) after Close", outerSourceValidation.pendingRowReservation.bytes)
+		}
+		if outerSourceValidation.publishedRowReservation != nil {
+			t.Errorf("outer-source validator retained published row reservation (%d bytes) after Close", outerSourceValidation.publishedRowReservation.bytes)
+		}
 	}
 	// A normalized two-column table row retains the table conversion estimate:
 	// 64 bytes of row overhead plus 24 bytes per field.
