@@ -693,8 +693,9 @@ func TestTableEagerConversionsDoNotDoubleChargeNestedValues(t *testing.T) {
 			if test.name == "ToRows" {
 				rows, ok := result.List()
 				if !ok || len(rows) != 1 { t.Fatalf("ToRows result = %v", result) }
-				projected, ok, err = rows[0].FieldWithContext("nested", ctx)
-				if err != nil || !ok { t.Fatalf("nested row field: found=%v err=%v", ok, err) }
+				rowValues, rowOK := rows[0].List()
+				if !rowOK || len(rowValues) != 2 { t.Fatalf("ToRows row = %v, want two values", rows[0]) }
+				projected = rowValues[1]
 			} else {
 				columns, ok := result.List()
 				if !ok || len(columns) != 2 { t.Fatalf("ToColumns result = %v", result) }
