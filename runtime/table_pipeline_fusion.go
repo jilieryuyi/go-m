@@ -530,6 +530,13 @@ func (it *filterProjectDistinctTableIterator) fail(err error) error {
 	pendingChildCleanup := false
 	if closeAttempted {
 		pendingChildCleanup, _ = tableIteratorCleanupPendingSafely(it.inner)
+		// A validator can retain a failed Close attempt before its generic
+		// cleanup-state probe reflects that ownership. The attempt diagnostic
+		// is authoritative: the fused owner must publish a one-shot handoff
+		// instead of invoking the same child Close again during this Next unwind.
+		pendingChildCleanup = pendingChildCleanup ||
+			tableIteratorPendingCloseDiagnostic(it.inner) != nil ||
+			tableIteratorPendingCloseAttemptDiagnostic(it.inner) != nil
 	}
 	if it.terminalErr == nil && !closeAttempted {
 		it.terminalErr = err
@@ -1147,6 +1154,13 @@ func (it *filterThenProjectDistinctTableIterator) fail(err error) error {
 	pendingChildCleanup := false
 	if closeAttempted {
 		pendingChildCleanup, _ = tableIteratorCleanupPendingSafely(it.inner)
+		// A validator can retain a failed Close attempt before its generic
+		// cleanup-state probe reflects that ownership. The attempt diagnostic
+		// is authoritative: the fused owner must publish a one-shot handoff
+		// instead of invoking the same child Close again during this Next unwind.
+		pendingChildCleanup = pendingChildCleanup ||
+			tableIteratorPendingCloseDiagnostic(it.inner) != nil ||
+			tableIteratorPendingCloseAttemptDiagnostic(it.inner) != nil
 	}
 	if it.terminalErr == nil && !closeAttempted {
 		it.terminalErr = err
