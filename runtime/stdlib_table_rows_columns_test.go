@@ -24,18 +24,18 @@ func TestStandardLibraryTableFromListHandlesGeneratedLists(t *testing.T) {
 func TestStandardLibraryTableRowsAndColumnsRoundTrip(t *testing.T) {
 	tests := []struct {
 		source string
-		want string
+		want   string
 	}{
-		{ `Table.ToRows(Table.FromRows({{1, "a"}, {2, "b"}}, {"id", "name"}))`, `{{1, "a"}, {2, "b"}}` },
-		{ `Table.ToColumns(Table.FromRows({{1, "a"}, {2, "b"}}, {"id", "name"}))`, `{{1, 2}, {"a", "b"}}` },
-		{ `Table.ToRows(Table.FromColumns({{1, 2}, {"a", "b"}}, {"id", "name"}))`, `{{1, "a"}, {2, "b"}}` },
-		{ `Table.ToColumns(Table.FromColumns({{1, 2}, {"a", "b"}}, {"id", "name"}))`, `{{1, 2}, {"a", "b"}}` },
-		{ `Table.ToRows(Table.FromColumns({List.Select({1, 2}, each true), {"a", "b"}}, {"id", "name"}))`, `{{1, "a"}, {2, "b"}}` },
-		{ `Table.ToRows(Table.FromColumns(List.Select({{1, 2}, {"a", "b"}}, each true), {"id", "name"}))`, `{{1, "a"}, {2, "b"}}` },
-		{ `Table.ToRows(Table.FromRows({{1}, {2}}))`, `{{1}, {2}}` },
-		{ `Table.ToRows(Table.FromRows(List.Select({{1, "a"}, {2, "b"}}, each true), {"id", "name"}))`, `{{1, "a"}, {2, "b"}}` },
-		{ `Table.ToRows(Table.FromRows({List.Select({1, "a"}, each true), List.Select({2, "b"}, each true)}, {"id", "name"}))`, `{{1, "a"}, {2, "b"}}` },
-		{ `Table.ToColumns(Table.FromRows({{1}, {2}}))`, `{{1, 2}}` },
+		{`Table.ToRows(Table.FromRows({{1, "a"}, {2, "b"}}, {"id", "name"}))`, `{{1, "a"}, {2, "b"}}`},
+		{`Table.ToColumns(Table.FromRows({{1, "a"}, {2, "b"}}, {"id", "name"}))`, `{{1, 2}, {"a", "b"}}`},
+		{`Table.ToRows(Table.FromColumns({{1, 2}, {"a", "b"}}, {"id", "name"}))`, `{{1, "a"}, {2, "b"}}`},
+		{`Table.ToColumns(Table.FromColumns({{1, 2}, {"a", "b"}}, {"id", "name"}))`, `{{1, 2}, {"a", "b"}}`},
+		{`Table.ToRows(Table.FromColumns({List.Select({1, 2}, each true), {"a", "b"}}, {"id", "name"}))`, `{{1, "a"}, {2, "b"}}`},
+		{`Table.ToRows(Table.FromColumns(List.Select({{1, 2}, {"a", "b"}}, each true), {"id", "name"}))`, `{{1, "a"}, {2, "b"}}`},
+		{`Table.ToRows(Table.FromRows({{1}, {2}}))`, `{{1}, {2}}`},
+		{`Table.ToRows(Table.FromRows(List.Select({{1, "a"}, {2, "b"}}, each true), {"id", "name"}))`, `{{1, "a"}, {2, "b"}}`},
+		{`Table.ToRows(Table.FromRows({List.Select({1, "a"}, each true), List.Select({2, "b"}, each true)}, {"id", "name"}))`, `{{1, "a"}, {2, "b"}}`},
+		{`Table.ToColumns(Table.FromRows({{1}, {2}}))`, `{{1, 2}}`},
 	}
 	for _, test := range tests {
 		if got := evalToString(t, test.source); got != test.want {
@@ -47,11 +47,13 @@ func TestStandardLibraryTableRowsAndColumnsRoundTrip(t *testing.T) {
 func TestStandardLibraryTableFromColumnsPadsUnequalLists(t *testing.T) {
 	got := evalWithStandardLibrary(t, `Table.ToRows(Table.FromColumns({{1, 2, 3}, {"a"}}, {"id", "name"}))`).String()
 	want := `{{1, "a"}, {2, null}, {3, null}}`
-	if got != want { t.Fatalf("ragged columns = %s, want %s", got, want) }
+	if got != want {
+		t.Fatalf("ragged columns = %s, want %s", got, want)
+	}
 }
 
 func TestStandardLibraryTableRowColumnConversionsEmptyShapes(t *testing.T) {
-	tests := []struct { source, want string }{
+	tests := []struct{ source, want string }{
 		{`Table.ToRows(Table.FromRows({}))`, `{}`},
 		{`Table.ToColumns(Table.FromRows({}))`, `{}`},
 		{`Table.ToRows(Table.FromColumns({}))`, `{}`},
@@ -80,20 +82,25 @@ func TestStandardLibraryTableRowsAndColumnsRejectInvalidShapes(t *testing.T) {
 		`Table.ToColumns({})`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		env := NewEnvironment(nil)
-		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected error", source)
 		}
 	}
 }
 
-
 func TestStandardLibraryTableConstructorsApplyTableType(t *testing.T) {
 	valid := evalWithStandardLibrary(t, `Table.FromRows({{1, "Ada"}}, type table [id = number, name = text])`)
 	table, ok := valid.Table()
-	if !ok { t.Fatalf("FromRows result kind = %v", valid.Kind()) }
+	if !ok {
+		t.Fatalf("FromRows result kind = %v", valid.Kind())
+	}
 	columns := table.Columns()
 	if len(columns) != 2 || columns[0].Type == nil || columns[0].Type.String() != "number" || columns[1].Type == nil || columns[1].Type.String() != "text" {
 		t.Fatalf("typed FromRows schema = %#v", columns)
@@ -101,8 +108,12 @@ func TestStandardLibraryTableConstructorsApplyTableType(t *testing.T) {
 
 	validColumns := evalWithStandardLibrary(t, `Table.FromColumns({{1, 2}, {"a"}}, type table [id = number, optional name = text])`)
 	typedColumns, ok := validColumns.Table()
-	if !ok { t.Fatalf("typed FromColumns result kind = %v", validColumns.Kind()) }
-	if got := typedColumns.Columns()[1].Optional; !got { t.Fatal("optional table field was not retained") }
+	if !ok {
+		t.Fatalf("typed FromColumns result kind = %v", validColumns.Kind())
+	}
+	if got := typedColumns.Columns()[1].Optional; !got {
+		t.Fatal("optional table field was not retained")
+	}
 	if got := evalWithStandardLibrary(t, `Table.ToRows(Table.FromColumns({{1, 2}, {"a"}}, type table [id = number, optional name = text]))`).String(); got != `{{1, "a"}, {2, null}}` {
 		t.Fatalf("typed FromColumns rows = %s", got)
 	}
@@ -164,8 +175,12 @@ func TestTableRowsAndColumnsReleaseSuccessfulSchemaStaging(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
 			value, err := test.call(ctx)
-			if err != nil { t.Fatal(err) }
-			if _, ok := value.Table(); !ok { t.Fatalf("result kind = %v, want table", value.Kind()) }
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := value.Table(); !ok {
+				t.Fatalf("result kind = %v, want table", value.Kind())
+			}
 			if got := ctx.BytesConsumed(); got != 528 {
 				t.Fatalf("retained bytes = %d, want 528 after schema staging release", got)
 			}
@@ -247,9 +262,13 @@ func TestStandardLibraryTableConstructorsRejectTypedSchemaViolations(t *testing.
 		`Table.FromColumns({{1}, {"x"}}, type table [id = number])`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		env := NewEnvironment(nil)
-		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected typed schema validation error", source)
 		}
@@ -259,19 +278,20 @@ func TestStandardLibraryTableConstructorsRejectTypedSchemaViolations(t *testing.
 func TestStandardLibraryTableFromRowsRetainsTypedSchemaForEmptyInput(t *testing.T) {
 	value := evalWithStandardLibrary(t, `Table.FromRows({}, type table [id = number, name = text])`)
 	table, ok := value.Table()
-	if !ok { t.Fatalf("empty typed FromRows result kind = %v", value.Kind()) }
+	if !ok {
+		t.Fatalf("empty typed FromRows result kind = %v", value.Kind())
+	}
 	columns := table.Columns()
 	if len(columns) != 2 || columns[0].Type == nil || columns[1].Type == nil {
 		t.Fatalf("empty typed schema was lost: %#v", columns)
 	}
 }
 
-
 func TestStandardLibraryTableFromColumnsMarksOnlyPaddedColumnsOptional(t *testing.T) {
 	tests := []struct {
-		name       string
-		source     string
-		want       []bool
+		name   string
+		source string
+		want   []bool
 	}{
 		{
 			name:   "second column padded",
@@ -308,7 +328,6 @@ func TestStandardLibraryTableFromColumnsMarksOnlyPaddedColumnsOptional(t *testin
 		})
 	}
 }
-
 
 func TestStandardLibraryTableFromColumnsInfersOptionalityPerColumn(t *testing.T) {
 	tests := []struct {
@@ -353,15 +372,20 @@ func TestStandardLibraryTableFromColumnsInfersOptionalityPerColumn(t *testing.T)
 }
 
 type conversionErrorIterator struct {
-	rows []Value
-	index int
-	readErr error
-	closeErr error
+	rows       []Value
+	index      int
+	readErr    error
+	closeErr   error
 	closeCalls int
 }
+
 func (it *conversionErrorIterator) Next(*EvaluationContext) (Value, bool, error) {
-	if it.readErr != nil { return Value{}, false, it.readErr }
-	if it.index >= len(it.rows) { return Value{}, false, nil }
+	if it.readErr != nil {
+		return Value{}, false, it.readErr
+	}
+	if it.index >= len(it.rows) {
+		return Value{}, false, nil
+	}
 	row := it.rows[it.index]
 	it.index++
 	return row, true, nil
@@ -378,22 +402,24 @@ func (it *conversionErrorIterator) tableIteratorCleanupPending() bool { return f
 
 func TestTableEagerConversionsPreserveReadAndCloseErrors(t *testing.T) {
 	tests := []struct {
-		name string
+		name    string
 		convert func(Value) (Value, error)
 	}{
-		{name:"ToRows", convert:func(table Value)(Value,error){ return tableToRows([]Value{table}, NewEvaluationContext()) }},
-		{name:"ToColumns", convert:func(table Value)(Value,error){ return tableToColumns([]Value{table}, NewEvaluationContext()) }},
-		{name:"ToList", convert:func(table Value)(Value,error){ return tableToList([]Value{table}, NewEvaluationContext()) }},
+		{name: "ToRows", convert: func(table Value) (Value, error) { return tableToRows([]Value{table}, NewEvaluationContext()) }},
+		{name: "ToColumns", convert: func(table Value) (Value, error) { return tableToColumns([]Value{table}, NewEvaluationContext()) }},
+		{name: "ToList", convert: func(table Value) (Value, error) { return tableToList([]Value{table}, NewEvaluationContext()) }},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			readErr := errors.New("source read failed")
 			closeErr := errors.New("source close failed")
-			iterator := &conversionErrorIterator{readErr:readErr, closeErr:closeErr}
-			table, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator,error) {
+			iterator := &conversionErrorIterator{readErr: readErr, closeErr: closeErr}
+			table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 				return iterator, nil
 			})
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			_, err = test.convert(TableValue(table))
 			if !errors.Is(err, readErr) || !errors.Is(err, closeErr) {
 				t.Fatalf("conversion error = %v, want both read and close errors", err)
@@ -409,7 +435,7 @@ func TestTableEagerConversionsPreserveReadAndCloseErrors(t *testing.T) {
 // The combined error must not publish a partial result or retain any charge.
 func TestTableEagerConversionsRollbackBudgetWhenReadAndCloseFail(t *testing.T) {
 	tests := []struct {
-		name string
+		name    string
 		convert func(Value, *EvaluationContext) (Value, error)
 	}{
 		{name: "ToRows", convert: func(table Value, ctx *EvaluationContext) (Value, error) {
@@ -430,7 +456,9 @@ func TestTableEagerConversionsRollbackBudgetWhenReadAndCloseFail(t *testing.T) {
 			table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 				return iterator, nil
 			})
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 			result, err := test.convert(TableValue(table), ctx)
 			if !errors.Is(err, readErr) || !errors.Is(err, closeErr) {
@@ -449,25 +477,26 @@ func TestTableEagerConversionsRollbackBudgetWhenReadAndCloseFail(t *testing.T) {
 	}
 }
 
-
 func TestTableEagerConversionsReturnCloseErrorAfterSuccessfulRead(t *testing.T) {
 	tests := []struct {
-		name string
+		name    string
 		convert func(Value) (Value, error)
 	}{
-		{name:"ToRows", convert:func(table Value)(Value,error){ return tableToRows([]Value{table}, NewEvaluationContext()) }},
-		{name:"ToColumns", convert:func(table Value)(Value,error){ return tableToColumns([]Value{table}, NewEvaluationContext()) }},
-		{name:"ToList", convert:func(table Value)(Value,error){ return tableToList([]Value{table}, NewEvaluationContext()) }},
+		{name: "ToRows", convert: func(table Value) (Value, error) { return tableToRows([]Value{table}, NewEvaluationContext()) }},
+		{name: "ToColumns", convert: func(table Value) (Value, error) { return tableToColumns([]Value{table}, NewEvaluationContext()) }},
+		{name: "ToList", convert: func(table Value) (Value, error) { return tableToList([]Value{table}, NewEvaluationContext()) }},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			closeErr := errors.New("close after successful conversion")
-			row := mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(23)})
-			iterator := &conversionErrorIterator{rows:[]Value{row}, closeErr:closeErr}
-			table, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator,error) {
+			row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(23)})
+			iterator := &conversionErrorIterator{rows: []Value{row}, closeErr: closeErr}
+			table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 				return iterator, nil
 			})
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			result, err := test.convert(TableValue(table))
 			if !errors.Is(err, closeErr) {
 				t.Fatalf("conversion error = %v, want close error", err)
@@ -527,11 +556,10 @@ func TestStandardLibraryTableFromRowsPreservesNamedSchemaForZeroRows(t *testing.
 	}
 }
 
-
 func TestEagerTableConversionsReleaseOwnedOutputBudgetOnFailure(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "other", Value: NumberFromInt64(1)})
 	tests := []struct {
-		name string
+		name    string
 		convert func(Value, *EvaluationContext) (Value, error)
 	}{
 		{name: "ToRows", convert: func(table Value, ctx *EvaluationContext) (Value, error) {
@@ -550,7 +578,9 @@ func TestEagerTableConversionsReleaseOwnedOutputBudgetOnFailure(t *testing.T) {
 			table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 				return iterator, nil
 			})
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 			if _, err := test.convert(TableValue(table), ctx); err == nil {
 				t.Fatal("conversion unexpectedly succeeded with a missing required field")
@@ -565,12 +595,10 @@ func TestEagerTableConversionsReleaseOwnedOutputBudgetOnFailure(t *testing.T) {
 	}
 }
 
-
-
 func TestEagerTableConversionsDetachOutputBudgetOnSuccess(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: TextValue("7")})
 	tests := []struct {
-		name string
+		name    string
 		convert func(Value, *EvaluationContext) (Value, error)
 	}{
 		{name: "ToRows", convert: func(table Value, ctx *EvaluationContext) (Value, error) {
@@ -589,11 +617,17 @@ func TestEagerTableConversionsDetachOutputBudgetOnSuccess(t *testing.T) {
 			table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 				return iterator, nil
 			})
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 			result, err := test.convert(TableValue(table), ctx)
-			if err != nil { t.Fatalf("conversion failed: %v", err) }
-			if !result.IsValid() { t.Fatal("successful conversion returned invalid Value") }
+			if err != nil {
+				t.Fatalf("conversion failed: %v", err)
+			}
+			if !result.IsValid() {
+				t.Fatal("successful conversion returned invalid Value")
+			}
 			if got := ctx.BytesConsumed(); got == 0 {
 				t.Fatal("successful conversion did not retain its output budget charge")
 			}
@@ -604,8 +638,6 @@ func TestEagerTableConversionsDetachOutputBudgetOnSuccess(t *testing.T) {
 	}
 }
 
-
-
 // Eager table projections allocate their output containers, but nested M
 // values are immutable snapshots and are retained by Value copy, not deep-cloned.
 // Their backing storage must therefore not be charged a second time.
@@ -614,11 +646,13 @@ func TestEagerTableConversionsDetachOutputBudgetOnSuccess(t *testing.T) {
 func TestTableConstructorsDoNotDoubleChargeNestedValues(t *testing.T) {
 	nestedText := TextValue("shared-nested-payload")
 	nestedRecord, err := RecordValue(RecordField{Name: "payload", Value: nestedText})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	nestedList := ListValue(nestedRecord, ListValue(nestedText))
 
 	tests := []struct {
-		name string
+		name      string
 		construct func(*EvaluationContext) (Value, error)
 	}{
 		{name: "FromRows", construct: func(ctx *EvaluationContext) (Value, error) {
@@ -633,13 +667,21 @@ func TestTableConstructorsDoNotDoubleChargeNestedValues(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 			value, err := test.construct(ctx)
-			if err != nil { t.Fatalf("constructor failed: %v", err) }
+			if err != nil {
+				t.Fatalf("constructor failed: %v", err)
+			}
 			table, ok := value.Table()
-			if !ok { t.Fatal("constructor did not return a table") }
+			if !ok {
+				t.Fatal("constructor did not return a table")
+			}
 			rows := table.Rows()
-			if len(rows) != 1 { t.Fatalf("row count = %d, want 1", len(rows)) }
+			if len(rows) != 1 {
+				t.Fatalf("row count = %d, want 1", len(rows))
+			}
 			projected, found, err := rows[0].FieldWithContext("Column2", ctx)
-			if err != nil || !found { t.Fatalf("nested field: found=%v err=%v", found, err) }
+			if err != nil || !found {
+				t.Fatalf("nested field: found=%v err=%v", found, err)
+			}
 			items, ok := projected.List()
 			if !ok || len(items) != 2 || items[0].Kind() != KindRecord || items[1].Kind() != KindList {
 				t.Fatalf("nested value was not preserved: %v", projected)
@@ -656,20 +698,25 @@ func TestTableConstructorsDoNotDoubleChargeNestedValues(t *testing.T) {
 	}
 }
 
-
 func TestTableEagerConversionsDoNotDoubleChargeNestedValues(t *testing.T) {
 	nestedText := TextValue("nested-payload-that-is-already-owned")
 	nestedRecord, err := RecordValue(RecordField{Name: "payload", Value: nestedText})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	nestedList := ListValue(nestedRecord, ListValue(nestedText))
 	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "nested", Value: nestedList})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	table, err := NewTable([]TableColumn{{Name: "id"}, {Name: "nested"}}, []Value{row})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	tests := []struct {
-		name string
-		convert func(Value, *EvaluationContext) (Value, error)
+		name      string
+		convert   func(Value, *EvaluationContext) (Value, error)
 		wantBytes int64
 	}{
 		{name: "ToRows", convert: func(value Value, ctx *EvaluationContext) (Value, error) {
@@ -677,14 +724,18 @@ func TestTableEagerConversionsDoNotDoubleChargeNestedValues(t *testing.T) {
 		}, wantBytes: 1*(64+2*24) + 24},
 		{name: "ToColumns", convert: func(value Value, ctx *EvaluationContext) (Value, error) {
 			return tableToColumns([]Value{value}, ctx)
-		}, wantBytes: 2*(64+2*24)},
+		}, wantBytes: 2 * (64 + 2*24)},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 			result, err := test.convert(TableValue(table), ctx)
-			if err != nil { t.Fatalf("conversion failed: %v", err) }
-			if !result.IsValid() { t.Fatal("conversion returned invalid Value") }
+			if err != nil {
+				t.Fatalf("conversion failed: %v", err)
+			}
+			if !result.IsValid() {
+				t.Fatal("conversion returned invalid Value")
+			}
 			if got := ctx.BytesConsumed(); got != test.wantBytes {
 				t.Fatalf("retained bytes = %d, want only newly allocated output containers %d", got, test.wantBytes)
 			}
@@ -692,15 +743,23 @@ func TestTableEagerConversionsDoNotDoubleChargeNestedValues(t *testing.T) {
 			var projected Value
 			if test.name == "ToRows" {
 				rows, ok := result.List()
-				if !ok || len(rows) != 1 { t.Fatalf("ToRows result = %v", result) }
+				if !ok || len(rows) != 1 {
+					t.Fatalf("ToRows result = %v", result)
+				}
 				rowValues, rowOK := rows[0].List()
-				if !rowOK || len(rowValues) != 2 { t.Fatalf("ToRows row = %v, want two values", rows[0]) }
+				if !rowOK || len(rowValues) != 2 {
+					t.Fatalf("ToRows row = %v, want two values", rows[0])
+				}
 				projected = rowValues[1]
 			} else {
 				columns, ok := result.List()
-				if !ok || len(columns) != 2 { t.Fatalf("ToColumns result = %v", result) }
+				if !ok || len(columns) != 2 {
+					t.Fatalf("ToColumns result = %v", result)
+				}
 				items, ok := columns[1].List()
-				if !ok || len(items) != 1 { t.Fatalf("nested column = %v", columns[1]) }
+				if !ok || len(items) != 1 {
+					t.Fatalf("nested column = %v", columns[1])
+				}
 				projected = items[0]
 			}
 			items, ok := projected.List()
@@ -711,16 +770,15 @@ func TestTableEagerConversionsDoNotDoubleChargeNestedValues(t *testing.T) {
 	}
 }
 
-
 func TestTableToListDefaultCombinerReleasesScratchBudget(t *testing.T) {
 	row := mustRecord(t,
 		RecordField{Name: "first", Value: TextValue("Ada")},
 		RecordField{Name: "last", Value: TextValue("Lovelace")},
 	)
 	tests := []struct {
-		name string
+		name     string
 		closeErr error
-		wantErr bool
+		wantErr  bool
 	}{
 		{name: "success"},
 		{name: "close failure releases retained and scratch charges", closeErr: errors.New("close failed"), wantErr: true},
@@ -731,16 +789,26 @@ func TestTableToListDefaultCombinerReleasesScratchBudget(t *testing.T) {
 			table, err := NewLazyTable([]TableColumn{{Name: "first"}, {Name: "last"}}, func() (TableRowIterator, error) {
 				return iterator, nil
 			})
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 			result, err := tableToList([]Value{TableValue(table)}, ctx)
 			if test.wantErr {
-				if !errors.Is(err, test.closeErr) { t.Fatalf("error = %v, want close error", err) }
-				if result.IsValid() { t.Fatal("failed conversion published a result") }
-				if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("failed conversion retained %d bytes, want 0", got) }
+				if !errors.Is(err, test.closeErr) {
+					t.Fatalf("error = %v, want close error", err)
+				}
+				if result.IsValid() {
+					t.Fatal("failed conversion published a result")
+				}
+				if got := ctx.BytesConsumed(); got != 0 {
+					t.Fatalf("failed conversion retained %d bytes, want 0", got)
+				}
 				return
 			}
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			if got, want := result.String(), `{"Ada,Lovelace"}`; got != want {
 				t.Fatalf("result = %s, want %s", got, want)
 			}
@@ -749,7 +817,9 @@ func TestTableToListDefaultCombinerReleasesScratchBudget(t *testing.T) {
 			if got, want := ctx.BytesConsumed(), int64(36); got != want {
 				t.Fatalf("bytes consumed = %d, want retained output charge %d", got, want)
 			}
-			if iterator.closeCalls != 1 { t.Fatalf("Close calls = %d, want 1", iterator.closeCalls) }
+			if iterator.closeCalls != 1 {
+				t.Fatalf("Close calls = %d, want 1", iterator.closeCalls)
+			}
 		})
 	}
 }
@@ -757,7 +827,9 @@ func TestTableToListDefaultCombinerReleasesScratchBudget(t *testing.T) {
 func TestTableToListTextSizesAccountsForCSVQuoting(t *testing.T) {
 	values := []Value{TextValue(`a,"b"`), TextValue("c")}
 	scratch, output, err := tableToListTextSizes(values, ",", 1)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	// One parts-slice header pair and the temporary quoted copy of the
 	// first value (length 9 after quote escaping).
 	if got, want := scratch, int64(2*16+7+9); got != want {
@@ -769,12 +841,10 @@ func TestTableToListTextSizesAccountsForCSVQuoting(t *testing.T) {
 	}
 }
 
-
-
 type tableToColumnsBudgetCaptureIterator struct {
-	row Value
+	row                  Value
 	observedBeforeAppend int64
-	closeCalls int
+	closeCalls           int
 }
 
 func (it *tableToColumnsBudgetCaptureIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
@@ -803,7 +873,9 @@ func TestTableToColumnsLazyGrowthBudgetFailureRollsBackAndCloses(t *testing.T) {
 		table, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "name"}}, func() (TableRowIterator, error) {
 			return iterator, nil
 		})
-		if err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
 		return TableValue(table)
 	}
 
@@ -840,7 +912,6 @@ func TestTableToColumnsLazyGrowthBudgetFailureRollsBackAndCloses(t *testing.T) {
 	}
 }
 
-
 func TestTableToColumnsLazySourceBudgetsActualRetainedCapacity(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "name", Value: TextValue("a")}),
@@ -851,10 +922,14 @@ func TestTableToColumnsLazySourceBudgetsActualRetainedCapacity(t *testing.T) {
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "name"}}, func() (TableRowIterator, error) {
 		return iterator, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	result, err := tableToColumns([]Value{TableValue(table)}, ctx)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got, want := result.String(), `{{1, 2, 3}, {"a", "b", "c"}}`; got != want {
 		t.Fatalf("ToColumns result = %s, want %s", got, want)
 	}
@@ -863,10 +938,10 @@ func TestTableToColumnsLazySourceBudgetsActualRetainedCapacity(t *testing.T) {
 	if got, want := ctx.BytesConsumed(), int64(112+4*2*24); got != want {
 		t.Fatalf("bytes consumed = %d, want capacity-aware charge %d", got, want)
 	}
-	if iterator.closeCalls != 1 { t.Fatalf("Close calls = %d, want 1", iterator.closeCalls) }
+	if iterator.closeCalls != 1 {
+		t.Fatalf("Close calls = %d, want 1", iterator.closeCalls)
+	}
 }
-
-
 
 func TestTableToListCSVQuotePeakScratchBudgetBoundary(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "value", Value: TextValue(`a,"b"`)})
@@ -874,7 +949,9 @@ func TestTableToListCSVQuotePeakScratchBudgetBoundary(t *testing.T) {
 		table, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
 			return &conversionErrorIterator{rows: []Value{row}}, nil
 		})
-		if err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
 		return table
 	}
 
@@ -893,7 +970,9 @@ func TestTableToListCSVQuotePeakScratchBudgetBoundary(t *testing.T) {
 
 	ctx = NewEvaluationContextWithLimits(nil, 100, 193)
 	result, err := tableToList([]Value{TableValue(newTable())}, ctx)
-	if err != nil { t.Fatalf("193-byte peak budget failed: %v", err) }
+	if err != nil {
+		t.Fatalf("193-byte peak budget failed: %v", err)
+	}
 	items, ok := result.List()
 	if !ok || len(items) != 1 {
 		t.Fatalf("CSV result list = %s, want one text item", result)
@@ -910,11 +989,12 @@ func TestTableToListCSVQuotePeakScratchBudgetBoundary(t *testing.T) {
 	}
 }
 
-
 func TestTableToListTextSizesDoesNotChargeNoOpQuoteReplacement(t *testing.T) {
 	values := []Value{TextValue("a,b")}
 	scratch, output, err := tableToListTextSizes(values, ",", 1)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	// The delimiter requires surrounding quotes, but ReplaceAll finds no
 	// embedded quote and returns the original string without allocating a copy.
 	if got, want := scratch, int64(16+5); got != want {
@@ -924,7 +1004,6 @@ func TestTableToListTextSizesDoesNotChargeNoOpQuoteReplacement(t *testing.T) {
 		t.Fatalf("output estimate = %d, want %d", got, want)
 	}
 }
-
 
 func TestTableToRowsLazySourceBudgetsActualRetainedCapacity(t *testing.T) {
 	rows := []Value{
@@ -936,10 +1015,14 @@ func TestTableToRowsLazySourceBudgetsActualRetainedCapacity(t *testing.T) {
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return iterator, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	result, err := tableToRows([]Value{TableValue(table)}, ctx)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got, want := result.String(), `{{1}, {2}, {3}}`; got != want {
 		t.Fatalf("ToRows result = %s, want %s", got, want)
 	}
@@ -948,9 +1031,10 @@ func TestTableToRowsLazySourceBudgetsActualRetainedCapacity(t *testing.T) {
 	if got, want := ctx.BytesConsumed(), int64(3*88+4*24); got != want {
 		t.Fatalf("bytes consumed = %d, want capacity-aware charge %d", got, want)
 	}
-	if iterator.closeCalls != 1 { t.Fatalf("Close calls = %d, want 1", iterator.closeCalls) }
+	if iterator.closeCalls != 1 {
+		t.Fatalf("Close calls = %d, want 1", iterator.closeCalls)
+	}
 }
-
 
 func TestTableToColumnsMaterializedSourceUsesExactRetainedCapacity(t *testing.T) {
 	rows := []Value{
@@ -959,10 +1043,14 @@ func TestTableToColumnsMaterializedSourceUsesExactRetainedCapacity(t *testing.T)
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}, RecordField{Name: "name", Value: TextValue("c")}),
 	}
 	table, err := NewTable([]TableColumn{{Name: "id"}, {Name: "name"}}, rows)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	result, err := tableToColumns([]Value{TableValue(table)}, ctx)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got, want := result.String(), `{{1, 2, 3}, {"a", "b", "c"}}`; got != want {
 		t.Fatalf("ToColumns result = %s, want %s", got, want)
 	}
@@ -970,7 +1058,9 @@ func TestTableToColumnsMaterializedSourceUsesExactRetainedCapacity(t *testing.T)
 		t.Fatalf("ToColumns outer length = %d, want %d", got, want)
 	}
 	for i, column := range result.list {
-		if column.Kind() != KindList { t.Fatalf("column %d kind = %v, want list", i, column.Kind()) }
+		if column.Kind() != KindList {
+			t.Fatalf("column %d kind = %v, want list", i, column.Kind())
+		}
 		if got, want := cap(column.list), 3; got != want {
 			t.Fatalf("column %d capacity = %d, want exact capacity %d", i, got, want)
 		}
@@ -984,10 +1074,14 @@ func TestTableToColumnsMaterializedSourceUsesExactRetainedCapacity(t *testing.T)
 
 func TestTableToColumnsMaterializedEmptySourceKeepsZeroCellCapacity(t *testing.T) {
 	table, err := NewTable([]TableColumn{{Name: "id"}, {Name: "name"}}, nil)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	result, err := tableToColumns([]Value{TableValue(table)}, ctx)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got, want := result.String(), `{{}, {}}`; got != want {
 		t.Fatalf("ToColumns empty result = %s, want %s", got, want)
 	}
@@ -1001,7 +1095,6 @@ func TestTableToColumnsMaterializedEmptySourceKeepsZeroCellCapacity(t *testing.T
 	}
 }
 
-
 func TestTableToRowsMaterializedSourceUsesExactRetainedCapacity(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
@@ -1009,10 +1102,14 @@ func TestTableToRowsMaterializedSourceUsesExactRetainedCapacity(t *testing.T) {
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}),
 	}
 	table, err := NewTable([]TableColumn{{Name: "id"}}, rows)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	result, err := tableToRows([]Value{TableValue(table)}, ctx)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got, want := result.String(), `{{1}, {2}, {3}}`; got != want {
 		t.Fatalf("ToRows result = %s, want %s", got, want)
 	}
@@ -1026,7 +1123,6 @@ func TestTableToRowsMaterializedSourceUsesExactRetainedCapacity(t *testing.T) {
 	}
 }
 
-
 func TestTableToListMaterializedSourceUsesExactRetainedCapacity(t *testing.T) {
 	// The default ToList combiner consumes text values; this fixture isolates
 	// retained capacity for a materialized source, not numeric coercion.
@@ -1036,10 +1132,14 @@ func TestTableToListMaterializedSourceUsesExactRetainedCapacity(t *testing.T) {
 		mustRecord(t, RecordField{Name: "id", Value: TextValue("3")}),
 	}
 	table, err := NewTable([]TableColumn{{Name: "id"}}, rows)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	result, err := tableToList([]Value{TableValue(table)}, ctx)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got, want := result.String(), `{"1", "2", "3"}`; got != want {
 		t.Fatalf("ToList result = %s, want %s", got, want)
 	}
@@ -1053,7 +1153,6 @@ func TestTableToListMaterializedSourceUsesExactRetainedCapacity(t *testing.T) {
 	}
 }
 
-
 func TestTableToListLazySourceBudgetsActualRetainedCapacity(t *testing.T) {
 	// The default ToList combiner joins text values; keep this capacity
 	// fixture focused on lazy retained storage rather than numeric coercion.
@@ -1066,10 +1165,14 @@ func TestTableToListLazySourceBudgetsActualRetainedCapacity(t *testing.T) {
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		return iterator, nil
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	result, err := tableToList([]Value{TableValue(table)}, ctx)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got, want := result.String(), `{"1", "2", "3"}`; got != want {
 		t.Fatalf("ToList result = %s, want %s", got, want)
 	}
@@ -1078,18 +1181,23 @@ func TestTableToListLazySourceBudgetsActualRetainedCapacity(t *testing.T) {
 	if got, want := ctx.BytesConsumed(), int64(3+4*24); got != want {
 		t.Fatalf("bytes consumed = %d, want capacity-aware charge %d", got, want)
 	}
-	if iterator.closeCalls != 1 { t.Fatalf("Close calls = %d, want 1", iterator.closeCalls) }
+	if iterator.closeCalls != 1 {
+		t.Fatalf("Close calls = %d, want 1", iterator.closeCalls)
+	}
 }
-
 
 func TestTableFromListUsesExactRetainedResultCapacity(t *testing.T) {
 	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	result, err := tableFromList([]Value{ListValue(
 		TextValue("1"), TextValue("2"), TextValue("3"),
 	)}, ctx)
-	if err != nil { t.Fatalf("Table.FromList: %v", err) }
+	if err != nil {
+		t.Fatalf("Table.FromList: %v", err)
+	}
 	table, ok := result.Table()
-	if !ok { t.Fatalf("Table.FromList result kind = %v, want table", result.Kind()) }
+	if !ok {
+		t.Fatalf("Table.FromList result kind = %v, want table", result.Kind())
+	}
 	if got, want := len(table.rows), 3; got != want {
 		t.Fatalf("retained row count = %d, want %d", got, want)
 	}
@@ -1098,7 +1206,6 @@ func TestTableFromListUsesExactRetainedResultCapacity(t *testing.T) {
 	}
 }
 
-
 func TestTableFromRowsUsesExactRetainedResultCapacity(t *testing.T) {
 	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	result, err := tableFromRows([]Value{ListValue(
@@ -1106,9 +1213,13 @@ func TestTableFromRowsUsesExactRetainedResultCapacity(t *testing.T) {
 		ListValue(NumberFromInt64(2)),
 		ListValue(NumberFromInt64(3)),
 	)}, ctx)
-	if err != nil { t.Fatalf("Table.FromRows: %v", err) }
+	if err != nil {
+		t.Fatalf("Table.FromRows: %v", err)
+	}
 	table, ok := result.Table()
-	if !ok { t.Fatalf("Table.FromRows result kind = %v, want table", result.Kind()) }
+	if !ok {
+		t.Fatalf("Table.FromRows result kind = %v, want table", result.Kind())
+	}
 	if got, want := len(table.rows), 3; got != want {
 		t.Fatalf("retained row count = %d, want %d", got, want)
 	}
