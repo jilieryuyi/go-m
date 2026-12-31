@@ -633,7 +633,8 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 		// second Close call merely to rediscover the completed diagnostic.
 		// The caller's first explicit Close consumes this publication boundary.
 		it.skipChildCloseOnce = true
-	} else if hasLocalGroupNextCloseHandoff(it.inner) {
+	} else if hasLocalGroupNextCloseHandoff(it.inner) &&
+		(wasCloseCallFromNext || it.skipChildCloseOnce || it.pendingChildErr == nil) {
 		// LocalGroup already spent a Close attempt while its Next stack was
 		// unwinding. Both a Next-owned Close and the first caller-issued Close
 		// must publish that attempt without entering the child again. Only the
@@ -1272,7 +1273,8 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 		// second Close call merely to rediscover the completed diagnostic.
 		// The caller's first explicit Close consumes this publication boundary.
 		it.skipChildCloseOnce = true
-	} else if hasLocalGroupNextCloseHandoff(it.inner) {
+	} else if hasLocalGroupNextCloseHandoff(it.inner) &&
+		(wasCloseCallFromNext || it.skipChildCloseOnce || it.pendingChildErr == nil) {
 		// LocalGroup already spent a Close attempt while its Next stack was
 		// unwinding. Both a Next-owned Close and the first caller-issued Close
 		// must publish that attempt without entering the child again. Only the
