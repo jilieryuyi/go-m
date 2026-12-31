@@ -4720,7 +4720,7 @@ func (it *validatingTableIterator) Close() error {
 		}
 	}
 	fusedEOFCleanupRetry := fusedCleanupOnlyEOF && fusedCloseHandoff &&
-		!it.fusedCloseHandoffPublished && wasNextClose && it.terminalErr == nil
+		!it.fusedCloseHandoffPublished && it.terminalErr == nil
 	if fusedCloseHandoff && !it.fusedCloseHandoffPublished && !fusedEOFCleanupRetry {
 		// Surface the Next-owned cleanup attempt without entering the fused
 		// child. This first caller boundary is diagnostic publication only;
