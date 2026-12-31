@@ -195,7 +195,9 @@ func TestDistinctFallbackGrowthFailureCloseRefundsLatestContext(t *testing.T) {
 			// up to that reservation but not the reservation itself.
 			_, slackBytes := tableSliceGrowthSlack(capacity, 3, int64(unsafe.Sizeof(Value{})))
 			growthBytes := distinctFallbackEntryBytes + slackBytes
-			preGrowth := indexBudget + distinctCallbackBytes(3*predicatesPerRow, 3)
+			// Filter predicate argument tuples are refunded after each committed
+			// decision; only the three comparer invocations remain cumulative.
+			preGrowth := indexBudget + distinctCallbackBytes(0, 3)
 			original := NewEvaluationContextWithLimits(nil, 100, preGrowth+growthBytes-1)
 			for wantID := 1; wantID <= 2; wantID++ {
 				_, ok, err := iterator.Next(original)
@@ -210,9 +212,9 @@ func TestDistinctFallbackGrowthFailureCloseRefundsLatestContext(t *testing.T) {
 			if _, ok, err := iterator.Next(original); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 				t.Fatalf("growth attempt: ok=%t err=%v, want byte-limit error", ok, err)
 			}
-			// Callback tuples stay charged after each callback returns, so the
-			// failed growth leaves the index reservation plus those tuples but no
-			// refund of the rejected growth request.
+			// Comparer callback tuples stay charged after invocation. Filter predicate
+			// tuples have already been refunded, so failed growth leaves only the
+			// retained index plus comparer charges.
 			if original.BytesConsumed() != preGrowth {
 				t.Fatalf("original charge after failed growth=%d, want %d", original.BytesConsumed(), preGrowth)
 			}
@@ -225,7 +227,7 @@ func TestDistinctFallbackGrowthFailureCloseRefundsLatestContext(t *testing.T) {
 			}
 			// Only the retained index moves to the new owner; the original context
 			// keeps exactly the permanent callback tuples it accumulated.
-			callbackBytes := distinctCallbackBytes(3*predicatesPerRow, 3)
+			callbackBytes := distinctCallbackBytes(0, 3)
 			if original.BytesConsumed() != callbackBytes || handoff.BytesConsumed() != retained {
 				t.Fatalf("charges before Close: original=%d handoff=%d, want %d/%d",
 					original.BytesConsumed(), handoff.BytesConsumed(), callbackBytes, retained)
