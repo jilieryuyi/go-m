@@ -21721,3 +21721,11 @@ After that focused gate passes, run the complete Runtime suite:
 ```powershell
 go test ./runtime -count=1 -timeout=300s
 ```
+
+
+## Latest continuation checkpoint — 2026-12-31 (debug.log upload b3a20bef)
+
+- Latest tester log: root `debug.log`, blob `fd2c6b75c28b534dcaffa077e91ef26593527995`, 670 lines; only root diagnostic log. Upload commit `b3a20bef93be704672309466301e86f872e1004c` changed only this log. User pulled docs from `235860f72` to `e4c6e79fc`; no production/test source changes were pulled in that log.
+- User results: `go vet ./...` PASS; `go build ./...` PASS; Runtime 60-second suite timeout at 60.071s; 12-test Distinct/Validator/Join focused gate FAIL (12/12); full Runtime suite FAIL at 171.947s with 79 unique failing names. Compared with the previous log, the set remains exactly 79 (no new or recovered names). The 60-second limit is package-wide; full Runtime validation needs 300 seconds.
+- Join reservation traces still show the descendant left Validator's 128-byte index token stranded in the earlier context while its parent Join retains the probe row. Current traversal moves child row tokens but excludes descendant schema/index reservation after publication. Investigate a narrowly scoped transfer tied to explicit parent-held row ownership; preserve ordinary descendant cumulative schema work, public-root and LocalGroup rules. Distinct callback-argument charges remain cumulative at origin and must not be swept into this transfer.
+- No source/test code changed and no assistant-side Go command ran. See `docs/DEVELOPMENT_STATUS.md` for complete command results, evidence, and next focused command.
