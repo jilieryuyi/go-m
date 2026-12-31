@@ -17,6 +17,9 @@ func TestListRangeResumesAfterSourceCancellation(t *testing.T) {
 		if index == 0 {
 			if calls == 1 {
 				cancel()
+				// The first producer attempt is interrupted; returning a successful
+				// value here would correctly commit it across cancellation.
+				return Value{}, false, context.Canceled
 			}
 			return NumberFromInt64(10), true, nil
 		}
