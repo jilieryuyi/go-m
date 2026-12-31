@@ -5943,3 +5943,10 @@ Save complete output and exit codes to root `debug.log`. The broader command is 
 ## 2027-01-01 — LocalGroup retry verification
 
 Latest user log was tested against `efc2ef3`, including production fix `4922256`. User `go vet ./...` passed; `go test ./... -timeout=300s` failed with 37 unique Runtime tests. Focused Group retry: 4/5 passed; non-EOF Source.Next-failure path still loses the operation-only terminal cause in the outer validator. FillUp and nested Group/Join refund selection still fails. All five focused Expand EOF tests passed. No further production edit this round; nested Validator cleanup-only publication needs isolated repair. Whole-project estimate remains 43–53% (central 48%, low confidence). No assistant-local Go validation.
+
+
+## 2027-01-01 — completed FillUp/Join cleanup handoff checkpoint
+
+- Corrected test provenance: the newest uploaded debug.log tests through 73d95e3 and predates production fix 70b97b8. That LocalGroup nested-Validator fix is not yet verified.
+- Added a narrowly guarded route through validatingTableIterator.finish for a Join that has already completed and detached its FillUp probe Close during Next. Remote production commit: 56b85162f9404ed8588f9a4badeda111bb3a39cf. This targets the existing FillUp/Join repeated-close regression; it is unverified pending a fresh focused user run.
+- No local Go tests or local worktree verification. Keep all broader Runtime regressions open and do not increase the project completion estimate on source-only changes.
