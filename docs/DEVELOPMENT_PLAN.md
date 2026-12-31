@@ -1,3 +1,29 @@
+## Current checkpoint — 2026-12-31 (latest runtime regression log and fused Close parity)
+
+- Latest tester upload: commit `7c2aaef4d3b5ccc38c6adf368f530d0583ed3f64` (`debug test`), parent `264613f78a9d37edb89984df3ef98e8a6004917b`. Root `debug.log` blob `c86948cd86352dc6b0056ab5a8569b1ea2e07328` (107,859 bytes). The recursive Git Tree is complete: 5,313 entries, `truncated=false`; root has exactly one `debug*.log`, `debug.log`.
+- The tester log shows `git pull` fast-forwarded the local checkout to `264613f78` (which includes the duplicate-method repair `724796c`); `go vet ./...` passed and `gofmt -w runtime/table_pipeline_fusion.go` exited 0.
+- User-run `go test ./...` failed with 36 Runtime test failures; Runtime reported about 197.349s. User-run `go test ./runtime -count=1 -timeout=300s` also failed with 36 tests after 204.362s. An earlier `go test ./runtime -timeout=60s` had 31 failures and hit the 60.096s package timeout; classify that run as incomplete, not a completed suite.
+- Focused Distinct gate: 3 failures — `TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries` and `TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff` both report the old context retaining 176 bytes instead of 304 bytes of cumulative normalization charges; `TestDistinctTerminalComparerPanicReleasesLatestBudgetOwner` reports fused Project→Filter and Filter→Project `Close()` returning nil instead of the cached terminal panic. The other five named tests in that focused command passed, including fallback-growth Close refund, transient comparer retry, retry-before-source-Close failure, fused comparer retry after transfer failure, and Join/Group/Distinct reservation traversal.
+- The five-test Expand EOF focused gate passed in 0.174s, including nested wrapper cleanup retry and no-duplicate terminal diagnostics.
+- The full Runtime failures span List/Record/Table byte-budget expectations, MatchingRows admission, lazy projection, Combine, Distinct, FillUp/Join/Group cleanup, and context handoffs. Do not treat the failures as one proven root cause. `TestProjectDistinctUsesFusedIteratorAndPreservesProjectedSemantics` expects a `Project` plan child, while the established public plan contract and `table_plan_test.go` explicitly retain `SelectColumns`; do not rewrite public plan metadata just to satisfy this conflicting assertion.
+- Remote source repair commit: `b2f98cabc52440c1ea9c0c78d09e39a5ac2fa412` — `fix(runtime): preserve terminal errors on fused distinct close`. Both fused Distinct iterator Close methods now fall back to `terminalErr` when cleanup aggregation is nil, matching ordinary `distinctTableIterator.Close` and the explicit terminal-panic regression contract. GitHub readback confirms both occurrences and source blob `637a31be593f247547fe3e9e3926157caa7c6f42`.
+- This new Close parity change is a remote GitHub API edit only and has not yet been compiled or tested. No assistant-side Go commands were run. The user log has no final `git status`; local worktree cleanliness remains unknown. No benchmark/race/coverage/fuzz validation was performed. Do not mark this fix verified until a post-`b2f98ca` user log passes.
+- Next investigation: isolate why the two ordinary Distinct context-handoff tests transfer or release 128 bytes of cumulative normalization work unexpectedly; inspect the validator's returned-row and reservation handoff before changing transfer semantics. Separately triage the remaining budget and Group/Join cleanup failures by common ownership path. Keep the public `SelectColumns` plan contract unchanged unless the plan API is deliberately revised with all dependent tests.
+
+### Next focused verification commands
+
+```bash
+go test ./runtime -run '^TestDistinctTerminalComparerPanicReleasesLatestBudgetOwner$' -count=1 -v -timeout=120s
+```
+
+```bash
+go test ./runtime -run '^(TestDistinctComparerArgumentBudgetFailureDoesNotInvokeCallbackAndRetries|TestDistinctComparerCheckpointSurvivesHostCancelAndBudgetHandoff)$' -count=1 -v -timeout=120s
+```
+
+After the focused gates, run `go vet ./...`; then isolate the failing Group/Join cleanup cases before repeating the full Runtime suite. Preserve complete output in root `debug.log`.
+
+---
+
 ## Current checkpoint — 2026-12-31 (remove duplicate fused Distinct method)
 
 - Latest user tester upload: commit `709062567ac625e52f4c7039584042a73c8fc317` (`debug test`); root `debug.log` blob `f24ed314bc4cb3ddc9423e887763c67fe853dc46`. The log shows the tester fast-forwarded only through `b5d6fc481365ef706d589800f96fdc9cabd86209`, which included the prior brace repair but not this round's duplicate-method correction. The latest uploaded log is still the pre-correction test record.
