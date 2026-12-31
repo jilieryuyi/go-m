@@ -1056,6 +1056,7 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 				return Value{}, false, err
 			}
 		}
+	}
 }
 
 func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
