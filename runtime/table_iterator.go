@@ -3433,18 +3433,14 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 		// publication. The schema-ordered normalization fast path reuses the
 		// record without charging it, so restore the retained output-row charge
 		// here. Other row-preserving adapters keep their existing accounting.
-		if err == nil && rowReservation.Bytes() == 0 {
-			if requiresOutputReservation, ok := it.inner.(interface {
-				tableIteratorRequiresRetainedOutputRowReservation() bool
-			}); ok && requiresOutputReservation.tableIteratorRequiresRetainedOutputRowReservation() {
-				fields, fieldsOK := normalized.recordFieldsView()
-				if !fieldsOK {
-					err = fmt.Errorf("table row %d output reservation requires a materialized record", it.index)
-				} else {
-					err = reserveTableConversionBytesWithReservation(
-						rowReservation, 1, int64(len(fields)), "Table iterator output row retention",
-					)
-				}
+		if err == nil && rowReservation.Bytes() == 0 && tableIteratorRequiresRetainedOutputRowReservation(it.inner) {
+			fields, fieldsOK := normalized.recordFieldsView()
+			if !fieldsOK {
+				err = fmt.Errorf("table row %d output reservation requires a materialized record", it.index)
+			} else {
+				err = reserveTableConversionBytesWithReservation(
+					rowReservation, 1, int64(len(fields)), "Table iterator output row retention",
+				)
 			}
 		}
 		if err != nil {
@@ -8485,6 +8481,24 @@ func releaseOwnedTableIteratorRow(iterator TableRowIterator) error {
 	return owner.releasePublishedRowReservation()
 }
 
+// tableIteratorRequiresRetainedOutputRowReservation defaults ordinary row
+// producers to retaining the normalized row. Operators that deliberately
+// preserve an existing unowned row or replace only temporary working state
+// implement the interface explicitly to opt out; ExpandList and ExpandTable
+// use that distinction to avoid charging eager inputs twice.
+func tableIteratorRequiresRetainedOutputRowReservation(iterator TableRowIterator) bool {
+	if iterator == nil {
+		return false
+	}
+	owner, ok := iterator.(interface {
+		tableIteratorRequiresRetainedOutputRowReservation() bool
+	})
+	if !ok {
+		return true
+	}
+	return owner.tableIteratorRequiresRetainedOutputRowReservation()
+}
+
 // tableIteratorPublishedRowReservationBytes reports the retained charge for
 // a child row currently held by an owned parent. It is intentionally zero for
 // sources that publish no row token: rebuilding an ExpandList output from an
@@ -8512,13 +8526,10 @@ func (it *deferredTableIterator) publishedRowReservationBytes() int64 {
 }
 
 func (it *deferredTableIterator) tableIteratorRequiresRetainedOutputRowReservation() bool {
-	if it == nil || it.inner == nil {
+	if it == nil {
 		return false
 	}
-	owner, ok := it.inner.(interface {
-		tableIteratorRequiresRetainedOutputRowReservation() bool
-	})
-	return ok && owner.tableIteratorRequiresRetainedOutputRowReservation()
+	return tableIteratorRequiresRetainedOutputRowReservation(it.inner)
 }
 
 func (it *deferredTableIterator) adoptPublishedRowReservation(ctx *EvaluationContext, requiredBytes int64) (*retainedByteReservation, bool, error) {
