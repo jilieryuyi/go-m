@@ -1875,7 +1875,7 @@ func (it *localGroupStreamingIterator) Close() error {
 		// published descendantNextCloseHandoffPublished, however, the caller
 		// is now issuing that explicit retry: do not publish the same handoff
 		// again or the retained validator can never be reached.
-		if child.inner != nil && !wasNextClose && !it.descendantNextCloseHandoffPublished {
+		if child.inner != nil && !it.descendantNextCloseHandoffPublished {
 			// The child may have closed itself while Group.Next was pulling a
 			// candidate. Group's own terminal-error Close is still part of that
 			// same Next unwind (wasCloseCallFromNext), not a fresh retry. Retain
