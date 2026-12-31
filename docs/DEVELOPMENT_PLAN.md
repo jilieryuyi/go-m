@@ -23416,3 +23416,19 @@ go test ./runtime -run '^TestFusedFilterProjectDistinctRetriesHashAndFallbackBud
 ```
 
 - Only after the focused lifecycle gates pass, run `go vet ./...`, `go test ./runtime -count=1 -timeout=300s`, and `go test ./... -timeout=300s`; preserve complete output and exit codes in the next root `debug*.log`.
+
+
+## 2027-01-01 — latest tester run and LocalGroup pending-close cause separation
+
+- Refreshed main, recent commits, recursive tree, root directory, and the latest root `debug.log`. Tester commit: `be1169bee9bba99dc474abb2b14aa961b3dfedb4` (`debug test`), parent `3104df099cc276e6c72be4b3ab3ac52f97f33cb6`. Complete tree: 5,313 entries, `truncated=false`. Latest log Blob SHA `bf694fdfe2d81e6d8533271afccf0de8619bd024`, GitHub size 97,025 bytes (96,913 retrieved text characters).
+- Tester pulled `3104df099cc276e6c72be4b3ab3ac52f97f33cb6`, including the preceding LocalGroup stable-terminal correction. `go vet ./...` PASS. `go test ./... -timeout=300s` FAIL; Runtime 181.539s, 39 top-level failing tests. The exact top-level failure names match the previous run; this does not establish individual regression fixes passed. No focused test commands were recorded.
+- P10-2325/P10-2326 still fail because EOF cleanup handoff is not advancing the source Close callback on the expected explicit Close boundary (source Close remains at 1). P10-2327 preserves the read error in LocalGroup's stable terminal channel, but the public pending-Close diagnostic still includes the already-published read error along with cleanup markers. The debug trace shows LocalGroup.pendingChildErr is a joined Next+Close aggregate; the LocalGroup branch of `tableIteratorPendingCloseDiagnostic` composed it and descendant diagnostics without subtracting the semantic owner's stable operation cause.
+- Production correction committed in `runtime/table_iterator.go`: LocalGroup pending-close diagnostics are now composed across local and descendant channels, then filtered against `tableIteratorStableTerminalError(it)`. This keeps an already-published source-read failure in the terminal channel while preserving independent retryable/completed cleanup errors in the pending Close channel. Commit `8fe237f081a726bd663bd91382960e59c9143bd2`; Blob SHA `c47b778ab2a84bc5595e6a3159729bce3a89789f`.
+- Verification boundary: this change postdates the tester log and has not yet been compiled or tested. GitHub API only; no local clone/worktree, gofmt, build, Go tests, race, coverage, fuzz, or benchmark. User-local status is unknown.
+- Next focused verification:
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctPropagatesTerminalCloseFailure|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=180s
+```
+
+- Continue separately with nested LocalGroup/Join reservation retry and Context handoff tests; do not interpret the still-failing broader budget/conversion/lineage tests as resolved by this cleanup-channel correction. If the focused gate passes, run `go vet ./...`, `go test ./runtime -count=1 -timeout=300s`, then `go test ./... -timeout=300s`; retain complete output and exit codes in the next root `debug*.log`.
