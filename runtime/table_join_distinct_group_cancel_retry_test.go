@@ -768,6 +768,11 @@ func TestJoinDistinctGroupCloseRetriesAllReservationRefunds(t *testing.T) {
 	}
 	t.Logf("after injected refund failure: owner bytes=%d; %s", owner.BytesConsumed(), joinDistinctGroupReservationLedger(joinDistinctGroupReservationSnapshot(iterator, owner)))
 	logJoinDistinctGroupCloseDiagnostics(t, "after first close", iterator)
+	if root, ok := iterator.(*validatingTableIterator); ok {
+		if group, ok := root.inner.(*localGroupStreamingIterator); ok && hasTableIteratorCloseAttempted(group.inner) {
+			t.Error("completed explicit Close left an in-progress descendant Close marker")
+		}
+	}
 	if leftCloses != 1 || rightCloses != 1 {
 		t.Fatalf("leaf closes after first Close=(%d,%d), want one each", leftCloses, rightCloses)
 	}
