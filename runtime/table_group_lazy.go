@@ -1523,8 +1523,17 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		// snapshot into durable LocalGroup history. LocalGroup.Close below
 		// retains and republishes that retryable handoff at the caller boundary.
 		if pending, stateErr := tableIteratorCleanupPendingSafely(it.inner); pending || stateErr != nil {
+			pendingCloseDiagnostic := tableIteratorPendingCloseDiagnostic(it.inner)
 			completedClose = removeTableIteratorRetryAttemptCause(
-				completedClose, tableIteratorPendingCloseDiagnostic(it.inner),
+				completedClose, pendingCloseDiagnostic,
+			)
+			// operationCloseErr is the Close remainder split out of the
+			// published Next result. While the child still owns cleanup, that
+			// remainder is the same retryable attempt, not completed history;
+			// leave it to LocalGroup.Close's pending handoff instead of caching
+			// a second copy beside the childCleanupErr it will return.
+			operationCloseErr = removeTableIteratorRetryAttemptCause(
+				operationCloseErr, pendingCloseDiagnostic,
 			)
 		}
 		completedClose = appendTableIteratorCloseError(completedClose, operationCloseErr)
