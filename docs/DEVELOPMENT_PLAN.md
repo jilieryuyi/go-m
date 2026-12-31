@@ -22781,3 +22781,12 @@ go vet ./...
 - Added test-only diagnostics to the P10-2327 source fake: capture `runtime/debug.Stack()` on each leaf Close and print each stack after the first failing Next. Existing Next=1/Close=1 and retry assertions remain unchanged. This is diagnostic instrumentation only, not a production fix.
 - GitHub API read/write only. No local checkout, gofmt, build, focused test, Runtime suite, vet, race, coverage, fuzz, or benchmark was run by the assistant. Tester must pull the diagnostic commit, run `gofmt -w runtime/table_group_filter_project_distinct_explicit_close_error_test.go`, then execute the focused repro below and return the updated root `debug.log`.
 - Exact diagnostic command: `go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s`. Compare the two captured Close stacks to identify the first and duplicate owner before making a production change.
+
+
+## 2026-12-31 — Repair test-only Close stack recorder compile error
+
+- Tester pulled diagnostic commit `cdee4e2f627896173078fe07f71bd7c9076cf5f7`, but all Go checks failed at compile/vet: the test's `p2327NextFailureCleanupSource` referenced `closeStacks` without declaring the field. Inspection found the field had been inserted into the neighboring `p2324RepeatedFailurePipelineSource` by an overly broad patch anchor.
+- Corrected the test fixture: remove the misplaced field from p2324 and declare it on p2327, which owns the stack capture and logging. No production source changed; no behavioral assertion changed.
+- The submitted tester log contains no executable result for the original duplicate-Close repro because the test package did not compile. The Close stack diagnosis remains pending.
+- GitHub API-only patch; assistant did not run gofmt, build, vet, tests, race, coverage, fuzz, or benchmarks. Tester must run gofmt on the test file and rerun the focused test on this exact commit.
+- Required command: `gofmt -w runtime/table_group_filter_project_distinct_explicit_close_error_test.go; go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure$' -count=1 -v -timeout=120s`.
