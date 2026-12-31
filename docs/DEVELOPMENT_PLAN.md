@@ -23289,3 +23289,28 @@ go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceN
 ```
 
 Then run the nested LocalGroup/Join reservation-refund selection and five Expand EOF regressions as separate commands, followed by `go vet ./...`, `go test ./runtime -count=1 -timeout=300s`, and `go test ./... -timeout=300s`. Preserve each exit status. No new production changes should be layered onto these lifecycle paths until this focused gate supplies current-HEAD evidence.
+
+
+## 2027-01-01 — nested Validator non-EOF cleanup publication follow-up
+
+- Latest user tester log: root `debug.log`, blob `4818312cbc563af41416f653cb1321e8e5ca00eb` (83,027 bytes). The complete recursive Git Tree contains 5,313 entries and is not truncated; `debug.log` is the only root `debug*.log`. The log's `git pull` advanced the tester checkout from `81e26e5d0` to `3e7bfe9d5`; the current log-upload commit `c50bcd51c3163986dee8fc0653635365b696f316` changes only `debug.log`.
+- User `go vet ./...`: PASS. User `go test ./... -timeout=300s`: FAIL in Runtime after 186.754s, with 37 distinct top-level failing tests. No focused Group/FillUp/Expand command appears in this log. Older Expand 5/5 results are not current-log verification.
+- The P10-2327 trace for `TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure` shows the nested validating iterator already closed with its leaf still attached and a descendant Close attempt, while the outer fused Distinct owner had not yet published `skipChildCloseOnce`. The outer validator's cleanup-only branch therefore returned before `finish` could preserve the stable source-read cause separately from retryable cleanup. The previous gate incorrectly depended on the fused skip marker and a nil nested terminal error.
+- Remote production correction: `ffe8e910ddcea5a0967231feedfb6d08a7aa9c75` — `fix(runtime): publish nested validator operation cause`. Both fused Distinct wrapper orders now route this precise closed+attached nested-validator state through the existing `finish` path, requiring a descendant Close-attempt marker. The completed FillUp Join branch remains inside the same cleanup-only gate. GitHub readback confirms the final source blob `a2475f9403e8eb358baa6b24f5d752a1355b2642` and balanced branch structure.
+- Verification boundary: the latest tester log predates this fix. The source was edited/read back through GitHub API only; no assistant-local checkout, gofmt, compile, vet, tests, race, coverage, fuzz, benchmark, or CI run. User worktree status is unknown. Treat this fix as unverified and keep all 37 suite failures open until a fresh log validates the focused gates and a later full suite.
+
+### Next focused verification on latest main
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF)$' -count=1 -v -timeout=180s
+```
+
+```bash
+go test ./runtime -run '^(TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce|TestThreeNestedLocalGroupsRetryAllReservationsAfterCloseFailure|TestThreeNestedLocalGroupsReleaseIndependentOwnersAroundRefundFailure|TestJoinDistinctGroupRetriesLeafCloseAndBudgetRefundIndependently|TestJoinDistinctGroupRetainsLeafAfterCleanupStateProbePanic|TestJoinDistinctGroupCloseRetriesAllReservationRefunds|TestJoinDistinctGroupCloseJoinsLeafErrorWithRefundFailures)$' -count=1 -v -timeout=180s
+```
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
+Only after the focused lifecycle gates pass, run `go vet ./...`, `go test ./runtime -count=1 -timeout=300s`, and `go test ./... -timeout=300s`. Preserve separate exit codes and complete logs.
