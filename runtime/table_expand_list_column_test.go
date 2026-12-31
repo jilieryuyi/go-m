@@ -160,8 +160,10 @@ func TestExpandListColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure(t *
 	if got, found, fieldErr := first.FieldWithContext("items", NewEvaluationContext()); fieldErr != nil || !found || got.String() != "\"a\"" {
 		t.Fatalf("first expanded item=%v found=%v err=%v, want a", got, found, fieldErr)
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes after first emitted row=%d, want 0 temporary bytes", got)
+	// The public validating iterator retains a 64-byte-per-column schema
+	// index until Close. The ExpandList per-row working set must be gone.
+	if got, want := ctx.BytesConsumed(), int64(len(expanded.Columns())*64); got != want {
+		t.Fatalf("bytes after first emitted row=%d, want only validator schema index %d", got, want)
 	}
 	second, ok, err := iterator.Next(ctx)
 	if err != nil || !ok {
@@ -170,8 +172,10 @@ func TestExpandListColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure(t *
 	if got, found, fieldErr := second.FieldWithContext("items", NewEvaluationContext()); fieldErr != nil || !found || got.String() != "\"b\"" {
 		t.Fatalf("second expanded item=%v found=%v err=%v, want b", got, found, fieldErr)
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes after second emitted row=%d, want 0 temporary bytes", got)
+	// Advancing to the next output row must not accumulate ExpandList
+	// working-set bytes; only the reusable validator schema index remains.
+	if got, want := ctx.BytesConsumed(), int64(len(expanded.Columns())*64); got != want {
+		t.Fatalf("bytes after second emitted row=%d, want only validator schema index %d", got, want)
 	}
 	if fieldCalls != 2 {
 		t.Fatalf("list field evaluations=%d, want 2", fieldCalls)
@@ -215,11 +219,16 @@ func TestExpandListColumnAccountsForDynamicOuterFieldWidth(t *testing.T) {
 	} else if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("Next error = %v, want ErrEvaluationByteLimit", err)
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes after rejected row = %d, want 0", got)
+	// Schema validation has already retained its reusable index before the
+	// row's dynamic-width working set is rejected.
+	if got, want := ctx.BytesConsumed(), int64(len(result.Columns())*64); got != want {
+		t.Fatalf("bytes after rejected row = %d, want only validator schema index %d", got, want)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatal(err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after Close = %d, want all validator and working-set reservations released", got)
 	}
 }
 
@@ -365,8 +374,11 @@ func TestComposedExpandOperatorsReleaseWorkingSetsAndRetry(t *testing.T) {
 	if got := first.String(); got != `[id = 1, left = "l", middle = "m", right = "r", items = "a"]` {
 		t.Fatalf("first composed row = %s", got)
 	}
-	if got := large.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes after emitted composed row = %d, want 0 temporary bytes", got)
+	// The outer validating iterator keeps its schema index (five output
+	// columns * 64 bytes) for reuse; both Expand operators' working sets
+	// must have been released before publication.
+	if got, want := large.BytesConsumed(), int64(len(listExpanded.Columns())*64); got != want {
+		t.Fatalf("bytes after emitted composed row = %d, want only validator schema index %d", got, want)
 	}
 	second, ok, err := iterator.Next(large)
 	if err != nil || !ok {
@@ -375,11 +387,14 @@ func TestComposedExpandOperatorsReleaseWorkingSetsAndRetry(t *testing.T) {
 	if value, found, fieldErr := second.FieldWithContext("items", NewEvaluationContext()); fieldErr != nil || !found || value.String() != `"b"` {
 		t.Fatalf("second item = %v found=%v err=%v, want b", value, found, fieldErr)
 	}
-	if got := large.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes after second composed row = %d, want 0 temporary bytes", got)
+	if got, want := large.BytesConsumed(), int64(len(listExpanded.Columns())*64); got != want {
+		t.Fatalf("bytes after second composed row = %d, want only validator schema index %d", got, want)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatal(err)
+	}
+	if got := large.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after composed iterator Close = %d, want 0", got)
 	}
 }
 
@@ -585,11 +600,16 @@ func TestExpandListColumnReleasesWorkingSetBetweenSkippedEmptyRows(t *testing.T)
 	if got, want := row.String(), `[id = 3, items = "kept"]`; got != want {
 		t.Fatalf("emitted row = %s, want %s", got, want)
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("temporary bytes after emitted row = %d, want 0", got)
+	// Two output columns retain a 128-byte validator schema index. The
+	// skipped rows and emitted row must leave no additional working set.
+	if got, want := ctx.BytesConsumed(), int64(len(result.Columns())*64); got != want {
+		t.Fatalf("bytes after emitted row = %d, want only validator schema index %d", got, want)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatal(err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after skipped-row iterator Close = %d, want 0", got)
 	}
 }
 
