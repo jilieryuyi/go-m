@@ -6923,3 +6923,26 @@ go test ./runtime -run '^TestGroupFilterProjectDistinctRetriesCloseAfterSourceNe
 - Source Close count remains 2. Call #1 is nested validator `finish -> Close`; call #2 is fused `fail -> Close -> deferred.Close -> LocalGroup.Close -> validating.Close`. In the fused `fail` path, `closeAttempted=true` but `skipChildCloseOnce` remains false because it consults only `tableIteratorCleanupPendingSafely`. The pending diagnostic is already present after the failed Close, so the state probe is insufficient as the sole source of retry ownership truth.
 - Production follow-up updates both fused Distinct `fail` methods to treat `tableIteratorPendingCloseDiagnostic` or `tableIteratorPendingCloseAttemptDiagnostic` as pending ownership when a descendant Close attempt has occurred. This should prevent a second source Close in the same Next unwind.
 - This remote patch is unverified. Assistant has not run Go commands; local `D:\\github\\go-m` state remains unknown.
+
+
+## 2027-01-01 — Latest tester result on main 5d92221
+
+- Latest user artifact: root `debug.log`, Blob SHA `2147e5e6d32a1e1a9e5a67fb220e77b97804c634`, 113,490 bytes; uploaded by current HEAD `64d28e51d8bf03d449ae2a082c44ae5b747743d7` (`debug test`). Recursive Git Tree: 5,313 entries, `truncated=false`; only root debug log is `debug.log`. The tester's pull fast-forwarded `6b528d627` to `5d92221c1`, so all logged Go commands tested that code.
+- User-run `go vet ./...`: PASS (exit 0). User-run `go test ./... -timeout=300s`: FAIL (exit 1); Runtime package elapsed 201.644s, with 38 distinct top-level Runtime test failures. The command did run the package tests; this was not a compile failure. No focused Expand gate, Runtime-only command, race, coverage, fuzz, benchmark, or final `git status` appears. Worktree cleanliness is unknown.
+- Failure names span List/Record/Table budget and conversion behavior; NestedJoin RightOuter; NativeArgument lazy-table validation; EmbeddedDocument integration; nested type matching; MatchingRows; lazy column projection; Combine/Distinct reservation handoff; fused Distinct terminal Close; FillUp and LocalGroup cleanup retries; nested Group/Join reservation refunds; repeated Join cancellation handoffs; and fused Distinct hash/fallback budget retry.
+- Key lifecycle failure details: P10-2327 reports source Next=1/Close=2 in a single Next failure unwind. Second Close is called via fused Distinct Close -> deferred Close -> LocalGroup Close -> validating iterator Close. P10-2323 through P10-2326 also show caller Close retries leaving source Close at 1, so retry boundaries are not reaching the retained leaf consistently. This is not yet fixed or validated.
+- `TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets` fails on its first row because predicate callback argument reservation asks for 384 bytes with 64 already consumed under a 165-byte context limit; it never reaches the intended second-key Distinct admission failure. Both fused terminal comparer panic subtests also fail because Close returns nil. Ordinary Distinct context-handoff tests report 176 retained bytes versus expected 304. `TestStandardLibraryTableCombineAcceptsExplicitTableType` and the fused plan expectation also fail, and must be investigated independently.
+- Expand EOF test names do not appear in the log's execution output. Previous Expand passes are historical and do not validate current HEAD. Re-run all five required Expand tests.
+- This checkpoint changes no production code. Assistant could read GitHub source/log/docs but could not clone the repository in its container (DNS resolution for github.com failed); no assistant-local Go command, gofmt, build, vet, race, coverage, fuzz, or benchmark was run. The remote GitHub state cannot establish the user's local branch/worktree status.
+- Next priority: isolate P10-2327 and the Group explicit retry cases with a wrapper-by-wrapper Close ownership trace. Preserve one Close attempt per Next unwind, preserve the leaf owner across pending cleanup, and allow each subsequent explicit Close to advance exactly one retry boundary. Then run the five-test Expand EOF gate. Keep the fused predicate budget failure as a separate issue.
+
+### Planned user verification (not yet run)
+
+```bash
+go test ./runtime -run '^(TestGroupFilterProjectDistinctRetriesTransientSourceClose|TestGroupFilterProjectDistinctRetainsSourceAcrossRepeatedCloseFailures|TestGroupFilterProjectDistinctRetriesSourceCloseAfterEOF|TestGroupFilterProjectDistinctRetriesRepeatedSourceCloseFailuresAfterEOF|TestGroupFilterProjectDistinctRetriesCloseAfterSourceNextFailure|TestFillUpJoinFilterPropagatesFillUpSourceCloseFailureOnce)$' -count=1 -v -timeout=120s
+```
+
+```bash
+go test ./runtime -run '^(TestExpandTableColumnKeepsOuterEOFCleanupOutOfTerminalError|TestExpandWrappersKeepNestedNextCleanupFailureRetryable|TestNestedJoinExpandWrappersKeepNestedNextCleanupRetryable|TestExpandTableColumnDrainsTypedNestedEOFCleanupDeferrals|TestExpandTableColumnNestedEOFCleanupDoesNotDuplicateTerminalError)$' -count=1 -v -timeout=120s
+```
+
