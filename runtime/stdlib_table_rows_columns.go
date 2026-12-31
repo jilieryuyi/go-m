@@ -15,15 +15,16 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	if ctx == nil { ctx = NewEvaluationContext() }
 	table, _ := args[0].Table()
 	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
-	// Table snapshots are immutable by convention. This read-only conversion
-	// can traverse the owned schema directly instead of cloning it via
-	// Columns(), avoiding temporary schema storage and its duplicate budget
-	// charge while preserving the declared column order.
-	columns := table.columns
-	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
-
 	var reservation *retainedByteReservation
+	var schemaStagingBytes int64
 	defer func() {
+		if reservation != nil && schemaStagingBytes > 0 {
+			if err := reservation.ReleaseBytes(schemaStagingBytes); err != nil {
+				resultErr = errors.Join(resultErr, fmt.Errorf("Table.ToRows schema snapshot release: %w", err))
+			} else {
+				schemaStagingBytes = 0
+			}
+		}
 		if resultErr != nil {
 			if reservation != nil { releaseReservationAndJoin(reservation, "Table.ToRows output reservation release", &resultErr) }
 			result = Value{}
@@ -32,6 +33,20 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		}
 	}()
 	reservation = newRetainedByteReservation(ctx)
+	// ToRows traverses a stable schema snapshot while consuming the source.
+	// Admit the lookup index and nested type graph before cloning the schema
+	// or opening a lazy source iterator, then release this temporary charge
+	// after conversion because the returned rows do not retain the schema.
+	beforeSchema := ctx.BytesConsumed()
+	if err := reservation.ReserveSchema(int64(len(table.columns)), "Table.ToRows schema lookup"); err != nil {
+		return Value{}, err
+	}
+	if err := reserveTableColumnsSchema(reservation, table.columns, "Table.ToRows schema snapshot"); err != nil {
+		return Value{}, err
+	}
+	schemaStagingBytes = ctx.BytesConsumed() - beforeSchema
+	columns := cloneTableColumns(table.columns)
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 	iterator, err := table.Iterate()
 	if err != nil { return Value{}, err }
 	defer func() {
