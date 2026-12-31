@@ -1841,7 +1841,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	if !it.descendantNextCloseHandoffPublished && !wasCloseCallFromNext && !wasNextClose &&
 		!priorCleanupProbePanicked && it.inner != nil && descendantCloseAttempted {
 		pending, stateErr := tableIteratorCleanupPendingSafely(it.inner)
-		descendantCleanupPending = pending
+		descendantCleanupPending = descendantCleanupPending || pending
 		descendantCleanupStateErr = stateErr
 		// A failed Next-owned Close is itself authoritative retry provenance.
 		// Some validating children retain the concrete attempt diagnostic even
