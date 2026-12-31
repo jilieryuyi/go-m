@@ -94,9 +94,9 @@ func invokeMFunctionWithBudgetedArg(function, argument Value, context *Evaluatio
 	})
 }
 
-// invokeMFunctionWithScopedBudgetedArg reserves a one-value callback tuple for
-// a stateful lazy operator that owns its working set and must return the
-// per-row temporary reservation before publishing the row.
+// invokeMFunctionWithScopedBudgetedArg reserves a one-value callback tuple
+// whose lifetime is limited to the invocation. Use it when the owning operator
+// releases callback arguments together with its invocation-local temporary state.
 func invokeMFunctionWithScopedBudgetedArg(function, argument Value, context *EvaluationContext, operation string) (result Value, resultErr error) {
 	if context == nil {
 		context = NewEvaluationContext()
