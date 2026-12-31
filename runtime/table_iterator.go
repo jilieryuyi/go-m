@@ -3292,6 +3292,20 @@ func (it *validatingTableIterator) next(context *EvaluationContext, owned, defer
 						}
 					}
 				}
+				// A Join can finish its probe-side FillUp Close inside Next,
+				// detach that completed child, and return the result as a
+				// cleanup-only EOF signal. Unlike a pending Join cleanup handoff,
+				// this completed diagnostic has already crossed the Next boundary.
+				// Route this exact terminal state through finish so the public
+				// validator records the one-shot Close suppression marker.
+				if join, ok := it.inner.(*streamJoinIterator); ok &&
+					join.completedFillUpCloseReported && join.closed &&
+					join.leftCloseComplete && join.left == nil {
+					if cacheErr := it.releaseTransientCaches(); cacheErr != nil {
+						return Value{}, false, errors.Join(err, cacheErr)
+					}
+					return Value{}, false, it.finish(err)
+				}
 			}
 
 			// Preserve cleanup-only diagnostics from non-EOF child failures.
