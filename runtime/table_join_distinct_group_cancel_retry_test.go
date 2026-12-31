@@ -853,12 +853,14 @@ func logJoinDistinctGroupCloseDiagnostics(t *testing.T, label string, iterator T
 			attempt := tableIteratorPendingCloseAttemptDiagnostic(it)
 			t.Logf("%s %s validating: close=%T@%p pending-child=%T@%p completed=%T@%p attempt=%T@%p closed-result=%T@%p terminal=%T@%p index-release=%v row-release=%v",
 				label, path, it.closeErr, it.closeErr, it.pendingChildErr, it.pendingChildErr, completed, completed, attempt, attempt, it.closedResultErr, it.closedResultErr, it.terminalErr, it.terminalErr, it.indexReleaseErr, it.pendingRowReleaseErr)
+			t.Logf("%s %s validating state: closed=%t skipChildCloseOnce=%t closeAttemptedFromNext=%t fusedCloseHandoffPublished=%t innerNil=%t indexBytes=%d publishedRowBytes=%d pendingRowBytes=%d", label, path, it.closed, it.skipChildCloseOnce, it.closeAttemptedFromNext, it.fusedCloseHandoffPublished, it.inner == nil, it.indexReservation.Bytes(), it.publishedRowReservation.Bytes(), it.pendingRowReservation.Bytes())
 			visit(path+".inner", it.inner)
 		case *localGroupStreamingIterator:
 			completed := tableIteratorCompletedCloseDiagnostic(it)
 			attempt := tableIteratorPendingCloseAttemptDiagnostic(it)
 			t.Logf("%s %s group: close=%T@%p completed-child=%T@%p pending-child=%T@%p pending-handoff=%T@%p completed=%T@%p attempt=%T@%p closed-result=%T@%p terminal=%T@%p reservation-release=%v reservation-history=%v",
 				label, path, it.closeErr, it.closeErr, it.completedChildCloseErr, it.completedChildCloseErr, it.pendingChildErr, it.pendingChildErr, it.pendingCloseHandoffErr, it.pendingCloseHandoffErr, completed, completed, attempt, attempt, it.closedResultErr, it.closedResultErr, it.terminalErr, it.terminalErr, it.reservationReleaseErr, it.reservationReleaseHistoryErr)
+			t.Logf("%s %s group state: closed=%t closeCallFromNext=%t closeAttemptedFromNext=%t descendantHandoff=%t candidateSourceRowPending=%t retainedReservationBytes=%d innerNil=%t", label, path, it.closed, it.closeCallFromNext, it.closeAttemptedFromNext, it.descendantNextCloseHandoffPublished, it.candidateSourceRowPendingRelease, it.retainedReservation.Bytes(), it.inner == nil)
 			visit(path+".inner", it.inner)
 		case *filterTableIterator:
 			t.Logf("%s %s filter: close=%v pending-child=%v closed-result=%v terminal=%v", label, path, it.closeErr, it.pendingChildErr, it.closedResultErr, it.terminalErr)
@@ -871,12 +873,14 @@ func logJoinDistinctGroupCloseDiagnostics(t *testing.T, label string, iterator T
 			attempt := tableIteratorPendingCloseAttemptDiagnostic(it)
 			t.Logf("%s %s distinct: close=%T@%p pending-child=%T@%p completed=%T@%p attempt=%T@%p closed-result=%T@%p terminal=%T@%p resource-release=%v",
 				label, path, it.closeErr, it.closeErr, it.pendingChildErr, it.pendingChildErr, completed, completed, attempt, attempt, it.closedResultErr, it.closedResultErr, it.terminalErr, it.terminalErr, it.resourceReleaseErr)
+			t.Logf("%s %s distinct state: closed=%t skipChildCloseOnce=%t innerNil=%t reservationBytes=%d", label, path, it.closed, it.skipChildCloseOnce, it.inner == nil, it.resourceReservation.Bytes())
 			visit(path+".inner", it.inner)
 		case *streamJoinIterator:
 			completed := tableIteratorCompletedCloseDiagnostic(it)
 			attempt := tableIteratorPendingCloseAttemptDiagnostic(it)
 			t.Logf("%s %s join: close=%T@%p pending-child=%T@%p completed=%T@%p attempt=%T@%p close-cleanup=%v resource-cleanup=%v closed-result=%T@%p terminal=%T@%p",
 				label, path, it.closeErr, it.closeErr, it.pendingChildErr, it.pendingChildErr, completed, completed, attempt, attempt, it.closeCleanupErr, it.resourceCleanupErr, it.closedResultErr, it.closedResultErr, it.terminalErr, it.terminalErr)
+			t.Logf("%s %s join state: closed=%t leftNil=%t leftCloseComplete=%t leftRowOwned=%t buildBytes=%d indexBytes=%d outputBytes=%d", label, path, it.closed, it.left == nil, it.leftCloseComplete, it.leftRowOwned, it.materializedRightReservation.Bytes(), it.indexReservation.Bytes(), it.outputReservation.Bytes())
 			visit(path+".left", it.left)
 		case *deferredTableIterator:
 			visit(path+".deferred", it.inner)
