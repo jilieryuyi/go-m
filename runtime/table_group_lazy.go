@@ -2133,7 +2133,14 @@ func (it *localGroupStreamingIterator) Close() error {
 					// returned an error retained by the validating wrapper.
 					// That concrete attempt must still be retried on a later
 					// caller boundary, not from this Next unwind.
-					pending = pending || priorAttempt != nil
+					// The validator may retain a failed child Close in its
+					// pending diagnostic channel without publishing the separate
+					// attempt-only marker. During this Next-owned unwind that
+					// diagnostic is still authoritative retry provenance; probing
+					// only cleanup state or the attempt channel would let LocalGroup
+					// invoke the same child Close a second time.
+					pending = pending || priorAttempt != nil ||
+						tableIteratorPendingCloseDiagnostic(it.inner) != nil
 				}
 			}
 			if errors.Is(stateErr, errTableIteratorCleanupStateProbePanicked) {
